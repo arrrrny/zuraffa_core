@@ -22,8 +22,23 @@
     <file>lib/src/context/cancellation_token.dart</file>
     <file>lib/src/context/cost_budget.dart</file>
     <file>lib/src/context/zfa_context.dart</file>
+    <file>lib/src/pipeline/zfa_middleware.dart</file>
+    <file>lib/src/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/signals/zfa_signals.dart</file>
   </files>
+  <exclude>
+    <!--
+      Equivalent mutant (ZFC-017): in ZfaReactionBus.run the depth guard is
+      `fired.length >= maxCascadeDepth`. `fired` starts empty and grows by
+      exactly one hop per iteration, so `fired.length` takes every integer
+      0,1,2,… and first reaches `maxCascadeDepth` on the very iteration the
+      `>=` guard fires. The `>=`→`==` mutant therefore halts on the identical
+      iteration for every input — no test can distinguish it. Excluded with
+      this proof rather than left as a permanent survivor; the `>` mutant is
+      still killed (the "outruns maxCascadeDepth" test pins calls==2).
+    -->
+    <regex pattern="fired\.length &gt;= maxCascadeDepth"/>
+  </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
   </commands>
