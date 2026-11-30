@@ -2,6 +2,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../unit/store/fixtures.dart';
+
 /// The public surface is an allowlist (AGENTS.md rule 2). Adding an export is
 /// a deliberate act that updates this test in the same PR. This pins the
 /// ZFC-002 failure/result surface.
@@ -82,6 +84,22 @@ void main() {
     expect(telemetry, isA<ZfaMiddleware<_TestIntent, int>>());
     expect(dedupe, isA<ZfaMiddleware<_TestIntent, int>>());
     expect(intentDigest(const _TestIntent()), isA<String>());
+  });
+
+  test('ZFC-008 store surface is exported', () {
+    final registry = ZfaTypeRegistry();
+    final store = ZfaStore(registry: registry);
+    expect(registry, isA<ZfaTypeRegistry>());
+    expect(store, isA<ZfaStore>());
+    expect(store.registry, same(registry));
+    expect(
+      store.query<Product>(ProductDescriptor.instance),
+      isA<ZfaQuery<Product>>(),
+    );
+    expect(
+      store.document<Product>(ProductDescriptor.instance, 'p1'),
+      isA<ZfaDocument<Product>>(),
+    );
   });
 }
 

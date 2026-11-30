@@ -26,6 +26,10 @@
     <file>lib/src/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/signals/zfa_signals.dart</file>
+    <file>lib/src/store/zfa_document.dart</file>
+    <file>lib/src/store/zfa_query.dart</file>
+    <file>lib/src/store/zfa_store.dart</file>
+    <file>lib/src/store/zfa_type_registry.dart</file>
     <file>lib/src/usecase/zfa_usecase.dart</file>
   </files>
   <exclude>
