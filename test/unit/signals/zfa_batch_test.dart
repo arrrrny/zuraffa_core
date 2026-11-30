@@ -2,7 +2,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 void main() {
-  group('batch', () {
+  group('zfaBatch', () {
     test('coalesces multiple writes into a single effect run', () {
       final owner = Object();
       final a = ZfaSignal<int>(owner, 0);
@@ -14,7 +14,7 @@ void main() {
         runs++;
       });
       expect(runs, 1);
-      batch(() {
+      zfaBatch(() {
         a.value = 1;
         b.value = 2;
       });
@@ -43,9 +43,9 @@ void main() {
         runs++;
       });
       expect(runs, 1);
-      batch(() {
+      zfaBatch(() {
         a.value = 1;
-        batch(() {
+        zfaBatch(() {
           a.value = 2;
         });
         expect(runs, 1, reason: 'inner close must not flush');
@@ -63,7 +63,7 @@ void main() {
           computes += 1;
           return a.value;
         });
-        batch(() {
+        zfaBatch(() {
           a.value = 1;
           a.value = 2;
           a.value = 3;
@@ -81,7 +81,7 @@ void main() {
         a.value;
         runs++;
       });
-      batch(() {});
+      zfaBatch(() {});
       expect(runs, 1);
     });
 
@@ -95,6 +95,26 @@ void main() {
       expect(observed, 0);
       source.value = 42;
       expect(observed, 42);
+    });
+
+    test('a deep cascade drains iteratively without overflowing the stack', () {
+      // A chain long enough that the old recursive drain (one _drain frame per
+      // node) would overflow the Dart stack; the iterative drain must finish it
+      // in a single loop. Each effect writes the next signal, so one write at
+      // the head cascades through the whole chain.
+      const depth = 50000;
+      final owner = Object();
+      final signals = List<ZfaSignal<int>>.generate(
+        depth + 1,
+        (i) => ZfaSignal<int>(owner, 0),
+      );
+      for (var i = 0; i < depth; i++) {
+        final current = signals[i];
+        final next = signals[i + 1];
+        ZfaEffect(owner, () => next.value = current.value);
+      }
+      signals[0].value = 1;
+      expect(signals[depth].value, 1);
     });
   });
 }

@@ -57,6 +57,6 @@ void main() {
     expect(computed.value, 2);
     final effect = ZfaEffect(owner, () => computed.value);
     expect(effect, isA<ZfaEffect>());
-    expect(batch, isA<void Function(void Function())>());
+    expect(zfaBatch, isA<void Function(void Function())>());
   });
 }

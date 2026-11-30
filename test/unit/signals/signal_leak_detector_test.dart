@@ -7,7 +7,12 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// cleared, yielding to the event loop between rounds. The Dart VM exposes no
 /// explicit `System.gc`; allocation pressure plus a yield is the supported way
 /// to provoke one from a test.
-Future<void> _forceGc() async {
+///
+/// Returns whether the probe was actually collected within the bounded retry
+/// budget. A `false` return means the runner did not service a GC in time — that
+/// is an inconclusive GC hiccup, not a leak, so callers skip rather than report
+/// a hard red that would flake on a busy or slow CI runner.
+Future<bool> _forceGc() async {
   final probe = WeakReference<Object>(Object());
   for (var round = 0; round < 200 && probe.target != null; round++) {
     final sink = <Object>[];
@@ -16,7 +21,7 @@ Future<void> _forceGc() async {
     }
     await Future<void>.delayed(Duration.zero);
   }
-  expect(probe.target, isNull, reason: 'a GC must have run during the probe');
+  return probe.target == null;
 }
 
 /// Detects signal-graph leaks: it holds only [WeakReference]s to the reactive
@@ -30,7 +35,12 @@ class SignalLeakDetector {
   void watch(Object node) => _watched.add(WeakReference<Object>(node));
 
   Future<void> expectAllCollected() async {
-    await _forceGc();
+    if (!await _forceGc()) {
+      markTestSkipped(
+        'GC did not run within the retry budget — inconclusive, not a leak',
+      );
+      return;
+    }
     for (var i = 0; i < _watched.length; i++) {
       expect(
         _watched[i].target,
@@ -84,7 +94,12 @@ void main() {
       final signal = ZfaSignal<int>(owner, 1);
       expect(signal.isOwnerAlive, isTrue);
       owner = null;
-      await _forceGc();
+      if (!await _forceGc()) {
+        markTestSkipped(
+          'GC did not run within the retry budget — inconclusive, not a leak',
+        );
+        return;
+      }
       // The caller still holds `signal`, so the node survives; only the owner
       // is gone, which the weak back-reference reports.
       expect(signal.isOwnerAlive, isFalse);

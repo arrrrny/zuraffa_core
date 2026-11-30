@@ -16,6 +16,8 @@
 /// the owner is collected.
 library;
 
+import 'dart:collection';
+
 /// Per-owner bookkeeping. The list strongly holds the nodes an owner created so
 /// they live exactly as long as the owner does; the owning [Expando] holds this
 /// state weakly-keyed by the owner, so the state (and its nodes) is reclaimed
@@ -80,25 +82,39 @@ mixin _Node {
   void _process();
 }
 
-/// The pending node queue, the batch depth and the observer currently tracking
-/// reads. These are transient scheduler state, never a node registry, so they do
-/// not keep any node alive once a flush has drained the queue.
-final List<_Node> _queue = <_Node>[];
+/// The pending node queue, the batch depth, the re-entrancy guard and the
+/// observer currently tracking reads. These are transient scheduler state, never
+/// a node registry, so they do not keep any node alive once a flush has drained
+/// the queue. A [DoubleLinkedQueue] gives O(1) dequeue, so draining a large
+/// pending set is O(n) rather than O(n^2).
+final DoubleLinkedQueue<_Node> _queue = DoubleLinkedQueue<_Node>();
 int _batchDepth = 0;
+
+/// Guards re-entry into [_drain]: a node processed by the drain loop can write a
+/// signal and call [_schedule] again, which would otherwise recurse once per
+/// node in the cascade and grow the stack toward overflow. While a drain is in
+/// flight, [_schedule] only enqueues and the outermost loop picks the node up.
+bool _draining = false;
 _Node? _currentObserver;
 
 void _drain() {
-  while (_queue.isNotEmpty) {
-    final node = _queue.removeAt(0);
-    node._queued = false;
-    node._process();
+  if (_draining) return;
+  _draining = true;
+  try {
+    while (_queue.isNotEmpty) {
+      final node = _queue.removeFirst();
+      node._queued = false;
+      node._process();
+    }
+  } finally {
+    _draining = false;
   }
 }
 
 /// Groups [body]'s writes into a single transaction: subscribers are notified
-/// once, after the outermost [batch] closes, rather than on every write. Nested
-/// calls flush only when the outermost one returns.
-void batch(void Function() body) {
+/// once, after the outermost [zfaBatch] closes, rather than on every write.
+/// Nested calls flush only when the outermost one returns.
+void zfaBatch(void Function() body) {
   _batchDepth++;
   try {
     body();
@@ -112,7 +128,7 @@ void batch(void Function() body) {
 ///
 /// Reading [value] inside a [ZfaComputed] or [ZfaEffect] subscribes that node to
 /// this signal; assigning a value that differs from the current one notifies the
-/// subscribers (coalesced inside a [batch]).
+/// subscribers (coalesced inside a [zfaBatch]).
 final class ZfaSignal<T> extends _Owned with _Dependency {
   /// A signal owned by [owner], starting at [initial].
   ZfaSignal(super.owner, T initial) : _value = initial;
@@ -126,6 +142,12 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
   }
 
   /// Replaces the value, notifying subscribers when it actually changes.
+  ///
+  /// "Actually changes" is defined by `==`: a write whose value compares equal
+  /// to the current one is a no-op. Note that this means a `double.nan` value,
+  /// which never compares equal to itself, notifies subscribers on every write;
+  /// value types that treat NaN as a stable value must normalize it before
+  /// assignment.
   set value(T value) {
     if (_value == value) return;
     _value = value;
@@ -180,7 +202,7 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
 ///
 /// The effect runs once on creation and re-runs whenever a signal it read
 /// changes, re-subscribing to exactly the dependencies read on each run. Inside
-/// a [batch] several writes produce a single re-run.
+/// a [zfaBatch] several writes produce a single re-run.
 final class ZfaEffect extends _Owned with _Node {
   /// An effect owned by [owner] that runs [run] now and on every change.
   ZfaEffect(super.owner, void Function() run) : _run = run {
