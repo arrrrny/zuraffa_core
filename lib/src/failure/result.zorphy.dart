@@ -141,7 +141,6 @@ final class _SliceLoadingCopyWith<T> implements SliceLoadingCopyWith<T> {
   }
 }
 
-
 extension AsyncSliceWhenE<T> on AsyncSlice<T> {
   TResult when<TResult>({
     required TResult Function(SliceReady<T>) sliceReady,
@@ -177,7 +176,6 @@ extension AsyncSliceWhenE<T> on AsyncSlice<T> {
     return orElse();
   }
 }
-
 
 extension SliceReadyMorphing<T> on SliceReady<T> {
   SliceFailed<T> changeToSliceFailed({
