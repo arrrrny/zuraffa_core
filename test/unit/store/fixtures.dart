@@ -159,6 +159,191 @@ final class ProductDescriptor implements ZorphyEntityDescriptor<Product> {
   ) => base.compose(next);
 }
 
+/// A second descriptor that deliberately shares [ProductDescriptor]'s
+/// `typeName` (`'Product'`) but keys on a DIFFERENT principal-key field
+/// (`name`). It exists to pin the store's cross-type normalization invariant:
+/// two descriptors that collide on `typeName` yet key on different fields must
+/// not overwrite each other's entities (ZFC-008 review finding 🟠/🟡).
+final class ProductByNameDescriptor implements ZorphyEntityDescriptor<Product> {
+  const ProductByNameDescriptor();
+
+  static const ProductByNameDescriptor instance = ProductByNameDescriptor();
+
+  static final Field<Product, Object?> _name = Field<Product, Object?>(
+    'name',
+    (entity) => entity.name,
+    (entity, value) => entity.copyWith(name: value as String),
+  );
+
+  @override
+  String get typeName => 'Product';
+
+  @override
+  Field<Product, Object?> get principalKeyField => _name;
+
+  @override
+  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      ProductDescriptor.instance.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Product entity) =>
+      ProductDescriptor.instance.toWire(entity);
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
+      ProductDescriptor.instance.fromWire(raw);
+
+  @override
+  Object principalKeyOf(Product entity) => entity.name;
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      ProductDescriptor.instance.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> a,
+    ZorphyPatch<Product> b,
+  ) => a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> base,
+    ZorphyPatch<Product> next,
+  ) => base.compose(next);
+}
+
+/// A second, unrelated entity type with its OWN `typeName` (`'Gadget'`). It
+/// lets a test prove [ZfaStore.readAll] aggregates every bucket of the
+/// requested `typeName` while skipping buckets of other types (ZFC-008).
+final class Gadget implements ZorphyEntityBase<String> {
+  const Gadget({required this.id, required this.label});
+
+  final String id;
+  final String label;
+
+  Gadget copyWith({String? id, String? label}) =>
+      Gadget(id: id ?? this.id, label: label ?? this.label);
+
+  @override
+  bool operator ==(Object other) =>
+      other is Gadget && other.id == id && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(id, label);
+
+  @override
+  String toString() => 'Gadget($id, $label)';
+}
+
+/// A minimal patch over [Gadget] — the test double for a generated
+/// `<Entity>Patch`.
+final class GadgetPatch implements ZorphyPatch<Gadget> {
+  const GadgetPatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Gadget apply(Gadget target) => Gadget(
+    id: changes['id'] as String? ?? target.id,
+    label: changes['label'] as String? ?? target.label,
+  );
+
+  @override
+  ZorphyPatch<Gadget> compose(covariant ZorphyPatch<Gadget> next) => next;
+
+  @override
+  ZorphyPatch<Gadget> invert(Gadget before) =>
+      const GadgetPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// The reflection-free descriptor test double for [Gadget].
+final class GadgetDescriptor implements ZorphyEntityDescriptor<Gadget> {
+  const GadgetDescriptor();
+
+  static const GadgetDescriptor instance = GadgetDescriptor();
+
+  static final Field<Gadget, Object?> _id = Field<Gadget, Object?>(
+    'id',
+    (entity) => entity.id,
+    (entity, value) => entity.copyWith(id: value as String),
+  );
+
+  @override
+  String get typeName => 'Gadget';
+
+  @override
+  Field<Gadget, Object?> get principalKeyField => _id;
+
+  @override
+  List<Field<Gadget, Object?>> get fields => <Field<Gadget, Object?>>[_id];
+
+  @override
+  ZorphyPatch<Gadget> diff(Gadget previous, Gadget next) =>
+      GadgetPatch(<String, Object?>{'id': next.id, 'label': next.label});
+
+  @override
+  Gadget applyPatch(Gadget entity, ZorphyPatch<Gadget> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Gadget entity) => <String, Object?>{
+    'id': entity.id,
+    'label': entity.label,
+  };
+
+  @override
+  ZorphyBoundaryResult<Gadget> fromWire(Map<String, Object?> raw) {
+    final id = raw['id'];
+    final label = raw['label'];
+    if (id is String && label is String) {
+      return BoundaryOk<Gadget>(Gadget(id: id, label: label));
+    }
+    return BoundaryErr<Gadget>(
+      targetType: 'Gadget',
+      violations: const <FieldViolation>[],
+    );
+  }
+
+  @override
+  Object principalKeyOf(Gadget entity) => entity.id;
+
+  @override
+  Field<Gadget, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.replaceFirst('/', '');
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+
+  @override
+  Set<String> conflictingPaths(ZorphyPatch<Gadget> a, ZorphyPatch<Gadget> b) =>
+      a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Gadget> composePatches(
+    ZorphyPatch<Gadget> base,
+    ZorphyPatch<Gadget> next,
+  ) => base.compose(next);
+}
+
 /// The typed `<Entity>Fields` test double — `ZorphyField` handles over
 /// [Product], the shape generated `<Entity>Fields` classes expose.
 abstract final class ProductFields {

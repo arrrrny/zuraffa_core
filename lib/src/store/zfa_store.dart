@@ -38,9 +38,17 @@ final class ZfaStore {
   final Object _owner;
   final ZfaSignal<int> _revision;
 
-  /// typeName -> (principal key -> entity).
-  final Map<String, Map<Object, Object>> _data =
-      <String, Map<Object, Object>>{};
+  /// Buckets are keyed by `(typeName, principal-key field name)`, not by
+  /// [ZorphyEntityDescriptor.typeName] alone.
+  ///
+  /// Two descriptors can share a `typeName` (registration is last-write-wins)
+  /// while declaring *different* principal-key fields. Bucketing by `typeName`
+  /// alone would let their entities collide on the same key — one entity
+  /// silently overwriting the other, and `read`/`patch`/`delete` resolving the
+  /// wrong record. The principal-key field name is part of the bucket identity
+  /// so each descriptor's entities live in their own space (ZFC-008).
+  final Map<(String, String), Map<Object, Object>> _data =
+      <(String, String), Map<Object, Object>>{};
 
   /// The registry this store resolves descriptors through.
   ZfaTypeRegistry get registry => _registry;
@@ -60,7 +68,7 @@ final class ZfaStore {
   ) {
     final key = descriptor.principalKeyOf(entity);
     final bucket = _data.putIfAbsent(
-      descriptor.typeName,
+      _bucketKeyFor(descriptor),
       () => <Object, Object>{},
     );
     bucket[key] = entity;
@@ -76,7 +84,7 @@ final class ZfaStore {
     Object key,
   ) {
     _revision.value;
-    final bucket = _data[descriptor.typeName];
+    final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return null;
     return bucket[key] as T?;
   }
@@ -88,9 +96,13 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     _revision.value;
-    final bucket = _data[descriptor.typeName];
-    if (bucket == null) return <T>[];
-    return List<T>.of(bucket.values.whereType<T>());
+    final typeName = descriptor.typeName;
+    final out = <T>[];
+    for (final entry in _data.entries) {
+      if (entry.key.$1 != typeName) continue;
+      out.addAll(entry.value.values.whereType<T>());
+    }
+    return out;
   }
 
   /// Applies [patch] to the entity stored under [key] and returns the result,
@@ -100,7 +112,7 @@ final class ZfaStore {
     Object key,
     ZorphyPatch<T> patch,
   ) {
-    final bucket = _data[descriptor.typeName];
+    final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return null;
     final current = bucket[key] as T?;
     if (current == null) return null;
@@ -116,7 +128,7 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) {
-    final bucket = _data[descriptor.typeName];
+    final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return false;
     final removed = bucket.remove(key);
     if (removed == null) return false;
@@ -134,6 +146,12 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) => ZfaDocument<T>(this, descriptor, key, _owner);
+
+  /// The bucket identity for [descriptor]: its `typeName` paired with the name
+  /// of its principal-key field, so two descriptors that share a `typeName` but
+  /// key on different fields never collide (see [_data]).
+  (String, String) _bucketKeyFor(ZorphyEntityDescriptor descriptor) =>
+      (descriptor.typeName, descriptor.principalKeyField.name);
 
   void _bump() => _revision.value = _revision.value + 1;
 }

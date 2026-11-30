@@ -39,7 +39,10 @@ final class ZfaDocument<T extends ZorphyEntityBase> {
   T? get value => _value.value;
 
   /// Whether an entity is currently stored under [key].
-  bool get exists => _value.value != null;
+  bool get exists {
+    final v = _value.value;
+    return v != null;
+  }
 
   /// Inserts or replaces the entity under [key] with [next].
   void update(T next) => _store.upsert<T>(_descriptor, next);
