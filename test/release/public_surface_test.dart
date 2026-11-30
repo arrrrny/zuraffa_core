@@ -39,4 +39,12 @@ void main() {
     expect(ok.toAsyncSlice(), isA<SliceReady<int>>());
     expect(err.toAsyncSlice(), isA<SliceFailed<int>>());
   });
+
+  test('ZFC-003 context surface is exported', () {
+    final context = ZfaContext.root();
+    expect(context, isA<ZfaContext>());
+    expect(context.cancellation, isA<CancellationToken>());
+    expect(context.budget, isA<CostBudget>());
+    expect(context.child(), isA<ZfaContext>());
+  });
 }
