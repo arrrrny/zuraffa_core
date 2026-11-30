@@ -33,36 +33,95 @@ void main() {
 
   group('flatMap', () {
     test('chains an Ok-returning function', () {
-      final result = Result<int, AppFailure>.ok(3)
-          .flatMap((v) => Result<int, AppFailure>.ok(v + 1));
+      final result = Result<int, AppFailure>.ok(
+        3,
+      ).flatMap((v) => Result<int, AppFailure>.ok(v + 1));
       expect(result.getOrElse(() => 0), 4);
     });
 
     test('short-circuits on Err', () {
       final failure = AppFailure.conflict(message: 'dup');
-      final result = Result<int, AppFailure>.err(failure)
-          .flatMap((v) => Result<int, AppFailure>.ok(v + 1));
+      final result = Result<int, AppFailure>.err(
+        failure,
+      ).flatMap((v) => Result<int, AppFailure>.ok(v + 1));
       expect(result, isA<Err<int, AppFailure>>());
     });
 
     test('propagates an Err produced by the chain', () {
       final failure = AppFailure.storage(message: 'full');
-      final result = Result<int, AppFailure>.ok(1)
-          .flatMap((_) => Result<int, AppFailure>.err(failure));
+      final result = Result<int, AppFailure>.ok(
+        1,
+      ).flatMap((_) => Result<int, AppFailure>.err(failure));
       expect(result, isA<Err<int, AppFailure>>());
     });
   });
 
   group('fold', () {
     test('folds Ok and Err into a common type', () {
-      final ok = Result<int, AppFailure>.ok(5)
-          .fold((v) => 'ok:$v', (f) => 'err:${f.message}');
+      final ok = Result<int, AppFailure>.ok(
+        5,
+      ).fold((v) => 'ok:$v', (f) => 'err:${f.message}');
       expect(ok, 'ok:5');
 
-      final err = Result<int, AppFailure>.err(AppFailure.timeout(message: 't'))
-          .fold((v) => 'ok:$v', (f) => 'err:${f.message}');
+      final err = Result<int, AppFailure>.err(
+        AppFailure.timeout(message: 't'),
+      ).fold((v) => 'ok:$v', (f) => 'err:${f.message}');
       expect(err, 'err:t');
     });
+  });
+
+  group('Ok / Err value semantics', () {
+    test('== and hashCode compare by carried value/failure', () {
+      final okA = Result<int, AppFailure>.ok(1);
+      final okB = Result<int, AppFailure>.ok(1);
+      final okC = Result<int, AppFailure>.ok(2);
+      expect(okA, okB);
+      expect(okA.hashCode, okB.hashCode);
+      expect(okA == okC, isFalse);
+
+      final errA = Result<int, AppFailure>.err(
+        AppFailure.network(message: 'x'),
+      );
+      final errB = Result<int, AppFailure>.err(
+        AppFailure.network(message: 'x'),
+      );
+      expect(errA, errB);
+      expect(errA.hashCode, errB.hashCode);
+      expect(okA == errA, isFalse);
+    });
+
+    test('toString renders the shape and payload', () {
+      expect(
+        Result<int, AppFailure>.ok(1).toString(),
+        'Ok<int, AppFailure>(1)',
+      );
+      expect(
+        Result<int, AppFailure>.err(
+          AppFailure.notFound(message: 'x'),
+        ).toString(),
+        contains('Err<int, AppFailure>('),
+      );
+    });
+  });
+
+  group('hand-written slice descriptor leaves (\$-prefixed)', () {
+    test(
+      '\$SliceReady / \$SliceFailed / \$SliceLoading construct directly',
+      () {
+        const ready = $SliceReady<int>(value: 5);
+        expect(ready.value, 5);
+
+        final failed = $SliceFailed<int>(
+          failure: AppFailure.timeout(message: 't'),
+          staleData: 3,
+        );
+        expect(failed.failure, isA<TimeoutFailure>());
+        expect(failed.staleData, 3);
+
+        const loading = $SliceLoading<int>();
+        expect(loading, isA<$AsyncSlice<int>>());
+      },
+    );
   });
 
   group('toAsyncSlice', () {

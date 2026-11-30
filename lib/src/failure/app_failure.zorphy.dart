@@ -290,7 +290,8 @@ sealed class AppFailure implements ZorphyUnionBase {
       violations: <FieldViolation>[
         FieldViolation(
           path: '/kind',
-          expected: 'String (one of: network_failure, timeout_failure, boundary_violation_failure, cancelled_failure, interrupted_failure, conflict_failure, not_found_failure, policy_denied_failure, storage_failure, unexpected_failure)',
+          expected:
+              'String (one of: network_failure, timeout_failure, boundary_violation_failure, cancelled_failure, interrupted_failure, conflict_failure, not_found_failure, policy_denied_failure, storage_failure, unexpected_failure)',
           actual: _boundaryDescribe(tag),
         ),
       ],
