@@ -19,6 +19,9 @@
 <mutations version="1.2">
   <files>
     <file>lib/zuraffa_core.dart</file>
+    <file>lib/src/context/cancellation_token.dart</file>
+    <file>lib/src/context/cost_budget.dart</file>
+    <file>lib/src/context/zfa_context.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>

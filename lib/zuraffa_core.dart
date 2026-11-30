@@ -6,5 +6,8 @@
 /// `test/release/public_surface_test.dart`.
 library;
 
+export 'src/context/cancellation_token.dart';
+export 'src/context/cost_budget.dart';
+export 'src/context/zfa_context.dart';
 export 'src/failure/app_failure.dart';
 export 'src/failure/result.dart';

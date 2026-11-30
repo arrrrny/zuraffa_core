@@ -1,0 +1,108 @@
+import 'dart:async';
+
+import '../failure/app_failure.dart';
+
+/// A hierarchical, cooperative cancellation signal (ZFC-003).
+///
+/// Cancellation is **cooperative**: [throwIfCancelled] is the explicit
+/// checkpoint a caller places at an async boundary; nothing is aborted behind
+/// the callee's back. A token is cancelled either directly through [cancel] or
+/// because an ancestor was cancelled — cancellation propagates **down** the
+/// tree to every descendant, never up.
+///
+/// A token is a single, mutable coordination primitive (like a [Completer]),
+/// so it is intentionally **not** immutable and carries no `@immutable`
+/// annotation; the value it coordinates is the cancellation state, observed
+/// through [isCancelled].
+class CancellationToken {
+  CancellationToken._({
+    required this.parent,
+    required bool cancelled,
+    required Object? reason,
+  }) : _isCancelled = cancelled,
+       _reason = reason;
+
+  /// A fresh, independent root token that is not cancelled.
+  factory CancellationToken() =>
+      CancellationToken._(parent: null, cancelled: false, reason: null);
+
+  /// A child of [parent]. The child is born cancelled when the parent already
+  /// is, so a subtree attached to a cancelled parent starts cancelled.
+  factory CancellationToken.childOf(CancellationToken parent) {
+    return CancellationToken._(
+      parent: parent,
+      cancelled: parent.isCancelled,
+      reason: parent.isCancelled ? parent._reason : null,
+    );
+  }
+
+  final CancellationToken? parent;
+
+  bool _isCancelled;
+  Object? _reason;
+  final List<CancellationToken> _children = <CancellationToken>[];
+  final List<Completer<void>> _completers = <Completer<void>>[];
+
+  /// Whether this token has been cancelled, directly or via an ancestor.
+  bool get isCancelled => _isCancelled;
+
+  /// The value passed to [cancel], or the ancestor's reason when cancelled
+  /// through propagation; `null` when not cancelled or cancelled with no reason.
+  Object? get reason => _reason;
+
+  /// Fires [onCancel] exactly once, immediately if already cancelled.
+  ///
+  /// The returned future completes when cancellation reaches this token. It is
+  /// a single-subscription future, so it may be awaited only once.
+  Future<void> get onCancel {
+    if (_isCancelled) return Future<void>.value();
+    final completer = Completer<void>();
+    _completers.add(completer);
+    return completer.future;
+  }
+
+  /// Cancels this token and every descendant, notifying listeners.
+  ///
+  /// Idempotent: the first [reason] wins and later calls are no-ops. A child
+  /// cancelled directly is unaffected by a later ancestor [reason] change.
+  void cancel([Object? reason]) {
+    if (_isCancelled) return;
+    _cancelSelf(reason);
+  }
+
+  void _cancelSelf(Object? reason) {
+    _isCancelled = true;
+    _reason = reason;
+    for (final completer in _completers) {
+      if (!completer.isCompleted) completer.complete();
+    }
+    _completers.clear();
+    for (final child in List<CancellationToken>.of(_children)) {
+      child._cancelSelf(reason);
+    }
+    _children.clear();
+  }
+
+  /// Throws the typed cancellation failure when cancelled; otherwise returns.
+  ///
+  /// This is the cooperative checkpoint: place it at an async boundary so a
+  /// cancelled subtree unwinds with a [AppFailure] (AGENTS.md rule 4 — typed
+  /// failures only), never a raw exception.
+  void throwIfCancelled() {
+    if (_isCancelled) {
+      throw AppFailure.cancelled(
+        message: _reason?.toString() ?? 'Operation cancelled',
+      );
+    }
+  }
+
+  /// A child token that is cancelled with this one. The child is registered so
+  /// [cancel] reaches it; prefer [CancellationToken.childOf] at construction.
+  CancellationToken newChild() {
+    final child = CancellationToken.childOf(this);
+    if (!_isCancelled) {
+      _children.add(child);
+    }
+    return child;
+  }
+}
