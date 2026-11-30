@@ -129,6 +129,11 @@ sealed class AppFailure implements ZorphyUnionBase {
   factory AppFailure.from(Object error, [StackTrace? stackTrace]) {
     if (error is AppFailure) return error;
     final message = error.toString();
+    _failureLog.warning(
+      'Normalizing a raw error into an AppFailure',
+      error,
+      stackTrace,
+    );
     if (error is TimeoutException) {
       return TimeoutFailure.fromTrusted(message: message, isRetryable: true);
     }

@@ -1,10 +1,18 @@
 import 'dart:async';
 
+import 'package:logging/logging.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 export 'package:zorphy_annotation/zorphy_annotation.dart' show FieldViolation;
 
 part 'app_failure.zorphy.dart';
+
+/// Structured log for failure normalization at wire boundaries.
+///
+/// [AppFailure.from] emits the original error and its [StackTrace] here, so the
+/// throw-site trace is preserved for root-cause analysis even though the
+/// normalized (wire-safe) failure carries only the error message.
+final Logger _failureLog = Logger('zuraffa_core.failure');
 
 /// A closed, typed failure hierarchy for the Zuraffa runtime kernel.
 ///
@@ -16,6 +24,11 @@ part 'app_failure.zorphy.dart';
 /// Variants are built through the generated redirecting factories
 /// (`AppFailure.network(...)`, `AppFailure.timeout(...)`, … — ZRP-008,
 /// zorphy 3.0.0-dev.10), which target the corresponding generated leaf.
+///
+/// `isRetryable` is a fixed per-variant constant chosen by each factory (e.g.
+/// every [StorageFailure] is retryable, every [NotFoundFailure] is not); it is
+/// deliberately **not** a factory parameter, so a variant's retryability cannot
+/// be overridden at construction.
 @ZorphyUnion()
 @immutable
 abstract class $AppFailure {
@@ -111,12 +124,19 @@ abstract class $AppFailure {
   ///   [UnexpectedFailure] carrying the error text;
   /// - any other [error] becomes a non-retryable [UnexpectedFailure].
   ///
-  /// [stackTrace] is accepted for call-site symmetry at boundaries; the
-  /// normalized failure carries the error [message] (and never the raw
-  /// exception object across a wire).
+  /// [stackTrace] is accepted for call-site symmetry at boundaries. The
+  /// normalized failure carries only the error [message] (never the raw
+  /// exception object across a wire); the original [error] and [stackTrace]
+  /// are surfaced through a structured [Logger] record so the throw-site link
+  /// is preserved for root-cause analysis.
   factory $AppFailure.from(Object error, [StackTrace? stackTrace]) {
     if (error is $AppFailure) return error;
     final message = error.toString();
+    _failureLog.warning(
+      'Normalizing a raw error into an AppFailure',
+      error,
+      stackTrace,
+    );
     if (error is TimeoutException) {
       return $TimeoutFailure(message: message, isRetryable: true);
     }

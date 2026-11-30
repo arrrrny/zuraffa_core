@@ -34,6 +34,11 @@ sealed class Result<T, F extends AppFailure> {
 
   /// Bridges this result to an [AsyncSlice]: an [Ok] becomes a [SliceReady],
   /// an [Err] becomes a [SliceFailed].
+  ///
+  /// The resulting [SliceFailed.failure] is typed [AppFailure], so bridging
+  /// widens the specific failure subtype [F] to [AppFailure] at the type level;
+  /// the runtime object keeps its concrete type, so a `switch` over the failure
+  /// still matches every variant.
   AsyncSlice<T> toAsyncSlice();
 }
 
@@ -116,6 +121,11 @@ final class Err<T, F extends AppFailure> extends Result<T, F> {
 ///
 /// [Result.toAsyncSlice] never produces [SliceLoading]; it exists for the
 /// async data-loading states that surround a [Result] in the runtime.
+///
+/// There is intentionally no `AsyncSlice.loading(...)` root factory:
+/// [SliceLoading] is a nullary marker constructed directly (`SliceLoading<T>()`)
+/// because a [Result] never yields a loading state. It is declared here so the
+/// union stays uniform as it grows.
 @ZorphyUnion()
 @immutable
 abstract class $AsyncSlice<T> {
