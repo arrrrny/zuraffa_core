@@ -39,8 +39,21 @@ void main() {
     );
     expect(ok, isA<Ok<int, AppFailure>>());
     expect(err, isA<Err<int, AppFailure>>());
-    expect(ok.toAsyncSlice(), isA<SliceReady<int>>());
-    expect(err.toAsyncSlice(), isA<SliceFailed<int>>());
+    expect(ok.toAsyncSlice(), isA<AsyncSliceReady<int>>());
+    expect(err.toAsyncSlice(), isA<AsyncSliceFailed<int>>());
+  });
+
+  test('ZFC-010 state surface is exported', () {
+    final state = ZfaFeatureState<Product>(
+      descriptor: ProductDescriptor.instance,
+    );
+    expect(state, isA<ZfaFeatureState<Product>>());
+    expect(PatchDraft<Product>(), isA<PatchDraft<Product>>());
+    expect(AsyncSlice<int>.idle(), isA<AsyncSlice<int>>());
+    expect(
+      AsyncSlice<int>.ready(data: 1, isRefreshing: false),
+      isA<AsyncSliceReady<int>>(),
+    );
   });
 
   test('ZFC-003 context surface is exported', () {

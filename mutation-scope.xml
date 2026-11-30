@@ -26,6 +26,8 @@
     <file>lib/src/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/signals/zfa_signals.dart</file>
+    <file>lib/src/state/async_slice.dart</file>
+    <file>lib/src/state/zfa_feature_state.dart</file>
     <file>lib/src/store/zfa_document.dart</file>
     <file>lib/src/store/zfa_query.dart</file>
     <file>lib/src/store/zfa_store.dart</file>

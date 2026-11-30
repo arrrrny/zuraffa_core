@@ -1,8 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../state/async_slice.dart';
 import 'app_failure.dart';
-
-part 'result.zorphy.dart';
 
 /// A closed, typed result: either an [Ok] carrying a value, or an [Err]
 /// carrying an [AppFailure].
@@ -32,10 +31,10 @@ sealed class Result<T, F extends AppFailure> {
   /// Returns the success value, or [fallback] when this is an [Err].
   T getOrElse(T Function() fallback);
 
-  /// Bridges this result to an [AsyncSlice]: an [Ok] becomes a [SliceReady],
-  /// an [Err] becomes a [SliceFailed].
+  /// Bridges this result to an [AsyncSlice]: an [Ok] becomes an
+  /// [AsyncSliceReady], an [Err] becomes an [AsyncSliceFailed].
   ///
-  /// The resulting [SliceFailed.failure] is typed [AppFailure], so bridging
+  /// The resulting [AsyncSliceFailed.failure] is typed [AppFailure], so bridging
   /// widens the specific failure subtype [F] to [AppFailure] at the type level;
   /// the runtime object keeps its concrete type, so a `switch` over the failure
   /// still matches every variant.
@@ -65,7 +64,8 @@ final class Ok<T, F extends AppFailure> extends Result<T, F> {
   T getOrElse(T Function() fallback) => value;
 
   @override
-  AsyncSlice<T> toAsyncSlice() => AsyncSlice<T>.ready(value: value);
+  AsyncSlice<T> toAsyncSlice() =>
+      AsyncSlice<T>.ready(data: value, isRefreshing: false);
 
   @override
   bool operator ==(Object other) =>
@@ -113,49 +113,4 @@ final class Err<T, F extends AppFailure> extends Result<T, F> {
 
   @override
   String toString() => 'Err<$T, $F>($failure)';
-}
-
-/// A closed async data slice: [SliceReady] carrying a value, [SliceFailed]
-/// carrying the [AppFailure] that produced it, or [SliceLoading] while the
-/// value is still in flight.
-///
-/// [Result.toAsyncSlice] never produces [SliceLoading]; it exists for the
-/// async data-loading states that surround a [Result] in the runtime.
-///
-/// There is intentionally no `AsyncSlice.loading(...)` root factory:
-/// [SliceLoading] is a nullary marker constructed directly (`SliceLoading<T>()`)
-/// because a [Result] never yields a loading state. It is declared here so the
-/// union stays uniform as it grows.
-@ZorphyUnion()
-@immutable
-abstract class $AsyncSlice<T> {
-  /// A slice carrying a ready [value].
-  factory $AsyncSlice.ready({required T value}) = $SliceReady<T>;
-
-  /// A slice carrying the [failure] that produced it.
-  factory $AsyncSlice.failed({required AppFailure failure, T? staleData}) =
-      $SliceFailed<T>;
-}
-
-@ZorphyValue()
-@immutable
-class $SliceReady<T> implements $AsyncSlice<T> {
-  final T value;
-
-  const $SliceReady({required this.value});
-}
-
-@ZorphyValue()
-@immutable
-class $SliceFailed<T> implements $AsyncSlice<T> {
-  final AppFailure failure;
-  final T? staleData;
-
-  const $SliceFailed({required this.failure, this.staleData});
-}
-
-@ZorphyValue()
-@immutable
-class $SliceLoading<T> implements $AsyncSlice<T> {
-  const $SliceLoading();
 }
