@@ -2678,7 +2678,6 @@ final class _UnexpectedFailureCopyWith implements UnexpectedFailureCopyWith {
   }
 }
 
-
 class AppFailureMockData {
   AppFailureMockData._();
 
@@ -2895,7 +2894,6 @@ class UnexpectedFailureMockData {
   }
 }
 
-
 String _boundaryDescribe(Object? value) {
   if (value == null) return 'null';
   final text = value.toString();
@@ -2931,7 +2929,6 @@ List<Object?>? _boundaryList(
   );
   return null;
 }
-
 
 /// Typed lenses over [NetworkFailure] — one per writable field.
 ///
@@ -3532,7 +3529,6 @@ final class UnexpectedFailureLenses {
   static UnexpectedFailure _setCode(UnexpectedFailure root, String? value) =>
       root.copyWith(code: value);
 }
-
 
 /// Typed field descriptors over [NetworkFailure] — one
 /// `ZorphyField` per payload field, inherited fields
@@ -4307,7 +4303,6 @@ abstract final class UnexpectedFailureFields {
       root.copyWith(code: value);
 }
 
-
 extension AppFailureWhenE on AppFailure {
   T when<T>({
     required T Function(NetworkFailure) networkFailure,
@@ -4392,7 +4387,6 @@ extension AppFailureWhenE on AppFailure {
     return orElse();
   }
 }
-
 
 extension NetworkFailureMorphing on NetworkFailure {
   TimeoutFailure changeToTimeoutFailure({String? traceId, String? code}) {
