@@ -71,6 +71,18 @@ void main() {
     expect(stream, isA<ZfaStreamUseCase<_TestIntent, int>>());
     expect(background, isA<ZfaBackgroundUseCase<_TestIntent, int>>());
   });
+
+  test('ZFC-007 middleware surface is exported', () {
+    final policy = PolicyMiddleware<_TestIntent, int>(decide: (_, _) => null);
+    final retry = RetryMiddleware<_TestIntent, int>();
+    final telemetry = const TelemetryMiddleware<_TestIntent, int>();
+    final dedupe = DedupeMiddleware<_TestIntent, int>();
+    expect(policy, isA<ZfaMiddleware<_TestIntent, int>>());
+    expect(retry, isA<ZfaMiddleware<_TestIntent, int>>());
+    expect(telemetry, isA<ZfaMiddleware<_TestIntent, int>>());
+    expect(dedupe, isA<ZfaMiddleware<_TestIntent, int>>());
+    expect(intentDigest(const _TestIntent()), isA<String>());
+  });
 }
 
 final class _TestIntent implements ZorphyIntentBase {
