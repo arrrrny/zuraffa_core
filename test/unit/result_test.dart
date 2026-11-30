@@ -70,6 +70,60 @@ void main() {
     });
   });
 
+  group('Ok / Err value semantics', () {
+    test('== and hashCode compare by carried value/failure', () {
+      final okA = Result<int, AppFailure>.ok(1);
+      final okB = Result<int, AppFailure>.ok(1);
+      final okC = Result<int, AppFailure>.ok(2);
+      expect(okA, okB);
+      expect(okA.hashCode, okB.hashCode);
+      expect(okA == okC, isFalse);
+
+      final errA = Result<int, AppFailure>.err(
+        AppFailure.network(message: 'x'),
+      );
+      final errB = Result<int, AppFailure>.err(
+        AppFailure.network(message: 'x'),
+      );
+      expect(errA, errB);
+      expect(errA.hashCode, errB.hashCode);
+      expect(okA == errA, isFalse);
+    });
+
+    test('toString renders the shape and payload', () {
+      expect(
+        Result<int, AppFailure>.ok(1).toString(),
+        'Ok<int, AppFailure>(1)',
+      );
+      expect(
+        Result<int, AppFailure>.err(
+          AppFailure.notFound(message: 'x'),
+        ).toString(),
+        contains('Err<int, AppFailure>('),
+      );
+    });
+  });
+
+  group('hand-written slice descriptor leaves (\$-prefixed)', () {
+    test(
+      '\$SliceReady / \$SliceFailed / \$SliceLoading construct directly',
+      () {
+        const ready = $SliceReady<int>(value: 5);
+        expect(ready.value, 5);
+
+        final failed = $SliceFailed<int>(
+          failure: AppFailure.timeout(message: 't'),
+          staleData: 3,
+        );
+        expect(failed.failure, isA<TimeoutFailure>());
+        expect(failed.staleData, 3);
+
+        const loading = $SliceLoading<int>();
+        expect(loading, isA<$AsyncSlice<int>>());
+      },
+    );
+  });
+
   group('toAsyncSlice', () {
     test('Ok becomes a SliceReady carrying the value', () {
       final slice = Result<int, AppFailure>.ok(7).toAsyncSlice();

@@ -98,11 +98,18 @@ if [ ! -f "$LCOV" ]; then
     exit 1
 fi
 
-# Sum LF (lines found) and LH (lines hit) across only the package's own lib
-# records. An SF: line opens a record; LF:/LH: carry its counts; end_of_record
-# closes it. A record whose path is not under $ROOT_DIR/lib/ is skipped.
+# Sum LF (lines found) and LH (lines hit) across only the package's own
+# hand-written lib records. An SF: line opens a record; LF:/LH: carry its
+# counts; end_of_record closes it. A record whose path is not under
+# $ROOT_DIR/lib/ is skipped, and so are generated build artifacts
+# (*.g.dart, *.zorphy.dart — part files compiled into their parent library,
+# not hand-written sources; the same exclusion the bootstrap import above
+# applies).
 read -r TOTAL_LF TOTAL_LH < <(awk -v root="$ROOT_DIR/lib/" '
-    /^SF:/ { file = substr($0, 4); keep = (index(file, root) == 1) }
+    /^SF:/ {
+        file = substr($0, 4)
+        keep = (index(file, root) == 1) && file !~ /(\.g|\.zorphy)\.dart$/
+    }
     keep && /^LF:/ { lf = substr($0, 4) + 0 }
     keep && /^LH:/ { lh = substr($0, 4) + 0 }
     /^end_of_record/ {
@@ -131,7 +138,11 @@ if [ "$CUR" -lt "$MIN_SCALED" ]; then
     echo "check_coverage: FAIL — $PCT% < required $MIN%." >&2
     echo "  Uncovered lib/ records:" >&2
     awk -v root="$ROOT_DIR/lib/" '
-        /^SF:/ { file = substr($0, 4); keep = (index(file, root) == 1); lf = 0; lh = 0 }
+        /^SF:/ {
+            file = substr($0, 4)
+            keep = (index(file, root) == 1) && file !~ /(\.g|\.zorphy)\.dart$/
+            lf = 0; lh = 0
+        }
         keep && /^LF:/ { lf = substr($0, 4) + 0 }
         keep && /^LH:/ { lh = substr($0, 4) + 0 }
         /^end_of_record/ {
