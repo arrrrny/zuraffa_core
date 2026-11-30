@@ -1,0 +1,122 @@
+name: CI Gate
+
+on:
+  pull_request:
+    branches: [master]
+
+jobs:
+  # ZFC-017 static gate: the hand-written kernel must stay a zero-tool-time
+  # runtime — no Flutter/analyzer/code_builder imports and no `*Impl`
+  # identifiers (tool/check_invariants.dart). Fails closed on any violation.
+  invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Zero-Impl / zero-Flutter invariant gate
+        run: dart run tool/check_invariants.dart
+
+  # ZFC-017 coverage gate: 100% of the kernel's executable lines must be
+  # covered by the unit/proof suite. A coverage regression fails the build.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Activate coverage formatter
+        run: dart pub global activate coverage
+      - name: 100% coverage gate
+        run: bash scripts/check_coverage.sh --min 100
+
+  # ZFC-017 mutants_gate: a lib change must carry a mutation report that kills
+  # 100% of the kernel mutants. The job regenerates the scoped report and runs
+  # the gate against the real PR diff. Fails closed below 100%.
+  mutation_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate diffs the PR against its merge base, so the full history
+          # (both the base branch tip and the PR commits) must be present.
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      # Scope the (slow) full sweep + `--require-report` to PRs that can affect
+      # the mutation verdict: a lib change, the scope manifest, or the gate
+      # script itself. A test-only / docs-only PR does not couple to the sweep's
+      # runtime; the gate's own diff logic already passes such a PR.
+      - name: Determine whether the mutation sweep is required
+        id: mutation_scope
+        run: |
+          base="origin/${{ github.base_ref }}"
+          changed="$(git diff --name-only "$base"...HEAD)"
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Scoped mutation sweep
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          rm -rf mutation-out
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
+      - name: 100% mutation gate
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          bash scripts/mutation_gate.sh \
+            --base "origin/${{ github.base_ref }}" --head HEAD \
+            --report mutation-out/mutation-test.xunit.xml \
+            --require-report
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      # Resolve dependencies BEFORE formatting so the formatter sees a package
+      # config pinning the package's declared language version, the same
+      # environment the release gate's format step creates after its own
+      # `dart pub get`.
+      - name: Install dependencies
+        run: dart pub get
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Analyze
+        run: dart analyze --fatal-infos
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Run tests
+        run: dart test -j 2

@@ -1,0 +1,80 @@
+name: Dart CI
+
+on:
+  push:
+    branches: [master]
+
+jobs:
+  # ZFC-017 static gate (push twin of ci.yaml's `invariants`).
+  invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Zero-Impl / zero-Flutter invariant gate
+        run: dart run tool/check_invariants.dart
+
+  # ZFC-017 coverage gate (push twin of ci.yaml's `coverage`).
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Activate coverage formatter
+        run: dart pub global activate coverage
+      - name: 100% coverage gate
+        run: bash scripts/check_coverage.sh --min 100
+
+  analyze_and_test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Analyze
+        run: dart analyze --fatal-infos
+      - name: Run tests
+        run: dart test -j 2
+
+  # ZFC-017 mutants_gate (push twin of ci.yaml's `mutation_gate`) — regenerate
+  # the scoped report and fail below 100% on the pushed range. On push to
+  # master there is no PR base; diff the pushed range (`before`..`after`) with
+  # a fallback to HEAD~1..HEAD.
+  mutation_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Scoped mutation sweep
+        run: |
+          dart run mutation_test -f all -o mutation-out mutation-scope.xml
+          git rev-parse HEAD > mutation-out/mutation-run.head
+      - name: 100% mutation gate
+        run: |
+          before="${{ github.event.before }}"
+          after="${{ github.sha }}"
+          report="mutation-out/mutation-test.xunit.xml"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            echo "mutation_gate: no usable before SHA ('$before'); diffing HEAD~1..HEAD"
+            bash scripts/mutation_gate.sh --base "HEAD~1" --head "$after" --report "$report"
+          else
+            bash scripts/mutation_gate.sh --base "$before" --head "$after" --report "$report"
+          fi

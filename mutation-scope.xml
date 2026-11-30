@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation-scope.xml — the 100% mutation gate's sweep config (ZFC-017,
+  mutants_gate).
+
+  The mutation scope is the whole of `lib/`: this package is the hand-written
+  runtime kernel and emits nothing at runtime (AGENTS.md rule 5), so every lib
+  source is pure-unit and mutation-testable. As the kernel grows, every new
+  `lib/**/*.dart` source MUST be added here in the same PR that adds it — the
+  gate fails closed when a lib change has no 100% report for this scope.
+
+  Run from the package root (the repo root):
+
+    dart run mutation_test -f all -o mutation-out mutation-scope.xml
+
+  Each mutant is verified against the unit suite; every mutant must be killed
+  (scripts/mutation_gate.sh reads the xunit report and fails closed below 100%).
+-->
+<mutations version="1.2">
+  <files>
+    <file>lib/zuraffa_core.dart</file>
+  </files>
+  <commands>
+    <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
+  </commands>
+</mutations>

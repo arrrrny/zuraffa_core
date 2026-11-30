@@ -14,5 +14,12 @@ The **only hand-written runtime** in the Zuraffa v8 stack. `zuraffa`, `zuraffa_f
 6. **Wire-capability matrix is defined ONCE** in `test/release/wire_capability_matrix_test.dart`: field kind × (boundary codec, patch envelope, mock seeder). A fix lands on every path or it does not land.
 7. `dart analyze --fatal-infos` clean, `dart test` green, on every commit.
 
+## CI gates (ZFC-017, `.github/workflows/`)
+Every PR and every push to `master` runs, and fails closed on any violation:
+- **Invariants** — `dart run tool/check_invariants.dart` (zero `*Impl`, zero Flutter/analyzer/code_builder imports).
+- **Coverage** — `scripts/check_coverage.sh` requires 100% of `lib/`'s executable lines; a new lib source no test imports is compiled in via a throwaway bootstrap so it cannot pass uncovered.
+- **Mutants** — `scripts/mutation_gate.sh` regenerates the `mutation-scope.xml` sweep and requires 100% of mutants killed. **Every new `lib/**/*.dart` source MUST be added to `mutation-scope.xml` in the same PR.**
+- **Analyze / format / test** — `dart analyze --fatal-infos`, `dart format --set-exit-if-changed`, `dart test -j 2`.
+
 ## Version policy (prerelease-first)
 `zorphy: ^3.0.0-dev.N` only. Never `^2.x`. This package publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257` and is version-locked with `zuraffa` / `zuraffa_codegen`.
