@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 /// The public surface is an allowlist (AGENTS.md rule 2). Adding an export is
 /// a deliberate act that updates this test in the same PR. This pins the
@@ -59,4 +60,49 @@ void main() {
     expect(effect, isA<ZfaEffect>());
     expect(zfaBatch, isA<void Function(void Function())>());
   });
+
+  test('ZFC-006 use case surface is exported', () {
+    final async_ = _TestUseCase();
+    final sync = _TestSyncUseCase();
+    final stream = _TestStreamUseCase();
+    final background = _TestBackgroundUseCase();
+    expect(async_, isA<ZfaUseCase<_TestIntent, int>>());
+    expect(sync, isA<ZfaSyncUseCase<_TestIntent, int>>());
+    expect(stream, isA<ZfaStreamUseCase<_TestIntent, int>>());
+    expect(background, isA<ZfaBackgroundUseCase<_TestIntent, int>>());
+  });
+}
+
+final class _TestIntent implements ZorphyIntentBase {
+  const _TestIntent();
+}
+
+final class _TestUseCase extends ZfaUseCase<_TestIntent, int> {
+  _TestUseCase();
+
+  @override
+  Future<int> execute(_TestIntent intent, ZfaContext ctx) async => 0;
+}
+
+final class _TestSyncUseCase extends ZfaSyncUseCase<_TestIntent, int> {
+  _TestSyncUseCase();
+
+  @override
+  int execute(_TestIntent intent, ZfaContext ctx) => 0;
+}
+
+final class _TestStreamUseCase extends ZfaStreamUseCase<_TestIntent, int> {
+  _TestStreamUseCase();
+
+  @override
+  Stream<int> execute(_TestIntent intent, ZfaContext ctx) =>
+      Stream<int>.empty();
+}
+
+final class _TestBackgroundUseCase
+    extends ZfaBackgroundUseCase<_TestIntent, int> {
+  _TestBackgroundUseCase();
+
+  @override
+  Future<int> execute(_TestIntent intent, ZfaContext ctx) async => 0;
 }
