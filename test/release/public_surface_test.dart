@@ -47,4 +47,16 @@ void main() {
     expect(context.budget, isA<CostBudget>());
     expect(context.child(), isA<ZfaContext>());
   });
+
+  test('ZFC-004 signals surface is exported', () {
+    final owner = Object();
+    final signal = ZfaSignal<int>(owner, 1);
+    final computed = ZfaComputed<int>(owner, () => signal.value + 1);
+    expect(signal, isA<ZfaSignal<int>>());
+    expect(computed, isA<ZfaComputed<int>>());
+    expect(computed.value, 2);
+    final effect = ZfaEffect(owner, () => computed.value);
+    expect(effect, isA<ZfaEffect>());
+    expect(batch, isA<void Function(void Function())>());
+  });
 }
