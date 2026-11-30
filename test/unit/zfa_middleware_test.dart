@@ -488,12 +488,24 @@ void main() {
     test('rejects a depth guard below one hop', () {
       expect(
         () => ZfaReactionBus(maxCascadeDepth: 0),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('must allow at least one reaction hop'),
+          ),
+        ),
         reason: 'a guard of zero would refuse every cascade',
       );
       expect(
         () => ZfaReactionBus(maxCascadeDepth: -1),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('must allow at least one reaction hop'),
+          ),
+        ),
         reason: 'a negative guard would silently disable the handler',
       );
     });
