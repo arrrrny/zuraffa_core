@@ -9,10 +9,15 @@ import 'zfa_middleware.dart';
 ///
 /// The dedupe layer ([DedupeMiddleware]) keys collapsed intents on this string.
 /// [ZorphyIntentBase] is a bare marker with no fields of its own, so the digest
-/// is the intent's [Object.toString]: an intent type that wants distinct intents
-/// to collapse must give them a value-based `toString` (the same contract a
-/// value type's `==` already implies). A `null` intent digests to `'null'`.
-String intentDigest(Object? intent) => '$intent';
+/// combines the intent's [Object.toString] with its [Object.hashCode]: a value
+/// type that gives its instances a value-based `toString` **and** `hashCode`
+/// (the same contract its `==` already implies) collapses value-equal intents,
+/// while a type that overrides neither keys each instance by its identity
+/// [Object.hashCode] and so is never *wrongly* coalesced — the safe direction,
+/// since a missed collapse only runs the handler twice whereas a wrong one drops
+/// a semantically-distinct intent. A `null` intent digests to `'null'`.
+String intentDigest(Object? intent) =>
+    intent == null ? 'null' : '${intent.toString()}@${intent.hashCode}';
 
 /// A policy gate that denies an intent before the onion runs (ZFC-007).
 ///
@@ -25,6 +30,11 @@ String intentDigest(Object? intent) => '$intent';
 /// The middleware holds no state beyond [decide]; the policy decision is the
 /// caller's, which keeps the layer deterministic and rewirable only at
 /// construction.
+///
+/// [decide] is called synchronously and must **not** throw: it is expected to
+/// return a typed [AppFailure] denial (or `null` to allow). A raw (non-
+/// `AppFailure`) throw from [decide] escapes [ZfaPipeline.run]'s `on AppFailure`
+/// boundary as a raw exception, breaking the typed-failures-only contract.
 @immutable
 final class PolicyMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a gate that consults [decide] on every pass.
@@ -161,7 +171,12 @@ final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
     if (existing != null) return existing;
     final future = next(input, context);
     _inFlight[key] = future;
-    future.whenComplete(() => _inFlight.remove(key));
+    // `whenComplete` returns a NEW future that re-throws the inner error; if it
+    // is discarded, a handler that *throws* (including a typed AppFailure from a
+    // throwIfDone checkpoint) surfaces an Unhandled exception at the isolate
+    // level in addition to the caller's Err. The caller still holds `future`, so
+    // mark the derived future's errors handled rather than leaving them unheard.
+    future.whenComplete(() => _inFlight.remove(key)).ignore();
     return future;
   }
 }

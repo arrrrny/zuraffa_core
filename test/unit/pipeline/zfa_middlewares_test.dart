@@ -15,6 +15,15 @@ final class _Intent implements ZorphyIntentBase {
   String toString() => '_Intent($id)';
 }
 
+/// An intent with no `toString`/`hashCode` override: its string form is the
+/// default `Instance of '...'` and its hash is identity-based. It pins the
+/// default digest's guard against coalescing semantically-distinct instances.
+final class _BareIntent implements ZorphyIntentBase {
+  const _BareIntent(this.id);
+
+  final String id;
+}
+
 /// The typed failure of an [Err], or `null` for an [Ok].
 AppFailure? _failureOf(Result<Object?, AppFailure> result) =>
     result.fold((_) => null, (failure) => failure);
@@ -29,8 +38,9 @@ ZfaHandler<String, String> _handler(String value, {AppFailure? failure}) {
 
 void main() {
   group('intentDigest', () {
-    test('keys an intent by its string form', () {
-      expect(intentDigest(const _Intent('a')), '_Intent(a)');
+    test('keys an intent by its string form and identity hash', () {
+      const intent = _Intent('a');
+      expect(intentDigest(intent), '_Intent(a)@${intent.hashCode}');
       expect(intentDigest(null), 'null');
     });
 
@@ -42,6 +52,16 @@ void main() {
       expect(
         intentDigest(const _Intent('a')),
         isNot(intentDigest(const _Intent('b'))),
+      );
+    });
+
+    test('a toString-less intent keys distinct instances apart', () {
+      // No `toString`/`hashCode` override: the string form collapses every
+      // instance to "Instance of '_BareIntent'", so only the identity hash
+      // keeps two distinct intents from sharing a digest.
+      expect(
+        intentDigest(_BareIntent('a')),
+        isNot(intentDigest(_BareIntent('a'))),
       );
     });
   });
@@ -369,6 +389,72 @@ void main() {
       await Future.wait(<Future<Result<String, AppFailure>>>[first, second]);
 
       expect(calls, 1, reason: 'the custom digest keyed both to length 2');
+    });
+
+    test(
+      'a throwing handler surfaces its Err without an unhandled error',
+      () async {
+        // The dedupe layer discards the future `whenComplete` returns; without
+        // `.ignore()` that derived future re-throws the handler's error with no
+        // listener, surfacing an Unhandled exception at the isolate level even
+        // though the caller still gets its Err. package:test fails this test on
+        // any unhandled async error, so a green run pins the `.ignore()`.
+        final failure = AppFailure.network(message: 'boom');
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            DedupeMiddleware<String, String>(),
+          ],
+        );
+
+        final result = await pipeline.run(
+          'x',
+          ZfaContext.root(),
+          handler: (_, _) async => throw failure,
+        );
+
+        expect(result, Err<String, AppFailure>(failure));
+      },
+    );
+
+    test('a toString-less intent is not collapsed with a distinct one', () async {
+      var calls = 0;
+      final pipeline = ZfaPipeline<_BareIntent, String>(
+        middlewares: <ZfaMiddleware<_BareIntent, String>>[
+          DedupeMiddleware<_BareIntent, String>(),
+        ],
+      );
+      // Two distinct (non-const, so not canonicalized) instances share the
+      // default `Instance of ...` string form; only the identity-hash component
+      // of the default digest keeps them apart.
+      final gate = Completer<void>();
+      final first = pipeline.run(
+        _BareIntent('a'),
+        ZfaContext.root(),
+        handler: (input, _) {
+          calls++;
+          return gate.future.then(
+            (_) => Result<String, AppFailure>.ok(input.id),
+          );
+        },
+      );
+      final second = pipeline.run(
+        _BareIntent('a'),
+        ZfaContext.root(),
+        handler: (input, _) {
+          calls++;
+          return gate.future.then(
+            (_) => Result<String, AppFailure>.ok(input.id),
+          );
+        },
+      );
+      gate.complete();
+      await Future.wait(<Future<Result<String, AppFailure>>>[first, second]);
+
+      expect(
+        calls,
+        2,
+        reason: 'distinct toString-less intents are not wrongly coalesced',
+      );
     });
   });
 }
