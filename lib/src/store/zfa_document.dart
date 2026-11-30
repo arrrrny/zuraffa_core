@@ -1,0 +1,52 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../signals/zfa_signals.dart';
+import 'zfa_store.dart';
+
+/// A reactive handle to one entity inside a [ZfaStore] (ZFC-008).
+///
+/// A document is the single-entity view of the normalized store: it reads the
+/// entity stored under [key] through a [ZfaComputed], so [value] recomputes
+/// exactly when the store changes (the computed subscribes to the store's
+/// revision via [ZfaStore.read]). Writes go back through the store, keyed by
+/// the descriptor — the document never mutates the entity in place.
+///
+/// [T] is the entity type; the [descriptor] is the reflection-free seam that
+/// resolves the principal key, diff and patch, so a document is valid under AOT
+/// with no `dart:mirrors`.
+final class ZfaDocument<T extends ZorphyEntityBase> {
+  /// Creates a document over [key] in [store], scoped to [owner]'s reactive
+  /// island.
+  ZfaDocument(
+    ZfaStore store,
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+    Object owner,
+  ) : _store = store,
+      _descriptor = descriptor,
+      _key = key,
+      _value = ZfaComputed<T?>(owner, () => store.read<T>(descriptor, key));
+
+  final ZfaStore _store;
+  final ZorphyEntityDescriptor<T> _descriptor;
+  final Object _key;
+  final ZfaComputed<T?> _value;
+
+  /// The principal key this document addresses.
+  Object get key => _key;
+
+  /// The current entity, or `null` when nothing is stored under [key].
+  T? get value => _value.value;
+
+  /// Whether an entity is currently stored under [key].
+  bool get exists => _value.value != null;
+
+  /// Inserts or replaces the entity under [key] with [next].
+  void update(T next) => _store.upsert<T>(_descriptor, next);
+
+  /// Applies [patch] to the stored entity, when one exists.
+  void patch(ZorphyPatch<T> patch) => _store.patch<T>(_descriptor, _key, patch);
+
+  /// Removes the stored entity, when one exists.
+  void delete() => _store.delete<T>(_descriptor, _key);
+}

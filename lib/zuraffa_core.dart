@@ -15,4 +15,8 @@ export 'src/pipeline/zfa_middleware.dart';
 export 'src/pipeline/zfa_middlewares.dart';
 export 'src/pipeline/zfa_reaction_bus.dart';
 export 'src/signals/zfa_signals.dart';
+export 'src/store/zfa_document.dart';
+export 'src/store/zfa_query.dart';
+export 'src/store/zfa_store.dart';
+export 'src/store/zfa_type_registry.dart';
 export 'src/usecase/zfa_usecase.dart';

@@ -1,0 +1,139 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../signals/zfa_signals.dart';
+import 'zfa_document.dart';
+import 'zfa_query.dart';
+import 'zfa_type_registry.dart';
+
+/// A reactive, normalized entity store (ZFC-008).
+///
+/// The store holds entities of many types, each keyed by its principal key and
+/// bucketed by [ZorphyEntityDescriptor.typeName] — *normalized*, so an entity
+/// is stored exactly once and every reference resolves through its key. All
+/// reflection-free: the store never inspects a runtime type, it resolves keys,
+/// diffs, patches and wire codecs purely through the registered
+/// [ZorphyEntityDescriptor] (AGENTS.md rule 1 — zero `dart:mirrors`).
+///
+/// ## Reactivity
+///
+/// Every mutation bumps an owner-keyed [ZfaSignal] revision. A [ZfaDocument] or
+/// [ZfaQuery] read through [read] / [readAll] inside a [ZfaComputed] or
+/// [ZfaEffect] subscribes that node to the revision, so it recomputes exactly
+/// when the store changes — the same owner-keyed reactive graph the signals
+/// layer (ZFC-004) defines, with the store as one more dependency.
+///
+/// The store is the single owner of its reactive island: pass [owner] to keep
+/// the store and every document/query derived from it on one GC root, or let it
+/// mint a private one.
+final class ZfaStore {
+  /// Creates a store over [registry], scoping its reactive island to [owner]
+  /// (a private owner is minted when none is given).
+  ZfaStore({required ZfaTypeRegistry registry, Object? owner})
+    : this._(registry, owner ?? Object());
+
+  ZfaStore._(this._registry, this._owner)
+    : _revision = ZfaSignal<int>(_owner, 0);
+
+  final ZfaTypeRegistry _registry;
+  final Object _owner;
+  final ZfaSignal<int> _revision;
+
+  /// typeName -> (principal key -> entity).
+  final Map<String, Map<Object, Object>> _data =
+      <String, Map<Object, Object>>{};
+
+  /// The registry this store resolves descriptors through.
+  ZfaTypeRegistry get registry => _registry;
+
+  /// A monotonically increasing change counter, bumped by every mutation.
+  ///
+  /// Reactive nodes subscribe to this counter (via [read] / [readAll]); it is
+  /// exposed so a host can key derived caches off it or assert a mutation
+  /// happened without diffing the whole store.
+  int get revision => _revision.value;
+
+  /// Inserts or replaces [entity], keyed by its principal key, and notifies
+  /// subscribers.
+  void upsert<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    T entity,
+  ) {
+    final key = descriptor.principalKeyOf(entity);
+    final bucket = _data.putIfAbsent(
+      descriptor.typeName,
+      () => <Object, Object>{},
+    );
+    bucket[key] = entity;
+    _bump();
+  }
+
+  /// Reads the entity stored under [key] for [descriptor]'s type.
+  ///
+  /// Inside a [ZfaComputed] / [ZfaEffect] the read subscribes the node to the
+  /// store's revision, so the node recomputes on the next mutation.
+  T? read<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    _revision.value;
+    final bucket = _data[descriptor.typeName];
+    if (bucket == null) return null;
+    return bucket[key] as T?;
+  }
+
+  /// Reads every entity of [descriptor]'s type as a growable list.
+  ///
+  /// Subscribes the reading node to the store's revision, as [read] does.
+  List<T> readAll<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+  ) {
+    _revision.value;
+    final bucket = _data[descriptor.typeName];
+    if (bucket == null) return <T>[];
+    return List<T>.of(bucket.values.whereType<T>());
+  }
+
+  /// Applies [patch] to the entity stored under [key] and returns the result,
+  /// or `null` when the type bucket or key is absent.
+  T? patch<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+    ZorphyPatch<T> patch,
+  ) {
+    final bucket = _data[descriptor.typeName];
+    if (bucket == null) return null;
+    final current = bucket[key] as T?;
+    if (current == null) return null;
+    final next = descriptor.applyPatch(current, patch);
+    bucket[key] = next;
+    _bump();
+    return next;
+  }
+
+  /// Removes the entity stored under [key] and reports whether one was
+  /// removed.
+  bool delete<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    final bucket = _data[descriptor.typeName];
+    if (bucket == null) return false;
+    final removed = bucket.remove(key);
+    if (removed == null) return false;
+    _bump();
+    return true;
+  }
+
+  /// A typed query over [descriptor]'s type.
+  ZfaQuery<T> query<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+  ) => ZfaQuery<T>(this, descriptor);
+
+  /// A reactive handle to the single entity stored under [key].
+  ZfaDocument<T> document<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) => ZfaDocument<T>(this, descriptor, key, _owner);
+
+  void _bump() => _revision.value = _revision.value + 1;
+}
