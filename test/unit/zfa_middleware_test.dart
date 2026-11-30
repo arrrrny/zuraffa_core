@@ -444,14 +444,20 @@ void main() {
     test('halts a chain that outruns maxCascadeDepth', () async {
       // The single reaction consumes its own output type and feeds a *new*
       // intent, so the graph is cyclic but never re-enters a state; only the
-      // depth guard can stop it.
+      // depth guard can stop it. The root carries a deadline so that a mutant
+      // which disables the depth guard ends the chain through the per-hop
+      // [ZfaContext.throwIfDone] checkpoint (a typed timeout) instead of
+      // spinning forever and growing the child-token list until the sweep is
+      // killed — the real path halts in microseconds, far inside the deadline.
       final bus = ZfaReactionBus(maxCascadeDepth: 1);
       bus.onSuccess<int, int>((n, _) => n + 1);
 
       var calls = 0;
       final result = await bus.run(
         1,
-        ZfaContext.root(),
+        ZfaContext.root(
+          deadline: DateTime.now().add(const Duration(seconds: 2)),
+        ),
         handler: (input, _) async {
           calls++;
           return Result<Object?, AppFailure>.ok(input);
