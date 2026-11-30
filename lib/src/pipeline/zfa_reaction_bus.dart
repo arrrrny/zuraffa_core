@@ -65,18 +65,48 @@ typedef _Hop = ({ZfaReaction<Object, Object> reaction, Object? intent});
 ///   already consumed has returned the chain to a state it occupied, so it
 ///   would repeat forever: the bus halts with `code: 'reaction.cycle'`.
 /// - **Depth guard** — the chain may not exceed [maxCascadeDepth] reaction
-///   hops; the bus halts with `code: 'reaction.cycleDepth'`.
+///   hops; when a further hop would exceed it, the bus halts with
+///   `code: 'reaction.cycleDepth'`. The guard counts *fired hops*, so the
+///   handler always gets its first run: `maxCascadeDepth: 1` lets one reaction
+///   fire, and the hop that would be the second is refused instead of
+///   dispatched.
 ///
 /// A reaction that fires again for a *different* intent is not a cycle: a
 /// recursion that terminates (paging, tree walks) is legitimate, and the depth
 /// guard bounds it.
+///
+/// ## Value equality
+///
+/// Both guards identify intents by **value** (`==`), not by identity — the
+/// intent type decides what "the same intent" means. Two consequences:
+///
+/// - A retry-style reaction that maps an intent back to a *value-equal* one
+///   (poll-until-ready, backoff, re-fetch) is halted as a cycle on its second
+///   firing even though each attempt is legitimate. A reaction that needs
+///   retries must make each attempt's intent distinct — carry the attempt
+///   count in the intent — so the chain is a recursion, not a cycle.
+/// - A reaction emitting a new-but-equal intent is caught as a cycle; one
+///   emitting a new instance of a type *without* `==` compares as
+///   always-different and is bounded by the depth guard alone.
 ///
 /// Cancellation, deadline and budget are enforced at every hop through
 /// [ZfaContext.throwIfDone]: a hop that would run through a done context is not
 /// dispatched, and the matching typed failure is returned.
 class ZfaReactionBus {
   /// Creates a bus with the given depth guard (default `8` reaction hops).
-  ZfaReactionBus({this.maxCascadeDepth = 8});
+  ///
+  /// [maxCascadeDepth] must allow at least one hop: a guard below `1` would
+  /// refuse every cascade, which is a wiring mistake, so it is rejected here
+  /// rather than silently mis-bounding the choreography.
+  ZfaReactionBus({this.maxCascadeDepth = 8}) {
+    if (maxCascadeDepth < 1) {
+      throw ArgumentError.value(
+        maxCascadeDepth,
+        'maxCascadeDepth',
+        'must allow at least one reaction hop',
+      );
+    }
+  }
 
   /// The maximum number of reaction hops the bus will fire in one [run].
   final int maxCascadeDepth;
@@ -121,9 +151,11 @@ class ZfaReactionBus {
     final fired = <_Hop>[];
     var current = intent;
     var currentContext = context;
-    // The loop is bounded by the depth guard, never by the reaction graph, so
-    // a mis-wired (or adversarial) graph cannot spin it forever.
-    for (var dispatches = 0; dispatches <= maxCascadeDepth; dispatches++) {
+    // The loop is bounded by the depth guard, never by the reaction graph:
+    // every iteration either returns or records one fired hop, and no hop is
+    // fired past [maxCascadeDepth], so a mis-wired (or adversarial) graph
+    // cannot spin it forever.
+    while (true) {
       final result = await _dispatch(handler, current, currentContext);
       if (result case Err<Object?, AppFailure>(:final failure)) {
         return Err<Object?, AppFailure>(failure);
@@ -132,6 +164,14 @@ class ZfaReactionBus {
       final reaction = _firstMatch(current, output);
       if (reaction == null) {
         return Ok<Object?, AppFailure>(output);
+      }
+      // Count fired hops, not dispatches: the guard refuses the hop that would
+      // exceed it, so the handler's first run is never refused.
+      if (fired.length >= maxCascadeDepth) {
+        return _halt(
+          'Reaction chain exceeded maxCascadeDepth $maxCascadeDepth',
+          'reaction.cycleDepth',
+        );
       }
       final hop = (reaction: reaction, intent: current);
       if (_isCycle(fired, hop)) {
@@ -144,10 +184,6 @@ class ZfaReactionBus {
       current = reaction.resolve(current, output);
       currentContext = _childContext(currentContext, reaction.reactionId);
     }
-    return _halt(
-      'Reaction chain exceeded maxCascadeDepth $maxCascadeDepth',
-      'reaction.cycleDepth',
-    );
   }
 
   /// Runs one hop, mapping a thrown typed failure onto the result channel.
@@ -177,6 +213,11 @@ class ZfaReactionBus {
   }
 
   /// Whether [hop] re-enters a state the chain has already occupied.
+  ///
+  /// The reaction compares by identity — one registration is one node — and the
+  /// consumed intent by value (`==`), so the verdict depends on the intent
+  /// type's equality; the value-equality note on [run] spells out both
+  /// consequences.
   static bool _isCycle(List<_Hop> fired, _Hop hop) {
     for (final previous in fired) {
       if (!identical(previous.reaction, hop.reaction)) continue;
@@ -192,6 +233,12 @@ class ZfaReactionBus {
         AppFailure.policyDenied(message: message, code: code),
       );
 
+  /// The child context for a hop.
+  ///
+  /// [ZfaContext.child] registers the hop's [CancellationToken] on the parent
+  /// (so cancellation reaches it) and that registration lives as long as the
+  /// parent: over a long-lived root context, each hop retains one child token.
+  /// Keep the root per operation, not per process, on a hot path.
   static ZfaContext _childContext(ZfaContext parent, String reactionId) =>
       parent.child(metadata: <String, Object>{'reactionId': reactionId});
 }

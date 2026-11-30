@@ -8,10 +8,20 @@ import '../failure/result.dart';
 ///
 /// It receives the intent and the [ZfaContext] and produces the typed result
 /// the middlewares wrap. A handler never sees the onion around it.
+///
+/// The parameter type is contravariant: a handler declared over a supertype of
+/// `I` (`Object?`, say) is a valid [ZfaHandler] for a pipeline over `I`, because
+/// a handler only ever consumes the intent it is handed. That is legal Dart and
+/// deliberate — it lets one handler serve several intents — but it also means a
+/// mis-wired call site type-checks and then casts at runtime inside the handler.
+/// Declare the handler against the pipeline's `I` unless a wider parameter is
+/// what you mean.
 typedef ZfaHandler<I, O> =
     Future<Result<O, AppFailure>> Function(I intent, ZfaContext context);
 
 /// The continuation a [ZfaMiddleware] calls to run the layers inside it.
+///
+/// The type parameters match [ZfaHandler], so the same contravariance applies.
 typedef ZfaNext<I, O> =
     Future<Result<O, AppFailure>> Function(I intent, ZfaContext context);
 
@@ -40,9 +50,10 @@ abstract interface class ZfaMiddleware<I, O> {
 ///
 /// [run] folds the [middlewares] — in declaration order — around [handler] so
 /// the first middleware is outermost: it is entered first and exited last. The
-/// fold is performed once per call from an immutable list, so two pipelines
-/// built from the same list always intercept in the same order and no shared
-/// mutable state is involved.
+/// fold is performed once per call from the frozen [middlewares] list, so two
+/// pipelines built from the same list always intercept in the same order and no
+/// shared mutable state is involved: the list is an unmodifiable copy, so
+/// mutating the list a pipeline was built from cannot rewire it.
 ///
 /// ```dart
 /// final pipeline = ZfaPipeline<OrderIntent, Order>(
@@ -54,7 +65,11 @@ abstract interface class ZfaMiddleware<I, O> {
 @immutable
 class ZfaPipeline<I, O> {
   /// Creates a pipeline out of [middlewares], outermost first.
-  const ZfaPipeline({required this.middlewares});
+  ///
+  /// The list is copied into an unmodifiable view, so later mutation of the
+  /// caller's list cannot rewire the onion.
+  ZfaPipeline({required List<ZfaMiddleware<I, O>> middlewares})
+    : middlewares = List<ZfaMiddleware<I, O>>.unmodifiable(middlewares);
 
   /// The middlewares in interception order, outermost first.
   final List<ZfaMiddleware<I, O>> middlewares;
@@ -63,16 +78,26 @@ class ZfaPipeline<I, O> {
   ///
   /// The returned future completes with the result produced by the outermost
   /// layer that returned — the handler's result when every layer delegates.
+  ///
+  /// A thrown [AppFailure] is caught here and returned as an [Err]: the
+  /// checkpoint both this class and [ZfaReactionBus] document —
+  /// [ZfaContext.throwIfDone] — *throws* the matching typed failure, so this
+  /// boundary is what keeps the public API's "typed failures only" contract
+  /// (AGENTS.md rule 4) true for a middleware that follows it.
   Future<Result<O, AppFailure>> run(
     I input,
     ZfaContext context, {
     required ZfaHandler<I, O> handler,
-  }) {
+  }) async {
     var next = handler;
     for (final middleware in middlewares.reversed) {
       final inner = next;
       next = (intent, ctx) => middleware.intercept(intent, ctx, inner);
     }
-    return next(input, context);
+    try {
+      return await next(input, context);
+    } on AppFailure catch (failure) {
+      return Err<O, AppFailure>(failure);
+    }
   }
 }

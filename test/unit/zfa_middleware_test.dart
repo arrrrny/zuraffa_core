@@ -47,6 +47,23 @@ final class _ContextSpy implements ZfaMiddleware<String, String> {
   }
 }
 
+/// Throws a typed failure instead of returning one, the way a layer that
+/// follows the [ZfaContext.throwIfDone] checkpoint pattern does.
+final class _Thrower implements ZfaMiddleware<String, String> {
+  _Thrower(this.failure);
+
+  final AppFailure failure;
+
+  @override
+  Future<Result<String, AppFailure>> intercept(
+    String input,
+    ZfaContext ctx,
+    ZfaNext<String, String> next,
+  ) async {
+    throw failure;
+  }
+}
+
 final class _Import {
   const _Import(this.id);
   final String id;
@@ -90,6 +107,10 @@ final class _Sent {
 /// The typed failure of an [Err], or `null` for an [Ok].
 AppFailure? _failureOf(Result<Object?, AppFailure> result) =>
     result.fold((_) => null, (failure) => failure);
+
+/// A top-level int→int identity, so the unmodifiable-view test can build a
+/// reaction literal without registering one on the bus.
+Object? _identityIntent(int n, int _) => n;
 
 /// A [ZfaHandler] that prefixes its input with [prefix], built through the
 /// typedef so the test pins the kernel's handler signature.
@@ -148,6 +169,29 @@ void main() {
         '<middle',
         '<outer',
       ]);
+    });
+
+    test('mutating the caller list does not rewire the pipeline', () async {
+      final log = <String>[];
+      final middlewares = <ZfaMiddleware<String, String>>[
+        _Tracer('outer', log),
+      ];
+      final pipeline = ZfaPipeline<String, String>(middlewares: middlewares);
+
+      middlewares.clear();
+
+      expect(
+        pipeline.middlewares,
+        hasLength(1),
+        reason: 'the pipeline froze its own copy at construction',
+      );
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: (input, _) async => Result<String, AppFailure>.ok(input),
+      );
+      expect(result, Ok<String, AppFailure>('a'));
+      expect(log, <String>['outer>', '<outer']);
     });
 
     test('the outermost layer receives the caller context', () async {
@@ -213,6 +257,29 @@ void main() {
 
       expect(result, Err<String, AppFailure>(failing));
     });
+
+    test('a thrown AppFailure becomes an Err instead of escaping', () async {
+      final failure = AppFailure.cancelled(message: 'stop');
+      final log = <String>[];
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          _Tracer('outer', log),
+          _Thrower(failure),
+        ],
+      );
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: (input, _) async => Result<String, AppFailure>.ok(input),
+      );
+
+      expect(
+        result,
+        Err<String, AppFailure>(failure),
+        reason: 'the outer boundary keeps the typed-failures-only contract',
+      );
+    });
   });
 
   group('ZfaReaction', () {
@@ -242,9 +309,19 @@ void main() {
       bus.onSuccess<int, String>((n, s) => '$n$s');
 
       expect(
-        () => bus.reactions.add(bus.onSuccess<int, int>((n, _) => n)),
+        () => bus.reactions.add(
+          const ZfaReaction<int, int>(
+            reactionId: 'intruder',
+            toIntent: _identityIntent,
+          ),
+        ),
         throwsA(isA<UnsupportedError>()),
         reason: 'a caller reads the graph, it never rewires the bus',
+      );
+      expect(
+        bus.reactions,
+        hasLength(1),
+        reason: 'the failed add registered nothing',
       );
     });
   });
@@ -381,7 +458,11 @@ void main() {
         },
       );
 
-      expect(calls, 2, reason: 'the root plus one cascade hop');
+      expect(
+        calls,
+        2,
+        reason: 'the guard allows one fired hop; the second is refused',
+      );
       expect(
         _failureOf(result),
         isA<PolicyDeniedFailure>().having(
@@ -389,6 +470,19 @@ void main() {
           'code',
           'reaction.cycleDepth',
         ),
+      );
+    });
+
+    test('rejects a depth guard below one hop', () {
+      expect(
+        () => ZfaReactionBus(maxCascadeDepth: 0),
+        throwsA(isA<ArgumentError>()),
+        reason: 'a guard of zero would refuse every cascade',
+      );
+      expect(
+        () => ZfaReactionBus(maxCascadeDepth: -1),
+        throwsA(isA<ArgumentError>()),
+        reason: 'a negative guard would silently disable the handler',
       );
     });
 
