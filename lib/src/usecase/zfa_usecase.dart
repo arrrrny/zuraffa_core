@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../context/zfa_context.dart';
@@ -55,28 +57,40 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 ///
 /// The multi-value sibling of [ZfaUseCase]: [call] returns a [Stream] of [O].
 /// The cooperative cancellation checkpoint runs when [call] is invoked, before
-/// the stream is produced, so a cancelled context throws the typed failure at
-/// the call site rather than mid-stream.
+/// the stream is produced, and **again before every emission**, so a context
+/// cancelled (or a deadline passed / budget exhausted) after [call] returns is
+/// observed mid-stream and unwinds with the typed [AppFailure] rather than
+/// letting the stream keep emitting. This keeps the streaming sibling symmetric
+/// with the async/sync/background ones, which all run under one checkpoint.
 abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
   const ZfaStreamUseCase();
 
-  /// Runs [execute] against a live context, or throws the typed failure when
-  /// the context is already done.
+  /// Runs [execute] against a live context, re-checking the context before each
+  /// emission, or throws the typed failure when the context is already done.
   Stream<O> call(I intent, ZfaContext ctx) {
     ctx.throwIfDone();
-    return execute(intent, ctx);
+    return execute(intent, ctx).transform(
+      StreamTransformer<O, O>.fromHandlers(
+        handleData: (O value, EventSink<O> sink) {
+          ctx.throwIfDone();
+          sink.add(value);
+        },
+      ),
+    );
   }
 
   /// The operation's body. Implemented by subclasses; [call] owns cancellation.
   Stream<O> execute(I intent, ZfaContext ctx);
 }
 
-/// The fire-and-forget use case (ZFC-006).
+/// The awaited, value-discarding use case (ZFC-006).
 ///
-/// The background sibling of [ZfaUseCase]: [call] awaits [execute] but returns
-/// no value to the caller. The cooperative cancellation checkpoint still runs
-/// first, so a cancelled context never starts the background work and [execute]
-/// is left untouched.
+/// The background sibling of [ZfaUseCase]: [call] is `async` and **awaits**
+/// [execute] to completion, then discards its value — the returned
+/// `Future<void>` does not complete until the work finishes, so the caller
+/// cannot actually forget it (it is *awaited, value discarded*, not detached).
+/// The cooperative cancellation checkpoint still runs first, so a cancelled
+/// context never starts the background work and [execute] is left untouched.
 abstract base class ZfaBackgroundUseCase<I extends ZorphyIntentBase, O> {
   const ZfaBackgroundUseCase();
 
