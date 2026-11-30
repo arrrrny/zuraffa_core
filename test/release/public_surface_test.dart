@@ -1,0 +1,42 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+/// The public surface is an allowlist (AGENTS.md rule 2). Adding an export is
+/// a deliberate act that updates this test in the same PR. This pins the
+/// ZFC-002 failure/result surface.
+void main() {
+  test('AppFailure variants are all exported and sealed under AppFailure', () {
+    final failures = <AppFailure>[
+      AppFailure.network(message: 'n'),
+      AppFailure.timeout(message: 't'),
+      AppFailure.boundaryViolation(
+        message: 'b',
+        violations: const [
+          FieldViolation(path: '/x', expected: 'int', actual: 'string'),
+        ],
+      ),
+      AppFailure.cancelled(message: 'c'),
+      AppFailure.interrupted(message: 'i'),
+      AppFailure.conflict(message: 'cf'),
+      AppFailure.notFound(message: 'nf'),
+      AppFailure.policyDenied(message: 'pd'),
+      AppFailure.storage(message: 's'),
+      AppFailure.unexpected(message: 'u'),
+    ];
+    expect(failures, hasLength(10));
+    for (final failure in failures) {
+      expect(failure, isA<AppFailure>());
+    }
+  });
+
+  test('Result, Ok, Err and AsyncSlice are exported', () {
+    final Result<int, AppFailure> ok = Result<int, AppFailure>.ok(1);
+    final Result<int, AppFailure> err = Result<int, AppFailure>.err(
+      AppFailure.notFound(message: 'x'),
+    );
+    expect(ok, isA<Ok<int, AppFailure>>());
+    expect(err, isA<Err<int, AppFailure>>());
+    expect(ok.toAsyncSlice(), isA<SliceReady<int>>());
+    expect(err.toAsyncSlice(), isA<SliceFailed<int>>());
+  });
+}
