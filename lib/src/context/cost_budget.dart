@@ -88,11 +88,12 @@ class CostBudget {
   static bool _exceeds(num spent, num max) => max > 0 && spent >= max;
 
   /// Throws a typed [AppFailure] when the budget is exhausted; otherwise
-  /// returns. The failure is a retryable [AppFailure.network] describing which
-  /// dimension was spent, so callers can branch on the typed failure.
+  /// returns. The failure is a non-retryable [AppFailure.policyDenied]
+  /// describing which dimension was spent, so callers can branch on the typed
+  /// failure without misclassifying exhaustion as a transient error.
   void throwIfExhausted() {
     if (!isExhausted) return;
-    throw AppFailure.network(
+    throw AppFailure.policyDenied(
       message:
           'CostBudget exhausted: '
           'tokens=$_spentTokens/$maxTokens, '

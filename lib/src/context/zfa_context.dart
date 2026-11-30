@@ -86,11 +86,21 @@ class ZfaContext {
     budget.throwIfExhausted();
   }
 
+  static int _idCounter = 0;
+
   static String _newId(DateTime seed, int salt) {
     final micros = seed.microsecondsSinceEpoch;
-    return (micros * 4 + salt).toRadixString(16).padLeft(16, '0');
+    final counter = _idCounter++;
+    return (micros * 8 + salt * 4 + counter).toRadixString(16).padLeft(16, '0');
   }
 
+  /// Equality is value-based for all dimensions **except** [cancellation],
+  /// which compares by identity. [CancellationToken] is a mutable coordination
+  /// primitive (like a [Completer]) — value-based equality over its
+  /// `(isCancelled, reason)` would be unsound because two tokens that are
+  /// equal at one instant diverge the moment either is cancelled. Callers
+  /// that need value semantics for the cancellation dimension must compare
+  /// `cancellation.isCancelled` and `cancellation.reason` explicitly.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

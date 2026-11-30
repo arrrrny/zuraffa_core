@@ -146,5 +146,24 @@ void main() {
       final ctx = ZfaContext.root();
       expect(ctx.toString(), contains(ctx.traceId));
     });
+
+    test('rapid root constructions produce unique trace and span ids', () {
+      final ids = <String>{};
+      for (var i = 0; i < 100; i++) {
+        final ctx = ZfaContext.root();
+        ids.add(ctx.traceId);
+        ids.add(ctx.spanId);
+      }
+      expect(ids.length, 200, reason: 'all 200 ids must be unique');
+    });
+
+    test('rapid child constructions produce unique span ids', () {
+      final root = ZfaContext.root();
+      final spanIds = <String>{};
+      for (var i = 0; i < 100; i++) {
+        spanIds.add(root.child().spanId);
+      }
+      expect(spanIds.length, 100, reason: 'all 100 span ids must be unique');
+    });
   });
 }

@@ -42,10 +42,19 @@ void main() {
       expect(budget.add(requests: 2).isExhausted, isTrue);
     });
 
-    test('throwIfExhausted throws a typed AppFailure when spent', () {
+    test('throwIfExhausted throws a non-retryable AppFailure when spent', () {
       const budget = CostBudget(maxTokens: 5, maxUsd: 1.0, maxRequests: 3);
       final spent = budget.add(tokens: 5);
-      expect(spent.throwIfExhausted, throwsA(isA<AppFailure>()));
+      expect(
+        spent.throwIfExhausted,
+        throwsA(
+          isA<AppFailure>().having(
+            (f) => f.isRetryable,
+            'isRetryable',
+            isFalse,
+          ),
+        ),
+      );
     });
 
     test('equality and hashCode reflect ceilings and spend', () {

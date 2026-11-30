@@ -14,6 +14,11 @@ import '../failure/app_failure.dart';
 /// so it is intentionally **not** immutable and carries no `@immutable`
 /// annotation; the value it coordinates is the cancellation state, observed
 /// through [isCancelled].
+///
+/// Equality is **identity-based** (no `==`/`hashCode` override). This is the
+/// correct semantic for a mutable coordination primitive: value-based equality
+/// over `(isCancelled, reason)` would be unsound because two tokens that are
+/// equal at one instant diverge the moment either is cancelled.
 class CancellationToken {
   CancellationToken._({
     required this.parent,
