@@ -1,2 +1,10 @@
-/// zuraffa_core — kernel/generator package scaffold.
+/// zuraffa_core — the hand-written runtime kernel of the Zuraffa v8 framework.
+///
+/// This is the only hand-written runtime in the stack; `zuraffa`,
+/// `zuraffa_flutter` and every plugin are generated from this kernel's
+/// descriptor types. The public surface below is an allowlist pinned by
+/// `test/release/public_surface_test.dart`.
 library;
+
+export 'src/failure/app_failure.dart';
+export 'src/failure/result.dart';
