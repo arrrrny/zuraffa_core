@@ -33,34 +33,39 @@ void main() {
 
   group('flatMap', () {
     test('chains an Ok-returning function', () {
-      final result = Result<int, AppFailure>.ok(3)
-          .flatMap((v) => Result<int, AppFailure>.ok(v + 1));
+      final result = Result<int, AppFailure>.ok(
+        3,
+      ).flatMap((v) => Result<int, AppFailure>.ok(v + 1));
       expect(result.getOrElse(() => 0), 4);
     });
 
     test('short-circuits on Err', () {
       final failure = AppFailure.conflict(message: 'dup');
-      final result = Result<int, AppFailure>.err(failure)
-          .flatMap((v) => Result<int, AppFailure>.ok(v + 1));
+      final result = Result<int, AppFailure>.err(
+        failure,
+      ).flatMap((v) => Result<int, AppFailure>.ok(v + 1));
       expect(result, isA<Err<int, AppFailure>>());
     });
 
     test('propagates an Err produced by the chain', () {
       final failure = AppFailure.storage(message: 'full');
-      final result = Result<int, AppFailure>.ok(1)
-          .flatMap((_) => Result<int, AppFailure>.err(failure));
+      final result = Result<int, AppFailure>.ok(
+        1,
+      ).flatMap((_) => Result<int, AppFailure>.err(failure));
       expect(result, isA<Err<int, AppFailure>>());
     });
   });
 
   group('fold', () {
     test('folds Ok and Err into a common type', () {
-      final ok = Result<int, AppFailure>.ok(5)
-          .fold((v) => 'ok:$v', (f) => 'err:${f.message}');
+      final ok = Result<int, AppFailure>.ok(
+        5,
+      ).fold((v) => 'ok:$v', (f) => 'err:${f.message}');
       expect(ok, 'ok:5');
 
-      final err = Result<int, AppFailure>.err(AppFailure.timeout(message: 't'))
-          .fold((v) => 'ok:$v', (f) => 'err:${f.message}');
+      final err = Result<int, AppFailure>.err(
+        AppFailure.timeout(message: 't'),
+      ).fold((v) => 'ok:$v', (f) => 'err:${f.message}');
       expect(err, 'err:t');
     });
   });
