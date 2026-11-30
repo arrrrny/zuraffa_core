@@ -11,6 +11,7 @@ export 'src/context/cost_budget.dart';
 export 'src/context/zfa_context.dart';
 export 'src/failure/app_failure.dart';
 export 'src/failure/result.dart';
+export 'src/link/zfa_link.dart';
 export 'src/pipeline/zfa_middleware.dart';
 export 'src/pipeline/zfa_middlewares.dart';
 export 'src/pipeline/zfa_reaction_bus.dart';
