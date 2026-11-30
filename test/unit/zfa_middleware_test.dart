@@ -419,13 +419,19 @@ void main() {
     test('halts a self-feeding reaction cycle', () async {
       final bus = ZfaReactionBus();
       // The handler is idempotent: the intent comes back unchanged, so the
-      // chain re-enters the state it already occupied.
+      // chain re-enters the state it already occupied. The root carries a
+      // deadline so that a mutant which drops the fired-hop bookkeeping (and
+      // so defeats both the cycle check and the depth guard at once) ends the
+      // chain through the per-hop [ZfaContext.throwIfDone] checkpoint instead
+      // of spinning forever; the real path halts on the second firing.
       bus.onSuccess<int, int>((n, out) => n);
 
       var calls = 0;
       final result = await bus.run(
         0,
-        ZfaContext.root(),
+        ZfaContext.root(
+          deadline: DateTime.now().add(const Duration(seconds: 2)),
+        ),
         handler: (input, _) async {
           calls++;
           return Result<Object?, AppFailure>.ok(input);
