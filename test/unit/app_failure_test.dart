@@ -83,6 +83,103 @@ void main() {
     });
   });
 
+  group('hand-written \$AppFailure.from normalization leaf', () {
+    test(
+      'the \$-leaf factory normalizes like the generated AppFailure.from',
+      () {
+        final timeout = $AppFailure.from(TimeoutException('slow'));
+        expect(timeout, isA<$TimeoutFailure>());
+        expect(timeout.isRetryable, isTrue);
+        expect(timeout.message, contains('slow'));
+
+        final unexpected = $AppFailure.from(FormatException('bad'));
+        expect(unexpected, isA<$UnexpectedFailure>());
+        expect(unexpected.isRetryable, isFalse);
+
+        final passthrough = $NetworkFailure(message: 'm');
+        expect($AppFailure.from(passthrough), same(passthrough));
+      },
+    );
+  });
+
+  group(
+    'hand-written descriptor leaves (\$-prefixed Zorphy value classes)',
+    () {
+      test('each \$-leaf constructor builds its fields verbatim', () {
+        final leaves = <$AppFailure>[
+          $NetworkFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: true,
+            code: 'c',
+          ),
+          $TimeoutFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: true,
+            code: 'c',
+          ),
+          $BoundaryViolationFailure(
+            message: 'm',
+            violations: const [
+              FieldViolation(path: '/x', expected: 'int', actual: 'null'),
+            ],
+            traceId: 't',
+            isRetryable: false,
+            code: 'c',
+          ),
+          $CancelledFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: false,
+            code: 'c',
+          ),
+          $InterruptedFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: true,
+            code: 'c',
+          ),
+          $ConflictFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: true,
+            code: 'c',
+          ),
+          $NotFoundFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: false,
+            code: 'c',
+          ),
+          $PolicyDeniedFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: false,
+            code: 'c',
+          ),
+          $StorageFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: true,
+            code: 'c',
+          ),
+          $UnexpectedFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: false,
+            code: 'c',
+          ),
+        ];
+        for (final leaf in leaves) {
+          expect(leaf.message, 'm');
+          expect(leaf.traceId, 't');
+          expect(leaf.code, 'c');
+        }
+      });
+    },
+  );
+
   group('exhaustive switch compiles with zero default arms', () {
     test('every variant maps to a distinct description', () {
       expect(_describe(AppFailure.network(message: 'x')), 'network:x');
