@@ -142,6 +142,85 @@ void main() {
       expect(left, isNot(right));
     });
 
+    test('equality holds when metadata maps are equal', () {
+      final base = ZfaContext.root();
+      final left = ZfaContext(
+        traceId: base.traceId,
+        spanId: base.spanId,
+        deadline: base.deadline,
+        cancellation: base.cancellation,
+        budget: base.budget,
+        metadata: const <String, Object>{'a': 1, 'b': 2},
+      );
+      final right = ZfaContext(
+        traceId: base.traceId,
+        spanId: base.spanId,
+        deadline: base.deadline,
+        cancellation: base.cancellation,
+        budget: base.budget,
+        metadata: const <String, Object>{'a': 1, 'b': 2},
+      );
+      expect(left, right);
+    });
+
+    test(
+      'equality is false when a metadata value differs under the same key',
+      () {
+        final base = ZfaContext.root();
+        final left = ZfaContext(
+          traceId: base.traceId,
+          spanId: base.spanId,
+          deadline: base.deadline,
+          cancellation: base.cancellation,
+          budget: base.budget,
+          metadata: const <String, Object>{'a': 1},
+        );
+        final right = ZfaContext(
+          traceId: base.traceId,
+          spanId: base.spanId,
+          deadline: base.deadline,
+          cancellation: base.cancellation,
+          budget: base.budget,
+          metadata: const <String, Object>{'a': 2},
+        );
+        expect(left, isNot(right));
+      },
+    );
+
+    test('equality is false when metadata maps differ in length', () {
+      final base = ZfaContext.root();
+      final left = ZfaContext(
+        traceId: base.traceId,
+        spanId: base.spanId,
+        deadline: base.deadline,
+        cancellation: base.cancellation,
+        budget: base.budget,
+        metadata: const <String, Object>{'a': 1},
+      );
+      final right = ZfaContext(
+        traceId: base.traceId,
+        spanId: base.spanId,
+        deadline: base.deadline,
+        cancellation: base.cancellation,
+        budget: base.budget,
+        metadata: const <String, Object>{'a': 1, 'b': 2},
+      );
+      expect(left, isNot(right));
+    });
+
+    test('trace and span ids are 16-char hex, span derived from trace', () {
+      final ctx = ZfaContext.root();
+      expect(ctx.traceId.length, 16);
+      expect(ctx.spanId.length, 16);
+      int.parse(ctx.traceId, radix: 16);
+      int.parse(ctx.spanId, radix: 16);
+      // span is _newId(now, 1) right after trace _newId(now, 0): the
+      // counter advances by one and the salt by one, so span - trace == 5.
+      final delta =
+          int.parse(ctx.spanId, radix: 16) - int.parse(ctx.traceId, radix: 16);
+      expect(delta, 5);
+    });
+
     test('toString reports trace and span ids', () {
       final ctx = ZfaContext.root();
       expect(ctx.toString(), contains(ctx.traceId));

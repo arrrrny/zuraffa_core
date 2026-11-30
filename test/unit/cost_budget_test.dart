@@ -73,9 +73,45 @@ void main() {
       expect(a, isNot(a.add(tokens: 1)));
     });
 
+    test('isExhausted when spend exceeds the ceiling, not just reaches it', () {
+      const budget = CostBudget(maxTokens: 5, maxUsd: 1.0, maxRequests: 3);
+      expect(budget.add(tokens: 6).isExhausted, isTrue);
+      expect(budget.add(usd: 2.0).isExhausted, isTrue);
+      expect(budget.add(requests: 4).isExhausted, isTrue);
+    });
+
+    test(
+      'throwIfExhausted message reports each dimension over its ceiling',
+      () {
+        const budget = CostBudget(maxTokens: 5, maxUsd: 1.0, maxRequests: 3);
+        final spent = budget.add(tokens: 5, usd: 1.0, requests: 3);
+        expect(
+          spent.throwIfExhausted,
+          throwsA(
+            isA<AppFailure>().having(
+              (f) => f.message,
+              'message',
+              allOf(
+                contains('tokens=5/5'),
+                contains('usd=1.0/1.0'),
+                contains('requests=3/3'),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
     test('toString reports spend over ceilings', () {
       const budget = CostBudget(maxTokens: 10, maxUsd: 2.0, maxRequests: 4);
-      expect(budget.toString(), contains('tokens: 0/10'));
+      expect(
+        budget.toString(),
+        allOf(
+          contains('tokens: 0/10'),
+          contains('usd: 0.0/2.0'),
+          contains('requests: 0/4'),
+        ),
+      );
     });
   });
 }
