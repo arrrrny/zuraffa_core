@@ -444,6 +444,18 @@ void main() {
         () => StreamBackpressurePolicy.dropOldest(capacity: -1),
         throwsArgumentError,
       );
+      // Pin the message so the `zero+capacity` wording is asserted, not just
+      // the throw (kills the arith `+`->`-` mutant on the message text).
+      expect(
+        () => StreamBackpressurePolicy.dropOldest(capacity: 0),
+        throwsA(
+          isA<ArgumentError>().having(
+            (Object error) => (error as ArgumentError).message,
+            'message',
+            contains('zero+capacity'),
+          ),
+        ),
+      );
     });
   });
 

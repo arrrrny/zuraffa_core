@@ -102,6 +102,19 @@
       differing payloads -> drift) in zfa_world_differential_gate_test.dart.
     -->
     <regex pattern="\szfaDeepEquals\(\s*(world\.payload,\s*real\.payload|real\.payload,\s*world\.payload)\s*\)"/>
+    <!--
+      Equivalent mutant (ZFC-017) in zfa_sync_outbox.dart: the
+      `function.arg2` mutator swaps the two arguments of the abstract
+      declaration `resolve(ZorphyPatch<T> local, ZorphyPatch<T> remote)`
+      -> `resolve(ZorphyPatch<T> remote, ZorphyPatch<T> local)`. Both
+      parameters have the identical type `ZorphyPatch<T>` and the declaration
+      has no body, so the swap only renames the (documentation-only)
+      parameters — the positional override contract is unchanged and no test
+      can distinguish it. The concrete overrides (`=> remote` / `=> local` /
+      `=> merge(...)`) are NOT matched by this pattern (they end in `=> …`,
+      not `);`) and stay in the sweep.
+    -->
+    <regex pattern="\sresolve\(ZorphyPatch&lt;T&gt; local, ZorphyPatch&lt;T&gt; remote\);"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
