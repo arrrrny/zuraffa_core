@@ -1,0 +1,14 @@
+name: zuraffa_core_example
+description: Runnable example of the zuraffa_core runtime kernel — Result, use cases, signals, the normalized store, middleware and the proof harness.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  zuraffa_core:
+    path: ../
+  zorphy_annotation: ^3.0.0-dev.10
+
+dev_dependencies:
+  lints: ^6.1.0

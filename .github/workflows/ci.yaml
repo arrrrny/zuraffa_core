@@ -81,6 +81,19 @@ jobs:
             --report mutation-out/mutation-test.xunit.xml \
             --require-report
 
+  # ZFC-018 docs gate: the runnable example is part of the deliverable, so it
+  # must build and run. A README that documents an example nobody executes
+  # rots silently; this job is the executable half of the docs.
+  example:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Build and run the example
+        run: bash scripts/check_example.sh
+
   format:
     runs-on: ubuntu-latest
     steps:

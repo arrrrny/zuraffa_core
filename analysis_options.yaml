@@ -4,6 +4,12 @@ analyzer:
     unused_import: error
     unused_local_variable: error
     dead_code: error
+  # `example/` is a SEPARATE package with its own pubspec and package config, so
+  # a root-package resolve cannot resolve its imports. It is analyzed by its own
+  # CI job (`bash scripts/check_example.sh`, which runs `dart analyze` from
+  # inside the example after `dart pub get`), never by the root gate.
+  exclude:
+    - example/**
 linter:
   rules:
     - prefer_final_locals
