@@ -8,9 +8,17 @@
 //                       boundary every wire payload is decoded at),
 //   * patch envelope   — `ZorphyPatchWire` field readers (the helpers a
 //                       generated `<Entity>Patch.fromWire` calls),
-//   * mock seeder      — the `<Name>MockData` seed value a generated fixture
-//                       produces, asserted to be a non-null value of the
-//                       field's runtime type.
+//   * mock seeder      — a REPRESENTATIVE sample of the seed value a generated
+//                       `<Name>MockData` fixture produces, asserted to be a
+//                       non-null value of the field's runtime type. This column
+//                       is a representative-sample contract, NOT a runtime
+//                       probe of zorphy's seeder: `MockFixtureEmitter` is an
+//                       emitter that emits Dart SOURCE, is not exported from
+//                       `zorphy.dart`, and exposes no runtime "seed this field"
+//                       entry point. The seeder's KIND COVERAGE is pinned by
+//                       the drift gate below (derived from `seedClassifiedKinds`
+//                       via `recognizedWireKindKeys`), so a new seedable kind
+//                       still fails closed until it gains a row here.
 //
 // The table below IS the contract; each row names the emitter responsible. A
 // single-path fix (e.g. zorphy#215, where enum encode/decode landed on the
@@ -50,11 +58,14 @@ sealed class Cell {
 
 /// A behavior the test PROVES by running zuraffa_core's real runtime.
 ///
-/// All three fields are EXECUTABLE: [_assertionForEncode] and
-/// [_assertionForDecode] turn the contract strings into assertions and THROW on
-/// an unrecognized value, and [jsonSurvives] decides whether a
-/// `jsonDecode(jsonEncode(…))` transport hop is exercised. Mutating any field
-/// therefore fails closed instead of being inert documentation.
+/// All three fields are EXECUTABLE: every [Enforced] encode is exercised by
+/// the runtime `_expectWireForm` in its path's probe (an unrecognized encode
+/// throws there), [decode] is guarded by the executed `_checkDecodeContract`,
+/// and [jsonSurvives] decides whether a `jsonDecode(jsonEncode(…))` transport
+/// hop is exercised. Mutating any field therefore fails closed instead of being
+/// inert documentation. The boundary and patch cells run the real runtime
+/// end-to-end (encode wire form, transport hop, decode resolution); the seed
+/// cell is a representative-sample contract (see the file header).
 final class Enforced extends Cell {
   /// The exact wire form the encoder must produce (e.g. `ISO-8601 String`,
   /// `name`, `instance`, `element-wise`).
@@ -105,48 +116,22 @@ final class WireRow {
   });
 }
 
-/// Maps a cell's `encode` contract to an assertion over [expr].
+/// Asserts a cell's `decode` contract is a label the matrix recognizes.
 ///
-/// An unknown contract throws at GENERATION time, so a mutated cell can never
-/// silently degrade into "no assertion".
-String _assertionForEncode(String encode, String expr, String label) {
-  switch (encode) {
-    case 'instance':
-      return "check($expr != null, '$label: encode=instance (value present)');";
-    case 'instance (JSON int widens)':
-      return 'check(($expr is int || $expr is double), '
-          "'$label: encode=number (int widens to double)');";
-    case 'ISO-8601 String':
-      return 'check($expr is String && DateTime.tryParse($expr as String) != null, '
-          "'$label: encode=ISO-8601 String');";
-    case 'name':
-      return "check($expr is String, '$label: encode=name');";
-    case 'element-wise':
-      return "check($expr is List, '$label: encode=element-wise');";
-    case 'entry-wise':
-      return "check($expr is Map, '$label: encode=entry-wise');";
-    case 'nested toWire()':
-      return "check($expr is Map, '$label: encode=nested toWire()');";
-    case 'encodeT(value)':
-      return "check($expr is Map, '$label: encode=encodeT(value)');";
-    case 'seeded':
-      return "check($expr != null, '$label: encode=seeded');";
-    default:
-      throw StateError('unsupported encode contract "$encode" for $label');
-  }
-}
-
-/// Maps a cell's `decode` contract to an assertion.
-String _assertionForDecode(String decode, String expr, String label) {
+/// The decode label is descriptive metadata — the real decode runs per-kind
+/// through `ZfaCodec` / `ZorphyPatchWire` in the boundary/patch probes, which
+/// never read this string — so this EXECUTED membership check is its single
+/// guard. An unrecognized label throws, so a typo'd cell fails closed instead
+/// of degrading into inert documentation. Encode contracts need no parallel
+/// guard here: every [Enforced] encode is exercised at runtime by
+/// `_expectWireForm` in its path's probe, which throws on an unknown contract.
+void _checkDecodeContract(String decode, String label) {
   switch (decode) {
     case 'is-test':
     case 'by name':
     case 'by value':
-      return "check($expr != null, '$label: decode=$decode (resolved)');";
     case 'asDouble (int→double)':
-      return "check($expr is double, '$label: decode=asDouble');";
     case 'asNum (int preserved)':
-      return "check($expr is num, '$label: decode=asNum');";
     case 'ISO-8601 parse (violation on mismatch)':
     case 'asDateTime (violation on mismatch)':
     case 'enumByName (violation on mismatch)':
@@ -155,7 +140,7 @@ String _assertionForDecode(String decode, String expr, String label) {
     case 'element-wise (re-pathed violations)':
     case 'entry-wise (re-pathed violations)':
     case 'n/a':
-      return "check(true, '$label: decode=$decode');";
+      return;
     default:
       throw StateError('unsupported decode contract "$decode" for $label');
   }
@@ -483,7 +468,9 @@ Set<String> _enforcedKinds(Cell Function(WireRow) pick) =>
     _matrix.where((r) => pick(r) is Enforced).map((r) => r.kind).toSet();
 
 /// Asserts an actual wire [value] against an [Enforced] cell's `encode`
-/// contract — the runtime mirror of [_assertionForEncode].
+/// contract — the single runtime authority for encode contracts (an unknown
+/// contract throws here, so every Enforced encode is fail-closed via its
+/// path's probe).
 void _expectWireForm(Enforced cell, Object? wire, String label) {
   switch (cell.encode) {
     case 'instance':
@@ -766,7 +753,13 @@ Object? _boundarySample(String kind) {
   }
 }
 
-/// A representative typed seed per enforced seed kind.
+/// A REPRESENTATIVE typed seed per enforced seed kind.
+///
+/// This is a representative-sample contract, not a runtime probe of zorphy's
+/// seeder (which is an unexported source emitter with no runtime entry point):
+/// it pins the SHAPE a generated fixture's seed value takes for each kind. The
+/// seeder's kind COVERAGE is enforced separately by the drift gate, derived
+/// from `seedClassifiedKinds`.
 Object? _seedSample(String kind) {
   switch (kind) {
     case 'String':
@@ -841,34 +834,41 @@ void main() {
       );
     });
 
-    test('every Enforced cell field is an executable contract value', () {
-      // These helpers THROW on an unrecognized value. Mutating any encode /
-      // decode string in the matrix therefore fails this test instead of
-      // silently degrading into documentation.
-      for (final row in _matrix) {
-        for (final entry in <(String, Cell)>[
-          ('boundary', row.boundary),
-          ('patch', row.patch),
-          ('seed', row.seed),
-        ]) {
-          final (path, cell) = entry;
-          if (cell is! Enforced) continue;
-          expect(
-            () =>
-                _assertionForEncode(cell.encode, 'value', '$path/${row.kind}'),
-            returnsNormally,
-            reason: '$path/${row.kind}: unsupported encode contract',
-          );
-          expect(
-            () =>
-                _assertionForDecode(cell.decode, 'value', '$path/${row.kind}'),
-            returnsNormally,
-            reason: '$path/${row.kind}: unsupported decode contract',
-          );
-          expect(cell.jsonSurvives, isA<bool>());
+    test(
+      'every Enforced decode contract is recognized and claims JSON transport',
+      () {
+        // Encode contracts need no parallel guard here: every Enforced encode is
+        // exercised at runtime by `_expectWireForm` in its path's probe (an
+        // unrecognized encode throws there). The decode label is metadata the
+        // probes never consult, so it gets its own EXECUTED membership check —
+        // a typo'd decode string fails here instead of being inert documentation.
+        for (final row in _matrix) {
+          for (final entry in <(String, Cell)>[
+            ('boundary', row.boundary),
+            ('patch', row.patch),
+            ('seed', row.seed),
+          ]) {
+            final (path, cell) = entry;
+            if (cell is! Enforced) continue;
+            expect(
+              () => _checkDecodeContract(cell.decode, '$path/${row.kind}'),
+              returnsNormally,
+              reason: '$path/${row.kind}: unsupported decode contract',
+            );
+            // An Enforced cell runs the real runtime end-to-end, transport hop
+            // included, so it MUST claim the JSON transport survives — a real
+            // invariant, not a vacuous `isA<bool>()`.
+            expect(
+              cell.jsonSurvives,
+              isTrue,
+              reason:
+                  '$path/${row.kind}: an Enforced cell must survive a '
+                  'jsonEncode/jsonDecode transport hop',
+            );
+          }
         }
-      }
-    });
+      },
+    );
 
     test('every row names the emitter responsible', () {
       for (final row in _matrix) {
@@ -1032,8 +1032,13 @@ void main() {
 
   group('mock seeder honors the matrix', () {
     test(
-      'every Enforced seed kind is seeded (non-null, right runtime type)',
+      'every Enforced seed kind has a representative non-null sample of its runtime type',
       () {
+        // The seed column is a representative-sample contract (see the file
+        // header): zorphy's `MockFixtureEmitter` is an unexported source
+        // emitter with no runtime entry point, so this asserts the SHAPE a
+        // generated fixture's seed value takes. The seeder's kind coverage is
+        // pinned by the drift gate, derived from `seedClassifiedKinds`.
         final covered = StringBuffer();
         void coverage(String kind) => covered.writeln('COVERAGE:seed:$kind');
 
