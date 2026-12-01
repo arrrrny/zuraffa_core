@@ -145,6 +145,24 @@ void main() {
     await received.future;
     await loopback.close();
   });
+
+  test('ZFC-014 WAL journal + supervisor surface is exported', () {
+    final journal = ZfaWalJournal();
+    final supervisor = ZfaSupervisor(
+      handler: (intent, _) async => Result<Object?, AppFailure>.ok(intent),
+      journal: journal,
+    );
+    final record = journal.append(const _TestIntent());
+    expect(journal, isA<ZfaWalJournal>());
+    expect(supervisor, isA<ZfaSupervisor>());
+    expect(supervisor.journal, same(journal));
+    expect(record, isA<ZfaWalRecord>());
+    expect(record.status, ZfaWalStatus.pending);
+    expect(
+      journal.commit(record.sequence),
+      isA<Ok<ZfaWalRecord, AppFailure>>(),
+    );
+  });
 }
 
 final class _TestIntent implements ZorphyIntentBase {

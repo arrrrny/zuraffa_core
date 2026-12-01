@@ -24,3 +24,5 @@ export 'src/store/zfa_store.dart';
 export 'src/store/zfa_type_registry.dart';
 export 'src/sync/zfa_sync_outbox.dart';
 export 'src/usecase/zfa_usecase.dart';
+export 'src/wal/zfa_supervisor.dart';
+export 'src/wal/zfa_wal_journal.dart';
