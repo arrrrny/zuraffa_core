@@ -74,6 +74,11 @@ final class ZfaClientWins<T> extends ZfaConflictStrategy<T> {
 ///
 /// A tie (equal timestamps) resolves to the local patch, a deterministic
 /// client-favoured break.
+///
+/// The break is deterministic per call, not globally convergent: two replicas
+/// that see the same conflict have their local/remote roles swapped, so on an
+/// exact tie each keeps its own side. Wall-clock skew compounds this, so a
+/// caller must not assume [ZfaLastWriteWins] alone guarantees convergence.
 final class ZfaLastWriteWins<T> extends ZfaConflictStrategy<T> {
   const ZfaLastWriteWins();
 

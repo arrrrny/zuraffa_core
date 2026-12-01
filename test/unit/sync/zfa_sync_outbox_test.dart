@@ -258,6 +258,16 @@ void main() {
       expect(resolved.toWire(), <String, Object?>{'title': 'L'});
     });
 
+    test('lastWriteWins breaks an equal-timestamp tie to the local patch', () {
+      final resolved = const ZfaLastWriteWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: earlier,
+        remoteTime: earlier,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L'});
+    });
+
     test('customMerge delegates to the supplied merge function', () {
       final strategy = ZfaCustomMerge<Doc>(
         ({
