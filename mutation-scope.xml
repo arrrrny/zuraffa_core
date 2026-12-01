@@ -24,6 +24,7 @@
     <file>lib/src/context/cancellation_token.dart</file>
     <file>lib/src/context/cost_budget.dart</file>
     <file>lib/src/context/zfa_context.dart</file>
+    <file>lib/src/controller/zfa_controller.dart</file>
     <file>lib/src/link/zfa_link.dart</file>
     <file>lib/src/pipeline/zfa_middleware.dart</file>
     <file>lib/src/pipeline/zfa_middlewares.dart</file>

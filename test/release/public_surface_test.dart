@@ -89,6 +89,17 @@ void main() {
     expect(background, isA<ZfaBackgroundUseCase<_TestIntent, int>>());
   });
 
+  test('ZFC-015 controller surface is exported', () {
+    final controller = ZfaController<Product, _ProductUseCase>(
+      descriptor: ProductDescriptor.instance,
+      useCase: const _ProductUseCase(),
+      owner: Object(),
+    );
+    expect(controller, isA<ZfaController<Product, _ProductUseCase>>());
+    expect(controller.state, isA<ZfaFeatureState<Product>>());
+    expect(controller.status, isA<ZfaSignal<AsyncSlice<Product>>>());
+  });
+
   test('ZFC-007 middleware surface is exported', () {
     final policy = PolicyMiddleware<_TestIntent, int>(decide: (_, _) => null);
     final retry = RetryMiddleware<_TestIntent, int>();
@@ -184,6 +195,14 @@ void main() {
 
 final class _TestIntent implements ZorphyIntentBase {
   const _TestIntent();
+}
+
+final class _ProductUseCase extends ZfaUseCase<_TestIntent, Product> {
+  const _ProductUseCase();
+
+  @override
+  Future<Product> execute(_TestIntent intent, ZfaContext ctx) async =>
+      const Product(id: 'p1', name: 'Widget', price: 9.99);
 }
 
 final class _TestUseCase extends ZfaUseCase<_TestIntent, int> {
