@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -118,14 +120,30 @@ void main() {
   });
 
   test('ZFC-013 sync outbox surface is exported', () {
-    final outbox = ZfaSyncOutbox<Product>();
-    expect(outbox, isA<ZfaSyncOutbox<Product>>());
+    final outbox = ZfaSyncOutbox<Product, String>();
+    expect(outbox, isA<ZfaSyncOutbox<Product, String>>());
     expect(outbox.isEmpty, isTrue);
     final merged = zfaMergeThreeWay<Product>(
       local: const ProductPatch(<String, Object?>{'name': 'B'}),
       remote: const ProductPatch(<String, Object?>{'price': 9.0}),
     );
     expect(merged, isA<Ok<ZorphyPatch<Product>, AppFailure>>());
+  });
+
+  test('ZFC-011 link surface is exported', () async {
+    ZorphyPatch<Product> decode(Map<String, Object?> wire) =>
+        ProductPatch(Map<String, Object?>.from(wire));
+    final loopback = LoopbackZfaLink<Product>(decode);
+    expect(loopback, isA<ZfaLink<Product>>());
+    // IsolateZfaLink and SocketZfaLink are exported (type literals resolve).
+    expect(IsolateZfaLink<Product>, isNotNull);
+    expect(SocketZfaLink<Product>, isNotNull);
+
+    final received = Completer<void>();
+    loopback.patches.listen((_) => received.complete());
+    await loopback.send(const ProductPatch(<String, Object?>{'name': 'x'}));
+    await received.future;
+    await loopback.close();
   });
 }
 

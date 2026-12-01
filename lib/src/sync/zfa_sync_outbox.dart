@@ -15,21 +15,51 @@ import '../failure/result.dart';
 ///   [ZorphyPatch.composePatches] (`local` first, then `remote`, the
 ///   left-to-right law `apply(x) == remote.apply(local.apply(x))`) and the
 ///   combined patch is returned as an [Ok].
-/// - **Overlapping edits** — the conflict set is non-empty, so both sides
-///   changed the same JSON pointer. The merge is flagged as an
-///   [AppFailure.conflict] (code `sync.conflict`) whose message lists the
-///   conflicting pointers in a stable, sorted order; nothing is composed and
-///   the caller keeps both deltas for a manual resolution.
+/// - **Convergent edits** — both sides changed the same field to the *same*
+///   value (an idempotent retry, or two replicas that independently reached
+///   the same result). The overlap is not a conflict: the shared value is
+///   kept and the merge succeeds. This is resolved without a `base` because
+///   equal outcomes are provably convergent regardless of the ancestor.
+/// - **Divergent edits** — the conflict set still holds a path the two sides
+///   set to *different* values, so both sides changed the same JSON pointer
+///   differently. The merge is flagged as an [AppFailure.conflict] (code
+///   `sync.conflict`) whose message lists the conflicting pointers in a
+///   stable, sorted order; nothing is composed and the caller keeps both
+///   deltas for a manual resolution.
+///
+/// **Limitations (deliberate, conservative):**
+/// - **No `base` / tombstone** — delete-vs-edit cannot be told apart from
+///   edit-vs-edit, so a delete meeting an edit is surfaced as a divergent
+///   conflict rather than silently resolved. A caller that needs true
+///   ancestor reconciliation supplies the resolved deltas; this primitive
+///   only auto-resolves the unambiguous convergent case.
+/// - **Top-level granularity** — [ZorphyPatch.conflictingPaths] intersects
+///   [ZorphyPatch.changedPaths], which is the top-level `toWire()` keys. Two
+///   patches that both touch `address` but different sub-fields collide on
+///   `/address`, and a genuine nested conflict reports `/address` rather than
+///   the exact sub-pointer. The deep fix belongs upstream in zorphy's
+///   `changedPaths`/`conflictingPaths`; until then this merge inherits the
+///   top-level granularity and a same-top-level disjoint edit is reported as
+///   a conflict (pinned by a characterization test).
 ///
 /// The merge is pure and reflection-free: it reads only the patches' changed
-/// paths and their composition, so it is valid under AOT (AGENTS.md rule 1).
+/// paths, their wire values, and their composition, so it is valid under AOT
+/// (AGENTS.md rule 1).
 Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
   required ZorphyPatch<T> local,
   required ZorphyPatch<T> remote,
 }) {
-  final conflicts = local.conflictingPaths(remote);
-  if (conflicts.isNotEmpty) {
-    final paths = conflicts.toList()..sort();
+  final localWire = local.toWire();
+  final remoteWire = remote.toWire();
+  // Keep only the overlaps the two sides set to DIFFERENT values; an overlap
+  // both sides resolved to the same value is convergent, not a conflict.
+  final divergent = <String>{
+    for (final pointer in local.conflictingPaths(remote))
+      if (localWire[pointer.substring(1)] != remoteWire[pointer.substring(1)])
+        pointer,
+  };
+  if (divergent.isNotEmpty) {
+    final paths = divergent.toList()..sort();
     return Result<ZorphyPatch<T>, AppFailure>.err(
       AppFailure.conflict(
         message: 'Three-way merge conflict on: ${paths.join(', ')}',
@@ -55,12 +85,13 @@ Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
 ///
 /// The outbox is the stateful half of the sync primitive; the merge itself is
 /// the pure [zfaMergeThreeWay]. [T] is the entity type the queued patches
-/// apply to.
-final class ZfaSyncOutbox<T extends ZorphyEntityBase> {
-  /// Creates an empty outbox for patches over [T].
+/// apply to; [K] is that entity's principal-key type
+/// ([ZorphyEntityBase] id), so the queue cannot mix keys of different types.
+final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
+  /// Creates an empty outbox for patches over [T] keyed by [K].
   ZfaSyncOutbox();
 
-  final Map<Object, ZorphyPatch<T>> _pending = <Object, ZorphyPatch<T>>{};
+  final Map<K, ZorphyPatch<T>> _pending = <K, ZorphyPatch<T>>{};
 
   /// Whether the queue holds no unsynced patch.
   bool get isEmpty => _pending.isEmpty;
@@ -69,10 +100,10 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase> {
   int get pendingCount => _pending.length;
 
   /// The keys with an unsynced patch, as an unmodifiable snapshot.
-  List<Object> get pendingKeys => List<Object>.unmodifiable(_pending.keys);
+  List<K> get pendingKeys => List<K>.unmodifiable(_pending.keys);
 
   /// Queues [patch] for [key], composing onto a patch already queued for it.
-  void enqueue(Object key, ZorphyPatch<T> patch) {
+  void enqueue(K key, ZorphyPatch<T> patch) {
     final existing = _pending[key];
     _pending[key] = existing == null ? patch : existing.composePatches(patch);
   }
@@ -85,10 +116,10 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase> {
   /// is atomic: the first conflict returns an [AppFailure.conflict] and keeps
   /// the whole queue for a later retry (AGENTS.md rule 4 — the failure is
   /// typed, never a raw exception across the wire).
-  Result<Map<Object, ZorphyPatch<T>>, AppFailure> flush(
-    Map<Object, ZorphyPatch<T>> remote,
+  Result<Map<K, ZorphyPatch<T>>, AppFailure> flush(
+    Map<K, ZorphyPatch<T>> remote,
   ) {
-    final merged = <Object, ZorphyPatch<T>>{};
+    final merged = <K, ZorphyPatch<T>>{};
     for (final entry in _pending.entries) {
       final theirPatch = remote[entry.key];
       if (theirPatch == null) {
@@ -100,10 +131,10 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase> {
         case Ok(:final value):
           merged[entry.key] = value;
         case Err(:final failure):
-          return Result<Map<Object, ZorphyPatch<T>>, AppFailure>.err(failure);
+          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
       }
     }
     _pending.clear();
-    return Result<Map<Object, ZorphyPatch<T>>, AppFailure>.ok(merged);
+    return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(merged);
   }
 }
