@@ -29,6 +29,7 @@
     <file>lib/src/pipeline/zfa_middleware.dart</file>
     <file>lib/src/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/pipeline/zfa_reaction_bus.dart</file>
+    <file>lib/src/plugin/zfa_plugin_contract.dart</file>
     <file>lib/src/proof/zfa_boundary_fuzz_runner.dart</file>
     <file>lib/src/proof/zfa_deep_equals.dart</file>
     <file>lib/src/proof/zfa_proof.dart</file>

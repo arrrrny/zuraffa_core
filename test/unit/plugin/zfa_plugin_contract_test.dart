@@ -1,0 +1,83 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+void main() {
+  group('ZfaPluginContract', () {
+    test('pins pluginApiVersion to 1', () {
+      expect(ZfaPluginContract.pluginApiVersion, 1);
+    });
+
+    test(
+      'describes the JSON GeneratedFileSpec protocol over stdio JSON-RPC',
+      () {
+        const contract = ZfaPluginContract();
+        expect(ZfaPluginContract.pluginApiVersion, 1);
+        expect(contract.protocol, 'json-rpc');
+        expect(contract.transport, 'stdio');
+        expect(contract.configKey, 'zfa.yaml');
+        expect(contract.generatedFileSpecType, 'GeneratedFileSpec');
+        expect(contract.capabilities, <String>['json-rpc', 'stdio']);
+      },
+    );
+
+    test('value equality and hashCode reflect the pinned descriptor', () {
+      const a = ZfaPluginContract();
+      const b = ZfaPluginContract();
+      expect(a == b, isTrue, reason: 'distinct instances are value-equal');
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(a == Object(), isFalse, reason: 'a non-contract is unequal');
+      // A non-canonical instance forces the `other is ZfaPluginContract` branch
+      // of `==` (const instances are identical, so they never reach it).
+      final nonCanonical = ZfaPluginContract();
+      expect(a == nonCanonical, isTrue);
+    });
+
+    test('toWire emits a JSON map pinned to the contract version', () {
+      const contract = ZfaPluginContract();
+      final wire = contract.toWire();
+      expect(wire['pluginApiVersion'], 1);
+      expect(wire['protocol'], 'json-rpc');
+      expect(wire['transport'], 'stdio');
+      expect(wire['configKey'], 'zfa.yaml');
+      expect(wire['generatedFileSpecType'], 'GeneratedFileSpec');
+      expect(wire['capabilities'], isNotEmpty);
+    });
+
+    test('toString renders the pinned contract fields', () {
+      const contract = ZfaPluginContract();
+      expect(
+        contract.toString(),
+        contains('ZfaPluginContract(pluginApiVersion: 1'),
+      );
+      expect(contract.toString(), contains('protocol: json-rpc'));
+      expect(
+        contract.toString(),
+        contains('generatedFileSpecType: GeneratedFileSpec'),
+      );
+    });
+
+    test('fromWire round-trips a contract map', () {
+      const contract = ZfaPluginContract();
+      final decoded = ZfaPluginContract.fromWire(contract.toWire());
+      expect(decoded, contract);
+    });
+
+    test('fromWire rejects a mismatched pluginApiVersion', () {
+      final result = ZfaPluginContract.fromWire(<String, Object?>{
+        'pluginApiVersion': 2,
+        'protocol': 'json-rpc',
+        'transport': 'stdio',
+        'configKey': 'zfa.yaml',
+        'generatedFileSpecType': 'GeneratedFileSpec',
+        'capabilities': <Object?>['json-rpc'],
+      });
+      expect(result, isNull);
+    });
+
+    test('fromWire rejects a malformed (non-map) payload', () {
+      expect(ZfaPluginContract.fromWire(null), isNull);
+      expect(ZfaPluginContract.fromWire('nope'), isNull);
+    });
+  });
+}
