@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -191,6 +192,26 @@ void main() {
 
       await link.close();
       await done.future.timeout(Duration(seconds: 5));
+    });
+
+    test('decodes a raw JSON string frame into a patch', () async {
+      final incoming = ReceivePort();
+      final link = IsolateZfaLink<Product>(
+        outgoing: incoming.sendPort,
+        incoming: incoming,
+        decoder: _decodeProduct,
+      );
+      final received = <Map<String, Object?>>[];
+      final done = Completer<void>();
+      _collect(link, 1, received, done);
+
+      // A JSON string frame takes the String branch of `receive`, decoding the
+      // text into a wire map before the decoder rebuilds the patch.
+      incoming.sendPort.send(jsonEncode(_wire('a', 1)));
+
+      await done.future.timeout(Duration(seconds: 5));
+      expect(received, <Map<String, Object?>>[_wire('a', 1)]);
+      await link.close();
     });
   });
 
