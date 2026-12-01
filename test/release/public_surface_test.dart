@@ -192,6 +192,25 @@ void main() {
     await loopback.close();
   });
 
+  test('backpressure surface is exported', () {
+    final dropOldest = StreamBackpressurePolicy.dropOldest(capacity: 2);
+    final dropLatest = StreamBackpressurePolicy.dropLatest(capacity: 2);
+    final fail = StreamBackpressurePolicy.failOnOverflow(capacity: 2);
+    expect(dropOldest, isA<StreamBackpressurePolicy>());
+    expect(dropLatest, isA<StreamBackpressurePolicy>());
+    expect(fail, isA<StreamBackpressurePolicy>());
+    expect(dropOldest.capacity, 2);
+    expect(dropOldest.isDropOldest, isTrue);
+    expect(dropLatest.isDropLatest, isTrue);
+    expect(fail.isFailOnOverflow, isTrue);
+
+    final buffer = ZfaBackpressureBuffer<int>(dropOldest);
+    buffer.add(1);
+    buffer.add(2);
+    buffer.add(3);
+    expect(buffer.drain(), <int>[2, 3]);
+  });
+
   test('ZFC-016 proof surface is exported', () async {
     final clock = ZfaVirtualClock(1);
     expect(clock.now, clock.epoch);

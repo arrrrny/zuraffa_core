@@ -22,6 +22,7 @@ export 'src/proof/zfa_proof.dart';
 export 'src/signals/zfa_signals.dart';
 export 'src/state/async_slice.dart';
 export 'src/state/zfa_feature_state.dart';
+export 'src/stream/stream_backpressure.dart';
 export 'src/store/zfa_document.dart';
 export 'src/store/zfa_query.dart';
 export 'src/store/zfa_store.dart';

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../context/zfa_context.dart';
+import '../stream/stream_backpressure.dart';
 
 /// The async request/response use case (ZFC-006).
 ///
@@ -62,25 +63,74 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 /// observed mid-stream and unwinds with the typed [AppFailure] rather than
 /// letting the stream keep emitting. This keeps the streaming sibling symmetric
 /// with the async/sync/background ones, which all run under one checkpoint.
+///
+/// A [backpressure] policy bounds a fast producer: the stream buffers up to
+/// [StreamBackpressurePolicy.capacity] values, then drops oldest / drops latest
+/// / fails with a typed [AppFailure] on overflow (ZFC-006). With no policy the
+/// stream is unbounded, exactly as before.
 abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
   const ZfaStreamUseCase();
 
   /// Runs [execute] against a live context, re-checking the context before each
   /// emission, or throws the typed failure when the context is already done.
-  Stream<O> call(I intent, ZfaContext ctx) {
+  ///
+  /// When [backpressure] is given, a producer faster than the consumer is
+  /// bounded by the policy rather than buffering without bound.
+  Stream<O> call(
+    I intent,
+    ZfaContext ctx, {
+    StreamBackpressurePolicy? backpressure,
+  }) {
     ctx.throwIfDone();
-    return execute(intent, ctx).transform(
-      StreamTransformer<O, O>.fromHandlers(
-        handleData: (O value, EventSink<O> sink) {
-          ctx.throwIfDone();
-          sink.add(value);
-        },
-      ),
-    );
+    final source = execute(intent, ctx);
+    if (backpressure == null) {
+      return source.transform(
+        StreamTransformer<O, O>.fromHandlers(
+          handleData: (O value, EventSink<O> sink) {
+            ctx.throwIfDone();
+            sink.add(value);
+          },
+        ),
+      );
+    }
+    return _applyBackpressure(source, ctx, backpressure);
   }
 
   /// The operation's body. Implemented by subclasses; [call] owns cancellation.
   Stream<O> execute(I intent, ZfaContext ctx);
+
+  Stream<O> _applyBackpressure(
+    Stream<O> source,
+    ZfaContext ctx,
+    StreamBackpressurePolicy policy,
+  ) {
+    final buffer = ZfaBackpressureBuffer<O>(policy);
+    late StreamController<O> controller;
+    StreamSubscription<O>? subscription;
+    controller = StreamController<O>(
+      onListen: () {
+        subscription = source.listen(
+          (O value) {
+            ctx.throwIfDone();
+            buffer.add(value);
+            if (buffer.overflowed) {
+              zfaFailOverflow(controller);
+              subscription?.cancel();
+            }
+          },
+          onError: controller.addError,
+          onDone: () {
+            for (final O value in buffer.drain()) {
+              controller.add(value);
+            }
+            controller.close();
+          },
+        );
+      },
+      onCancel: () => subscription?.cancel() ?? Future<void>.value(),
+    );
+    return controller.stream;
+  }
 }
 
 /// The awaited, value-discarding use case (ZFC-006).

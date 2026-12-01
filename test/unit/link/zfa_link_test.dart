@@ -119,6 +119,51 @@ void main() {
       expect(received, isEmpty);
       await subscription.cancel();
     });
+
+    test('failOnOverflow surfaces an InterruptedFailure on overflow', () async {
+      final link = LoopbackZfaLink<Product>(
+        _decodeProduct,
+        backpressure: StreamBackpressurePolicy.failOnOverflow(capacity: 2),
+      );
+      final failure = Completer<Object>();
+      link.patches.listen((_) {}, onError: failure.complete);
+
+      await link.send(_patch('a', 1));
+      await link.send(_patch('b', 2));
+      await link.send(_patch('c', 3));
+
+      final error = await failure.future.timeout(Duration(seconds: 5));
+      expect(
+        error,
+        isA<InterruptedFailure>().having(
+          (f) => f.message,
+          'message',
+          contains('overflow'),
+        ),
+      );
+      await link.close();
+    });
+
+    test('dropOldest keeps the newest frames under overflow', () async {
+      final link = LoopbackZfaLink<Product>(
+        _decodeProduct,
+        backpressure: StreamBackpressurePolicy.dropOldest(capacity: 2),
+      );
+      final received = <Map<String, Object?>>[];
+      final done = Completer<void>();
+      link.patches.listen(
+        (patch) => received.add(patch.toWire()),
+        onDone: done.complete,
+      );
+
+      await link.send(_patch('a', 1));
+      await link.send(_patch('b', 2));
+      await link.send(_patch('c', 3));
+      await link.close();
+      await done.future.timeout(Duration(seconds: 5));
+
+      expect(received, <Map<String, Object?>>[_wire('b', 2), _wire('c', 3)]);
+    });
   });
 
   group('IsolateZfaLink', () {

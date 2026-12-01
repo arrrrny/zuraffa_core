@@ -189,6 +189,26 @@ The four siblings differ only in their return shape: `ZfaSyncUseCase` returns
 cancellation before every emission, and `ZfaBackgroundUseCase` awaits and then
 discards its value — awaited, never detached.
 
+### Bounded backpressure
+
+A producer that outruns its consumer must not buffer without bound.
+`ZfaStreamUseCase.call` and every `ZfaLink` take an optional
+`StreamBackpressurePolicy` that bounds the stream to `capacity` values:
+
+```dart
+final stream = useCase.call(intent, ctx,
+  backpressure: StreamBackpressurePolicy.failOnOverflow(capacity: 16));
+```
+
+- `StreamBackpressurePolicy.dropOldest(capacity: n)` — the freshest `n` values
+  survive; the oldest buffered value is dropped on overflow.
+- `StreamBackpressurePolicy.dropLatest(capacity: n)` — the earliest `n` values
+  survive; the incoming value is dropped on overflow.
+- `StreamBackpressurePolicy.failOnOverflow(capacity: n)` — a full buffer fails
+  the stream with a typed `InterruptedFailure` instead of buffering further.
+
+With no policy the stream stays unbounded, exactly as before.
+
 Because `execute` may throw a typed `AppFailure`, the guards that wrap a use
 case (`ZfaPipeline`, `ZfaController.dispatch`) catch it and return an `Err`,
 which is what keeps the public API's "typed failures only" contract true.
