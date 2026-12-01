@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../failure/app_failure.dart';
+import '../usecase/zfa_usecase.dart' show StreamBackpressurePolicy;
 
 /// Decodes a patch's wire map back into a typed [ZorphyPatch].
 ///
@@ -27,7 +28,11 @@ typedef ZfaPatchDecoder<T> = ZorphyPatch<T> Function(Map<String, Object?> wire);
 /// - **Backpressure.** [send] completes only when the transport has accepted
 ///   the frame; while the consumer has paused [patches], a pending [send] does
 ///   not complete, so a fast producer is held back rather than buffering
-///   without bound.
+///   without bound. A transport built with a [StreamBackpressurePolicy] is the
+///   exception: [patches] is piped through the policy's own bounded buffer, the
+///   base pause gate never fires, and [send] completes immediately — the policy
+///   bounds (and, per its kind, drops or fails on) the buffered patches instead
+///   of holding the producer back.
 /// - **Close.** [close] completes [patches] and tears the transport down;
 ///   sending after close is a no-op and closing twice is a no-op.
 sealed class ZfaLink<T> {
@@ -45,8 +50,13 @@ sealed class ZfaLink<T> {
 /// the backpressure gate and graceful close. A concrete transport supplies only
 /// [_writeFrame] (hand one wire frame to the wire) and [_dispose] (tear the
 /// wire down), and feeds received frames back through [receive].
+///
+/// [backpressure], when given, bounds the patches held for a consumer that
+/// cannot keep up ([StreamBackpressurePolicy]); without one the incoming
+/// stream buffers without bound while the consumer is paused.
 abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
-  _ZfaLinkBase(this._decoder) {
+  _ZfaLinkBase(this._decoder, {StreamBackpressurePolicy? backpressure})
+    : _backpressure = backpressure {
     _controller = StreamController<ZorphyPatch<T>>(
       onPause: () => _paused = Completer<void>(),
       onResume: () {
@@ -57,12 +67,21 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
   }
 
   final ZfaPatchDecoder<T> _decoder;
+  final StreamBackpressurePolicy? _backpressure;
   late final StreamController<ZorphyPatch<T>> _controller;
   Completer<void>? _paused;
   bool _closed = false;
 
   @override
-  Stream<ZorphyPatch<T>> get patches => _controller.stream;
+  Stream<ZorphyPatch<T>> get patches {
+    final policy = _backpressure;
+    final stream = _controller.stream;
+    // Single-listen: `_controller` is single-subscription, and with a policy
+    // each access opens a fresh `policy.pipe(stream)` listen over it, so a
+    // second access/listen throws `StateError`. Callers must obtain [patches]
+    // once and listen once.
+    return policy == null ? stream : policy.pipe(stream);
+  }
 
   @override
   Future<void> send(ZorphyPatch<T> patch) async {
@@ -127,8 +146,9 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
 /// An in-memory [ZfaLink] that loops every sent frame back on its own
 /// [patches] stream — the same-isolate transport.
 final class LoopbackZfaLink<T> extends _ZfaLinkBase<T> {
-  /// Creates a loopback link that decodes incoming frames through [decoder].
-  LoopbackZfaLink(super.decoder);
+  /// Creates a loopback link that decodes incoming frames through [decoder],
+  /// bounding their delivery with [backpressure] when given.
+  LoopbackZfaLink(super.decoder, {super.backpressure});
 
   @override
   Future<void> _writeFrame(Map<String, Object?> frame) async => receive(frame);
@@ -140,13 +160,15 @@ final class LoopbackZfaLink<T> extends _ZfaLinkBase<T> {
 /// An [ZfaLink] over a pair of isolate ports (ZFC-011).
 final class IsolateZfaLink<T> extends _ZfaLinkBase<T> {
   /// Creates a link that sends on [outgoing] and receives on [incoming],
-  /// decoding frames through [decoder].
+  /// decoding frames through [decoder], bounding their delivery with
+  /// [backpressure] when given.
   IsolateZfaLink({
     required SendPort outgoing,
     required ReceivePort incoming,
     required ZfaPatchDecoder<T> decoder,
+    StreamBackpressurePolicy? backpressure,
   }) : _outgoing = outgoing,
-       super(decoder) {
+       super(decoder, backpressure: backpressure) {
     _subscription = incoming.listen(receive);
   }
 
@@ -168,9 +190,12 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
   /// Frames are newline-delimited JSON: each sent patch is one JSON line, and
   /// the receiver splits its byte stream on the newline so a frame that spans
   /// several reads is reassembled before it is decoded.
-  SocketZfaLink({required Socket socket, required ZfaPatchDecoder<T> decoder})
-    : _socket = socket,
-      super(decoder) {
+  SocketZfaLink({
+    required Socket socket,
+    required ZfaPatchDecoder<T> decoder,
+    StreamBackpressurePolicy? backpressure,
+  }) : _socket = socket,
+       super(decoder, backpressure: backpressure) {
     final buffer = <int>[];
     _subscription = socket.listen((List<int> chunk) {
       buffer.addAll(chunk);
