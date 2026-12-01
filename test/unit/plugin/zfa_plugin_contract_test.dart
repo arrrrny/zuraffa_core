@@ -44,6 +44,19 @@ void main() {
       expect(wire['capabilities'], isNotEmpty);
     });
 
+    test('toString renders the pinned contract fields', () {
+      const contract = ZfaPluginContract();
+      expect(
+        contract.toString(),
+        contains('ZfaPluginContract(pluginApiVersion: 1'),
+      );
+      expect(contract.toString(), contains('protocol: json-rpc'));
+      expect(
+        contract.toString(),
+        contains('generatedFileSpecType: GeneratedFileSpec'),
+      );
+    });
+
     test('fromWire round-trips a contract map', () {
       const contract = ZfaPluginContract();
       final decoded = ZfaPluginContract.fromWire(contract.toWire());
