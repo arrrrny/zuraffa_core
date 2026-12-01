@@ -29,6 +29,32 @@ final class _FailUseCase extends ZfaUseCase<_LoadProductIntent, Product> {
       throw AppFailure.network(message: 'boom');
 }
 
+/// A use case that throws a raw (non-[AppFailure]) error (ZFC-015 test double).
+final class _ThrowUseCase extends ZfaUseCase<_LoadProductIntent, Product> {
+  const _ThrowUseCase();
+
+  @override
+  Future<Product> execute(_LoadProductIntent intent, ZfaContext ctx) async =>
+      throw StateError('raw boom');
+}
+
+/// A use case that succeeds on the first call and fails on the second
+/// (ZFC-015 test double for stale-data preservation).
+final class _FlakyUseCase extends ZfaUseCase<_LoadProductIntent, Product> {
+  _FlakyUseCase();
+
+  int _calls = 0;
+
+  @override
+  Future<Product> execute(_LoadProductIntent intent, ZfaContext ctx) async {
+    _calls++;
+    if (_calls == 1) {
+      return Product(id: intent.id, name: 'Loaded', price: 1.0);
+    }
+    throw AppFailure.network(message: 'refresh failed');
+  }
+}
+
 void main() {
   group('ZfaController<D, U>', () {
     final descriptor = ProductDescriptor.instance;
@@ -110,6 +136,66 @@ void main() {
         expect(
           (slice as AsyncSliceFailed<Product>).failure,
           isA<NetworkFailure>(),
+        );
+        // No prior success, so there is no stale data to surface.
+        expect(slice.staleData, isNull);
+      },
+    );
+
+    test(
+      'a raw error from a use case is normalized into a typed failure',
+      () async {
+        final controller = ZfaController<Product, _ThrowUseCase>(
+          descriptor: descriptor,
+          useCase: const _ThrowUseCase(),
+          owner: Object(),
+        );
+
+        final result = await controller.dispatch(
+          const _LoadProductIntent('p1'),
+          ZfaContext.root(),
+        );
+
+        // The raw StateError never escapes — it crosses as an UnexpectedFailure.
+        expect(result, isA<Err<Product, AppFailure>>());
+        final slice = controller.status.value;
+        expect(slice, isA<AsyncSliceFailed<Product>>());
+        expect(
+          (slice as AsyncSliceFailed<Product>).failure,
+          isA<UnexpectedFailure>(),
+        );
+      },
+    );
+
+    test(
+      'a failed refresh surfaces the last good value as staleData',
+      () async {
+        final controller = ZfaController<Product, _FlakyUseCase>(
+          descriptor: descriptor,
+          useCase: _FlakyUseCase(),
+          owner: Object(),
+        );
+
+        final ok = await controller.dispatch(
+          const _LoadProductIntent('p1'),
+          ZfaContext.root(),
+        );
+        expect(ok, isA<Ok<Product, AppFailure>>());
+
+        final failed = await controller.dispatch(
+          const _LoadProductIntent('p1'),
+          ZfaContext.root(),
+        );
+        expect(failed, isA<Err<Product, AppFailure>>());
+
+        final slice = controller.status.value;
+        expect(slice, isA<AsyncSliceFailed<Product>>());
+        final failedSlice = slice as AsyncSliceFailed<Product>;
+        expect(failedSlice.failure, isA<NetworkFailure>());
+        // The last good value is preserved on the failed status.
+        expect(
+          failedSlice.staleData,
+          const Product(id: 'p1', name: 'Loaded', price: 1.0),
         );
       },
     );

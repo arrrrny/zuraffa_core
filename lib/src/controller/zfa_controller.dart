@@ -45,6 +45,7 @@ final class ZfaController<
   final ZfaFeatureState<D> _state;
   final U _useCase;
   final ZfaSignal<AsyncSlice<D>> _status;
+  D? _lastData;
 
   /// The normalized feature state this controller mutates.
   ZfaFeatureState<D> get state => _state;
@@ -60,10 +61,14 @@ final class ZfaController<
   /// The status signal moves to [AsyncSliceLoading] synchronously (before the
   /// first await), so a caller observes the in-flight state immediately. On
   /// success the produced entity is stored under its principal key as an
-  /// [AsyncSliceReady] and the status mirrors it; on a typed [AppFailure] the
-  /// status becomes an [AsyncSliceFailed] carrying the failure and no entity is
-  /// stored. Either way the outcome is returned as a [Result] — the controller
-  /// never rethrows a raw exception (AGENTS.md rule 4).
+  /// [AsyncSliceReady] and the status mirrors it; on a typed [AppFailure] — or
+  /// any raw error a use case lets escape — the status becomes an
+  /// [AsyncSliceFailed] carrying the normalized failure plus the last good
+  /// value as [AsyncSliceFailed.staleData] (when one was already loaded), and no
+  /// new entity is stored. Either way the outcome is returned as a [Result] —
+  /// the controller never rethrows a raw exception (AGENTS.md rule 4): a
+  /// non-[AppFailure] error (a mismatched intent's `TypeError`, a stray
+  /// `StateError`) is normalized through [AppFailure.from] at the boundary.
   Future<Result<D, AppFailure>> dispatch(
     ZorphyIntentBase intent,
     ZfaContext ctx,
@@ -73,12 +78,19 @@ final class ZfaController<
       final data = await _useCase.call(intent, ctx);
       final slice = AsyncSlice<D>.ready(data: data, isRefreshing: false);
       _state.put(data, slice);
+      _lastData = data;
       _status.value = slice;
       return Result<D, AppFailure>.ok(data);
     } on AppFailure catch (failure) {
-      final slice = AsyncSlice<D>.failed(failure: failure);
-      _status.value = slice;
-      return Result<D, AppFailure>.err(failure);
+      return _fail(failure);
+    } on Object catch (error, st) {
+      return _fail(AppFailure.from(error, st));
     }
+  }
+
+  Result<D, AppFailure> _fail(AppFailure failure) {
+    final slice = AsyncSlice<D>.failed(failure: failure, staleData: _lastData);
+    _status.value = slice;
+    return Result<D, AppFailure>.err(failure);
   }
 }
