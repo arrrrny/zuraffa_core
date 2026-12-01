@@ -211,4 +211,105 @@ void main() {
       expect(outbox.pendingKeys, <String>['d1']);
     });
   });
+
+  group('ZfaConflictStrategy', () {
+    final local = const DocPatch(<String, Object?>{'title': 'L'});
+    final remote = const DocPatch(<String, Object?>{'title': 'R'});
+    final earlier = DateTime.utc(2026, 1, 1);
+    final later = DateTime.utc(2026, 1, 2);
+
+    test('serverWins resolves to the remote patch', () {
+      final resolved = const ZfaServerWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: later,
+        remoteTime: earlier,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'R'});
+    });
+
+    test('clientWins resolves to the local patch', () {
+      final resolved = const ZfaClientWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: earlier,
+        remoteTime: later,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L'});
+    });
+
+    test('lastWriteWins picks the remote patch when it is newer', () {
+      final resolved = const ZfaLastWriteWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: earlier,
+        remoteTime: later,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'R'});
+    });
+
+    test('lastWriteWins picks the local patch when it is newer', () {
+      final resolved = const ZfaLastWriteWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: later,
+        remoteTime: earlier,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L'});
+    });
+
+    test('lastWriteWins breaks an equal-timestamp tie to the local patch', () {
+      final resolved = const ZfaLastWriteWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: earlier,
+        remoteTime: earlier,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L'});
+    });
+
+    test('customMerge delegates to the supplied merge function', () {
+      final strategy = ZfaCustomMerge<Doc>(
+        ({
+          required ZorphyPatch<Doc> local,
+          required ZorphyPatch<Doc> remote,
+          required DateTime localTime,
+          required DateTime remoteTime,
+        }) => local.compose(remote),
+      );
+      final resolved = strategy.resolve(
+        local: const DocPatch(<String, Object?>{'title': 'L'}),
+        remote: const DocPatch(<String, Object?>{'body': 'R'}),
+        localTime: earlier,
+        remoteTime: later,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L', 'body': 'R'});
+    });
+  });
+
+  group('ZfaSyncOutbox.compactPendingPatches', () {
+    test('coalesces repeated edits and drops cancelled-out keys', () {
+      final outbox = ZfaSyncOutbox<Doc, String>();
+      outbox.enqueue('d1', const DocPatch(<String, Object?>{'title': 'A'}));
+      outbox.enqueue('d1', const DocPatch(<String, Object?>{'body': 'B'}));
+      outbox.enqueue('d2', const DocPatch(<String, Object?>{}));
+
+      final compacted = outbox.compactPendingPatches();
+
+      expect(compacted.keys, <String>['d1']);
+      expect(compacted['d1']!.toWire(), <String, Object?>{
+        'title': 'A',
+        'body': 'B',
+      });
+      // The queue is left holding exactly the compacted entries.
+      expect(outbox.pendingCount, 1);
+      expect(outbox.pendingKeys, <String>['d1']);
+    });
+
+    test('returns an empty map for an empty queue', () {
+      final outbox = ZfaSyncOutbox<Doc, String>();
+      expect(outbox.compactPendingPatches(), isEmpty);
+      expect(outbox.isEmpty, isTrue);
+    });
+  });
 }
