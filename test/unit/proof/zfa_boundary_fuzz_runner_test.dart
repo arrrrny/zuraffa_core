@@ -145,6 +145,25 @@ void main() {
       expect(wrongType.probe.wire['meta'], isNot(isA<Map>()));
     });
 
+    test('a null seed value derives the fallback wrong-type sentinel', () {
+      // A field whose valid wire value is null: `_wrongTypeFor` cannot derive a
+      // wrong type from null's (absent) runtime type, so it falls through to the
+      // catch-all sentinel — a map, malformed for this string-typed field.
+      final report = ZfaBoundaryFuzzRunner<Note>(
+        descriptor: NoteDescriptor.instance,
+        corpus: <Map<String, Object?>>[
+          <String, Object?>{'id': 'n1', 'body': null},
+        ],
+      ).run();
+      expect(report.rejected, isEmpty);
+      final wrongType = report.rows.singleWhere(
+        (row) =>
+            row.probe.pointer == '/body' && row.probe.category == 'wrong-type',
+      );
+      expect(wrongType.refused, isTrue);
+      expect(wrongType.probe.wire['body'], isA<Map>());
+    });
+
     test('a boundary that leaks a malformed value is a failed case', () {
       // A deliberately lax descriptor: it accepts anything, so every derived
       // case is accepted — the runner must report the leak, not a pass.
@@ -235,6 +254,137 @@ final class Bundle implements ZorphyEntityBase<String> {
 
   @override
   String toString() => 'Bundle($id, $meta)';
+}
+
+/// A fixture entity with a nullable field (ZFC-016 null-seed wrong-type probe).
+///
+/// Its `body` field holds a `String?`, so a corpus seed may carry `null` for it
+/// — the case where `_wrongTypeFor` has no runtime type to derive from and must
+/// use its catch-all sentinel.
+final class Note implements ZorphyEntityBase<String> {
+  const Note({required this.id, required this.body});
+
+  final String id;
+  final String? body;
+
+  Note copyWith({String? id, String? body}) =>
+      Note(id: id ?? this.id, body: body ?? this.body);
+
+  @override
+  bool operator ==(Object other) =>
+      other is Note && other.id == id && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(id, body);
+
+  @override
+  String toString() => 'Note($id, $body)';
+}
+
+/// A minimal patch over [Note] — the test double for a generated patch.
+final class NotePatch implements ZorphyPatch<Note> {
+  const NotePatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Note apply(Note target) => Note(
+    id: changes['id'] as String? ?? target.id,
+    body: changes.containsKey('body')
+        ? changes['body'] as String?
+        : target.body,
+  );
+
+  @override
+  ZorphyPatch<Note> compose(covariant ZorphyPatch<Note> next) => next;
+
+  @override
+  ZorphyPatch<Note> invert(Note before) => const NotePatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// The reflection-free descriptor test double for [Note].
+final class NoteDescriptor implements ZorphyEntityDescriptor<Note> {
+  const NoteDescriptor();
+
+  static const NoteDescriptor instance = NoteDescriptor();
+
+  static final Field<Note, Object?> _id = Field<Note, Object?>(
+    'id',
+    (entity) => entity.id,
+    (entity, value) => entity.copyWith(id: value as String),
+  );
+
+  static final Field<Note, Object?> _body = Field<Note, Object?>(
+    'body',
+    (entity) => entity.body,
+    (entity, value) => entity.copyWith(body: value as String?),
+  );
+
+  @override
+  String get typeName => 'Note';
+
+  @override
+  Field<Note, Object?> get principalKeyField => _id;
+
+  @override
+  List<Field<Note, Object?>> get fields => <Field<Note, Object?>>[_id, _body];
+
+  @override
+  ZorphyPatch<Note> diff(Note previous, Note next) =>
+      NotePatch(<String, Object?>{'id': next.id, 'body': next.body});
+
+  @override
+  Note applyPatch(Note entity, ZorphyPatch<Note> patch) => patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Note entity) => <String, Object?>{
+    'id': entity.id,
+    'body': entity.body,
+  };
+
+  @override
+  ZorphyBoundaryResult<Note> fromWire(Map<String, Object?> raw) {
+    final id = raw['id'];
+    final body = raw['body'];
+    if (id is String && (body == null || body is String)) {
+      return BoundaryOk<Note>(Note(id: id, body: body as String?));
+    }
+    return BoundaryErr<Note>(
+      targetType: 'Note',
+      violations: const <FieldViolation>[],
+    );
+  }
+
+  @override
+  Object principalKeyOf(Note entity) => entity.id;
+
+  @override
+  Field<Note, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.replaceFirst('/', '');
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+
+  @override
+  Set<String> conflictingPaths(ZorphyPatch<Note> a, ZorphyPatch<Note> b) =>
+      a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Note> composePatches(
+    ZorphyPatch<Note> base,
+    ZorphyPatch<Note> next,
+  ) => base.compose(next);
 }
 
 /// A minimal patch over [Bundle] — the test double for a generated patch.
