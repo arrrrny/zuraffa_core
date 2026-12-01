@@ -116,6 +116,17 @@ void main() {
       isA<ZfaDocument<Product>>(),
     );
   });
+
+  test('ZFC-013 sync outbox surface is exported', () {
+    final outbox = ZfaSyncOutbox<Product>();
+    expect(outbox, isA<ZfaSyncOutbox<Product>>());
+    expect(outbox.isEmpty, isTrue);
+    final merged = zfaMergeThreeWay<Product>(
+      local: const ProductPatch(<String, Object?>{'name': 'B'}),
+      remote: const ProductPatch(<String, Object?>{'price': 9.0}),
+    );
+    expect(merged, isA<Ok<ZorphyPatch<Product>, AppFailure>>());
+  });
 }
 
 final class _TestIntent implements ZorphyIntentBase {
