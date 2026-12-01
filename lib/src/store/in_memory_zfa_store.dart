@@ -1,0 +1,184 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import 'zfa_store.dart';
+import 'zfa_store_adapter.dart';
+
+/// An in-memory [ZfaStoreAdapter] over one entity type of a [ZfaStore]
+/// (ZFC-012).
+///
+/// The adapter is the failure-carrying face of the kernel's normalized store:
+/// every read, write and delete goes through the [ZfaStore] the adapter was
+/// built over, so the store's reactivity ([ZfaDocument], [ZfaQuery] and any
+/// [ZfaComputed] reading them) still fires on every mutation the adapter
+/// performs.
+///
+/// ## Seeding from `<Entity>MockData`
+///
+/// [seedMocks] takes a tear-off of the generated `<Entity>MockData.single` and
+/// writes `count` deterministic entities into the store — the mock-first
+/// consumer's one call from an empty store to a populated one. Generation is
+/// deterministic (`single(seed: index)` for `index` in `0..count-1`), so a test
+/// that seeds and a test that asserts the same seeds agree without a fixture.
+final class InMemoryZfaStore<T extends ZorphyEntityBase>
+    implements ZfaStoreAdapter<T> {
+  /// Creates an adapter over [store]'s bucket for [descriptor]'s type.
+  const InMemoryZfaStore({
+    required ZfaStore store,
+    required ZorphyEntityDescriptor<T> descriptor,
+  }) : _store = store,
+       _descriptor = descriptor;
+
+  final ZfaStore _store;
+  final ZorphyEntityDescriptor<T> _descriptor;
+
+  /// The store this adapter reads and writes through.
+  ZfaStore get store => _store;
+
+  @override
+  ZorphyEntityDescriptor<T> get descriptor => _descriptor;
+
+  /// Seeds `count` entities built from [mockSeed] and returns them.
+  ///
+  /// Entity `index` is `mockSeed(seed: index)`, so the seed sequence is the
+  /// deterministic `0, 1, …, count - 1` the generated `<Entity>MockData.single`
+  /// and `.list` both walk.
+  ///
+  /// The whole batch is built and every principal key is resolved **before the
+  /// first write**, so a refused request never half-populates a store: a
+  /// negative [count] (code `store.seed.invalid`), a [mockSeed] that throws on
+  /// any index (also `store.seed.invalid`), and an entity whose principal key
+  /// the descriptor cannot resolve (code `store.seed.unsupported`) all leave
+  /// the store exactly as it was. A typed refusal beats a silent one, and a
+  /// partial seeding is never a state a caller has to reason about.
+  Future<Result<List<T>, AppFailure>> seedMocks(
+    ZfaMockSeedBuilder<T> mockSeed, {
+    int count = 10,
+  }) async {
+    if (count < 0) {
+      return Result<List<T>, AppFailure>.err(
+        AppFailure.storage(
+          message: 'seedMocks refuses a negative count ($count)',
+          code: 'store.seed.invalid',
+        ),
+      );
+    }
+    final seeded = <T>[];
+    for (var index = 0; index < count; index++) {
+      try {
+        seeded.add(mockSeed(seed: index));
+      } on Object catch (error, stackTrace) {
+        return Result<List<T>, AppFailure>.err(
+          _storageFailure(
+            'seedMocks could not build seed $index',
+            error,
+            stackTrace,
+            code: 'store.seed.invalid',
+          ),
+        );
+      }
+    }
+    // Resolve every key while the store is still untouched: a descriptor that
+    // cannot address one entity must not leave `0..k-1` committed.
+    for (var index = 0; index < count; index++) {
+      try {
+        _descriptor.principalKeyOf(seeded[index]);
+      } on Object catch (error, stackTrace) {
+        return Result<List<T>, AppFailure>.err(
+          _storageFailure(
+            'seedMocks could not persist seed $index',
+            error,
+            stackTrace,
+            code: 'store.seed.unsupported',
+          ),
+        );
+      }
+    }
+    for (final entity in seeded) {
+      _store.upsert<T>(_descriptor, entity);
+    }
+    return Result<List<T>, AppFailure>.ok(List<T>.unmodifiable(seeded));
+  }
+
+  /// Normalizes a raw throw from the backing store into a typed [AppFailure].
+  ///
+  /// The breadth at every call site is deliberate, not a stray `catch (e)`:
+  /// this is a kernel boundary (AGENTS.md rule 4), and a descriptor mis-wire
+  /// can throw anything — a `StateError` from a key accessor, a `TypeError`
+  /// from `applyPatch`, or an unexpected error from a generated field
+  /// accessor. `on Object` is the only bound that keeps the "never a raw
+  /// exception" promise for an unknown throw site; narrowing to a type list
+  /// would let the next unanticipated throw cross the boundary instead.
+  AppFailure _storageFailure(
+    String operation,
+    Object error,
+    StackTrace stackTrace, {
+    required String code,
+  }) => AppFailure.storage(
+    message: '$operation: ${AppFailure.from(error, stackTrace).message}',
+    code: code,
+  );
+
+  @override
+  Future<Result<T?, AppFailure>> read(Object key) async =>
+      Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+
+  @override
+  Future<Result<List<T>, AppFailure>> readAll() async =>
+      Result<List<T>, AppFailure>.ok(
+        List<T>.unmodifiable(_store.readAll<T>(_descriptor)),
+      );
+
+  @override
+  Future<Result<T, AppFailure>> upsert(T entity) async {
+    // `ZfaStore.upsert` resolves the principal key through the descriptor and
+    // throws when it cannot address the entity; a mis-wired descriptor must
+    // answer an `Err`, not a raw `StateError`.
+    try {
+      _store.upsert<T>(_descriptor, entity);
+    } on Object catch (error, stackTrace) {
+      return Result<T, AppFailure>.err(
+        _storageFailure(
+          'upsert failed',
+          error,
+          stackTrace,
+          code: 'store.upsert.unsupported',
+        ),
+      );
+    }
+    return Result<T, AppFailure>.ok(entity);
+  }
+
+  @override
+  Future<Result<T, AppFailure>> patch(Object key, ZorphyPatch<T> patch) async {
+    final T? next;
+    try {
+      // `ZfaStore.patch` throws from `descriptor.applyPatch` when a patch value
+      // has the wrong runtime type — reachable straight from decoded wire data.
+      next = _store.patch<T>(_descriptor, key, patch);
+    } on Object catch (error, stackTrace) {
+      return Result<T, AppFailure>.err(
+        _storageFailure(
+          'patch failed',
+          error,
+          stackTrace,
+          code: 'store.patch.invalid',
+        ),
+      );
+    }
+    if (next == null) {
+      return Result<T, AppFailure>.err(
+        AppFailure.notFound(
+          message: 'No ${_descriptor.typeName} is stored under "$key"',
+          code: 'store.missing',
+        ),
+      );
+    }
+    return Result<T, AppFailure>.ok(next);
+  }
+
+  @override
+  Future<Result<bool, AppFailure>> delete(Object key) async =>
+      Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+}

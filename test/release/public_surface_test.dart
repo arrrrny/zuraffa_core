@@ -130,6 +130,28 @@ void main() {
     expect(merged, isA<Ok<ZorphyPatch<Product>, AppFailure>>());
   });
 
+  test('ZFC-012 store adapter surface is exported', () {
+    final registry = ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+      ProductDescriptor.instance,
+    ]);
+    final store = ZfaStore(registry: registry);
+    final inMemory = InMemoryZfaStore<Product>(
+      store: store,
+      descriptor: ProductDescriptor.instance,
+    );
+    final injecting = FaultInjectingStoreAdapter<Product>(inMemory);
+
+    expect(inMemory, isA<ZfaStoreAdapter<Product>>());
+    expect(injecting, isA<ZfaStoreAdapter<Product>>());
+    expect(injecting.delegate, same(inMemory));
+    expect(inMemory.store, same(store));
+    expect(injecting.descriptor, same(ProductDescriptor.instance));
+    expect(ZfaStoreOp.values, hasLength(5));
+
+    injecting.inject(ZfaStoreOp.read, AppFailure.network(message: 'n'));
+    expect(injecting.queuedFaults(ZfaStoreOp.read), 1);
+  });
+
   test('ZFC-011 link surface is exported', () async {
     ZorphyPatch<Product> decode(Map<String, Object?> wire) =>
         ProductPatch(Map<String, Object?>.from(wire));
