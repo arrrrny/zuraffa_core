@@ -11,6 +11,7 @@ export 'src/cache/zfa_store_cache_middleware.dart';
 export 'src/context/cancellation_token.dart';
 export 'src/context/cost_budget.dart';
 export 'src/context/zfa_context.dart';
+export 'src/controller/zfa_controller.dart';
 export 'src/failure/app_failure.dart';
 export 'src/failure/result.dart';
 export 'src/link/zfa_link.dart';
