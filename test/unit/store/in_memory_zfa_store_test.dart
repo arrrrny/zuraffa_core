@@ -1,0 +1,338 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import 'fixtures.dart';
+
+/// The `<Entity>MockData` test double — the shape the zorphy generator emits
+/// for a `@ZorphyEntity` (ZFC-012): a static namespace whose `single` builder
+/// takes only an optional `seed`, and whose `list` builder walks it.
+abstract final class _ProductMockData {
+  static Product single({int seed = 0}) =>
+      Product(id: 'p-$seed', name: 'product-$seed', price: seed + 0.5);
+}
+
+void main() {
+  late ZfaStore store;
+  late InMemoryZfaStore<Product> adapter;
+
+  setUp(() {
+    store = ZfaStore(
+      registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+        ProductDescriptor.instance,
+      ]),
+    );
+    adapter = InMemoryZfaStore<Product>(
+      store: store,
+      descriptor: ProductDescriptor.instance,
+    );
+  });
+
+  group('InMemoryZfaStore — seeding from <Entity>MockData', () {
+    test('seedMocks seeds `count` entities from MockData.single', () async {
+      final result = await adapter.seedMocks(_ProductMockData.single, count: 3);
+
+      final seeded = result.fold(
+        (value) => value,
+        (failure) => fail('seeding failed: $failure'),
+      );
+      expect(seeded, <Product>[
+        const Product(id: 'p-0', name: 'product-0', price: 0.5),
+        const Product(id: 'p-1', name: 'product-1', price: 1.5),
+        const Product(id: 'p-2', name: 'product-2', price: 2.5),
+      ]);
+    });
+
+    test('seedMocks writes every seeded entity into the store', () async {
+      await adapter.seedMocks(_ProductMockData.single, count: 3);
+
+      expect(store.readAll<Product>(ProductDescriptor.instance), hasLength(3));
+      final read = await adapter.read('p-1');
+      expect(
+        read,
+        const Ok<Product?, AppFailure>(
+          Product(id: 'p-1', name: 'product-1', price: 1.5),
+        ),
+      );
+    });
+
+    test('seedMocks defaults to 10 entities when no count is given', () async {
+      final result = await adapter.seedMocks(_ProductMockData.single);
+
+      final seeded = result.fold(
+        (value) => value,
+        (failure) => fail('seeding failed: $failure'),
+      );
+      expect(seeded, hasLength(10));
+      expect(store.readAll<Product>(ProductDescriptor.instance), hasLength(10));
+    });
+
+    test(
+      'seedMocks with count 0 seeds nothing and reports an empty list',
+      () async {
+        final result = await adapter.seedMocks(
+          _ProductMockData.single,
+          count: 0,
+        );
+
+        final seeded = result.fold(
+          (value) => value,
+          (failure) => fail('seeding failed: $failure'),
+        );
+        expect(seeded, isEmpty);
+        expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+      },
+    );
+
+    test(
+      'seedMocks refuses a negative count with a typed storage failure',
+      () async {
+        final result = await adapter.seedMocks(
+          _ProductMockData.single,
+          count: -1,
+        );
+
+        final failure = result.fold(
+          (value) => fail('a negative count must not seed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.seed.invalid');
+        expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+      },
+    );
+
+    test(
+      'a mock whose descriptor cannot key it is refused, not stored',
+      () async {
+        final unkeyable = InMemoryZfaStore<Product>(
+          store: store,
+          descriptor: _UnkeyableProductDescriptor.instance,
+        );
+
+        final result = await unkeyable.seedMocks(
+          _ProductMockData.single,
+          count: 1,
+        );
+
+        final failure = result.fold(
+          (value) => fail('an unkeyable mock must not seed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.seed.unsupported');
+        expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+      },
+    );
+
+    test('re-seeding the same seeds replaces, never duplicates', () async {
+      await adapter.seedMocks(_ProductMockData.single, count: 2);
+      await adapter.seedMocks(_ProductMockData.single, count: 2);
+
+      expect(store.readAll<Product>(ProductDescriptor.instance), hasLength(2));
+    });
+  });
+
+  group('InMemoryZfaStore — adapter operations', () {
+    test('read returns the stored entity for a present key', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      expect(
+        await adapter.read('p1'),
+        const Ok<Product?, AppFailure>(Product(id: 'p1', name: 'A', price: 1)),
+      );
+    });
+
+    test('read reports an absent key as Ok(null)', () async {
+      expect(await adapter.read('nope'), isA<Ok<Product?, AppFailure>>());
+      expect(await adapter.read('nope'), const Ok<Product?, AppFailure>(null));
+    });
+
+    test('readAll returns every entity of the type', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+
+      final result = await adapter.readAll();
+      final all = result.fold(
+        (value) => value,
+        (failure) => fail('readAll failed: $failure'),
+      );
+      expect(all, hasLength(2));
+    });
+
+    test('readAll is empty for an empty store', () async {
+      final result = await adapter.readAll();
+      final all = result.fold(
+        (value) => value,
+        (failure) => fail('readAll failed: $failure'),
+      );
+      expect(all, isEmpty);
+    });
+
+    test('readAll hands back an unmodifiable list', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      final result = await adapter.readAll();
+      final all = result.fold(
+        (value) => value,
+        (failure) => fail('readAll failed: $failure'),
+      );
+      expect(
+        () => all.add(const Product(id: 'p2', name: 'B', price: 2)),
+        throwsUnsupportedError,
+      );
+    });
+
+    test('upsert stores the entity and reports it', () async {
+      const product = Product(id: 'p1', name: 'A', price: 1);
+
+      expect(
+        await adapter.upsert(product),
+        const Ok<Product, AppFailure>(product),
+      );
+      expect(await adapter.read('p1'), const Ok<Product?, AppFailure>(product));
+    });
+
+    test(
+      'upsert replaces an entity already stored under the same key',
+      () async {
+        await adapter.upsert(const Product(id: 'p1', name: 'A', price: 1));
+        await adapter.upsert(const Product(id: 'p1', name: 'B', price: 2));
+
+        expect(
+          store.readAll<Product>(ProductDescriptor.instance),
+          hasLength(1),
+        );
+        expect(
+          await adapter.read('p1'),
+          const Ok<Product?, AppFailure>(
+            Product(id: 'p1', name: 'B', price: 2),
+          ),
+        );
+      },
+    );
+
+    test('patch applies the patch and reports the patched entity', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      final result = await adapter.patch(
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'B'}),
+      );
+      expect(
+        result,
+        const Ok<Product, AppFailure>(Product(id: 'p1', name: 'B', price: 1)),
+      );
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        const Product(id: 'p1', name: 'B', price: 1),
+      );
+    });
+
+    test('patch on an absent key is a typed NotFoundFailure', () async {
+      final result = await adapter.patch(
+        'nope',
+        const ProductPatch(<String, Object?>{'name': 'B'}),
+      );
+
+      final failure = result.fold(
+        (value) => fail('patching an absent key must fail: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<NotFoundFailure>());
+      expect(failure.code, 'store.missing');
+    });
+
+    test('delete removes a present entity and reports true', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      expect(await adapter.delete('p1'), const Ok<bool, AppFailure>(true));
+      expect(await adapter.read('p1'), const Ok<Product?, AppFailure>(null));
+    });
+
+    test('delete reports an absent key as Ok(false)', () async {
+      expect(await adapter.delete('nope'), const Ok<bool, AppFailure>(false));
+    });
+
+    test('descriptor is the one the adapter was built over', () {
+      expect(adapter.descriptor, same(ProductDescriptor.instance));
+    });
+  });
+}
+
+/// A descriptor that delegates every member to [ProductDescriptor] but throws
+/// when asked for an entity's principal key — the shape of a mis-wired
+/// generated descriptor. It pins ZFC-012's fail-closed seeding: a mock the
+/// descriptor cannot key is refused with a typed failure, never stored under a
+/// bogus slot.
+final class _UnkeyableProductDescriptor
+    implements ZorphyEntityDescriptor<Product> {
+  const _UnkeyableProductDescriptor();
+
+  static const _UnkeyableProductDescriptor instance =
+      _UnkeyableProductDescriptor();
+
+  static const ProductDescriptor _inner = ProductDescriptor.instance;
+
+  @override
+  String get typeName => _inner.typeName;
+
+  @override
+  Field<Product, Object?> get principalKeyField => _inner.principalKeyField;
+
+  @override
+  List<Field<Product, Object?>> get fields => _inner.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      _inner.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      _inner.applyPatch(entity, patch);
+
+  @override
+  Map<String, Object?> toWire(Product entity) => _inner.toWire(entity);
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
+      _inner.fromWire(raw);
+
+  @override
+  Object principalKeyOf(Product entity) =>
+      throw StateError('principal key is not resolvable');
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      _inner.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> a,
+    ZorphyPatch<Product> b,
+  ) => _inner.conflictingPaths(a, b);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> base,
+    ZorphyPatch<Product> next,
+  ) => _inner.composePatches(base, next);
+}
