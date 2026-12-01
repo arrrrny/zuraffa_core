@@ -74,6 +74,12 @@ final class ZfaSupervisor {
   /// Returns the records this pass replayed in sequence order. The replay is
   /// bounded: a backlog larger than [recoveryBound] is drained over several
   /// passes, never in one unbounded sweep.
+  ///
+  /// A pass that replays nothing returns `Ok([])`. That is also what a pass
+  /// over an empty journal returns, so a caller monitoring for a stuck backlog
+  /// (every handler failing) distinguishes the two by the journal: after a
+  /// zero-replay pass, [ZfaSupervisor.journal].pending is non-empty exactly
+  /// when records were left behind. No separate signal is needed.
   Future<Result<List<ZfaWalRecord>, AppFailure>> recover(
     ZfaContext context,
   ) async {
@@ -86,6 +92,10 @@ final class ZfaSupervisor {
       );
       switch (outcome) {
         case Ok():
+          // `commit` cannot fail here: `record` came from this journal's own
+          // pending batch and the journal is append-only (no removal API), so
+          // the sequence is always present. The record is therefore committed
+          // the moment the handler succeeds — adding it to `replayed` is sound.
           _journal.commit(record.sequence);
           replayed.add(record);
         case Err():

@@ -122,6 +122,13 @@ final class ZfaWalJournal {
   /// The intent originally appended at [sequence], or `null` when no record
   /// sits there. Recovery re-runs the handler against this live instance, so a
   /// replay replays the very command that was journaled (ZFC-014).
+  ///
+  /// The `null` return is deliberately ambiguous: it means EITHER an
+  /// out-of-range [sequence] OR a valid record whose appended intent was
+  /// itself `null` ([append] accepts `null`). A caller that must tell the two
+  /// apart checks [length] / [records] for the sequence first. Recovery never
+  /// hits the ambiguity — its loop only visits sequences drawn from [recover],
+  /// which are always in range.
   Object? intentAt(int sequence) =>
       sequence >= 0 && sequence < _intents.length ? _intents[sequence] : null;
 
