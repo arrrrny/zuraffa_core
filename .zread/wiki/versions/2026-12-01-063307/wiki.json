@@ -1,0 +1,217 @@
+{
+  "id": "2026-12-01-063307",
+  "generated_at": "2026-12-01T06:33:07.073832Z",
+  "language": "en",
+  "pages": [
+    {
+      "slug": "01-overview",
+      "title": "Overview",
+      "file": "01-overview.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "02-quick-start",
+      "title": "Quick Start",
+      "file": "02-quick-start.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "03-running-the-executable-example",
+      "title": "Running the Executable Example",
+      "file": "03-running-the-executable-example.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "04-kernel-architecture-and-the-three-layer-zuraffa-v8-stack",
+      "title": "Kernel Architecture and the Three-Layer Zuraffa v8 Stack",
+      "file": "04-kernel-architecture-and-the-three-layer-zuraffa-v8-stack.md",
+      "section": "Get Started",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "05-non-negotiable-kernel-rules-and-dependency-boundaries",
+      "title": "Non-Negotiable Kernel Rules and Dependency Boundaries",
+      "file": "05-non-negotiable-kernel-rules-and-dependency-boundaries.md",
+      "section": "Get Started",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "06-sealed-result-and-appfailure-type-hierarchy",
+      "title": "Sealed Result and AppFailure Type Hierarchy",
+      "file": "06-sealed-result-and-appfailure-type-hierarchy.md",
+      "section": "Deep Dive",
+      "level": "Beginner"
+    },
+    {
+      "slug": "07-hierarchical-zfacontext-and-cooperative-checkpoints",
+      "title": "Hierarchical ZfaContext and Cooperative Checkpoints",
+      "file": "07-hierarchical-zfacontext-and-cooperative-checkpoints.md",
+      "section": "Deep Dive",
+      "group": "Execution Context and Cancellation",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "08-cancellationtoken-trees-and-monotonic-costbudget-tracking",
+      "title": "CancellationToken Trees and Monotonic CostBudget Tracking",
+      "file": "08-cancellationtoken-trees-and-monotonic-costbudget-tracking.md",
+      "section": "Deep Dive",
+      "group": "Execution Context and Cancellation",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "09-use-case-templates-sync-async-stream-and-background",
+      "title": "Use Case Templates: Sync, Async, Stream, and Background",
+      "file": "09-use-case-templates-sync-async-stream-and-background.md",
+      "section": "Deep Dive",
+      "group": "Use Cases and Feature Controllers",
+      "level": "Beginner"
+    },
+    {
+      "slug": "10-pure-dart-zfacontroller-and-normalized-zfafeaturestate",
+      "title": "Pure-Dart ZfaController and Normalized ZfaFeatureState",
+      "file": "10-pure-dart-zfacontroller-and-normalized-zfafeaturestate.md",
+      "section": "Deep Dive",
+      "group": "Use Cases and Feature Controllers",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "11-patchdraft-composition-and-asyncslice-wire-codecs",
+      "title": "PatchDraft Composition and AsyncSlice Wire Codecs",
+      "file": "11-patchdraft-composition-and-asyncslice-wire-codecs.md",
+      "section": "Deep Dive",
+      "group": "Use Cases and Feature Controllers",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect",
+      "title": "Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect",
+      "file": "12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect.md",
+      "section": "Deep Dive",
+      "group": "Reactive Signals and Normalized Entity Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "13-signal-scheduling-batch-transactions-and-re-entrancy-guards",
+      "title": "Signal Scheduling, Batch Transactions, and Re-entrancy Guards",
+      "file": "13-signal-scheduling-batch-transactions-and-re-entrancy-guards.md",
+      "section": "Deep Dive",
+      "group": "Reactive Signals and Normalized Entity Store",
+      "level": "Advanced"
+    },
+    {
+      "slug": "14-reflection-free-entity-descriptors-and-zfatyperegistry",
+      "title": "Reflection-Free Entity Descriptors and ZfaTypeRegistry",
+      "file": "14-reflection-free-entity-descriptors-and-zfatyperegistry.md",
+      "section": "Deep Dive",
+      "group": "Reactive Signals and Normalized Entity Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument",
+      "title": "ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument",
+      "file": "15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument.md",
+      "section": "Deep Dive",
+      "group": "Reactive Signals and Normalized Entity Store",
+      "level": "Advanced"
+    },
+    {
+      "slug": "16-store-adapters-and-fault-injection",
+      "title": "Store Adapters and Fault Injection",
+      "file": "16-store-adapters-and-fault-injection.md",
+      "section": "Deep Dive",
+      "group": "Reactive Signals and Normalized Entity Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "17-typed-middleware-onion-zfapipeline-and-zfamiddleware",
+      "title": "Typed Middleware Onion: ZfaPipeline and ZfaMiddleware",
+      "file": "17-typed-middleware-onion-zfapipeline-and-zfamiddleware.md",
+      "section": "Deep Dive",
+      "group": "Middleware Pipelines, Caching, and Reaction Choreography",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "18-built-in-middlewares-policy-retry-telemetry-and-dedupe",
+      "title": "Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe",
+      "file": "18-built-in-middlewares-policy-retry-telemetry-and-dedupe.md",
+      "section": "Deep Dive",
+      "group": "Middleware Pipelines, Caching, and Reaction Choreography",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "19-read-through-cache-policies-and-zfastorecachemiddleware",
+      "title": "Read-Through Cache Policies and ZfaStoreCacheMiddleware",
+      "file": "19-read-through-cache-policies-and-zfastorecachemiddleware.md",
+      "section": "Deep Dive",
+      "group": "Middleware Pipelines, Caching, and Reaction Choreography",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "20-event-driven-choreography-with-zfareactionbus-and-cycle-guards",
+      "title": "Event-Driven Choreography with ZfaReactionBus and Cycle Guards",
+      "file": "20-event-driven-choreography-with-zfareactionbus-and-cycle-guards.md",
+      "section": "Deep Dive",
+      "group": "Middleware Pipelines, Caching, and Reaction Choreography",
+      "level": "Advanced"
+    },
+    {
+      "slug": "21-write-ahead-logging-with-zfawaljournal-and-zfasupervisor",
+      "title": "Write-Ahead Logging with ZfaWalJournal and ZfaSupervisor",
+      "file": "21-write-ahead-logging-with-zfawaljournal-and-zfasupervisor.md",
+      "section": "Deep Dive",
+      "group": "Durability, Offline Sync, and Transport Links",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "22-offline-first-sync-zfasyncoutbox-and-three-way-patch-merging",
+      "title": "Offline-First Sync: ZfaSyncOutbox and Three-Way Patch Merging",
+      "file": "22-offline-first-sync-zfasyncoutbox-and-three-way-patch-merging.md",
+      "section": "Deep Dive",
+      "group": "Durability, Offline Sync, and Transport Links",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "23-full-duplex-patch-streaming-with-zfalink-transports",
+      "title": "Full-Duplex Patch Streaming with ZfaLink Transports",
+      "file": "23-full-duplex-patch-streaming-with-zfalink-transports.md",
+      "section": "Deep Dive",
+      "group": "Durability, Offline Sync, and Transport Links",
+      "level": "Advanced"
+    },
+    {
+      "slug": "24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate",
+      "title": "Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, and Differential Gate",
+      "file": "24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate.md",
+      "section": "Deep Dive",
+      "group": "Deterministic Proof Harness and Quality Gates",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "25-seeded-mutant-probing-with-zfaproofharness",
+      "title": "Seeded Mutant Probing with ZfaProofHarness",
+      "file": "25-seeded-mutant-probing-with-zfaproofharness.md",
+      "section": "Deep Dive",
+      "group": "Deterministic Proof Harness and Quality Gates",
+      "level": "Advanced"
+    },
+    {
+      "slug": "26-ci-merge-gates-invariants-100-coverage-and-mutation-testing",
+      "title": "CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing",
+      "file": "26-ci-merge-gates-invariants-100-coverage-and-mutation-testing.md",
+      "section": "Deep Dive",
+      "group": "Deterministic Proof Harness and Quality Gates",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "27-version-locking-and-fleet-release-workflow",
+      "title": "Version Locking and Fleet Release Workflow",
+      "file": "27-version-locking-and-fleet-release-workflow.md",
+      "section": "Deep Dive",
+      "group": "Deterministic Proof Harness and Quality Gates",
+      "level": "Beginner"
+    }
+  ]
+}
