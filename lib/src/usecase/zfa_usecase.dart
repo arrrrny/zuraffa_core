@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
 
 /// The async request/response use case (ZFC-006).
 ///
@@ -62,14 +63,30 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 /// observed mid-stream and unwinds with the typed [AppFailure] rather than
 /// letting the stream keep emitting. This keeps the streaming sibling symmetric
 /// with the async/sync/background ones, which all run under one checkpoint.
+///
+/// [backpressure] bounds what [call] may buffer while the consumer cannot keep
+/// up. Without one the stream hands every emission straight to the consumer
+/// (Dart buffers paused subscriptions without bound); with one, the policy's
+/// decision — drop the oldest, drop the latest, or fail — applies to the
+/// emissions that arrive while the consumer is paused (issue #40).
 abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
   const ZfaStreamUseCase();
 
   /// Runs [execute] against a live context, re-checking the context before each
   /// emission, or throws the typed failure when the context is already done.
-  Stream<O> call(I intent, ZfaContext ctx) {
+  ///
+  /// [backpressure], when given, bounds the emissions buffered while the
+  /// consumer is paused; the per-emission cancellation checkpoint still runs
+  /// over every delivered value.
+  Stream<O> call(
+    I intent,
+    ZfaContext ctx, {
+    StreamBackpressurePolicy? backpressure,
+  }) {
     ctx.throwIfDone();
-    return execute(intent, ctx).transform(
+    final raw = execute(intent, ctx);
+    final bounded = backpressure == null ? raw : backpressure.pipe(raw);
+    return bounded.transform(
       StreamTransformer<O, O>.fromHandlers(
         handleData: (O value, EventSink<O> sink) {
           ctx.throwIfDone();
@@ -103,4 +120,155 @@ abstract base class ZfaBackgroundUseCase<I extends ZorphyIntentBase, O> {
 
   /// The operation's body. Implemented by subclasses; [call] owns cancellation.
   Future<O> execute(I intent, ZfaContext ctx);
+}
+
+/// The decision a [ZfaStreamUseCase] (or a [ZfaLink]) makes when the consumer
+/// cannot keep up and the bounded buffer is full (issue #40).
+///
+/// Dart's paused subscriptions buffer without bound: a slow consumer behind a
+/// fast producer grows memory without limit. This policy closes that hole with
+/// an explicit, bounded queue and a declared decision for the emission that
+/// arrives when the queue is already full:
+///
+/// - [StreamBackpressurePolicy.dropOldest] — evict the OLDEST buffered
+///   emission to make room. The consumer catches up on the newest values; the
+///   stale ones are gone.
+/// - [StreamBackpressurePolicy.dropLatest] — drop the arriving emission
+///   instead. The consumer keeps the head of the stream and loses the tail.
+/// - [StreamBackpressurePolicy.failOnOverflow] — fail the stream with the
+///   typed `AppFailure.interrupted` (code `stream.backpressure.overflow`)
+///   rather than lose data silently. Values accepted before the overflow still
+///   deliver, in acceptance order, ahead of the failure.
+///
+/// [pipe] is the single mechanism all three decisions share: it bridges the
+/// consumer's pause into an explicitly bounded buffer, so the decision — never
+/// an unbounded queue — is what a slowdown produces.
+sealed class StreamBackpressurePolicy {
+  const StreamBackpressurePolicy(this.capacity);
+
+  /// The number of emissions the policy may hold while the consumer is
+  /// paused. Must be at least 1: a zero-capacity policy could never deliver
+  /// an accepted value.
+  final int capacity;
+
+  /// Binds this policy to [source], producing a stream whose buffering is
+  /// bounded by [capacity] and whose overflow follows the policy's decision.
+  ///
+  /// Failures ([onError]) are never buffered or dropped — a failure is not a
+  /// data point to shed — they are forwarded as they arrive.
+  Stream<T> pipe<T>(Stream<T> source) {
+    final buffer = <T>[];
+    var sourceDone = false;
+    AppFailure? pendingFailure;
+    Completer<void>? resumeGate;
+    StreamController<T>? out;
+    StreamSubscription<T>? sub;
+
+    void drain() {
+      while (buffer.isNotEmpty && resumeGate == null) {
+        out!.add(buffer.removeAt(0));
+      }
+      if (resumeGate != null) return;
+      if (pendingFailure != null) {
+        out!.addError(pendingFailure!);
+        pendingFailure = null;
+        out.close();
+        return;
+      }
+      if (sourceDone) out!.close();
+    }
+
+    out = StreamController<T>(
+      onPause: () {
+        resumeGate ??= Completer<void>();
+      },
+      onResume: () {
+        final gate = resumeGate;
+        resumeGate = null;
+        gate?.complete();
+        drain();
+      },
+      onListen: () {
+        sub = source.listen(
+          (T value) {
+            if (resumeGate != null) {
+              if (buffer.length < capacity) {
+                buffer.add(value);
+                return;
+              }
+              switch (this) {
+                case _DropOldestBackpressure():
+                  buffer
+                    ..removeAt(0)
+                    ..add(value);
+                case _DropLatestBackpressure():
+                  break;
+                case _FailOnOverflowBackpressure():
+                  sub!.cancel();
+                  pendingFailure = AppFailure.interrupted(
+                    message:
+                        'the stream overflowed its backpressure capacity '
+                        '($capacity)',
+                    code: 'stream.backpressure.overflow',
+                  );
+              }
+              return;
+            }
+            out!.add(value);
+          },
+          onError: (Object error, StackTrace stackTrace) =>
+              out!.addError(error, stackTrace),
+          onDone: () {
+            sourceDone = true;
+            drain();
+          },
+        );
+      },
+    );
+    return out.stream;
+  }
+
+  /// Keeps the newest [capacity] buffered emissions, evicting the oldest one
+  /// on every overflow.
+  factory StreamBackpressurePolicy.dropOldest({required int capacity}) {
+    _validateBackpressureCapacity(capacity);
+    return _DropOldestBackpressure(capacity);
+  }
+
+  /// Keeps the oldest [capacity] buffered emissions, dropping every emission
+  /// that arrives on overflow.
+  factory StreamBackpressurePolicy.dropLatest({required int capacity}) {
+    _validateBackpressureCapacity(capacity);
+    return _DropLatestBackpressure(capacity);
+  }
+
+  /// Fails the stream with the typed interrupted failure on the first
+  /// overflow instead of losing an emission.
+  factory StreamBackpressurePolicy.failOnOverflow({required int capacity}) {
+    _validateBackpressureCapacity(capacity);
+    return _FailOnOverflowBackpressure(capacity);
+  }
+}
+
+void _validateBackpressureCapacity(int capacity) {
+  if (capacity < 1) {
+    throw ArgumentError.value(
+      capacity,
+      'capacity',
+      'must be at least 1: a zero+capacity policy could never deliver '
+          'an accepted value',
+    );
+  }
+}
+
+final class _DropOldestBackpressure extends StreamBackpressurePolicy {
+  const _DropOldestBackpressure(super.capacity);
+}
+
+final class _DropLatestBackpressure extends StreamBackpressurePolicy {
+  const _DropLatestBackpressure(super.capacity);
+}
+
+final class _FailOnOverflowBackpressure extends StreamBackpressurePolicy {
+  const _FailOnOverflowBackpressure(super.capacity);
 }

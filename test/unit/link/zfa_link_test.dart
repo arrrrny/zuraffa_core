@@ -362,4 +362,61 @@ void main() {
       await server.close();
     });
   });
+
+  group('ZfaLink backpressure policy', () {
+    test('a dropOldest policy bounds the incoming patches on pause', () async {
+      final link = LoopbackZfaLink<Product>(
+        _decodeProduct,
+        backpressure: StreamBackpressurePolicy.dropOldest(capacity: 1),
+      );
+      final received = <Map<String, Object?>>[];
+      final subscription = link.patches.listen((patch) {
+        received.add(patch.toWire());
+      });
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      // Sends complete immediately: the policy buffers (and drops) instead of
+      // gating the sender, so capacity 1 keeps only the newest patch.
+      await link.send(_patch('a', 1));
+      await link.send(_patch('b', 2));
+      await link.send(_patch('c', 3));
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+      await Future<void>.delayed(Duration(milliseconds: 50));
+
+      expect(received, <Map<String, Object?>>[_wire('c', 3)]);
+      await subscription.cancel();
+      await link.close();
+    });
+
+    test('a failOnOverflow policy fails the link stream on overflow', () async {
+      final link = LoopbackZfaLink<Product>(
+        _decodeProduct,
+        backpressure: StreamBackpressurePolicy.failOnOverflow(capacity: 1),
+      );
+      final failed = Completer<Object?>();
+      final subscription = link.patches.listen(
+        (_) {},
+        onError: (Object error) {
+          if (!failed.isCompleted) failed.complete(error);
+        },
+      );
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      await link.send(_patch('a', 1));
+      await Future<void>.delayed(Duration.zero);
+      await link.send(_patch('b', 2));
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+
+      final failure = await failed.future.timeout(Duration(seconds: 5));
+      expect(failure, isA<InterruptedFailure>());
+      await subscription.cancel();
+      await link.close();
+    });
+  });
 }

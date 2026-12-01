@@ -214,4 +214,312 @@ void main() {
       expect(useCase.executed, 0);
     });
   });
+
+  group('StreamBackpressurePolicy', () {
+    test(
+      'dropOldest evicts the oldest buffered emission on overflow',
+      () async {
+        final source = StreamController<int>();
+        final received = <int>[];
+        final done = Completer<void>();
+        final subscription = StreamBackpressurePolicy.dropOldest(capacity: 2)
+            .pipe(source.stream)
+            .listen(received.add, onDone: () => done.complete());
+        await Future<void>.delayed(Duration.zero);
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
+
+        // Four values arrive while the consumer is paused: capacity 2 keeps the
+        // two NEWEST (c, d) and evicts a, then b.
+        for (final value in const <int>[1, 2, 3, 4]) {
+          source.add(value);
+        }
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
+        await Future<void>.delayed(Duration(milliseconds: 50));
+
+        expect(received, const <int>[3, 4]);
+        await subscription.cancel();
+        await source.close();
+      },
+    );
+
+    test('dropLatest drops the newest emission on overflow', () async {
+      final source = StreamController<int>();
+      final received = <int>[];
+      final subscription = StreamBackpressurePolicy.dropLatest(
+        capacity: 2,
+      ).pipe(source.stream).listen(received.add);
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      // The two oldest are kept; every overflowing value is dropped instead.
+      for (final value in const <int>[1, 2, 3, 4, 5]) {
+        source.add(value);
+      }
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+      await Future<void>.delayed(Duration(milliseconds: 50));
+
+      expect(received, const <int>[1, 2]);
+      await subscription.cancel();
+      await source.close();
+    });
+
+    test('failOnOverflow surfaces InterruptedFailure on the stream', () async {
+      final source = StreamController<int>();
+      final received = <int>[];
+      final failed = Completer<Object?>();
+      final subscription = StreamBackpressurePolicy.failOnOverflow(capacity: 2)
+          .pipe(source.stream)
+          .listen(
+            received.add,
+            onError: (Object error) {
+              if (!failed.isCompleted) failed.complete(error);
+            },
+          );
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      // The first two fill the buffer; the third overflows and fails the
+      // stream with the typed interrupted failure.
+      for (final value in const <int>[1, 2, 3]) {
+        source.add(value);
+      }
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+      final failure = await failed.future.timeout(Duration(seconds: 5));
+      expect(failure, isA<InterruptedFailure>());
+      // Values accepted BEFORE the overflow still deliver, in order.
+      expect(received, const <int>[1, 2]);
+      await subscription.cancel();
+      await source.close();
+    });
+
+    test(
+      'failOnOverflow stops consuming the source after the failure',
+      () async {
+        final source = StreamController<int>();
+        final received = <int>[];
+        final done = Completer<void>();
+        final subscription =
+            StreamBackpressurePolicy.failOnOverflow(capacity: 1)
+                .pipe(source.stream)
+                .listen(
+                  received.add,
+                  onDone: () {
+                    if (!done.isCompleted) done.complete();
+                  },
+                  onError: (Object error) {},
+                );
+        await Future<void>.delayed(Duration.zero);
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
+
+        source.add(1); // fills the buffer
+        await Future<void>.delayed(Duration.zero);
+        source.add(2); // overflows: the stream fails and closes
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
+
+        await done.future.timeout(Duration(seconds: 5));
+        // Events pushed after the failure are never consumed.
+        source.add(3);
+        await Future<void>.delayed(Duration(milliseconds: 50));
+        expect(received, const <int>[1]);
+        await subscription.cancel();
+        await source.close();
+      },
+    );
+
+    test('forwards in order while the consumer keeps up', () async {
+      final source = StreamController<int>();
+      final received = <int>[];
+      final done = Completer<void>();
+      StreamBackpressurePolicy.dropOldest(
+        capacity: 1,
+      ).pipe(source.stream).listen(received.add, onDone: () => done.complete());
+      for (final value in const <int>[1, 2, 3]) {
+        source.add(value);
+      }
+      await source.close();
+      await done.future.timeout(Duration(seconds: 5));
+      expect(received, const <int>[1, 2, 3]);
+    });
+
+    test('drains the buffer in order on resume, then forwards live', () async {
+      final source = StreamController<int>();
+      final received = <int>[];
+      final done = Completer<void>();
+      final subscription = StreamBackpressurePolicy.dropOldest(
+        capacity: 3,
+      ).pipe(source.stream).listen(received.add, onDone: () => done.complete());
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      source.add(1);
+      source.add(2);
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+      // Buffer drained first (1, 2), then live values forward in order.
+      source.add(3);
+      source.add(4);
+      await Future<void>.delayed(Duration.zero);
+      await source.close();
+
+      await done.future.timeout(Duration(seconds: 5));
+      expect(received, const <int>[1, 2, 3, 4]);
+    });
+
+    test(
+      'flushes the buffer before closing when the source ends while paused',
+      () async {
+        final source = StreamController<int>();
+        final received = <int>[];
+        final done = Completer<void>();
+        final subscription = StreamBackpressurePolicy.dropOldest(capacity: 2)
+            .pipe(source.stream)
+            .listen(received.add, onDone: () => done.complete());
+        await Future<void>.delayed(Duration.zero);
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
+
+        source.add(1);
+        await Future<void>.delayed(Duration.zero);
+        await source.close();
+        subscription.resume();
+
+        await done.future.timeout(Duration(seconds: 5));
+        expect(received, const <int>[1]);
+      },
+    );
+
+    test(
+      'forwards a source failure immediately instead of buffering it',
+      () async {
+        final source = StreamController<int>();
+        final received = <int>[];
+        final failed = Completer<Object?>();
+        final subscription = StreamBackpressurePolicy.dropOldest(capacity: 2)
+            .pipe(source.stream)
+            .listen(
+              received.add,
+              onError: (Object error) {
+                if (!failed.isCompleted) failed.complete(error);
+              },
+            );
+        await Future<void>.delayed(Duration.zero);
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
+
+        source.add(1);
+        source.addError(StateError('mid-stream failure'));
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
+
+        final failure = await failed.future.timeout(Duration(seconds: 5));
+        expect(failure, isA<StateError>());
+        await subscription.cancel();
+        await source.close();
+      },
+    );
+
+    test('refuses a capacity below 1 on every variant', () {
+      expect(
+        () => StreamBackpressurePolicy.dropOldest(capacity: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => StreamBackpressurePolicy.dropLatest(capacity: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => StreamBackpressurePolicy.failOnOverflow(capacity: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => StreamBackpressurePolicy.dropOldest(capacity: -1),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ZfaStreamUseCase backpressure', () {
+    test('failOnOverflow fails the use case stream on overflow', () async {
+      final ctx = ZfaContext.root();
+      final source = StreamController<int>();
+      final failed = Completer<Object?>();
+      final subscription = _PassThroughStreamUseCase(source.stream)
+          .call(
+            const _AddIntent(7, 8),
+            ctx,
+            backpressure: StreamBackpressurePolicy.failOnOverflow(capacity: 1),
+          )
+          .listen(
+            (value) {},
+            onError: (Object error) {
+              if (!failed.isCompleted) failed.complete(error);
+            },
+          );
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      source.add(1);
+      await Future<void>.delayed(Duration.zero);
+      source.add(2);
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+
+      final failure = await failed.future.timeout(Duration(seconds: 5));
+      expect(failure, isA<InterruptedFailure>());
+      await Future<void>.delayed(Duration(milliseconds: 50));
+      await subscription.cancel();
+      await source.close();
+    });
+
+    test(
+      'dropOldest delivers the newest emissions through the use case',
+      () async {
+        final ctx = ZfaContext.root();
+        final source = StreamController<int>();
+        final received = <int>[];
+        final subscription = _PassThroughStreamUseCase(source.stream)
+            .call(
+              const _AddIntent(7, 8),
+              ctx,
+              backpressure: StreamBackpressurePolicy.dropOldest(capacity: 1),
+            )
+            .listen(received.add);
+        await Future<void>.delayed(Duration.zero);
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
+
+        source.add(1);
+        source.add(2);
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
+
+        await Future<void>.delayed(Duration(milliseconds: 50));
+        expect(received, const <int>[2]);
+        await subscription.cancel();
+        await source.close();
+      },
+    );
+  });
+}
+
+/// A streaming use case that emits every value of the stream it was built
+/// with — the pass-through the backpressure tests bound.
+final class _PassThroughStreamUseCase
+    extends ZfaStreamUseCase<_AddIntent, int> {
+  const _PassThroughStreamUseCase(this.source);
+
+  final Stream<int> source;
+
+  @override
+  Stream<int> execute(_AddIntent intent, ZfaContext ctx) => source;
 }
