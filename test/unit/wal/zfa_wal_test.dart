@@ -121,6 +121,33 @@ void main() {
       expect(recovered, hasLength(2));
     });
 
+    test('recover treats a negative bound as unbounded', () {
+      final journal = ZfaWalJournal();
+      journal.append(const _Intent('a'));
+      journal.append(const _Intent('b'));
+
+      final recovered = journal.recover(maxRecords: -1);
+
+      expect(recovered.map((r) => r.sequence), [0, 1]);
+    });
+
+    test('recover returns the whole tail when the bound equals its length', () {
+      final journal = ZfaWalJournal();
+      journal.append(const _Intent('a'));
+      journal.append(const _Intent('b'));
+
+      // The equal-bound branch returns the unmodifiable pending tail itself; a
+      // `>` mutant falls through to `sublist`, which is growable. The mutability
+      // distinguishes the two branches that carry identical content.
+      final recovered = journal.recover(maxRecords: 2);
+
+      expect(recovered.map((r) => r.sequence), [0, 1]);
+      expect(
+        () => recovered.add(journal.records.first),
+        throwsUnsupportedError,
+      );
+    });
+
     test('a custom digest function keys the journal', () {
       final journal = ZfaWalJournal(digest: (intent) => 'fixed');
       final record = journal.append(const _Intent('a'));
@@ -261,6 +288,14 @@ void main() {
         journal: journal,
       );
       expect(supervisor.journal, same(journal));
+    });
+
+    test('recoveryBound defaults to 64', () {
+      final supervisor = ZfaSupervisor(
+        handler: (intent, _) async => Result<Object?, AppFailure>.ok(intent),
+        journal: ZfaWalJournal(),
+      );
+      expect(supervisor.recoveryBound, 64);
     });
   });
 }
