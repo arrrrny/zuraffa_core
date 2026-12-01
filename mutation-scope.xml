@@ -33,6 +33,7 @@
     <file>lib/src/store/zfa_query.dart</file>
     <file>lib/src/store/zfa_store.dart</file>
     <file>lib/src/store/zfa_type_registry.dart</file>
+    <file>lib/src/sync/zfa_sync_outbox.dart</file>
     <file>lib/src/usecase/zfa_usecase.dart</file>
   </files>
   <exclude>
