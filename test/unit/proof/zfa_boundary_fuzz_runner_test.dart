@@ -145,6 +145,29 @@ void main() {
       expect(wrongType.probe.wire['meta'], isNot(isA<Map>()));
     });
 
+    test('the wrong-type sentinel is the exact derived string per kind', () {
+      // The num/bool sentinels are derived strings; a `-`→`+` mutant of either
+      // is still a non-number/non-boolean and would be refused all the same, so
+      // only an exact-value assertion kills it. Pin both literal sentinels.
+      final report = ZfaBoundaryFuzzRunner<Reading>(
+        descriptor: ReadingDescriptor.instance,
+        corpus: <Map<String, Object?>>[
+          <String, Object?>{'id': 'r1', 'count': 5, 'flag': true},
+        ],
+      ).run();
+      expect(report.rejected, isEmpty);
+      final count = report.rows.singleWhere(
+        (row) =>
+            row.probe.pointer == '/count' && row.probe.category == 'wrong-type',
+      );
+      expect(count.probe.wire['count'], 'not-a-number');
+      final flag = report.rows.singleWhere(
+        (row) =>
+            row.probe.pointer == '/flag' && row.probe.category == 'wrong-type',
+      );
+      expect(flag.probe.wire['flag'], 'not-a-boolean');
+    });
+
     test('a null seed value derives the fallback wrong-type sentinel', () {
       // A field whose valid wire value is null: `_wrongTypeFor` cannot derive a
       // wrong type from null's (absent) runtime type, so it falls through to the
@@ -493,5 +516,158 @@ final class BundleDescriptor implements ZorphyEntityDescriptor<Bundle> {
   ZorphyPatch<Bundle> composePatches(
     ZorphyPatch<Bundle> base,
     ZorphyPatch<Bundle> next,
+  ) => base.compose(next);
+}
+
+/// A fixture entity with numeric and boolean fields (ZFC-016 sentinel probe).
+///
+/// Its `count` (num) and `flag` (bool) fields let a test pin the exact
+/// wrong-type sentinel strings `_wrongTypeFor` derives for those kinds.
+final class Reading implements ZorphyEntityBase<String> {
+  const Reading({required this.id, required this.count, required this.flag});
+
+  final String id;
+  final num count;
+  final bool flag;
+
+  Reading copyWith({String? id, num? count, bool? flag}) => Reading(
+    id: id ?? this.id,
+    count: count ?? this.count,
+    flag: flag ?? this.flag,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Reading &&
+      other.id == id &&
+      other.count == count &&
+      other.flag == flag;
+
+  @override
+  int get hashCode => Object.hash(id, count, flag);
+
+  @override
+  String toString() => 'Reading($id, $count, $flag)';
+}
+
+/// A minimal patch over [Reading] — the test double for a generated patch.
+final class ReadingPatch implements ZorphyPatch<Reading> {
+  const ReadingPatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Reading apply(Reading target) => Reading(
+    id: changes['id'] as String? ?? target.id,
+    count: (changes['count'] as num?) ?? target.count,
+    flag: (changes['flag'] as bool?) ?? target.flag,
+  );
+
+  @override
+  ZorphyPatch<Reading> compose(covariant ZorphyPatch<Reading> next) => next;
+
+  @override
+  ZorphyPatch<Reading> invert(Reading before) =>
+      const ReadingPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// The reflection-free descriptor test double for [Reading].
+final class ReadingDescriptor implements ZorphyEntityDescriptor<Reading> {
+  const ReadingDescriptor();
+
+  static const ReadingDescriptor instance = ReadingDescriptor();
+
+  static final Field<Reading, Object?> _id = Field<Reading, Object?>(
+    'id',
+    (entity) => entity.id,
+    (entity, value) => entity.copyWith(id: value as String),
+  );
+
+  static final Field<Reading, Object?> _count = Field<Reading, Object?>(
+    'count',
+    (entity) => entity.count,
+    (entity, value) => entity.copyWith(count: value as num),
+  );
+
+  static final Field<Reading, Object?> _flag = Field<Reading, Object?>(
+    'flag',
+    (entity) => entity.flag,
+    (entity, value) => entity.copyWith(flag: value as bool),
+  );
+
+  @override
+  String get typeName => 'Reading';
+
+  @override
+  Field<Reading, Object?> get principalKeyField => _id;
+
+  @override
+  List<Field<Reading, Object?>> get fields => <Field<Reading, Object?>>[
+    _id,
+    _count,
+    _flag,
+  ];
+
+  @override
+  ZorphyPatch<Reading> diff(Reading previous, Reading next) => ReadingPatch(
+    <String, Object?>{'id': next.id, 'count': next.count, 'flag': next.flag},
+  );
+
+  @override
+  Reading applyPatch(Reading entity, ZorphyPatch<Reading> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Reading entity) => <String, Object?>{
+    'id': entity.id,
+    'count': entity.count,
+    'flag': entity.flag,
+  };
+
+  @override
+  ZorphyBoundaryResult<Reading> fromWire(Map<String, Object?> raw) {
+    final id = raw['id'];
+    final count = raw['count'];
+    final flag = raw['flag'];
+    if (id is String && count is num && flag is bool) {
+      return BoundaryOk<Reading>(Reading(id: id, count: count, flag: flag));
+    }
+    return BoundaryErr<Reading>(
+      targetType: 'Reading',
+      violations: const <FieldViolation>[],
+    );
+  }
+
+  @override
+  Object principalKeyOf(Reading entity) => entity.id;
+
+  @override
+  Field<Reading, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.replaceFirst('/', '');
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Reading> a,
+    ZorphyPatch<Reading> b,
+  ) => a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Reading> composePatches(
+    ZorphyPatch<Reading> base,
+    ZorphyPatch<Reading> next,
   ) => base.compose(next);
 }
