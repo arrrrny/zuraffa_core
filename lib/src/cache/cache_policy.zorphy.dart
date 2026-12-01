@@ -1,0 +1,1017 @@
+part of 'cache_policy.dart';
+
+// ignore_for_file: UNNECESSARY_CAST
+// ignore_for_file: type=lint
+final class _ZorphyCopyWithSentinel {
+  const _ZorphyCopyWithSentinel();
+}
+
+const Object _sentinel = _ZorphyCopyWithSentinel();
+bool _zorphyCopyWithIdentical(Object? a, Object? b) {
+  return identical(a, b);
+}
+
+sealed class CachePolicy implements ZorphyUnionBase {
+  const CachePolicy();
+
+  const factory CachePolicy.noCache() = NoCachePolicy.fromTrusted;
+
+  const factory CachePolicy.cacheFirst({Duration? ttl}) =
+      CacheFirstPolicy.fromTrusted;
+
+  const factory CachePolicy.networkFirst({Duration? ttl}) =
+      NetworkFirstPolicy.fromTrusted;
+
+  const factory CachePolicy.staleWhileRevalidate({required Duration maxAge}) =
+      StaleWhileRevalidatePolicy.fromTrusted;
+
+  static ZorphyBoundaryResult<CachePolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final Object? tag = raw['kind'];
+    if (tag is String) {
+      switch (tag) {
+        case 'no_cache_policy':
+          return NoCachePolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<CachePolicy>>(
+            (value) => BoundaryOk<CachePolicy>(value),
+            (error) => BoundaryErr<CachePolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+        case 'cache_first_policy':
+          return CacheFirstPolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<CachePolicy>>(
+            (value) => BoundaryOk<CachePolicy>(value),
+            (error) => BoundaryErr<CachePolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+        case 'network_first_policy':
+          return NetworkFirstPolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<CachePolicy>>(
+            (value) => BoundaryOk<CachePolicy>(value),
+            (error) => BoundaryErr<CachePolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+        case 'stale_while_revalidate_policy':
+          return StaleWhileRevalidatePolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<CachePolicy>>(
+            (value) => BoundaryOk<CachePolicy>(value),
+            (error) => BoundaryErr<CachePolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+      }
+    }
+    return BoundaryErr<CachePolicy>(
+      targetType: 'CachePolicy',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/kind',
+          expected:
+              'String (one of: no_cache_policy, cache_first_policy, network_first_policy, stale_while_revalidate_policy)',
+          actual: _boundaryDescribe(tag),
+        ),
+      ],
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    final value = this;
+    if (value is NoCachePolicy)
+      return value.toWire(depth: depth, maxDepth: maxDepth);
+    if (value is CacheFirstPolicy)
+      return value.toWire(depth: depth, maxDepth: maxDepth);
+    if (value is NetworkFirstPolicy)
+      return value.toWire(depth: depth, maxDepth: maxDepth);
+    if (value is StaleWhileRevalidatePolicy)
+      return value.toWire(depth: depth, maxDepth: maxDepth);
+    return <String, Object?>{'kind': '$runtimeType'};
+  }
+
+  static ZorphyBoundaryResult<CachePolicy> fromJson(Map<String, dynamic> json) {
+    return CachePolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [CachePolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<CachePolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      '/ttl' => ZorphyLens<CachePolicy, Object?>(
+        path: '/ttl',
+        get: (root) => switch (root) {
+          CacheFirstPolicy _node => _node.ttl,
+          NetworkFirstPolicy _node => _node.ttl,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          CacheFirstPolicy _node => _node.copyWith(ttl: value as Duration?),
+          NetworkFirstPolicy _node => _node.copyWith(ttl: value as Duration?),
+          _ => root,
+        },
+      ),
+      '/maxAge' => ZorphyLens<CachePolicy, Object?>(
+        path: '/maxAge',
+        get: (root) => switch (root) {
+          StaleWhileRevalidatePolicy _node => _node.maxAge,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          StaleWhileRevalidatePolicy _node => _node.copyWith(
+            maxAge: value as Duration,
+          ),
+          _ => root,
+        },
+      ),
+      _ => null,
+    };
+  }
+}
+
+final class NoCachePolicy extends CachePolicy implements ZorphyUnionBase {
+  const NoCachePolicy.fromTrusted();
+
+  const NoCachePolicy();
+
+  NoCachePolicyCopyWith get copyWith => _NoCachePolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is NoCachePolicy;
+  }
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+
+  @override
+  String toString() => 'NoCachePolicy';
+
+  static ZorphyBoundaryResult<NoCachePolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    if (depth > maxDepth) {
+      return BoundaryErr<NoCachePolicy>(
+        targetType: 'NoCachePolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in raw.keys) {
+        if (!<String>{'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<NoCachePolicy>(
+        targetType: 'NoCachePolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<NoCachePolicy>(NoCachePolicy.fromTrusted());
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding NoCachePolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'no_cache_policy'};
+    return map;
+  }
+
+  static ZorphyBoundaryResult<NoCachePolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return NoCachePolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [NoCachePolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<NoCachePolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      _ => null,
+    };
+  }
+}
+
+abstract interface class NoCachePolicyCopyWith {
+  NoCachePolicy call();
+}
+
+final class _NoCachePolicyCopyWith implements NoCachePolicyCopyWith {
+  const _NoCachePolicyCopyWith(this._value);
+
+  final NoCachePolicy _value;
+
+  @override
+  NoCachePolicy call() {
+    _value;
+    return NoCachePolicy.fromTrusted();
+  }
+}
+
+final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
+  const CacheFirstPolicy.fromTrusted({this.ttl});
+
+  final Duration? ttl;
+
+  static const CacheFirstPolicyLenses lenses = CacheFirstPolicyLenses();
+
+  CacheFirstPolicyCopyWith get copyWith => _CacheFirstPolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is CacheFirstPolicy && this.ttl == other.ttl;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([ttl]);
+
+  @override
+  String toString() => 'CacheFirstPolicy(ttl: $ttl)';
+
+  static ZorphyBoundaryResult<CacheFirstPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    if (depth > maxDepth) {
+      return BoundaryErr<CacheFirstPolicy>(
+        targetType: 'CacheFirstPolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in raw.keys) {
+        if (!<String>{'ttl', 'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_ttl = raw['ttl'];
+    Duration? _ttl;
+    if (raw_ttl != null) {
+      _ttl = _boundaryAs<Duration>(raw_ttl, '/ttl', violations);
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<CacheFirstPolicy>(
+        targetType: 'CacheFirstPolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<CacheFirstPolicy>(
+      CacheFirstPolicy.fromTrusted(ttl: _ttl),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding CacheFirstPolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'cache_first_policy'};
+    final _ttl = this.ttl;
+    if (_ttl != null) {
+      map['ttl'] = _ttl;
+    }
+    return map;
+  }
+
+  static ZorphyBoundaryResult<CacheFirstPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return CacheFirstPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [CacheFirstPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<CacheFirstPolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      '/ttl' => ZorphyLens<CacheFirstPolicy, Object?>(
+        path: '/ttl',
+        get: (root) => root.ttl,
+        set: (root, value) => root.copyWith(ttl: value as Duration?),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class CacheFirstPolicyCopyWith {
+  CacheFirstPolicy call({Duration? ttl});
+}
+
+final class _CacheFirstPolicyCopyWith implements CacheFirstPolicyCopyWith {
+  const _CacheFirstPolicyCopyWith(this._value);
+
+  final CacheFirstPolicy _value;
+
+  @override
+  CacheFirstPolicy call({Object? ttl = _sentinel}) {
+    _value;
+    return CacheFirstPolicy.fromTrusted(
+      ttl: _zorphyCopyWithIdentical(ttl, _sentinel)
+          ? _value.ttl
+          : ttl as Duration?,
+    );
+  }
+}
+
+final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
+  const NetworkFirstPolicy.fromTrusted({this.ttl});
+
+  final Duration? ttl;
+
+  static const NetworkFirstPolicyLenses lenses = NetworkFirstPolicyLenses();
+
+  NetworkFirstPolicyCopyWith get copyWith => _NetworkFirstPolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is NetworkFirstPolicy && this.ttl == other.ttl;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([ttl]);
+
+  @override
+  String toString() => 'NetworkFirstPolicy(ttl: $ttl)';
+
+  static ZorphyBoundaryResult<NetworkFirstPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    if (depth > maxDepth) {
+      return BoundaryErr<NetworkFirstPolicy>(
+        targetType: 'NetworkFirstPolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in raw.keys) {
+        if (!<String>{'ttl', 'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_ttl = raw['ttl'];
+    Duration? _ttl;
+    if (raw_ttl != null) {
+      _ttl = _boundaryAs<Duration>(raw_ttl, '/ttl', violations);
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<NetworkFirstPolicy>(
+        targetType: 'NetworkFirstPolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<NetworkFirstPolicy>(
+      NetworkFirstPolicy.fromTrusted(ttl: _ttl),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding NetworkFirstPolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'network_first_policy'};
+    final _ttl = this.ttl;
+    if (_ttl != null) {
+      map['ttl'] = _ttl;
+    }
+    return map;
+  }
+
+  static ZorphyBoundaryResult<NetworkFirstPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return NetworkFirstPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [NetworkFirstPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<NetworkFirstPolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      '/ttl' => ZorphyLens<NetworkFirstPolicy, Object?>(
+        path: '/ttl',
+        get: (root) => root.ttl,
+        set: (root, value) => root.copyWith(ttl: value as Duration?),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class NetworkFirstPolicyCopyWith {
+  NetworkFirstPolicy call({Duration? ttl});
+}
+
+final class _NetworkFirstPolicyCopyWith implements NetworkFirstPolicyCopyWith {
+  const _NetworkFirstPolicyCopyWith(this._value);
+
+  final NetworkFirstPolicy _value;
+
+  @override
+  NetworkFirstPolicy call({Object? ttl = _sentinel}) {
+    _value;
+    return NetworkFirstPolicy.fromTrusted(
+      ttl: _zorphyCopyWithIdentical(ttl, _sentinel)
+          ? _value.ttl
+          : ttl as Duration?,
+    );
+  }
+}
+
+final class StaleWhileRevalidatePolicy extends CachePolicy
+    implements ZorphyUnionBase {
+  const StaleWhileRevalidatePolicy.fromTrusted({required this.maxAge});
+
+  final Duration maxAge;
+
+  static const StaleWhileRevalidatePolicyLenses lenses =
+      StaleWhileRevalidatePolicyLenses();
+
+  StaleWhileRevalidatePolicyCopyWith get copyWith =>
+      _StaleWhileRevalidatePolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is StaleWhileRevalidatePolicy && this.maxAge == other.maxAge;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([maxAge]);
+
+  @override
+  String toString() => 'StaleWhileRevalidatePolicy(maxAge: $maxAge)';
+
+  static ZorphyBoundaryResult<StaleWhileRevalidatePolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    if (depth > maxDepth) {
+      return BoundaryErr<StaleWhileRevalidatePolicy>(
+        targetType: 'StaleWhileRevalidatePolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in raw.keys) {
+        if (!<String>{'maxAge', 'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_maxAge = raw['maxAge'];
+    final Duration? _maxAge = _boundaryAs<Duration>(
+      raw_maxAge,
+      '/maxAge',
+      violations,
+    );
+    if (violations.isNotEmpty) {
+      return BoundaryErr<StaleWhileRevalidatePolicy>(
+        targetType: 'StaleWhileRevalidatePolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<StaleWhileRevalidatePolicy>(
+      StaleWhileRevalidatePolicy.fromTrusted(maxAge: _maxAge!),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding StaleWhileRevalidatePolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'stale_while_revalidate_policy'};
+    map['maxAge'] = this.maxAge;
+    return map;
+  }
+
+  static ZorphyBoundaryResult<StaleWhileRevalidatePolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return StaleWhileRevalidatePolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [StaleWhileRevalidatePolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<StaleWhileRevalidatePolicy, Object?>? resolvePath(
+    String pointer,
+  ) {
+    return switch (pointer) {
+      '/maxAge' => ZorphyLens<StaleWhileRevalidatePolicy, Object?>(
+        path: '/maxAge',
+        get: (root) => root.maxAge,
+        set: (root, value) => root.copyWith(maxAge: value as Duration),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class StaleWhileRevalidatePolicyCopyWith {
+  StaleWhileRevalidatePolicy call({Duration? maxAge});
+}
+
+final class _StaleWhileRevalidatePolicyCopyWith
+    implements StaleWhileRevalidatePolicyCopyWith {
+  const _StaleWhileRevalidatePolicyCopyWith(this._value);
+
+  final StaleWhileRevalidatePolicy _value;
+
+  @override
+  StaleWhileRevalidatePolicy call({Object? maxAge}) {
+    _value;
+    return StaleWhileRevalidatePolicy.fromTrusted(
+      maxAge: maxAge == null ? _value.maxAge : maxAge as Duration,
+    );
+  }
+}
+
+class CachePolicyMockData {
+  CachePolicyMockData._();
+
+  static CachePolicy single({int seed = 0}) {
+    return switch (seed % 4) {
+      0 => NoCachePolicyMockData.single(seed: seed),
+      1 => CacheFirstPolicyMockData.single(seed: seed),
+      2 => NetworkFirstPolicyMockData.single(seed: seed),
+      3 => StaleWhileRevalidatePolicyMockData.single(seed: seed),
+      _ => throw StateError('seed outside the rotation'),
+    };
+  }
+
+  static List<CachePolicy> list({int count = 10}) {
+    return List<CachePolicy>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class NoCachePolicyMockData {
+  NoCachePolicyMockData._();
+
+  static NoCachePolicy single({int seed = 0}) {
+    return const NoCachePolicy();
+  }
+
+  static List<NoCachePolicy> list({int count = 10}) {
+    return List<NoCachePolicy>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class CacheFirstPolicyMockData {
+  CacheFirstPolicyMockData._();
+
+  static CacheFirstPolicy single({int seed = 0}) {
+    return CacheFirstPolicy.fromTrusted(ttl: Duration(hours: seed + 180));
+  }
+
+  static List<CacheFirstPolicy> list({int count = 10}) {
+    return List<CacheFirstPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class NetworkFirstPolicyMockData {
+  NetworkFirstPolicyMockData._();
+
+  static NetworkFirstPolicy single({int seed = 0}) {
+    return NetworkFirstPolicy.fromTrusted(ttl: Duration(hours: seed + 180));
+  }
+
+  static List<NetworkFirstPolicy> list({int count = 10}) {
+    return List<NetworkFirstPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class StaleWhileRevalidatePolicyMockData {
+  StaleWhileRevalidatePolicyMockData._();
+
+  static StaleWhileRevalidatePolicy single({int seed = 0}) {
+    return StaleWhileRevalidatePolicy.fromTrusted(
+      maxAge: Duration(hours: seed + 675),
+    );
+  }
+
+  static List<StaleWhileRevalidatePolicy> list({int count = 10}) {
+    return List<StaleWhileRevalidatePolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+String _boundaryDescribe(Object? value) {
+  if (value == null) return 'null';
+  final text = value.toString();
+  final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
+  return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
+  if (value is T) return value;
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: '$T',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+/// Typed lenses over [CacheFirstPolicy] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `CacheFirstPolicy.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class CacheFirstPolicyLenses {
+  const CacheFirstPolicyLenses();
+
+  ZorphyLens<CacheFirstPolicy, Duration?> get ttl =>
+      const ZorphyLens<CacheFirstPolicy, Duration?>(
+        path: '/ttl',
+        get: _getTtl,
+        set: _setTtl,
+      );
+
+  static Duration? _getTtl(CacheFirstPolicy root) => root.ttl;
+
+  static CacheFirstPolicy _setTtl(CacheFirstPolicy root, Duration? value) =>
+      root.copyWith(ttl: value);
+}
+
+/// Typed lenses over [NetworkFirstPolicy] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `NetworkFirstPolicy.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class NetworkFirstPolicyLenses {
+  const NetworkFirstPolicyLenses();
+
+  ZorphyLens<NetworkFirstPolicy, Duration?> get ttl =>
+      const ZorphyLens<NetworkFirstPolicy, Duration?>(
+        path: '/ttl',
+        get: _getTtl,
+        set: _setTtl,
+      );
+
+  static Duration? _getTtl(NetworkFirstPolicy root) => root.ttl;
+
+  static NetworkFirstPolicy _setTtl(NetworkFirstPolicy root, Duration? value) =>
+      root.copyWith(ttl: value);
+}
+
+/// Typed lenses over [StaleWhileRevalidatePolicy] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `StaleWhileRevalidatePolicy.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class StaleWhileRevalidatePolicyLenses {
+  const StaleWhileRevalidatePolicyLenses();
+
+  ZorphyLens<StaleWhileRevalidatePolicy, Duration> get maxAge =>
+      const ZorphyLens<StaleWhileRevalidatePolicy, Duration>(
+        path: '/maxAge',
+        get: _getMaxAge,
+        set: _setMaxAge,
+      );
+
+  static Duration _getMaxAge(StaleWhileRevalidatePolicy root) => root.maxAge;
+
+  static StaleWhileRevalidatePolicy _setMaxAge(
+    StaleWhileRevalidatePolicy root,
+    Duration value,
+  ) => root.copyWith(maxAge: value);
+}
+
+/// Typed field descriptors over [CacheFirstPolicy] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `CacheFirstPolicyFields.all`.
+abstract final class CacheFirstPolicyFields {
+  static const ZorphyField<CacheFirstPolicy, Duration?> ttl =
+      ZorphyField<CacheFirstPolicy, Duration?>(
+        name: 'ttl',
+        jsonKey: 'ttl',
+        pointer: '/ttl',
+        get: _getTtl,
+        set: _setTtl,
+      );
+
+  static final List<ZorphyField<CacheFirstPolicy, Object?>> all =
+      List.unmodifiable([ttl.asObject]);
+
+  static Duration? _getTtl(CacheFirstPolicy root) => root.ttl;
+
+  static CacheFirstPolicy _setTtl(CacheFirstPolicy root, Duration? value) =>
+      root.copyWith(ttl: value);
+}
+
+/// Typed field descriptors over [NetworkFirstPolicy] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `NetworkFirstPolicyFields.all`.
+abstract final class NetworkFirstPolicyFields {
+  static const ZorphyField<NetworkFirstPolicy, Duration?> ttl =
+      ZorphyField<NetworkFirstPolicy, Duration?>(
+        name: 'ttl',
+        jsonKey: 'ttl',
+        pointer: '/ttl',
+        get: _getTtl,
+        set: _setTtl,
+      );
+
+  static final List<ZorphyField<NetworkFirstPolicy, Object?>> all =
+      List.unmodifiable([ttl.asObject]);
+
+  static Duration? _getTtl(NetworkFirstPolicy root) => root.ttl;
+
+  static NetworkFirstPolicy _setTtl(NetworkFirstPolicy root, Duration? value) =>
+      root.copyWith(ttl: value);
+}
+
+/// Typed field descriptors over [StaleWhileRevalidatePolicy] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `StaleWhileRevalidatePolicyFields.all`.
+abstract final class StaleWhileRevalidatePolicyFields {
+  static const ZorphyField<StaleWhileRevalidatePolicy, Duration> maxAge =
+      ZorphyField<StaleWhileRevalidatePolicy, Duration>(
+        name: 'maxAge',
+        jsonKey: 'maxAge',
+        pointer: '/maxAge',
+        get: _getMaxAge,
+        set: _setMaxAge,
+      );
+
+  static final List<ZorphyField<StaleWhileRevalidatePolicy, Object?>> all =
+      List.unmodifiable([maxAge.asObject]);
+
+  static Duration _getMaxAge(StaleWhileRevalidatePolicy root) => root.maxAge;
+
+  static StaleWhileRevalidatePolicy _setMaxAge(
+    StaleWhileRevalidatePolicy root,
+    Duration value,
+  ) => root.copyWith(maxAge: value);
+}
+
+extension CachePolicyWhenE on CachePolicy {
+  T when<T>({
+    required T Function(NoCachePolicy) noCachePolicy,
+    required T Function(CacheFirstPolicy) cacheFirstPolicy,
+    required T Function(NetworkFirstPolicy) networkFirstPolicy,
+    required T Function(StaleWhileRevalidatePolicy) staleWhileRevalidatePolicy,
+  }) {
+    return switch (this) {
+      NoCachePolicy value => noCachePolicy(value),
+      CacheFirstPolicy value => cacheFirstPolicy(value),
+      NetworkFirstPolicy value => networkFirstPolicy(value),
+      StaleWhileRevalidatePolicy value => staleWhileRevalidatePolicy(value),
+    };
+  }
+
+  T maybeWhen<T>({
+    T Function(NoCachePolicy)? noCachePolicy,
+    T Function(CacheFirstPolicy)? cacheFirstPolicy,
+    T Function(NetworkFirstPolicy)? networkFirstPolicy,
+    T Function(StaleWhileRevalidatePolicy)? staleWhileRevalidatePolicy,
+    required T Function() orElse,
+  }) {
+    final self = this;
+    if (self is NoCachePolicy) {
+      final callback = noCachePolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is CacheFirstPolicy) {
+      final callback = cacheFirstPolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is NetworkFirstPolicy) {
+      final callback = networkFirstPolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is StaleWhileRevalidatePolicy) {
+      final callback = staleWhileRevalidatePolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    return orElse();
+  }
+}
+
+extension NoCachePolicyMorphing on NoCachePolicy {
+  CacheFirstPolicy changeToCacheFirstPolicy({Duration? ttl}) {
+    return CacheFirstPolicy.fromTrusted(ttl: ttl);
+  }
+
+  NetworkFirstPolicy changeToNetworkFirstPolicy({Duration? ttl}) {
+    return NetworkFirstPolicy.fromTrusted(ttl: ttl);
+  }
+
+  StaleWhileRevalidatePolicy changeToStaleWhileRevalidatePolicy({
+    required Duration maxAge,
+  }) {
+    return StaleWhileRevalidatePolicy.fromTrusted(maxAge: maxAge);
+  }
+}
+
+extension CacheFirstPolicyMorphing on CacheFirstPolicy {
+  NoCachePolicy changeToNoCachePolicy() {
+    return NoCachePolicy.fromTrusted();
+  }
+
+  NetworkFirstPolicy changeToNetworkFirstPolicy({Duration? ttl}) {
+    return NetworkFirstPolicy.fromTrusted(ttl: ttl ?? this.ttl);
+  }
+
+  StaleWhileRevalidatePolicy changeToStaleWhileRevalidatePolicy({
+    required Duration maxAge,
+  }) {
+    return StaleWhileRevalidatePolicy.fromTrusted(maxAge: maxAge);
+  }
+}
+
+extension NetworkFirstPolicyMorphing on NetworkFirstPolicy {
+  NoCachePolicy changeToNoCachePolicy() {
+    return NoCachePolicy.fromTrusted();
+  }
+
+  CacheFirstPolicy changeToCacheFirstPolicy({Duration? ttl}) {
+    return CacheFirstPolicy.fromTrusted(ttl: ttl ?? this.ttl);
+  }
+
+  StaleWhileRevalidatePolicy changeToStaleWhileRevalidatePolicy({
+    required Duration maxAge,
+  }) {
+    return StaleWhileRevalidatePolicy.fromTrusted(maxAge: maxAge);
+  }
+}
+
+extension StaleWhileRevalidatePolicyMorphing on StaleWhileRevalidatePolicy {
+  NoCachePolicy changeToNoCachePolicy() {
+    return NoCachePolicy.fromTrusted();
+  }
+
+  CacheFirstPolicy changeToCacheFirstPolicy({Duration? ttl}) {
+    return CacheFirstPolicy.fromTrusted(ttl: ttl);
+  }
+
+  NetworkFirstPolicy changeToNetworkFirstPolicy({Duration? ttl}) {
+    return NetworkFirstPolicy.fromTrusted(ttl: ttl);
+  }
+}

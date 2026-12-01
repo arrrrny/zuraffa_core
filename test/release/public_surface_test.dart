@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -99,6 +101,21 @@ void main() {
     expect(intentDigest(const _TestIntent()), isA<String>());
   });
 
+  test('ZFC-009 cache surface is exported', () {
+    final policy = CachePolicy.cacheFirst(ttl: const Duration(seconds: 1));
+    final middleware = ZfaStoreCacheMiddleware<CachePolicy, int>(
+      policy: policy,
+      decode: (raw, mode) => CachePolicy.fromWire(raw, mode: mode),
+    );
+    expect(policy, isA<CachePolicy>());
+    expect(middleware, isA<ZfaMiddleware<CachePolicy, int>>());
+    expect(middleware.mode, ZorphyWireMode.tolerant);
+    expect(
+      middleware.decodeIngress(CachePolicy.noCache().toWire()),
+      isA<Ok<CachePolicy, AppFailure>>(),
+    );
+  });
+
   test('ZFC-008 store surface is exported', () {
     final registry = ZfaTypeRegistry();
     final store = ZfaStore(registry: registry);
@@ -113,6 +130,55 @@ void main() {
       store.document<Product>(ProductDescriptor.instance, 'p1'),
       isA<ZfaDocument<Product>>(),
     );
+  });
+
+  test('ZFC-013 sync outbox surface is exported', () {
+    final outbox = ZfaSyncOutbox<Product, String>();
+    expect(outbox, isA<ZfaSyncOutbox<Product, String>>());
+    expect(outbox.isEmpty, isTrue);
+    final merged = zfaMergeThreeWay<Product>(
+      local: const ProductPatch(<String, Object?>{'name': 'B'}),
+      remote: const ProductPatch(<String, Object?>{'price': 9.0}),
+    );
+    expect(merged, isA<Ok<ZorphyPatch<Product>, AppFailure>>());
+  });
+
+  test('ZFC-012 store adapter surface is exported', () {
+    final registry = ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+      ProductDescriptor.instance,
+    ]);
+    final store = ZfaStore(registry: registry);
+    final inMemory = InMemoryZfaStore<Product>(
+      store: store,
+      descriptor: ProductDescriptor.instance,
+    );
+    final injecting = FaultInjectingStoreAdapter<Product>(inMemory);
+
+    expect(inMemory, isA<ZfaStoreAdapter<Product>>());
+    expect(injecting, isA<ZfaStoreAdapter<Product>>());
+    expect(injecting.delegate, same(inMemory));
+    expect(inMemory.store, same(store));
+    expect(injecting.descriptor, same(ProductDescriptor.instance));
+    expect(ZfaStoreOp.values, hasLength(5));
+
+    injecting.inject(ZfaStoreOp.read, AppFailure.network(message: 'n'));
+    expect(injecting.queuedFaults(ZfaStoreOp.read), 1);
+  });
+
+  test('ZFC-011 link surface is exported', () async {
+    ZorphyPatch<Product> decode(Map<String, Object?> wire) =>
+        ProductPatch(Map<String, Object?>.from(wire));
+    final loopback = LoopbackZfaLink<Product>(decode);
+    expect(loopback, isA<ZfaLink<Product>>());
+    // IsolateZfaLink and SocketZfaLink are exported (type literals resolve).
+    expect(IsolateZfaLink<Product>, isNotNull);
+    expect(SocketZfaLink<Product>, isNotNull);
+
+    final received = Completer<void>();
+    loopback.patches.listen((_) => received.complete());
+    await loopback.send(const ProductPatch(<String, Object?>{'name': 'x'}));
+    await received.future;
+    await loopback.close();
   });
 }
 

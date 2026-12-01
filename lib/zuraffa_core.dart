@@ -6,11 +6,14 @@
 /// `test/release/public_surface_test.dart`.
 library;
 
+export 'src/cache/cache_policy.dart';
+export 'src/cache/zfa_store_cache_middleware.dart';
 export 'src/context/cancellation_token.dart';
 export 'src/context/cost_budget.dart';
 export 'src/context/zfa_context.dart';
 export 'src/failure/app_failure.dart';
 export 'src/failure/result.dart';
+export 'src/link/zfa_link.dart';
 export 'src/pipeline/zfa_middleware.dart';
 export 'src/pipeline/zfa_middlewares.dart';
 export 'src/pipeline/zfa_reaction_bus.dart';
@@ -20,5 +23,9 @@ export 'src/state/zfa_feature_state.dart';
 export 'src/store/zfa_document.dart';
 export 'src/store/zfa_query.dart';
 export 'src/store/zfa_store.dart';
+export 'src/store/zfa_store_adapter.dart';
 export 'src/store/zfa_type_registry.dart';
+export 'src/store/in_memory_zfa_store.dart';
+export 'src/store/fault_injecting_store_adapter.dart';
+export 'src/sync/zfa_sync_outbox.dart';
 export 'src/usecase/zfa_usecase.dart';
