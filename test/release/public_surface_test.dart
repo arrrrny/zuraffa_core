@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -115,6 +117,22 @@ void main() {
       store.document<Product>(ProductDescriptor.instance, 'p1'),
       isA<ZfaDocument<Product>>(),
     );
+  });
+
+  test('ZFC-011 link surface is exported', () async {
+    ZorphyPatch<Product> decode(Map<String, Object?> wire) =>
+        ProductPatch(Map<String, Object?>.from(wire));
+    final loopback = LoopbackZfaLink<Product>(decode);
+    expect(loopback, isA<ZfaLink<Product>>());
+    // IsolateZfaLink and SocketZfaLink are exported (type literals resolve).
+    expect(IsolateZfaLink<Product>, isNotNull);
+    expect(SocketZfaLink<Product>, isNotNull);
+
+    final received = Completer<void>();
+    loopback.patches.listen((_) => received.complete());
+    await loopback.send(const ProductPatch(<String, Object?>{'name': 'x'}));
+    await received.future;
+    await loopback.close();
   });
 }
 
