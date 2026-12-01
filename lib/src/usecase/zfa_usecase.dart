@@ -68,6 +68,13 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 /// [StreamBackpressurePolicy.capacity] values, then drops oldest / drops latest
 /// / fails with a typed [AppFailure] on overflow (ZFC-006). With no policy the
 /// stream is unbounded, exactly as before.
+///
+/// The bound is on **buffered count, not consumer lag**: a drop policy emits
+/// nothing until the source completes, and fail-on-overflow trips once the
+/// source has produced more than [StreamBackpressurePolicy.capacity] values in
+/// total, regardless of how fast the consumer drains. Callers expecting
+/// pause-based backpressure (a slow consumer holding the producer) should not
+/// rely on this bound.
 abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
   const ZfaStreamUseCase();
 

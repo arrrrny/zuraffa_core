@@ -13,7 +13,7 @@ void main() {
       expect(policy.isFailOnOverflow, isFalse);
       expect(policy.capacity, 2);
 
-      final buffer = _Buffer<int>(policy);
+      final buffer = ZfaBackpressureBuffer<int>(policy);
       buffer.add(1);
       buffer.add(2);
       buffer.add(3);
@@ -40,7 +40,7 @@ void main() {
       expect(policy.isFailOnOverflow, isFalse);
       expect(policy.capacity, 2);
 
-      final buffer = _Buffer<int>(policy);
+      final buffer = ZfaBackpressureBuffer<int>(policy);
       buffer.add(1);
       buffer.add(2);
       buffer.add(3);
@@ -56,7 +56,7 @@ void main() {
       expect(policy.isDropLatest, isFalse);
       expect(policy.capacity, 2);
 
-      final buffer = _Buffer<int>(policy);
+      final buffer = ZfaBackpressureBuffer<int>(policy);
       buffer.add(1);
       buffer.add(2);
       expect(buffer.overflowed, isFalse);
@@ -108,38 +108,4 @@ void main() {
       );
     });
   });
-}
-
-/// The shared bounded buffer the stream use case and link drive: it applies
-/// [policy] on every [add] and reports whether an overflow was flagged.
-final class _Buffer<T> {
-  _Buffer(this.policy) : _values = <T>[];
-
-  final StreamBackpressurePolicy policy;
-  final List<T> _values;
-  bool overflowed = false;
-
-  bool get isEmpty => _values.isEmpty;
-
-  void add(T value) {
-    if (_values.length < policy.capacity) {
-      _values.add(value);
-      return;
-    }
-    if (policy.isDropOldest) {
-      _values.removeAt(0);
-      _values.add(value);
-    } else if (policy.isDropLatest) {
-      return;
-    } else {
-      overflowed = true;
-      _values.add(value);
-    }
-  }
-
-  List<T> drain() {
-    final out = List<T>.of(_values);
-    _values.clear();
-    return out;
-  }
 }

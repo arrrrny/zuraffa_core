@@ -144,6 +144,35 @@ void main() {
       await link.close();
     });
 
+    test(
+      'a frame after a fail-on-overflow trip does not throw uncaught',
+      () async {
+        final link = LoopbackZfaLink<Product>(
+          _decodeProduct,
+          backpressure: StreamBackpressurePolicy.failOnOverflow(capacity: 2),
+        );
+        // A listener that records errors instead of letting them escape: the
+        // post-overflow frame must be swallowed by the closed-controller guard,
+        // never re-added as a StateError on the already-closed controller.
+        final errors = <Object>[];
+        link.patches.listen((_) {}, onError: errors.add);
+
+        await link.send(_patch('a', 1));
+        await link.send(_patch('b', 2));
+        await link.send(
+          _patch('c', 3),
+        ); // trips overflow, closes the controller
+        // A late in-flight frame (loopback `send` after overflow) re-enters
+        // `receive`; the guard must no-op rather than throw.
+        await link.send(_patch('d', 4));
+
+        await Future<void>.delayed(Duration(milliseconds: 50));
+        expect(errors, hasLength(1));
+        expect(errors.single, isA<InterruptedFailure>());
+        await link.close();
+      },
+    );
+
     test('dropOldest keeps the newest frames under overflow', () async {
       final link = LoopbackZfaLink<Product>(
         _decodeProduct,

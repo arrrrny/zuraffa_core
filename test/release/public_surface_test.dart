@@ -209,6 +209,9 @@ void main() {
     buffer.add(2);
     buffer.add(3);
     expect(buffer.drain(), <int>[2, 3]);
+
+    // `zfaFailOverflow` is public API (exported via the barrel): pin it here.
+    expect(zfaFailOverflow<int>, isA<void Function(EventSink<int>)>());
   });
 
   test('ZFC-016 proof surface is exported', () async {

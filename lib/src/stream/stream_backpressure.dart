@@ -108,6 +108,8 @@ final class ZfaBackpressureBuffer<T> {
         break;
       case _FailOnOverflowPolicy():
         _overflowed = true;
+        // Retain the overflowing value rather than dropping it: the caller
+        // fails the stream, so silently losing the frame would hide data.
         _values.add(value);
     }
   }

@@ -124,6 +124,11 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
   /// the buffer, and fail-on-overflow surfaces a typed [AppFailure] instead of
   /// buffering without bound.
   void receive(Object? wire) {
+    // A fail-on-overflow trip closes the controller but leaves [_closed] false;
+    // a frame arriving after that (socket/isolate) — or a `send` after overflow
+    // on loopback — must not re-enter decode/addError on the closed controller,
+    // whose StateError would be caught below and re-added, escaping uncaught.
+    if (_closed || _controller.isClosed) return;
     try {
       final Object? decoded;
       if (wire is String) {
