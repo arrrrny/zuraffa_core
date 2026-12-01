@@ -30,3 +30,5 @@ export 'src/store/in_memory_zfa_store.dart';
 export 'src/store/fault_injecting_store_adapter.dart';
 export 'src/sync/zfa_sync_outbox.dart';
 export 'src/usecase/zfa_usecase.dart';
+export 'src/wal/zfa_supervisor.dart';
+export 'src/wal/zfa_wal_journal.dart';
