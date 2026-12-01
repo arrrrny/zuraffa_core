@@ -37,6 +37,34 @@ void main() {
       expect(report.provesBehaviors, isTrue);
     });
 
+    test('structurally-equal collections in both lanes are parity', () {
+      // `==` on lists/maps is identity; the gate must compare structurally so
+      // two equal-but-distinct collections do not read as drift.
+      final report = gate.run(<ZfaDifferentialBehavior>[
+        behavior(
+          name: 'list',
+          world: () => <Object?>[1, 2, 3],
+          real: () => <Object?>[1, 2, 3],
+        ),
+        behavior(
+          name: 'map',
+          world: () => <String, Object?>{
+            'a': 1,
+            'b': <Object?>[2, 3],
+          },
+          real: () => <String, Object?>{
+            'a': 1,
+            'b': <Object?>[2, 3],
+          },
+        ),
+      ]);
+      expect(report.rows.every((r) => r.payloadsEqual), isTrue);
+      expect(report.parity, 2);
+      expect(report.drift, 0);
+      expect(report.verdict, ZfaDiffVerdict.pass);
+      expect(report.provesBehaviors, isTrue);
+    });
+
     test('green in both lanes with different payloads is drift', () {
       final report = gate.run(<ZfaDifferentialBehavior>[
         behavior(name: 'load', world: () => 42, real: () => 43),

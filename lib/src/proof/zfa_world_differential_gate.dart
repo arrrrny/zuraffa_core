@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'zfa_deep_equals.dart';
+
 /// The verdict of a [ZfaWorldDifferentialGate] run (ZFC-016).
 enum ZfaDiffVerdict {
   /// Every behavior landed parity or a rehearsed storm.
@@ -181,7 +183,9 @@ final class ZfaWorldDifferentialGate {
       final world = ZfaDiffOutcome.of(behavior.world);
       final real = ZfaDiffOutcome.of(behavior.real);
       final payloadsEqual =
-          world.passed && real.passed && world.payload == real.payload;
+          world.passed &&
+          real.passed &&
+          zfaDeepEquals(world.payload, real.payload);
       final ZfaDiffClass outcome;
       if (world.passed && real.passed) {
         outcome = payloadsEqual ? ZfaDiffClass.parity : ZfaDiffClass.drift;

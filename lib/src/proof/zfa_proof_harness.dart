@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'zfa_deep_equals.dart';
+
 /// Which of a mutant's two executions is running (ZFC-016).
 enum ZfaMutantVariant {
   /// The unmodified program.
@@ -127,30 +129,10 @@ final class ZfaProofHarness {
         ZfaMutantRow(
           id: mutant.id,
           description: mutant.description,
-          killed: !_deepEquals(original, mutated),
+          killed: !zfaDeepEquals(original, mutated),
         ),
       );
     }
     return ZfaProofReport(mutants: List<ZfaMutantRow>.unmodifiable(rows));
-  }
-
-  static bool _deepEquals(Object? a, Object? b) {
-    if (identical(a, b)) return true;
-    if (a is Map && b is Map) {
-      if (a.length != b.length) return false;
-      for (final key in a.keys) {
-        if (!b.containsKey(key)) return false;
-        if (!_deepEquals(a[key], b[key])) return false;
-      }
-      return true;
-    }
-    if (a is List && b is List) {
-      if (a.length != b.length) return false;
-      for (var i = 0; i < a.length; i++) {
-        if (!_deepEquals(a[i], b[i])) return false;
-      }
-      return true;
-    }
-    return a == b;
   }
 }

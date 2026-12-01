@@ -30,6 +30,7 @@
     <file>lib/src/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/proof/zfa_boundary_fuzz_runner.dart</file>
+    <file>lib/src/proof/zfa_deep_equals.dart</file>
     <file>lib/src/proof/zfa_proof.dart</file>
     <file>lib/src/proof/zfa_proof_harness.dart</file>
     <file>lib/src/proof/zfa_signal_leak_detector.dart</file>

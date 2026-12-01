@@ -28,10 +28,10 @@ void main() {
       expect(report.passed, isTrue);
     });
 
-    test('the document-level case is a non-document probe', () {
+    test('the document-level case is an empty-document probe', () {
       final document = runner().run().rows.first.probe;
       expect(document.pointer, '/');
-      expect(document.category, 'not-a-document');
+      expect(document.category, 'empty-document');
       expect(document.wire, isEmpty);
       expect(document.corpusIndex, 0);
     });
@@ -122,6 +122,29 @@ void main() {
       );
     });
 
+    test('the wrong-type sentinel is malformed for an object-typed field', () {
+      // A field whose valid wire value is a map: `{}` would be *accepted*, so
+      // the derived wrong-type probe must be a non-map to stay malformed.
+      final report = ZfaBoundaryFuzzRunner<Bundle>(
+        descriptor: BundleDescriptor.instance,
+        corpus: <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'b1',
+            'meta': <String, Object?>{'k': 'v'},
+          },
+        ],
+      ).run();
+      expect(report.rejected, isEmpty);
+      expect(report.leakedCases, 0);
+      expect(report.passed, isTrue);
+      final wrongType = report.rows.singleWhere(
+        (row) =>
+            row.probe.pointer == '/meta' && row.probe.category == 'wrong-type',
+      );
+      expect(wrongType.refused, isTrue);
+      expect(wrongType.probe.wire['meta'], isNot(isA<Map>()));
+    });
+
     test('a boundary that leaks a malformed value is a failed case', () {
       // A deliberately lax descriptor: it accepts anything, so every derived
       // case is accepted — the runner must report the leak, not a pass.
@@ -187,5 +210,138 @@ final class _LeakyDescriptor implements ZorphyEntityDescriptor<Product> {
   ZorphyPatch<Product> composePatches(
     ZorphyPatch<Product> base,
     ZorphyPatch<Product> next,
+  ) => base.compose(next);
+}
+
+/// A fixture entity with an object/map-typed field (ZFC-016 wrong-type probe).
+///
+/// Its `meta` field holds a `Map<String, Object?>`, so `{}` is a *valid* wire
+/// value for it — the case the old fixed `{}` sentinel misclassified as a leak.
+final class Bundle implements ZorphyEntityBase<String> {
+  const Bundle({required this.id, required this.meta});
+
+  final String id;
+  final Map<String, Object?> meta;
+
+  Bundle copyWith({String? id, Map<String, Object?>? meta}) =>
+      Bundle(id: id ?? this.id, meta: meta ?? this.meta);
+
+  @override
+  bool operator ==(Object other) =>
+      other is Bundle && other.id == id && other.meta == meta;
+
+  @override
+  int get hashCode => Object.hash(id, Object.hashAll(meta.entries));
+
+  @override
+  String toString() => 'Bundle($id, $meta)';
+}
+
+/// A minimal patch over [Bundle] — the test double for a generated patch.
+final class BundlePatch implements ZorphyPatch<Bundle> {
+  const BundlePatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Bundle apply(Bundle target) => Bundle(
+    id: changes['id'] as String? ?? target.id,
+    meta: (changes['meta'] as Map<String, Object?>?) ?? target.meta,
+  );
+
+  @override
+  ZorphyPatch<Bundle> compose(covariant ZorphyPatch<Bundle> next) => next;
+
+  @override
+  ZorphyPatch<Bundle> invert(Bundle before) =>
+      const BundlePatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// The reflection-free descriptor test double for [Bundle].
+final class BundleDescriptor implements ZorphyEntityDescriptor<Bundle> {
+  const BundleDescriptor();
+
+  static const BundleDescriptor instance = BundleDescriptor();
+
+  static final Field<Bundle, Object?> _id = Field<Bundle, Object?>(
+    'id',
+    (entity) => entity.id,
+    (entity, value) => entity.copyWith(id: value as String),
+  );
+
+  static final Field<Bundle, Object?> _meta = Field<Bundle, Object?>(
+    'meta',
+    (entity) => entity.meta,
+    (entity, value) => entity.copyWith(meta: value as Map<String, Object?>),
+  );
+
+  @override
+  String get typeName => 'Bundle';
+
+  @override
+  Field<Bundle, Object?> get principalKeyField => _id;
+
+  @override
+  List<Field<Bundle, Object?>> get fields => <Field<Bundle, Object?>>[
+    _id,
+    _meta,
+  ];
+
+  @override
+  ZorphyPatch<Bundle> diff(Bundle previous, Bundle next) =>
+      BundlePatch(<String, Object?>{'id': next.id, 'meta': next.meta});
+
+  @override
+  Bundle applyPatch(Bundle entity, ZorphyPatch<Bundle> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Bundle entity) => <String, Object?>{
+    'id': entity.id,
+    'meta': entity.meta,
+  };
+
+  @override
+  ZorphyBoundaryResult<Bundle> fromWire(Map<String, Object?> raw) {
+    final id = raw['id'];
+    final meta = raw['meta'];
+    if (id is String && meta is Map<String, Object?>) {
+      return BoundaryOk<Bundle>(Bundle(id: id, meta: meta));
+    }
+    return BoundaryErr<Bundle>(
+      targetType: 'Bundle',
+      violations: const <FieldViolation>[],
+    );
+  }
+
+  @override
+  Object principalKeyOf(Bundle entity) => entity.id;
+
+  @override
+  Field<Bundle, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.replaceFirst('/', '');
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+
+  @override
+  Set<String> conflictingPaths(ZorphyPatch<Bundle> a, ZorphyPatch<Bundle> b) =>
+      a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Bundle> composePatches(
+    ZorphyPatch<Bundle> base,
+    ZorphyPatch<Bundle> next,
   ) => base.compose(next);
 }

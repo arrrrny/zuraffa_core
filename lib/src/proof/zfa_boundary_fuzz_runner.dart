@@ -18,7 +18,7 @@ final class ZfaFuzzCase {
   /// The JSON pointer the case attacks (`/` for the whole document).
   final String pointer;
 
-  /// The malformed-input category (`not-a-document`, `missing`, `null`,
+  /// The malformed-input category (`empty-document`, `missing`, `null`,
   /// `wrong-type`).
   final String category;
 
@@ -159,7 +159,7 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
       ZfaFuzzCase(
         id: _id(corpusIndex, '/'),
         pointer: '/',
-        category: 'not-a-document',
+        category: 'empty-document',
         wire: const <String, Object?>{},
         corpusIndex: corpusIndex,
       ),
@@ -171,7 +171,7 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
       malformed['$name/null'] = <String, Object?>{...seed, name: null};
       malformed['$name/wrong-type'] = <String, Object?>{
         ...seed,
-        name: <String, Object?>{},
+        name: _wrongTypeFor(seed[name]),
       };
     }
     malformed.forEach((route, wire) {
@@ -192,4 +192,22 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
   /// The stable id over (corpus entry, pointer, category).
   static String _id(int corpusIndex, String route) =>
       'BF-$corpusIndex-${route.replaceAll('/', ':')}';
+
+  /// A value guaranteed to be the wrong type for the field currently holding
+  /// [value].
+  ///
+  /// A fixed sentinel cannot serve every field: `{}` is a *valid* wire value
+  /// for an object- or map-typed field, so a boundary that correctly accepts
+  /// it would be reported as a spurious leak. The sentinel is therefore
+  /// derived from the seed value's own runtime type — a value of a kind the
+  /// field is not holding — so the probe is malformed for that field no matter
+  /// which kind it is.
+  static Object? _wrongTypeFor(Object? value) {
+    if (value is String) return 0;
+    if (value is num) return 'not-a-number';
+    if (value is bool) return 'not-a-boolean';
+    if (value is List) return <String, Object?>{};
+    if (value is Map) return <Object?>[];
+    return <String, Object?>{};
+  }
 }
