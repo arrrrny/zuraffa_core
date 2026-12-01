@@ -106,36 +106,40 @@ void main() {
 
   group('hand-written slice descriptor leaves (\$-prefixed)', () {
     test(
-      '\$SliceReady / \$SliceFailed / \$SliceLoading construct directly',
+      '\$AsyncSliceIdle / \$AsyncSliceReady / \$AsyncSliceFailed / \$AsyncSliceLoading construct directly',
       () {
-        const ready = $SliceReady<int>(value: 5);
-        expect(ready.value, 5);
+        const idle = $AsyncSliceIdle<int>();
+        expect(idle, isA<$AsyncSlice<int>>());
 
-        final failed = $SliceFailed<int>(
+        const ready = $AsyncSliceReady<int>(data: 5);
+        expect(ready.data, 5);
+        expect(ready.isRefreshing, isFalse);
+
+        final failed = $AsyncSliceFailed<int>(
           failure: AppFailure.timeout(message: 't'),
           staleData: 3,
         );
         expect(failed.failure, isA<TimeoutFailure>());
         expect(failed.staleData, 3);
 
-        const loading = $SliceLoading<int>();
+        const loading = $AsyncSliceLoading<int>();
         expect(loading, isA<$AsyncSlice<int>>());
       },
     );
   });
 
   group('toAsyncSlice', () {
-    test('Ok becomes a SliceReady carrying the value', () {
+    test('Ok becomes an AsyncSliceReady carrying the value', () {
       final slice = Result<int, AppFailure>.ok(7).toAsyncSlice();
-      expect(slice, isA<SliceReady<int>>());
-      expect((slice as SliceReady<int>).value, 7);
+      expect(slice, isA<AsyncSliceReady<int>>());
+      expect((slice as AsyncSliceReady<int>).data, 7);
     });
 
-    test('Err becomes a SliceFailed carrying the failure', () {
+    test('Err becomes an AsyncSliceFailed carrying the failure', () {
       final failure = AppFailure.unexpected(message: 'boom');
       final slice = Result<int, AppFailure>.err(failure).toAsyncSlice();
-      expect(slice, isA<SliceFailed<int>>());
-      expect((slice as SliceFailed<int>).failure, same(failure));
+      expect(slice, isA<AsyncSliceFailed<int>>());
+      expect((slice as AsyncSliceFailed<int>).failure, same(failure));
     });
   });
 }
