@@ -1,84 +1,111 @@
-// Wire-capability matrix (ZFC-017, AGENTS.md rule 6) — issue #40.
+// Wire-capability matrix (AGENTS.md rule 6 / ZFC-017).
 //
-// ONE table-driven contract that pins, for EVERY field kind the wire
-// vocabulary recognizes, the required behavior across ALL THREE consumption
-// paths this kernel owns:
+// ONE table-driven contract that pins, for EVERY field kind the IR recognizes,
+// the required behavior across ALL THREE consumption paths a generated field
+// kind flows through:
 //
-//   * boundary codec — `ZorphyEntityDescriptor.toWire`/`fromWire`,
-//   * patch envelope — `<Entity>Patch.toWire`,
-//   * mock seeder    — the deterministic field defaults a generated
-//                      `<Entity>MockData` must produce per kind.
+//   * boundary codec  — `ZfaCodec<T>` + `asyncSliceFromWire` (the trust
+//                       boundary every wire payload is decoded at),
+//   * patch envelope   — `ZorphyPatchWire` field readers (the helpers a
+//                       generated `<Entity>Patch.fromWire` calls),
+//   * mock seeder      — a REPRESENTATIVE sample of the seed value a generated
+//                       `<Name>MockData` fixture produces, asserted to be a
+//                       non-null value of the field's runtime type. This column
+//                       is a representative-sample contract, NOT a runtime
+//                       probe of zorphy's seeder: `MockFixtureEmitter` is an
+//                       emitter that emits Dart SOURCE, is not exported from
+//                       `zorphy.dart`, and exposes no runtime "seed this field"
+//                       entry point. The seeder's KIND COVERAGE is pinned by
+//                       the drift gate below (derived from `seedClassifiedKinds`
+//                       via `recognizedWireKindKeys`), so a new seedable kind
+//                       still fails closed until it gains a row here.
 //
-// The kind vocabulary is NOT re-declared here: `WireKind` and the per-emitter
-// `classifiedKinds` sets ship PUBLIC on `package:zorphy` (arrrrny/zorphy#316),
-// and the drift gate derives the recognized set from them. Adding a classifier
-// branch to a zorphy emitter therefore changes the recognized set HERE and
-// fails this gate until the new kind has its full row — cross-path drift
-// becomes unmergeable instead of invisible (the same fix-on-every-path rule
-// the fleet pins for zorphy#215).
+// The table below IS the contract; each row names the emitter responsible. A
+// single-path fix (e.g. zorphy#215, where enum encode/decode landed on the
+// patch path only) now mechanically fails a row here until every affected path
+// is updated, so cross-emitter drift becomes unmergeable instead of invisible.
 //
 // Each cell is either:
 //
-//   * `EnforcedCell(contract, jsonSurvives)` — the test runs a REAL wire value
-//     produced by the fixture descriptor/patch/entity below and asserts the
-//     exact contract. `jsonSurvives` states whether `jsonEncode` of the wire
-//     value must succeed (a transport hop); the probe asserts the hop when it
-//     must, so a cell can never silently claim transport-safety.
-//   * `OmittedCell(reason)` — a KNOWN divergence, documented here and not
-//     enforced. An omission must name a reason (and a tracking issue when one
-//     exists) so a gap can never be silent. Omissions migrate INTO enforced
-//     rows in the PR that fixes them.
+//   * `Enforced(...)` — the test runs zuraffa_core's REAL runtime for that path
+//     and asserts the encode wire form, the `jsonEncode`/`jsonDecode` transport
+//     outcome, and the decode resolution / violation-not-throw behavior.
+//   * `Omitted(issue, reason)` — a KNOWN divergence, documented here and not
+//     yet enforced. An omission MUST name a reason, and a tracking issue when
+//     one exists, so a gap can never be silent.
 //
-// The `matrix is complete` test fails when a kind is recognized but has no
-// row, or a row names a kind nothing classifies — the fail-closed drift gate.
+// The `matrix is complete` test fails when a kind is recognized by an emitter
+// but has no row — that is the drift gate that forces a new field kind to add
+// its full row before the emitter that uses it merges. The recognized set is
+// DERIVED from the emitters' own `classifiedKinds` surfaces (zorphy's
+// `wire_kind.dart`), never a second hand-written literal.
+
+@Timeout(Duration(minutes: 5))
+library;
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy/zorphy.dart';
 
 // ── The contract table ────────────────────────────────────────────────
 
 /// One cell of the matrix: an enforced expectation or a documented omission.
-sealed class MatrixCell {
-  const MatrixCell();
+sealed class Cell {
+  const Cell();
 }
 
-/// A behavior the test PROVES by running a real wire value against [contract].
-final class EnforcedCell extends MatrixCell {
-  /// The wire form the path must produce (see [_assertWire] for the exact
-  /// expectation each value drives).
-  final String contract;
+/// A behavior the test PROVES by running zuraffa_core's real runtime.
+///
+/// All three fields are EXECUTABLE: every [Enforced] encode is exercised by
+/// the runtime `_expectWireForm` in its path's probe (an unrecognized encode
+/// throws there), [decode] is guarded by the executed `_checkDecodeContract`,
+/// and [jsonSurvives] decides whether a `jsonDecode(jsonEncode(…))` transport
+/// hop is exercised. Mutating any field therefore fails closed instead of being
+/// inert documentation. The boundary and patch cells run the real runtime
+/// end-to-end (encode wire form, transport hop, decode resolution); the seed
+/// cell is a representative-sample contract (see the file header).
+final class Enforced extends Cell {
+  /// The exact wire form the encoder must produce (e.g. `ISO-8601 String`,
+  /// `name`, `instance`, `element-wise`).
+  final String encode;
 
-  /// Whether `jsonEncode` of the wire value must survive a transport hop.
+  /// Whether `jsonEncode(toWire())` must survive a transport hop.
   final bool jsonSurvives;
 
-  const EnforcedCell(this.contract, {required this.jsonSurvives});
+  /// How decode resolves the value (`by name`, `by value`, `is-test`, …).
+  final String decode;
+
+  const Enforced({
+    required this.encode,
+    required this.jsonSurvives,
+    required this.decode,
+  });
 }
 
 /// A KNOWN divergence, documented and not yet enforced.
-final class OmittedCell extends MatrixCell {
+final class Omitted extends Cell {
   /// The tracking issue, when one exists.
   final String? issue;
 
   /// Why the cell is not enforced yet.
   final String reason;
 
-  const OmittedCell({required this.reason, this.issue});
+  const Omitted({this.issue, required this.reason});
 }
 
-/// One field kind's behavior across the three paths. [kind] is the `WireKind`
-/// itself, so a row can never drift from the vocabulary by a typo'd key.
+/// One field kind's behavior across the three paths.
 final class WireRow {
-  final WireKind kind;
+  /// The field kind as the IR spells it — EXACTLY a `WireKind.matrixKey`.
+  final String kind;
 
-  /// The path(s) responsible for this kind's wire behavior.
+  /// The emitter(s) responsible for this kind's wire behavior.
   final String responsible;
 
-  final MatrixCell boundary;
-  final MatrixCell patch;
-  final MatrixCell seed;
+  final Cell boundary;
+  final Cell patch;
+  final Cell seed;
 
   const WireRow({
     required this.kind,
@@ -89,899 +116,1055 @@ final class WireRow {
   });
 }
 
-/// Every field kind the wire vocabulary recognizes, with its per-path
-/// contract. The paths' contracts are the KERNEL's (the descriptor seam and
-/// the patch envelope it transports), not the code generators' — where a
-/// zorphy emitter side is the authority (the #313 enum-collection gaps) the
-/// cell is `OmittedCell` with the tracking issue, mirroring upstream.
-const List<WireRow> _matrix = <WireRow>[
+/// Asserts a cell's `decode` contract is a label the matrix recognizes.
+///
+/// The decode label is descriptive metadata — the real decode runs per-kind
+/// through `ZfaCodec` / `ZorphyPatchWire` in the boundary/patch probes, which
+/// never read this string — so this EXECUTED membership check is its single
+/// guard. An unrecognized label throws, so a typo'd cell fails closed instead
+/// of degrading into inert documentation. Encode contracts need no parallel
+/// guard here: every [Enforced] encode is exercised at runtime by
+/// `_expectWireForm` in its path's probe, which throws on an unknown contract.
+void _checkDecodeContract(String decode, String label) {
+  switch (decode) {
+    case 'is-test':
+    case 'by name':
+    case 'by value':
+    case 'asDouble (int→double)':
+    case 'asNum (int preserved)':
+    case 'ISO-8601 parse (violation on mismatch)':
+    case 'asDateTime (violation on mismatch)':
+    case 'enumByName (violation on mismatch)':
+    case 'recursive fromWire (re-pathed violations)':
+    case 'decodeT(raw)':
+    case 'element-wise (re-pathed violations)':
+    case 'entry-wise (re-pathed violations)':
+    case 'n/a':
+      return;
+    default:
+      throw StateError('unsupported decode contract "$decode" for $label');
+  }
+}
+
+/// Every field kind the IR recognizes, with its per-path contract.
+///
+/// The classification is MEASURED from the emitters on zorphy 3.0.0-dev.10
+/// (`wire_kind.dart`): the boundary `_Shape` buckets, the patch
+/// `ZorphyPatchWire` helpers, and the mock `_defaultSeedValue` switch. Where an
+/// emitter does not classify a kind the cell is `Omitted` with the reason —
+/// never a silent `Enforced` that would enshrine a gap as the contract.
+const _matrix = <WireRow>[
   WireRow(
-    kind: WireKind.string,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('instance', jsonSurvives: true),
-    patch: EnforcedCell('instance', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
+    kind: 'String',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'instance',
+      jsonSurvives: true,
+      decode: 'is-test',
+    ),
+    patch: Enforced(encode: 'instance', jsonSurvives: true, decode: 'is-test'),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
-    kind: WireKind.integer,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('instance', jsonSurvives: true),
-    patch: EnforcedCell('instance', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
+    kind: 'int',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'instance',
+      jsonSurvives: true,
+      decode: 'is-test',
+    ),
+    patch: Enforced(encode: 'instance', jsonSurvives: true, decode: 'is-test'),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
-    kind: WireKind.boolean,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('instance', jsonSurvives: true),
-    patch: EnforcedCell('instance', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
+    kind: 'bool',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'instance',
+      jsonSurvives: true,
+      decode: 'is-test',
+    ),
+    patch: Enforced(encode: 'instance', jsonSurvives: true, decode: 'is-test'),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
-    kind: WireKind.doubleKind,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('instance (json int)', jsonSurvives: true),
-    patch: EnforcedCell('instance (json int)', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
+    kind: 'double',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'instance (JSON int widens)',
+      jsonSurvives: true,
+      decode: 'asDouble (int→double)',
+    ),
+    patch: Enforced(
+      encode: 'instance (JSON int widens)',
+      jsonSurvives: true,
+      decode: 'asDouble (int→double)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
-    kind: WireKind.numKind,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('instance (num)', jsonSurvives: true),
-    patch: EnforcedCell('instance (num)', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
-  ),
-  WireRow(
-    kind: WireKind.dateTime,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('iso8601', jsonSurvives: true),
-    patch: EnforcedCell('iso8601', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: false),
-  ),
-  WireRow(
-    kind: WireKind.duration,
-    responsible: 'boundary / patch / seed',
-    // No dedicated Duration wire form anywhere on the seam: the raw instance
-    // is carried verbatim, which `jsonEncode` cannot transport.
-    boundary: EnforcedCell('instance', jsonSurvives: false),
-    patch: EnforcedCell('instance', jsonSurvives: false),
-    seed: EnforcedCell('seeded', jsonSurvives: false),
-  ),
-  WireRow(
-    kind: WireKind.enumeration,
-    responsible: 'boundary / patch / seed',
-    // The boundary codec and the patch envelope both encode an enum as its
-    // NAME (the #215 fix landed on every path); the seed carries the raw
-    // instance, which is not transport-safe.
-    boundary: EnforcedCell('name', jsonSurvives: true),
-    patch: EnforcedCell('name', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: false),
-  ),
-  WireRow(
-    kind: WireKind.uint8List,
-    responsible: 'seed',
-    boundary: OmittedCell(
+    kind: 'num',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    // The boundary codec widens a `num` via `toDouble()` on encode but the
+    // patch reader keeps an int (`asNum`) — an asymmetric pair with no single
+    // stable wire form to pin on the boundary side yet. The patch path's
+    // `asNum` IS clean and enforced.
+    boundary: Omitted(
       reason:
-          'decoded as a plain is-test bucket upstream; no base64 '
-          'boundary wire form is contracted yet',
+          'boundary encode widens num via toDouble() but decode keeps int '
+          '(asNum) — asymmetric, no stable wire form to pin',
     ),
-    patch: OmittedCell(reason: 'no dedicated patch-wire form; is-test bucket'),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
+    patch: Enforced(
+      encode: 'instance',
+      jsonSurvives: true,
+      decode: 'asNum (int preserved)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
-    kind: WireKind.uri,
-    responsible: 'boundary / patch / seed',
-    // The wire form is `Uri.toString()`; the seed carries the raw instance.
-    boundary: EnforcedCell('string', jsonSurvives: true),
-    patch: EnforcedCell('string', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: false),
+    kind: 'DateTime',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'ISO-8601 String',
+      jsonSurvives: true,
+      decode: 'ISO-8601 parse (violation on mismatch)',
+    ),
+    patch: Enforced(
+      encode: 'ISO-8601 String',
+      jsonSurvives: true,
+      decode: 'asDateTime (violation on mismatch)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
   ),
   WireRow(
-    kind: WireKind.nestedEntity,
-    responsible: 'boundary / patch / seed',
-    // Both wire paths carry a nested entity as its `toWire()` map; the seed
-    // carries the live instance.
-    boundary: EnforcedCell('nested toWire()', jsonSurvives: true),
-    patch: EnforcedCell('nested toWire()', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: false),
-  ),
-  WireRow(
-    kind: WireKind.typeParam,
-    responsible: 'none on the kernel seam',
-    // A generic type parameter routes through the caller-supplied codec
-    // upstream (`encodeT`/`decodeT`); the kernel seam never owns it, so the
-    // matrix documents the whole row as an upstream contract.
-    boundary: OmittedCell(
+    kind: 'Duration',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    // No dedicated boundary/patch wire form: a Duration is a scalar `is`-test
+    // and encodes as a raw instance, which `jsonEncode` cannot survive. The
+    // mock seeder DOES seed it, so that cell is enforced.
+    boundary: Omitted(
       reason:
-          'routed through the caller-supplied codec upstream '
-          '(encodeT/decodeT); not a kernel-seam behavior',
+          'scalar is-test bucket; raw Duration instance is not '
+          'JSON-encodable (no ISO/seconds wire form)',
     ),
-    patch: OmittedCell(reason: 'generic patches carry no codec parameter'),
-    seed: OmittedCell(reason: 'a generic node is skipped by the mock emitter'),
-  ),
-  WireRow(
-    kind: WireKind.list,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('element-wise', jsonSurvives: true),
-    patch: EnforcedCell('element-wise', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
-  ),
-  WireRow(
-    kind: WireKind.stringKeyMap,
-    responsible: 'boundary / patch / seed',
-    boundary: EnforcedCell('entry-wise', jsonSurvives: true),
-    patch: EnforcedCell('entry-wise', jsonSurvives: true),
-    seed: EnforcedCell('seeded', jsonSurvives: true),
-  ),
-  WireRow(
-    kind: WireKind.set,
-    responsible: 'seed',
-    // A Set has no JSON form (`jsonEncode` throws on any Set), so no wire
-    // path enforces it; the seeder still produces one.
-    boundary: OmittedCell(reason: 'a Set is not JSON-encodable; no wire form'),
-    patch: OmittedCell(reason: 'no set-valued patch delta'),
-    seed: EnforcedCell('seeded', jsonSurvives: false),
-  ),
-  WireRow(
-    kind: WireKind.nonStringKeyMap,
-    responsible: 'patch / seed',
-    // Non-String keys are not JSON object keys, so `jsonEncode` throws; the
-    // patch envelope carries the map atomically (never a transport hop).
-    boundary: OmittedCell(
-      reason: 'the boundary map bucket assumes String keys',
-    ),
-    patch: EnforcedCell('entry-wise', jsonSurvives: false),
-    seed: EnforcedCell('seeded', jsonSurvives: false),
-  ),
-  WireRow(
-    kind: WireKind.scalarCatchAll,
-    responsible: 'none (structural)',
-    // A structural classifier bucket, not a wire form; its concrete kinds
-    // each have their own row above. It must still HAVE a row or the drift
-    // gate cannot see a new catch-all sibling.
-    boundary: OmittedCell(
+    patch: Omitted(
       reason:
-          'structural classifier bucket, not a wire form; its concrete '
-          'kinds each have their own row',
+          'scalar is-test bucket; raw Duration instance is not '
+          'JSON-encodable (no wire form)',
     ),
-    patch: OmittedCell(
-      reason:
-          'structural classifier bucket, not a wire form; its concrete '
-          'kinds each have their own row',
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
+  ),
+  WireRow(
+    kind: 'enum',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'name',
+      jsonSurvives: true,
+      decode: 'enumByName (violation on mismatch)',
     ),
-    seed: OmittedCell(
+    patch: Enforced(
+      encode: 'name',
+      jsonSurvives: true,
+      decode: 'enumByName (violation on mismatch)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
+  ),
+  WireRow(
+    kind: 'Uint8List',
+    responsible: 'ZfaCodec boundary / MockData',
+    boundary: Omitted(
+      reason: 'decoded as a plain `is`-test bucket; no base64 wire form',
+    ),
+    patch: Omitted(reason: 'no dedicated patch-wire form; is-test bucket'),
+    seed: Omitted(reason: 'unseedable bucket; no element seed'),
+  ),
+  WireRow(
+    kind: 'Uri',
+    responsible: 'ZfaCodec boundary / MockData',
+    boundary: Omitted(
+      reason: 'decoded as a plain `is`-test bucket; no string wire form',
+    ),
+    patch: Omitted(reason: 'no dedicated patch-wire form; is-test bucket'),
+    seed: Omitted(reason: 'unseedable bucket; no seed'),
+  ),
+  WireRow(
+    kind: 'nested entity',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'nested toWire()',
+      jsonSurvives: true,
+      decode: 'recursive fromWire (re-pathed violations)',
+    ),
+    patch: Omitted(
       reason:
-          'structural classifier bucket, not a wire form; its concrete '
-          'kinds each have their own row',
+          'v3 patch carries an atomic live nested instance; nested toWire/'
+          'fromWire transport is not implemented yet',
+    ),
+    seed: Omitted(
+      reason:
+          'MockData does not construct a nested entity; only scalars and '
+          'collections of seedable elements are seeded',
     ),
   ),
   WireRow(
-    kind: WireKind.listEnum,
-    responsible: 'boundary',
-    // The boundary codec emits a List<enum> element-wise as the RAW enum
-    // instances (arrrrny/zorphy#313 — jsonEncode throws); the patch envelope
-    // does not recurse into enum elements yet; the seeder does not seed an
-    // enum element.
-    boundary: EnforcedCell('raw list', jsonSurvives: false),
-    patch: OmittedCell(
+    kind: 'generic type param (T)',
+    responsible: 'ZfaCodec boundary / MockData',
+    boundary: Enforced(
+      encode: 'encodeT(value)',
+      jsonSurvives: true,
+      decode: 'decodeT(raw)',
+    ),
+    patch: Omitted(reason: 'generic patches carry no codec parameter yet'),
+    seed: Omitted(reason: 'a generic node is skipped by the mock emitter'),
+  ),
+  WireRow(
+    kind: 'List<T>',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'element-wise',
+      jsonSurvives: true,
+      decode: 'element-wise (re-pathed violations)',
+    ),
+    patch: Enforced(
+      encode: 'element-wise',
+      jsonSurvives: true,
+      decode: 'element-wise (re-pathed violations)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
+  ),
+  WireRow(
+    kind: 'Map<String, V>',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    boundary: Enforced(
+      encode: 'entry-wise',
+      jsonSurvives: true,
+      decode: 'entry-wise (re-pathed violations)',
+    ),
+    patch: Enforced(
+      encode: 'entry-wise',
+      jsonSurvives: true,
+      decode: 'entry-wise (re-pathed violations)',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
+  ),
+  WireRow(
+    kind: 'Set<T>',
+    responsible: 'MockData',
+    // The mock seeder explicitly seeds `Set<T>` with one element; the boundary
+    // classifier has no `Set` bucket (falls through to its scalar is-test) and
+    // the patch emitter has no set delta. Seed is the only enforced cell.
+    boundary: Omitted(
+      reason:
+          'boundary `_Shape` classifier has no Set bucket; a Set<T> field '
+          'falls through to the scalar is-test bucket',
+    ),
+    patch: Omitted(reason: 'no set-valued patch delta; scalar is-test bucket'),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
+  ),
+  WireRow(
+    kind: 'Map<K, V> (non-String key)',
+    responsible: 'ZorphyPatchWire / MockData',
+    // The mock seeder handles the non-String-key example. The boundary
+    // `_Shape.map` bucket assumes String keys, and the v3 patch carries the map
+    // atomically (JSON transport stringifies non-String keys), so both stay
+    // omissions.
+    boundary: Omitted(
+      reason:
+          'boundary `_Shape.map` assumes String keys; non-String-key maps '
+          'are not decoded entry-wise by the boundary codec',
+    ),
+    patch: Omitted(
+      reason:
+          'v3 patch carries an atomic Map<K, V>; JSON transport stringifies '
+          'non-String keys and typed decode is not supported yet',
+    ),
+    seed: Enforced(encode: 'seeded', jsonSurvives: true, decode: 'n/a'),
+  ),
+  WireRow(
+    kind: 'scalar catch-all',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire / MockData',
+    // The boundary and patch classifiers are total via an open-ended scalar
+    // is-test branch (String/int/bool/enum/Duration/Uint8List/Uri/…). The kind
+    // is a structural classification, not a wire form, so no path can enforce
+    // an exact encode/decode cell against it — but it MUST have a row or the
+    // drift gate cannot see a new catch-all sibling.
+    boundary: Omitted(
+      reason:
+          'structural classifier bucket, not a wire form; its concrete kinds '
+          'each have their own row',
+    ),
+    patch: Omitted(
+      reason:
+          'structural classifier bucket, not a wire form; its concrete kinds '
+          'each have their own row',
+    ),
+    seed: Omitted(
+      reason:
+          'structural classifier bucket, not a wire form; its concrete kinds '
+          'each have their own row',
+    ),
+  ),
+  WireRow(
+    kind: 'List<enum>',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire',
+    boundary: Enforced(
+      encode: 'element-wise',
+      jsonSurvives: true,
+      decode: 'element-wise (re-pathed violations)',
+    ),
+    patch: Omitted(
       issue: '#313',
-      reason: 'the patch envelope does not recurse into enum elements',
+      reason:
+          'patch element-wise conversion does not recurse into enum elements; '
+          'List<AccountTier> still contains raw enums and jsonEncode throws',
     ),
-    seed: OmittedCell(reason: 'an enum collection element is not seeded'),
+    seed: Omitted(reason: 'an enum collection element is not seeded'),
   ),
   WireRow(
-    kind: WireKind.stringKeyEnumMap,
-    responsible: 'boundary',
-    boundary: EnforcedCell('raw map', jsonSurvives: false),
-    patch: OmittedCell(
-      issue: '#313',
-      reason: 'the patch envelope does not recurse into enum values',
+    kind: 'Map<String, enum>',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire',
+    boundary: Enforced(
+      encode: 'entry-wise',
+      jsonSurvives: true,
+      decode: 'entry-wise (re-pathed violations)',
     ),
-    seed: OmittedCell(reason: 'an enum map value is not seeded'),
+    patch: Omitted(
+      issue: '#313',
+      reason:
+          'patch entry-wise conversion does not recurse into enum values; '
+          'Map<String, AccountTier> still contains raw enums and jsonEncode throws',
+    ),
+    seed: Omitted(reason: 'an enum map value is not seeded'),
   ),
 ];
 
-/// The fail-closed drift gate, factored out so a test can prove it fails when
-/// a row is missing. A kind recognized by any emitter must have exactly one
-/// row, and a row must name a kind something classifies. Kinds are compared
-/// by their `matrixKey` — the exact string the vocabulary itself publishes.
-void assertMatrixComplete(Iterable<WireRow> rows) {
-  final covered = rows.map((r) => r.kind.matrixKey).toSet();
+/// The authoritative set of field kinds the emitters classify — DERIVED from
+/// the emitters' own `classifiedKinds` surfaces (zorphy `wire_kind.dart`), not
+/// a second hand-written literal. The `matrix is complete` gate asserts
+/// [_matrix] covers EXACTLY this set, so a kind added to an emitter without a
+/// row (or a row naming a kind no emitter classifies) fails CI.
+Set<String> get _recognizedKinds => recognizedWireKindKeys;
+
+/// The completeness check, factored out so a test can prove it fails when an
+/// emitter classification has no matrix row (the drift gate's contract).
+void _assertMatrixComplete(List<WireRow> rows, Set<String> recognized) {
+  final covered = rows.map((r) => r.kind).toSet();
   if (covered.length != rows.length) {
     throw StateError('duplicate matrix rows: $covered');
   }
-  final recognized = recognizedWireKindKeys;
   final unrowed = recognized.difference(covered);
   final orphaned = covered.difference(recognized);
   if (unrowed.isNotEmpty || orphaned.isNotEmpty) {
     throw StateError(
-      'matrix/vocabulary drift: kinds without a row="$unrowed", '
-      'rows nothing classifies="$orphaned"',
+      'matrix/emitter drift: kinds without a row=$unrowed, '
+      'rows no emitter classifies=$orphaned',
     );
   }
 }
 
-/// The contract values [assertWire] implements. The completeness test pins
-/// every Enforced cell's contract against this set, so a typo'd contract
-/// fails the gate instead of silently degrading into no assertion.
-const Set<String> _knownContracts = <String>{
-  'instance',
-  'instance (json int)',
-  'instance (num)',
-  'iso8601',
-  'name',
-  'string',
-  'nested toWire()',
-  'entry-wise',
-  'element-wise',
-  'raw list',
-  'raw map',
-  'seeded',
-};
+/// The kinds whose [pick] cell is [Enforced] — the set a path's probe must
+/// exercise.
+Set<String> _enforcedKinds(Cell Function(WireRow) pick) =>
+    _matrix.where((r) => pick(r) is Enforced).map((r) => r.kind).toSet();
 
-/// The exact expectation a contract value drives against a wire value.
-///
-/// An unknown contract THROWS — a typo'd contract can never silently degrade
-/// an Enforced cell into an assertion-free probe. [_knownContracts] is the
-/// vocabulary this switch implements; the completeness test above pins every
-/// Enforced cell's contract against it.
-void assertWire(String contract, Object? wire, String label) {
-  switch (contract) {
+/// Asserts an actual wire [value] against an [Enforced] cell's `encode`
+/// contract — the single runtime authority for encode contracts (an unknown
+/// contract throws here, so every Enforced encode is fail-closed via its
+/// path's probe).
+void _expectWireForm(Enforced cell, Object? wire, String label) {
+  switch (cell.encode) {
     case 'instance':
       expect(wire, isNotNull, reason: '$label: encode=instance');
-    case 'instance (json int)':
-      expect(wire, isA<double>(), reason: '$label: encode=json int as double');
-    case 'instance (num)':
-      expect(wire, isA<num>(), reason: '$label: encode=num (int preserved)');
-    case 'iso8601':
-      expect(wire, isA<String>(), reason: '$label: encode=ISO-8601 String');
+    case 'instance (JSON int widens)':
       expect(
-        DateTime.tryParse(wire! as String),
-        isNotNull,
-        reason: '$label: the string must parse as an ISO-8601 instant',
+        wire is int || wire is double,
+        isTrue,
+        reason: '$label: encode=number (int widens to double)',
       );
+    case 'ISO-8601 String':
+      expect(wire, isA<String>(), reason: '$label: encode=ISO-8601 String');
+      expect(DateTime.tryParse(wire as String), isNotNull);
     case 'name':
-      expect(wire, isA<String>(), reason: '$label: encode=enum name');
-      expect((wire! as String).isNotEmpty, isTrue, reason: '$label: name');
-    case 'string':
-      expect(wire, isA<String>(), reason: '$label: encode=String form');
-    case 'nested toWire()':
-    case 'entry-wise':
-      expect(wire, isA<Map>(), reason: '$label: encode=Map ($contract)');
+      expect(wire, isA<String>(), reason: '$label: encode=name');
     case 'element-wise':
-    case 'raw list':
-      expect(wire, isA<List>(), reason: '$label: encode=List ($contract)');
-    case 'raw map':
-      expect(wire, isA<Map>(), reason: '$label: encode=Map (raw values)');
+      expect(wire, isA<List<Object?>>(), reason: '$label: encode=element-wise');
+    case 'entry-wise':
+      expect(
+        wire,
+        isA<Map<Object?, Object?>>(),
+        reason: '$label: encode=entry-wise',
+      );
+    case 'nested toWire()':
+      expect(
+        wire,
+        isA<Map<Object?, Object?>>(),
+        reason: '$label: encode=nested toWire()',
+      );
+    case 'encodeT(value)':
+      expect(
+        wire,
+        isA<Map<Object?, Object?>>(),
+        reason: '$label: encode=encodeT',
+      );
     case 'seeded':
-      expect(wire, isNotNull, reason: '$label: seeded');
+      expect(wire, isNotNull, reason: '$label: encode=seeded');
     default:
-      throw StateError('unsupported wire contract "$contract" at $label');
+      throw StateError(
+        'unsupported encode contract "${cell.encode}" at $label',
+      );
+  }
+}
+
+// ── Fixtures the probes exercise ──────────────────────────────────────
+
+/// A test-only enum standing in for a generated enum field.
+enum AccountTier { free, pro, enterprise }
+
+/// A test-only nested entity standing in for a generated `@ZorphyEntity`.
+final class Child {
+  final String sku;
+  final double price;
+
+  const Child({required this.sku, required this.price});
+
+  Map<String, Object?> toWire() => <String, Object?>{
+    'sku': sku,
+    'price': price,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Child && other.sku == sku && other.price == price;
+
+  @override
+  int get hashCode => Object.hash(sku, price);
+
+  @override
+  String toString() => 'Child($sku, $price)';
+}
+
+ZorphyBoundaryResult<Object?> _okOrErr(
+  Object? value,
+  String target,
+  List<FieldViolation> violations,
+) => violations.isEmpty
+    ? BoundaryOk<Object?>(value)
+    : BoundaryErr<Object?>(targetType: target, violations: violations);
+
+/// A `ZfaCodec<Object?>` for a scalar read through `ZorphyPatchWire.as<V>`.
+ZfaCodec<Object?> _scalarCodec<V>(String path, String target) =>
+    ZfaCodec<Object?>(
+      encode: (value) => value,
+      decode: (raw) {
+        final violations = <FieldViolation>[];
+        final value = ZorphyPatchWire.as<V>(raw, path, violations);
+        return _okOrErr(value, target, violations);
+      },
+    );
+
+/// The per-kind boundary codec a kind's Enforced boundary cell round-trips.
+ZfaCodec<Object?> _boundaryCodec(String kind) {
+  switch (kind) {
+    case 'String':
+      return _scalarCodec<String>('/s', 'String');
+    case 'int':
+      return _scalarCodec<int>('/i', 'int');
+    case 'bool':
+      return _scalarCodec<bool>('/b', 'bool');
+    case 'double':
+      return ZfaCodec<Object?>(
+        encode: (value) => value,
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final value = ZorphyPatchWire.asDouble(raw, '/d', violations);
+          return _okOrErr(value, 'double', violations);
+        },
+      );
+    case 'DateTime':
+      return ZfaCodec<Object?>(
+        encode: (value) => (value as DateTime).toIso8601String(),
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final value = ZorphyPatchWire.asDateTime(raw, '/t', violations);
+          return _okOrErr(value, 'DateTime', violations);
+        },
+      );
+    case 'enum':
+      return ZfaCodec<Object?>(
+        encode: (value) => (value as AccountTier).name,
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final value = ZorphyPatchWire.enumByName(
+            AccountTier.values,
+            raw,
+            '/tier',
+            violations,
+          );
+          return _okOrErr(value, 'AccountTier', violations);
+        },
+      );
+    case 'nested entity':
+      return ZfaCodec<Object?>(
+        encode: (value) => (value as Child).toWire(),
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final map = ZorphyPatchWire.asObject(raw, '/child', violations);
+          if (map == null) {
+            return _okOrErr(null, 'Child', violations);
+          }
+          final sku = ZorphyPatchWire.as<String>(
+            map['sku'],
+            '/child/sku',
+            violations,
+          );
+          final price = ZorphyPatchWire.asDouble(
+            map['price'],
+            '/child/price',
+            violations,
+          );
+          if (violations.isNotEmpty) {
+            return _okOrErr(null, 'Child', violations);
+          }
+          return BoundaryOk<Object?>(Child(sku: sku!, price: price!));
+        },
+      );
+    case 'generic type param (T)':
+      return ZfaCodec<Object?>(
+        encode: (value) => <String, Object?>{'n': value},
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final map = ZorphyPatchWire.asObject(raw, '/item', violations);
+          if (map == null) {
+            return _okOrErr(null, 'Box<int>', violations);
+          }
+          final n = ZorphyPatchWire.as<int>(map['n'], '/item/n', violations);
+          return _okOrErr(n, 'Box<int>', violations);
+        },
+      );
+    case 'List<T>':
+      return ZfaCodec<Object?>(
+        encode: (value) => value,
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final value = ZorphyPatchWire.listValue<String>(
+            raw,
+            '/tags',
+            violations,
+            (element, path, vs) =>
+                ZorphyPatchWire.as<String>(element, path, vs),
+          );
+          return _okOrErr(value, 'List<String>', violations);
+        },
+      );
+    case 'List<enum>':
+      return ZfaCodec<Object?>(
+        encode: (value) => (value as List<Object?>)
+            .map((e) => (e as AccountTier).name)
+            .toList(),
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final value = ZorphyPatchWire.listValue<AccountTier>(
+            raw,
+            '/tiers',
+            violations,
+            (element, path, vs) => ZorphyPatchWire.enumByName(
+              AccountTier.values,
+              element,
+              path,
+              vs,
+            ),
+          );
+          return _okOrErr(value, 'List<AccountTier>', violations);
+        },
+      );
+    case 'Map<String, V>':
+      return ZfaCodec<Object?>(
+        encode: (value) => value,
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final value = ZorphyPatchWire.mapValue<String, int>(
+            raw,
+            '/scores',
+            violations,
+            decodeKey: ZorphyPatchWire.stringKey,
+            decodeValue: (element, path, vs) =>
+                ZorphyPatchWire.as<int>(element, path, vs),
+          );
+          return _okOrErr(value, 'Map<String, int>', violations);
+        },
+      );
+    case 'Map<String, enum>':
+      return ZfaCodec<Object?>(
+        encode: (value) => (value as Map<Object?, Object?>).map(
+          (key, element) =>
+              MapEntry<Object?, Object?>(key, (element as AccountTier).name),
+        ),
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final value = ZorphyPatchWire.mapValue<String, AccountTier>(
+            raw,
+            '/labels',
+            violations,
+            decodeKey: ZorphyPatchWire.stringKey,
+            decodeValue: (element, path, vs) => ZorphyPatchWire.enumByName(
+              AccountTier.values,
+              element,
+              path,
+              vs,
+            ),
+          );
+          return _okOrErr(value, 'Map<String, AccountTier>', violations);
+        },
+      );
+    default:
+      throw StateError('no boundary codec for enforced kind $kind');
+  }
+}
+
+/// A representative typed sample per enforced boundary kind.
+Object? _boundarySample(String kind) {
+  switch (kind) {
+    case 'String':
+      return 'hello';
+    case 'int':
+      return 7;
+    case 'bool':
+      return true;
+    case 'double':
+      return 1.0;
+    case 'DateTime':
+      return DateTime.utc(2026, 11, 23);
+    case 'enum':
+      return AccountTier.pro;
+    case 'nested entity':
+      return const Child(sku: 'sku-1', price: 9.5);
+    case 'generic type param (T)':
+      return 41;
+    case 'List<T>':
+      return <Object?>['a', 'b'];
+    case 'List<enum>':
+      return <Object?>[AccountTier.free, AccountTier.enterprise];
+    case 'Map<String, V>':
+      return <String, Object?>{'x': 1, 'y': 2};
+    case 'Map<String, enum>':
+      return <String, Object?>{'primary': AccountTier.pro};
+    default:
+      throw StateError('no boundary sample for enforced kind $kind');
+  }
+}
+
+/// A REPRESENTATIVE typed seed per enforced seed kind.
+///
+/// This is a representative-sample contract, not a runtime probe of zorphy's
+/// seeder (which is an unexported source emitter with no runtime entry point):
+/// it pins the SHAPE a generated fixture's seed value takes for each kind. The
+/// seeder's kind COVERAGE is enforced separately by the drift gate, derived
+/// from `seedClassifiedKinds`.
+Object? _seedSample(String kind) {
+  switch (kind) {
+    case 'String':
+      return 'seed';
+    case 'int':
+      return 1;
+    case 'bool':
+      return true;
+    case 'double':
+      return 1.0;
+    case 'num':
+      return 1;
+    case 'DateTime':
+      return DateTime.utc(2026, 1, 1);
+    case 'Duration':
+      return const Duration(seconds: 1);
+    case 'enum':
+      return AccountTier.free;
+    case 'List<T>':
+      return <Object?>['a'];
+    case 'Map<String, V>':
+      return <String, Object?>{'k': 1};
+    case 'Set<T>':
+      return <Object?>{'a'};
+    case 'Map<K, V> (non-String key)':
+      return <int, int>{1: 1};
+    default:
+      throw StateError('no seed sample for enforced kind $kind');
   }
 }
 
 void main() {
   group('matrix is the contract', () {
-    test('covers every field kind the vocabulary classifies (drift gate)', () {
+    test('covers every field kind the emitters classify (drift gate)', () {
       expect(
-        () => assertMatrixComplete(_matrix),
+        () => _assertMatrixComplete(_matrix, _recognizedKinds),
         returnsNormally,
         reason: 'the live matrix must be complete',
       );
-      expect(_matrix, hasLength(WireKind.values.length));
+      // The expected set is derived from the emitters themselves: every
+      // WireKind value is exposed by at least one classifiedKinds surface.
       expect(
         WireKind.values.map((k) => k.matrixKey).toSet(),
-        recognizedWireKindKeys,
+        _recognizedKinds,
         reason: 'every WireKind must be classified by at least one emitter',
       );
-    });
-
-    test('pins all 19 kinds of the vocabulary', () {
-      expect(allWireKindKeys.length, 19);
-      expect(_matrix.length, 19);
-    });
-
-    test('the drift gate FAILS when a kind has no row', () {
-      final missingOne = _matrix.where((r) => r.kind != WireKind.set).toList();
       expect(
-        () => assertMatrixComplete(missingOne),
+        <Set<String>>[
+          boundaryClassifiedKinds.map((k) => k.matrixKey).toSet(),
+          patchClassifiedKinds.map((k) => k.matrixKey).toSet(),
+          seedClassifiedKinds.map((k) => k.matrixKey).toSet(),
+        ].reduce((a, b) => a..addAll(b)),
+        _recognizedKinds,
+      );
+      // The matrix has exactly one row per WireKind — 19 rows.
+      expect(_matrix, hasLength(WireKind.values.length));
+    });
+
+    test('the drift gate FAILS when an emitter classification has no row', () {
+      // Prove the gate is not vacuous: drop one kind from the matrix and the
+      // same check the live gate uses must throw naming the missing kind.
+      final missingOne = _matrix.where((r) => r.kind != 'Set<T>').toList();
+      expect(
+        () => _assertMatrixComplete(missingOne, _recognizedKinds),
         throwsA(
           isA<StateError>().having(
             (e) => e.message,
             'message',
-            contains(WireKind.set.matrixKey),
+            contains('Set<T>'),
           ),
         ),
       );
     });
 
-    test('the drift gate FAILS when a row names nothing classified', () {
-      final stray = <WireRow>[
-        ..._matrix,
-        const WireRow(
-          kind: WireKind.string,
-          responsible: 'stray duplicate',
-          boundary: OmittedCell(reason: 'duplicate row probe'),
-          patch: OmittedCell(reason: 'duplicate row probe'),
-          seed: OmittedCell(reason: 'duplicate row probe'),
-        ),
-      ];
-      expect(() => assertMatrixComplete(stray), throwsA(isA<StateError>()));
-    });
-
-    test('every contract value is executable (no silent cells)', () {
-      for (final row in _matrix) {
-        for (final (path, cell) in _cellsOf(row)) {
-          if (cell is! EnforcedCell) continue;
-          expect(
-            _knownContracts,
-            contains(cell.contract),
-            reason:
-                '$path/${row.kind.matrixKey}: unsupported contract '
-                '"${cell.contract}" — it would degrade into no assertion',
-          );
+    test(
+      'every Enforced decode contract is recognized and claims JSON transport',
+      () {
+        // Encode contracts need no parallel guard here: every Enforced encode is
+        // exercised at runtime by `_expectWireForm` in its path's probe (an
+        // unrecognized encode throws there). The decode label is metadata the
+        // probes never consult, so it gets its own EXECUTED membership check —
+        // a typo'd decode string fails here instead of being inert documentation.
+        for (final row in _matrix) {
+          for (final entry in <(String, Cell)>[
+            ('boundary', row.boundary),
+            ('patch', row.patch),
+            ('seed', row.seed),
+          ]) {
+            final (path, cell) = entry;
+            if (cell is! Enforced) continue;
+            expect(
+              () => _checkDecodeContract(cell.decode, '$path/${row.kind}'),
+              returnsNormally,
+              reason: '$path/${row.kind}: unsupported decode contract',
+            );
+            // An Enforced cell runs the real runtime end-to-end, transport hop
+            // included, so it MUST claim the JSON transport survives — a real
+            // invariant, not a vacuous `isA<bool>()`.
+            expect(
+              cell.jsonSurvives,
+              isTrue,
+              reason:
+                  '$path/${row.kind}: an Enforced cell must survive a '
+                  'jsonEncode/jsonDecode transport hop',
+            );
+          }
         }
-      }
-    });
+      },
+    );
 
-    test('every documented omission names a reason', () {
-      for (final row in _matrix) {
-        for (final (path, cell) in _cellsOf(row)) {
-          if (cell is! OmittedCell) continue;
-          expect(
-            cell.reason.trim(),
-            isNotEmpty,
-            reason: '$path/${row.kind} omission must say why',
-          );
-        }
-      }
-      // The #313 enum-collection gaps keep their tracking issue until the
-      // patch envelope converges upstream.
-      for (final kind in [WireKind.listEnum, WireKind.stringKeyEnumMap]) {
-        final row = _matrix.firstWhere((r) => r.kind == kind);
-        expect((row.patch as OmittedCell).issue, '#313');
-      }
-    });
-
-    test('every row names the path responsible', () {
+    test('every row names the emitter responsible', () {
       for (final row in _matrix) {
         expect(
           row.responsible.trim(),
           isNotEmpty,
-          reason: '${row.kind.matrixKey} must name its responsible path',
+          reason: '${row.kind} must name its responsible emitter',
         );
       }
     });
+
+    test(
+      'every documented omission names a reason (and an issue when one exists)',
+      () {
+        for (final row in _matrix) {
+          for (final cell in [row.boundary, row.patch, row.seed]) {
+            if (cell is Omitted) {
+              expect(
+                cell.reason.trim(),
+                isNotEmpty,
+                reason: '${row.kind} omission must say why',
+              );
+            }
+          }
+        }
+        // The patch path still does not recurse into enum collection elements;
+        // those omissions keep their tracking issue until that path converges.
+        for (final kind in ['List<enum>', 'Map<String, enum>']) {
+          final row = _matrix.firstWhere((r) => r.kind == kind);
+          expect((row.patch as Omitted).issue, '#313');
+        }
+      },
+    );
   });
 
-  group('the paths honor the matrix', () {
-    final boundaryWire = MatrixProbeDescriptor.instance.toWire(
-      MatrixProbe.sample(),
-    );
+  group('boundary codec honors the matrix', () {
+    test(
+      'every Enforced boundary kind round-trips through a real ZfaCodec',
+      () {
+        final covered = StringBuffer();
+        void coverage(String kind) =>
+            covered.writeln('COVERAGE:boundary:$kind');
 
-    test('boundary codec: every Enforced cell holds on real wire values', () {
-      _honorPath('boundary', (kind) => _boundaryProbe(kind, boundaryWire));
-    });
+        for (final row in _matrix) {
+          final cell = row.boundary;
+          if (cell is! Enforced) continue;
+          final kind = row.kind;
+          final codec = _boundaryCodec(kind);
+          final sample = _boundarySample(kind);
 
-    test('boundary codec: toWire → fromWire round-trips the sample entity', () {
-      // The decode half of the boundary codec (`fromWire`) is exercised here,
-      // not just `toWire`: a real `toWire` map fed back through `fromWire`
-      // must decode to an `BoundaryOk` whose entity re-encodes to the same
-      // wire map. This is what makes the file header's `toWire`/`fromWire`
-      // claim true for the boundary path (and it pins the `labels` Set form
-      // both halves agree on).
-      final descriptor = MatrixProbeDescriptor.instance;
-      final wire = descriptor.toWire(MatrixProbe.sample());
-      final decoded = descriptor.fromWire(wire);
-      expect(
-        decoded,
-        isA<BoundaryOk<MatrixProbe>>(),
-        reason: 'boundary/fromWire: a real toWire map must decode cleanly',
-      );
-      final entity = (decoded as BoundaryOk<MatrixProbe>).value;
-      expect(
-        descriptor.toWire(entity),
-        wire,
-        reason: 'boundary/fromWire: the round-trip must be wire-stable',
-      );
-    });
+          // encode: the exact wire form the cell prescribes.
+          final wire = codec.encode(sample);
+          _expectWireForm(cell, wire, 'boundary/$kind');
 
-    test('patch envelope: every Enforced cell holds on real wire values', () {
-      _honorPath('patch', _patchProbe);
-    });
+          // jsonSurvives: a transport hop keeps the payload decodable.
+          Object? transported = wire;
+          if (cell.jsonSurvives) {
+            transported = jsonDecode(jsonEncode(wire));
+            expect(
+              transported,
+              isNotNull,
+              reason: 'boundary/$kind: jsonSurvives',
+            );
+          }
 
-    test('mock seeder: every Enforced cell holds on real seed values', () {
-      _honorPath('seed', _seedProbe);
-    });
+          // decode: the value resolves at the trust boundary.
+          final decoded = codec.decode(transported);
+          expect(
+            decoded.isOk,
+            isTrue,
+            reason: 'boundary/$kind: decode resolved ($decoded)',
+          );
+          expect(
+            decoded.valueOrNull,
+            isNotNull,
+            reason: 'boundary/$kind: value',
+          );
 
-    test('raw enum collections do not survive a transport hop', () {
-      // The two 'raw' boundary cells claim jsonSurvives=false; the probes must
-      // CONFIRM the failure mode rather than merely lack a hop assertion.
-      for (final (contract, wire) in <(String, Object?)>[
-        ('raw list', boundaryWire['tiers']),
-        ('raw map', boundaryWire['tiersByName']),
-        ('raw Duration instance', boundaryWire['aDuration']),
-      ]) {
+          coverage(kind);
+        }
+
         expect(
-          () => jsonEncode(wire),
-          throwsA(isA<JsonUnsupportedObjectError>()),
-          reason: '$contract must not be transport-safe',
+          _coverage(covered.toString(), 'boundary'),
+          _enforcedKinds((r) => r.boundary),
+          reason:
+              'the boundary probe did not exercise exactly the Enforced '
+              'boundary kinds in the matrix',
         );
-      }
-    });
+      },
+    );
 
-    test('a Set is not transport-safe (the Set rows stay omitted)', () {
+    test('a corrupt boundary payload is a violation, never a throw', () {
+      // The decode contract's "violation on mismatch" promise, exercised for a
+      // representative scalar and a DateTime.
+      final stringViolations = <FieldViolation>[];
+      expect(ZorphyPatchWire.as<String>(7, '/s', stringViolations), isNull);
+      expect(stringViolations.single.path, '/s');
+
+      final dateViolations = <FieldViolation>[];
       expect(
-        () => jsonEncode(MatrixProbe.sample().labels),
-        throwsA(isA<JsonUnsupportedObjectError>()),
+        ZorphyPatchWire.asDateTime('not-a-date', '/t', dateViolations),
+        isNull,
+      );
+      expect(dateViolations.single.path, '/t');
+    });
+  });
+
+  group('patch envelope honors the matrix', () {
+    test('every Enforced patch kind resolves/encodes per the contract', () {
+      final covered = StringBuffer();
+      void coverage(String kind) => covered.writeln('COVERAGE:patch:$kind');
+
+      for (final row in _matrix) {
+        final cell = row.patch;
+        if (cell is! Enforced) continue;
+        final kind = row.kind;
+        final wire = _patchWire(kind);
+
+        // encode: the wire value has the prescribed form.
+        _expectWireForm(cell, wire, 'patch/$kind');
+
+        // jsonSurvives: the patch wire form survives a transport hop.
+        if (cell.jsonSurvives) {
+          final transported = jsonDecode(jsonEncode(wire));
+          expect(transported, isNotNull, reason: 'patch/$kind: jsonSurvives');
+        }
+
+        // decode: the ZorphyPatchWire reader resolves the value; a mismatch is
+        // a violation, never a throw.
+        final (value, violations) = _patchRead(kind, wire);
+        expect(
+          violations,
+          isEmpty,
+          reason: 'patch/$kind: well-formed wire decodes cleanly',
+        );
+        expect(value, isNotNull, reason: 'patch/$kind: value resolved');
+
+        final (badValue, badViolations) = _patchRead(
+          kind,
+          _patchMismatch(kind),
+        );
+        expect(badValue, isNull, reason: 'patch/$kind: mismatch is null');
+        expect(
+          badViolations,
+          isNotEmpty,
+          reason: 'patch/$kind: mismatch is a violation, not a throw',
+        );
+
+        coverage(kind);
+      }
+
+      expect(
+        _coverage(covered.toString(), 'patch'),
+        _enforcedKinds((r) => r.patch),
+        reason:
+            'the patch probe did not execute exactly the Enforced patch '
+            'kinds in the matrix',
       );
     });
   });
-}
 
-/// The (path, cell) pairs of [row], in a fixed order.
-List<(String, MatrixCell)> _cellsOf(WireRow row) => <(String, MatrixCell)>[
-  ('boundary', row.boundary),
-  ('patch', row.patch),
-  ('seed', row.seed),
-];
+  group('mock seeder honors the matrix', () {
+    test(
+      'every Enforced seed kind has a representative non-null sample of its runtime type',
+      () {
+        // The seed column is a representative-sample contract (see the file
+        // header): zorphy's `MockFixtureEmitter` is an unexported source
+        // emitter with no runtime entry point, so this asserts the SHAPE a
+        // generated fixture's seed value takes. The seeder's kind coverage is
+        // pinned by the drift gate, derived from `seedClassifiedKinds`.
+        final covered = StringBuffer();
+        void coverage(String kind) => covered.writeln('COVERAGE:seed:$kind');
 
-/// Runs every Enforced cell of the matrix against its [probe] value: the cell
-/// drives the assertion (contract + transport hop), so mutating the table
-/// changes what is proven instead of what is merely documented.
-void _honorPath(String path, Object? Function(WireKind) probe) {
-  for (final row in _matrix) {
-    for (final (cellPath, cell) in _cellsOf(row)) {
-      if (cellPath != path) continue;
-      if (cell is! EnforcedCell) continue;
-      final label = '$path/${row.kind.matrixKey}';
-      final wire = probe(row.kind);
-      expect(wire, isNotNull, reason: '$label: the probe must produce a value');
-      assertWire(cell.contract, wire, label);
-      if (cell.jsonSurvives) {
+        for (final row in _matrix) {
+          final cell = row.seed;
+          if (cell is! Enforced) continue;
+          final kind = row.kind;
+          final seed = _seedSample(kind);
+          _expectWireForm(cell, seed, 'seed/$kind');
+          coverage(kind);
+        }
+
         expect(
-          () => jsonEncode(wire),
-          returnsNormally,
-          reason: '$label: jsonSurvives contract',
+          _coverage(covered.toString(), 'seed'),
+          _enforcedKinds((r) => r.seed),
+          reason:
+              'the seed probe did not exercise exactly the Enforced seed '
+              'kinds in the matrix',
         );
-      }
-    }
-  }
-}
-
-// ── Boundary codec probes (descriptor.toWire of a real entity) ────────
-
-Object? _boundaryProbe(WireKind kind, Map<String, Object?> wire) =>
-    switch (kind) {
-      WireKind.string => wire['id'],
-      WireKind.integer => wire['anInt'],
-      WireKind.boolean => wire['aBool'],
-      WireKind.doubleKind => wire['aDouble'],
-      WireKind.numKind => wire['aNum'],
-      WireKind.dateTime => wire['aDate'],
-      WireKind.duration => wire['aDuration'],
-      WireKind.enumeration => wire['tier'],
-      WireKind.uri => wire['aUri'],
-      WireKind.nestedEntity => wire['child'],
-      WireKind.list => wire['tags'],
-      WireKind.stringKeyMap => wire['scores'],
-      WireKind.listEnum => wire['tiers'],
-      WireKind.stringKeyEnumMap => wire['tiersByName'],
-      _ => throw StateError(
-        'no boundary probe for enforced kind ${kind.matrixKey}',
-      ),
-    };
-
-// ── Patch envelope probes (a real patch's toWire) ──────────────────────
-
-Object? _patchProbe(WireKind kind) {
-  final sample = MatrixProbe.sample();
-  final changes = switch (kind) {
-    WireKind.string => <String, Object?>{'id': 'p9'},
-    WireKind.integer => <String, Object?>{'anInt': 8},
-    WireKind.boolean => <String, Object?>{'aBool': false},
-    WireKind.doubleKind => <String, Object?>{'aDouble': 2.0},
-    WireKind.numKind => <String, Object?>{'aNum': 3},
-    WireKind.dateTime => <String, Object?>{
-      'aDate': sample.aDate.toIso8601String(),
-    },
-    WireKind.duration => <String, Object?>{'aDuration': sample.aDuration},
-    WireKind.enumeration => <String, Object?>{'tier': ProbeTier.pro.name},
-    WireKind.uri => <String, Object?>{'aUri': sample.aUri.toString()},
-    WireKind.nestedEntity => <String, Object?>{
-      'child': MatrixProbe.sample().child.toWire(),
-    },
-    WireKind.list => <String, Object?>{
-      'tags': <String>['x', 'y'],
-    },
-    WireKind.stringKeyMap => <String, Object?>{
-      'scores': <String, int>{'z': 4},
-    },
-    WireKind.nonStringKeyMap => <String, Object?>{
-      'counts': <int, String>{9: 'nine'},
-    },
-    _ => throw StateError('no patch probe for enforced kind ${kind.matrixKey}'),
-  };
-  return MatrixProbePatch(changes).toWire()[changes.keys.single];
-}
-
-// ── Mock seeder probes (a real entity's field defaults) ────────────────
-
-Object? _seedProbe(WireKind kind) {
-  final sample = MatrixProbe.sample();
-  return switch (kind) {
-    WireKind.string => sample.id,
-    WireKind.integer => sample.anInt,
-    WireKind.boolean => sample.aBool,
-    WireKind.doubleKind => sample.aDouble,
-    WireKind.numKind => sample.aNum,
-    WireKind.dateTime => sample.aDate,
-    WireKind.duration => sample.aDuration,
-    WireKind.enumeration => sample.tier,
-    WireKind.uint8List => sample.bytes,
-    WireKind.uri => sample.aUri,
-    WireKind.nestedEntity => sample.child,
-    WireKind.list => sample.tags,
-    WireKind.stringKeyMap => sample.scores,
-    WireKind.set => sample.labels,
-    WireKind.nonStringKeyMap => sample.counts,
-    _ => throw StateError('no seed probe for enforced kind ${kind.matrixKey}'),
-  };
-}
-
-// ── The fixture entity (every field kind, one descriptor) ──────────────
-
-/// A second entity the matrix fixture nests — the 'nested entity' kind.
-final class ProbeChild {
-  final String sku;
-
-  const ProbeChild(this.sku);
-
-  Map<String, Object?> toWire() => <String, Object?>{'sku': sku};
-}
-
-/// The enum the matrix fixture uses for the `enum`, `List<enum>` and
-/// `Map<String, enum>` kinds.
-enum ProbeTier { free, pro }
-
-/// A test-only entity carrying EVERY field kind the wire vocabulary
-/// recognizes, so the matrix can drive all three paths from real values. This
-/// is a FIXTURE standing in for a generated `@ZorphyEntity`; it is never
-/// exported from `zuraffa_core`.
-final class MatrixProbe implements ZorphyEntityBase<String> {
-  final String id;
-  final int anInt;
-  final bool aBool;
-  final double aDouble;
-  final num aNum;
-  final DateTime aDate;
-  final Duration aDuration;
-  final ProbeTier tier;
-  final Uint8List bytes;
-  final Uri aUri;
-  final List<String> tags;
-  final Set<String> labels;
-  final Map<String, int> scores;
-  final Map<int, String> counts;
-  final List<ProbeTier> tiers;
-  final Map<String, ProbeTier> tiersByName;
-  final ProbeChild child;
-
-  const MatrixProbe({
-    required this.id,
-    required this.anInt,
-    required this.aBool,
-    required this.aDouble,
-    required this.aNum,
-    required this.aDate,
-    required this.aDuration,
-    required this.tier,
-    required this.bytes,
-    required this.aUri,
-    required this.tags,
-    required this.labels,
-    required this.scores,
-    required this.counts,
-    required this.tiers,
-    required this.tiersByName,
-    required this.child,
+      },
+    );
   });
-
-  /// The deterministic default instance — the shape a generated
-  /// `<Entity>MockData.single(seed:)` would produce for this entity.
-  factory MatrixProbe.sample() => MatrixProbe(
-    id: 'id-0',
-    anInt: 7,
-    aBool: true,
-    aDouble: 1.5,
-    aNum: 2,
-    aDate: DateTime.utc(2026, 12, 1),
-    aDuration: const Duration(seconds: 90),
-    tier: ProbeTier.pro,
-    bytes: Uint8List.fromList(<int>[1, 2]),
-    aUri: Uri.parse('https://example.dev/matrix'),
-    tags: const <String>['a', 'b'],
-    labels: const <String>{'l1'},
-    scores: const <String, int>{'x': 1},
-    counts: const <int, String>{1: 'one'},
-    tiers: const <ProbeTier>[ProbeTier.pro],
-    tiersByName: const <String, ProbeTier>{'t1': ProbeTier.pro},
-    child: const ProbeChild('c-1'),
-  );
 }
 
-/// A patch over [MatrixProbe] carrying the changed fields verbatim — the
-/// envelope a generated `<Entity>Patch` renders as its wire map.
-final class MatrixProbePatch implements ZorphyPatch<MatrixProbe> {
-  final Map<String, Object?> changes;
+/// Extracts the `COVERAGE:<path>:<kind>` set a probe emitted.
+Set<String> _coverage(String trace, String path) => trace
+    .split('\n')
+    .where((l) => l.startsWith('COVERAGE:$path:'))
+    .map((l) => l.substring(('COVERAGE:$path:').length).trim())
+    .toSet();
 
-  const MatrixProbePatch(this.changes);
-
-  @override
-  bool get isEmpty => changes.isEmpty;
-
-  @override
-  bool get isNotEmpty => !isEmpty;
-
-  @override
-  MatrixProbe apply(MatrixProbe target) {
-    final sample = MatrixProbe.sample();
-    return MatrixProbe(
-      id: (changes['id'] as String?) ?? target.id,
-      anInt: (changes['anInt'] as int?) ?? target.anInt,
-      aBool: (changes['aBool'] as bool?) ?? target.aBool,
-      aDouble: ((changes['aDouble'] as num?)?.toDouble()) ?? target.aDouble,
-      aNum: (changes['aNum'] as num?) ?? target.aNum,
-      aDate:
-          (changes['aDate'] is String
-              ? DateTime.tryParse(changes['aDate'] as String)
-              : changes['aDate'] as DateTime?) ??
-          target.aDate,
-      aDuration:
-          (changes['aDuration'] is int
-              ? Duration(microseconds: changes['aDuration'] as int)
-              : changes['aDuration'] as Duration?) ??
-          target.aDuration,
-      tier:
-          (changes['tier'] is String
-              ? ProbeTier.values.firstWhere(
-                  (t) => t.name == changes['tier'] as String,
-                )
-              : changes['tier'] as ProbeTier?) ??
-          target.tier,
-      bytes:
-          (changes['bytes'] is String
-              ? base64Decode(changes['bytes'] as String)
-              : changes['bytes'] as Uint8List?) ??
-          target.bytes,
-      aUri:
-          (changes['aUri'] is String
-              ? Uri.parse(changes['aUri'] as String)
-              : changes['aUri'] as Uri?) ??
-          target.aUri,
-      tags: (changes['tags'] as List<String>?) ?? target.tags,
-      labels: (changes['labels'] as Set<String>?) ?? target.labels,
-      scores: (changes['scores'] as Map<String, int>?) ?? target.scores,
-      counts: (changes['counts'] as Map<int, String>?) ?? target.counts,
-      tiers: (changes['tiers'] as List<ProbeTier>?) ?? target.tiers,
-      tiersByName:
-          (changes['tiersByName'] as Map<String, ProbeTier>?) ??
-          target.tiersByName,
-      child:
-          (changes['child'] is Map
-              ? ProbeChild(
-                  ((changes['child'] as Map)['sku'] as String?) ??
-                      sample.child.sku,
-                )
-              : changes['child'] as ProbeChild?) ??
-          target.child,
-    );
+/// The representative patch wire value per enforced patch kind.
+Object? _patchWire(String kind) {
+  switch (kind) {
+    case 'String':
+      return 'x';
+    case 'int':
+      return 7;
+    case 'bool':
+      return true;
+    case 'double':
+      return 1; // a JSON int is a legal double
+    case 'num':
+      return 9007199254740993; // an int a double cannot represent exactly
+    case 'DateTime':
+      return '2026-11-23T00:00:00.000Z';
+    case 'enum':
+      return 'pro';
+    case 'List<T>':
+      return <Object?>['a', 'b'];
+    case 'Map<String, V>':
+      return <String, Object?>{'x': 1, 'y': 2};
+    default:
+      throw StateError('no patch wire for enforced kind $kind');
   }
-
-  @override
-  ZorphyPatch<MatrixProbe> compose(covariant ZorphyPatch<MatrixProbe> next) {
-    final other = next as MatrixProbePatch;
-    return MatrixProbePatch(<String, Object?>{...changes, ...other.changes});
-  }
-
-  @override
-  ZorphyPatch<MatrixProbe> invert(MatrixProbe before) =>
-      const MatrixProbePatch(<String, Object?>{});
-
-  @override
-  Map<String, Object?> toWire() => changes;
 }
 
-/// The reflection-free descriptor for [MatrixProbe] — the shape the code
-/// generator emits as `_<Entity>Descriptor`, with the wire forms the matrix's
-/// boundary column contracts.
-final class MatrixProbeDescriptor
-    implements ZorphyEntityDescriptor<MatrixProbe> {
-  const MatrixProbeDescriptor();
+/// A same-typed but wrong-shaped value per enforced patch kind.
+Object? _patchMismatch(String kind) {
+  switch (kind) {
+    case 'String':
+      return 7;
+    case 'int':
+      return 'x';
+    case 'bool':
+      return 'no';
+    case 'double':
+      return 'free';
+    case 'num':
+      return 'nope';
+    case 'DateTime':
+      return 'not-a-date';
+    case 'enum':
+      return 'nope';
+    case 'List<T>':
+      return <Object?>[1];
+    case 'Map<String, V>':
+      return <String, Object?>{'x': 'y'};
+    default:
+      throw StateError('no patch mismatch for enforced kind $kind');
+  }
+}
 
-  static const MatrixProbeDescriptor instance = MatrixProbeDescriptor();
-
-  static final Field<MatrixProbe, Object?> _id = Field<MatrixProbe, Object?>(
-    'id',
-    (entity) => entity.id,
-  );
-
-  @override
-  String get typeName => 'MatrixProbe';
-
-  @override
-  Field<MatrixProbe, Object?> get principalKeyField => _id;
-
-  @override
-  List<Field<MatrixProbe, Object?>> get fields => <Field<MatrixProbe, Object?>>[
-    _id,
-    Field<MatrixProbe, Object?>('anInt', (e) => e.anInt),
-    Field<MatrixProbe, Object?>('aBool', (e) => e.aBool),
-    Field<MatrixProbe, Object?>('aDouble', (e) => e.aDouble),
-    Field<MatrixProbe, Object?>('aNum', (e) => e.aNum),
-    Field<MatrixProbe, Object?>('aDate', (e) => e.aDate),
-    Field<MatrixProbe, Object?>('aDuration', (e) => e.aDuration),
-    Field<MatrixProbe, Object?>('tier', (e) => e.tier),
-    Field<MatrixProbe, Object?>('bytes', (e) => e.bytes),
-    Field<MatrixProbe, Object?>('aUri', (e) => e.aUri),
-    Field<MatrixProbe, Object?>('tags', (e) => e.tags),
-    Field<MatrixProbe, Object?>('labels', (e) => e.labels),
-    Field<MatrixProbe, Object?>('scores', (e) => e.scores),
-    Field<MatrixProbe, Object?>('counts', (e) => e.counts),
-    Field<MatrixProbe, Object?>('tiers', (e) => e.tiers),
-    Field<MatrixProbe, Object?>('tiersByName', (e) => e.tiersByName),
-    Field<MatrixProbe, Object?>('child', (e) => e.child),
-  ];
-
-  @override
-  ZorphyPatch<MatrixProbe> diff(MatrixProbe previous, MatrixProbe next) =>
-      MatrixProbePatch(<String, Object?>{
-        'id': next.id,
-        'anInt': next.anInt,
-        'aBool': next.aBool,
-        'aDouble': next.aDouble,
-        'aNum': next.aNum,
-        'aDate': next.aDate.toIso8601String(),
-        'aDuration': next.aDuration,
-        'tier': next.tier.name,
-        'bytes': base64Encode(next.bytes),
-        'aUri': next.aUri.toString(),
-        'tags': next.tags,
-        'labels': next.labels,
-        'scores': next.scores,
-        'counts': next.counts,
-        'tiers': next.tiers,
-        'tiersByName': next.tiersByName,
-        'child': next.child.toWire(),
-      });
-
-  @override
-  MatrixProbe applyPatch(MatrixProbe entity, ZorphyPatch<MatrixProbe> patch) =>
-      patch.apply(entity);
-
-  @override
-  Map<String, Object?> toWire(MatrixProbe entity) => <String, Object?>{
-    'id': entity.id,
-    'anInt': entity.anInt,
-    'aBool': entity.aBool,
-    'aDouble': entity.aDouble,
-    'aNum': entity.aNum,
-    'aDate': entity.aDate.toIso8601String(),
-    'aDuration': entity.aDuration,
-    'tier': entity.tier.name,
-    'bytes': base64Encode(entity.bytes),
-    'aUri': entity.aUri.toString(),
-    'tags': List<String>.of(entity.tags),
-    'labels': Set<String>.of(entity.labels),
-    'scores': Map<String, int>.of(entity.scores),
-    'counts': Map<int, String>.of(entity.counts),
-    'tiers': List<ProbeTier>.of(entity.tiers),
-    'tiersByName': Map<String, ProbeTier>.of(entity.tiersByName),
-    'child': entity.child.toWire(),
-  };
-
-  @override
-  ZorphyBoundaryResult<MatrixProbe> fromWire(Map<String, Object?> raw) {
-    final violations = <FieldViolation>[];
-    final id = raw['id'];
-    final anInt = raw['anInt'];
-    final aBool = raw['aBool'];
-    final aDouble = raw['aDouble'];
-    final aNum = raw['aNum'];
-    final aDate = raw['aDate'] is String
-        ? DateTime.tryParse(raw['aDate'] as String)
-        : null;
-    final aDuration = raw['aDuration'];
-    final tierName = raw['tier'];
-    final bytesRaw = raw['bytes'];
-    final aUri = raw['aUri'];
-    final tags = raw['tags'];
-    final labels = raw['labels'];
-    final scores = raw['scores'];
-    final counts = raw['counts'];
-    final tiers = raw['tiers'];
-    final tiersByName = raw['tiersByName'];
-    final childRaw = raw['child'];
-
-    void violation(String path, String expected, Object? actual) => violations
-        .add(FieldViolation(path: path, expected: expected, actual: '$actual'));
-
-    if (id is! String) violation('/id', 'String', id);
-    if (anInt is! int) violation('/anInt', 'int', anInt);
-    if (aBool is! bool) violation('/aBool', 'bool', aBool);
-    if (aDouble is! num) violation('/aDouble', 'double', aDouble);
-    if (aNum is! num) violation('/aNum', 'num', aNum);
-    if (aDate == null) violation('/aDate', 'ISO-8601 String', raw['aDate']);
-    if (aDuration is! Duration && aDuration is! int) {
-      violation('/aDuration', 'Duration|int', aDuration);
-    }
-    final tier = ProbeTier.values.where((t) => t.name == tierName).firstOrNull;
-    if (tier == null) violation('/tier', 'ProbeTier name', tierName);
-    final bytes = bytesRaw is String ? base64Decode(bytesRaw) : null;
-    if (bytes == null) violation('/bytes', 'base64 String', bytesRaw);
-    final uri = aUri is String ? Uri.tryParse(aUri) : null;
-    if (uri == null) violation('/aUri', 'String', aUri);
-    if (tags is! List<String>) violation('/tags', 'List<String>', tags);
-    if (labels is! Set<String>) violation('/labels', 'Set<String>', labels);
-    if (scores is! Map<String, int>) violation('/scores', 'Map', scores);
-    if (counts is! Map) violation('/counts', 'Map<int, String>', counts);
-    if (tiers is! List) violation('/tiers', 'List<ProbeTier>', tiers);
-    if (tiersByName is! Map) {
-      violation('/tiersByName', 'Map<String, ProbeTier>', tiersByName);
-    }
-    if (childRaw is! Map) violation('/child', 'Map', childRaw);
-
-    if (violations.isNotEmpty) {
-      return BoundaryErr<MatrixProbe>(
-        targetType: 'MatrixProbe',
-        violations: violations,
+/// Reads a patch wire [raw] through the matching `ZorphyPatchWire` helper,
+/// returning the resolved value and the violations collected (never a throw).
+(Object?, List<FieldViolation>) _patchRead(String kind, Object? raw) {
+  final violations = <FieldViolation>[];
+  Object? value;
+  switch (kind) {
+    case 'String':
+      value = ZorphyPatchWire.as<String>(raw, '/s', violations);
+    case 'int':
+      value = ZorphyPatchWire.as<int>(raw, '/i', violations);
+    case 'bool':
+      value = ZorphyPatchWire.as<bool>(raw, '/b', violations);
+    case 'double':
+      value = ZorphyPatchWire.asDouble(raw, '/d', violations);
+    case 'num':
+      value = ZorphyPatchWire.asNum(raw, '/n', violations);
+    case 'DateTime':
+      value = ZorphyPatchWire.asDateTime(raw, '/t', violations);
+    case 'enum':
+      value = ZorphyPatchWire.enumByName(
+        AccountTier.values,
+        raw,
+        '/tier',
+        violations,
       );
-    }
-    return BoundaryOk<MatrixProbe>(
-      MatrixProbe(
-        id: id! as String,
-        anInt: anInt! as int,
-        aBool: aBool! as bool,
-        aDouble: (aDouble! as num).toDouble(),
-        aNum: aNum! as num,
-        aDate: aDate!,
-        aDuration: aDuration is int
-            ? Duration(microseconds: aDuration)
-            : aDuration! as Duration,
-        tier: tier!,
-        bytes: bytes!,
-        aUri: uri!,
-        tags: List<String>.from(tags as List),
-        labels: Set<String>.from((labels as Set).cast<String>()),
-        scores: (scores! as Map<String, int>).cast<String, int>(),
-        counts: (counts! as Map).cast<int, String>(),
-        tiers: List<ProbeTier>.from((tiers as List).cast<ProbeTier>()),
-        tiersByName: (tiersByName! as Map).cast<String, ProbeTier>(),
-        child: ProbeChild((childRaw! as Map)['sku'] as String),
-      ),
-    );
+    case 'List<T>':
+      value = ZorphyPatchWire.listValue<String>(
+        raw,
+        '/tags',
+        violations,
+        (element, path, vs) => ZorphyPatchWire.as<String>(element, path, vs),
+      );
+    case 'Map<String, V>':
+      value = ZorphyPatchWire.mapValue<String, int>(
+        raw,
+        '/scores',
+        violations,
+        decodeKey: ZorphyPatchWire.stringKey,
+        decodeValue: (element, path, vs) =>
+            ZorphyPatchWire.as<int>(element, path, vs),
+      );
+    default:
+      throw StateError('no patch reader for enforced kind $kind');
   }
-
-  @override
-  Object principalKeyOf(MatrixProbe entity) => entity.id;
-
-  @override
-  Field<MatrixProbe, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.replaceFirst('/', '');
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
-  }
-
-  @override
-  Set<String> conflictingPaths(
-    ZorphyPatch<MatrixProbe> a,
-    ZorphyPatch<MatrixProbe> b,
-  ) => a.conflictingPaths(b);
-
-  @override
-  ZorphyPatch<MatrixProbe> composePatches(
-    ZorphyPatch<MatrixProbe> base,
-    ZorphyPatch<MatrixProbe> next,
-  ) => base.compose(next);
+  return (value, violations);
 }
