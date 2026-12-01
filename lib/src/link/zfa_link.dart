@@ -69,6 +69,9 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
     if (_closed) return;
     final gate = _paused;
     if (gate != null) await gate.future;
+    // `close()` may have run while this send was parked on the backpressure
+    // gate; re-check so a frame is never written to a disposed transport.
+    if (_closed) return;
     await _writeFrame(patch.toWire());
   }
 
@@ -76,6 +79,11 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    // Release any send parked on the backpressure gate: its `onResume` may
+    // never fire once the stream is closed, so completing the gate here lets
+    // the suspended send re-check `_closed` and no-op instead of hanging.
+    _paused?.complete();
+    _paused = null;
     await _dispose();
     // Complete the incoming stream. Its close future is intentionally not
     // awaited: a single-subscription controller with no listener never drains
@@ -92,7 +100,17 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
   /// or parse error crossing the boundary (AGENTS.md rule 4).
   void receive(Object? wire) {
     try {
-      final decoded = wire is String ? jsonDecode(wire) : wire;
+      final Object? decoded;
+      if (wire is String) {
+        decoded = jsonDecode(wire);
+      } else if (wire is List<int>) {
+        // Raw socket bytes are decoded inside this guard so invalid UTF-8
+        // becomes a typed [AppFailure] on the stream rather than a raw
+        // `FormatException` escaping the listener (AGENTS.md rule 4).
+        decoded = jsonDecode(utf8.decode(wire));
+      } else {
+        decoded = wire;
+      }
       _controller.add(_decoder((decoded as Map).cast<String, Object?>()));
     } on Object catch (error, stackTrace) {
       _controller.addError(AppFailure.from(error, stackTrace));
@@ -160,11 +178,30 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
       while (newline >= 0) {
         final line = buffer.sublist(0, newline);
         buffer.removeRange(0, newline + 1);
-        receive(utf8.decode(line));
+        // Hand the raw line bytes to the guarded `receive`, which decodes
+        // UTF-8 inside its try/catch so a malformed frame surfaces as an
+        // `AppFailure` rather than throwing from this listener.
+        receive(line);
         newline = buffer.indexOf(10);
+      }
+      // A peer that never sends a newline would grow `buffer` without bound;
+      // cap the reassembly buffer and tear the link down instead.
+      if (buffer.length > _maxFrameBytes) {
+        buffer.clear();
+        _controller.addError(
+          AppFailure.from(
+            StateError('incoming frame exceeds $_maxFrameBytes bytes'),
+            StackTrace.current,
+          ),
+        );
+        close();
       }
     });
   }
+
+  /// The largest reassembly buffer a single newline-delimited frame may reach
+  /// before the link is torn down (1 MiB).
+  static const int _maxFrameBytes = 1 << 20;
 
   final Socket _socket;
   late final StreamSubscription<List<int>> _subscription;

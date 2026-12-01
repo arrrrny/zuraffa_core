@@ -98,6 +98,25 @@ void main() {
       await link.send(_patch('b', 2));
       await link.close();
     });
+
+    test('close releases a send parked on the backpressure gate', () async {
+      final link = LoopbackZfaLink<Product>(_decodeProduct);
+      final received = <ZorphyPatch<Product>>[];
+      final subscription = link.patches.listen(received.add);
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      // Park a send on the paused gate, then close while it is suspended.
+      final pending = link.send(_patch('a', 1));
+      await Future<void>.delayed(Duration(milliseconds: 50));
+      await link.close();
+
+      // The send must complete (not hang) and never write to the closed link.
+      await pending.timeout(Duration(seconds: 5));
+      expect(received, isEmpty);
+      await subscription.cancel();
+    });
   });
 
   group('IsolateZfaLink', () {
@@ -231,6 +250,61 @@ void main() {
       expect(error, isA<AppFailure>());
       await client.close();
       await receiver.close();
+      await server.close();
+    });
+
+    test('surfaces invalid UTF-8 as a typed AppFailure', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final client = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      final accepted = await server.first;
+      final receiver = SocketZfaLink<Product>(
+        socket: accepted,
+        decoder: _decodeProduct,
+      );
+      final failure = Completer<Object>();
+      receiver.patches.listen((_) {}, onError: failure.complete);
+
+      // 0xFF is not a valid UTF-8 start byte; the decode must be guarded.
+      client.add(<int>[0xFF, 0xFF, 10]);
+      await client.flush();
+
+      final error = await failure.future.timeout(Duration(seconds: 5));
+      expect(error, isA<AppFailure>());
+      await client.close();
+      await receiver.close();
+      await server.close();
+    });
+
+    test('tears the link down when a frame exceeds the size bound', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final client = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      final accepted = await server.first;
+      final receiver = SocketZfaLink<Product>(
+        socket: accepted,
+        decoder: _decodeProduct,
+      );
+      final failure = Completer<Object>();
+      final done = Completer<void>();
+      receiver.patches.listen(
+        (_) {},
+        onError: failure.complete,
+        onDone: () => done.complete(),
+      );
+
+      // A frame with no newline larger than the 1 MiB reassembly bound.
+      client.add(List<int>.filled(1024 * 1024 + 16, 0x41));
+      await client.flush();
+
+      final error = await failure.future.timeout(Duration(seconds: 5));
+      expect(error, isA<AppFailure>());
+      await done.future.timeout(Duration(seconds: 5));
+      await client.close();
       await server.close();
     });
 
