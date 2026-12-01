@@ -1,6 +1,6 @@
 The `example/` directory is a **runnable tour** of the `zuraffa_core` public surface. It is not a passive snippet — every section exercises real kernel code and *asserts* its outcome, so the program behaves as both a demo and a test. The moment the kernel stops behaving as documented, the program exits non-zero. This page walks a beginner through running it, understanding what each section proves, and diagnosing the most common failures.
 
-Sources: [README.md](example/README.md#L1-L13), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L1-L8)
+Sources: [README.md](../../../../example/README.md#L1-L13), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L1-L8)
 
 ## What You Need Before You Start
 
@@ -13,7 +13,7 @@ The example is a **standalone Dart package** with its own `pubspec.yaml`, separa
 | Kernel dependency | `path: ../` | Runs against your working copy, not pub.dev |
 | Codegen step | **None required** | The entity is hand-written so the example runs without `build_runner` |
 
-Sources: [pubspec.yaml](example/pubspec.yaml#L1-L15), [README.md](example/README.md#L26-L41)
+Sources: [pubspec.yaml](../../../../example/pubspec.yaml#L1-L14), [README.md](../../../../example/README.md#L26-L41)
 
 ## Running It in Two Commands
 
@@ -46,7 +46,7 @@ all example checks passed
 
 That final line — `all example checks passed` — is the contract. The CI gate greps for it explicitly, and if it is missing the build fails.
 
-Sources: [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L7-L8), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L81-L90), [check_example.sh](scripts/check_example.sh#L19-L19)
+Sources: [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L7-L8), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L81-L90), [check_example.sh](../../../../scripts/check_example.sh#L19-L19)
 
 ## The Flow of a Run
 
@@ -72,7 +72,7 @@ flowchart TD
     X --> Y([exit non-zero])
 ```
 
-Sources: [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L81-L90), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L297-L301)
+Sources: [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L81-L90), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L297-L301)
 
 ## What Each Section Proves
 
@@ -87,7 +87,7 @@ Each section maps to a specific slice of the kernel's public API and asserts a c
 | **Pipeline** | `ZfaPipeline`, `RetryMiddleware`, custom `ZfaMiddleware` | Layers intercept in declaration order; a handler failure returns `Err`, never throws |
 | **Proof** | `ZfaVirtualClock`, `ZfaContext.isExpired` | Virtual time advances deterministically; a past deadline reads as expired |
 
-Sources: [README.md](example/README.md#L15-L24), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L92-L295)
+Sources: [README.md](../../../../example/README.md#L15-L24), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L92-L295)
 
 ## Reading the Assertions Closely
 
@@ -95,7 +95,7 @@ The example's teaching power comes from the fact that the assertions are the les
 
 Likewise the **signals** section proves a subtle batching property: two writes inside `zfaBatch` produce a single effect flush (`seen.length == 2` counts the initial run plus one batched run, not three), and the computed settles at `50.0`. The **store** section proves the descriptor is a reflection-free seam: a well-formed wire map decodes to `BoundaryOk`, while a mistyped `price: 'free'` becomes a typed `BoundaryErr` instead of a raw `TypeError`.
 
-Sources: [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L122-L146), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L148-L181), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L224-L239)
+Sources: [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L122-L146), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L148-L181), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L224-L239)
 
 ## Why the Entity Is Hand-Written
 
@@ -113,7 +113,7 @@ flowchart LR
     E3 -. "identical kernel calls" .- H2
 ```
 
-Sources: [product.dart](example/lib/product.dart#L1-L8), [product.dart](example/lib/product.dart#L12-L22), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L15-L21), [README.md](example/README.md#L26-L33)
+Sources: [product.dart](../../../../example/lib/product.dart#L1-L8), [product.dart](../../../../example/lib/product.dart#L12-L22), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L15-L21), [README.md](../../../../example/README.md#L26-L33)
 
 ## Running It the Way CI Does
 
@@ -132,7 +132,7 @@ bash scripts/check_example.sh
 
 This same script is the `example` job in the CI gate, so a green local run mirrors exactly what the merge gate enforces.
 
-Sources: [check_example.sh](scripts/check_example.sh#L26-L54), [ci.yaml](.github/workflows/ci.yaml#L84-L95)
+Sources: [check_example.sh](../../../../scripts/check_example.sh#L26-L54), [ci.yaml](../../../../.github/workflows/ci.yaml#L84-L95)
 
 ## Troubleshooting
 
@@ -144,13 +144,13 @@ Sources: [check_example.sh](scripts/check_example.sh#L26-L54), [ci.yaml](.github
 | `dart analyze` reports `unused_import` / `dead_code` | The example's analysis options promote these to errors | Remove the dead code; the gate treats them as fatal |
 | Example runs against a stale kernel | You edited the root `lib/` but did not re-resolve | `cd example && dart pub get` (path dep picks up the working copy) |
 
-Sources: [README.md](example/README.md#L35-L41), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L297-L301), [analysis_options.yaml](example/analysis_options.yaml#L1-L9), [pubspec.yaml](example/pubspec.yaml#L8-L11)
+Sources: [README.md](../../../../example/README.md#L35-L41), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L297-L301), [analysis_options.yaml](../../../../example/analysis_options.yaml#L1-L9), [pubspec.yaml](../../../../example/pubspec.yaml#L8-L11)
 
 ## Where to Go Next
 
 Now that you have seen the kernel's public surface execute end-to-end, follow the catalog to understand the architecture behind each section:
 
-- For the big picture of how the pieces fit, read [Kernel Architecture and the Three-Layer Zuraffa v8 Stack](4-kernel-architecture-and-the-three-layer-zuraffa-v8-stack).
-- For the rules the kernel never bends, read [Non-Negotiable Kernel Rules and Dependency Boundaries](5-non-negotiable-kernel-rules-and-dependency-boundaries).
-- To go deeper on the types the first section exercised, read [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy).
-- To understand the reactive graph behind the Signals and Store sections, read [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect) and [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument).
+- For the big picture of how the pieces fit, read [Kernel Architecture and the Three-Layer Zuraffa v8 Stack](04-kernel-architecture-and-the-three-layer-zuraffa-v8-stack.md).
+- For the rules the kernel never bends, read [Non-Negotiable Kernel Rules and Dependency Boundaries](05-non-negotiable-kernel-rules-and-dependency-boundaries.md).
+- To go deeper on the types the first section exercised, read [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md).
+- To understand the reactive graph behind the Signals and Store sections, read [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect.md) and [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument.md).

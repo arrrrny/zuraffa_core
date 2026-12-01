@@ -1,6 +1,6 @@
-The signals layer is the smallest file in the Zuraffa kernel and the one every other reactive subsystem depends on: 226 lines that define three primitives, one scheduler hook, and a lifetime model built on a single `Expando`. Its scope is deliberately narrow — a **synchronous** dependency graph in which the *owner object you pass to the constructor is the only GC root of the island it creates*. This page explains what each primitive is for, how dependency tracking actually happens (as a side effect of reading), and why owner-keying makes the graph leak-free by construction rather than by discipline. Scheduling order, batch semantics, and the re-entrancy guard are covered separately in [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards).
+The signals layer is the smallest file in the Zuraffa kernel and the one every other reactive subsystem depends on: 226 lines that define three primitives, one scheduler hook, and a lifetime model built on a single `Expando`. Its scope is deliberately narrow — a **synchronous** dependency graph in which the *owner object you pass to the constructor is the only GC root of the island it creates*. This page explains what each primitive is for, how dependency tracking actually happens (as a side effect of reading), and why owner-keying makes the graph leak-free by construction rather than by discipline. Scheduling order, batch semantics, and the re-entrancy guard are covered separately in [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards.md).
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L1-L17), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L201-L226)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L1-L17), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L201-L225)
 
 ## The Owner Is the Only GC Root
 
@@ -24,7 +24,7 @@ flowchart LR
 
 The consequence is a testable invariant, not an aspiration. `SignalLeakDetector` holds only `WeakReference`s to the nodes an owner created, drops every strong reference, provokes a collection, and asserts that nothing survives; a second test keeps the node alive while dropping the owner and asserts that `isOwnerAlive` flips to `false`, proving the weak back-reference reports owner death rather than node death. Because the Dart VM exposes no `System.gc`, collection is provoked by allocation pressure plus an event-loop yield, and an inconclusive run is *skipped* rather than reported as a leak — a GC hiccup must never surface as a red build.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L21-L47), [signal_leak_detector_test.dart](test/unit/signals/signal_leak_detector_test.dart#L15-L52), [signal_leak_detector_test.dart](test/unit/signals/signal_leak_detector_test.dart#L92-L112)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L21-L47), [signal_leak_detector_test.dart](../../../../test/unit/signals/signal_leak_detector_test.dart#L15-L52), [signal_leak_detector_test.dart](../../../../test/unit/signals/signal_leak_detector_test.dart#L92-L112)
 
 ## Three Roles, One Graph
 
@@ -38,7 +38,7 @@ The three primitives are not three variants of the same thing; they occupy disti
 
 The structural split is expressed in the source as two mixins — `_Dependency` contributes `_subscribers`, `_Node` contributes `_dependencies` plus a `_queued` flag — which the classes then combine: `ZfaSignal` mixes in `_Dependency` only, `ZfaComputed` mixes in both, `ZfaEffect` mixes in `_Node` only. That combination is the type-level statement of the table above, and it is why a computed can feed an effect while a signal cannot be scheduled.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L49-L83), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L132-L134), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L166-L168)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L49-L83), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L132-L134), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L166-L168)
 
 ## Dependency Tracking Is a Side Effect of Reading
 
@@ -46,7 +46,7 @@ There is no `subscribe` call and no explicit dependency declaration anywhere in 
 
 Before each recompute or re-run, the node calls `_clearDependencies()`, which removes it from every previous dependency's subscriber list, and then re-derives the set from scratch during that run. This is what makes **conditional reads correct**: a computed that reads `toggle.value ? a.value : b.value` subscribes only to `toggle` and `a` on the first run, so writing `b` does not recompute it; after the toggle flips, the next run subscribes to `toggle` and `b`, and now writing `a` is inert. The test suite asserts exactly this four-step swap in both directions. `_addDependency` guards with `contains`, so reading the same signal twice in one run yields one subscription and therefore one re-run, not two.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L61-L73), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L98-L98), [zfa_computed_test.dart](test/unit/signals/zfa_computed_test.dart#L40-L61), [zfa_effect_test.dart](test/unit/signals/zfa_effect_test.dart#L55-L67)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L61-L73), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L98-L98), [zfa_computed_test.dart](../../../../test/unit/signals/zfa_computed_test.dart#L40-L61), [zfa_effect_test.dart](../../../../test/unit/signals/zfa_effect_test.dart#L55-L67)
 
 ## ZfaSignal: Change Detection by Equality
 
@@ -54,7 +54,7 @@ A signal is the plainest possible primitive: a mutable field, a getter that reco
 
 The documented edge case is worth internalizing: because the gate is `==`, a `double.nan` value never compares equal to itself and therefore notifies on *every* write. Value types that need NaN to behave as a stable value must normalize it before assignment. When notification does happen, the setter iterates over a *copy* of the subscriber list (`List<_Node>.of`), so a subscriber that mutates the graph during notification cannot corrupt the iteration in progress.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L136-L157), [zfa_signal_test.dart](test/unit/signals/zfa_signal_test.dart#L19-L43)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L136-L157), [zfa_signal_test.dart](../../../../test/unit/signals/zfa_signal_test.dart#L19-L43)
 
 ## ZfaComputed: Lazy, Cached, Self-Invalidating
 
@@ -62,7 +62,7 @@ A computed is a memoized function with automatic dependency discovery. Its `_cac
 
 Because a computed is also a dependency, chains compose without any wiring: `timesTen` reading `plusOne` reading `source` forms a three-node path in which a single write to `source` marks the middle node dirty, which schedules the outer one, which recomputes on read. An effect that reads a computed subscribes to the *computed*, not to the signals underneath it, so the effect re-runs exactly when the computed's value is invalidated.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L160-L198), [zfa_computed_test.dart](test/unit/signals/zfa_computed_test.dart#L6-L38), [zfa_computed_test.dart](test/unit/signals/zfa_computed_test.dart#L69-L84)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L160-L198), [zfa_computed_test.dart](../../../../test/unit/signals/zfa_computed_test.dart#L6-L38), [zfa_computed_test.dart](../../../../test/unit/signals/zfa_computed_test.dart#L69-L84)
 
 ## ZfaEffect: The Synchronous Observer
 
@@ -88,7 +88,7 @@ sequenceDiagram
 
 Two properties of this flow are structural rather than incidental. First, the graph is **pull-based on read and push-based on invalidation**: writes push *dirtiness*, values are pulled only when read. Second, cross-owner writes are inert — a signal owned by `ownerA` notifies only its own subscribers, so an effect owned by `ownerB` never runs for it, which the suite verifies explicitly. Isolation between islands is a consequence of the ownership model, not an extra check.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L75-L83), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L191-L224), [zfa_signal_test.dart](test/unit/signals/zfa_signal_test.dart#L61-L76), [zfa_effect_test.dart](test/unit/signals/zfa_effect_test.dart#L5-L27)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L75-L83), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L191-L224), [zfa_signal_test.dart](../../../../test/unit/signals/zfa_signal_test.dart#L61-L76), [zfa_effect_test.dart](../../../../test/unit/signals/zfa_effect_test.dart#L5-L27)
 
 ## Composition in Practice
 
@@ -111,7 +111,7 @@ zfaBatch(() {
 
 The graph is also the kernel's universal reactivity substrate, which is why the owner parameter appears throughout the public API. `ZfaController` publishes its lifecycle as a `ZfaSignal<AsyncSlice<D>>` scoped to the caller's owner, so a widget-layer observer and the controller share one island. `ZfaStore` bumps an owner-keyed revision signal on every mutation, and `ZfaDocument` / `ZfaQuery` wrap reads in a `ZfaComputed`, making the store just another dependency in the same graph. The public surface test pins all four names — `ZfaSignal`, `ZfaComputed`, `ZfaEffect`, `zfaBatch` — as an exported allowlist entry, so the primitives cannot be renamed or dropped without a release-level test failure.
 
-Sources: [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L148-L181), [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L12-L19), [zfa_store.dart](lib/src/store/zfa_store.dart#L17-L39), [public_surface_test.dart](test/release/public_surface_test.dart#L69-L78)
+Sources: [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L148-L181), [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L12-L19), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L17-L39), [public_surface_test.dart](../../../../test/release/public_surface_test.dart#L69-L78)
 
 ## Lifetime and Semantics Checklist
 
@@ -130,8 +130,8 @@ The table below condenses the guarantees you can rely on when building on these 
 
 One caveat belongs with the checklist rather than in a footnote: `isOwnerAlive` describes the *owner*, not the node. A node you keep in a local variable survives its owner's collection because you are holding it — the graph is not force-torn-down, it simply becomes an island with a dead root that will be reclaimed as soon as you release the node yourself.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L36-L47), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L144-L157), [signal_leak_detector_test.dart](test/unit/signals/signal_leak_detector_test.dart#L57-L106)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L36-L47), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L144-L157), [signal_leak_detector_test.dart](../../../../test/unit/signals/signal_leak_detector_test.dart#L57-L106)
 
 ## Where to Go Next
 
-The scheduler that turns a marked-dirty node into an ordered flush — the pending `DoubleLinkedQueue`, `_batchDepth`, and the `_draining` re-entrancy guard — is the natural continuation: [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards). To see the graph consumed as a first-class dependency, read [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument) and [Pure-Dart ZfaController and Normalized ZfaFeatureState](10-pure-dart-zfacontroller-and-normalized-zfafeaturestate). For the harness that turns the owner-as-GC-root property into a CI verdict — including the distinction between a *passed* and a *certified* leak report — continue to [Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, and Differential Gate](24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate). If ownership boundaries are still the open question in your mind, [Non-Negotiable Kernel Rules and Dependency Boundaries](5-non-negotiable-kernel-rules-and-dependency-boundaries) states the layering these primitives sit inside.
+The scheduler that turns a marked-dirty node into an ordered flush — the pending `DoubleLinkedQueue`, `_batchDepth`, and the `_draining` re-entrancy guard — is the natural continuation: [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards.md). To see the graph consumed as a first-class dependency, read [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument.md) and [Pure-Dart ZfaController and Normalized ZfaFeatureState](10-pure-dart-zfacontroller-and-normalized-zfafeaturestate.md). For the harness that turns the owner-as-GC-root property into a CI verdict — including the distinction between a *passed* and a *certified* leak report — continue to [Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, and Differential Gate](24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate.md). If ownership boundaries are still the open question in your mind, [Non-Negotiable Kernel Rules and Dependency Boundaries](05-non-negotiable-kernel-rules-and-dependency-boundaries.md) states the layering these primitives sit inside.

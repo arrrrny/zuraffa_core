@@ -1,6 +1,6 @@
 This page takes you from zero to a verified local run of `zuraffa_core`. It focuses on the smallest successful path: install the package, run the bundled example, and understand the first APIs you will call. The kernel is intentionally a pure-Dart runtime layer with a tightly controlled public export list, so the Quick Start is deliberately narrow and executable rather than broad.
 
-Sources: [zuraffa_core.dart](lib/zuraffa_core.dart#L1-L36), [pubspec.yaml](pubspec.yaml#L1-L21)
+Sources: [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L1-L35), [pubspec.yaml](../../../../pubspec.yaml#L1-L20)
 
 ## 1. Prerequisites and Install
 
@@ -21,7 +21,7 @@ dependencies:
 
 The public surface is an allowlist exported from one library file. That means your first integration should import only `package:zuraffa_core/zuraffa_core.dart`, not internal `src` paths.
 
-Sources: [pubspec.yaml](pubspec.yaml#L1-L21), [zuraffa_core.dart](lib/zuraffa_core.dart#L1-L36), [README.md](README.md#L76-L97)
+Sources: [pubspec.yaml](../../../../pubspec.yaml#L1-L20), [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L1-L35), [README.md](../../../../README.md#L76-L97)
 
 ## 2. Your First Kernel Program
 
@@ -51,7 +51,7 @@ void main() {
 
 This tiny program teaches the first architectural rule: invalid input becomes an `AppFailure`, never a raw exception crossing your API boundary.
 
-Sources: [result.dart](lib/src/failure/result.dart#L6-L42), [app_failure.dart](lib/src/failure/app_failure.dart#L17-L67), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L69-L120)
+Sources: [result.dart](../../../../lib/src/failure/result.dart#L6-L42), [app_failure.dart](../../../../lib/src/failure/app_failure.dart#L17-L67), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L69-L120)
 
 ## 3. Run the Bundled Example Immediately
 
@@ -80,7 +80,7 @@ all example checks passed
 
 The example depends on the kernel by path (`../`), so it always tests your current working copy.
 
-Sources: [example/README.md](example/README.md#L1-L13), [README.md](README.md#L332-L375), [pubspec.yaml](example/pubspec.yaml#L1-L15)
+Sources: [example/README.md](../../../../example/README.md#L1-L13), [README.md](../../../../README.md#L332-L375), [pubspec.yaml](../../../../example/pubspec.yaml#L1-L14)
 
 ## 4. Understand the First Five Surfaces
 
@@ -110,7 +110,7 @@ final class LoadPriceUseCase extends ZfaUseCase<LoadPriceIntent, double> {
 
 `call` checks cancellation/deadline/budget before `execute` runs. This is why beginners should always invoke use cases through `call`, not `execute` directly.
 
-Sources: [zfa_usecase.dart](lib/src/usecase/zfa_usecase.dart#L7-L35), [zfa_context.dart](lib/src/context/zfa_context.dart#L31-L87), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L122-L181)
+Sources: [zfa_usecase.dart](../../../../lib/src/usecase/zfa_usecase.dart#L7-L35), [zfa_context.dart](../../../../lib/src/context/zfa_context.dart#L31-L87), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L122-L181)
 
 ## 5. Add Signals and Store Safely
 
@@ -133,7 +133,7 @@ store.upsert(Product.descriptor, const Product(id: 'p1', name: 'Lamp', price: 40
 
 If you skip registration, later store operations cannot resolve the entity correctly.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L1-L16), [zfa_type_registry.dart](lib/src/store/zfa_type_registry.dart#L5-L35), [zfa_store.dart](lib/src/store/zfa_store.dart#L8-L76)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L1-L16), [zfa_type_registry.dart](../../../../lib/src/store/zfa_type_registry.dart#L5-L35), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L8-L76)
 
 ## 6. Add a Middleware Pipeline
 
@@ -161,7 +161,7 @@ final result = await pipeline.run(
 
 A handler returns `Future<Result<O, AppFailure>>`; pipeline execution catches typed `AppFailure` throws and returns `Err`.
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L7-L103), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L246-L280)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L7-L103), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L246-L280)
 
 ## 7. Troubleshooting Quick Reference
 
@@ -174,17 +174,17 @@ Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L7-L103), [z
 | Middleware not intercepting | Wrong order or short-circuit layer | Review middleware list order |
 | Example exits non-zero | Behavioral regression assertion | Treat as failing test and inspect output |
 
-Sources: [example/README.md](example/README.md#L7-L24), [zfa_context.dart](lib/src/context/zfa_context.dart#L71-L87), [zfa_type_registry.dart](lib/src/store/zfa_type_registry.dart#L44-L58)
+Sources: [example/README.md](../../../../example/README.md#L7-L24), [zfa_context.dart](../../../../lib/src/context/zfa_context.dart#L71-L87), [zfa_type_registry.dart](../../../../lib/src/store/zfa_type_registry.dart#L44-L58)
 
 ## Suggested Reading Progression
 
 Use this order after Quick Start:
 
-1. [Overview](1-overview)
-2. [Quick Start](2-quick-start) (current page)
-3. [Running the Executable Example](3-running-the-executable-example)
-4. [Kernel Architecture and the Three-Layer Zuraffa v8 Stack](4-kernel-architecture-and-the-three-layer-zuraffa-v8-stack)
-5. [Non-Negotiable Kernel Rules and Dependency Boundaries](5-non-negotiable-kernel-rules-and-dependency-boundaries)
-6. [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy)
-7. [Hierarchical ZfaContext and Cooperative Checkpoints](7-hierarchical-zfacontext-and-cooperative-checkpoints)
-8. [Use Case Templates: Sync, Async, Stream, and Background](9-use-case-templates-sync-async-stream-and-background)
+1. [Overview](01-overview.md)
+2. [Quick Start](02-quick-start.md) (current page)
+3. [Running the Executable Example](03-running-the-executable-example.md)
+4. [Kernel Architecture and the Three-Layer Zuraffa v8 Stack](04-kernel-architecture-and-the-three-layer-zuraffa-v8-stack.md)
+5. [Non-Negotiable Kernel Rules and Dependency Boundaries](05-non-negotiable-kernel-rules-and-dependency-boundaries.md)
+6. [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md)
+7. [Hierarchical ZfaContext and Cooperative Checkpoints](07-hierarchical-zfacontext-and-cooperative-checkpoints.md)
+8. [Use Case Templates: Sync, Async, Stream, and Background](09-use-case-templates-sync-async-stream-and-background.md)

@@ -1,6 +1,6 @@
 The `ZfaController` is the kernel's single binding point between a feature's **normalized state** and the **owner-keyed reactive graph**. It is deliberately thin: it owns a `ZfaFeatureState`, publishes an `AsyncSlice` status signal that mirrors the lifecycle of the last dispatch, and routes every state transition through a use case — holding no behaviour of its own beyond that transition template. This page dissects the controller's dispatch lifecycle, the normalization guarantees of `ZfaFeatureState`, and the failure/stale-data semantics that make the pair safe for offline-first features. Both types are pure Dart: they import no Flutter and emit no code, so they are fully unit- and mutation-testable inside the hand-written kernel.
 
-Sources: [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L13-L33), [zuraffa_core.dart](lib/zuraffa_core.dart#L1-L7)
+Sources: [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L13-L33), [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L1-L7)
 
 ## The Binding Contract: Two Generic Parameters and Three Injected Collaborators
 
@@ -22,7 +22,7 @@ graph TD
 
 The constructor eagerly builds a fresh `ZfaFeatureState<D>` keyed through the descriptor and a `ZfaSignal<AsyncSlice<D>>` seeded with `AsyncSlice.idle()`, so a freshly-built controller already exposes an empty state and an idle status before any dispatch occurs. Two getters — `state` and `status` — expose these collaborators read-only, and the descriptor is reachable through `state.descriptor`, letting callers confirm the identity authority the controller keys through.
 
-Sources: [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L30-L56), [zfa_controller_test.dart](test/unit/controller/zfa_controller_test.dart#L69-L80)
+Sources: [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L30-L56), [zfa_controller_test.dart](../../../../test/unit/controller/zfa_controller_test.dart#L69-L80)
 
 ## The Dispatch Lifecycle: A Synchronous Loading Transition, Then a Typed Outcome
 
@@ -49,7 +49,7 @@ The failure handling is where the "typed failures only" rule (AGENTS.md rule 4) 
 | Typed `AppFailure` | `AsyncSliceFailed(failure, staleData:_lastData)` | none | `Result.err(failure)` |
 | Raw error | `AsyncSliceFailed(normalized, staleData:_lastData)` | none | `Result.err(normalized)` |
 
-Sources: [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L58-L95), [app_failure.dart](lib/src/failure/app_failure.dart#L118-L144), [zfa_controller_test.dart](test/unit/controller/zfa_controller_test.dart#L82-L168)
+Sources: [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L58-L95), [app_failure.dart](../../../../lib/src/failure/app_failure.dart#L118-L144), [zfa_controller_test.dart](../../../../test/unit/controller/zfa_controller_test.dart#L82-L168)
 
 ## Stale-Data Preservation: The Last Good Value Survives a Failed Refresh
 
@@ -57,7 +57,7 @@ The controller keeps a private `_lastData` field that records the most recent su
 
 This is a deliberately narrow form of resilience: the failed slice carries stale data for *display*, but the state map is **not** mutated on failure — no new entity is stored, and the previously stored slice under that key is left untouched. The controller distinguishes "the last value I successfully produced" (surfaced as stale data) from "the slice currently in the normalized map" (only ever written on success).
 
-Sources: [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L48-L95), [zfa_controller_test.dart](test/unit/controller/zfa_controller_test.dart#L41-L56), [zfa_controller_test.dart](test/unit/controller/zfa_controller_test.dart#L170-L201)
+Sources: [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L48-L95), [zfa_controller_test.dart](../../../../test/unit/controller/zfa_controller_test.dart#L41-L56), [zfa_controller_test.dart](../../../../test/unit/controller/zfa_controller_test.dart#L170-L201)
 
 ## ZfaFeatureState: Normalization by Principal Key
 
@@ -74,7 +74,7 @@ Normalization is not cosmetic; it is a correctness guarantee against key-type co
 | `keys` / `length` | Enumerate keys / count slices | Keys in insertion order |
 | `descriptor` | The identity authority | Same instance passed at construction |
 
-Sources: [zfa_feature_state.dart](lib/src/state/zfa_feature_state.dart#L5-L51), [zfa_feature_state_test.dart](test/unit/state/zfa_feature_state_test.dart#L44-L157)
+Sources: [zfa_feature_state.dart](../../../../lib/src/state/zfa_feature_state.dart#L5-L51), [zfa_feature_state_test.dart](../../../../test/unit/state/zfa_feature_state_test.dart#L44-L157)
 
 ## Reactive Integration: The Status Signal Joins the Owner-Keyed Graph
 
@@ -89,7 +89,7 @@ graph LR
     COMP -->|reads status.value| SIG
 ```
 
-Sources: [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L37-L56), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L127-L158)
+Sources: [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L37-L56), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L127-L158)
 
 ## Why the Controller Holds No Behaviour: The Use Case Owns the Work
 
@@ -103,12 +103,12 @@ The controller delegates all real work to the bound use case, whose `call` templ
 | State transition | `ZfaController` | Owns the loading→ready/failed template |
 | Reactivity | `ZfaSignal` | Publishes status onto the graph |
 
-Sources: [zfa_usecase.dart](lib/src/usecase/zfa_usecase.dart#L7-L35), [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L72-L89)
+Sources: [zfa_usecase.dart](../../../../lib/src/usecase/zfa_usecase.dart#L7-L35), [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L72-L89)
 
 ## Suggested Next Steps
 
-- To understand the intent/patch value types the controller composes with, continue to [PatchDraft Composition and AsyncSlice Wire Codecs](11-patchdraft-composition-and-asyncslice-wire-codecs).
-- For the reactive primitives the status signal joins, see [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect) and [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards).
-- For the use case templates the controller binds to, read [Use Case Templates: Sync, Async, Stream, and Background](9-use-case-templates-sync-async-stream-and-background).
-- For the typed failure hierarchy the dispatch boundary normalizes into, see [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy).
-- For the reflection-free descriptor that keys the state, read [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry).
+- To understand the intent/patch value types the controller composes with, continue to [PatchDraft Composition and AsyncSlice Wire Codecs](11-patchdraft-composition-and-asyncslice-wire-codecs.md).
+- For the reactive primitives the status signal joins, see [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect.md) and [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards.md).
+- For the use case templates the controller binds to, read [Use Case Templates: Sync, Async, Stream, and Background](09-use-case-templates-sync-async-stream-and-background.md).
+- For the typed failure hierarchy the dispatch boundary normalizes into, see [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md).
+- For the reflection-free descriptor that keys the state, read [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry.md).

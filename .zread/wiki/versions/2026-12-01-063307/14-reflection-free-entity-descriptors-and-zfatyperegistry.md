@@ -1,6 +1,6 @@
 Dart's AOT compilation removes `dart:mirrors`, which means a generic container such as `ZfaStore` or `ZfaDocument<T>` cannot interrogate a type parameter at runtime to discover how an entity is keyed, which fields it carries, or how it round-trips across the wire. Zuraffa v8 answers that constraint with two cooperating pieces and nothing else: **`ZorphyEntityDescriptor<T>`**, an interface the code generator implements once per `@ZorphyEntity` as a `static const` on the generated class, and **`ZfaTypeRegistry`**, the kernel's hand-written map from a stable type name to that descriptor. This page dissects both — the descriptor's member surface, the registry's last-write-wins contract, the bucket-identity rule that keeps two same-named descriptors from colliding, and the failure codes a mis-wired registration produces.
 
-Sources: [zfa_type_registry.dart](lib/src/store/zfa_type_registry.dart#L1-L20), [zorphy_entity_descriptor.dart](../../.pub-cache/hosted/pub.dev/zorphy_annotation-3.0.0-dev.10/lib/src/zorphy_entity_descriptor.dart#L6-L25)
+Sources: [zfa_type_registry.dart](../../../../lib/src/store/zfa_type_registry.dart#L1-L20), _`ZorphyEntityDescriptor` in `zorphy_annotation` 3.0.0-dev.10 (`lib/src/zorphy_entity_descriptor.dart`)_
 
 ## The AOT Constraint That Forces an Explicit Seam
 
@@ -30,7 +30,7 @@ flowchart LR
 
 Note the two distinct paths into the kernel: the **static path**, where a call site writes `store.upsert(Product.descriptor, entity)` and keeps full generic type inference, and the **dynamic path**, where a host that only knows a name string resolves the descriptor through the registry. The registry is the composition-root seam; the descriptor is the per-call seam.
 
-Sources: [zfa_store.dart](lib/src/store/zfa_store.dart#L8-L15), [zorphy_entity_descriptor.dart](../../.pub-cache/hosted/pub.dev/zorphy_annotation-3.0.0-dev.10/lib/src/zorphy_entity_descriptor.dart#L16-L20), [zfa_store_adapter.dart](lib/src/store/zfa_store_adapter.dart#L28-L35)
+Sources: [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L8-L15), the descriptor interface in `zorphy_annotation` 3.0.0-dev.10, [zfa_store_adapter.dart](../../../../lib/src/store/zfa_store_adapter.dart#L28-L35)
 
 ## Anatomy of ZorphyEntityDescriptor
 
@@ -50,11 +50,11 @@ The interface is deliberately heterogeneous: `[TValue]` on the field accessors i
 | `conflictingPaths(a, b)` | Merge | The exact JSON-pointer intersection a three-way sync surfaces |
 | `composePatches(base, next)` | Merge | Left-to-right composition, `apply(x) == next.apply(apply(x))` |
 
-Sources: [zorphy_entity_descriptor.dart](../../.pub-cache/hosted/pub.dev/zorphy_annotation-3.0.0-dev.10/lib/src/zorphy_entity_descriptor.dart#L26-L73), [field.dart](../../.pub-cache/hosted/pub.dev/zorphy_annotation-3.0.0-dev.10/lib/src/query/field.dart#L1-L21)
+Sources: `ZorphyEntityDescriptor` and `ZorphyField` in `zorphy_annotation` 3.0.0-dev.10 (`lib/src/zorphy_entity_descriptor.dart`, `lib/src/query/field.dart`)
 
 The companion `ZorphyField<T, V>` is the *typed* half of the same generated surface, emitted as `static const` members on `abstract final class <Entity>Fields`. It carries `name`, `jsonKey`, `pointer` and a `get`/`set` pair, and builds query predicates directly (`price.lessThan(100)`, `name.startsWith('p')`, `price.desc()`). Because `set` is a function-typed field the class is invariant in `V`, which is why `asObject` exists: it returns a *new* descriptor whose `set` takes `Object?` and casts internally, so a heterogeneous `Fields.all` list stays writable.
 
-Sources: [zorphy_field.dart](../../.pub-cache/hosted/pub.dev/zorphy_annotation-3.0.0-dev.10/lib/src/zorphy_field.dart#L19-L67), [zorphy_field.dart](../../.pub-cache/hosted/pub.dev/zorphy_annotation-3.0.0-dev.10/lib/src/zorphy_field.dart#L135-L143)
+Sources: `ZorphyField` and its `asObject` view in `zorphy_annotation` 3.0.0-dev.10 (`lib/src/zorphy_field.dart`)
 
 ## ZfaTypeRegistry: Name to Descriptor, Last-Write-Wins
 
@@ -71,7 +71,7 @@ The registry is a `final class` wrapping a single `Map<String, ZorphyEntityDescr
 
 `require` is the interesting one. A missing registration is a **wiring error**, not a data condition, and the kernel's rule is typed failures only — so the lookup converts to a `$NotFoundFailure` carrying `registry.missing` rather than a null check the caller has to remember, and never a raw cast. `typeNames` returns `List.unmodifiable` over the map's keys, so the default `LinkedHashMap` insertion order is preserved for diagnostics while the snapshot itself rejects mutation with `UnsupportedError`.
 
-Sources: [zfa_type_registry.dart](lib/src/store/zfa_type_registry.dart#L21-L63), [app_failure.dart](lib/src/failure/app_failure.dart#L91-L95), [zfa_type_registry_test.dart](test/unit/store/zfa_type_registry_test.dart#L42-L66)
+Sources: [zfa_type_registry.dart](../../../../lib/src/store/zfa_type_registry.dart#L21-L63), [app_failure.dart](../../../../lib/src/failure/app_failure.dart#L91-L95), [zfa_type_registry_test.dart](../../../../test/unit/store/zfa_type_registry_test.dart#L42-L66)
 
 ## Registering at the Composition Root
 
@@ -99,7 +99,7 @@ flowchart TD
 
 The failure surface a caller can actually observe is small and entirely typed: `registry.missing` from `require`, and — one layer out, where a descriptor is asked to address an entity it cannot — `store.seed.unsupported`, `store.upsert.unsupported`, `store.patch.invalid` and `store.missing` from the adapter. The in-memory adapter normalizes *any* throw from a mis-wired descriptor into an `AppFailure`, and documents why the catch is `on Object`: the throw site is generated code, so a `StateError`, a `TypeError` or something unanticipated are all reachable, and narrowing the bound would let the next unanticipated one cross the boundary raw.
 
-Sources: [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L169-L171), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L224-L240), [in_memory_zfa_store.dart](lib/src/store/in_memory_zfa_store.dart#L104-L121), [in_memory_zfa_store.dart](lib/src/store/in_memory_zfa_store.dart#L133-L179)
+Sources: [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L169-L171), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L224-L240), [in_memory_zfa_store.dart](../../../../lib/src/store/in_memory_zfa_store.dart#L104-L121), [in_memory_zfa_store.dart](../../../../lib/src/store/in_memory_zfa_store.dart#L133-L179)
 
 ## Why Buckets Are Keyed by (typeName, Principal-Key Field)
 
@@ -113,7 +113,7 @@ Last-write-wins registration has a consequence the store must absorb: two *diffe
 
 The regression test constructs exactly the adversarial case — one entity's `id` equals the other's `name` — and asserts isolation on read, aggregation on `readAll`, and per-descriptor deletion.
 
-Sources: [zfa_store.dart](lib/src/store/zfa_store.dart#L41-L51), [zfa_store.dart](lib/src/store/zfa_store.dart#L92-L106), [zfa_store.dart](lib/src/store/zfa_store.dart#L150-L154), [zfa_store_test.dart](test/unit/store/zfa_store_test.dart#L169-L220)
+Sources: [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L41-L51), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L92-L106), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L150-L154), [zfa_store_test.dart](../../../../test/unit/store/zfa_store_test.dart#L169-L220)
 
 ## What the Descriptor Buys Each Consumer
 
@@ -127,14 +127,14 @@ The descriptor is the single generic seam over an entity's statics, so every ker
 | `ZfaBoundaryFuzzRunner` | `fields`, `fromWire` | Deterministic malformed-payload probing derived from the descriptor's own field list |
 | Sync / link layers | `toWire`, `fromWire`, `conflictingPaths`, `composePatches` | Three-way merge and full-duplex patch streaming |
 
-Sources: [zfa_store.dart](lib/src/store/zfa_store.dart#L63-L123), [zfa_query.dart](lib/src/store/zfa_query.dart#L5-L21), [zfa_document.dart](lib/src/store/zfa_document.dart#L6-L28), [zfa_store_adapter.dart](lib/src/store/zfa_store_adapter.dart#L37-L48), [zfa_boundary_fuzz_runner.dart](lib/src/proof/zfa_boundary_fuzz_runner.dart#L96-L122)
+Sources: [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L63-L123), [zfa_query.dart](../../../../lib/src/store/zfa_query.dart#L5-L21), [zfa_document.dart](../../../../lib/src/store/zfa_document.dart#L6-L28), [zfa_store_adapter.dart](../../../../lib/src/store/zfa_store_adapter.dart#L37-L48), [zfa_boundary_fuzz_runner.dart](../../../../lib/src/proof/zfa_boundary_fuzz_runner.dart#L96-L122)
 
 ## Invariants, Coverage, and the Public Surface
 
 `ZfaTypeRegistry` is a pinned export of the package, and the release test asserts the whole ZFC-008 wiring — an empty registry, a store over it, `store.registry` identity, and the query/document factories — so removing or renaming the type fails the release gate rather than a downstream compile. The file is also listed in the mutation sweep, and the coverage script requires 100% of `lib/`'s executable lines, which is why the unit test enumerates every branch: empty start, seeded start, `register` add, `register` replace, `require` hit, `require` miss with the `registry.missing` code, and the unmodifiable `typeNames` snapshot.
 
-Sources: [zuraffa_core.dart](lib/zuraffa_core.dart#L29), [public_surface_test.dart](test/release/public_surface_test.dart#L130-L144), [zfa_type_registry_test.dart](test/unit/store/zfa_type_registry_test.dart#L8-L67), [mutation-scope.xml](mutation-scope.xml#L48)
+Sources: [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L29), [public_surface_test.dart](../../../../test/release/public_surface_test.dart#L130-L144), [zfa_type_registry_test.dart](../../../../test/unit/store/zfa_type_registry_test.dart#L8-L67), [mutation-scope.xml](../../../../mutation-scope.xml#L48)
 
 ## Where to Go Next
 
-The descriptor and registry are the addressing layer; the store is what consumes them. Continue with [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument) for the normalized bucket model and the revision signal that makes reads reactive, then [Store Adapters and Fault Injection](16-store-adapters-and-fault-injection) for the `Result`-carrying adapter face and deterministic seeding. For the merge members `conflictingPaths` and `composePatches` in action, see [Offline-First Sync: ZfaSyncOutbox and Three-Way Patch Merging](22-offline-first-sync-zfasyncoutbox-and-three-way-patch-merging); for `fromWire` under fuzz, see [Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, and Differential Gate](24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate). The constraint that makes all of this necessary is stated in [Non-Negotiable Kernel Rules and Dependency Boundaries](5-non-negotiable-kernel-rules-and-dependency-boundaries).
+The descriptor and registry are the addressing layer; the store is what consumes them. Continue with [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument.md) for the normalized bucket model and the revision signal that makes reads reactive, then [Store Adapters and Fault Injection](16-store-adapters-and-fault-injection.md) for the `Result`-carrying adapter face and deterministic seeding. For the merge members `conflictingPaths` and `composePatches` in action, see [Offline-First Sync: ZfaSyncOutbox and Three-Way Patch Merging](22-offline-first-sync-zfasyncoutbox-and-three-way-patch-merging.md); for `fromWire` under fuzz, see [Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, and Differential Gate](24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate.md). The constraint that makes all of this necessary is stated in [Non-Negotiable Kernel Rules and Dependency Boundaries](05-non-negotiable-kernel-rules-and-dependency-boundaries.md).

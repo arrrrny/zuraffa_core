@@ -1,6 +1,6 @@
 The `zuraffa_core` kernel is the single hand-written runtime in the Zuraffa v8 stack, which means every behavioral guarantee the generated layers inherit is only as trustworthy as the gates that guard it. This page documents the **merge-gate fabric** enforced by `.github/workflows/` — four fail-closed correctness gates (invariants, coverage, mutation, example) plus the standard analyze/format/test trio — and the deterministic scripts and manifests that implement them. The through-line is a single philosophy stated repeatedly in the code: a gap is *never* an assumption, so every gate is engineered to **fail closed** and to make its "vacuous pass" cases explicit rather than silently green.
 
-Sources: [AGENTS.md](AGENTS.md#L17-L22), [ci.yaml](.github/workflows/ci.yaml#L1-L10)
+Sources: [AGENTS.md](../../../../AGENTS.md#L17-L22), [ci.yaml](../../../../.github/workflows/ci.yaml#L1-L10)
 
 ## The Gate Topology: PR Twin and Push Twin
 
@@ -29,7 +29,7 @@ flowchart TD
 
 The PR workflow declares each job with a `runs-on: ubuntu-latest` runner, checks out the code, pins the **stable** Dart SDK, and installs dependencies with `dart pub get` before running its gate. The `mutation_gate` job is the only one that sets `fetch-depth: 0`, because it diffs the PR against its merge base and therefore needs the full history of both the base branch tip and the PR commits.
 
-Sources: [ci.yaml](.github/workflows/ci.yaml#L11-L95), [dart.yml](.github/workflows/dart.yml#L8-L34)
+Sources: [ci.yaml](../../../../.github/workflows/ci.yaml#L11-L95), [dart.yml](../../../../.github/workflows/dart.yml#L8-L34)
 
 ## Gate 1 — The Invariant Gate (ZFC-001)
 
@@ -42,7 +42,7 @@ The gate matches two patterns. The **import regex** rejects any `import`/`export
 | Import guard | `package:(flutter\|analyzer\|code_builder)/…` | Forbidden tool-time imports/exports |
 | Identifier guard | `\b[A-Za-z_]\w*Impl\b` | Any identifier ending in `Impl` |
 
-Sources: [check_invariants.dart](tool/check_invariants.dart#L3-L12), [check_invariants.dart](tool/check_invariants.dart#L20-L65)
+Sources: [check_invariants.dart](../../../../tool/check_invariants.dart#L3-L12), [check_invariants.dart](../../../../tool/check_invariants.dart#L20-L65)
 
 ## Gate 2 — The 100% Coverage Gate (ZFC-017)
 
@@ -72,7 +72,7 @@ After formatting, an `awk` pass sums `LF:` (lines found) and `LH:` (lines hit) a
 | `PCT` | `(LH / LF) * 100`, two decimals | percentage calc |
 | Exit 1 | `PCT < min`, with per-file uncovered list | fail branch |
 
-Sources: [check_coverage.sh](scripts/check_coverage.sh#L1-L35), [check_coverage.sh](scripts/check_coverage.sh#L51-L99), [check_coverage.sh](scripts/check_coverage.sh#L108-L159)
+Sources: [check_coverage.sh](../../../../scripts/check_coverage.sh#L1-L35), [check_coverage.sh](../../../../scripts/check_coverage.sh#L51-L99), [check_coverage.sh](../../../../scripts/check_coverage.sh#L108-L159)
 
 ## Gate 3 — The 100% Mutation Gate (ZFC-017)
 
@@ -104,7 +104,7 @@ The completeness check ensures every file listed in `mutation-scope.xml` appears
 | `failures` | Undetected survivors | Not-killed |
 | `errors` | Blocked (timeout + notCovered) | Not-killed |
 
-Sources: [mutation_gate.sh](scripts/mutation_gate.sh#L1-L25), [mutation_gate.sh](scripts/mutation_gate.sh#L108-L174), [mutation_gate.sh](scripts/mutation_gate.sh#L176-L229)
+Sources: [mutation_gate.sh](../../../../scripts/mutation_gate.sh#L1-L25), [mutation_gate.sh](../../../../scripts/mutation_gate.sh#L108-L174), [mutation_gate.sh](../../../../scripts/mutation_gate.sh#L176-L229)
 
 ### The Scope Manifest and Equivalent-Mutant Exclusions
 
@@ -117,19 +117,19 @@ Sources: [mutation_gate.sh](scripts/mutation_gate.sh#L1-L25), [mutation_gate.sh]
 | `identical(a, b)` / `ZorphyCollections.equals(...)` | Symmetric calls; no input distinguishes the swap |
 | `zfaDeepEquals(world.payload, real.payload)` | Symmetric deep-equals; parity/drift tests still pin it |
 
-Sources: [mutation-scope.xml](mutation-scope.xml#L2-L53), [mutation-scope.xml](mutation-scope.xml#L54-L108)
+Sources: [mutation-scope.xml](../../../../mutation-scope.xml#L2-L53), [mutation-scope.xml](../../../../mutation-scope.xml#L54-L108)
 
 ### Scoping the Sweep to Relevant PRs
 
 Because the full mutation sweep is slow, `ci.yaml` gates it behind a **scope check**: the job diffs the PR's changed paths against `origin/<base>` and runs the sweep only when the diff touches `lib/`, `mutation-scope.xml`, or `scripts/mutation_gate.sh` itself. A test-only or docs-only PR skips the sweep — the gate's own diff logic already passes such a PR since no `lib/` file changed. The push twin in `dart.yml` has no PR base, so it diffs the pushed range (`github.event.before`..`github.sha`) with a fallback to `HEAD~1..HEAD` when the before-SHA is missing or all-zeros.
 
-Sources: [ci.yaml](.github/workflows/ci.yaml#L55-L82), [dart.yml](.github/workflows/dart.yml#L50-L80)
+Sources: [ci.yaml](../../../../.github/workflows/ci.yaml#L55-L82), [dart.yml](../../../../.github/workflows/dart.yml#L50-L80)
 
 ## Gate 4 — The Executable Example Gate (ZFC-018)
 
 The example gate treats the runnable example as part of the deliverable: a README that documents an example nobody executes rots silently, so `scripts/check_example.sh` is the executable half of the docs. Because `example/` is a **separate package** with its own `pubspec.yaml` that depends on this checkout by path, the script changes into `example/`, resolves dependencies, runs `dart analyze --fatal-infos`, and executes `dart run`. It fails closed unless the program's output contains the exact final assertion line `all example checks passed` (matched with `grep -qx` for a whole-line match).
 
-Sources: [check_example.sh](scripts/check_example.sh#L1-L54), [ci.yaml](.github/workflows/ci.yaml#L84-L95)
+Sources: [check_example.sh](../../../../scripts/check_example.sh#L1-L54), [ci.yaml](../../../../.github/workflows/ci.yaml#L84-L95)
 
 ## The Fail-Closed and Vacuous-Pass Contract
 
@@ -144,7 +144,7 @@ The unifying design principle across all four gates is that **absence of evidenc
 
 Two operational details reinforce fail-closed behavior. First, `check_coverage.sh` does `rm -rf coverage` up front so a failed run cannot be satisfied by stale data, and it treats a failing test suite as an automatic coverage failure ("coverage cannot be trusted"). Second, `mutation_gate.sh` propagates a failed `git diff` (an invalid base ref) as a hard error rather than collapsing it into an empty result that would silently pass. In every case the failure message names the offending paths or records, so a red build is actionable rather than opaque.
 
-Sources: [check_coverage.sh](scripts/check_coverage.sh#L57-L85), [mutation_gate.sh](scripts/mutation_gate.sh#L70-L100), [check_invariants.dart](tool/check_invariants.dart#L13-L18)
+Sources: [check_coverage.sh](../../../../scripts/check_coverage.sh#L57-L85), [mutation_gate.sh](../../../../scripts/mutation_gate.sh#L70-L100), [check_invariants.dart](../../../../tool/check_invariants.dart#L13-L18)
 
 ## How the Gates Enforce the Kernel's Non-Negotiable Rules
 
@@ -157,8 +157,8 @@ The gates are the executable form of `AGENTS.md`'s non-negotiable rules. The inv
 | 5 — Zero `StringBuffer` / emits nothing | `mutation-scope.xml` scope = whole `lib/` |
 | 7 — analyze/format/test clean | `analyze`, `format`, `test`, `coverage`, `mutation_gate` |
 
-Sources: [AGENTS.md](AGENTS.md#L8-L22), [public_surface_test.dart](test/release/public_surface_test.dart#L9-L12)
+Sources: [AGENTS.md](../../../../AGENTS.md#L8-L22), [public_surface_test.dart](../../../../test/release/public_surface_test.dart#L9-L12)
 
 ## Where to Go Next
 
-The gates on this page are the *enforcement* layer; the *deterministic harness* they lean on is documented separately. To understand the virtual clock, leak detector, fuzz runner, and differential gate that make the proof suite deterministic enough to satisfy 100% coverage and mutation, read [Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, and Differential Gate](24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate). For how the seeded-mutant harness relates to the external `mutation_test` sweep used here, see [Seeded Mutant Probing with ZfaProofHarness](25-seeded-mutant-probing-with-zfaproofharness). The release-side counterpart to these merge gates — version locking and the fleet publish workflow — is covered in [Version Locking and Fleet Release Workflow](27-version-locking-and-fleet-release-workflow), while the dependency-boundary rationale behind the invariant gate traces back to [Non-Negotiable Kernel Rules and Dependency Boundaries](5-non-negotiable-kernel-rules-and-dependency-boundaries).
+The gates on this page are the *enforcement* layer; the *deterministic harness* they lean on is documented separately. To understand the virtual clock, leak detector, fuzz runner, and differential gate that make the proof suite deterministic enough to satisfy 100% coverage and mutation, read [Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, and Differential Gate](24-proof-primitives-virtual-clock-leak-detector-fuzz-runner-and-differential-gate.md). For how the seeded-mutant harness relates to the external `mutation_test` sweep used here, see [Seeded Mutant Probing with ZfaProofHarness](25-seeded-mutant-probing-with-zfaproofharness.md). The release-side counterpart to these merge gates — version locking and the fleet publish workflow — is covered in [Version Locking and Fleet Release Workflow](27-version-locking-and-fleet-release-workflow.md), while the dependency-boundary rationale behind the invariant gate traces back to [Non-Negotiable Kernel Rules and Dependency Boundaries](05-non-negotiable-kernel-rules-and-dependency-boundaries.md).

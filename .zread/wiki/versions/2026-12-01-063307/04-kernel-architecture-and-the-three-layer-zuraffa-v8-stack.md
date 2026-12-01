@@ -28,7 +28,7 @@ The dependency arrows all point **downward and inward**: Layer 3 is generated *f
 | 2 — generator | `zuraffa_codegen` | humans; emits 100% `code_builder` | the emission logic |
 | 3 — generated apps, UI, plugins | `zuraffa`, `zuraffa_flutter`, `zuraffa_*` | the generator | concrete applications |
 
-Sources: [README.md](README.md#L56-L74), [AGENTS.md](AGENTS.md#L1-L6), [zuraffa_core.dart](lib/zuraffa_core.dart#L1-L7)
+Sources: [README.md](../../../../README.md#L56-L74), [AGENTS.md](../../../../AGENTS.md#L1-L6), [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L1-L7)
 
 ## What Layer 1 Actually Owns
 
@@ -46,7 +46,7 @@ The kernel is deliberately tiny, but it is not thin: it owns every primitive the
 | Context | `ZfaContext`, `CancellationToken`, `CostBudget` | trace identity, deadlines, cooperative cancellation, budget |
 | Proof | `ZfaProofHarness`, `ZfaWorldDifferentialGate`, `ZfaSignalLeakDetector`, `ZfaVirtualClock` | deterministic, mutation-killing proofs for generated code |
 
-Sources: [README.md](README.md#L99-L115), [zuraffa_core.dart](lib/zuraffa_core.dart#L9-L35)
+Sources: [README.md](../../../../README.md#L99-L115), [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L9-L35)
 
 ## Anatomy of the Kernel: Six Internal Layers
 
@@ -67,7 +67,7 @@ The **foundation tier** is `Result` and `AppFailure`: a `sealed` union with exac
 
 The **state and reactivity tier** layers the owner-keyed signal graph and the normalized store on top of execution; the store's every mutation bumps an owner-keyed `ZfaSignal` revision, so the store is "one more dependency" in the same reactive graph. The **composition tier** wraps behavior in the deterministic middleware onion and adds caching and the reaction bus. The **durability tier** adds the write-ahead journal, supervisor, and sync outbox. Finally the **proof tier** — virtual clock, leak detector, fuzz runner, differential gate, and the seeded-mutant harness — sits on top and is the machinery that demonstrates the lower tiers actually behave. The dependency arrows in the invariant checker and the `import` graph both confirm this direction: `result.dart` imports only the annotation package and `app_failure`; `zfa_context.dart` imports the failure tier; the controller imports context, failure, signals, state, and usecase together.
 
-Sources: [result.dart](lib/src/failure/result.dart#L6-L42), [zfa_context.dart](lib/src/context/zfa_context.dart#L7-L18), [zfa_usecase.dart](lib/src/usecase/zfa_usecase.dart#L23-L34), [zfa_store.dart](lib/src/store/zfa_store.dart#L8-L27), [zfa_proof.dart](lib/src/proof/zfa_proof.dart#L1-L19)
+Sources: [result.dart](../../../../lib/src/failure/result.dart#L6-L42), [zfa_context.dart](../../../../lib/src/context/zfa_context.dart#L7-L18), [zfa_usecase.dart](../../../../lib/src/usecase/zfa_usecase.dart#L23-L34), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L8-L27), [zfa_proof.dart](../../../../lib/src/proof/zfa_proof.dart#L1-L19)
 
 ## The Dependency Floor and the Sealed Surface
 
@@ -77,13 +77,13 @@ The **sealed surface** rule states that the public API is an allowlist, not a na
 
 | Rule | Mechanism | What it prevents |
 | --- | --- | --- |
-| Dependency floor | manifest + `dependency_boundary_test.dart` | pulling tool-time or UI packages into the runtime |
+| Dependency floor | manifest + `tool/check_invariants.dart` (the `dependency_boundary_test.dart` gate is planned, not present yet) | pulling tool-time or UI packages into the runtime |
 | Public surface allowlist | `zuraffa_core.dart` + `public_surface_test.dart` | accidental API widening |
 | Sealed by default | `sealed`/`final`/`@immutable` convention | uncontrolled subtyping of kernel types |
 | Zero `*Impl` | `tool/check_invariants.dart` | hand-written implementations leaking into Layer 1 |
 | Typed failures only | `AppFailure` bound + `AppFailure.from` seam | raw exceptions crossing a wire boundary |
 
-Sources: [AGENTS.md](AGENTS.md#L8-L15), [pubspec.yaml](pubspec.yaml#L9-L12), [check_invariants.dart](tool/check_invariants.dart#L3-L29), [zuraffa_core.dart](lib/zuraffa_core.dart#L4-L6)
+Sources: [AGENTS.md](../../../../AGENTS.md#L8-L15), [pubspec.yaml](../../../../pubspec.yaml#L9-L12), [check_invariants.dart](../../../../tool/check_invariants.dart#L3-L29), [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L4-L6)
 
 ## The Path of One Operation
 
@@ -119,7 +119,7 @@ sequenceDiagram
 
 Note the two normalization seams working together: the use case's `call` converts a done context into a typed failure *before* work begins, and the controller's `catch` converts anything that still escapes into a typed failure *after* work completes. Between them, no raw exception can reach the caller — the "typed failures only" contract holds by construction, not by convention.
 
-Sources: [zfa_controller.dart](lib/src/controller/zfa_controller.dart#L13-L89), [zfa_usecase.dart](lib/src/usecase/zfa_usecase.dart#L26-L34), [zfa_context.dart](lib/src/context/zfa_context.dart#L76-L87), [app_failure.dart](lib/src/failure/app_failure.dart#L17-L31)
+Sources: [zfa_controller.dart](../../../../lib/src/controller/zfa_controller.dart#L13-L89), [zfa_usecase.dart](../../../../lib/src/usecase/zfa_usecase.dart#L26-L34), [zfa_context.dart](../../../../lib/src/context/zfa_context.dart#L76-L87), [app_failure.dart](../../../../lib/src/failure/app_failure.dart#L17-L31)
 
 ## How the Kernel Proves Itself
 
@@ -127,8 +127,8 @@ The top tier is unusual for a runtime: the kernel ships its own **deterministic 
 
 This proof philosophy extends into CI, where every pull request runs a fail-closed battery: the invariants gate (zero `*Impl`, zero forbidden imports), a 100%-line-coverage gate, a 100%-mutation-kill gate scoped to the PR diff, the runnable-example gate, and the analyze/format/test trio. The architecture and the quality gates are the same idea expressed at two scales — the kernel is small, sealed, and dependency-free precisely so that it can be *proven* exhaustively, and the proof harness is the in-code half of that same commitment.
 
-Sources: [zfa_proof.dart](lib/src/proof/zfa_proof.dart#L1-L19), [ci.yaml](.github/workflows/ci.yaml#L7-L95), [AGENTS.md](AGENTS.md#L17-L22)
+Sources: [zfa_proof.dart](../../../../lib/src/proof/zfa_proof.dart#L1-L19), [ci.yaml](../../../../.github/workflows/ci.yaml#L7-L95), [AGENTS.md](../../../../AGENTS.md#L17-L22)
 
 ## Where to Go Next
 
-With the layer map in hand, the natural progression is to make the boundaries concrete, then descend into each tier. Start by reading the rules that keep the layers honest in [Non-Negotiable Kernel Rules and Dependency Boundaries](5-non-negotiable-kernel-rules-and-dependency-boundaries), then ground yourself in the foundation tier with [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy). From there, follow the execution tier through [Hierarchical ZfaContext and Cooperative Checkpoints](7-hierarchical-zfacontext-and-cooperative-checkpoints) and the use-case/controller pages, then move up into reactivity, composition, durability, and finally the proof harness. If you learn best by running code, read [Running the Executable Example](3-running-the-executable-example) alongside this page to see the layers execute end to end.
+With the layer map in hand, the natural progression is to make the boundaries concrete, then descend into each tier. Start by reading the rules that keep the layers honest in [Non-Negotiable Kernel Rules and Dependency Boundaries](05-non-negotiable-kernel-rules-and-dependency-boundaries.md), then ground yourself in the foundation tier with [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md). From there, follow the execution tier through [Hierarchical ZfaContext and Cooperative Checkpoints](07-hierarchical-zfacontext-and-cooperative-checkpoints.md) and the use-case/controller pages, then move up into reactivity, composition, durability, and finally the proof harness. If you learn best by running code, read [Running the Executable Example](03-running-the-executable-example.md) alongside this page to see the layers execute end to end.

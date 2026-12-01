@@ -1,6 +1,6 @@
-A proof is only as strong as the machinery it is built on. If a test reads the wall clock, sleeps to wait for time to pass, hopes the garbage collector runs, hand-lists its malformed inputs, or compares payloads with `==`, then its green is an accident waiting to happen. The Zuraffa kernel answers this with a small, deliberately unglamorous **proof layer**: four deterministic primitives plus one shared comparison rule, each of which removes a single source of nondeterminism from the suite. This page documents those primitives — what they guarantee, what they refuse to claim, and how to wire them together. The seeded-mutant table that sits on top of them is covered separately in [Seeded Mutant Probing with ZfaProofHarness](25-seeded-mutant-probing-with-zfaproofharness), and the CI gates that consume their reports in [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing).
+A proof is only as strong as the machinery it is built on. If a test reads the wall clock, sleeps to wait for time to pass, hopes the garbage collector runs, hand-lists its malformed inputs, or compares payloads with `==`, then its green is an accident waiting to happen. The Zuraffa kernel answers this with a small, deliberately unglamorous **proof layer**: four deterministic primitives plus one shared comparison rule, each of which removes a single source of nondeterminism from the suite. This page documents those primitives — what they guarantee, what they refuse to claim, and how to wire them together. The seeded-mutant table that sits on top of them is covered separately in [Seeded Mutant Probing with ZfaProofHarness](25-seeded-mutant-probing-with-zfaproofharness.md), and the CI gates that consume their reports in [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing.md).
 
-Sources: [zfa_proof.dart](lib/src/proof/zfa_proof.dart#L1-L19)
+Sources: [zfa_proof.dart](../../../../lib/src/proof/zfa_proof.dart#L1-L19)
 
 ## The Determinism Contract
 
@@ -37,7 +37,7 @@ graph TD
 
 The arrows matter: the primitives are not four independent utilities. The differential gate is the composition point — its world lane is where a virtual clock and injected storms live, and its payload comparison is only correct because `zfaDeepEquals` exists.
 
-Sources: [zfa_proof.dart](lib/src/proof/zfa_proof.dart#L1-L12), [zfa_deep_equals.dart](lib/src/proof/zfa_deep_equals.dart#L1-L9)
+Sources: [zfa_proof.dart](../../../../lib/src/proof/zfa_proof.dart#L1-L12), [zfa_deep_equals.dart](../../../../lib/src/proof/zfa_deep_equals.dart#L1-L9)
 
 ## ZfaVirtualClock: Time Without the Wall Clock
 
@@ -55,11 +55,11 @@ The seed derivation is pure integer arithmetic: a fixed base of `2026-01-01T00:0
 
 The clamp is a small piece of defensive design with an outsized consequence: virtual time can never run backward, so a mis-signed `advance` cannot rewind a proof into an already-passed state. The test suite pins each of these properties individually — stable epoch per seed, the exact base-plus-seconds derivation, negative-seed folding, `atEpoch` pinning, forward-only advance, and `elapsed` accumulating across multiple advances rather than resetting.
 
-Sources: [zfa_virtual_clock.dart](lib/src/proof/zfa_virtual_clock.dart#L1-L58), [zfa_virtual_clock_test.dart](test/unit/proof/zfa_virtual_clock_test.dart#L5-L63)
+Sources: [zfa_virtual_clock.dart](../../../../lib/src/proof/zfa_virtual_clock.dart#L1-L58), [zfa_virtual_clock_test.dart](../../../../test/unit/proof/zfa_virtual_clock_test.dart#L5-L63)
 
 ## ZfaSignalLeakDetector: Proving an Island Was Reclaimed
 
-The reactive graph is owner-keyed: the owner is the single GC root of its island, so when the owner dies, its signals, computeds, effects, and subscription links must all be reclaimed with it (see [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect)). `ZfaSignalLeakDetector` proves that claim without confounding it with GC timing.
+The reactive graph is owner-keyed: the owner is the single GC root of its island, so when the owner dies, its signals, computeds, effects, and subscription links must all be reclaimed with it (see [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect.md)). `ZfaSignalLeakDetector` proves that claim without confounding it with GC timing.
 
 It holds only `WeakReference`s to the watched nodes. The caller drops every strong reference, supplies a `ZfaCollectionPressure` callback that provokes a collection, and `verify` reports which watched nodes are still reachable — by **index in watch order**, not by identity, so a report is a stable, comparable artifact. `unwatch` takes the node rather than an index, which removes positional state as a failure mode: the only way to stop watching something is to name it.
 
@@ -75,7 +75,7 @@ The critical design choice is that **the detector never decides whether a collec
 
 The tests exercise exactly this distinction: an empty watchlist yields `passed == true` but `certified == false`, and a pinned node yields `retained == [0]`, `passed == false`.
 
-Sources: [zfa_signal_leak_detector.dart](lib/src/proof/zfa_signal_leak_detector.dart#L1-L96), [zfa_signal_leak_detector_test.dart](test/unit/proof/zfa_signal_leak_detector_test.dart#L26-L107)
+Sources: [zfa_signal_leak_detector.dart](../../../../lib/src/proof/zfa_signal_leak_detector.dart#L1-L96), [zfa_signal_leak_detector_test.dart](../../../../test/unit/proof/zfa_signal_leak_detector_test.dart#L26-L107)
 
 ## ZfaBoundaryFuzzRunner: Coverage Derived From the Descriptor
 
@@ -94,7 +94,7 @@ Two details deserve attention. First, the wrong-type sentinel is **derived from 
 
 The constructor refuses an empty corpus with an `ArgumentError` rather than reporting a vacuous green, and a malformed seed is recorded as a `ZfaFuzzRejection` that fails the run. The negative fixture in the test suite — a `_LeakyDescriptor` whose `fromWire` accepts everything — confirms the runner reports `leakedCases == rows.length` instead of passing.
 
-Sources: [zfa_boundary_fuzz_runner.dart](lib/src/proof/zfa_boundary_fuzz_runner.dart#L91-L213), [zfa_boundary_fuzz_runner_test.dart](test/unit/proof/zfa_boundary_fuzz_runner_test.dart#L20-L146)
+Sources: [zfa_boundary_fuzz_runner.dart](../../../../lib/src/proof/zfa_boundary_fuzz_runner.dart#L91-L213), [zfa_boundary_fuzz_runner_test.dart](../../../../test/unit/proof/zfa_boundary_fuzz_runner_test.dart#L20-L146)
 
 ## ZfaWorldDifferentialGate: Parity Between Simulation and Reality
 
@@ -112,7 +112,7 @@ Payload comparison is delegated to `zfaDeepEquals`, the single structural compar
 
 Finally, `ZfaDiffReport` separates the verdict from the strength of the evidence: `verdict` is `pass` when nothing drifted, but `provesBehaviors` additionally requires `rows.isNotEmpty`. An empty program is a **vacuous pass** — green, and explicitly claiming nothing.
 
-Sources: [zfa_world_differential_gate.dart](lib/src/proof/zfa_world_differential_gate.dart#L128-L218), [zfa_deep_equals.dart](lib/src/proof/zfa_deep_equals.dart#L1-L28), [zfa_world_differential_gate_test.dart](test/unit/proof/zfa_world_differential_gate_test.dart#L40-L157)
+Sources: [zfa_world_differential_gate.dart](../../../../lib/src/proof/zfa_world_differential_gate.dart#L128-L218), [zfa_deep_equals.dart](../../../../lib/src/proof/zfa_deep_equals.dart#L1-L28), [zfa_world_differential_gate_test.dart](../../../../test/unit/proof/zfa_world_differential_gate_test.dart#L40-L157)
 
 ## Composing the Primitives
 
@@ -138,8 +138,8 @@ sequenceDiagram
 
 The executable example demonstrates the smallest possible composition — a seeded clock advanced by five minutes, alongside a deadline check — which is the shape every larger proof follows.
 
-Sources: [zfa_proof.dart](lib/src/proof/zfa_proof.dart#L1-L19), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L282-L295)
+Sources: [zfa_proof.dart](../../../../lib/src/proof/zfa_proof.dart#L1-L19), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L282-L295)
 
 ## Where to Go Next
 
-With the primitives understood, the next step is the table that consumes them: [Seeded Mutant Probing with ZfaProofHarness](25-seeded-mutant-probing-with-zfaproofharness) shows how `ZfaProofHarness` runs each mutant's original and mutated variants and uses `zfaDeepEquals` to decide which probes actually killed. From there, [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing) wires these reports into the merge pipeline. For the reactive graph whose leaks the detector certifies, return to [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect); for the entity descriptors the fuzz runner walks, see [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry).
+With the primitives understood, the next step is the table that consumes them: [Seeded Mutant Probing with ZfaProofHarness](25-seeded-mutant-probing-with-zfaproofharness.md) shows how `ZfaProofHarness` runs each mutant's original and mutated variants and uses `zfaDeepEquals` to decide which probes actually killed. From there, [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing.md) wires these reports into the merge pipeline. For the reactive graph whose leaks the detector certifies, return to [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect.md); for the entity descriptors the fuzz runner walks, see [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry.md).

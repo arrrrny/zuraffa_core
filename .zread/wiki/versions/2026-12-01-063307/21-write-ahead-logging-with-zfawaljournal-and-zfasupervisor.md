@@ -1,6 +1,6 @@
 Durability in Zuraffa is not a storage feature bolted onto the side of the kernel — it is a **discipline about ordering**: the intent must be on the record *before* the side effect it stands for is allowed to happen. `ZfaWalJournal` is that record (a deterministic, append-only log of intents) and `ZfaSupervisor` is the discipline that writes to it (journal first, run second, commit on success). Together they close the gap between "the command ran" and "the command will run again after a restart," which is precisely the gap a crash opens. This page documents the record model, the four journal operations, the supervisor's run/recover contract, bounded recovery, and the determinism guarantees that make a restart replay a *replay* rather than an arbitrary re-execution. Both types are pure-unit and in-memory by design; how you make them durable across processes is an adapter concern, not a subclassing one.
 
-Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L67-L92), [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L18-L34)
+Sources: [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L67-L92), [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L18-L34)
 
 ## The Durability Gap and the Write-Ahead Rule
 
@@ -16,7 +16,7 @@ stateDiagram-v2
 
 The state machine has no third state and no removal transition: the journal is append-only, records are never deleted, and a failed command simply *stays* `pending` until a later pass succeeds. That single design decision is what makes recovery well-defined — the replayable set is always computable as "everything still `pending`, in sequence order."
 
-Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L7-L13), [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L54-L69)
+Sources: [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L7-L13), [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L54-L69)
 
 ## Anatomy of a Record: ZfaWalRecord
 
@@ -31,7 +31,7 @@ A `ZfaWalRecord` is the durable unit of the journal: one journaled intent at one
 
 Note that `toString` deliberately reports only `sequence`, `intentName`, and `status` — the digest is omitted from the human-readable form, so log lines stay readable while the digest remains available for programmatic comparison.
 
-Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L26-L65), [zfa_wal_test.dart](test/unit/wal/zfa_wal_test.dart#L164-L176)
+Sources: [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L26-L65), [zfa_wal_test.dart](../../../../test/unit/wal/zfa_wal_test.dart#L164-L176)
 
 ## The Journal API: append, commit, replay, recover
 
@@ -49,7 +49,7 @@ Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L26-L65), [zfa_
 
 `commit` is the only operation that can fail, and it fails **typed**: a scan for the sequence that finds nothing returns `Err(AppFailure.notFound(code: 'wal.notFound'))` rather than throwing, in line with the kernel's typed-failures-only rule. `intentAt` is the accessor recovery uses to re-run the *very instance* that was journaled; its `null` return is deliberately ambiguous — it means either an out-of-range sequence or a valid record whose appended intent was itself `null` — and the documented resolution is to check `length` / `records` first if you must tell the two apart. Recovery never hits the ambiguity because its loop only visits sequences drawn from `recover`, which are always in range.
 
-Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L94-L175), [zfa_wal_test.dart](test/unit/wal/zfa_wal_test.dart#L63-L74), [zfa_wal_test.dart](test/unit/wal/zfa_wal_test.dart#L178-L185)
+Sources: [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L94-L175), [zfa_wal_test.dart](../../../../test/unit/wal/zfa_wal_test.dart#L63-L74), [zfa_wal_test.dart](../../../../test/unit/wal/zfa_wal_test.dart#L178-L185)
 
 ## Bounded Recovery: Why the Tail Arrives in Windows
 
@@ -63,7 +63,7 @@ Recovery is **bounded**, and the bound is the module's answer to the long-outage
 
 The equal-bound case is subtle but observable: when the bound equals the tail length the method returns the unmodifiable pending view, so an attempt to mutate the result throws `UnsupportedError`; a strict `>` comparison would fall through to `sublist` and return a growable list with identical content. The test suite exploits exactly that mutability difference to kill the mutant.
 
-Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L165-L175), [zfa_wal_test.dart](test/unit/wal/zfa_wal_test.dart#L89-L149)
+Sources: [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L165-L175), [zfa_wal_test.dart](../../../../test/unit/wal/zfa_wal_test.dart#L89-L149)
 
 ## The Supervisor Discipline: run and recover
 
@@ -102,7 +102,7 @@ sequenceDiagram
 
 Two properties of `run` deserve emphasis. First, the outcome is returned **unchanged**: the supervisor does not wrap, translate, or swallow the handler's `Result`, so an `Err` reaches the caller exactly as the handler produced it while the record stays `pending`. Second, `commit` is called only on the `Ok` branch — there is no path on which a failed command is marked committed.
 
-Sources: [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L6-L16), [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L54-L69)
+Sources: [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L6-L16), [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L54-L69)
 
 ## Recovery Semantics and the Zero-Replay Signal
 
@@ -117,7 +117,7 @@ The supervisor also relies on an invariant rather than defensive error handling:
 | All replays fail | `Ok([])` | Unchanged (backlog stuck) |
 | Backlog larger than bound | `Ok(batch)` | Still non-empty; drain over more passes |
 
-Sources: [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L71-L106), [zfa_wal_test.dart](test/unit/wal/zfa_wal_test.dart#L248-L282)
+Sources: [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L71-L106), [zfa_wal_test.dart](../../../../test/unit/wal/zfa_wal_test.dart#L248-L282)
 
 ## Determinism, Digest Keying, and Shared Journals
 
@@ -131,7 +131,7 @@ Determinism is the property that upgrades recovery from "run some commands again
 | Shared recovery | Multiple supervisors over one journal recover identically |
 | Replay verification | `replay` visits committed prefix + pending tail, in order |
 
-Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L84-L120), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L8-L20), [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L32-L34), [zfa_wal_test.dart](test/unit/wal/zfa_wal_test.dart#L151-L162)
+Sources: [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L84-L120), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L8-L20), [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L32-L34), [zfa_wal_test.dart](../../../../test/unit/wal/zfa_wal_test.dart#L151-L162)
 
 ## Wiring It Up
 
@@ -158,20 +158,20 @@ final replayed = await supervisor.recover(ZfaContext.root());
 
 Both types are re-exported from the package root, so a single `package:zuraffa_core/zuraffa_core.dart` import is sufficient; the release surface test asserts the whole tuple (`ZfaWalJournal`, `ZfaSupervisor`, `ZfaWalRecord`, `ZfaWalStatus`, `supervisor.journal` identity, and `commit` returning an `Ok`) is reachable from that entry point.
 
-Sources: [zuraffa_core.dart](lib/zuraffa_core.dart#L34-L35), [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L36-L52), [public_surface_test.dart](test/release/public_surface_test.dart#L227-L243)
+Sources: [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L34-L35), [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L36-L52), [public_surface_test.dart](../../../../test/release/public_surface_test.dart#L227-L243)
 
 ## Boundaries and Non-Goals
 
 The journal is **in-memory and pure-unit**: the kernel emits nothing at runtime (AGENTS.md rule 5), so nothing here writes to a file, a socket, or a database. Durability across a real process restart is provided by a **durability adapter that wraps the journal — it does not subclass it** — which is why `ZfaWalJournal` is a `final class` and why the module has no I/O imports at all. Its only outbound dependencies are the failure/result types, `ZfaContext`, and the canonical `intentDigest` from the middleware layer. Equally important is what the supervisor is *not*: it is not a retry policy (a `pending` record is not retried in place, it waits for a `recover` pass), not a deduplicator (that is the middleware's job, sharing only the digest), and not a transport (patch streaming lives in the link layer). The failure vocabulary is closed and typed — `wal.notFound` for an unknown sequence, and the handler's own `AppFailure` propagated verbatim in every other case.
 
-Sources: [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L1-L5), [zfa_wal_journal.dart](lib/src/wal/zfa_wal_journal.dart#L80-L83), [zfa_supervisor.dart](lib/src/wal/zfa_supervisor.dart#L62-L68)
+Sources: [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L1-L5), [zfa_wal_journal.dart](../../../../lib/src/wal/zfa_wal_journal.dart#L80-L83), [zfa_supervisor.dart](../../../../lib/src/wal/zfa_supervisor.dart#L62-L68)
 
 ## Verification and Quality Gates
 
 The module is verified at unit level by a dedicated suite — fourteen journal tests and seven supervisor tests — that covers monotonic sequencing, snapshot immutability, typed `commit` failure, deterministic `replay`, all four `recover` bound branches, custom and null digests, value equality, `intentAt` bounds, and the full run/recover matrix including the zero-replay backlog case. Both sources are listed in the mutation scope, so every mutant in them must be killed at 100% before merge, which is why the tests reach for observable distinctions (such as the unmodifiable-versus-growable list identity) rather than content equality alone.
 
-Sources: [zfa_wal_test.dart](test/unit/wal/zfa_wal_test.dart#L24-L300), [mutation-scope.xml](mutation-scope.xml#L51-L52)
+Sources: [zfa_wal_test.dart](../../../../test/unit/wal/zfa_wal_test.dart#L24-L300), [mutation-scope.xml](../../../../mutation-scope.xml#L51-L52)
 
 ## Where to Go Next
 
-Durability is only half of the offline story; the other half is getting patches to a peer and reconciling them on return. Continue with [Offline-First Sync: ZfaSyncOutbox and Three-Way Patch Merging](22-offline-first-sync-zfasyncoutbox-and-three-way-patch-merging) for the outbox and merge model, then [Full-Duplex Patch Streaming with ZfaLink Transports](23-full-duplex-patch-streaming-with-zfalink-transports) for the wire. For the digest and short-circuit semantics the journal shares with the middleware layer, see [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe); for the `Result` / `AppFailure` contract used by `commit` and `run`, see [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy); for the context threaded into every handler call, see [Hierarchical ZfaContext and Cooperative Checkpoints](7-hierarchical-zfacontext-and-cooperative-checkpoints). The mutation and coverage gates that police this module are described in [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing), and the pure-unit / typed-failure rules that shape its design in [Non-Negotiable Kernel Rules and Dependency Boundaries](5-non-negotiable-kernel-rules-and-dependency-boundaries).
+Durability is only half of the offline story; the other half is getting patches to a peer and reconciling them on return. Continue with [Offline-First Sync: ZfaSyncOutbox and Three-Way Patch Merging](22-offline-first-sync-zfasyncoutbox-and-three-way-patch-merging.md) for the outbox and merge model, then [Full-Duplex Patch Streaming with ZfaLink Transports](23-full-duplex-patch-streaming-with-zfalink-transports.md) for the wire. For the digest and short-circuit semantics the journal shares with the middleware layer, see [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe.md); for the `Result` / `AppFailure` contract used by `commit` and `run`, see [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md); for the context threaded into every handler call, see [Hierarchical ZfaContext and Cooperative Checkpoints](07-hierarchical-zfacontext-and-cooperative-checkpoints.md). The mutation and coverage gates that police this module are described in [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing.md), and the pure-unit / typed-failure rules that shape its design in [Non-Negotiable Kernel Rules and Dependency Boundaries](05-non-negotiable-kernel-rules-and-dependency-boundaries.md).

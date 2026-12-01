@@ -1,6 +1,6 @@
-A `ZfaPipeline` is the kernel's answer to a deceptively simple question: how do you compose cross-cutting behavior — authorization, retries, telemetry, deduplication, caching — around a use case without the use case knowing any of it exists? The answer is a **typed onion**: an ordered list of `ZfaMiddleware<I, O>` layers folded around a single terminal `ZfaHandler<I, O>`, where every layer sees the intent, the ambient `ZfaContext`, and a `next` continuation it may call, skip, or wrap. This page covers the contract itself — the three typedefs and two classes in `zfa_middleware.dart`, the reverse-fold that composes them, the four traversal semantics a layer may exhibit, and the single typed-failure boundary that keeps the kernel's "typed failures only" rule true. The shipped layers (`PolicyMiddleware`, `RetryMiddleware`, `TelemetryMiddleware`, `DedupeMiddleware`) are documented separately in [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe), as is the caching layer in [Read-Through Cache Policies and ZfaStoreCacheMiddleware](19-read-through-cache-policies-and-zfastorecachemiddleware).
+A `ZfaPipeline` is the kernel's answer to a deceptively simple question: how do you compose cross-cutting behavior — authorization, retries, telemetry, deduplication, caching — around a use case without the use case knowing any of it exists? The answer is a **typed onion**: an ordered list of `ZfaMiddleware<I, O>` layers folded around a single terminal `ZfaHandler<I, O>`, where every layer sees the intent, the ambient `ZfaContext`, and a `next` continuation it may call, skip, or wrap. This page covers the contract itself — the three typedefs and two classes in `zfa_middleware.dart`, the reverse-fold that composes them, the four traversal semantics a layer may exhibit, and the single typed-failure boundary that keeps the kernel's "typed failures only" rule true. The shipped layers (`PolicyMiddleware`, `RetryMiddleware`, `TelemetryMiddleware`, `DedupeMiddleware`) are documented separately in [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe.md), as is the caching layer in [Read-Through Cache Policies and ZfaStoreCacheMiddleware](19-read-through-cache-policies-and-zfastorecachemiddleware.md).
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L1-L103), [zuraffa_core.dart](lib/zuraffa_core.dart#L18-L20)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L1-L103), [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L18-L20)
 
 ## First Principles: Why an Onion, Not a Chain
 
@@ -8,7 +8,7 @@ The onion metaphor is precise rather than decorative. A middleware does not rece
 
 The second first-principle decision is the deliberate **absence of mutable pipeline state**. A middleware is handed no registry, no mutable configuration bag, and no way to rewire the layers around it: the onion is composed once, from the list given to the `ZfaPipeline` constructor. The stated consequence is determinism — *"the order of interception is deterministic and a running pipeline cannot be rewired"* — which is what makes the same input list produce the same interception order on every call, and what lets two pipelines built from the same list behave identically.
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L28-L46), [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L48-L64)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L28-L46), [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L48-L64)
 
 ## The Type Surface: Three Typedefs, Two Types
 
@@ -23,7 +23,7 @@ Everything in this module is parameterized over the same pair `<I, O>` — the i
 
 There is one sharp edge worth internalizing before you write a layer, and the source documents it explicitly rather than hiding it: the parameter type is **contravariant**, so a handler declared over a supertype of `I` (say `Object?`) is a legal `ZfaHandler` for a pipeline over `I`. This is intentional — it lets one handler serve several intents — but the same legality means a mis-wired call site type-checks and then casts at runtime inside the handler. The guidance is blunt: *"Declare the handler against the pipeline's `I` unless a wider parameter is what you mean."*
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L7-L46), [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L65-L91)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L7-L46), [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L65-L91)
 
 ## Composition: The Reverse Fold
 
@@ -48,7 +48,7 @@ flowchart TD
 
 Two guarantees follow from the constructor rather than from `run`. First, the list is copied into an unmodifiable view — `List.unmodifiable(middlewares)` — so *"later mutation of the caller's list cannot rewire the onion."* Second, the fold closure is rebuilt on every `run` call from that frozen list, so no state is shared between invocations of the same pipeline. The test suite pins both properties directly: one test mutates the caller's list after construction and asserts the pipeline still holds one middleware and still logs only `outer>` / `<outer`; another asserts an empty middleware list makes the pipeline *"the handler alone."*
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L66-L103), [zfa_middleware_test.dart](test/unit/zfa_middleware_test.dart#L130-L195)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L66-L103), [zfa_middleware_test.dart](../../../../test/unit/zfa_middleware_test.dart#L130-L195)
 
 ## The Four Traversal Semantics
 
@@ -87,7 +87,7 @@ sequenceDiagram
 
 The short-circuit row is the one with real architectural weight, and it is asserted precisely: with an outer tracer, a short-circuiting middle tracer, and an inner tracer, the recorded log is `['outer>', 'gate>', '<outer']` and the handler call count is `0`, with the test's stated reason being *"the inner layers never ran."* Note the asymmetry in that log — the short-circuiting layer never logs its own exit marker, because it returns from the `intercept` call directly rather than resuming after `next`. An `Err` returned by a layer propagates outward unchanged, which the suite pins by asserting the exact same `AppFailure` instance arrives at the caller.
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L28-L46), [zfa_middleware_test.dart](test/unit/zfa_middleware_test.dart#L143-L172), [zfa_middleware_test.dart](test/unit/zfa_middleware_test.dart#L214-L259)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L28-L46), [zfa_middleware_test.dart](../../../../test/unit/zfa_middleware_test.dart#L143-L172), [zfa_middleware_test.dart](../../../../test/unit/zfa_middleware_test.dart#L214-L259)
 
 ## The Typed-Failure Boundary
 
@@ -101,7 +101,7 @@ The kernel's rule 4 permits no raw exception to cross a boundary, and this modul
 
 That third row is the trap, and the shipped code calls it out where it can happen. `PolicyMiddleware.decide` is documented as synchronous and **must not throw**: *"A raw (non-`AppFailure`) throw from `decide` escapes `ZfaPipeline.run`'s `on AppFailure` boundary as a raw exception, breaking the typed-failures-only contract."* The correct pattern for a layer that needs to deny is to *return* an `Err` carrying a typed failure, exactly as `PolicyMiddleware` does. The test suite pins the conversion with a layer that throws `AppFailure.cancelled(...)` and asserts the caller receives `Err` carrying that same failure, with the reason *"the outer boundary keeps the typed-failures-only contract."*
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L77-L102), [zfa_context.dart](lib/src/context/zfa_context.dart#L76-L87), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L30-L55), [zfa_middleware_test.dart](test/unit/zfa_middleware_test.dart#L261-L282)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L77-L102), [zfa_context.dart](../../../../lib/src/context/zfa_context.dart#L76-L87), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L30-L55), [zfa_middleware_test.dart](../../../../test/unit/zfa_middleware_test.dart#L261-L282)
 
 ## Writing Your Own Layer
 
@@ -152,7 +152,7 @@ final result = await pipeline.run(
 );
 ```
 
-Sources: [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L36-L67), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L246-L280), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L90-L110)
+Sources: [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L36-L67), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L246-L280), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L90-L110)
 
 ## Ordering Is a Design Decision
 
@@ -168,7 +168,7 @@ Because the first middleware is outermost, list position is not cosmetic — it 
 
 The general rule is: **put observers where you want their granularity, and put gates where you want their blast radius.** An outermost gate is a hard stop; an innermost gate still costs the outer layers' inbound work. Note also that reordering does not change the failure boundary — `run`'s `on AppFailure` catch sits outside the entire onion regardless of list order.
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L48-L64), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L112-L138), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L58-L110)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L48-L64), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L112-L138), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L58-L110)
 
 ## Determinism, Immutability, and the Quality Gates
 
@@ -183,7 +183,7 @@ This module is small enough to read in one sitting, which is exactly why the ker
 
 The public-surface test asserts each shipped layer is a `ZfaMiddleware` of the expected `<I, O>`, and that the cache middleware is one too — which is the structural reason a caching layer can be dropped into the same list as a policy gate without the pipeline knowing the difference.
 
-Sources: [AGENTS.md](AGENTS.md#L8-L22), [mutation-scope.xml](mutation-scope.xml#L29-L30), [public_surface_test.dart](test/release/public_surface_test.dart#L104-L122)
+Sources: [AGENTS.md](../../../../AGENTS.md#L8-L22), [mutation-scope.xml](../../../../mutation-scope.xml#L29-L30), [public_surface_test.dart](../../../../test/release/public_surface_test.dart#L104-L122)
 
 ## Troubleshooting
 
@@ -197,8 +197,8 @@ Sources: [AGENTS.md](AGENTS.md#L8-L22), [mutation-scope.xml](mutation-scope.xml#
 | Duplicate intents still execute twice sequentially | Dedupe is in-flight only | The key is dropped when the call settles; this is not a result cache. |
 | A `toString`-less intent collapses unexpectedly | Default digest combines `toString` and identity `hashCode` | Supply a custom `digest`, or give the intent value-based `toString`/`hashCode`. |
 
-Sources: [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L48-L102), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L8-L20), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L140-L161)
+Sources: [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L48-L102), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L8-L20), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L140-L161)
 
 ## Where to Go Next
 
-With the contract in hand, the natural next step is the concrete layer catalog: [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe) walks each shipped implementation and its retryability gate. From there, [Read-Through Cache Policies and ZfaStoreCacheMiddleware](19-read-through-cache-policies-and-zfastorecachemiddleware) shows a stateful layer that implements the same interface, and [Event-Driven Choreography with ZfaReactionBus and Cycle Guards](20-event-driven-choreography-with-zfareactionbus-and-cycle-guards) covers the other consumer of the identical `run(intent, context, handler:)` shape. If the failure boundary raised questions, [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy) is the foundation, and [Hierarchical ZfaContext and Cooperative Checkpoints](7-hierarchical-zfacontext-and-cooperative-checkpoints) explains the checkpoint that throws.
+With the contract in hand, the natural next step is the concrete layer catalog: [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe.md) walks each shipped implementation and its retryability gate. From there, [Read-Through Cache Policies and ZfaStoreCacheMiddleware](19-read-through-cache-policies-and-zfastorecachemiddleware.md) shows a stateful layer that implements the same interface, and [Event-Driven Choreography with ZfaReactionBus and Cycle Guards](20-event-driven-choreography-with-zfareactionbus-and-cycle-guards.md) covers the other consumer of the identical `run(intent, context, handler:)` shape. If the failure boundary raised questions, [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md) is the foundation, and [Hierarchical ZfaContext and Cooperative Checkpoints](07-hierarchical-zfacontext-and-cooperative-checkpoints.md) explains the checkpoint that throws.

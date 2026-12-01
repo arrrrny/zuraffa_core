@@ -28,7 +28,7 @@ The diagram above shows how two descriptors sharing the `typeName` `'Product'` o
 | `patch` | exact bucket or `null` | `bucket[key]` then `applyPatch` | Yes, only on hit |
 | `delete` | exact bucket or `null` | `bucket.remove(key)` | Yes, only on removal |
 
-Sources: [zfa_store.dart](lib/src/store/zfa_store.dart#L41-L51), [zfa_store.dart](lib/src/store/zfa_store.dart#L150-L156), [zfa_store_test.dart](test/unit/store/zfa_store_test.dart#L169-L220), [fixtures.dart](test/unit/store/fixtures.dart#L162-L182)
+Sources: [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L41-L51), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L150-L156), [zfa_store_test.dart](../../../../test/unit/store/zfa_store_test.dart#L169-L220), [fixtures.dart](../../../../test/unit/store/fixtures.dart#L162-L182)
 
 ## Reactive Revisions: The Store as One More Signal
 
@@ -60,7 +60,7 @@ The sequence above traces the dependency wiring: the computed subscribes to the 
 | Island lifetime | `owner` param → weak `Expando` | Zero retained refs after owner GC |
 | Coalescing | `zfaBatch` (signals layer) | One flush per outermost batch |
 
-Sources: [zfa_store.dart](lib/src/store/zfa_store.dart#L28-L61), [zfa_store.dart](lib/src/store/zfa_store.dart#L82-L106), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L1-L47), [zfa_store_test.dart](test/unit/store/zfa_store_test.dart#L261-L276)
+Sources: [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L28-L61), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L82-L106), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L1-L47), [zfa_store_test.dart](../../../../test/unit/store/zfa_store_test.dart#L261-L276)
 
 ## ZfaQuery: An Immutable, Reactive Builder
 
@@ -84,7 +84,7 @@ graph LR
 | `orderBy` | `ZfaQuery<T> orderBy(ZorphySort<T>)` | Appends a sort (last = primary) | No — returns new |
 | `all` | `List<T> all()` | `readAll` → filter → sort → unmodifiable | No — terminal read |
 
-Sources: [zfa_query.dart](lib/src/store/zfa_query.dart#L5-L63), [zfa_query_test.dart](test/unit/store/zfa_query_test.dart#L66-L110), [product.dart](example/lib/product.dart#L169-L199)
+Sources: [zfa_query.dart](../../../../lib/src/store/zfa_query.dart#L5-L63), [zfa_query_test.dart](../../../../test/unit/store/zfa_query_test.dart#L66-L110), [product.dart](../../../../example/lib/product.dart#L169-L199)
 
 ## ZfaDocument: The Single-Entity Reactive Handle
 
@@ -101,14 +101,14 @@ The document is scoped to the store's `owner`, so it lives and dies with the sto
 | `patch` | write | `store.patch` | Yes |
 | `delete` | write | `store.delete` | Yes |
 
-Sources: [zfa_document.dart](lib/src/store/zfa_document.dart#L6-L55), [zfa_document_test.dart](test/unit/store/zfa_document_test.dart#L20-L82), [zuraffa_core_example.dart](example/bin/zuraffa_core_example.dart#L212-L222)
+Sources: [zfa_document.dart](../../../../lib/src/store/zfa_document.dart#L6-L55), [zfa_document_test.dart](../../../../test/unit/store/zfa_document_test.dart#L20-L82), [zuraffa_core_example.dart](../../../../example/bin/zuraffa_core_example.dart#L212-L222)
 
 ## The Reflection-Free Seam: ZfaTypeRegistry
 
 Underpinning all four pieces is `ZfaTypeRegistry`, the explicit descriptor lookup that replaces runtime type discovery. Dart AOT has no `dart:mirrors`, so a generic container cannot discover an entity's descriptor from a type at runtime; the registry closes that gap by explicit, code-generated registration keyed on `ZorphyEntityDescriptor.typeName`, with last-write-wins semantics so a test or hot-swap can replace a descriptor without rebuilding. A missing registration surfaces as a typed `AppFailure.notFound` (code `registry.missing`) rather than a raw cast — a wiring error treated as a first-class failure. The store resolves any entity's principal key, diff, patch, and wire codec purely through the registered descriptor, which is what makes `ZfaStore`, `ZfaQuery`, and `ZfaDocument` valid under AOT.
 
-Sources: [zfa_type_registry.dart](lib/src/store/zfa_type_registry.dart#L5-L62), [zfa_store.dart](lib/src/store/zfa_store.dart#L8-L15)
+Sources: [zfa_type_registry.dart](../../../../lib/src/store/zfa_type_registry.dart#L5-L62), [zfa_store.dart](../../../../lib/src/store/zfa_store.dart#L8-L15)
 
 ## Where to Go Next
 
-The store's failure-carrying, async face — `InMemoryZfaStore` and `ZfaStoreAdapter` with per-operation fault injection — is covered in [Store Adapters and Fault Injection](16-store-adapters-and-fault-injection). The descriptor and registry that make reflection-free resolution possible are detailed in [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry), while the underlying owner-keyed graph the revision signal plugs into is explained in [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect) and its scheduling in [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards). For the read-through cache that layers over these store reads, see [Read-Through Cache Policies and ZfaStoreCacheMiddleware](19-read-through-cache-policies-and-zfastorecachemiddleware).
+The store's failure-carrying, async face — `InMemoryZfaStore` and `ZfaStoreAdapter` with per-operation fault injection — is covered in [Store Adapters and Fault Injection](16-store-adapters-and-fault-injection.md). The descriptor and registry that make reflection-free resolution possible are detailed in [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry.md), while the underlying owner-keyed graph the revision signal plugs into is explained in [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect.md) and its scheduling in [Signal Scheduling, Batch Transactions, and Re-entrancy Guards](13-signal-scheduling-batch-transactions-and-re-entrancy-guards.md). For the read-through cache that layers over these store reads, see [Read-Through Cache Policies and ZfaStoreCacheMiddleware](19-read-through-cache-policies-and-zfastorecachemiddleware.md).

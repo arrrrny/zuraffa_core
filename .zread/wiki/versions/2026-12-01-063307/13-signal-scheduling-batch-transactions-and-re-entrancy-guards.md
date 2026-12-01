@@ -1,6 +1,6 @@
-The reactive primitives introduced in [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect) define *what* a reactive node is, but say nothing about *when* a node actually re-runs. This page dissects that timing machinery: a single module-global scheduler that turns a fan-out of signal writes into a controlled, coalesced, stack-safe flush. The scope here is deliberately narrow — the queue, the batch counter, the re-entrancy flag, and the change-detection gate that together guarantee every subscriber runs exactly once per settled state, no matter how deep or wide the cascade. Ownership and garbage-collection semantics are covered on the previous page; here we assume the reader already understands the owner-as-GC-root model and focus purely on the **scheduling contract**.
+The reactive primitives introduced in [Owner-Keyed Reactive Graph: ZfaSignal, ZfaComputed, and ZfaEffect](12-owner-keyed-reactive-graph-zfasignal-zfacomputed-and-zfaeffect.md) define *what* a reactive node is, but say nothing about *when* a node actually re-runs. This page dissects that timing machinery: a single module-global scheduler that turns a fan-out of signal writes into a controlled, coalesced, stack-safe flush. The scope here is deliberately narrow — the queue, the batch counter, the re-entrancy flag, and the change-detection gate that together guarantee every subscriber runs exactly once per settled state, no matter how deep or wide the cascade. Ownership and garbage-collection semantics are covered on the previous page; here we assume the reader already understands the owner-as-GC-root model and focus purely on the **scheduling contract**.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L1-L17)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L1-L17)
 
 ## The Transient Scheduler State
 
@@ -15,7 +15,7 @@ The scheduler is not an object — it is four module-level variables that hold o
 
 The choice of `DoubleLinkedQueue` is a complexity decision, not a stylistic one: it provides O(1) removal from the front, so draining a pending set of *n* nodes costs O(n) rather than the O(n²) a `List`-based `removeAt(0)` would incur. The comment at the declaration makes this rationale explicit — a large cascade is drained in linear time.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L85-L98)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L85-L98)
 
 ## The Scheduling Algorithm: Deduplicate, Enqueue, Drain
 
@@ -37,7 +37,7 @@ flowchart TD
 
 The `_queued` flag is the first of two re-entrancy defenses and is what makes **write coalescing** possible even without an explicit batch: repeated writes to the same signal between flushes collapse into one queued node. The subscriber iteration itself walks over a *copy* of the subscriber list (`List<_Node>.of(_subscribers)`), which is essential because a node's `_process()` may re-subscribe and mutate the live list mid-iteration.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L55-L83), [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L144-L157)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L55-L83), [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L144-L157)
 
 ## The Drain Loop and the Re-entrancy Guard
 
@@ -57,7 +57,7 @@ flowchart LR
 
 The loop is wrapped in `try/finally` so `_draining` is always reset to `false` even if a node's `_process()` throws — a stuck guard would freeze the entire reactive graph permanently. The iterative structure is not theoretical: the batch test suite exercises a **50,000-deep cascade** in which each effect writes the next signal in a chain, and asserts the tail signal settles to the head's value. The comment documents that the older recursive drain would have overflowed the Dart stack on exactly this input.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L93-L112), [zfa_batch_test.dart](test/unit/signals/zfa_batch_test.dart#L100-L118)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L93-L112), [zfa_batch_test.dart](../../../../test/unit/signals/zfa_batch_test.dart#L100-L118)
 
 ## Batch Transactions with `zfaBatch`
 
@@ -73,7 +73,7 @@ The nesting behavior is the critical property. An inner `zfaBatch` decrements th
 | Empty batch | 0 | 0 | No-op |
 | Computed read after batch | 3 | 1 compute | Lazy recompute sees final value |
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L114-L125), [zfa_batch_test.dart](test/unit/signals/zfa_batch_test.dart#L5-L86)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L114-L125), [zfa_batch_test.dart](../../../../test/unit/signals/zfa_batch_test.dart#L5-L86)
 
 ## Change Detection and the Equality Gate
 
@@ -81,7 +81,7 @@ Batching and dedup only reduce *how often* nodes run; the **equality gate** in t
 
 There is one sharp edge the source documents explicitly: because the gate is defined by `==`, a `double.nan` value — which never compares equal to itself — notifies subscribers on *every* write. Value types that need NaN to behave as a stable identity must normalize it before assignment. This is a deliberate, documented contract rather than a hidden bug, and advanced callers are expected to account for it.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L144-L157), [zfa_effect_test.dart](test/unit/signals/zfa_effect_test.dart#L29-L39)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L144-L157), [zfa_effect_test.dart](../../../../test/unit/signals/zfa_effect_test.dart#L29-L39)
 
 ## Cascade Propagation and Dependency Re-subscription
 
@@ -98,14 +98,14 @@ flowchart TD
     DR --> O["observer _process → observed = 42"]
 ```
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L174-L224), [zfa_batch_test.dart](test/unit/signals/zfa_batch_test.dart#L88-L98), [zfa_computed_test.dart](test/unit/signals/zfa_computed_test.dart#L40-L61)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L174-L224), [zfa_batch_test.dart](../../../../test/unit/signals/zfa_batch_test.dart#L88-L98), [zfa_computed_test.dart](../../../../test/unit/signals/zfa_computed_test.dart#L40-L61)
 
 ## Why This Design Holds Under Garbage Collection
 
 The scheduler's transience is not incidental — it is load-bearing for the ownership model. Because `_queue`, `_batchDepth`, `_draining`, and `_currentObserver` hold no strong references to nodes once a flush drains, they cannot keep a dead owner's reactive island alive. The leak-detector suite confirms this by building signal/computed/effect islands, dropping every strong reference, forcing a GC through allocation pressure, and asserting that all nodes are reclaimed. A node whose owner is gone but which the caller still holds survives — and its weak back-reference correctly reports `isOwnerAlive == false`, proving the scheduler never became an unintended retention path.
 
-Sources: [zfa_signals.dart](lib/src/signals/zfa_signals.dart#L85-L98), [signal_leak_detector_test.dart](test/unit/signals/signal_leak_detector_test.dart#L27-L114)
+Sources: [zfa_signals.dart](../../../../lib/src/signals/zfa_signals.dart#L85-L98), [signal_leak_detector_test.dart](../../../../test/unit/signals/signal_leak_detector_test.dart#L27-L114)
 
 ## Where to Go Next
 
-Having traced how the graph schedules and coalesces its own updates, the natural next step is the type layer that lets a normalized store feed these signals — see [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry). To see the reactive revisions that a `ZfaStore` publishes into this scheduler, continue to [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument). For the broader, asynchronous counterpart to this synchronous choreography — event-driven reactions with their own cycle guards — read [Event-Driven Choreography with ZfaReactionBus and Cycle Guards](20-event-driven-choreography-with-zfareactionbus-and-cycle-guards).
+Having traced how the graph schedules and coalesces its own updates, the natural next step is the type layer that lets a normalized store feed these signals — see [Reflection-Free Entity Descriptors and ZfaTypeRegistry](14-reflection-free-entity-descriptors-and-zfatyperegistry.md). To see the reactive revisions that a `ZfaStore` publishes into this scheduler, continue to [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument.md). For the broader, asynchronous counterpart to this synchronous choreography — event-driven reactions with their own cycle guards — read [Event-Driven Choreography with ZfaReactionBus and Cycle Guards](20-event-driven-choreography-with-zfareactionbus-and-cycle-guards.md).

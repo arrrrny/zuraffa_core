@@ -1,6 +1,6 @@
 `zuraffa_core` is not an ordinary library that happens to have tests — it is a **constitutional runtime** whose constraints are mechanically enforced before any code merges. This page documents the rules a contributor must obey when touching the kernel, the dependency floor that keeps it a zero-tool-time runtime, and the CI gates that fail closed on any violation. Where the previous page described *what* the three-layer stack is, this page describes *what you may never break* while working inside Layer 1.
 
-Sources: [AGENTS.md](AGENTS.md#L1-L26), [lib/zuraffa_core.dart](lib/zuraffa_core.dart#L1-L7)
+Sources: [AGENTS.md](../../../../AGENTS.md#L1-L25), [lib/zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L1-L7)
 
 ## The Kernel's Constitutional Authority
 
@@ -8,7 +8,7 @@ The single premise from which every rule derives is that this package is **the o
 
 The authority chain is explicit: epic `arrrrny/zuraffa#2259` defines the three-layer architecture and its hard constraints, and `AGENTS.md` restates only the subset a contributor must apply when touching this package. The kernel's public entry point is a single `library;` directive with an explicit list of `export` statements — nothing is exposed by accident.
 
-Sources: [AGENTS.md](AGENTS.md#L1-L10), [lib/zuraffa_core.dart](lib/zuraffa_core.dart#L1-L36)
+Sources: [AGENTS.md](../../../../AGENTS.md#L1-L10), [lib/zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L1-L35)
 
 ## The Seven Non-Negotiable Rules
 
@@ -24,7 +24,7 @@ Every rule below is a constraint on *authorship*, and each maps to a concrete en
 | 6 | **Wire-capability matrix defined once** | A fix landing on one path but not all | Single matrix definition (field kind × codec/envelope/seeder) |
 | 7 | **Analyze/test clean on every commit** | Any commit that breaks the gate | `dart analyze --fatal-infos`, `dart test` |
 
-Sources: [AGENTS.md](AGENTS.md#L8-L15)
+Sources: [AGENTS.md](../../../../AGENTS.md#L8-L15)
 
 ## Dependency Boundaries: The Floor
 
@@ -61,7 +61,7 @@ graph TD
 
 The forbidden set is not merely aspirational. `tool/check_invariants.dart` scans every `.dart` file under `lib/` and exits non-zero the moment it finds an `import`/`export` of `package:flutter`, `package:analyzer`, or `package:code_builder`. Note the precision of the check: it is a *static* import scan, so the boundary is enforced at the source level rather than trusting the dependency resolver alone. AGENTS.md names dedicated `dependency_boundary_test.dart` and `wire_capability_matrix_test.dart` files as the intended release gates; in the current tree only `public_surface_test.dart` is present under `test/release/`, so the floor is presently upheld structurally by `pubspec.yaml` plus the invariant scanner rather than by those two named test files.
 
-Sources: [pubspec.yaml](pubspec.yaml#L9-L20), [tool/check_invariants.dart](tool/check_invariants.dart#L20-L54), [AGENTS.md](AGENTS.md#L9-L14)
+Sources: [pubspec.yaml](../../../../pubspec.yaml#L9-L20), [tool/check_invariants.dart](../../../../tool/check_invariants.dart#L20-L54), [AGENTS.md](../../../../AGENTS.md#L9-L14)
 
 ## Public Surface Is an Allowlist
 
@@ -77,7 +77,7 @@ The kernel exports exactly the types the generated layers are allowed to depend 
 | Controllers | `ZfaController` | ZFC-015 |
 | Pipeline | `ZfaMiddleware`, `PolicyMiddleware`, `RetryMiddleware`, `TelemetryMiddleware`, `DedupeMiddleware` | ZFC-007 |
 
-Sources: [lib/zuraffa_core.dart](lib/zuraffa_core.dart#L9-L36), [test/release/public_surface_test.dart](test/release/public_surface_test.dart#L9-L113)
+Sources: [lib/zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L9-L35), [test/release/public_surface_test.dart](../../../../test/release/public_surface_test.dart#L9-L113)
 
 ## Sealed by Default and Typed Failures Only
 
@@ -94,13 +94,13 @@ sealed class Result<T, F extends AppFailure> {
 
 The conversion point is `AppFailure.from`, the single normalizer every boundary uses. Its mapping is total and stable: an existing `AppFailure` returns unchanged (idempotent), a `TimeoutException` becomes a retryable `TimeoutFailure`, and any other error becomes a non-retryable `UnexpectedFailure`. Crucially, the normalized failure carries only the error *message* — never the raw exception object — while the original error and its stack trace are emitted to a structured `Logger` so the throw-site link survives for root-cause analysis without leaking across the wire. The use-case template reinforces this: `call` runs the cooperative cancellation checkpoint *before* any work, so a cancelled context unwinds with a typed `AppFailure` and the operation body never runs.
 
-Sources: [lib/src/failure/result.dart](lib/src/failure/result.dart#L6-L42), [lib/src/failure/app_failure.dart](lib/src/failure/app_failure.dart#L118-L144), [lib/src/usecase/zfa_usecase.dart](lib/src/usecase/zfa_usecase.dart#L15-L34)
+Sources: [lib/src/failure/result.dart](../../../../lib/src/failure/result.dart#L6-L42), [lib/src/failure/app_failure.dart](../../../../lib/src/failure/app_failure.dart#L118-L144), [lib/src/usecase/zfa_usecase.dart](../../../../lib/src/usecase/zfa_usecase.dart#L15-L34)
 
 ## Zero Runtime Emission
 
 Rule 5 forbids `StringBuffer` and, in practice, forbids the kernel from emitting *anything* at runtime. Because any Dart that must be emitted is produced with `code_builder` — a forbidden dependency — the kernel simply does not generate code at runtime. This is the structural reason the whole of `lib/` is pure-unit and therefore fully mutation-testable: there are no build artifacts to hide behind, and every executable line is reachable by the unit suite. The `mutation-scope.xml` manifest makes this concrete by listing the *entire* `lib/` tree as mutation scope, with the standing instruction that every new `lib/**/*.dart` source must be added there in the same PR.
 
-Sources: [AGENTS.md](AGENTS.md#L13-L21), [mutation-scope.xml](mutation-scope.xml#L1-L53)
+Sources: [AGENTS.md](../../../../AGENTS.md#L13-L21), [mutation-scope.xml](../../../../mutation-scope.xml#L1-L53)
 
 ## Enforcement: The CI Merge Gates
 
@@ -136,20 +136,20 @@ flowchart TD
 
 Two subtleties make these gates trustworthy rather than decorative. The **coverage** gate generates a throwaway bootstrap that imports every non-generated `lib/` source so a brand-new, untested file is *compiled into* the report and cannot pass vacuously — it is removed before exit, so the committed tree is never touched. The **mutation** gate binds the report to the exact commit under review via a `mutation-run.head` marker and verifies the report includes every scoped source file, so a stale or gapped report cannot satisfy the gate.
 
-Sources: [.github/workflows/ci.yaml](.github/workflows/ci.yaml#L7-L135), [.github/workflows/dart.yml](.github/workflows/dart.yml#L7-L80), [scripts/check_coverage.sh](scripts/check_coverage.sh#L10-L18), [scripts/mutation_gate.sh](scripts/mutation_gate.sh#L108-L174)
+Sources: [.github/workflows/ci.yaml](../../../../.github/workflows/ci.yaml#L7-L135), [.github/workflows/dart.yml](../../../../.github/workflows/dart.yml#L7-L80), [scripts/check_coverage.sh](../../../../scripts/check_coverage.sh#L10-L18), [scripts/mutation_gate.sh](../../../../scripts/mutation_gate.sh#L108-L174)
 
 ## The Invariant Gate in Detail
 
 The static gate is worth reading precisely because its strictness is intentional. It rejects **any** identifier ending in `Impl` — not just type declarations — so a top-level `final fooImpl`, a `void barImpl()` function, or a getter all trip it. The rationale is that in a zero-`Impl` kernel any such identifier is a violation regardless of declaration form, because implementations are generated by `zuraffa_codegen` and never written here. The forbidden-import regex matches both `import` and `export` directives, closing the re-export loophole.
 
-Sources: [tool/check_invariants.dart](tool/check_invariants.dart#L20-L54)
+Sources: [tool/check_invariants.dart](../../../../tool/check_invariants.dart#L20-L54)
 
 ## Version Locking (Prerelease-First)
 
 The final boundary is temporal: the kernel lives on the prerelease line `zorphy: ^3.0.0-dev.N` — never `^2.x` — and publishes on `8.0.0-dev.N`, version-locked with `zuraffa` and `zuraffa_codegen`. A stable-channel dependency or a version skew across the three-layer stack is treated as a boundary violation, because the generated layers are only valid against the exact kernel descriptor types they were generated from.
 
-Sources: [AGENTS.md](AGENTS.md#L24-L25), [pubspec.yaml](pubspec.yaml#L3-L15)
+Sources: [AGENTS.md](../../../../AGENTS.md#L24-L25), [pubspec.yaml](../../../../pubspec.yaml#L3-L15)
 
 ## Where to Go Next
 
-With the constitution and its enforcement understood, follow the catalog into the type system that the rules protect. Begin with [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy) to see the sealed, typed-failure model in full, then move to [Hierarchical ZfaContext and Cooperative Checkpoints](7-hierarchical-zfacontext-and-cooperative-checkpoints) for the ambient scope that carries cancellation and budget. To see how the release gates operate end to end, read [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing) and [Version Locking and Fleet Release Workflow](27-version-locking-and-fleet-release-workflow). For the architectural frame these rules sit inside, return to [Kernel Architecture and the Three-Layer Zuraffa v8 Stack](4-kernel-architecture-and-the-three-layer-zuraffa-v8-stack).
+With the constitution and its enforcement understood, follow the catalog into the type system that the rules protect. Begin with [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md) to see the sealed, typed-failure model in full, then move to [Hierarchical ZfaContext and Cooperative Checkpoints](07-hierarchical-zfacontext-and-cooperative-checkpoints.md) for the ambient scope that carries cancellation and budget. To see how the release gates operate end to end, read [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing.md) and [Version Locking and Fleet Release Workflow](27-version-locking-and-fleet-release-workflow.md). For the architectural frame these rules sit inside, return to [Kernel Architecture and the Three-Layer Zuraffa v8 Stack](04-kernel-architecture-and-the-three-layer-zuraffa-v8-stack.md).

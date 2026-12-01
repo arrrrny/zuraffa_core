@@ -1,6 +1,6 @@
-Caching in Zuraffa is not a storage concern bolted onto the entity store — it is a **read-through middleware layer** that sits inside the typed middleware onion and transparently serves values from an in-memory map before the inner layers (and ultimately the store handler) ever run. This page documents the two artifacts that make up that layer: the `CachePolicy` closed set that names the four standard read-through strategies, and `ZfaStoreCacheMiddleware`, the stateful `ZfaMiddleware` that enforces the chosen policy on every pass while guarding the wire trust boundary. The scope here is the cache mechanism itself; the onion it plugs into is covered in [Typed Middleware Onion: ZfaPipeline and ZfaMiddleware](17-typed-middleware-onion-zfapipeline-and-zfamiddleware), and the store it fronts is described in [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument).
+Caching in Zuraffa is not a storage concern bolted onto the entity store — it is a **read-through middleware layer** that sits inside the typed middleware onion and transparently serves values from an in-memory map before the inner layers (and ultimately the store handler) ever run. This page documents the two artifacts that make up that layer: the `CachePolicy` closed set that names the four standard read-through strategies, and `ZfaStoreCacheMiddleware`, the stateful `ZfaMiddleware` that enforces the chosen policy on every pass while guarding the wire trust boundary. The scope here is the cache mechanism itself; the onion it plugs into is covered in [Typed Middleware Onion: ZfaPipeline and ZfaMiddleware](17-typed-middleware-onion-zfapipeline-and-zfamiddleware.md), and the store it fronts is described in [ZfaStore Normalization, Reactive Revisions, ZfaQuery, and ZfaDocument](15-zfastore-normalization-reactive-revisions-zfaquery-and-zfadocument.md).
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L21-L42), [zuraffa_core.dart](lib/zuraffa_core.dart#L9-L10)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L21-L42), [zuraffa_core.dart](../../../../lib/zuraffa_core.dart#L9-L10)
 
 ## The Read-Through Contract
 
@@ -32,7 +32,7 @@ flowchart TD
     ERR --> OUT
 ```
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L92-L129), [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L28-L46)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L92-L129), [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L28-L46)
 
 ## The CachePolicy Closed Set
 
@@ -47,7 +47,7 @@ Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middlew
 
 A `null` `ttl` on `cacheFirst` or `networkFirst` means the entry **never expires**; `staleWhileRevalidate` instead takes a required `maxAge` that bounds how old a served-stale value may be. The exhaustive-switch property is not incidental — it is the mechanism (ZFC-009) that keeps the policy set closed and the middleware honest, and it is exercised directly by a test that names every variant with no default arm.
 
-Sources: [cache_policy.dart](lib/src/cache/cache_policy.dart#L5-L42), [cache_policy.dart](lib/src/cache/cache_policy.dart#L44-L80), [cache_policy_test.dart](test/unit/cache/cache_policy_test.dart#L4-L31)
+Sources: [cache_policy.dart](../../../../lib/src/cache/cache_policy.dart#L5-L42), [cache_policy.dart](../../../../lib/src/cache/cache_policy.dart#L44-L80), [cache_policy_test.dart](../../../../test/unit/cache/cache_policy_test.dart#L4-L31)
 
 ## Anatomy of ZfaStoreCacheMiddleware
 
@@ -91,7 +91,7 @@ classDiagram
     ZfaStoreCacheMiddleware~I,O~ --> CachePolicy : applies
 ```
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L15-L19), [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L43-L70), [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L153-L160)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L15-L19), [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L43-L70), [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L153-L160)
 
 ## Policy Execution Semantics
 
@@ -106,25 +106,25 @@ The heart of the layer is `intercept`, whose `switch (policy)` has no default ar
 
 The `networkFirst` fallback and the `staleWhileRevalidate` revalidation are the two behaviors most easily confused, so the tests pin them separately: `networkFirst` returns the error when the cache is stale or absent, while `staleWhileRevalidate` reloads (rather than serving stale) once an entry is beyond `maxAge`.
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L92-L129), [zfa_store_cache_middleware_test.dart](test/unit/cache/zfa_store_cache_middleware_test.dart#L272-L332), [zfa_store_cache_middleware_test.dart](test/unit/cache/zfa_store_cache_middleware_test.dart#L411-L444)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L92-L129), [zfa_store_cache_middleware_test.dart](../../../../test/unit/cache/zfa_store_cache_middleware_test.dart#L272-L332), [zfa_store_cache_middleware_test.dart](../../../../test/unit/cache/zfa_store_cache_middleware_test.dart#L411-L444)
 
 ## Freshness, TTL, and the Deterministic Clock
 
 Freshness is computed by `_fresh`, which returns `null` on a miss or when a non-null `ttl` has elapsed, and an `Ok` wrapping the stored value otherwise. The elapsed check is delegated to `_within`, which computes `_clock().difference(storedAt)` and treats an entry as within the window when `age <= window` — the comparison is inclusive, so an entry **exactly at its TTL is still fresh**. This boundary condition is deliberately tested: advancing the clock by exactly the TTL still yields a cache hit and does not re-run the handler. Because "now" comes from the injected `_clock`, all expiry is deterministic under test rather than dependent on wall-clock time.
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L131-L150), [zfa_store_cache_middleware_test.dart](test/unit/cache/zfa_store_cache_middleware_test.dart#L141-L177)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L131-L150), [zfa_store_cache_middleware_test.dart](../../../../test/unit/cache/zfa_store_cache_middleware_test.dart#L141-L177)
 
 ## Only Successful Results Are Cached
 
 The `_remember` helper folds the result and writes to the map **only on the `Ok` branch**; an `Err` is silently ignored, so a failed load is never stored and a later call retries the source. This is a correctness property, not an optimization: caching a failure would pin a transient error into the cache until its TTL expired. The behavior is verified by a test in which a failing handler is invoked twice and the call count reaches two, proving the failure was never cached.
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L139-L144), [zfa_store_cache_middleware_test.dart](test/unit/cache/zfa_store_cache_middleware_test.dart#L179-L215)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L139-L144), [zfa_store_cache_middleware_test.dart](../../../../test/unit/cache/zfa_store_cache_middleware_test.dart#L179-L215)
 
 ## Cache Keying with intentDigest
 
 Entries are keyed by `_digest(input)`, which defaults to `intentDigest` — the same value-based digest the dedupe layer uses. `intentDigest` combines the intent's `toString` with its `hashCode`, so a value type with value-based `toString` and `hashCode` collapses value-equal intents onto one entry, while a type that overrides neither keys each instance by identity and is therefore never *wrongly* coalesced. That asymmetry is the safe direction: a missed share merely runs the handler twice, whereas a wrong share would serve one intent's cached value to a semantically distinct intent. Because the key derivation is injectable, a caller with a bespoke keying scheme can override `digest` without touching the middleware.
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L54-L56), [zfa_middlewares.dart](lib/src/pipeline/zfa_middlewares.dart#L8-L20)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L54-L56), [zfa_middlewares.dart](../../../../lib/src/pipeline/zfa_middlewares.dart#L8-L20)
 
 ## Wire-Mode Ingress at the Trust Boundary
 
@@ -140,20 +140,20 @@ flowchart LR
     MODE -.tolerant.-> DEC
 ```
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L10-L19), [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L72-L90), [app_failure.dart](lib/src/failure/app_failure.dart#L189-L207), [zfa_store_cache_middleware_test.dart](test/unit/cache/zfa_store_cache_middleware_test.dart#L37-L71)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L10-L19), [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L72-L90), [app_failure.dart](../../../../lib/src/failure/app_failure.dart#L189-L207), [zfa_store_cache_middleware_test.dart](../../../../test/unit/cache/zfa_store_cache_middleware_test.dart#L37-L71)
 
 ## Statefulness and Shared Caches
 
 The layer is stateful — it owns the `_cache` map — yet it is declared `@immutable` because it mutates that map only synchronously, before any future settles, exactly as `DedupeMiddleware` does. The practical consequence is that two pipelines built from the same middleware instance share one cache, which is the intended composition model: build the layer once, thread it into multiple pipelines, and reads coalesce across them. The onion itself remains deterministic and rewirable only at construction, since `ZfaPipeline` freezes its middleware list into an unmodifiable copy.
 
-Sources: [zfa_store_cache_middleware.dart](lib/src/cache/zfa_store_cache_middleware.dart#L38-L41), [zfa_middleware.dart](lib/src/pipeline/zfa_middleware.dart#L65-L102)
+Sources: [zfa_store_cache_middleware.dart](../../../../lib/src/cache/zfa_store_cache_middleware.dart#L38-L41), [zfa_middleware.dart](../../../../lib/src/pipeline/zfa_middleware.dart#L65-L102)
 
 ## Testing the Layer
 
 The cache tests are built around two fixtures that make the layer fully deterministic: a mutable `_Clock` whose `advance` moves "now" forward so TTL and `maxAge` expiry is exact, and an `_okDecoder` that always succeeds so the read-through tests never exercise ingress. Each policy has a dedicated test asserting its call count and served value — `noCache` runs the handler every time, `cacheFirst` serves a fresh hit and reloads after TTL, `networkFirst` falls back only on a fresh cache, and `staleWhileRevalidate` serves stale then serves the refreshed value on the following read. The companion `cache_policy_test.dart` pins the closed-set contract (an exhaustive switch with no default arm), the wire round-trip, and value equality across variants, and constructs each hand-written `$`-prefixed source leaf so the 100% coverage gate sees them exercised.
 
-Sources: [zfa_store_cache_middleware_test.dart](test/unit/cache/zfa_store_cache_middleware_test.dart#L19-L34), [zfa_store_cache_middleware_test.dart](test/unit/cache/zfa_store_cache_middleware_test.dart#L73-L139), [cache_policy_test.dart](test/unit/cache/cache_policy_test.dart#L46-L92)
+Sources: [zfa_store_cache_middleware_test.dart](../../../../test/unit/cache/zfa_store_cache_middleware_test.dart#L19-L34), [zfa_store_cache_middleware_test.dart](../../../../test/unit/cache/zfa_store_cache_middleware_test.dart#L73-L139), [cache_policy_test.dart](../../../../test/unit/cache/cache_policy_test.dart#L46-L92)
 
 ## Next Steps
 
-The cache layer is one of the built-in middlewares that compose inside the onion; to see the others and how they order around the handler, continue to [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe). For the onion mechanics that make short-circuiting and read-through possible, read [Typed Middleware Onion: ZfaPipeline and ZfaMiddleware](17-typed-middleware-onion-zfapipeline-and-zfamiddleware). To understand the typed `Result` and `AppFailure` that the layer only ever caches on the `Ok` branch, see [Sealed Result and AppFailure Type Hierarchy](6-sealed-result-and-appfailure-type-hierarchy), and for how the closed-set exhaustiveness and coverage are enforced at merge time, see [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing).
+The cache layer is one of the built-in middlewares that compose inside the onion; to see the others and how they order around the handler, continue to [Built-in Middlewares: Policy, Retry, Telemetry, and Dedupe](18-built-in-middlewares-policy-retry-telemetry-and-dedupe.md). For the onion mechanics that make short-circuiting and read-through possible, read [Typed Middleware Onion: ZfaPipeline and ZfaMiddleware](17-typed-middleware-onion-zfapipeline-and-zfamiddleware.md). To understand the typed `Result` and `AppFailure` that the layer only ever caches on the `Ok` branch, see [Sealed Result and AppFailure Type Hierarchy](06-sealed-result-and-appfailure-type-hierarchy.md), and for how the closed-set exhaustiveness and coverage are enforced at merge time, see [CI Merge Gates: Invariants, 100% Coverage, and Mutation Testing](26-ci-merge-gates-invariants-100-coverage-and-mutation-testing.md).

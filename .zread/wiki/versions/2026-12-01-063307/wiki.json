@@ -1,70 +1,70 @@
 {
-  "id": "2026-12-01-093307",
+  "id": "2026-12-01-063307",
   "generated_at": "2026-12-01T06:33:07.073832Z",
   "language": "en",
   "pages": [
     {
-      "slug": "1-overview",
+      "slug": "01-overview",
       "title": "Overview",
-      "file": "1-overview.md",
+      "file": "01-overview.md",
       "section": "Get Started",
       "level": "Beginner"
     },
     {
-      "slug": "2-quick-start",
+      "slug": "02-quick-start",
       "title": "Quick Start",
-      "file": "2-quick-start.md",
+      "file": "02-quick-start.md",
       "section": "Get Started",
       "level": "Beginner"
     },
     {
-      "slug": "3-running-the-executable-example",
+      "slug": "03-running-the-executable-example",
       "title": "Running the Executable Example",
-      "file": "3-running-the-executable-example.md",
+      "file": "03-running-the-executable-example.md",
       "section": "Get Started",
       "level": "Beginner"
     },
     {
-      "slug": "4-kernel-architecture-and-the-three-layer-zuraffa-v8-stack",
+      "slug": "04-kernel-architecture-and-the-three-layer-zuraffa-v8-stack",
       "title": "Kernel Architecture and the Three-Layer Zuraffa v8 Stack",
-      "file": "4-kernel-architecture-and-the-three-layer-zuraffa-v8-stack.md",
+      "file": "04-kernel-architecture-and-the-three-layer-zuraffa-v8-stack.md",
       "section": "Get Started",
       "level": "Intermediate"
     },
     {
-      "slug": "5-non-negotiable-kernel-rules-and-dependency-boundaries",
+      "slug": "05-non-negotiable-kernel-rules-and-dependency-boundaries",
       "title": "Non-Negotiable Kernel Rules and Dependency Boundaries",
-      "file": "5-non-negotiable-kernel-rules-and-dependency-boundaries.md",
+      "file": "05-non-negotiable-kernel-rules-and-dependency-boundaries.md",
       "section": "Get Started",
       "level": "Intermediate"
     },
     {
-      "slug": "6-sealed-result-and-appfailure-type-hierarchy",
+      "slug": "06-sealed-result-and-appfailure-type-hierarchy",
       "title": "Sealed Result and AppFailure Type Hierarchy",
-      "file": "6-sealed-result-and-appfailure-type-hierarchy.md",
+      "file": "06-sealed-result-and-appfailure-type-hierarchy.md",
       "section": "Deep Dive",
       "level": "Beginner"
     },
     {
-      "slug": "7-hierarchical-zfacontext-and-cooperative-checkpoints",
+      "slug": "07-hierarchical-zfacontext-and-cooperative-checkpoints",
       "title": "Hierarchical ZfaContext and Cooperative Checkpoints",
-      "file": "7-hierarchical-zfacontext-and-cooperative-checkpoints.md",
+      "file": "07-hierarchical-zfacontext-and-cooperative-checkpoints.md",
       "section": "Deep Dive",
       "group": "Execution Context and Cancellation",
       "level": "Intermediate"
     },
     {
-      "slug": "8-cancellationtoken-trees-and-monotonic-costbudget-tracking",
+      "slug": "08-cancellationtoken-trees-and-monotonic-costbudget-tracking",
       "title": "CancellationToken Trees and Monotonic CostBudget Tracking",
-      "file": "8-cancellationtoken-trees-and-monotonic-costbudget-tracking.md",
+      "file": "08-cancellationtoken-trees-and-monotonic-costbudget-tracking.md",
       "section": "Deep Dive",
       "group": "Execution Context and Cancellation",
       "level": "Intermediate"
     },
     {
-      "slug": "9-use-case-templates-sync-async-stream-and-background",
+      "slug": "09-use-case-templates-sync-async-stream-and-background",
       "title": "Use Case Templates: Sync, Async, Stream, and Background",
-      "file": "9-use-case-templates-sync-async-stream-and-background.md",
+      "file": "09-use-case-templates-sync-async-stream-and-background.md",
       "section": "Deep Dive",
       "group": "Use Cases and Feature Controllers",
       "level": "Beginner"
