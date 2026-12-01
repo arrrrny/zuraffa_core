@@ -154,6 +154,32 @@ void main() {
     expect(merged, isA<Ok<ZorphyPatch<Product>, AppFailure>>());
   });
 
+  test('ZFC-013 conflict strategy + compaction surface is exported', () {
+    const strategies = <ZfaConflictStrategy<Product>>[
+      ZfaServerWins<Product>(),
+      ZfaClientWins<Product>(),
+      ZfaLastWriteWins<Product>(),
+    ];
+    final custom = ZfaCustomMerge<Product>(
+      ({
+        required ZorphyPatch<Product> local,
+        required ZorphyPatch<Product> remote,
+        required DateTime localTime,
+        required DateTime remoteTime,
+      }) => local.compose(remote),
+    );
+    expect(strategies, hasLength(3));
+    expect(custom, isA<ZfaConflictStrategy<Product>>());
+    expect(custom.merge, isA<ZfaConflictResolver<Product>>());
+
+    final outbox = ZfaSyncOutbox<Product, String>();
+    outbox.enqueue('p1', const ProductPatch(<String, Object?>{'name': 'A'}));
+    expect(
+      outbox.compactPendingPatches(),
+      isA<Map<String, ZorphyPatch<Product>>>(),
+    );
+  });
+
   test('ZFC-012 store adapter surface is exported', () {
     final registry = ZfaTypeRegistry(<ZorphyEntityDescriptor>[
       ProductDescriptor.instance,
