@@ -131,6 +131,70 @@ void main() {
 
       expect(store.readAll<Product>(ProductDescriptor.instance), hasLength(2));
     });
+
+    test(
+      'a mock builder that throws on seed k writes nothing (atomic seed)',
+      () async {
+        Product build({int seed = 0}) {
+          if (seed == 2) throw StateError('boom');
+          return _ProductMockData.single(seed: seed);
+        }
+
+        final result = await adapter.seedMocks(build, count: 5);
+
+        final failure = result.fold(
+          (value) => fail('a throwing builder must not seed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.seed.invalid');
+        // The doc comment promises "before anything is written": seeds 0 and 1
+        // built fine and must still not be in the store.
+        expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+        expect(store.revision, 0);
+      },
+    );
+
+    test(
+      'an unkeyable seed later in the batch writes nothing either',
+      () async {
+        final unkeyable = InMemoryZfaStore<Product>(
+          store: store,
+          descriptor: _UnkeyableProductDescriptor.instance,
+        );
+
+        final result = await unkeyable.seedMocks(
+          _ProductMockData.single,
+          count: 3,
+        );
+
+        expect(
+          result.fold(
+            (value) => fail('an unkeyable mock must not seed: $value'),
+            (failure) => failure,
+          ),
+          isA<StorageFailure>(),
+        );
+        expect(store.revision, 0);
+      },
+    );
+
+    test(
+      'a real generated <Entity>MockData.single tear-off is the seam',
+      () async {
+        // `CachePolicy` is not a store entity, but its generated
+        // `CachePolicyMockData.single` is the exact static-namespace shape
+        // `ZfaMockSeedBuilder<T>` describes. Binding the tear-off here fails to
+        // compile if the generator drifts from `T Function({int seed})`.
+        final ZfaMockSeedBuilder<CachePolicy> seam = CachePolicyMockData.single;
+
+        ZfaMockSeedBuilder<T> bind<T>(ZfaMockSeedBuilder<T> builder) => builder;
+
+        expect(bind<CachePolicy>(seam), same(seam));
+        expect(seam(seed: 1), isA<CacheFirstPolicy>());
+        expect(seam(seed: 2), isA<NetworkFirstPolicy>());
+      },
+    );
   });
 
   group('InMemoryZfaStore — adapter operations', () {
@@ -274,6 +338,54 @@ void main() {
 
     test('descriptor is the one the adapter was built over', () {
       expect(adapter.descriptor, same(ProductDescriptor.instance));
+    });
+
+    test(
+      'upsert answers a typed failure when the descriptor cannot key',
+      () async {
+        final unkeyable = InMemoryZfaStore<Product>(
+          store: store,
+          descriptor: _UnkeyableProductDescriptor.instance,
+        );
+
+        final result = await unkeyable.upsert(
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+
+        final failure = result.fold(
+          (value) => fail('an unkeyable upsert must not succeed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.upsert.unsupported');
+        expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+        expect(store.revision, 0);
+      },
+    );
+
+    test('patch answers a typed failure for a wire-shaped bad value', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      // `ProductPatch.apply` casts `changes['price']` to `num?`, so a decoded
+      // `String` throws a `TypeError` inside `descriptor.applyPatch`.
+      final result = await adapter.patch(
+        'p1',
+        const ProductPatch(<String, Object?>{'price': 'not-a-number'}),
+      );
+
+      final failure = result.fold(
+        (value) => fail('a type-mismatched patch must not succeed: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'store.patch.invalid');
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
     });
   });
 }
