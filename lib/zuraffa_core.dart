@@ -18,6 +18,7 @@ export 'src/link/zfa_link.dart';
 export 'src/pipeline/zfa_middleware.dart';
 export 'src/pipeline/zfa_middlewares.dart';
 export 'src/pipeline/zfa_reaction_bus.dart';
+export 'src/plugin/zfa_plugin_contract.dart';
 export 'src/proof/zfa_proof.dart';
 export 'src/signals/zfa_signals.dart';
 export 'src/state/async_slice.dart';

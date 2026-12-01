@@ -224,6 +224,13 @@ void main() {
     expect(ZfaDiffClass.values, hasLength(3));
   });
 
+  test('ZFC-019 plugin contract surface is exported and version-pinned', () {
+    const contract = ZfaPluginContract();
+    expect(contract, isA<ZfaPluginContract>());
+    expect(ZfaPluginContract.pluginApiVersion, 1);
+    expect(contract.toWire()['pluginApiVersion'], 1);
+  });
+
   test('ZFC-014 WAL journal + supervisor surface is exported', () {
     final journal = ZfaWalJournal();
     final supervisor = ZfaSupervisor(
