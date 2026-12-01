@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -318,12 +319,24 @@ void main() {
         onDone: () => done.complete(),
       );
 
+      // The size-bound teardown normalizes a StateError through
+      // AppFailure.from, which surfaces the throw-site StackTrace.current on
+      // the structured failure log. Capture that record so the stack trace
+      // argument is pinned (a dropped StackTrace.current must fail here).
+      final logged = Completer<LogRecord>();
+      final sub = Logger(
+        'zuraffa_core.failure',
+      ).onRecord.listen(logged.complete);
+
       // A frame with no newline larger than the 1 MiB reassembly bound.
       client.add(List<int>.filled(1024 * 1024 + 16, 0x41));
       await client.flush();
 
       final error = await failure.future.timeout(Duration(seconds: 5));
       expect(error, isA<AppFailure>());
+      final record = await logged.future.timeout(Duration(seconds: 5));
+      expect(record.stackTrace, isNotNull);
+      await sub.cancel();
       await done.future.timeout(Duration(seconds: 5));
       await client.close();
       await server.close();
