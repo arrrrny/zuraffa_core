@@ -213,116 +213,103 @@ void main() {
   });
 
   group('ZfaConflictStrategy', () {
-    final localTime = DateTime.utc(2026, 12, 1, 10);
-    final remoteTime = DateTime.utc(2026, 12, 1, 11);
-    const localPatch = DocPatch(<String, Object?>{'title': 'L'});
-    const remotePatch = DocPatch(<String, Object?>{'title': 'R'});
+    final local = const DocPatch(<String, Object?>{'title': 'L'});
+    final remote = const DocPatch(<String, Object?>{'title': 'R'});
+    final earlier = DateTime.utc(2026, 1, 1);
+    final later = DateTime.utc(2026, 1, 2);
 
-    test('serverWins resolves a conflict with the remote patch', () {
-      final resolved = ZfaConflictStrategy<Doc>.serverWins().resolve(
-        localPatch,
-        remotePatch,
+    test('serverWins resolves to the remote patch', () {
+      final resolved = const ZfaServerWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: later,
+        remoteTime: earlier,
       );
       expect(resolved.toWire(), <String, Object?>{'title': 'R'});
     });
 
-    test('clientWins resolves a conflict with the local patch', () {
-      final resolved = ZfaConflictStrategy<Doc>.clientWins().resolve(
-        localPatch,
-        remotePatch,
+    test('clientWins resolves to the local patch', () {
+      final resolved = const ZfaClientWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: earlier,
+        remoteTime: later,
       );
       expect(resolved.toWire(), <String, Object?>{'title': 'L'});
     });
 
-    test('lastWriteWins picks the newer write', () {
-      final remoteNewer = ZfaConflictStrategy<Doc>.lastWriteWins(
-        localAt: localTime,
-        remoteAt: remoteTime,
-      ).resolve(localPatch, remotePatch);
-      expect(remoteNewer.toWire(), <String, Object?>{'title': 'R'});
-
-      final localNewer = ZfaConflictStrategy<Doc>.lastWriteWins(
-        localAt: remoteTime,
-        remoteAt: localTime,
-      ).resolve(localPatch, remotePatch);
-      expect(localNewer.toWire(), <String, Object?>{'title': 'L'});
-    });
-
-    test('lastWriteWins breaks a tie with the remote write', () {
-      final tie = ZfaConflictStrategy<Doc>.lastWriteWins(
-        localAt: localTime,
-        remoteAt: localTime,
-      ).resolve(localPatch, remotePatch);
-      expect(tie.toWire(), <String, Object?>{'title': 'R'});
-    });
-
-    test('customMerge delegates to the caller merge function', () {
-      final merged = ZfaConflictStrategy<Doc>.customMerge(
-        (local, remote) => remote.compose(local),
-      ).resolve(localPatch, remotePatch);
-      expect(merged.toWire(), <String, Object?>{'title': 'L'});
-    });
-
-    test(
-      'flush resolves a conflict through the strategy instead of aborting',
-      () {
-        final outbox = ZfaSyncOutbox<Doc, String>();
-        outbox.enqueue('d1', localPatch);
-        final result = outbox.flush(<String, ZorphyPatch<Doc>>{
-          'd1': remotePatch,
-        }, strategy: ZfaConflictStrategy<Doc>.serverWins());
-        final merged = result.fold(
-          (value) => value,
-          (_) => <String, ZorphyPatch<Doc>>{},
-        );
-        expect(merged['d1']?.toWire(), <String, Object?>{'title': 'R'});
-        expect(outbox.isEmpty, isTrue, reason: 'the flush clears the queue');
-      },
-    );
-
-    test('flush with a strategy still composes disjoint edits', () {
-      final outbox = ZfaSyncOutbox<Doc, String>();
-      outbox.enqueue('d1', const DocPatch(<String, Object?>{'title': 'L'}));
-      final result = outbox.flush(<String, ZorphyPatch<Doc>>{
-        'd1': const DocPatch(<String, Object?>{'body': 'R'}),
-      }, strategy: ZfaConflictStrategy<Doc>.serverWins());
-      final merged = result.fold(
-        (value) => value,
-        (_) => <String, ZorphyPatch<Doc>>{},
+    test('lastWriteWins picks the remote patch when it is newer', () {
+      final resolved = const ZfaLastWriteWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: earlier,
+        remoteTime: later,
       );
-      expect(merged['d1']?.toWire(), <String, Object?>{
-        'title': 'L',
-        'body': 'R',
-      });
+      expect(resolved.toWire(), <String, Object?>{'title': 'R'});
+    });
+
+    test('lastWriteWins picks the local patch when it is newer', () {
+      final resolved = const ZfaLastWriteWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: later,
+        remoteTime: earlier,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L'});
+    });
+
+    test('lastWriteWins breaks an equal-timestamp tie to the local patch', () {
+      final resolved = const ZfaLastWriteWins<Doc>().resolve(
+        local: local,
+        remote: remote,
+        localTime: earlier,
+        remoteTime: earlier,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L'});
+    });
+
+    test('customMerge delegates to the supplied merge function', () {
+      final strategy = ZfaCustomMerge<Doc>(
+        ({
+          required ZorphyPatch<Doc> local,
+          required ZorphyPatch<Doc> remote,
+          required DateTime localTime,
+          required DateTime remoteTime,
+        }) => local.compose(remote),
+      );
+      final resolved = strategy.resolve(
+        local: const DocPatch(<String, Object?>{'title': 'L'}),
+        remote: const DocPatch(<String, Object?>{'body': 'R'}),
+        localTime: earlier,
+        remoteTime: later,
+      );
+      expect(resolved.toWire(), <String, Object?>{'title': 'L', 'body': 'R'});
     });
   });
 
-  group('compactPendingPatches', () {
-    test('prunes queued patches that carry no change, in place', () {
+  group('ZfaSyncOutbox.compactPendingPatches', () {
+    test('coalesces repeated edits and drops cancelled-out keys', () {
       final outbox = ZfaSyncOutbox<Doc, String>();
-      outbox.enqueue('d1', const DocPatch(<String, Object?>{'title': 'T'}));
+      outbox.enqueue('d1', const DocPatch(<String, Object?>{'title': 'A'}));
+      outbox.enqueue('d1', const DocPatch(<String, Object?>{'body': 'B'}));
       outbox.enqueue('d2', const DocPatch(<String, Object?>{}));
-      expect(outbox.pendingCount, 2);
 
       final compacted = outbox.compactPendingPatches();
+
       expect(compacted.keys, <String>['d1']);
-      expect(outbox.pendingCount, 1, reason: 'the queue itself is pruned');
+      expect(compacted['d1']!.toWire(), <String, Object?>{
+        'title': 'A',
+        'body': 'B',
+      });
+      // The queue is left holding exactly the compacted entries.
+      expect(outbox.pendingCount, 1);
       expect(outbox.pendingKeys, <String>['d1']);
     });
 
-    test('returns an unmodifiable view of the compacted queue', () {
+    test('returns an empty map for an empty queue', () {
       final outbox = ZfaSyncOutbox<Doc, String>();
-      outbox.enqueue('d1', const DocPatch(<String, Object?>{'title': 'T'}));
-      final compacted = outbox.compactPendingPatches();
-      expect(
-        () => compacted['d2'] = const DocPatch(<String, Object?>{}),
-        throwsUnsupportedError,
-      );
-    });
-
-    test('an empty outbox compacts to an empty map', () {
-      final compacted = ZfaSyncOutbox<Doc, String>().compactPendingPatches();
-      expect(compacted, isEmpty);
+      expect(outbox.compactPendingPatches(), isEmpty);
+      expect(outbox.isEmpty, isTrue);
     });
   });
 }

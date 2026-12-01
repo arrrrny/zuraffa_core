@@ -3,6 +3,116 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../failure/app_failure.dart';
 import '../failure/result.dart';
 
+/// The signature of a custom conflict-resolution function (ZFC-013, #46).
+///
+/// It receives the two diverged patches and the wall-clock time each side last
+/// wrote the entity, and returns the patch that should win. A [ZfaCustomMerge]
+/// delegates to one of these.
+typedef ZfaConflictResolver<T> =
+    ZorphyPatch<T> Function({
+      required ZorphyPatch<T> local,
+      required ZorphyPatch<T> remote,
+      required DateTime localTime,
+      required DateTime remoteTime,
+    });
+
+/// A pluggable merge policy for a three-way sync conflict (ZFC-013, #46).
+///
+/// [zfaMergeThreeWay] auto-resolves only the unambiguous cases (disjoint edits
+/// compose, convergent same-value edits agree) and surfaces every genuine
+/// divergence as an [AppFailure.conflict]. A [ZfaConflictStrategy] is the
+/// caller-supplied policy that decides which side wins once a conflict is
+/// declared — the offline-first counterpart to leaving both deltas for a manual
+/// resolution.
+///
+/// The hierarchy is `sealed`, so a `switch` over it is exhaustive (AGENTS.md
+/// rule 3). [T] is the entity type the patches apply to. Resolution is pure and
+/// reflection-free: it reads only the patches and the two timestamps, so it is
+/// valid under AOT (AGENTS.md rule 1).
+sealed class ZfaConflictStrategy<T> {
+  const ZfaConflictStrategy();
+
+  /// Returns the patch that wins the conflict between [local] and [remote].
+  ///
+  /// [localTime] / [remoteTime] are the instants each side last wrote the
+  /// entity; only [ZfaLastWriteWins] consults them.
+  ZorphyPatch<T> resolve({
+    required ZorphyPatch<T> local,
+    required ZorphyPatch<T> remote,
+    required DateTime localTime,
+    required DateTime remoteTime,
+  });
+}
+
+/// Keeps the server's patch, discarding the queued local edit (ZFC-013, #46).
+final class ZfaServerWins<T> extends ZfaConflictStrategy<T> {
+  const ZfaServerWins();
+
+  @override
+  ZorphyPatch<T> resolve({
+    required ZorphyPatch<T> local,
+    required ZorphyPatch<T> remote,
+    required DateTime localTime,
+    required DateTime remoteTime,
+  }) => remote;
+}
+
+/// Keeps the local patch, overwriting the server's change (ZFC-013, #46).
+final class ZfaClientWins<T> extends ZfaConflictStrategy<T> {
+  const ZfaClientWins();
+
+  @override
+  ZorphyPatch<T> resolve({
+    required ZorphyPatch<T> local,
+    required ZorphyPatch<T> remote,
+    required DateTime localTime,
+    required DateTime remoteTime,
+  }) => local;
+}
+
+/// Keeps whichever side wrote the entity most recently (ZFC-013, #46).
+///
+/// A tie (equal timestamps) resolves to the local patch, a deterministic
+/// client-favoured break.
+///
+/// The break is deterministic per call, not globally convergent: two replicas
+/// that see the same conflict have their local/remote roles swapped, so on an
+/// exact tie each keeps its own side. Wall-clock skew compounds this, so a
+/// caller must not assume [ZfaLastWriteWins] alone guarantees convergence.
+final class ZfaLastWriteWins<T> extends ZfaConflictStrategy<T> {
+  const ZfaLastWriteWins();
+
+  @override
+  ZorphyPatch<T> resolve({
+    required ZorphyPatch<T> local,
+    required ZorphyPatch<T> remote,
+    required DateTime localTime,
+    required DateTime remoteTime,
+  }) => remoteTime.isAfter(localTime) ? remote : local;
+}
+
+/// Delegates conflict resolution to a caller-supplied [merge] function
+/// (ZFC-013, #46).
+final class ZfaCustomMerge<T> extends ZfaConflictStrategy<T> {
+  const ZfaCustomMerge(this.merge);
+
+  /// The function that decides the winning patch.
+  final ZfaConflictResolver<T> merge;
+
+  @override
+  ZorphyPatch<T> resolve({
+    required ZorphyPatch<T> local,
+    required ZorphyPatch<T> remote,
+    required DateTime localTime,
+    required DateTime remoteTime,
+  }) => merge(
+    local: local,
+    remote: remote,
+    localTime: localTime,
+    remoteTime: remoteTime,
+  );
+}
+
 /// Three-way merge of two patches that diverged from a common base (ZFC-013).
 ///
 /// [local] and [remote] are the deltas each replica applied since the base
@@ -70,89 +180,6 @@ Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
   return Result<ZorphyPatch<T>, AppFailure>.ok(local.composePatches(remote));
 }
 
-/// The decision a [ZfaSyncOutbox.flush] makes for a pair of patches that
-/// genuinely diverged — the same JSON pointer changed to different values on
-/// both sides (extends ZFC-013, issue #40).
-///
-/// [zfaMergeThreeWay] auto-resolves the unambiguous cases (disjoint edits
-/// compose, convergent edits keep the shared value) and flags the rest as a
-/// typed conflict. A strategy is the caller's declared policy for that last
-/// case: instead of aborting the flush, the conflicting pair is resolved by
-/// the strategy's rule:
-///
-/// - [ZfaConflictStrategy.serverWins] — the remote patch wins.
-/// - [ZfaConflictStrategy.clientWins] — the local (queued) patch wins.
-/// - [ZfaConflictStrategy.lastWriteWins] — the write with the later timestamp
-///   wins; a tie keeps the remote write, so every replica resolves the same
-///   winner deterministically.
-/// - [ZfaConflictStrategy.customMerge] — the caller's own merge function.
-///
-/// The strategy is pure and reflection-free (AGENTS.md rule 1): it reads only
-/// the two patches it resolves.
-sealed class ZfaConflictStrategy<T extends ZorphyEntityBase> {
-  const ZfaConflictStrategy();
-
-  /// Resolves one conflicting pair into the patch the flush merges.
-  ZorphyPatch<T> resolve(ZorphyPatch<T> local, ZorphyPatch<T> remote);
-
-  /// The remote patch wins every conflict.
-  factory ZfaConflictStrategy.serverWins() = _ServerWinsStrategy<T>;
-
-  /// The local (queued) patch wins every conflict.
-  factory ZfaConflictStrategy.clientWins() = _ClientWinsStrategy<T>;
-
-  /// The write with the later timestamp wins; a tie keeps the remote write.
-  factory ZfaConflictStrategy.lastWriteWins({
-    required DateTime localAt,
-    required DateTime remoteAt,
-  }) = _LastWriteWinsStrategy<T>;
-
-  /// The caller's merge function decides.
-  factory ZfaConflictStrategy.customMerge(
-    ZorphyPatch<T> Function(ZorphyPatch<T> local, ZorphyPatch<T> remote) merge,
-  ) = _CustomMergeStrategy<T>;
-}
-
-final class _ServerWinsStrategy<T extends ZorphyEntityBase>
-    extends ZfaConflictStrategy<T> {
-  const _ServerWinsStrategy();
-
-  @override
-  ZorphyPatch<T> resolve(ZorphyPatch<T> local, ZorphyPatch<T> remote) => remote;
-}
-
-final class _ClientWinsStrategy<T extends ZorphyEntityBase>
-    extends ZfaConflictStrategy<T> {
-  const _ClientWinsStrategy();
-
-  @override
-  ZorphyPatch<T> resolve(ZorphyPatch<T> local, ZorphyPatch<T> remote) => local;
-}
-
-final class _LastWriteWinsStrategy<T extends ZorphyEntityBase>
-    extends ZfaConflictStrategy<T> {
-  const _LastWriteWinsStrategy({required this.localAt, required this.remoteAt});
-
-  final DateTime localAt;
-  final DateTime remoteAt;
-
-  @override
-  ZorphyPatch<T> resolve(ZorphyPatch<T> local, ZorphyPatch<T> remote) =>
-      localAt.isAfter(remoteAt) ? local : remote;
-}
-
-final class _CustomMergeStrategy<T extends ZorphyEntityBase>
-    extends ZfaConflictStrategy<T> {
-  const _CustomMergeStrategy(this.merge);
-
-  final ZorphyPatch<T> Function(ZorphyPatch<T> local, ZorphyPatch<T> remote)
-  merge;
-
-  @override
-  ZorphyPatch<T> resolve(ZorphyPatch<T> local, ZorphyPatch<T> remote) =>
-      merge(local, remote);
-}
-
 /// An offline-first queue of unsynced entity patches (ZFC-013).
 ///
 /// While a replica is offline every local edit is [enqueue]d as a patch keyed
@@ -191,15 +218,6 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     _pending[key] = existing == null ? patch : existing.composePatches(patch);
   }
 
-  /// Compacts the queue in place: every pending patch that carries no change
-  /// (composed down to empty by successive enqueues) is pruned, and the
-  /// surviving key→patch queue is returned as an unmodifiable snapshot
-  /// (issue #40).
-  Map<K, ZorphyPatch<T>> compactPendingPatches() {
-    _pending.removeWhere((_, patch) => patch.isEmpty);
-    return Map<K, ZorphyPatch<T>>.unmodifiable(_pending);
-  }
-
   /// Three-way merges every queued patch against [remote] and returns the
   /// merged patch per key, clearing the queue on success.
   ///
@@ -208,15 +226,9 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// is atomic: the first conflict returns an [AppFailure.conflict] and keeps
   /// the whole queue for a later retry (AGENTS.md rule 4 — the failure is
   /// typed, never a raw exception across the wire).
-  ///
-  /// [strategy], when given, resolves a conflicting pair instead of aborting:
-  /// the merge still auto-resolves disjoint and convergent edits, and only a
-  /// genuine divergence is handed to [strategy]. Without a strategy the
-  /// conflict aborts the flush as before.
   Result<Map<K, ZorphyPatch<T>>, AppFailure> flush(
-    Map<K, ZorphyPatch<T>> remote, {
-    ZfaConflictStrategy<T>? strategy,
-  }) {
+    Map<K, ZorphyPatch<T>> remote,
+  ) {
     final merged = <K, ZorphyPatch<T>>{};
     for (final entry in _pending.entries) {
       final theirPatch = remote[entry.key];
@@ -229,14 +241,31 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
         case Ok(:final value):
           merged[entry.key] = value;
         case Err(:final failure):
-          final resolver = strategy;
-          if (resolver == null) {
-            return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
-          }
-          merged[entry.key] = resolver.resolve(entry.value, theirPatch);
+          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
       }
     }
     _pending.clear();
     return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(merged);
+  }
+
+  /// Coalesces the queue to one net patch per key and drops cancelled-out keys
+  /// (ZFC-013, #46).
+  ///
+  /// [enqueue] already composes a repeated edit onto the patch queued for the
+  /// same key, so the queue holds at most one cumulative patch per key;
+  /// compaction makes that explicit and removes any key whose cumulative patch
+  /// carries no change (an edit that net-cancelled to the empty patch). The
+  /// queue is left holding exactly the returned entries, and the result is an
+  /// unmodifiable snapshot safe to iterate while the outbox keeps working.
+  Map<K, ZorphyPatch<T>> compactPendingPatches() {
+    final compacted = <K, ZorphyPatch<T>>{};
+    for (final entry in _pending.entries) {
+      if (entry.value.isNotEmpty) {
+        compacted[entry.key] = entry.value;
+      }
+    }
+    _pending.clear();
+    _pending.addAll(compacted);
+    return Map<K, ZorphyPatch<T>>.unmodifiable(compacted);
   }
 }
