@@ -86,6 +86,21 @@ void main() {
     expect(intentDigest(const _TestIntent()), isA<String>());
   });
 
+  test('ZFC-009 cache surface is exported', () {
+    final policy = CachePolicy.cacheFirst(ttl: const Duration(seconds: 1));
+    final middleware = ZfaStoreCacheMiddleware<CachePolicy, int>(
+      policy: policy,
+      decode: (raw, mode) => CachePolicy.fromWire(raw, mode: mode),
+    );
+    expect(policy, isA<CachePolicy>());
+    expect(middleware, isA<ZfaMiddleware<CachePolicy, int>>());
+    expect(middleware.mode, ZorphyWireMode.tolerant);
+    expect(
+      middleware.decodeIngress(CachePolicy.noCache().toWire()),
+      isA<Ok<CachePolicy, AppFailure>>(),
+    );
+  });
+
   test('ZFC-008 store surface is exported', () {
     final registry = ZfaTypeRegistry();
     final store = ZfaStore(registry: registry);

@@ -19,6 +19,8 @@
 <mutations version="1.2">
   <files>
     <file>lib/zuraffa_core.dart</file>
+    <file>lib/src/cache/cache_policy.dart</file>
+    <file>lib/src/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/context/cancellation_token.dart</file>
     <file>lib/src/context/cost_budget.dart</file>
     <file>lib/src/context/zfa_context.dart</file>

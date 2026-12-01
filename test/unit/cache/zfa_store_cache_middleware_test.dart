@@ -1,0 +1,446 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+/// The typed failure of an [Err], or `null` for an [Ok].
+AppFailure? _failureOf(Result<Object?, AppFailure> result) =>
+    result.fold((_) => null, (failure) => failure);
+
+/// A [ZfaHandler] over [String] that returns [value] (or fails with [failure]).
+ZfaHandler<String, String> _handler(String value, {AppFailure? failure}) {
+  Future<Result<String, AppFailure>> run(String input, ZfaContext _) async {
+    if (failure != null) return Result<String, AppFailure>.err(failure);
+    return Result<String, AppFailure>.ok('$value:$input');
+  }
+
+  return run;
+}
+
+/// A mutable clock so TTL/maxAge expiry is deterministic.
+final class _Clock {
+  _Clock(this._value);
+
+  DateTime _value;
+
+  DateTime now() => _value;
+
+  void advance(Duration by) => _value = _value.add(by);
+}
+
+/// A decoder that always succeeds — the cache tests never exercise ingress.
+ZorphyBoundaryResult<String> _okDecoder(
+  Map<String, Object?> _,
+  ZorphyWireMode _,
+) => const BoundaryOk<String>('decoded');
+
+void main() {
+  group('ZfaStoreCacheMiddleware wire-mode ingress', () {
+    test('strict mode rejects an unknown key at ingress', () {
+      final middleware = ZfaStoreCacheMiddleware<CachePolicy, String>(
+        policy: CachePolicy.noCache(),
+        mode: ZorphyWireMode.strict,
+        decode: (raw, mode) => CachePolicy.fromWire(raw, mode: mode),
+      );
+
+      final wire = <String, Object?>{
+        ...CachePolicy.noCache().toWire(),
+        'surprise': 1,
+      };
+      final result = middleware.decodeIngress(wire);
+
+      final failure = _failureOf(result);
+      expect(failure, isA<BoundaryViolationFailure>());
+      expect((failure! as BoundaryViolationFailure).violations, isNotEmpty);
+    });
+
+    test('tolerant mode ignores an unknown key at ingress', () {
+      final middleware = ZfaStoreCacheMiddleware<CachePolicy, String>(
+        policy: CachePolicy.noCache(),
+        mode: ZorphyWireMode.tolerant,
+        decode: (raw, mode) => CachePolicy.fromWire(raw, mode: mode),
+      );
+
+      final wire = <String, Object?>{
+        ...CachePolicy.noCache().toWire(),
+        'surprise': 1,
+      };
+      final result = middleware.decodeIngress(wire);
+
+      expect(result, isA<Ok<CachePolicy, AppFailure>>());
+    });
+  });
+
+  group('ZfaStoreCacheMiddleware cache policies', () {
+    test('noCache always runs the handler', () async {
+      final clock = _Clock(DateTime(2026));
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.noCache(),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> handler(String input, ZfaContext ctx) {
+        calls++;
+        return _handler('v')(input, ctx);
+      }
+
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+
+      expect(calls, 2, reason: 'noCache never reads or writes the cache');
+    });
+
+    test('cacheFirst serves a fresh hit and loads on a miss', () async {
+      final clock = _Clock(DateTime(2026));
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> handler(String input, ZfaContext ctx) {
+        calls++;
+        return _handler('v')(input, ctx);
+      }
+
+      final first = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      final second = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+
+      expect(first, Ok<String, AppFailure>('v:a'));
+      expect(second, Ok<String, AppFailure>('v:a'));
+      expect(calls, 1, reason: 'the second read is a fresh cache hit');
+
+      clock.advance(const Duration(seconds: 11));
+      final third = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(third, Ok<String, AppFailure>('v:a'));
+      expect(calls, 2, reason: 'the TTL expired, so the entry reloaded');
+    });
+
+    test(
+      'cacheFirst treats an entry exactly at its TTL as still fresh',
+      () async {
+        final clock = _Clock(DateTime(2026));
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            ZfaStoreCacheMiddleware<String, String>(
+              policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+              decode: _okDecoder,
+              clock: clock.now,
+            ),
+          ],
+        );
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext ctx,
+        ) {
+          calls++;
+          return _handler('v')(input, ctx);
+        }
+
+        await pipeline.run('a', ZfaContext.root(), handler: handler);
+        // Advance by EXACTLY the TTL: age == window is still within (<=), so the
+        // cached value is served and the handler does not run again.
+        clock.advance(const Duration(seconds: 10));
+        final hit = await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: handler,
+        );
+
+        expect(hit, Ok<String, AppFailure>('v:a'));
+        expect(calls, 1, reason: 'age == ttl is a fresh hit, not an expiry');
+      },
+    );
+
+    test('cacheFirst does not cache a failed load', () async {
+      final clock = _Clock(DateTime(2026));
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+
+      final failure = AppFailure.network(message: 'down');
+      Future<Result<String, AppFailure>> failHandler(
+        String _,
+        ZfaContext _,
+      ) async {
+        calls++;
+        return Result<String, AppFailure>.err(failure);
+      }
+
+      final first = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: failHandler,
+      );
+      final second = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: failHandler,
+      );
+
+      expect(_failureOf(first), same(failure));
+      expect(_failureOf(second), same(failure));
+      expect(calls, 2, reason: 'a failed load is never cached');
+    });
+
+    test(
+      'networkFirst loads, then falls back to a fresh cache on error',
+      () async {
+        final clock = _Clock(DateTime(2026));
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            ZfaStoreCacheMiddleware<String, String>(
+              policy: CachePolicy.networkFirst(
+                ttl: const Duration(seconds: 10),
+              ),
+              decode: _okDecoder,
+              clock: clock.now,
+            ),
+          ],
+        );
+
+        Future<Result<String, AppFailure>> okHandler(
+          String input,
+          ZfaContext ctx,
+        ) {
+          calls++;
+          return _handler('v')(input, ctx);
+        }
+
+        final ok = await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: okHandler,
+        );
+        expect(ok, Ok<String, AppFailure>('v:a'));
+
+        final failure = AppFailure.network(message: 'down');
+        Future<Result<String, AppFailure>> failHandler(
+          String _,
+          ZfaContext ctx,
+        ) async {
+          calls++;
+          return Result<String, AppFailure>.err(failure);
+        }
+
+        final fallback = await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: failHandler,
+        );
+        expect(
+          fallback,
+          Ok<String, AppFailure>('v:a'),
+          reason: 'a fresh cache served the fallback',
+        );
+        expect(calls, 2);
+      },
+    );
+
+    test('networkFirst returns the error when no cache is available', () async {
+      final failure = AppFailure.network(message: 'down');
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.networkFirst(),
+            decode: _okDecoder,
+          ),
+        ],
+      );
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: _handler('x', failure: failure),
+      );
+      expect(_failureOf(result), same(failure));
+    });
+
+    test('networkFirst returns the error when the cache is stale', () async {
+      final clock = _Clock(DateTime(2026));
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.networkFirst(ttl: const Duration(seconds: 10)),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> okHandler(
+        String input,
+        ZfaContext ctx,
+      ) {
+        return _handler('v')(input, ctx);
+      }
+
+      final ok = await pipeline.run('a', ZfaContext.root(), handler: okHandler);
+      expect(ok, isA<Ok<String, AppFailure>>());
+
+      clock.advance(const Duration(seconds: 11));
+      final failure = AppFailure.storage(message: 'gone');
+      Future<Result<String, AppFailure>> failHandler(
+        String _,
+        ZfaContext ctx,
+      ) async {
+        return Result<String, AppFailure>.err(failure);
+      }
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: failHandler,
+      );
+      expect(
+        _failureOf(result),
+        same(failure),
+        reason: 'a stale cache does not serve the fallback',
+      );
+    });
+
+    test('staleWhileRevalidate serves stale and refreshes the cache', () async {
+      final clock = _Clock(DateTime(2026));
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> handler(String input, ZfaContext ctx) {
+        calls++;
+        return _handler('v$calls')(input, ctx);
+      }
+
+      final first = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(first, Ok<String, AppFailure>('v1:a'));
+      expect(calls, 1);
+
+      // Within maxAge the cached value is served while the cache revalidates.
+      final stale = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(
+        stale,
+        Ok<String, AppFailure>('v1:a'),
+        reason: 'the stale value is served first',
+      );
+      expect(calls, 2, reason: 'revalidation ran the handler');
+
+      // The revalidation refreshed the cache, so the next read serves v2.
+      final refreshed = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(refreshed, Ok<String, AppFailure>('v2:a'));
+    });
+
+    test('staleWhileRevalidate loads when nothing is cached', () async {
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> handler(String input, ZfaContext ctx) {
+        calls++;
+        return _handler('v')(input, ctx);
+      }
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(result, Ok<String, AppFailure>('v:a'));
+      expect(calls, 1);
+    });
+
+    test('staleWhileRevalidate reloads beyond maxAge', () async {
+      final clock = _Clock(DateTime(2026));
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> handler(String input, ZfaContext ctx) {
+        calls++;
+        return _handler('v$calls')(input, ctx);
+      }
+
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      clock.advance(const Duration(seconds: 11));
+      final reloaded = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(
+        reloaded,
+        Ok<String, AppFailure>('v2:a'),
+        reason: 'beyond maxAge the value is reloaded, not served stale',
+      );
+      expect(calls, 2);
+    });
+  });
+}

@@ -1,0 +1,160 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import '../pipeline/zfa_middleware.dart';
+import '../pipeline/zfa_middlewares.dart' show intentDigest;
+import 'cache_policy.dart';
+
+/// Decodes untrusted wire data into the intent type [I] under a [ZorphyWireMode].
+///
+/// A generated union's `fromWire` has exactly this shape (the named `mode`
+/// parameter), so `CachePolicy.fromWire` — or any entity codec — can be passed
+/// directly as a middleware's [ZfaStoreCacheMiddleware.decode].
+typedef ZfaCacheDecoder<I> =
+    ZorphyBoundaryResult<I> Function(
+      Map<String, Object?> raw,
+      ZorphyWireMode mode,
+    );
+
+/// A read-through cache layer for a [ZfaStore] pipeline (ZFC-009).
+///
+/// The middleware applies a [CachePolicy] to every pass and enforces the
+/// configured [ZorphyWireMode] at the trust boundary:
+///
+/// - **Cache policy** — [intercept] runs the onion according to the policy. The
+///   `switch` over the policy is exhaustive (zero default arms), so a new
+///   [CachePolicy] variant cannot be added without this layer revisiting it.
+/// - **Wire-mode ingress** — [decodeIngress] decodes untrusted wire data with
+///   the configured [mode]. [ZorphyWireMode.strict] rejects any key the target
+///   type does not declare (a `BoundaryViolationFailure`); a
+///   [ZorphyWireMode.tolerant] decode ignores the additive unknown key.
+///
+/// Only successful (`Ok`) results are cached; a failed load is never stored, so
+/// a later call retries the source. The cache is keyed by [intentDigest] of the
+/// intent, the same value-based digest the dedupe layer uses, so value-equal
+/// intents share an entry while identity-distinct ones never collide.
+///
+/// The layer is stateful (the cache map) but, like [DedupeMiddleware], mutates
+/// it only on the synchronous path before a future settles, so two pipelines
+/// built from the same instance share one cache.
+@immutable
+final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
+  /// Creates a cache layer over [policy], decoding wire with [decode] under
+  /// [mode] (default [ZorphyWireMode.tolerant]).
+  ///
+  /// [clock] supplies "now" for TTL / maxAge checks; it defaults to
+  /// [DateTime.now] and exists so expiry is deterministic under test.
+  ZfaStoreCacheMiddleware({
+    required this.policy,
+    required this.decode,
+    this.mode = ZorphyWireMode.tolerant,
+    DateTime Function()? clock,
+    String Function(I intent)? digest,
+  }) : _clock = clock ?? DateTime.now,
+       _digest = digest ?? intentDigest;
+
+  /// The cache strategy this layer applies.
+  final CachePolicy policy;
+
+  /// The wire-decoding function used at ingress.
+  final ZfaCacheDecoder<I> decode;
+
+  /// The wire mode enforced at the trust boundary.
+  final ZorphyWireMode mode;
+
+  final DateTime Function() _clock;
+  final String Function(I intent) _digest;
+
+  final Map<String, _CacheEntry<O>> _cache = <String, _CacheEntry<O>>{};
+
+  /// Decodes untrusted [raw] wire data into [I] under the configured [mode].
+  ///
+  /// A successful decode is an [Ok] carrying the intent; a boundary failure is
+  /// an [Err] carrying a [BoundaryViolationFailure] whose violations describe
+  /// every field that did not match — so a [ZorphyWireMode.strict] decode
+  /// surfaces an unknown key instead of silently dropping it (AGENTS.md rule 4
+  /// — the failure is typed, never a raw exception across the wire).
+  Result<I, AppFailure> decodeIngress(Map<String, Object?> raw) {
+    final decoded = decode(raw, mode);
+    return decoded.fold<Result<I, AppFailure>>(
+      (value) => Result<I, AppFailure>.ok(value),
+      (error) => Result<I, AppFailure>.err(
+        AppFailure.boundaryViolation(
+          message: 'Cache ingress decode failed for ${error.targetType}',
+          violations: error.violations,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<O, AppFailure>> intercept(
+    I input,
+    ZfaContext context,
+    ZfaNext<I, O> next,
+  ) async {
+    final key = _digest(input);
+    // The exhaustive policy switch (ZFC-009): no default arm.
+    switch (policy) {
+      case NoCachePolicy():
+        return next(input, context);
+      case CacheFirstPolicy(:final ttl):
+        final hit = _fresh(key, ttl);
+        if (hit != null) return hit;
+        final result = await next(input, context);
+        _remember(key, result);
+        return result;
+      case NetworkFirstPolicy(:final ttl):
+        final result = await next(input, context);
+        if (result is Ok<O, AppFailure>) {
+          _remember(key, result);
+          return result;
+        }
+        final hit = _fresh(key, ttl);
+        return hit ?? result;
+      case StaleWhileRevalidatePolicy(:final maxAge):
+        final cached = _cache[key];
+        if (cached == null || !_within(cached.storedAt, maxAge)) {
+          final result = await next(input, context);
+          _remember(key, result);
+          return result;
+        }
+        // Serve the cached value, then revalidate for the next read.
+        final revalidated = await next(input, context);
+        _remember(key, revalidated);
+        return Ok<O, AppFailure>(cached.value);
+    }
+  }
+
+  /// A fresh (`Ok`) cache hit for [key], or `null` on a miss / expiry.
+  Result<O, AppFailure>? _fresh(String key, Duration? ttl) {
+    final entry = _cache[key];
+    if (entry == null) return null;
+    if (ttl != null && !_within(entry.storedAt, ttl)) return null;
+    return Ok<O, AppFailure>(entry.value);
+  }
+
+  /// Stores [result]'s value when it is an [Ok]; an [Err] is never cached.
+  void _remember(String key, Result<O, AppFailure> result) {
+    result.fold<void>((value) {
+      _cache[key] = _CacheEntry<O>(value, _clock());
+    }, (_) {});
+  }
+
+  /// Whether [storedAt] is no older than [window] at the current clock reading.
+  bool _within(DateTime storedAt, Duration window) {
+    final age = _clock().difference(storedAt);
+    return age <= window;
+  }
+}
+
+/// A cached value paired with the instant it was stored.
+@immutable
+final class _CacheEntry<O> {
+  const _CacheEntry(this.value, this.storedAt);
+
+  final O value;
+  final DateTime storedAt;
+}

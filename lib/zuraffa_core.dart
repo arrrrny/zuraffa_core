@@ -6,6 +6,8 @@
 /// `test/release/public_surface_test.dart`.
 library;
 
+export 'src/cache/cache_policy.dart';
+export 'src/cache/zfa_store_cache_middleware.dart';
 export 'src/context/cancellation_token.dart';
 export 'src/context/cost_budget.dart';
 export 'src/context/zfa_context.dart';
