@@ -42,16 +42,6 @@ void main() {
   test('pubspec runtime dependencies stay within the floor allowlist', () {
     final runtimeDeps = _readRuntimeDependencies('pubspec.yaml');
 
-    final nonAllowlisted = runtimeDeps.difference(runtimeAllowlist).toList()
-      ..sort();
-    expect(
-      nonAllowlisted,
-      isEmpty,
-      reason:
-          'Non-allowlisted runtime dependency(ies) in pubspec.yaml: '
-          '$nonAllowlisted. The kernel runtime floor is $runtimeAllowlist.',
-    );
-
     final forbidden = runtimeDeps.intersection(forbiddenRuntimeDeps).toList()
       ..sort();
     expect(
@@ -62,22 +52,22 @@ void main() {
           '$forbidden. These belong to the codegen/tool layer, never the '
           'hand-written runtime kernel.',
     );
+
+    final nonAllowlisted = runtimeDeps.difference(runtimeAllowlist).toList()
+      ..sort();
+    expect(
+      nonAllowlisted,
+      isEmpty,
+      reason:
+          'Non-allowlisted runtime dependency(ies) in pubspec.yaml: '
+          '$nonAllowlisted. The kernel runtime floor is $runtimeAllowlist.',
+    );
   });
 
   test(
     'every lib/**/*.dart import/export stays within the floor allowlist',
     () {
       final libPackages = _readLibPackageImports('lib');
-
-      final nonAllowlisted = libPackages.difference(runtimeAllowlist).toList()
-        ..sort();
-      expect(
-        nonAllowlisted,
-        isEmpty,
-        reason:
-            'lib/ imports/exports package(s) outside the floor allowlist: '
-            '$nonAllowlisted. Allowed: $runtimeAllowlist.',
-      );
 
       final forbidden = libPackages.intersection(forbiddenRuntimeDeps).toList()
         ..sort();
@@ -87,6 +77,16 @@ void main() {
         reason:
             'lib/ imports/exports forbidden package(s): $forbidden. The kernel '
             'must not depend on tool-time or transport/storage packages.',
+      );
+
+      final nonAllowlisted = libPackages.difference(runtimeAllowlist).toList()
+        ..sort();
+      expect(
+        nonAllowlisted,
+        isEmpty,
+        reason:
+            'lib/ imports/exports package(s) outside the floor allowlist: '
+            '$nonAllowlisted. Allowed: $runtimeAllowlist.',
       );
     },
   );
@@ -109,10 +109,14 @@ Set<String> _readRuntimeDependencies(String pubspecPath) {
       continue;
     }
 
-    // A column-0 key toggles which top-level block we are in.
+    // A column-0 key toggles which top-level block we are in. Both
+    // `dependencies:` and `dependency_overrides:` count toward the runtime
+    // floor — an override can redirect a transitive dependency, so ignoring it
+    // would leave a hole in the fail-closed gate.
     if (!line.startsWith(' ')) {
       final topLevel = RegExp(r'^([A-Za-z0-9_]+):').firstMatch(line);
-      inDependencies = topLevel?.group(1) == 'dependencies';
+      final key = topLevel?.group(1);
+      inDependencies = key == 'dependencies' || key == 'dependency_overrides';
       continue;
     }
 
@@ -141,9 +145,10 @@ Set<String> _readLibPackageImports(String dir) {
     fail('lib directory not found at $dir');
   }
 
-  final importRe = RegExp(
-    r'''^\s*(?:import|export)\s+['"]package:([A-Za-z0-9_]+)/''',
-  );
+  // Matches every `package:` occurrence on a line, not just the first, so a
+  // conditional import's fallback (`import 'package:a/a.dart' if (...)
+  // 'package:b/b.dart';`) cannot smuggle a forbidden package past the gate.
+  final importRe = RegExp(r'''package:([A-Za-z0-9_]+)/''');
 
   final packages = <String>{};
   final files =
@@ -156,10 +161,8 @@ Set<String> _readLibPackageImports(String dir) {
 
   for (final file in files) {
     for (final line in file.readAsStringSync().split('\n')) {
-      final match = importRe.firstMatch(line);
-      final name = match?.group(1);
-      if (name != null) {
-        packages.add(name);
+      for (final match in importRe.allMatches(line)) {
+        packages.add(match.group(1)!);
       }
     }
   }
