@@ -462,6 +462,29 @@ void main() {
       _honorPath('boundary', (kind) => _boundaryProbe(kind, boundaryWire));
     });
 
+    test('boundary codec: toWire → fromWire round-trips the sample entity', () {
+      // The decode half of the boundary codec (`fromWire`) is exercised here,
+      // not just `toWire`: a real `toWire` map fed back through `fromWire`
+      // must decode to an `BoundaryOk` whose entity re-encodes to the same
+      // wire map. This is what makes the file header's `toWire`/`fromWire`
+      // claim true for the boundary path (and it pins the `labels` Set form
+      // both halves agree on).
+      final descriptor = MatrixProbeDescriptor.instance;
+      final wire = descriptor.toWire(MatrixProbe.sample());
+      final decoded = descriptor.fromWire(wire);
+      expect(
+        decoded,
+        isA<BoundaryOk<MatrixProbe>>(),
+        reason: 'boundary/fromWire: a real toWire map must decode cleanly',
+      );
+      final entity = (decoded as BoundaryOk<MatrixProbe>).value;
+      expect(
+        descriptor.toWire(entity),
+        wire,
+        reason: 'boundary/fromWire: the round-trip must be wire-stable',
+      );
+    });
+
     test('patch envelope: every Enforced cell holds on real wire values', () {
       _honorPath('patch', _patchProbe);
     });
@@ -898,7 +921,7 @@ final class MatrixProbeDescriptor
     final uri = aUri is String ? Uri.tryParse(aUri) : null;
     if (uri == null) violation('/aUri', 'String', aUri);
     if (tags is! List<String>) violation('/tags', 'List<String>', tags);
-    if (labels is! List) violation('/labels', 'List<String>', labels);
+    if (labels is! Set<String>) violation('/labels', 'Set<String>', labels);
     if (scores is! Map<String, int>) violation('/scores', 'Map', scores);
     if (counts is! Map) violation('/counts', 'Map<int, String>', counts);
     if (tiers is! List) violation('/tiers', 'List<ProbeTier>', tiers);
@@ -928,7 +951,7 @@ final class MatrixProbeDescriptor
         bytes: bytes!,
         aUri: uri!,
         tags: List<String>.from(tags as List),
-        labels: Set<String>.from((labels as List).cast<String>()),
+        labels: Set<String>.from((labels as Set).cast<String>()),
         scores: (scores! as Map<String, int>).cast<String, int>(),
         counts: (counts! as Map).cast<int, String>(),
         tiers: List<ProbeTier>.from((tiers as List).cast<ProbeTier>()),

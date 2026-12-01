@@ -28,7 +28,11 @@ typedef ZfaPatchDecoder<T> = ZorphyPatch<T> Function(Map<String, Object?> wire);
 /// - **Backpressure.** [send] completes only when the transport has accepted
 ///   the frame; while the consumer has paused [patches], a pending [send] does
 ///   not complete, so a fast producer is held back rather than buffering
-///   without bound.
+///   without bound. A transport built with a [StreamBackpressurePolicy] is the
+///   exception: [patches] is piped through the policy's own bounded buffer, the
+///   base pause gate never fires, and [send] completes immediately — the policy
+///   bounds (and, per its kind, drops or fails on) the buffered patches instead
+///   of holding the producer back.
 /// - **Close.** [close] completes [patches] and tears the transport down;
 ///   sending after close is a no-op and closing twice is a no-op.
 sealed class ZfaLink<T> {
@@ -72,6 +76,10 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
   Stream<ZorphyPatch<T>> get patches {
     final policy = _backpressure;
     final stream = _controller.stream;
+    // Single-listen: `_controller` is single-subscription, and with a policy
+    // each access opens a fresh `policy.pipe(stream)` listen over it, so a
+    // second access/listen throws `StateError`. Callers must obtain [patches]
+    // once and listen once.
     return policy == null ? stream : policy.pipe(stream);
   }
 
