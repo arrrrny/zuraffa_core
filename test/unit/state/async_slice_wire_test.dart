@@ -78,5 +78,82 @@ void main() {
       }, codec: intCodec);
       expect(back.isOk, isFalse);
     });
+
+    test('a non-bool isRefreshing surfaces a /isRefreshing violation', () {
+      final back = asyncSliceFromWire<int>(<String, Object?>{
+        'kind': 'async_slice_ready',
+        'data': 1,
+        'isRefreshing': 'yes',
+      }, codec: intCodec);
+      expect(back.isOk, isFalse);
+      final err = back as BoundaryErr<AsyncSlice<int>>;
+      expect(err.violations.map((v) => v.path), contains('/isRefreshing'));
+    });
+  });
+
+  group('AsyncSlice wire depth guards', () {
+    final intCodec = ZfaCodec<int>(
+      encode: (value) => value,
+      decode: (raw) => raw is int
+          ? BoundaryOk<int>(raw)
+          : const BoundaryErr<int>(
+              targetType: 'int',
+              violations: <FieldViolation>[],
+            ),
+    );
+
+    test('toWire throws a StateError past maxDepth', () {
+      final slice = AsyncSlice<int>.idle();
+      expect(() => slice.toWire(codec: intCodec, depth: 65), throwsStateError);
+    });
+
+    test('fromWire returns a BoundaryErr past maxDepth', () {
+      final back = asyncSliceFromWire<int>(
+        <String, Object?>{'kind': 'async_slice_idle'},
+        codec: intCodec,
+        depth: 65,
+      );
+      expect(back.isOk, isFalse);
+    });
+  });
+
+  group('AsyncSlice failed-arm boundary violations', () {
+    final intCodec = ZfaCodec<int>(
+      encode: (value) => value,
+      decode: (raw) => raw is int
+          ? BoundaryOk<int>(raw)
+          : const BoundaryErr<int>(
+              targetType: 'int',
+              violations: <FieldViolation>[],
+            ),
+    );
+
+    test('a non-map failure surfaces a /failure violation', () {
+      final back = asyncSliceFromWire<int>(<String, Object?>{
+        'kind': 'async_slice_failed',
+        'failure': 'not-a-map',
+      }, codec: intCodec);
+      expect(back.isOk, isFalse);
+      final err = back as BoundaryErr<AsyncSlice<int>>;
+      expect(err.violations.map((v) => v.path), contains('/failure'));
+    });
+
+    test('a malformed failure map surfaces its violations', () {
+      final back = asyncSliceFromWire<int>(<String, Object?>{
+        'kind': 'async_slice_failed',
+        'failure': <String, Object?>{'kind': 'nope'},
+      }, codec: intCodec);
+      expect(back.isOk, isFalse);
+    });
+
+    test('a malformed staleData surfaces a violation', () {
+      final failureWire = AppFailure.network(message: 'x').toWire();
+      final back = asyncSliceFromWire<int>(<String, Object?>{
+        'kind': 'async_slice_failed',
+        'failure': failureWire,
+        'staleData': 'wrong',
+      }, codec: intCodec);
+      expect(back.isOk, isFalse);
+    });
   });
 }

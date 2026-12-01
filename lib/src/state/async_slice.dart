@@ -164,7 +164,20 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
           violations: decoded.violations,
         );
       }
-      final isRefreshing = raw['isRefreshing'] as bool? ?? false;
+      final rawIsRefreshing = raw['isRefreshing'];
+      if (rawIsRefreshing != null && rawIsRefreshing is! bool) {
+        return BoundaryErr<AsyncSlice<T>>(
+          targetType: 'AsyncSlice',
+          violations: <FieldViolation>[
+            FieldViolation(
+              path: '/isRefreshing',
+              expected: 'bool',
+              actual: rawIsRefreshing.runtimeType.toString(),
+            ),
+          ],
+        );
+      }
+      final isRefreshing = rawIsRefreshing as bool? ?? false;
       return BoundaryOk<AsyncSlice<T>>(
         AsyncSlice<T>.ready(
           data: (decoded as BoundaryOk<T>).value,
@@ -185,7 +198,11 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
           ],
         );
       }
-      final failure = AppFailure.fromWire(rawFailure);
+      final failure = AppFailure.fromWire(
+        rawFailure,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      );
       if (failure is BoundaryErr<AppFailure>) {
         return BoundaryErr<AsyncSlice<T>>(
           targetType: 'AsyncSlice',

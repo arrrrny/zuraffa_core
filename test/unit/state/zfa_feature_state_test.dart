@@ -1,7 +1,113 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../store/fixtures.dart';
+
+/// A [ZorphyPatch] double over [Product] whose [compose] actually merges the two
+/// field maps. The shared [ProductPatch.compose] returns `next` unconditionally,
+/// so a merge test built on it passes even when `PatchDraft.merge` drops the
+/// current patch (ZFC-010 review finding 🟡). This double makes the test able to
+/// fail on that regression.
+final class _MergingProductPatch implements ZorphyPatch<Product> {
+  const _MergingProductPatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Product apply(Product target) => Product(
+    id: changes['id'] as String? ?? target.id,
+    name: changes['name'] as String? ?? target.name,
+    price: (changes['price'] as num?)?.toDouble() ?? target.price,
+  );
+
+  @override
+  ZorphyPatch<Product> compose(covariant ZorphyPatch<Product> next) {
+    if (next is! _MergingProductPatch) return next;
+    return _MergingProductPatch(<String, Object?>{...changes, ...next.changes});
+  }
+
+  @override
+  ZorphyPatch<Product> invert(Product before) =>
+      const _MergingProductPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// A test-only entity whose principal key is an arbitrary [Object]. It pins the
+/// raw-key invariant: an int key `1` and a String key `'1'` must NOT collide
+/// (ZFC-010 review finding 🟠) — the bug a `.toString()` key produced.
+final class _ObjectKeyed implements ZorphyEntityBase<Object> {
+  const _ObjectKeyed(this.key);
+
+  final Object key;
+}
+
+/// The reflection-free descriptor test double for [_ObjectKeyed].
+final class _ObjectKeyedDescriptor
+    implements ZorphyEntityDescriptor<_ObjectKeyed> {
+  const _ObjectKeyedDescriptor();
+
+  @override
+  String get typeName => 'ObjectKeyed';
+
+  @override
+  Field<_ObjectKeyed, Object?> get principalKeyField =>
+      Field<_ObjectKeyed, Object?>(
+        'key',
+        (entity) => entity.key,
+        (entity, value) => _ObjectKeyed(value as Object),
+      );
+
+  @override
+  List<Field<_ObjectKeyed, Object?>> get fields =>
+      <Field<_ObjectKeyed, Object?>>[principalKeyField];
+
+  @override
+  ZorphyPatch<_ObjectKeyed> diff(_ObjectKeyed previous, _ObjectKeyed next) =>
+      throw UnimplementedError('not exercised');
+
+  @override
+  _ObjectKeyed applyPatch(
+    _ObjectKeyed entity,
+    ZorphyPatch<_ObjectKeyed> patch,
+  ) => patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(_ObjectKeyed entity) => <String, Object?>{
+    'key': entity.key,
+  };
+
+  @override
+  ZorphyBoundaryResult<_ObjectKeyed> fromWire(Map<String, Object?> raw) =>
+      BoundaryOk<_ObjectKeyed>(_ObjectKeyed(raw['key'] as Object));
+
+  @override
+  Object principalKeyOf(_ObjectKeyed entity) => entity.key;
+
+  @override
+  Field<_ObjectKeyed, Object?>? fieldByPath(String jsonPointer) =>
+      principalKeyField;
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<_ObjectKeyed> a,
+    ZorphyPatch<_ObjectKeyed> b,
+  ) => a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<_ObjectKeyed> composePatches(
+    ZorphyPatch<_ObjectKeyed> base,
+    ZorphyPatch<_ObjectKeyed> next,
+  ) => base.compose(next);
+}
 
 void main() {
   group('ZfaFeatureState<T>', () {
@@ -18,8 +124,37 @@ void main() {
       // Keyed by the principal key ('p1'), not by the whole entity.
       expect(state.sliceFor(product), isA<AsyncSliceReady<Product>>());
       expect(state.get('p1'), isA<AsyncSliceReady<Product>>());
-      expect(state.keys, <String>['p1']);
+      expect(state.keys, <Object>['p1']);
     });
+
+    test('exposes the descriptor it keys through', () {
+      final state = ZfaFeatureState<Product>(descriptor: descriptor);
+      expect(state.descriptor, same(descriptor));
+    });
+
+    test(
+      'distinct principal keys of different runtime types do not collide',
+      () {
+        final state = ZfaFeatureState<_ObjectKeyed>(
+          descriptor: const _ObjectKeyedDescriptor(),
+        );
+        const intKey = _ObjectKeyed(1);
+        const stringKey = _ObjectKeyed('1');
+        state.put(
+          intKey,
+          AsyncSlice<_ObjectKeyed>.ready(data: intKey, isRefreshing: false),
+        );
+        state.put(stringKey, AsyncSlice<_ObjectKeyed>.loading());
+
+        // `1` (int) and '1' (String) are distinct keys — no silent overwrite.
+        expect(state.length, 2);
+        expect(state.sliceFor(intKey), isA<AsyncSliceReady<_ObjectKeyed>>());
+        expect(
+          state.sliceFor(stringKey),
+          isA<AsyncSliceLoading<_ObjectKeyed>>(),
+        );
+      },
+    );
 
     test('a missing key reads as null', () {
       final state = ZfaFeatureState<Product>(descriptor: descriptor);
@@ -83,12 +218,14 @@ void main() {
 
     test('merge composes a patch onto the draft', () {
       final draft = PatchDraft<Product>(
-        initial: const ProductPatch(<String, Object?>{'name': 'New'}),
+        initial: const _MergingProductPatch(<String, Object?>{'name': 'New'}),
       );
       final merged = draft.merge(
-        const ProductPatch(<String, Object?>{'price': 19.99}),
+        const _MergingProductPatch(<String, Object?>{'price': 19.99}),
       );
-      expect(merged.toWire(), <String, Object?>{'price': 19.99});
+      // Both the current and the next patch survive the compose — the test
+      // fails if `merge` drops the current patch.
+      expect(merged.toWire(), <String, Object?>{'name': 'New', 'price': 19.99});
       // The original draft is untouched (value semantics).
       expect(draft.toWire(), <String, Object?>{'name': 'New'});
     });

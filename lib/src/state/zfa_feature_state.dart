@@ -18,10 +18,10 @@ final class ZfaFeatureState<T extends ZorphyEntityBase> {
   /// Creates an empty state that keys entities through [descriptor].
   ZfaFeatureState({required ZorphyEntityDescriptor<T> descriptor})
     : _descriptor = descriptor,
-      _byKey = <String, AsyncSlice<T>>{};
+      _byKey = <Object, AsyncSlice<T>>{};
 
   final ZorphyEntityDescriptor<T> _descriptor;
-  final Map<String, AsyncSlice<T>> _byKey;
+  final Map<Object, AsyncSlice<T>> _byKey;
 
   /// The descriptor this state keys entities through.
   ZorphyEntityDescriptor<T> get descriptor => _descriptor;
@@ -33,21 +33,21 @@ final class ZfaFeatureState<T extends ZorphyEntityBase> {
   }
 
   /// The slice stored under [key], or `null` when none is.
-  AsyncSlice<T>? get(String key) => _byKey[key];
+  AsyncSlice<T>? get(Object key) => _byKey[key];
 
   /// The slice stored under [entity]'s principal key, or `null` when none is.
   AsyncSlice<T>? sliceFor(T entity) => _byKey[_keyOf(entity)];
 
   /// Removes the slice under [key] and reports whether one was removed.
-  bool remove(String key) => _byKey.remove(key) != null;
+  bool remove(Object key) => _byKey.remove(key) != null;
 
   /// Every key currently held, in insertion order.
-  Iterable<String> get keys => _byKey.keys;
+  Iterable<Object> get keys => _byKey.keys;
 
   /// How many slices are held.
   int get length => _byKey.length;
 
-  String _keyOf(T entity) => _descriptor.principalKeyOf(entity).toString();
+  Object _keyOf(T entity) => _descriptor.principalKeyOf(entity);
 }
 
 /// An in-progress, composable patch draft over an entity of type [T] (ZFC-010).
