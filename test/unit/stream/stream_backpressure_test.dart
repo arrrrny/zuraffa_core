@@ -66,18 +66,45 @@ void main() {
       expect(buffer.drain(), <int>[1, 2, 3]);
     });
 
+    test('the shared buffer keeps the overflowing value on failure', () {
+      final buffer = ZfaBackpressureBuffer<int>(
+        StreamBackpressurePolicy.failOnOverflow(capacity: 2),
+      );
+      buffer.add(1);
+      buffer.add(2);
+      expect(buffer.overflowed, isFalse);
+      buffer.add(3);
+      expect(buffer.overflowed, isTrue);
+      // The overflowing value is still buffered: the caller fails the stream
+      // rather than silently dropping the frame.
+      expect(buffer.drain(), <int>[1, 2, 3]);
+      expect(buffer.isEmpty, isTrue);
+    });
+
     test('a negative capacity is rejected', () {
       expect(
         () => StreamBackpressurePolicy.dropOldest(capacity: 0),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('must be positive'),
+          ),
+        ),
       );
       expect(
         () => StreamBackpressurePolicy.dropLatest(capacity: -1),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.invalidValue,
+            'invalidValue',
+            -1,
+          ),
+        ),
       );
       expect(
         () => StreamBackpressurePolicy.failOnOverflow(capacity: 0),
-        throwsA(isA<ArgumentError>()),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'capacity')),
       );
     });
   });
