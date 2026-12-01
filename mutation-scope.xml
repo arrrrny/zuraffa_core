@@ -46,6 +46,32 @@
       still killed (the "outruns maxCascadeDepth" test pins calls==2).
     -->
     <regex pattern="fired\.length &gt;= maxCascadeDepth"/>
+    <!--
+      Equivalent mutant (ZFC-017): the regex-based `function.arg4` mutator
+      matches a 4-argument call and rewrites the 4th argument, but for the
+      three `FieldViolation(...)` constructions in async_sliceFromWire the
+      substitution is whitespace-only — the mutated source is token-identical
+      to the original (`actual: <x>.runtimeType.toString(),` merely reformats
+      across a newline). Verified by reconstructing each mutant and stripping
+      whitespace: byte-identical to the committed source, so no test can
+      distinguish it. Excluded with this proof rather than left as a permanent
+      survivor; the `actual` value itself is still pinned by
+      async_slice_boundary_test.dart (actual == 'String').
+    -->
+    <regex pattern="actual: [a-zA-Z]+\.runtimeType\.toString\(\),"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the generated async_slice.zorphy.dart:
+      the `function.arg2` mutator swaps the two arguments of a 2-argument
+      call, but both swapped calls are symmetric, so no input distinguishes
+      the mutant from the original:
+        - `identical(a, b)` -> `identical(b, a)` (identical is symmetric);
+        - `ZorphyCollections.equals(this.staleData, other.staleData)` ->
+          `equals(other.staleData, this.staleData)` (zorphyCollectionEquals
+          is symmetric: identical / List / Map / `a == b` all symmetric).
+      Excluded with this proof rather than left as permanent survivors.
+    -->
+    <regex pattern="return identical\(a, b\);"/>
+    <regex pattern="\sZorphyCollections\.equals\(this\.staleData, other\.staleData\)"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
