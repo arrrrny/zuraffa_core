@@ -1,0 +1,219 @@
+import 'package:meta/meta.dart';
+
+import 'zfa_deep_equals.dart';
+
+/// The verdict of a [ZfaWorldDifferentialGate] run (ZFC-016).
+enum ZfaDiffVerdict {
+  /// Every behavior landed parity or a rehearsed storm.
+  pass,
+
+  /// At least one behavior drifted, or a declared storm never fired.
+  drift,
+}
+
+/// How one behavior's world/real pair classified (ZFC-016).
+enum ZfaDiffClass {
+  /// Green in both lanes with identical payloads.
+  parity,
+
+  /// The world lane landed exactly the declared honest red while the real lane
+  /// is green.
+  stormProof,
+
+  /// Anything else — red in both lanes, red in the real lane only, green in
+  /// both with different payloads, or an undeclared world red.
+  drift,
+}
+
+/// One behavior the differential gate executes in both bindings (ZFC-016).
+@immutable
+final class ZfaDifferentialBehavior {
+  /// Creates a behavior named [name] whose world binding is [world] and whose
+  /// real-adapter binding is [real].
+  ///
+  /// [expectWorldRed] declares that the world binding is *supposed* to land an
+  /// honest red — a failure-storm behavior. Such a behavior is storm-proof only
+  /// when the world red actually fires and the real lane is green; a declared
+  /// storm that never fires is reported as unrehearsed, never silently passed.
+  const ZfaDifferentialBehavior({
+    required this.name,
+    required this.world,
+    required this.real,
+    this.expectWorldRed = false,
+  });
+
+  /// The behavior's causal name.
+  final String name;
+
+  /// Runs the behavior inside the simulated world.
+  final Object? Function() world;
+
+  /// Runs the behavior against the real-adapter harness (no world semantics).
+  final Object? Function() real;
+
+  /// Whether the world lane is declared to land an honest red.
+  final bool expectWorldRed;
+}
+
+/// One behavior's differential comparison row (ZFC-016).
+@immutable
+final class ZfaDiffRow {
+  /// Creates a comparison row.
+  const ZfaDiffRow({
+    required this.behavior,
+    required this.outcome,
+    required this.worldPassed,
+    required this.realPassed,
+    required this.payloadsEqual,
+  });
+
+  /// The behavior's name.
+  final String behavior;
+
+  /// The classification of the world/real pair.
+  final ZfaDiffClass outcome;
+
+  /// Whether the world binding landed green.
+  final bool worldPassed;
+
+  /// Whether the real binding landed green.
+  final bool realPassed;
+
+  /// Whether both lanes' payloads are equal. Only meaningful when both lanes
+  /// are green; `false` otherwise.
+  final bool payloadsEqual;
+}
+
+/// The differential run's result (ZFC-016).
+@immutable
+final class ZfaDiffReport {
+  /// Creates a report from its rows, unrehearsed storms and verdict.
+  const ZfaDiffReport({
+    required this.rows,
+    required this.unrehearsedStorms,
+    required this.verdict,
+  });
+
+  /// Every behavior's comparison row, in program order.
+  final List<ZfaDiffRow> rows;
+
+  /// The names of behaviors declared [ZfaDifferentialBehavior.expectWorldRed]
+  /// whose world binding never actually went red.
+  final List<String> unrehearsedStorms;
+
+  /// The gate's verdict.
+  final ZfaDiffVerdict verdict;
+
+  /// The number of parity rows.
+  int get parity => rows.where((r) => r.outcome == ZfaDiffClass.parity).length;
+
+  /// The number of storm-proof rows.
+  int get stormProof =>
+      rows.where((r) => r.outcome == ZfaDiffClass.stormProof).length;
+
+  /// The number of drift rows.
+  int get drift => rows.where((r) => r.outcome == ZfaDiffClass.drift).length;
+
+  /// Whether every declared storm was rehearsed.
+  bool get stormsRehearsed => unrehearsedStorms.isEmpty;
+
+  /// Whether the run proves every behavior.
+  ///
+  /// A run with no rows proves nothing, so an empty program is a **vacuous
+  /// pass** — [verdict] is [ZfaDiffVerdict.pass] because nothing drifted, but
+  /// no behavior was certified.
+  bool get provesBehaviors => rows.isNotEmpty && verdict == ZfaDiffVerdict.pass;
+}
+
+/// One binding's outcome, with any raw failure contained (ZFC-016).
+///
+/// The gate compares outcomes, never raw exceptions: a binding that throws is
+/// a red lane, and the thrown object becomes the payload for reporting. This
+/// keeps the gate total — no behavior can crash the gate itself.
+@immutable
+final class ZfaDiffOutcome {
+  const ZfaDiffOutcome._(this.passed, this.payload);
+
+  /// Runs [run], capturing either its value or the object it threw.
+  factory ZfaDiffOutcome.of(Object? Function() run) {
+    try {
+      return ZfaDiffOutcome._(true, run());
+    } on Object catch (error) {
+      return ZfaDiffOutcome._(false, error);
+    }
+  }
+
+  /// Whether the binding returned instead of throwing.
+  final bool passed;
+
+  /// The returned value, or the thrown object when [passed] is false.
+  final Object? payload;
+}
+
+/// The world differential gate (ZFC-016): the same behaviors must be green
+/// against the simulated world AND against the real-adapter harness.
+///
+/// The gate executes every [ZfaDifferentialBehavior] twice — once through its
+/// world binding (virtual clock, latency bands, failure storms) and once
+/// through its real binding (the direct harness, no world semantics) — then
+/// classifies the pair:
+///
+/// - [ZfaDiffClass.parity] — green in both lanes with identical payloads. This
+///   is the literal proof that the simulation layer did not corrupt the
+///   functional outcome.
+/// - [ZfaDiffClass.stormProof] — the world lane landed exactly the declared
+///   honest red while the real lane is green: the storm did what its schedule
+///   declared. Recorded as rehearsed, never silently passed.
+/// - [ZfaDiffClass.drift] — everything else: red in both lanes, red in the
+///   real lane only, green in both with different payloads, or a world red the
+///   program does not explain. Drift fails the gate.
+///
+/// A declared storm that never fired is reported in
+/// [ZfaDiffReport.unrehearsedStorms] and fails the gate: unrehearsed failure
+/// semantics are a finding, not a pass.
+final class ZfaWorldDifferentialGate {
+  /// Creates a gate.
+  const ZfaWorldDifferentialGate();
+
+  /// Runs [program] in both bindings and classifies every behavior.
+  ZfaDiffReport run(List<ZfaDifferentialBehavior> program) {
+    final rows = <ZfaDiffRow>[];
+    final unrehearsed = <String>[];
+    for (final behavior in program) {
+      final world = ZfaDiffOutcome.of(behavior.world);
+      final real = ZfaDiffOutcome.of(behavior.real);
+      final payloadsEqual =
+          world.passed &&
+          real.passed &&
+          zfaDeepEquals(world.payload, real.payload);
+      final ZfaDiffClass outcome;
+      if (world.passed && real.passed) {
+        outcome = payloadsEqual ? ZfaDiffClass.parity : ZfaDiffClass.drift;
+      } else if (!world.passed && real.passed && behavior.expectWorldRed) {
+        outcome = ZfaDiffClass.stormProof;
+      } else {
+        outcome = ZfaDiffClass.drift;
+      }
+      if (behavior.expectWorldRed && world.passed) {
+        unrehearsed.add(behavior.name);
+      }
+      rows.add(
+        ZfaDiffRow(
+          behavior: behavior.name,
+          outcome: outcome,
+          worldPassed: world.passed,
+          realPassed: real.passed,
+          payloadsEqual: payloadsEqual,
+        ),
+      );
+    }
+    final drifted = rows.any((r) => r.outcome == ZfaDiffClass.drift);
+    return ZfaDiffReport(
+      rows: List<ZfaDiffRow>.unmodifiable(rows),
+      unrehearsedStorms: List<String>.unmodifiable(unrehearsed),
+      verdict: drifted || unrehearsed.isNotEmpty
+          ? ZfaDiffVerdict.drift
+          : ZfaDiffVerdict.pass,
+    );
+  }
+}

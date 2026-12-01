@@ -1,0 +1,213 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+/// One malformed-input probe against an entity's wire boundary (ZFC-016).
+@immutable
+final class ZfaFuzzCase {
+  /// Creates a fuzz case identified by [id] that feeds [wire] at [pointer].
+  const ZfaFuzzCase({
+    required this.id,
+    required this.pointer,
+    required this.category,
+    required this.wire,
+    required this.corpusIndex,
+  });
+
+  /// The stable, document-order case id (`BF-###`).
+  final String id;
+
+  /// The JSON pointer the case attacks (`/` for the whole document).
+  final String pointer;
+
+  /// The malformed-input category (`empty-document`, `missing`, `null`,
+  /// `wrong-type`).
+  final String category;
+
+  /// The wire document this case feeds the boundary decoder.
+  final Map<String, Object?> wire;
+
+  /// The corpus entry this case was derived from.
+  final int corpusIndex;
+}
+
+/// One fuzz case's result (ZFC-016).
+@immutable
+final class ZfaFuzzOutcome {
+  /// Creates an outcome for [probe].
+  const ZfaFuzzOutcome({required this.probe, required this.refused});
+
+  /// The case this outcome belongs to.
+  final ZfaFuzzCase probe;
+
+  /// Whether the boundary decoder refused the malformed wire with a typed
+  /// [ZorphyBoundaryResult] error rather than accepting it.
+  final bool refused;
+}
+
+/// A corpus entry the runner could not seed cases from (ZFC-016).
+@immutable
+final class ZfaFuzzRejection {
+  /// Creates a rejection for the corpus [index] with [reason].
+  const ZfaFuzzRejection({required this.index, required this.reason});
+
+  /// The corpus entry's index.
+  final int index;
+
+  /// Why the entry was unusable as a fuzz seed.
+  final String reason;
+}
+
+/// The boundary fuzz run's result (ZFC-016).
+@immutable
+final class ZfaFuzzReport {
+  /// Creates a fuzz report.
+  const ZfaFuzzReport({
+    required this.rows,
+    required this.rejected,
+    required this.corpusSize,
+  });
+
+  /// Every fuzz case's outcome, in stable order.
+  final List<ZfaFuzzOutcome> rows;
+
+  /// Corpus entries that could not seed cases.
+  final List<ZfaFuzzRejection> rejected;
+
+  /// How many corpus entries the runner was given.
+  final int corpusSize;
+
+  /// The number of cases the boundary refused with a typed error.
+  int get cleanCases => rows.where((row) => row.refused).length;
+
+  /// The number of cases the boundary wrongly accepted.
+  int get leakedCases => rows.where((row) => !row.refused).length;
+
+  /// Whether the run covered every boundary and refused every malformed value.
+  ///
+  /// A run that produced no cases proves nothing, so it is never [passed]; an
+  /// unusable corpus entry is a failed seed, not a silent skip.
+  bool get passed => rows.isNotEmpty && leakedCases == 0 && rejected.isEmpty;
+}
+
+/// A boundary fuzz runner over one entity type's generated wire boundary
+/// (ZFC-016).
+///
+/// Trust boundaries are where a malformed payload must never become a raw
+/// `TypeError` or, worse, an accepted entity: the run crosses every generated
+/// field ([ZorphyEntityDescriptor.fields]) with every malformed kind (absent,
+/// `null`, wrong type) and adds one whole-document case per corpus entry. The
+/// cases are derived mechanically — never from a hand-written list — so a new
+/// field cannot ship without its boundary cases.
+///
+/// The run is deterministic: the same descriptor and corpus produce the same
+/// case ids in the same order, and repeated [run] calls are identical.
+///
+/// A corpus entry the decoder cannot round-trip is reported as a
+/// [ZfaFuzzRejection] and contributes no cases: a malformed seed cannot prove
+/// a boundary.
+final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
+  /// Creates a fuzz runner over [descriptor]'s boundary, seeding from [corpus].
+  ///
+  /// The corpus must not be empty: a fuzz run with nothing to seed from would
+  /// be a vacuous green, so it is refused here rather than reported as a pass.
+  ZfaBoundaryFuzzRunner({
+    required ZorphyEntityDescriptor<T> descriptor,
+    required List<Map<String, Object?>> corpus,
+  }) : _descriptor = descriptor,
+       _corpus = List<Map<String, Object?>>.of(corpus) {
+    if (_corpus.isEmpty) {
+      throw ArgumentError.value(corpus, 'corpus', 'must not be empty');
+    }
+  }
+
+  final ZorphyEntityDescriptor<T> _descriptor;
+  final List<Map<String, Object?>> _corpus;
+
+  /// Runs every derived case over every usable corpus entry.
+  ZfaFuzzReport run() {
+    final rows = <ZfaFuzzOutcome>[];
+    final rejected = <ZfaFuzzRejection>[];
+    for (var index = 0; index < _corpus.length; index++) {
+      final seed = _corpus[index];
+      if (!_descriptor.fromWire(seed).isOk) {
+        rejected.add(
+          ZfaFuzzRejection(
+            index: index,
+            reason: 'corpus entry $index is not a valid wire document',
+          ),
+        );
+        continue;
+      }
+      for (final probe in _casesFor(seed, index)) {
+        rows.add(
+          ZfaFuzzOutcome(
+            probe: probe,
+            refused: !_descriptor.fromWire(probe.wire).isOk,
+          ),
+        );
+      }
+    }
+    return ZfaFuzzReport(
+      rows: List<ZfaFuzzOutcome>.unmodifiable(rows),
+      rejected: List<ZfaFuzzRejection>.unmodifiable(rejected),
+      corpusSize: _corpus.length,
+    );
+  }
+
+  /// The cases for one corpus entry, ids keyed by (entry, pointer, category).
+  List<ZfaFuzzCase> _casesFor(Map<String, Object?> seed, int corpusIndex) {
+    final cases = <ZfaFuzzCase>[
+      ZfaFuzzCase(
+        id: _id(corpusIndex, '/'),
+        pointer: '/',
+        category: 'empty-document',
+        wire: const <String, Object?>{},
+        corpusIndex: corpusIndex,
+      ),
+    ];
+    final malformed = <String, Map<String, Object?>>{};
+    for (final field in _descriptor.fields) {
+      final name = field.name;
+      malformed['$name/missing'] = Map<String, Object?>.of(seed)..remove(name);
+      malformed['$name/null'] = <String, Object?>{...seed, name: null};
+      malformed['$name/wrong-type'] = <String, Object?>{
+        ...seed,
+        name: _wrongTypeFor(seed[name]),
+      };
+    }
+    malformed.forEach((route, wire) {
+      final parts = route.split('/');
+      cases.add(
+        ZfaFuzzCase(
+          id: _id(corpusIndex, route),
+          pointer: '/${parts.first}',
+          category: parts.last,
+          wire: wire,
+          corpusIndex: corpusIndex,
+        ),
+      );
+    });
+    return cases;
+  }
+
+  /// The stable id over (corpus entry, pointer, category).
+  static String _id(int corpusIndex, String route) =>
+      'BF-$corpusIndex-${route.replaceAll('/', ':')}';
+
+  /// A value guaranteed to be the wrong type for the field currently holding
+  /// [value].
+  ///
+  /// A fixed sentinel cannot serve every field: `{}` is a *valid* wire value
+  /// for an object- or map-typed field, so a boundary that correctly accepts
+  /// it would be reported as a spurious leak. The sentinel is therefore
+  /// derived from the seed value's own runtime type — a value of a kind the
+  /// field is not holding — so the probe is malformed for that field no matter
+  /// which kind it is.
+  static Object? _wrongTypeFor(Object? value) {
+    if (value is String) return 0;
+    if (value is num) return 'not-a-number';
+    if (value is bool) return 'not-a-boolean';
+    if (value is List) return <String, Object?>{};
+    if (value is Map) return <Object?>[];
+    return <String, Object?>{};
+  }
+}

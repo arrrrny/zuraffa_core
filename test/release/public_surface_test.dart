@@ -192,6 +192,38 @@ void main() {
     await loopback.close();
   });
 
+  test('ZFC-016 proof surface is exported', () async {
+    final clock = ZfaVirtualClock(1);
+    expect(clock.now, clock.epoch);
+    expect(clock.advance(const Duration(seconds: 1)), isNot(clock.epoch));
+
+    final detector = ZfaSignalLeakDetector()..watch(Object());
+    final leakReport = await detector.verify(() async {});
+    expect(leakReport.watchedCount, 1);
+    expect(detector.watchedCount, 1);
+
+    final harness = ZfaProofHarness(mutants: const <ZfaSeededMutant>[]).run();
+    expect(harness.mutants, isEmpty);
+    expect(harness.certified, isFalse);
+
+    const gate = ZfaWorldDifferentialGate();
+    final diff = gate.run(const <ZfaDifferentialBehavior>[]);
+    expect(diff.verdict, ZfaDiffVerdict.pass);
+    expect(diff.provesBehaviors, isFalse);
+
+    final fuzz = ZfaBoundaryFuzzRunner<Product>(
+      descriptor: ProductDescriptor.instance,
+      corpus: <Map<String, Object?>>[
+        <String, Object?>{'id': 'p1', 'name': 'Widget', 'price': 1.0},
+      ],
+    ).run();
+    expect(fuzz.passed, isTrue);
+    expect(fuzz.rows, isNotEmpty);
+
+    expect(ZfaMutantVariant.values, hasLength(2));
+    expect(ZfaDiffClass.values, hasLength(3));
+  });
+
   test('ZFC-014 WAL journal + supervisor surface is exported', () {
     final journal = ZfaWalJournal();
     final supervisor = ZfaSupervisor(

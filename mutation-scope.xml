@@ -29,6 +29,13 @@
     <file>lib/src/pipeline/zfa_middleware.dart</file>
     <file>lib/src/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/pipeline/zfa_reaction_bus.dart</file>
+    <file>lib/src/proof/zfa_boundary_fuzz_runner.dart</file>
+    <file>lib/src/proof/zfa_deep_equals.dart</file>
+    <file>lib/src/proof/zfa_proof.dart</file>
+    <file>lib/src/proof/zfa_proof_harness.dart</file>
+    <file>lib/src/proof/zfa_signal_leak_detector.dart</file>
+    <file>lib/src/proof/zfa_virtual_clock.dart</file>
+    <file>lib/src/proof/zfa_world_differential_gate.dart</file>
     <file>lib/src/signals/zfa_signals.dart</file>
     <file>lib/src/state/async_slice.dart</file>
     <file>lib/src/state/zfa_feature_state.dart</file>
@@ -82,6 +89,19 @@
     -->
     <regex pattern="return identical\(a, b\);"/>
     <regex pattern="\sZorphyCollections\.equals\(this\.staleData, other\.staleData\)"/>
+    <!--
+      Equivalent mutant (ZFC-017) in ZfaWorldDifferentialGate.run: the
+      `function.arg2` mutator swaps the two arguments of the payload comparison
+      `zfaDeepEquals(world.payload, real.payload)` ->
+      `zfaDeepEquals(real.payload, world.payload)`, but zfaDeepEquals is
+      symmetric — `identical(a, b)`, the Map and List structural recursions,
+      and the terminal `a == b` are all symmetric in their two operands — so no
+      input distinguishes the swapped call from the original. Excluded with
+      this proof rather than left as a permanent survivor; the comparison itself
+      is still pinned by the parity/drift tests (equal payloads -> parity,
+      differing payloads -> drift) in zfa_world_differential_gate_test.dart.
+    -->
+    <regex pattern="\szfaDeepEquals\(\s*(world\.payload,\s*real\.payload|real\.payload,\s*world\.payload)\s*\)"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
