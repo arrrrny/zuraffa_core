@@ -20,6 +20,7 @@
   <files>
     <file>lib/zuraffa_core.dart</file>
     <file>lib/src/cache/cache_policy.dart</file>
+    <file>lib/src/cache/cache_policy.zorphy.dart</file>
     <file>lib/src/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/context/cancellation_token.dart</file>
     <file>lib/src/context/cost_budget.dart</file>
@@ -119,6 +120,28 @@
       not `);`) and stay in the sweep.
     -->
     <regex pattern="\sresolve\(ZorphyPatch&lt;T&gt; local, ZorphyPatch&lt;T&gt; remote\);"/>
+    <!--
+      Unreachable code (ZFC-017 ledger row 4): the union root's `toWire` is
+      emitted by zorphy's shared_part_builder, but every variant leaf declares
+      its OWN `toWire`, and the union is sealed — so dynamic dispatch always
+      picks a leaf implementation and the root body can never run. Its
+      `maxDepth = 64` default is therefore unreadable, and `64` -> `-64`
+      (`builtin.number.negative` at cache_policy.zorphy.dart:104) survives every
+      possible test. Proven empirically on this commit, not assumed: inserting
+      `throw StateError('ROOT-TOCODE-WIRE-REACHED')` as the first statement of
+      that body leaves `dart test -j 2 test/unit/cache` at 59/59 green.
+      The pattern is anchored on the body's UNIQUE first line
+      (`final value = this;`), which only the generated union root emits — the
+      five identical `toWire({int depth = 0, int maxDepth = 64})` signatures in
+      this file (root + four leaves) stay fully mutable, and the four leaf
+      defaults are killed by the leaf entry-point tests in
+      test/unit/cache/cache_policy_wire_matrix_test.dart. The same anchor also
+      covers app_failure.zorphy.dart's root, which is the identical shape.
+      Fixing this properly belongs to the codegen (the root method should not be
+      emitted when every leaf overrides it); until then it is excluded with this
+      proof rather than left as a permanent unkillable survivor.
+    -->
+    <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\) \{\n    final value = this;" dotAll="true"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
