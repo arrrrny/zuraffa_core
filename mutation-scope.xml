@@ -91,10 +91,14 @@
         - `ZorphyCollections.equals(this.staleData, other.staleData)` ->
           `equals(other.staleData, this.staleData)` (zorphyCollectionEquals
           is symmetric: identical / List / Map / `a == b` all symmetric).
+      The combined `equals` pattern below also covers the identical shape in
+      app_failure.zorphy.dart (`this.violations, other.violations`), so a
+      future asymmetric field name is NOT silently excluded — only the two
+      proven-symmetric argument swaps are.
       Excluded with this proof rather than left as permanent survivors.
     -->
     <regex pattern="return identical\(a, b\);"/>
-    <regex pattern="\sZorphyCollections\.equals\(this\.staleData, other\.staleData\)"/>
+    <regex pattern="\sZorphyCollections\.equals\(this\.(?:staleData|violations), other\.(?:staleData|violations)\)"/>
     <!--
       Equivalent mutant (ZFC-017) in ZfaWorldDifferentialGate.run: the
       `function.arg2` mutator swaps the two arguments of the payload comparison
@@ -131,20 +135,6 @@
     -->
     <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\) \{\n    final value = this;" dotAll="true"/>
     <!--
-      Equivalent mutant (ZFC-017) in app_failure.zorphy.dart: the
-      `function.arg2` mutator swaps the two arguments of
-      `ZorphyCollections.equals(this.violations, other.violations)` ->
-      `equals(other.violations, this.violations)`. zorphyCollectionEquals is
-      symmetric (`identical(a, b)`, the List and Map structural recursions, and
-      the terminal `a == b` are all symmetric in their two operands), so the
-      swapped call answers exactly what the original answers for every pair of
-      payloads. Same shape as the `staleData` exclusion above. Excluded with
-      this proof rather than left as a permanent survivor; the comparison itself
-      is still pinned by the one-field-differing inequality test for the
-      `violations` payload in test/unit/app_failure_wire_matrix_test.dart.
-    -->
-    <regex pattern="\sZorphyCollections\.equals\(this\.violations, other\.violations\)"/>
-    <!--
       Equivalent mutants (ZFC-017) in the app_failure.zorphy.dart mock seeders:
       the `seed + 248` offset is mutated two ways — `builtin.arith.add`
       (`seed - 248`) and `builtin.number.negative` (the constant becomes
@@ -152,13 +142,15 @@
       even, so `(seed + 248) % 2 == 0` only ever reads the PARITY of `seed`:
       `(s + 248) % 2 == (s - 248) % 2 == (s + -248) % 2 == s % 2` for every int.
       Measured, not assumed: an exhaustive sweep over s in [-500, 500] finds 0
-      mismatches. The pattern is anchored on the offset alone, so the `==` in
-      the same expression is NOT excluded — that polarity is a real mutant and
-      stays in the sweep, killed by the `seed: 3` (odd, not retryable) /
+      mismatches. The pattern is anchored on the FULL parity context
+      `(seed + 248) % 2`, so a future `(seed + 248)` used outside a `% 2`
+      (e.g. an `int` or `List`-length seed field) is NOT excluded and stays
+      live; the `==` in the same expression is likewise NOT excluded — that
+      polarity is a real mutant, killed by the `seed: 3` (odd, not retryable) /
       `seed: 4` (even, retryable) assertions in
       test/unit/app_failure_wire_matrix_test.dart.
     -->
-    <regex pattern="\(seed \+ 248\)"/>
+    <regex pattern="\(seed \+ 248\) % 2"/>
     <!--
       Equivalent mutant (ZFC-017) in AppFailureMockData.single:
       `switch (seed % 10)` -> `switch (seed % -10)`
