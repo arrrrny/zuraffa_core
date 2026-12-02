@@ -41,6 +41,7 @@
     <file>lib/src/proof/zfa_world_differential_gate.dart</file>
     <file>lib/src/signals/zfa_signals.dart</file>
     <file>lib/src/state/async_slice.dart</file>
+    <file>lib/src/state/async_slice.zorphy.dart</file>
     <file>lib/src/state/zfa_feature_state.dart</file>
     <file>lib/src/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/store/in_memory_zfa_store.dart</file>
