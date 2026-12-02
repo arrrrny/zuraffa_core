@@ -163,14 +163,28 @@ final class ZfaStore {
   ) {
     final current = descriptor.schemaVersion;
     final rawVersion = raw['schemaVersion'];
+    // A non-int `schemaVersion` is treated as v1 here; the generated fromWire
+    // still raises a field violation for it, so decode surfaces a typed
+    // AppFailure rather than passing garbage silently.
     final fromVersion = rawVersion is int ? rawVersion : 1;
     final migrate = descriptor.migrateWire;
     var effective = raw;
     if (migrate != null && fromVersion < current) {
-      effective = <String, Object?>{
-        ...migrate(raw, fromVersion),
-        'schemaVersion': current,
-      };
+      try {
+        effective = <String, Object?>{
+          ...migrate(raw, fromVersion),
+          'schemaVersion': current,
+        };
+      } on Object catch (error) {
+        return Result<T, AppFailure>.err(
+          AppFailure.boundaryViolation(
+            message:
+                'decode failed for ${descriptor.typeName}: '
+                'migrateWire threw $error',
+            violations: <FieldViolation>[],
+          ),
+        );
+      }
     }
     return descriptor
         .fromWire(effective)

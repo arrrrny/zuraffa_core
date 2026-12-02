@@ -101,6 +101,41 @@ void main() {
       final failure = result.fold((_) => null, (error) => error);
       expect(failure, isA<AppFailure>());
     });
+
+    test('a future-version payload (schemaVersion > current) becomes a typed '
+        'AppFailure', () {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      // schemaVersion 3 against a v2 descriptor: fromWire raises a field
+      // violation for persistedVersion > schemaVersion, which decode must
+      // surface as a typed AppFailure rather than a silent pass-through.
+      final future = <String, Object?>{
+        'schemaVersion': 3,
+        'id': 'p8',
+        'name': 'Future',
+        'price': 8.0,
+      };
+
+      final result = store.decode<Product>(
+        _StrictVersionV2Descriptor.instance,
+        future,
+      );
+      expect(result, isA<Err<Product, AppFailure>>());
+      expect(result.fold((_) => null, (error) => error), isA<AppFailure>());
+    });
+
+    test('a throwing migrateWire becomes a typed AppFailure, never a throw', () {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      // A v1 payload (no schemaVersion) routed through an upcaster that throws:
+      // the raw exception must be caught at the decode seam.
+      final result = store.decode<Product>(
+        _ThrowingMigrateV2Descriptor.instance,
+        <String, Object?>{'id': 'p9', 'title': 'Boom', 'price': 9.0},
+      );
+      expect(result, isA<Err<Product, AppFailure>>());
+      final failure = result.fold((_) => null, (error) => error);
+      expect(failure, isA<AppFailure>());
+      expect(failure!.message, contains('migrateWire threw'));
+    });
   });
 
   group('InMemoryZfaStore.decode — delegates to the store seam', () {
@@ -268,8 +303,145 @@ final class _MigratingProductDescriptor
   ) => base.compose(next);
 }
 
-/// A v2 [Product] descriptor with NO upcaster — pins that `decode` never
-/// fabricates a migration the descriptor did not declare.
+/// A v2 [Product] descriptor whose upcaster THROWS — pins that `decode` catches
+/// a throwing `migrateWire` at the seam instead of letting the raw exception
+/// escape (the "never a raw exception" promise, AGENTS.md rule 4).
+final class _ThrowingMigrateV2Descriptor
+    implements ZorphyEntityDescriptor<Product> {
+  const _ThrowingMigrateV2Descriptor();
+
+  static const _ThrowingMigrateV2Descriptor instance =
+      _ThrowingMigrateV2Descriptor();
+
+  static Map<String, Object?> _throw(Map<String, Object?> _, int _) =>
+      throw StateError('hand-written upcaster blew up');
+
+  @override
+  String get typeName => 'Product';
+
+  @override
+  int get schemaVersion => 2;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => _throw;
+
+  @override
+  Field<Product, Object?> get principalKeyField =>
+      ProductDescriptor.instance.principalKeyField;
+
+  @override
+  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      ProductDescriptor.instance.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Product entity) =>
+      ProductDescriptor.instance.toWire(entity);
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
+      ProductDescriptor.instance.fromWire(raw);
+
+  @override
+  Object principalKeyOf(Product entity) => entity.id;
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      ProductDescriptor.instance.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> a,
+    ZorphyPatch<Product> b,
+  ) => a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> base,
+    ZorphyPatch<Product> next,
+  ) => base.compose(next);
+}
+
+/// A v2 [Product] descriptor whose `fromWire` reproduces the generated
+/// future-version guard: a persisted `schemaVersion` AHEAD of the descriptor's
+/// current version yields a [FieldViolation] rather than a silent pass-through.
+final class _StrictVersionV2Descriptor
+    implements ZorphyEntityDescriptor<Product> {
+  const _StrictVersionV2Descriptor();
+
+  static const _StrictVersionV2Descriptor instance =
+      _StrictVersionV2Descriptor();
+
+  static const int _current = 2;
+
+  @override
+  String get typeName => 'Product';
+
+  @override
+  int get schemaVersion => _current;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
+  Field<Product, Object?> get principalKeyField =>
+      ProductDescriptor.instance.principalKeyField;
+
+  @override
+  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      ProductDescriptor.instance.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Product entity) =>
+      ProductDescriptor.instance.toWire(entity);
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) {
+    final persisted = raw['schemaVersion'];
+    if (persisted is int && persisted > _current) {
+      return BoundaryErr<Product>(
+        targetType: 'Product',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return ProductDescriptor.instance.fromWire(raw);
+  }
+
+  @override
+  Object principalKeyOf(Product entity) => entity.id;
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      ProductDescriptor.instance.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> a,
+    ZorphyPatch<Product> b,
+  ) => a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> base,
+    ZorphyPatch<Product> next,
+  ) => base.compose(next);
+}
+
 final class _NoMigrateV2Descriptor implements ZorphyEntityDescriptor<Product> {
   const _NoMigrateV2Descriptor();
 
