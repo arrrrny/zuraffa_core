@@ -1,3 +1,10 @@
+## 8.0.0-dev.3
+
+- Publishes from `master` on the lockstep `8.0.0-dev.N` line. Carries the
+  merged `feat/issue-44` descriptor seam (wire `migrateWire` wrapped in
+  try/catch at the decode seam) and the release-gate release tests
+  (`dependency_boundary_test`, `wire_capability_matrix_test`).
+
 ## 8.0.0-dev.1
 
 - Docs: comprehensive `README.md` — the kernel's surface (Result/AppFailure,
