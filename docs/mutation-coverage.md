@@ -1,0 +1,91 @@
+# Mutation coverage — the road to a 100% mutant-free kernel
+
+Companion to `mutation-scope.xml` (the sweep's single source of truth) and
+`scripts/mutation_gate.sh` (the gate). The rule in `AGENTS.md` is that every
+`lib/**/*.dart` source is in scope; this document tracks where that rule is not
+yet satisfied and the order in which the gaps close.
+
+## Method
+
+One file = one commit = one stacked **draft** PR. A PR that changes `lib/`, the
+manifest, or the gate script triggers the full aggregate sweep in
+`.github/workflows/ci.yaml` (`mutation_gate`), and that aggregate verdict on the
+PR head is the only merge authority — never a local run. Local sweeps are used
+only to drive the test-writing loop, with a narrowed test target (a narrowed run
+that reports zero survivors implies the full run does too, because the CI sweep
+is a superset of those tests).
+
+## Where master stands
+
+`8f7315c` — `mutation_gate: pass — 100% of 448 mutants killed in the mutation
+scope` (33 source files, ~28 min of CI wall time). Nothing scoped has a
+survivor; the gap is entirely files that never entered the manifest.
+
+Enumerating every `lib/**/*.dart` file with the same rule set gives **1400
+mutants across 38 files**. The 33 listed files carry 460 of them (448 survive the
+manifest's five `<exclude>` regexes), so **940 mutants in 5 unlisted files are
+unswept**:
+
+| File | Mutants | In scope | Status |
+|---|---:|---|---|
+| `lib/src/failure/result.dart` | 16 | no | **row 1** — locally swept clean (16/16 killed) against `test/unit/result_test.dart` |
+| `lib/src/failure/app_failure.dart` | 2 | no | **row 2** — 1 survivor: `builtin.function.removeVoidCall2` at line 134 deletes the `_failureLog.warning(...)` call and every test still passes |
+| `lib/src/state/async_slice.zorphy.dart` | 31 | no | **row 3** — generated part |
+| `lib/src/cache/cache_policy.zorphy.dart` | 137 | no | **row 4** — generated part |
+| `lib/src/failure/app_failure.zorphy.dart` | 754 | no | **row 5** — generated part, the bulk of the gap |
+| the 33 listed files | 460 (448 after excludes) | yes | 100% killed on master |
+
+## Why the generated parts are a real gap
+
+`mutation_test` 1.8.1 mutates exactly the files the manifest lists; a `part`
+file does **not** ride along with its library. Proven on `8f7315c`: a sweep of
+`lib/src/state/async_slice.dart` alone reports 39 mutations, every one of them
+attributed to `classname="lib/src/state/async_slice.dart"` — the 31 mutants in
+`async_slice.zorphy.dart` are absent. So the three `.zorphy.dart` parts are
+wholly unswept, and the `<exclude>` proofs in the manifest that describe
+mutants in `async_slice.zorphy.dart` are inert until that file is listed. Row 3
+makes them live: whatever they exclude must then either be killed or stay
+excluded with a proof that CI actually evaluates.
+
+Generated wire codecs are runtime behavior (this package emits nothing at
+runtime, so `lib/` *is* the shipped runtime), which is why they belong in scope
+rather than in a proof layer.
+
+## Rows
+
+Rows stack; each rebases onto the merged master before its `prep`, and only one
+gate-triggering branch runs at a time so the self-hosted-style queue stays
+drained.
+
+1. **Row 1 — `failure/result.dart`.** Manifest line only; the existing suite
+   already kills all 16 mutants. Also opens this ledger.
+2. **Row 2 — `failure/app_failure.dart`.** Needs one new pin: `$AppFailure.from`
+   must emit its structured `Logger` record (name `zuraffa_core.failure`, level
+   WARNING, carrying the raw `error` and the `stackTrace`) — see
+   `test/unit/link/zfa_link_test.dart` for the `onRecord` capture idiom. Without
+   it, the log line is dead code to the sweep.
+3. **Row 3 — `state/async_slice.zorphy.dart`** (31). Small generated surface;
+   it validates that generated parts can be killed under this rule set and turns
+   the two inert `async_slice.zorphy.dart` excludes into either real kills or
+   re-proven exclusions.
+4. **Row 4 — `cache/cache_policy.zorphy.dart`** (137).
+5. **Row 5 — `failure/app_failure.zorphy.dart`** (754). The heavy row: expect a
+   meaningful CI sweep-time increase; if the aggregate sweep stops fitting the
+   runner budget, shard the sweep the way zorphy's specs/440 gate-sharding does
+   rather than dropping files from scope.
+6. **Capstone — inventory completeness guard.** A `test/release/` test that
+   walks `lib/**/*.dart` and fails when any source is missing from
+   `mutation-scope.xml`, so the `AGENTS.md` rule becomes mechanical and this
+   table cannot rot back.
+
+## Notes for whoever drives a row
+
+- A scoped file with 0 mutants is a **vacuous pass**, not coverage; the gate
+  says so explicitly. Kill the first mutant, don't list an empty file.
+- Equivalent mutants are handled the way ZFC-017 already does it: prefer a
+  behavior-preserving production simplification that removes the mutable
+  boundary; fall back to an `<exclude>` regex only with a written proof next to
+  it, because a bare exclusion is how coverage silently disappears.
+- `blocked` mutants (timeouts, `notCovered`) count as NOT killed here
+  (`failures + errors` must be 0), so a test that hangs the suite reddens the
+  gate just like a survivor.
