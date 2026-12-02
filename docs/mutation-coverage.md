@@ -23,13 +23,13 @@ survivor; the gap is entirely files that never entered the manifest.
 
 Enumerating every `lib/**/*.dart` file with the same rule set gives **1400
 mutants across 38 files**. The 33 listed files carry 460 of them (448 survive the
-manifest's five `<exclude>` regexes), so **940 mutants in 5 unlisted files are
+manifest's six `<exclude>` regexes), so **940 mutants in 5 unlisted files are
 unswept**:
 
 | File | Mutants | In scope | Status |
 |---|---:|---|---|
-| `lib/src/failure/result.dart` | 16 | no | **row 1** — locally swept clean (16/16 killed) against `test/unit/result_test.dart` |
-| `lib/src/failure/app_failure.dart` | 2 | no | **row 2** — 1 survivor: `builtin.function.removeVoidCall2` at line 134 deletes the `_failureLog.warning(...)` call and every test still passes |
+| `lib/src/failure/result.dart` | 16 | row 1 — PR #54 | swept clean: 16/16 killed against `test/unit/result_test.dart` |
+| `lib/src/failure/app_failure.dart` | 2 | row 2 — stacked on #54 | the line-134 `removeVoidCall2` survivor is killed by a new `Logger('zuraffa_core.failure').onRecord` pin in `test/unit/app_failure_test.dart` |
 | `lib/src/state/async_slice.zorphy.dart` | 31 | no | **row 3** — generated part |
 | `lib/src/cache/cache_policy.zorphy.dart` | 137 | no | **row 4** — generated part |
 | `lib/src/failure/app_failure.zorphy.dart` | 754 | no | **row 5** — generated part, the bulk of the gap |
