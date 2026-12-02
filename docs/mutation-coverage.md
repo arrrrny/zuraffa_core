@@ -69,10 +69,11 @@ drained.
    the two inert `async_slice.zorphy.dart` excludes into either real kills or
    re-proven exclusions.
 4. **Row 4 — `cache/cache_policy.zorphy.dart`** (137).
-5. **Row 5 — `failure/app_failure.zorphy.dart`** (754). The heavy row: expect a
-   meaningful CI sweep-time increase; if the aggregate sweep stops fitting the
-   runner budget, shard the sweep the way zorphy's specs/440 gate-sharding does
-   rather than dropping files from scope.
+5. **Row 5 — `failure/app_failure.zorphy.dart`** (754). The heavy row, merged
+   as #59 (`da9d466`): the aggregate sweep climbed to 1382 mutants and still
+   fits the runner budget (~2 h 18 m). If a future row stops fitting, shard the
+   sweep the way zorphy's specs/440 gate-sharding does rather than dropping
+   files from scope.
 6. **Capstone — inventory completeness guard.**
    `test/release/mutation_scope_inventory_test.dart` walks `lib/**/*.dart` and
    fails when any source is missing from `mutation-scope.xml` (and flags ghost
