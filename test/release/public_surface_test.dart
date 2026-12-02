@@ -196,11 +196,40 @@ void main() {
     expect(injecting.delegate, same(inMemory));
     expect(inMemory.store, same(store));
     expect(injecting.descriptor, same(ProductDescriptor.instance));
-    expect(ZfaStoreOp.values, hasLength(5));
+    expect(ZfaStoreOp.values, hasLength(6));
 
     injecting.inject(ZfaStoreOp.read, AppFailure.network(message: 'n'));
     expect(injecting.queuedFaults(ZfaStoreOp.read), 1);
   });
+
+  test(
+    'ZFC-012 decode seam is exported and decodes through the adapter',
+    () async {
+      final registry = ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+        ProductDescriptor.instance,
+      ]);
+      final store = ZfaStore(registry: registry);
+      final inMemory = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: ProductDescriptor.instance,
+      );
+
+      final decoded = await inMemory.decode(<String, Object?>{
+        'id': 'p1',
+        'name': 'Widget',
+        'price': 9.99,
+      });
+      expect(decoded, isA<Ok<Product, AppFailure>>());
+      expect(
+        store.decode<Product>(ProductDescriptor.instance, <String, Object?>{
+          'id': 'p2',
+          'name': 'Gadget',
+          'price': 1.0,
+        }),
+        isA<Ok<Product, AppFailure>>(),
+      );
+    },
+  );
 
   test('ZFC-011 link surface is exported', () async {
     ZorphyPatch<Product> decode(Map<String, Object?> wire) =>

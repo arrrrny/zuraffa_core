@@ -1,5 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
 import '../signals/zfa_signals.dart';
 import 'zfa_document.dart';
 import 'zfa_query.dart';
@@ -140,6 +142,62 @@ final class ZfaStore {
   ZfaQuery<T> query<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
   ) => ZfaQuery<T>(this, descriptor);
+
+  /// Decodes a persisted wire [raw] map into a [T] through [descriptor]'s
+  /// schema-migration seam (issue #44).
+  ///
+  /// When the payload's persisted `schemaVersion` is behind
+  /// [ZorphyEntityDescriptor.schemaVersion] and the descriptor carries a
+  /// [ZorphyEntityDescriptor.migrateWire] upcaster, [raw] is upgraded first.
+  /// The upgraded map is stamped with the current `schemaVersion` before
+  /// [ZorphyEntityDescriptor.fromWire] runs, so the boundary decodes it
+  /// directly instead of migrating a second time — a second pass would read
+  /// the already-migrated fields as absent and drop them.
+  ///
+  /// A boundary failure is converted to a typed [AppFailure] carrying the
+  /// field violations; a raw [TypeError]/[CastError] never crosses this seam
+  /// (AGENTS.md rule 4).
+  Result<T, AppFailure> decode<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Map<String, Object?> raw,
+  ) {
+    final current = descriptor.schemaVersion;
+    final rawVersion = raw['schemaVersion'];
+    // A non-int `schemaVersion` is treated as v1 here; the generated fromWire
+    // still raises a field violation for it, so decode surfaces a typed
+    // AppFailure rather than passing garbage silently.
+    final fromVersion = rawVersion is int ? rawVersion : 1;
+    final migrate = descriptor.migrateWire;
+    var effective = raw;
+    if (migrate != null && fromVersion < current) {
+      try {
+        effective = <String, Object?>{
+          ...migrate(raw, fromVersion),
+          'schemaVersion': current,
+        };
+      } on Object catch (error) {
+        return Result<T, AppFailure>.err(
+          AppFailure.boundaryViolation(
+            message:
+                'decode failed for ${descriptor.typeName}: '
+                'migrateWire threw $error',
+            violations: <FieldViolation>[],
+          ),
+        );
+      }
+    }
+    return descriptor
+        .fromWire(effective)
+        .fold(
+          (value) => Result<T, AppFailure>.ok(value),
+          (error) => Result<T, AppFailure>.err(
+            AppFailure.boundaryViolation(
+              message: 'decode failed for ${descriptor.typeName}',
+              violations: error.violations,
+            ),
+          ),
+        );
+  }
 
   /// A reactive handle to the single entity stored under [key].
   ZfaDocument<T> document<T extends ZorphyEntityBase>(

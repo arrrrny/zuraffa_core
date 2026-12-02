@@ -596,10 +596,11 @@ packages:
   zorphy_annotation:
     dependency: "direct main"
     description:
-      name: zorphy_annotation
-      sha256: "7e98c0d546ca4c1663c86589ae5202f9355b3f31df87b24b24ce6f3792ac0211"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.0.0-dev.10"
+      path: zorphy_annotation
+      ref: "9a63548bb387b917056a7e8f232eda4bbb4b3617"
+      resolved-ref: "9a63548bb387b917056a7e8f232eda4bbb4b3617"
+      url: "https://github.com/arrrrny/zorphy.git"
+    source: git
+    version: "3.0.0"
 sdks:
   dart: ">=3.13.0 <4.0.0"

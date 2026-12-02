@@ -408,6 +408,13 @@ final class _UnkeyableProductDescriptor
   String get typeName => _inner.typeName;
 
   @override
+  int get schemaVersion => _inner.schemaVersion;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => _inner.migrateWire;
+
+  @override
   Field<Product, Object?> get principalKeyField => _inner.principalKeyField;
 
   @override

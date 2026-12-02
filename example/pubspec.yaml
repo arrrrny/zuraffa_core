@@ -12,3 +12,18 @@ dependencies:
 
 dev_dependencies:
   lints: ^6.1.0
+
+# TEMPORARY (issue #44): the schemaVersion/migrateWire descriptor seam landed
+# on zorphy master (arrrrny/zorphy#542 / PR #547, commit 9a63548b) but has not
+# been published to pub.dev yet (latest zorphy_annotation is 3.0.0, which
+# predates the merge). Pin the annotation package to that exact commit so this
+# example can compile against the seam. A path dependency's own
+# dependency_overrides do not propagate here, so the example (its own
+# resolution root) must repeat the root pubspec's override. Revert to
+# `zorphy_annotation: ^3.0.0-dev.N` once a release carrying #542 is published.
+dependency_overrides:
+  zorphy_annotation:
+    git:
+      url: https://github.com/arrrrny/zorphy.git
+      ref: 9a63548bb387b917056a7e8f232eda4bbb4b3617
+      path: zorphy_annotation
