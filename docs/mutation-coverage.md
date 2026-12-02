@@ -30,7 +30,7 @@ unswept**:
 |---|---:|---|---|
 | `lib/src/failure/result.dart` | 16 | row 1 — PR #54 | swept clean: 16/16 killed against `test/unit/result_test.dart` |
 | `lib/src/failure/app_failure.dart` | 2 | row 2 — stacked on #54 | the line-134 `removeVoidCall2` survivor is killed by a new `Logger('zuraffa_core.failure').onRecord` pin in `test/unit/app_failure_test.dart` |
-| `lib/src/state/async_slice.zorphy.dart` | 31 | no | **row 3** — generated part |
+| `lib/src/state/async_slice.zorphy.dart` | 31 | row 3 — stacked | 29 swept and killed; the other 2 are the symmetric-call `arg2` mutants the manifest already proves equivalent, now actually live |
 | `lib/src/cache/cache_policy.zorphy.dart` | 137 | no | **row 4** — generated part |
 | `lib/src/failure/app_failure.zorphy.dart` | 754 | no | **row 5** — generated part, the bulk of the gap |
 | the 33 listed files | 460 (448 after excludes) | yes | 100% killed on master |
