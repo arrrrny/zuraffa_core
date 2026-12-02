@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -98,6 +99,53 @@ void main() {
 
         final passthrough = $NetworkFailure(message: 'm');
         expect($AppFailure.from(passthrough), same(passthrough));
+      },
+    );
+
+    test(
+      'a raw error is surfaced through a structured WARNING record',
+      () async {
+        // The normalization contract says the raw exception never crosses the
+        // wire and the throw site is preserved on the log instead. Deleting the
+        // `_failureLog.warning(...)` call (mutation_test
+        // `builtin.function.removeVoidCall2`, the survivor that kept this file
+        // out of the manifest) leaves every other assertion in this suite
+        // green, so the record itself is what has to be pinned here.
+        final records = <LogRecord>[];
+        final sub = Logger('zuraffa_core.failure').onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+
+        final error = FormatException('bad');
+        final trace = StackTrace.current;
+        final failure = $AppFailure.from(error, trace);
+        await pumpEventQueue();
+
+        expect(records, hasLength(1));
+        expect(records.single.level, Level.WARNING);
+        expect(
+          records.single.message,
+          'Normalizing a raw error into an AppFailure',
+        );
+        expect(records.single.error, same(error));
+        expect(records.single.stackTrace, same(trace));
+        expect(failure, isA<$UnexpectedFailure>());
+      },
+    );
+
+    test(
+      'an already-typed AppFailure normalizes idempotently and logs nothing',
+      () async {
+        // The early `error is $AppFailure` return must stay BEFORE the log: an
+        // already-typed failure crossing a boundary twice is not a normalization.
+        final records = <LogRecord>[];
+        final sub = Logger('zuraffa_core.failure').onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+
+        final typed = $NetworkFailure(message: 'm');
+        expect($AppFailure.from(typed, StackTrace.current), same(typed));
+        await pumpEventQueue();
+
+        expect(records, isEmpty);
       },
     );
   });
