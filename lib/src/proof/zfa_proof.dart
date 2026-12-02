@@ -14,6 +14,8 @@ library;
 
 export 'zfa_boundary_fuzz_runner.dart';
 export 'zfa_proof_harness.dart';
+export 'zfa_proof_suite.dart';
 export 'zfa_signal_leak_detector.dart';
 export 'zfa_virtual_clock.dart';
+export 'zfa_wire_boundary_proof.dart';
 export 'zfa_world_differential_gate.dart';

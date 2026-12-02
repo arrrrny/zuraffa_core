@@ -261,6 +261,12 @@ void main() {
     expect(harness.mutants, isEmpty);
     expect(harness.certified, isFalse);
 
+    final suiteReport = ZfaProofSuite(
+      flows: <ZfaProofFlow>[const ZfaWireBoundaryProof().flow()],
+    ).certifyAll();
+    expect(suiteReport.flows, <String>['wire-boundary']);
+    expect(suiteReport.certified, isTrue);
+
     const gate = ZfaWorldDifferentialGate();
     final diff = gate.run(const <ZfaDifferentialBehavior>[]);
     expect(diff.verdict, ZfaDiffVerdict.pass);
