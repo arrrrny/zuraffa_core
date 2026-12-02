@@ -31,7 +31,7 @@ unswept**:
 | `lib/src/failure/result.dart` | 16 | row 1 — PR #54 | swept clean: 16/16 killed against `test/unit/result_test.dart` |
 | `lib/src/failure/app_failure.dart` | 2 | row 2 — stacked on #54 | the line-134 `removeVoidCall2` survivor is killed by a new `Logger('zuraffa_core.failure').onRecord` pin in `test/unit/app_failure_test.dart` |
 | `lib/src/state/async_slice.zorphy.dart` | 31 | row 3 — stacked | 29 swept and killed; the other 2 are the symmetric-call `arg2` mutants the manifest already proves equivalent, now actually live |
-| `lib/src/cache/cache_policy.zorphy.dart` | 137 | no | **row 4** — generated part |
+| `lib/src/cache/cache_policy.zorphy.dart` | 137 | row 4 — in review | needed a real kill set: `cache_policy_wire_matrix_test.dart` (34 tests) pins the pointer text, the depth-guard message, the strict-mode rejection, the `copyWith` sentinel and the mock-seeder constants |
 | `lib/src/failure/app_failure.zorphy.dart` | 754 | no | **row 5** — generated part, the bulk of the gap |
 | the 33 listed files | 460 (448 after excludes) | yes | 100% killed on master |
 
@@ -77,6 +77,17 @@ drained.
    walks `lib/**/*.dart` and fails when any source is missing from
    `mutation-scope.xml`, so the `AGENTS.md` rule becomes mechanical and this
    table cannot rot back.
+
+## Sweep wall time
+
+Each row makes the aggregate sweep longer, and the number is worth knowing so a
+slow `mutation_gate` is not mistaken for a hang: master's 448 mutants took ~28
+min of CI, row 1's 464 took ~39 min. Adding rows 3-5 puts ~920 more mutants
+through `dart test -j 2 test` (one process per mutant), so expect roughly
+60-100 min per PR head once the kernel is fully scoped — still inside the
+runner's 6 h limit, but the first fully-scoped master push will be the slowest.
+If it ever stops fitting, shard the sweep (six parallel reports merged by the
+gate) rather than dropping files from scope.
 
 ## Notes for whoever drives a row
 
