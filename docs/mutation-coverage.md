@@ -28,12 +28,12 @@ unswept**:
 
 | File | Mutants | In scope | Status |
 |---|---:|---|---|
-| `lib/src/failure/result.dart` | 16 | row 1 — PR #54 | swept clean: 16/16 killed against `test/unit/result_test.dart` |
-| `lib/src/failure/app_failure.dart` | 2 | row 2 — stacked on #54 | the line-134 `removeVoidCall2` survivor is killed by a new `Logger('zuraffa_core.failure').onRecord` pin in `test/unit/app_failure_test.dart` |
-| `lib/src/state/async_slice.zorphy.dart` | 31 | row 3 — stacked | 29 swept and killed; the other 2 are the symmetric-call `arg2` mutants the manifest already proves equivalent, now actually live |
-| `lib/src/cache/cache_policy.zorphy.dart` | 137 | row 4 — in review | needed a real kill set: `cache_policy_wire_matrix_test.dart` (34 tests) pins the pointer text, the depth-guard message, the strict-mode rejection, the `copyWith` sentinel and the mock-seeder constants |
-| `lib/src/failure/app_failure.zorphy.dart` | 753 (730 swept) | row 5 — in review | kill set = `test/unit/app_failure_wire_matrix_test.dart` (227 tests, data-driven over the ten variants): per-leaf lens pointers, `copyWith` sentinel polarity, `hashCode` field order, seeder `list()` defaults and the `AppFailure.from` WARNING record. The 22 mutants the three new `<exclude>` proofs remove are one symmetric `arg2` and two sign-invariant modulo forms |
-| the 33 listed files | 460 (448 after excludes) | yes | 100% killed on master |
+| `lib/src/failure/result.dart` | 16 | merged — #54 (`2e211fa`) | swept clean: 16/16 killed against `test/unit/result_test.dart` |
+| `lib/src/failure/app_failure.dart` | 2 | merged — #55 (`66fc449`) | the line-134 `removeVoidCall2` survivor is killed by a new `Logger('zuraffa_core.failure').onRecord` pin in `test/unit/app_failure_test.dart` |
+| `lib/src/state/async_slice.zorphy.dart` | 31 | merged — #56 (`33ce473`) | 29 swept and killed; the other 2 are the symmetric-call `arg2` mutants the manifest already proves equivalent, now actually live |
+| `lib/src/cache/cache_policy.zorphy.dart` | 137 | merged — #57 (`cd483ac`) | needed a real kill set: `cache_policy_wire_matrix_test.dart` (42 tests) pins the pointer text, the depth-guard message, the strict-mode rejection per leaf, the `copyWith` sentinel and the mock-seeder constants; one unreachable mutant excluded with proof |
+| `lib/src/failure/app_failure.zorphy.dart` | 753 (752 swept) | merged — #59 (`da9d466`) | kill set = `test/unit/app_failure_wire_matrix_test.dart` (227 tests, data-driven over the ten variants): per-leaf lens pointers, `copyWith` sentinel polarity, `hashCode` field order, seeder `list()` defaults and the `AppFailure.from` WARNING record. The 22 mutants the three new `<exclude>` proofs remove are one symmetric `arg2` and two sign-invariant modulo forms |
+| the previously listed files | 460 raw / 448 after excludes | yes | 100% killed; the aggregate has since climbed 448 → 464 → 466 → 495 → 630 → 1293, each count matching this table |
 
 ## Why the generated parts are a real gap
 
@@ -69,14 +69,82 @@ drained.
    the two inert `async_slice.zorphy.dart` excludes into either real kills or
    re-proven exclusions.
 4. **Row 4 — `cache/cache_policy.zorphy.dart`** (137).
-5. **Row 5 — `failure/app_failure.zorphy.dart`** (754). The heavy row: expect a
-   meaningful CI sweep-time increase; if the aggregate sweep stops fitting the
-   runner budget, shard the sweep the way zorphy's specs/440 gate-sharding does
-   rather than dropping files from scope.
-6. **Capstone — inventory completeness guard.** A `test/release/` test that
-   walks `lib/**/*.dart` and fails when any source is missing from
-   `mutation-scope.xml`, so the `AGENTS.md` rule becomes mechanical and this
-   table cannot rot back.
+5. **Row 5 — `failure/app_failure.zorphy.dart`** (754). The heavy row, merged
+   as #59 (`da9d466`): the aggregate sweep climbed to 1382 mutants and still
+   fits the runner budget (~2 h 18 m). If a future row stops fitting, shard the
+   sweep the way zorphy's specs/440 gate-sharding does rather than dropping
+   files from scope.
+6. **Capstone — inventory completeness guard.**
+   `test/release/mutation_scope_inventory_test.dart` walks `lib/**/*.dart` and
+   fails when any source is missing from `mutation-scope.xml` (and flags ghost
+   entries), so the `AGENTS.md` rule becomes mechanical and this table cannot
+   rot back. It also carries `the guard is not vacuous` probes for the shapes
+   that matter: an unlisted source, a generated part whose library IS listed, and
+   a manifest entry whose file no longer exists. It lands last, once rows 4-5
+   make the inventory complete.
+
+## Upstream observations worth filing against zorphy
+
+1. **The generated union root's `toWire` is dead code.** `shared_part_builder`
+   emits `toWire` on the root AND on every leaf; because the union is sealed, the
+   root's implementation can never be selected, yet it is still mutated — its
+   unread `maxDepth = 64` default is an unkillable mutant, excluded in
+   `mutation-scope.xml` with a reachability proof (see the `final value = this;`
+   anchor). Not emitting a root `toWire` when every leaf overrides it removes the
+   whole problem.
+2. **`builtin.arith.div` fires inside string literals.** For generated code that
+   is mostly JSON-Pointer text (`'/ttl'` -> `'*ttl'`), a single field name yields
+   several mutants, so a part file's mutant count is dominated by its pointer
+   count (227 of `app_failure.zorphy.dart`'s 753). Any suite scoped to generated
+   parts therefore has to assert the pointer TEXT, not just behavior — worth
+   saying in the codegen docs so the next package does not treat those survivors
+   as noise.
+3. **Union forwarding hides leaf defaults.** The root `fromWire`/`toWire` pass
+   `mode`/`depth`/`maxDepth` explicitly, so a leaf's own defaults are unreachable
+   through the union; mutation tests must call each leaf entry point directly.
+
+## Expected mutant totals — check each gate log against these
+
+Counting the whole kernel with the same rule set gives **1400 mutants across 38
+files**. The manifest's exclusions swallow 18 of them (the `identical(a, b)` pattern also lands once in `app_failure.zorphy.dart`) (12 from the six ZFC-017
+equivalent-mutant regexes, 1 from the unreachable union-root `toWire` anchor added
+in row 4, which also covers `app_failure.zorphy.dart`'s root → 2 there). So the
+aggregate `mutation_gate` counts should climb like this, and a gate that reports a
+different number means a file silently left the sweep:
+
+| After | Expected `100% of N mutants killed` |
+|---|---|
+| master `8f7315c` | 448 |
+| row 1 (`result.dart`, 16) | 464 |
+| row 2 (`app_failure.dart`, 2) | 466 |
+| row 3 (`async_slice.zorphy.dart`, 31 − 2 excluded) | 495 |
+| row 4 (`cache_policy.zorphy.dart`, 136 − 1 excluded) | 630 |
+| row 5 (`app_failure.zorphy.dart`, 753 − 1 root-`toWire` = 752 swept) | 1382 |
+
+448 → 464 → 466 already match the merged gate logs. Measured independently on a
+pristine tree at row 4's tip using the final manifest (all 38 sources listed, six
+exclusions), the census prints
+`Found 1382 mutations in 38 source files!` — 1400 raw minus the 18 swallowed by
+`<exclude>`, exactly this table's prediction. So the inventory and the exclusions
+are mutually consistent, not merely plausible; a future gate log that disagrees
+with the table means something left the sweep.
+
+## Files with no mutable construct (0 mutants is honest, not a blind spot)
+
+`lib/zuraffa_core.dart` (export-only), `lib/src/cache/cache_policy.dart` and
+`lib/src/proof/zfa_proof.dart` each report 0 mutants. Verified rather than
+assumed — none contains a conditional, loop, comparison or boolean operator:
+
+```bash
+for f in lib/zuraffa_core.dart lib/src/cache/cache_policy.dart lib/src/proof/zfa_proof.dart; do
+  printf '%s %s\n' "$(grep -cE 'if \(|while \(| [=!><]= |\?\?|&&|\|\|' "$f")" "$f"
+done   # -> 0 for each; zfa_proof.dart is a `library;` doc file
+```
+
+The gate's per-file vacuous-pass rule (`0 / 0` recorded in the HTML report, which
+`scripts/mutation_gate.sh` accepts only after the report/HEAD-binding checks) is
+what makes this legitimate: a file that is later given executable logic stops
+being `0 / 0` and the sweep must kill it.
 
 ## Sweep wall time
 

@@ -863,9 +863,11 @@ void main() {
       );
       expect(original.copyWith(), original);
       expect(original.copyWith(message: 'm2').message, 'm2');
-      // The generated `copyWith` defaults the NULLABLE parameters to a sentinel
-      // and the non-nullable ones to `null`, so an explicit null clears
-      // traceId/code but leaves message/isRetryable at their current value.
+      // The generated `copyWith` defaults each NULLABLE parameter to a sentinel
+      // so it can tell an omitted argument from an explicit null: passing null
+      // clears traceId/code. The NON-NULLABLE parameters (message, isRetryable)
+      // are compared with `== null`, so a null argument is read as "keep the
+      // current value" rather than clearing anything.
       expect(original.copyWith(traceId: null).traceId, isNull);
       expect(original.copyWith(code: null).code, isNull);
       expect(original.copyWith(message: null).message, 'm');
