@@ -100,6 +100,13 @@ final class ProductDescriptor implements ZorphyEntityDescriptor<Product> {
   String get typeName => 'Product';
 
   @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
   Field<Product, Object?> get principalKeyField => _id;
 
   @override
