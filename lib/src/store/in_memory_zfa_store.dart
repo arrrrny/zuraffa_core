@@ -131,6 +131,10 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
       );
 
   @override
+  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async =>
+      _store.decode<T>(_descriptor, raw);
+
+  @override
   Future<Result<T, AppFailure>> upsert(T entity) async {
     // `ZfaStore.upsert` resolves the principal key through the descriptor and
     // throws when it cannot address the entity; a mis-wired descriptor must

@@ -213,6 +213,13 @@ final class _LeakyDescriptor implements ZorphyEntityDescriptor<Product> {
   String get typeName => 'Product';
 
   @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
   Field<Product, Object?> get principalKeyField =>
       ProductDescriptor.instance.principalKeyField;
 
@@ -356,6 +363,13 @@ final class NoteDescriptor implements ZorphyEntityDescriptor<Note> {
   String get typeName => 'Note';
 
   @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
   Field<Note, Object?> get principalKeyField => _id;
 
   @override
@@ -459,6 +473,13 @@ final class BundleDescriptor implements ZorphyEntityDescriptor<Bundle> {
 
   @override
   String get typeName => 'Bundle';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
 
   @override
   Field<Bundle, Object?> get principalKeyField => _id;
@@ -606,6 +627,13 @@ final class ReadingDescriptor implements ZorphyEntityDescriptor<Reading> {
 
   @override
   String get typeName => 'Reading';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
 
   @override
   Field<Reading, Object?> get principalKeyField => _id;

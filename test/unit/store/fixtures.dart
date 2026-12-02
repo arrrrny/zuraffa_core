@@ -93,6 +93,13 @@ final class ProductDescriptor implements ZorphyEntityDescriptor<Product> {
   String get typeName => 'Product';
 
   @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
   Field<Product, Object?> get principalKeyField => _id;
 
   @override
@@ -177,6 +184,13 @@ final class ProductByNameDescriptor implements ZorphyEntityDescriptor<Product> {
 
   @override
   String get typeName => 'Product';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
 
   @override
   Field<Product, Object?> get principalKeyField => _name;
@@ -287,6 +301,13 @@ final class GadgetDescriptor implements ZorphyEntityDescriptor<Gadget> {
 
   @override
   String get typeName => 'Gadget';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
 
   @override
   Field<Gadget, Object?> get principalKeyField => _id;

@@ -56,6 +56,13 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase>
   }
 
   @override
+  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async {
+    final fault = _take(ZfaStoreOp.decode);
+    if (fault != null) return Result<T, AppFailure>.err(fault);
+    return delegate.decode(raw);
+  }
+
+  @override
   Future<Result<T, AppFailure>> upsert(T entity) async {
     final fault = _take(ZfaStoreOp.upsert);
     if (fault != null) return Result<T, AppFailure>.err(fault);

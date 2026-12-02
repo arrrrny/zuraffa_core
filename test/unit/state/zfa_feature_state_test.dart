@@ -59,6 +59,13 @@ final class _ObjectKeyedDescriptor
   String get typeName => 'ObjectKeyed';
 
   @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
   Field<_ObjectKeyed, Object?> get principalKeyField =>
       Field<_ObjectKeyed, Object?>(
         'key',

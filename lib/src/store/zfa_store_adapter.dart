@@ -15,6 +15,9 @@ enum ZfaStoreOp {
   /// A whole-type read.
   readAll,
 
+  /// A wire decode through the schema-migration seam.
+  decode,
+
   /// An insert / replace.
   upsert,
 
@@ -53,6 +56,14 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase> {
 
   /// Reads every entity of [descriptor]'s type.
   Future<Result<List<T>, AppFailure>> readAll();
+
+  /// Decodes a persisted wire [raw] map into a [T] through [descriptor]'s
+  /// schema-migration seam, upcasting a behind-version payload before
+  /// `fromWire` (issue #44).
+  ///
+  /// A malformed payload answers an [Err] carrying an [AppFailure]; a raw
+  /// exception never crosses the adapter boundary.
+  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw);
 
   /// Inserts or replaces [entity], keyed by its principal key.
   Future<Result<T, AppFailure>> upsert(T entity);
