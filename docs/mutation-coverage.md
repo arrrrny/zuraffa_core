@@ -32,7 +32,7 @@ unswept**:
 | `lib/src/failure/app_failure.dart` | 2 | row 2 — stacked on #54 | the line-134 `removeVoidCall2` survivor is killed by a new `Logger('zuraffa_core.failure').onRecord` pin in `test/unit/app_failure_test.dart` |
 | `lib/src/state/async_slice.zorphy.dart` | 31 | row 3 — stacked | 29 swept and killed; the other 2 are the symmetric-call `arg2` mutants the manifest already proves equivalent, now actually live |
 | `lib/src/cache/cache_policy.zorphy.dart` | 137 | row 4 — in review | needed a real kill set: `cache_policy_wire_matrix_test.dart` (34 tests) pins the pointer text, the depth-guard message, the strict-mode rejection, the `copyWith` sentinel and the mock-seeder constants |
-| `lib/src/failure/app_failure.zorphy.dart` | 753 (752 swept) | row 5 — in review | kill set = `test/unit/app_failure_wire_matrix_test.dart` (215 tests, data-driven over the ten variants) |
+| `lib/src/failure/app_failure.zorphy.dart` | 753 (730 swept) | row 5 — in review | kill set = `test/unit/app_failure_wire_matrix_test.dart` (227 tests, data-driven over the ten variants): per-leaf lens pointers, `copyWith` sentinel polarity, `hashCode` field order, seeder `list()` defaults and the `AppFailure.from` WARNING record. The 22 mutants the three new `<exclude>` proofs remove are one symmetric `arg2` and two sign-invariant modulo forms |
 | the 33 listed files | 460 (448 after excludes) | yes | 100% killed on master |
 
 ## Why the generated parts are a real gap

@@ -1,3 +1,4 @@
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -108,6 +109,58 @@ Map<String, Object?> _wire(String tag, {String? traceId, String? code}) => {
   'traceId': ?traceId,
   'code': ?code,
   if (tag == 'boundary_violation_failure') 'violations': <Object?>[],
+};
+
+/// Calls the leaf's generated `copyWith`. `AppFailure` itself declares no
+/// `copyWith`, so a table-driven test has to name each leaf; an omitted
+/// argument means "keep the current value" (`message == null ? … : …`), which
+/// is exactly the polarity a set-a-field assertion never exercises.
+AppFailure _copyWith(
+  String type,
+  AppFailure value, {
+  String? message,
+  bool? isRetryable,
+}) => switch (type) {
+  'NetworkFailure' => (value as NetworkFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'TimeoutFailure' => (value as TimeoutFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'BoundaryViolationFailure' => (value as BoundaryViolationFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'CancelledFailure' => (value as CancelledFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'InterruptedFailure' => (value as InterruptedFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'ConflictFailure' => (value as ConflictFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'NotFoundFailure' => (value as NotFoundFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'PolicyDeniedFailure' => (value as PolicyDeniedFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'StorageFailure' => (value as StorageFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  _ => (value as UnexpectedFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
 };
 
 void main() {
@@ -714,6 +767,92 @@ void main() {
     });
   });
 
+  // A lens `path` is a JSON-Pointer string, so `'/message'` -> `'*message'`
+  // (`builtin.arith.div`) is invisible unless every leaf's own lens is read:
+  // the union's `resolvePath` map and a sample of leaves do not cover them.
+  group('leaf lens pointers', () {
+    test('every leaf lens carries its own JSON-Pointer path', () {
+      final lenses = <String, List<String>>{
+        'NetworkFailure': [
+          NetworkFailure.lenses.message.path,
+          NetworkFailure.lenses.traceId.path,
+          NetworkFailure.lenses.isRetryable.path,
+          NetworkFailure.lenses.code.path,
+        ],
+        'TimeoutFailure': [
+          TimeoutFailure.lenses.message.path,
+          TimeoutFailure.lenses.traceId.path,
+          TimeoutFailure.lenses.isRetryable.path,
+          TimeoutFailure.lenses.code.path,
+        ],
+        'BoundaryViolationFailure': [
+          BoundaryViolationFailure.lenses.message.path,
+          BoundaryViolationFailure.lenses.traceId.path,
+          BoundaryViolationFailure.lenses.isRetryable.path,
+          BoundaryViolationFailure.lenses.code.path,
+          BoundaryViolationFailure.lenses.violations.path,
+        ],
+        'CancelledFailure': [
+          CancelledFailure.lenses.message.path,
+          CancelledFailure.lenses.traceId.path,
+          CancelledFailure.lenses.isRetryable.path,
+          CancelledFailure.lenses.code.path,
+        ],
+        'InterruptedFailure': [
+          InterruptedFailure.lenses.message.path,
+          InterruptedFailure.lenses.traceId.path,
+          InterruptedFailure.lenses.isRetryable.path,
+          InterruptedFailure.lenses.code.path,
+        ],
+        'ConflictFailure': [
+          ConflictFailure.lenses.message.path,
+          ConflictFailure.lenses.traceId.path,
+          ConflictFailure.lenses.isRetryable.path,
+          ConflictFailure.lenses.code.path,
+        ],
+        'NotFoundFailure': [
+          NotFoundFailure.lenses.message.path,
+          NotFoundFailure.lenses.traceId.path,
+          NotFoundFailure.lenses.isRetryable.path,
+          NotFoundFailure.lenses.code.path,
+        ],
+        'PolicyDeniedFailure': [
+          PolicyDeniedFailure.lenses.message.path,
+          PolicyDeniedFailure.lenses.traceId.path,
+          PolicyDeniedFailure.lenses.isRetryable.path,
+          PolicyDeniedFailure.lenses.code.path,
+        ],
+        'StorageFailure': [
+          StorageFailure.lenses.message.path,
+          StorageFailure.lenses.traceId.path,
+          StorageFailure.lenses.isRetryable.path,
+          StorageFailure.lenses.code.path,
+        ],
+        'UnexpectedFailure': [
+          UnexpectedFailure.lenses.message.path,
+          UnexpectedFailure.lenses.traceId.path,
+          UnexpectedFailure.lenses.isRetryable.path,
+          UnexpectedFailure.lenses.code.path,
+        ],
+      };
+      for (final entry in lenses.entries) {
+        expect(
+          entry.value,
+          entry.key == 'BoundaryViolationFailure'
+              ? const <String>[
+                  '/message',
+                  '/traceId',
+                  '/isRetryable',
+                  '/code',
+                  '/violations',
+                ]
+              : const <String>['/message', '/traceId', '/isRetryable', '/code'],
+          reason: entry.key,
+        );
+      }
+    });
+  });
+
   group('copyWith sentinel', () {
     test('an explicit null clears nullable fields and keeps the rest', () {
       final original = NetworkFailure.fromTrusted(
@@ -785,7 +924,7 @@ void main() {
       expect(
         NetworkFailureMockData.single(seed: 4).isRetryable,
         isTrue,
-        reason: '4 + 248 is even, so the offset sign stays observable',
+        reason: '4 + 248 is even, so the parity rule flips to retryable',
       );
     });
 
@@ -803,6 +942,21 @@ void main() {
       expect(AppFailureMockData.list(count: 0), isEmpty);
       expect(NetworkFailureMockData.list(), hasLength(10));
       expect(BoundaryViolationFailureMockData.list(), hasLength(10));
+      // Every leaf's own `list({int count = 10})` default, not just the two
+      // above: a `10` -> `-10` mutant is only reachable from a no-argument
+      // call, and `List.generate(-10, …)` throws rather than returning ten.
+      for (final leaf in <int Function()>[
+        () => TimeoutFailureMockData.list().length,
+        () => CancelledFailureMockData.list().length,
+        () => InterruptedFailureMockData.list().length,
+        () => ConflictFailureMockData.list().length,
+        () => NotFoundFailureMockData.list().length,
+        () => PolicyDeniedFailureMockData.list().length,
+        () => StorageFailureMockData.list().length,
+        () => UnexpectedFailureMockData.list().length,
+      ]) {
+        expect(leaf(), 10);
+      }
       expect(
         BoundaryViolationFailureMockData.single(seed: 0).violations,
         isEmpty,
@@ -814,6 +968,100 @@ void main() {
         expect(AppFailure.fromWire(failure.toWire()).valueOrNull, failure);
         expect(failure.message, isNotEmpty);
       }
+    });
+  });
+
+  // `Object.hashAll` combines its arguments in order, so the generated field
+  // order is only observable against an explicitly built combination: an
+  // equality assertion moves both sides together and cannot see a reordering.
+  group('hashCode field order', () {
+    for (final entry in _variants.entries) {
+      // The `violations` leaf hashes five values (four fields plus the
+      // collection hash), a shape this four-argument pin does not describe.
+      if (entry.key == 'boundary_violation_failure') continue;
+      test('${entry.value}.hashCode hashes the declared field order', () {
+        expect(
+          _build(entry.key, message: 'm').hashCode,
+          Object.hashAll(<Object?>['m', null, false, null]),
+          reason: entry.key,
+        );
+      });
+    }
+  });
+
+  // The generated `copyWith` reads "argument omitted" as "keep the current
+  // value". Asserting only the supplied argument leaves the opposite polarity
+  // (`==` -> `!=`) alive: it throws on the omitted argument instead of keeping
+  // it, which no set-a-field assertion ever provokes.
+  group('copyWith sentinel per leaf', () {
+    for (final entry in _variants.entries) {
+      test(
+        '${entry.value}.copyWith keeps omitted fields, applies supplied',
+        () {
+          final base = _build(entry.key, message: 'm', retry: true);
+          expect(_copyWith(entry.value, base), base, reason: entry.key);
+          expect(
+            _copyWith(entry.value, base, message: 'm2'),
+            _build(entry.key, message: 'm2', retry: true),
+            reason: entry.key,
+          );
+          expect(
+            _copyWith(entry.value, base, isRetryable: false).isRetryable,
+            isFalse,
+            reason: entry.key,
+          );
+          expect(
+            _copyWith(entry.value, base, message: null).message,
+            'm',
+            reason: entry.key,
+          );
+        },
+      );
+    }
+  });
+
+  // `AppFailure.from` is the kernel's only normalization point and the record
+  // is the only place the raw error and its throw site survive, so deleting
+  // the `_failureLog.warning(...)` call (`removeVoidCall2`) leaves every other
+  // assertion in this suite green.
+  group('normalization log', () {
+    test(
+      'a raw error is surfaced through a structured WARNING record',
+      () async {
+        final records = <LogRecord>[];
+        final sub = Logger('zuraffa_core.failure').onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+
+        final error = FormatException('bad');
+        final trace = StackTrace.current;
+        final failure = AppFailure.from(error, trace);
+        await pumpEventQueue();
+
+        expect(records, hasLength(1));
+        expect(records.single.level, Level.WARNING);
+        expect(
+          records.single.message,
+          'Normalizing a raw error into an AppFailure',
+        );
+        expect(records.single.error, same(error));
+        expect(records.single.stackTrace, same(trace));
+        expect(failure, isA<UnexpectedFailure>());
+      },
+    );
+
+    test('an already-typed failure is returned without logging', () async {
+      final records = <LogRecord>[];
+      final sub = Logger('zuraffa_core.failure').onRecord.listen(records.add);
+      addTearDown(sub.cancel);
+
+      final typed = NetworkFailure.fromTrusted(
+        message: 'm',
+        isRetryable: false,
+      );
+      expect(AppFailure.from(typed), same(typed));
+      await pumpEventQueue();
+
+      expect(records, isEmpty);
     });
   });
 }

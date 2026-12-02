@@ -130,6 +130,48 @@
       proof rather than left as a permanent unkillable survivor.
     -->
     <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\) \{\n    final value = this;" dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) in app_failure.zorphy.dart: the
+      `function.arg2` mutator swaps the two arguments of
+      `ZorphyCollections.equals(this.violations, other.violations)` ->
+      `equals(other.violations, this.violations)`. zorphyCollectionEquals is
+      symmetric (`identical(a, b)`, the List and Map structural recursions, and
+      the terminal `a == b` are all symmetric in their two operands), so the
+      swapped call answers exactly what the original answers for every pair of
+      payloads. Same shape as the `staleData` exclusion above. Excluded with
+      this proof rather than left as a permanent survivor; the comparison itself
+      is still pinned by the one-field-differing inequality test for the
+      `violations` payload in test/unit/app_failure_wire_matrix_test.dart.
+    -->
+    <regex pattern="\sZorphyCollections\.equals\(this\.violations, other\.violations\)"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the app_failure.zorphy.dart mock seeders:
+      the `seed + 248` offset is mutated two ways — `builtin.arith.add`
+      (`seed - 248`) and `builtin.number.negative` (the constant becomes
+      `-248`) — across the ten leaves, and neither is observable, because 248 is
+      even, so `(seed + 248) % 2 == 0` only ever reads the PARITY of `seed`:
+      `(s + 248) % 2 == (s - 248) % 2 == (s + -248) % 2 == s % 2` for every int.
+      Measured, not assumed: an exhaustive sweep over s in [-500, 500] finds 0
+      mismatches. The pattern is anchored on the offset alone, so the `==` in
+      the same expression is NOT excluded — that polarity is a real mutant and
+      stays in the sweep, killed by the `seed: 3` (odd, not retryable) /
+      `seed: 4` (even, retryable) assertions in
+      test/unit/app_failure_wire_matrix_test.dart.
+    -->
+    <regex pattern="\(seed \+ 248\)"/>
+    <!--
+      Equivalent mutant (ZFC-017) in AppFailureMockData.single:
+      `switch (seed % 10)` -> `switch (seed % -10)`
+      (`builtin.number.negative`). Dart's `%` is
+      the Euclidean modulo — `a % b` answers `a % b.abs()` for every int, so 3
+      stays 3 and -17 stays 3 — which makes the mutated rotation select the
+      identical variant for every seed, negative or not (verified exhaustively
+      over s in [-500, 500]: 0 mismatches). Excluded with this proof; the
+      rotation itself is still pinned by the ten-variant spread test and by
+      `single(seed: 3)` / `single(seed: 4)` in
+      test/unit/app_failure_wire_matrix_test.dart.
+    -->
+    <regex pattern="switch \(seed % 10\)"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
