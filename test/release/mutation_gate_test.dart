@@ -229,6 +229,128 @@ void main() {
       expect(out, contains('pass — 100% of 3 mutants killed'));
     });
   });
+
+  group('sharded gate (unified specs/440 shape)', () {
+    test('--emit-shard-config partitions the scope; union == scope', () {
+      setUpRepo(mode: 'all-killed');
+      final (e0, o0) = gate(['--emit-shard-config', '0/2', 'shard0.xml']);
+      final (e1, o1) = gate(['--emit-shard-config', '1/2', 'shard1.xml']);
+      expect(e0, 0, reason: o0);
+      expect(e1, 0, reason: o1);
+      final s0 = File(path('shard0.xml')).readAsStringSync();
+      final s1 = File(path('shard1.xml')).readAsStringSync();
+      // Two files, two shards -> one file each, and together they cover both.
+      final files = '$s0\n$s1';
+      expect(files, contains('<file>lib/a.dart</file>'));
+      expect(files, contains('<file>lib/b.dart</file>'));
+      expect(s0, isNot(contains('<file>lib/b.dart</file>')));
+      expect(s1, isNot(contains('<file>lib/a.dart</file>')));
+    });
+
+    test(
+      '--shard gates only its own slice (a survivor in the other shard is ignored)',
+      () {
+        // Sorted [lib/a.dart, lib/b.dart]: shard 1 of 2 owns lib/b.dart (clean);
+        // the survivor lives in lib/a.dart (shard 0), so shard 1 must pass. A
+        // real shard report contains only the shard's own file.
+        setUpRepo(mode: 'shard-b');
+        final (code, out) = gate([
+          '--base',
+          'HEAD~1',
+          '--head',
+          'HEAD',
+          '--report',
+          'mutation-out/mutation-test.xunit.xml',
+          '--shard',
+          '1/2',
+        ]);
+        expect(code, 0, reason: out);
+        expect(out, contains('pass — 100% of 1 mutants killed'));
+      },
+    );
+
+    test('--shard fails on a survivor in its own slice', () {
+      // Shard 0 of 2 owns lib/a.dart, which carries the survivor.
+      setUpRepo(mode: 'shard-a');
+      final (code, out) = gate([
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--report',
+        'mutation-out/mutation-test.xunit.xml',
+        '--shard',
+        '0/2',
+      ]);
+      expect(code, 1, reason: out);
+      expect(out, contains('1 mutant(s) of 3 NOT killed'));
+    });
+
+    test('a malformed shard spec is a hard error', () {
+      setUpRepo(mode: 'all-killed');
+      final (code, out) = gate(['--shard', 'x/2']);
+      expect(code, 2, reason: out);
+      expect(out, contains('malformed shard spec'));
+    });
+  });
+
+  group('CI zero-mutant HTML synthesis (ci.yaml fallback)', () {
+    // The synthesis step in `.github/workflows/ci.yaml` is the one piece of the
+    // zero-mutant path the fixtures above never exercised — which is exactly how
+    // a `printf` format split across five single-quoted args (only the first is
+    // the format; the `<a>`, the `0 / 0` cells and `</tr>` are dropped) slipped
+    // past 18/18 green. This drives the SAME snippet against the REAL gate: a
+    // shard whose scope owns only zero-mutant files must pass via its synthesized
+    // `0 / 0` rows, never fail with `does not include every scoped source file`.
+    String synthesizeZeroMutantHtml(Directory repo) {
+      final shardConfig = File(path('shard-config.xml'));
+      shardConfig.writeAsStringSync(
+        '<?xml version="1.0"?>\n<mutations version="1.2">\n  <files>\n'
+        '    <file>lib/a.dart</file>\n    <file>lib/b.dart</file>\n'
+        '  </files>\n</mutations>\n',
+      );
+      final out = File(path('mutation-out/mutation-test-report.html'));
+      out.parent.createSync(recursive: true);
+      // EXACT synthesis body from ci.yaml (the fixed single-string printf).
+      final script = '''
+{
+  echo '<html><body><table><tbody>'
+  grep -o '<file>[^<]*</file>' shard-config.xml \\
+    | sed 's:^<file>\\(.*\\)</file>:\\1:' \\
+    | while IFS= read -r f; do
+        printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\\n' "\$f" "\$f"
+      done
+  echo '</tbody></table></body></html>'
+} > mutation-out/mutation-test-report.html
+''';
+      final scriptFile = File(path('synth.sh'));
+      scriptFile.writeAsStringSync(script);
+      final r = Process.runSync('bash', [
+        scriptFile.path,
+      ], workingDirectory: repo.path);
+      expect(r.exitCode, 0, reason: r.stderr.toString());
+      return out.readAsStringSync();
+    }
+
+    test('synthesized 0 / 0 rows let a zero-mutant shard pass the gate', () {
+      setUpRepo(mode: 'shard-b', writeHtml: false);
+      final html = synthesizeZeroMutantHtml(repo);
+      // Both scoped files appear as 0 / 0 rows — the bug collapsed each row to
+      // the first cell, dropping the `0 / 0` and the path anchor.
+      expect(html, contains('lib/a.dart'));
+      expect(html, contains('lib/b.dart'));
+      final (code, out) = gate([
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--report',
+        'mutation-out/mutation-test.xunit.xml',
+      ]);
+      expect(code, 0, reason: out);
+      expect(out, contains('pass — 100% of 1 mutants killed'));
+    });
+  });
 }
 
 String _xunit(String mode) {
@@ -250,6 +372,10 @@ String _xunit(String mode) {
       '<testsuites>\n${suite(a, 3, 0, 1)}${suite(b, 1, 0, 0)}</testsuites>\n',
     'missing-file' => '<testsuites>\n${suite(a, 3, 0, 0)}</testsuites>\n',
     'zero-mutant-b' => '<testsuites>\n${suite(a, 3, 0, 0)}</testsuites>\n',
+    // Shard-scoped reports: a real shard sweep only mutates its own files, so
+    // its xunit contains only that file's suite.
+    'shard-a' => '<testsuites>\n${suite(a, 3, 1, 0)}</testsuites>\n',
+    'shard-b' => '<testsuites>\n${suite(b, 1, 0, 0)}</testsuites>\n',
     _ =>
       '<testsuites>\n${suite(a, 3, 0, 0)}${suite(b, 1, 0, 0)}</testsuites>\n',
   };
