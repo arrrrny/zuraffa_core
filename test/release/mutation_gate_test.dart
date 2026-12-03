@@ -293,6 +293,64 @@ void main() {
       expect(out, contains('malformed shard spec'));
     });
   });
+
+  group('CI zero-mutant HTML synthesis (ci.yaml fallback)', () {
+    // The synthesis step in `.github/workflows/ci.yaml` is the one piece of the
+    // zero-mutant path the fixtures above never exercised — which is exactly how
+    // a `printf` format split across five single-quoted args (only the first is
+    // the format; the `<a>`, the `0 / 0` cells and `</tr>` are dropped) slipped
+    // past 18/18 green. This drives the SAME snippet against the REAL gate: a
+    // shard whose scope owns only zero-mutant files must pass via its synthesized
+    // `0 / 0` rows, never fail with `does not include every scoped source file`.
+    String synthesizeZeroMutantHtml(Directory repo) {
+      final shardConfig = File(path('shard-config.xml'));
+      shardConfig.writeAsStringSync(
+        '<?xml version="1.0"?>\n<mutations version="1.2">\n  <files>\n'
+        '    <file>lib/a.dart</file>\n    <file>lib/b.dart</file>\n'
+        '  </files>\n</mutations>\n',
+      );
+      final out = File(path('mutation-out/mutation-test-report.html'));
+      out.parent.createSync(recursive: true);
+      // EXACT synthesis body from ci.yaml (the fixed single-string printf).
+      final script = '''
+{
+  echo '<html><body><table><tbody>'
+  grep -o '<file>[^<]*</file>' shard-config.xml \\
+    | sed 's:^<file>\\(.*\\)</file>:\\1:' \\
+    | while IFS= read -r f; do
+        printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\\n' "\$f" "\$f"
+      done
+  echo '</tbody></table></body></html>'
+} > mutation-out/mutation-test-report.html
+''';
+      final scriptFile = File(path('synth.sh'));
+      scriptFile.writeAsStringSync(script);
+      final r = Process.runSync('bash', [
+        scriptFile.path,
+      ], workingDirectory: repo.path);
+      expect(r.exitCode, 0, reason: r.stderr.toString());
+      return out.readAsStringSync();
+    }
+
+    test('synthesized 0 / 0 rows let a zero-mutant shard pass the gate', () {
+      setUpRepo(mode: 'shard-b', writeHtml: false);
+      final html = synthesizeZeroMutantHtml(repo);
+      // Both scoped files appear as 0 / 0 rows — the bug collapsed each row to
+      // the first cell, dropping the `0 / 0` and the path anchor.
+      expect(html, contains('lib/a.dart'));
+      expect(html, contains('lib/b.dart'));
+      final (code, out) = gate([
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--report',
+        'mutation-out/mutation-test.xunit.xml',
+      ]);
+      expect(code, 0, reason: out);
+      expect(out, contains('pass — 100% of 1 mutants killed'));
+    });
+  });
 }
 
 String _xunit(String mode) {

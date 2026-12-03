@@ -117,11 +117,7 @@ jobs:
               grep -o '<file>[^<]*</file>' shard-config.xml \
                 | sed 's:^<file>\(.*\)</file>$:\1:' \
                 | while IFS= read -r f; do
-                    printf '<tr><td width="60%%" class="FileLink">' \
-                      '<a href="%s.html">%s</a></td>' \
-                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
-                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
-                      '</tr>\n' "$f" "$f"
+                    printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
                   done
               echo '</tbody></table></body></html>'
             } > shard-out/mutation-test-report.html
