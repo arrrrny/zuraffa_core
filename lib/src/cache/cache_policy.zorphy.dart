@@ -101,19 +101,7 @@ sealed class CachePolicy implements ZorphyUnionBase {
     );
   }
 
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
-    final value = this;
-    if (value is NoCachePolicy)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is CacheFirstPolicy)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is NetworkFirstPolicy)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is StaleWhileRevalidatePolicy)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    return <String, Object?>{'kind': '$runtimeType'};
-  }
-
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
   static ZorphyBoundaryResult<CachePolicy> fromJson(Map<String, dynamic> json) {
     return CachePolicy.fromWire(json);
   }
@@ -187,6 +175,30 @@ final class NoCachePolicy extends CachePolicy implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<NoCachePolicy>(
         targetType: 'NoCachePolicy',
@@ -201,7 +213,7 @@ final class NoCachePolicy extends CachePolicy implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{'kind'}.contains(key)) {
           violations.add(
             FieldViolation(
@@ -291,7 +303,7 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   int get hashCode => Object.hashAll([ttl]);
 
   @override
-  String toString() => 'CacheFirstPolicy(ttl: $ttl)';
+  String toString() => 'CacheFirstPolicy(ttl: ${ttl})';
 
   static ZorphyBoundaryResult<CacheFirstPolicy> fromWire(
     Map<String, Object?> raw, {
@@ -300,6 +312,30 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<CacheFirstPolicy>(
         targetType: 'CacheFirstPolicy',
@@ -314,7 +350,7 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{'ttl', 'kind'}.contains(key)) {
           violations.add(
             FieldViolation(
@@ -327,7 +363,7 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_ttl = raw['ttl'];
+    final Object? raw_ttl = rawMap['ttl'];
     Duration? _ttl;
     if (raw_ttl != null) {
       _ttl = _boundaryAs<Duration>(raw_ttl, '/ttl', violations);
@@ -424,7 +460,7 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   int get hashCode => Object.hashAll([ttl]);
 
   @override
-  String toString() => 'NetworkFirstPolicy(ttl: $ttl)';
+  String toString() => 'NetworkFirstPolicy(ttl: ${ttl})';
 
   static ZorphyBoundaryResult<NetworkFirstPolicy> fromWire(
     Map<String, Object?> raw, {
@@ -433,6 +469,30 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<NetworkFirstPolicy>(
         targetType: 'NetworkFirstPolicy',
@@ -447,7 +507,7 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{'ttl', 'kind'}.contains(key)) {
           violations.add(
             FieldViolation(
@@ -460,7 +520,7 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_ttl = raw['ttl'];
+    final Object? raw_ttl = rawMap['ttl'];
     Duration? _ttl;
     if (raw_ttl != null) {
       _ttl = _boundaryAs<Duration>(raw_ttl, '/ttl', violations);
@@ -560,7 +620,7 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
   int get hashCode => Object.hashAll([maxAge]);
 
   @override
-  String toString() => 'StaleWhileRevalidatePolicy(maxAge: $maxAge)';
+  String toString() => 'StaleWhileRevalidatePolicy(maxAge: ${maxAge})';
 
   static ZorphyBoundaryResult<StaleWhileRevalidatePolicy> fromWire(
     Map<String, Object?> raw, {
@@ -569,6 +629,30 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<StaleWhileRevalidatePolicy>(
         targetType: 'StaleWhileRevalidatePolicy',
@@ -583,7 +667,7 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{'maxAge', 'kind'}.contains(key)) {
           violations.add(
             FieldViolation(
@@ -596,7 +680,7 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
         }
       }
     }
-    final Object? raw_maxAge = raw['maxAge'];
+    final Object? raw_maxAge = rawMap['maxAge'];
     final Duration? _maxAge = _boundaryAs<Duration>(
       raw_maxAge,
       '/maxAge',
