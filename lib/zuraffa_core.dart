@@ -8,6 +8,8 @@ library;
 
 export 'src/cache/cache_policy.dart';
 export 'src/cache/zfa_store_cache_middleware.dart';
+export 'src/capability/zfa_capability_services.dart';
+export 'src/layer3/zfa_layer3_spec.dart';
 export 'src/context/cancellation_token.dart';
 export 'src/context/cost_budget.dart';
 export 'src/context/zfa_context.dart';

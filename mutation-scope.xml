@@ -22,6 +22,8 @@
     <file>lib/src/cache/cache_policy.dart</file>
     <file>lib/src/cache/cache_policy.zorphy.dart</file>
     <file>lib/src/cache/zfa_store_cache_middleware.dart</file>
+    <file>lib/src/capability/zfa_capability_services.dart</file>
+    <file>lib/src/layer3/zfa_layer3_spec.dart</file>
     <file>lib/src/context/cancellation_token.dart</file>
     <file>lib/src/context/cost_budget.dart</file>
     <file>lib/src/context/zfa_context.dart</file>

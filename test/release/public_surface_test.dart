@@ -292,6 +292,41 @@ void main() {
     expect(contract.toWire()['pluginApiVersion'], 1);
   });
 
+  test('ZFC-020 Layer 3 spec + capability service surface is exported', () {
+    const spec = ZfaLayerSpec(
+      publicExports: <String>['Result'],
+      persistence: ZfaPersistenceDescriptor(ZfaPersistenceKind.inMemory),
+      capabilities: <ZfaCapabilityDescriptor>[
+        ZfaCapabilityDescriptor(ZfaCapabilityKind.clock),
+      ],
+      links: ZfaLinkDescriptor(ZfaLinkKind.inProcess),
+      diBootstrap: ZfaDiBootstrapDescriptor(),
+      testing: ZfaTestingContract(),
+      widgets: <ZfaWidgetBridgeDescriptor>[
+        ZfaWidgetBridgeDescriptor('CleanView'),
+      ],
+    );
+    expect(spec, isA<ZfaLayerSpec>());
+    expect(spec.persistence, isA<ZfaPersistenceDescriptor>());
+    expect(spec.capabilities.single, isA<ZfaCapabilityDescriptor>());
+    expect(spec.links, isA<ZfaLinkDescriptor>());
+    expect(spec.diBootstrap, isA<ZfaDiBootstrapDescriptor>());
+    expect(spec.testing, isA<ZfaTestingContract>());
+    expect(spec.widgets.single, isA<ZfaWidgetBridgeDescriptor>());
+
+    // The five capability service contracts are exported and implementable.
+    final clock = _StubClock();
+    final ids = _StubRandomId();
+    final hash = _StubCryptoHash();
+    final i18n = _StubI18n();
+    final session = _StubSession();
+    expect(clock, isA<ClockService>());
+    expect(ids, isA<RandomIdService>());
+    expect(hash, isA<CryptoHashService>());
+    expect(i18n, isA<I18nService>());
+    expect(session, isA<SessionService>());
+  });
+
   test('ZFC-014 WAL journal + supervisor surface is exported', () {
     final journal = ZfaWalJournal();
     final supervisor = ZfaSupervisor(
@@ -351,4 +386,37 @@ final class _TestBackgroundUseCase
 
   @override
   Future<int> execute(_TestIntent intent, ZfaContext ctx) async => 0;
+}
+
+final class _StubClock implements ClockService {
+  @override
+  DateTime now() => DateTime.utc(2026);
+  @override
+  Future<void> sleep(Duration duration) async {}
+}
+
+final class _StubRandomId implements RandomIdService {
+  @override
+  String nextId() => 'id';
+}
+
+final class _StubCryptoHash implements CryptoHashService {
+  @override
+  String sha256(List<int> bytes) => '00';
+}
+
+final class _StubI18n implements I18nService {
+  @override
+  String get activeLocale => 'en';
+  @override
+  String t(String key, [Map<String, Object?>? params]) => key;
+}
+
+final class _StubSession implements SessionService {
+  @override
+  String? read(String key) => null;
+  @override
+  Future<void> write(String key, String value) async {}
+  @override
+  Future<void> clear() async {}
 }
