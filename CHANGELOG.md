@@ -1,3 +1,18 @@
+## 8.0.0-dev.5
+
+- Opens the `ZfaLink` contract for cross-library implementation (#105): the
+  link factory in `zuraffa_codegen` emits transports that `implements ZfaLink`
+  from a different library, which the former `sealed` declaration forbade. It is
+  now an `abstract interface class` — external types implement the three members
+  rather than inherit the kernel's private transport base, so the contract is
+  implementable across a library boundary while the base plumbing stays closed.
+- Adds `ZfaMisuseError` (#106): a typed `Exception` carrying a `message` and an
+  actionable `fixHint`, the diagnostic a generated DI/bootstrap composition root
+  throws on contract misuse instead of a raw exception (AGENTS rule 4).
+- Together with the dev.4 descriptor + Capability Service vocabulary, this
+  completes the published Layer 1 surface the Layer 2 self-host factories
+  (`zuraffa_codegen` #104/#105/#106/#107/#110) consume.
+
 ## 8.0.0-dev.4
 
 - Upgrades `zorphy`/`zorphy_annotation` to `^3.0.2` and retires the temporary

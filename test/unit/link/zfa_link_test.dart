@@ -419,4 +419,44 @@ void main() {
       await link.close();
     });
   });
+
+  group('external ZfaLink implementation', () {
+    test(
+      'a host outside this library can implement the link contract',
+      () async {
+        // The Layer 3 link factory (zuraffa_codegen#105) emits transports that
+        // `implements ZfaLink` from a DIFFERENT library. That is only legal when
+        // ZfaLink is an interface, not a `sealed` type — this test is the seam.
+        final link = _ExternalZfaLink<Product>(_decodeProduct);
+        expect(link, isA<ZfaLink<Product>>());
+
+        final received = <Map<String, Object?>>[];
+        final done = Completer<void>();
+        _collect(link, 1, received, done);
+        await link.send(_patch('ext', 1));
+        await done.future.timeout(Duration(seconds: 5));
+        expect(received, <Map<String, Object?>>[_wire('ext', 1)]);
+        await link.close();
+      },
+    );
+  });
+}
+
+/// A [ZfaLink] implemented OUTSIDE the kernel's own library — the shape the
+/// Layer 3 link factory emits. It forwards to a loopback delegate so the test
+/// exercises a real round trip rather than a no-op.
+final class _ExternalZfaLink<T> implements ZfaLink<T> {
+  _ExternalZfaLink(ZfaPatchDecoder<T> decoder)
+    : _delegate = LoopbackZfaLink<T>(decoder);
+
+  final LoopbackZfaLink<T> _delegate;
+
+  @override
+  Stream<ZorphyPatch<T>> get patches => _delegate.patches;
+
+  @override
+  Future<void> send(ZorphyPatch<T> patch) => _delegate.send(patch);
+
+  @override
+  Future<void> close() => _delegate.close();
 }
