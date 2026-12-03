@@ -292,6 +292,34 @@ void main() {
     expect(contract.toWire()['pluginApiVersion'], 1);
   });
 
+  test(
+    'ZFC-020 Layer 3 self-host descriptor + service vocabulary is exported',
+    () {
+      const spec = ZfaLayerSpec(
+        publicExports: <String>['ZfaLayerSpec'],
+        persistence: ZfaPersistenceDescriptor.inMemory,
+        capabilities: ZfaCapabilityDescriptor.clock,
+        links: ZfaLinkDescriptor.inProcess,
+        diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
+        testingContract: ZfaTestingContract(),
+        flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+      );
+      expect(spec, isA<ZfaLayerSpec>());
+      expect(spec.persistence, ZfaPersistenceDescriptor.inMemory);
+      expect(spec.capabilities, ZfaCapabilityDescriptor.clock);
+      expect(spec.links, ZfaLinkDescriptor.inProcess);
+      expect(ZfaPersistenceDescriptor.values, hasLength(4));
+      expect(ZfaCapabilityDescriptor.values, hasLength(5));
+      expect(ZfaLinkDescriptor.values, hasLength(3));
+      // Service contracts are interfaces; the type literals resolve.
+      expect(ClockService, isNotNull);
+      expect(RandomIdService, isNotNull);
+      expect(CryptoHashService, isNotNull);
+      expect(I18nService, isNotNull);
+      expect(SessionService, isNotNull);
+    },
+  );
+
   test('ZFC-014 WAL journal + supervisor surface is exported', () {
     final journal = ZfaWalJournal();
     final supervisor = ZfaSupervisor(
