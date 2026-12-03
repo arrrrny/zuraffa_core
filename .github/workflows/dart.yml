@@ -78,3 +78,14 @@ jobs:
           else
             bash scripts/mutation_gate.sh --base "$before" --head "$after" --report "$report"
           fi
+      # Echo the xunit survivor rows to the job log and ALWAYS upload the report,
+      # so a red push-gate is self-serve (no local repro). Runs on pass and fail;
+      # never masks the gate's exit status above.
+      - name: Summarize mutation survivors (always)
+        if: always()
+        run: bash scripts/summarize_mutation_survivors.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: mutation-out
