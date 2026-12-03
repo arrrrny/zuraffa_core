@@ -80,6 +80,19 @@ jobs:
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --report mutation-out/mutation-test.xunit.xml \
             --require-report
+      # A failing sweep IS the survivor list the next kill-test needs. Echo the
+      # xunit survivor rows to the job log and ALWAYS upload the report, so a
+      # red gate is self-serve — no local repro to learn what survived. Runs on
+      # pass and fail; never masks the gate's exit status (the job conclusion
+      # stays red if the gate above failed).
+      - name: Summarize mutation survivors (always)
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        run: bash scripts/summarize_mutation_survivors.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        with:
+          name: mutation-report
+          path: mutation-out
 
   # ZFC-018 docs gate: the runnable example is part of the deliverable, so it
   # must build and run. A README that documents an example nobody executes
