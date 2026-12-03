@@ -298,31 +298,7 @@ sealed class AppFailure implements ZorphyUnionBase {
     );
   }
 
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
-    final value = this;
-    if (value is NetworkFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is TimeoutFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is BoundaryViolationFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is CancelledFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is InterruptedFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is ConflictFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is NotFoundFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is PolicyDeniedFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is StorageFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    if (value is UnexpectedFailure)
-      return value.toWire(depth: depth, maxDepth: maxDepth);
-    return <String, Object?>{'kind': '$runtimeType'};
-  }
-
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
   static ZorphyBoundaryResult<AppFailure> fromJson(Map<String, dynamic> json) {
     return AppFailure.fromWire(json);
   }
@@ -474,7 +450,7 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'NetworkFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'NetworkFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<NetworkFailure> fromWire(
     Map<String, Object?> raw, {
@@ -483,6 +459,30 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<NetworkFailure>(
         targetType: 'NetworkFailure',
@@ -497,7 +497,7 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -516,24 +516,24 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -693,7 +693,7 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'TimeoutFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'TimeoutFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<TimeoutFailure> fromWire(
     Map<String, Object?> raw, {
@@ -702,6 +702,30 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<TimeoutFailure>(
         targetType: 'TimeoutFailure',
@@ -716,7 +740,7 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -735,24 +759,24 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -925,7 +949,7 @@ final class BoundaryViolationFailure extends AppFailure
 
   @override
   String toString() =>
-      'BoundaryViolationFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code, violations: $violations)';
+      'BoundaryViolationFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, violations: ${violations})';
 
   static ZorphyBoundaryResult<BoundaryViolationFailure> fromWire(
     Map<String, Object?> raw, {
@@ -934,6 +958,30 @@ final class BoundaryViolationFailure extends AppFailure
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<BoundaryViolationFailure>(
         targetType: 'BoundaryViolationFailure',
@@ -948,7 +996,7 @@ final class BoundaryViolationFailure extends AppFailure
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'violations',
@@ -968,13 +1016,13 @@ final class BoundaryViolationFailure extends AppFailure
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_violations = raw['violations'];
+    final Object? raw_violations = rawMap['violations'];
     List<FieldViolation>? _violations;
     final list_violations = _boundaryList(
       raw_violations,
@@ -996,18 +1044,18 @@ final class BoundaryViolationFailure extends AppFailure
       }
       _violations = decoded_violations;
     }
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -1183,7 +1231,7 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'CancelledFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'CancelledFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<CancelledFailure> fromWire(
     Map<String, Object?> raw, {
@@ -1192,6 +1240,30 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<CancelledFailure>(
         targetType: 'CancelledFailure',
@@ -1206,7 +1278,7 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -1225,24 +1297,24 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -1402,7 +1474,7 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'InterruptedFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'InterruptedFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<InterruptedFailure> fromWire(
     Map<String, Object?> raw, {
@@ -1411,6 +1483,30 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<InterruptedFailure>(
         targetType: 'InterruptedFailure',
@@ -1425,7 +1521,7 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -1444,24 +1540,24 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -1621,7 +1717,7 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'ConflictFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'ConflictFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<ConflictFailure> fromWire(
     Map<String, Object?> raw, {
@@ -1630,6 +1726,30 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<ConflictFailure>(
         targetType: 'ConflictFailure',
@@ -1644,7 +1764,7 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -1663,24 +1783,24 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -1840,7 +1960,7 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'NotFoundFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'NotFoundFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<NotFoundFailure> fromWire(
     Map<String, Object?> raw, {
@@ -1849,6 +1969,30 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<NotFoundFailure>(
         targetType: 'NotFoundFailure',
@@ -1863,7 +2007,7 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -1882,24 +2026,24 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -2060,7 +2204,7 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'PolicyDeniedFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'PolicyDeniedFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<PolicyDeniedFailure> fromWire(
     Map<String, Object?> raw, {
@@ -2069,6 +2213,30 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<PolicyDeniedFailure>(
         targetType: 'PolicyDeniedFailure',
@@ -2083,7 +2251,7 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -2102,24 +2270,24 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -2280,7 +2448,7 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'StorageFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'StorageFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<StorageFailure> fromWire(
     Map<String, Object?> raw, {
@@ -2289,6 +2457,30 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<StorageFailure>(
         targetType: 'StorageFailure',
@@ -2303,7 +2495,7 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -2322,24 +2514,24 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -2499,7 +2691,7 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
 
   @override
   String toString() =>
-      'UnexpectedFailure(message: $message, traceId: $traceId, isRetryable: $isRetryable, code: $code)';
+      'UnexpectedFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
 
   static ZorphyBoundaryResult<UnexpectedFailure> fromWire(
     Map<String, Object?> raw, {
@@ -2508,6 +2700,30 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
     int maxDepth = 64,
   }) {
     final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
     if (depth > maxDepth) {
       return BoundaryErr<UnexpectedFailure>(
         targetType: 'UnexpectedFailure',
@@ -2522,7 +2738,7 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
       );
     }
     if (mode == ZorphyWireMode.strict) {
-      for (final key in raw.keys) {
+      for (final key in rawMap.keys) {
         if (!<String>{
           'message',
           'traceId',
@@ -2541,24 +2757,24 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
         }
       }
     }
-    final Object? raw_message = raw['message'];
+    final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
       '/message',
       violations,
     );
-    final Object? raw_traceId = raw['traceId'];
+    final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
       _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
-    final Object? raw_isRetryable = raw['isRetryable'];
+    final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
       '/isRetryable',
       violations,
     );
-    final Object? raw_code = raw['code'];
+    final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, '/code', violations);
@@ -2710,7 +2926,7 @@ class NetworkFailureMockData {
     return NetworkFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2727,7 +2943,7 @@ class TimeoutFailureMockData {
     return TimeoutFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2745,7 +2961,7 @@ class BoundaryViolationFailureMockData {
       message: 'message-${seed}',
       violations: [],
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2765,7 +2981,7 @@ class CancelledFailureMockData {
     return CancelledFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2785,7 +3001,7 @@ class InterruptedFailureMockData {
     return InterruptedFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2805,7 +3021,7 @@ class ConflictFailureMockData {
     return ConflictFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2825,7 +3041,7 @@ class NotFoundFailureMockData {
     return NotFoundFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2845,7 +3061,7 @@ class PolicyDeniedFailureMockData {
     return PolicyDeniedFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2865,7 +3081,7 @@ class StorageFailureMockData {
     return StorageFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }
@@ -2882,7 +3098,7 @@ class UnexpectedFailureMockData {
     return UnexpectedFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
-      isRetryable: (seed + 248) % 2 == 0,
+      isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
   }

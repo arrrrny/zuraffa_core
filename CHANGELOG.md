@@ -1,3 +1,12 @@
+## 8.0.0-dev.4
+
+- Upgrades `zorphy`/`zorphy_annotation` to `^3.0.2` and retires the temporary
+  git `dependency_overrides` (issue #44) now that the schemaVersion/migrateWire
+  descriptor seam is published. All committed `*.zorphy.dart` parts regenerated
+  against 3.0.2 (`schemaVersion` envelope + `migrateWire` upcast seam).
+- Carries the ZFC-020 Layer 3 self-host descriptor vocabulary + Capability
+  Service interfaces merged via #67.
+
 ## 8.0.0-dev.3
 
 - Publishes from `master` on the lockstep `8.0.0-dev.N` line. Carries the

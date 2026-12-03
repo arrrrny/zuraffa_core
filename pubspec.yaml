@@ -1,32 +1,19 @@
 name: zuraffa_core
 description: The hand-written runtime kernel of the Zuraffa v8 framework — Result/AppFailure, UseCase, ZfaStore (ZorphyEntityDescriptor), Signals, ZfaReactionBus, ZfaSyncOutbox, ZfaSupervisor WAL, wire codecs, ZfaLink. Zero tool-time dependencies; the only hand-written runtime layer.
-version: 8.0.0-dev.3
+version: 8.0.0-dev.4
 
 environment:
   sdk: ^3.8.0
 
 dependencies:
-  zorphy_annotation: ^3.0.0-dev.10
+  zorphy_annotation: ^3.0.2
   meta: ^1.19.0
   logging: ^1.3.0
 
 dev_dependencies:
-  zorphy: ^3.0.0-dev.10
+  zorphy: ^3.0.2
   build_runner: ^2.16.1
   lints: ^6.1.0
   test: ^1.32.0
   mutation_test: ^1.8.1
   coverage: ^1.16.2
-
-# TEMPORARY (issue #44): the schemaVersion/migrateWire descriptor seam landed
-# on zorphy master (arrrrny/zorphy#542 / PR #547, commit 9a63548b) but has not
-# been published to pub.dev yet (latest zorphy_annotation is 3.0.0, which
-# predates the merge). Pin the annotation package to that exact commit so this
-# kernel can compile against the seam. TODO(#44): revert to
-# `zorphy_annotation: ^3.0.0-dev.N` once a release carrying #542 is published.
-dependency_overrides:
-  zorphy_annotation:
-    git:
-      url: https://github.com/arrrrny/zorphy.git
-      ref: 9a63548bb387b917056a7e8f232eda4bbb4b3617
-      path: zorphy_annotation

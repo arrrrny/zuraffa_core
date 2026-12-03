@@ -41,7 +41,7 @@ final class AsyncSliceIdle<T> extends AsyncSlice<T> implements ZorphyUnionBase {
   }
 
   @override
-  int get hashCode => runtimeType.hashCode;
+  int get hashCode => 'AsyncSliceIdle'.hashCode;
 
   @override
   String toString() => 'AsyncSliceIdle';
@@ -79,7 +79,7 @@ final class AsyncSliceLoading<T> extends AsyncSlice<T>
   }
 
   @override
-  int get hashCode => runtimeType.hashCode;
+  int get hashCode => 'AsyncSliceLoading'.hashCode;
 
   @override
   String toString() => 'AsyncSliceLoading';
@@ -129,7 +129,7 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
 
   @override
   String toString() =>
-      'AsyncSliceReady(data: $data, isRefreshing: $isRefreshing)';
+      'AsyncSliceReady(data: ${data}, isRefreshing: ${isRefreshing})';
 }
 
 abstract interface class AsyncSliceReadyCopyWith<T> {
@@ -178,7 +178,7 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
 
   @override
   String toString() =>
-      'AsyncSliceFailed(failure: $failure, staleData: $staleData)';
+      'AsyncSliceFailed(failure: ${failure}, staleData: ${staleData})';
 }
 
 abstract interface class AsyncSliceFailedCopyWith<T> {
