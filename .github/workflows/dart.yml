@@ -78,3 +78,33 @@ jobs:
           else
             bash scripts/mutation_gate.sh --base "$before" --head "$after" --report "$report"
           fi
+      # Echo the xunit survivor rows to the job log and ALWAYS upload the report,
+      # so a red push-gate is self-serve (no local repro). Runs on pass and fail;
+      # never masks the gate's exit status above.
+      - name: Summarize mutation survivors (always)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          rows = []
+          for f in glob.glob('mutation-out/*.xunit.xml'):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception as e:
+                  print(f'(unparseable report {f}: {e})')
+                  continue
+              for tc in root.iter('testcase'):
+                  if tc.find('failure') is not None or tc.find('error') is not None:
+                      rows.append(f"{tc.get('classname', '?')} :: {tc.get('name', '?')}")
+          if rows:
+              print(f'MUTATION SURVIVORS ({len(rows)}):')
+              for r in rows:
+                  print('  ' + r)
+          else:
+              print('MUTATION: 0 survivors')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: mutation-out

@@ -80,6 +80,38 @@ jobs:
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --report mutation-out/mutation-test.xunit.xml \
             --require-report
+      # A failing sweep IS the survivor list the next kill-test needs. Echo the
+      # xunit survivor rows to the job log and ALWAYS upload the report, so a
+      # red gate is self-serve — no local repro to learn what survived. Runs on
+      # pass and fail; never masks the gate's exit status (the job conclusion
+      # stays red if the gate above failed).
+      - name: Summarize mutation survivors (always)
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          rows = []
+          for f in glob.glob('mutation-out/*.xunit.xml'):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception as e:
+                  print(f'(unparseable report {f}: {e})')
+                  continue
+              for tc in root.iter('testcase'):
+                  if tc.find('failure') is not None or tc.find('error') is not None:
+                      rows.append(f"{tc.get('classname', '?')} :: {tc.get('name', '?')}")
+          if rows:
+              print(f'MUTATION SURVIVORS ({len(rows)}):')
+              for r in rows:
+                  print('  ' + r)
+          else:
+              print('MUTATION: 0 survivors')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        with:
+          name: mutation-report
+          path: mutation-out
 
   # ZFC-018 docs gate: the runnable example is part of the deliverable, so it
   # must build and run. A README that documents an example nobody executes
