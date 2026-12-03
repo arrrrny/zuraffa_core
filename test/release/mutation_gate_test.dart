@@ -229,6 +229,70 @@ void main() {
       expect(out, contains('pass — 100% of 3 mutants killed'));
     });
   });
+
+  group('sharded gate (unified specs/440 shape)', () {
+    test('--emit-shard-config partitions the scope; union == scope', () {
+      setUpRepo(mode: 'all-killed');
+      final (e0, o0) = gate(['--emit-shard-config', '0/2', 'shard0.xml']);
+      final (e1, o1) = gate(['--emit-shard-config', '1/2', 'shard1.xml']);
+      expect(e0, 0, reason: o0);
+      expect(e1, 0, reason: o1);
+      final s0 = File(path('shard0.xml')).readAsStringSync();
+      final s1 = File(path('shard1.xml')).readAsStringSync();
+      // Two files, two shards -> one file each, and together they cover both.
+      final files = '$s0\n$s1';
+      expect(files, contains('<file>lib/a.dart</file>'));
+      expect(files, contains('<file>lib/b.dart</file>'));
+      expect(s0, isNot(contains('<file>lib/b.dart</file>')));
+      expect(s1, isNot(contains('<file>lib/a.dart</file>')));
+    });
+
+    test(
+      '--shard gates only its own slice (a survivor in the other shard is ignored)',
+      () {
+        // Sorted [lib/a.dart, lib/b.dart]: shard 1 of 2 owns lib/b.dart (clean);
+        // the survivor lives in lib/a.dart (shard 0), so shard 1 must pass. A
+        // real shard report contains only the shard's own file.
+        setUpRepo(mode: 'shard-b');
+        final (code, out) = gate([
+          '--base',
+          'HEAD~1',
+          '--head',
+          'HEAD',
+          '--report',
+          'mutation-out/mutation-test.xunit.xml',
+          '--shard',
+          '1/2',
+        ]);
+        expect(code, 0, reason: out);
+        expect(out, contains('pass — 100% of 1 mutants killed'));
+      },
+    );
+
+    test('--shard fails on a survivor in its own slice', () {
+      // Shard 0 of 2 owns lib/a.dart, which carries the survivor.
+      setUpRepo(mode: 'shard-a');
+      final (code, out) = gate([
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--report',
+        'mutation-out/mutation-test.xunit.xml',
+        '--shard',
+        '0/2',
+      ]);
+      expect(code, 1, reason: out);
+      expect(out, contains('1 mutant(s) of 3 NOT killed'));
+    });
+
+    test('a malformed shard spec is a hard error', () {
+      setUpRepo(mode: 'all-killed');
+      final (code, out) = gate(['--shard', 'x/2']);
+      expect(code, 2, reason: out);
+      expect(out, contains('malformed shard spec'));
+    });
+  });
 }
 
 String _xunit(String mode) {
@@ -250,6 +314,10 @@ String _xunit(String mode) {
       '<testsuites>\n${suite(a, 3, 0, 1)}${suite(b, 1, 0, 0)}</testsuites>\n',
     'missing-file' => '<testsuites>\n${suite(a, 3, 0, 0)}</testsuites>\n',
     'zero-mutant-b' => '<testsuites>\n${suite(a, 3, 0, 0)}</testsuites>\n',
+    // Shard-scoped reports: a real shard sweep only mutates its own files, so
+    // its xunit contains only that file's suite.
+    'shard-a' => '<testsuites>\n${suite(a, 3, 1, 0)}</testsuites>\n',
+    'shard-b' => '<testsuites>\n${suite(b, 1, 0, 0)}</testsuites>\n',
     _ =>
       '<testsuites>\n${suite(a, 3, 0, 0)}${suite(b, 1, 0, 0)}</testsuites>\n',
   };

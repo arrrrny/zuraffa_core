@@ -15,11 +15,16 @@
 #
 # Usage:
 #   bash scripts/mutation_gate.sh --base <ref> --head <ref> [--report <path>]
-#       [--require-report]
+#       [--require-report] [--scope <manifest>] [--shard <i>/<n>]
+#   bash scripts/mutation_gate.sh --emit-shard-config <i>/<n> <out.xml>
 #
 # `--base`/`--head` default to the current branch's merge base with the default
 # branch and HEAD, so CI can call it with no arguments on a PR checkout.
 # `--report` defaults to `mutation-out/mutation-test.xunit.xml` at the repo root.
+# `--scope` overrides the scope manifest (default `mutation-scope.xml`).
+# `--shard i/n` restricts the completeness pass to shard i of n (sorted files,
+# entry k -> shard k % n); `--emit-shard-config i/n <out>` writes the matching
+# per-shard sweep manifest so the sweep and the gate agree by construction.
 #
 # Exit 0 = pass (no lib change, or a 100% report for the scope).
 # Exit 1 = fail (lib change below 100%, or a missing/stale report).
@@ -34,15 +39,104 @@ HEAD="HEAD"
 REPORT="mutation-out/mutation-test.xunit.xml"
 SCOPE_FILE="mutation-scope.xml"
 REQUIRE_REPORT=0
+SHARD_I=-1
+SHARD_N=0
+EMIT_SHARD=""
+EMIT_OUT=""
+
+# Parses "<i>/<n>" into the global pair; anything else is a hard error.
+parse_shard() {
+    local spec="$1"
+    if ! [[ "$spec" =~ ^([0-9]+)/([0-9]+)$ ]]; then
+        echo "mutation_gate: malformed shard spec '$spec' (expected <i>/<n>)" >&2
+        exit 2
+    fi
+    SHARD_I="${BASH_REMATCH[1]}"
+    SHARD_N="${BASH_REMATCH[2]}"
+    if [ "$SHARD_N" -lt 1 ]; then
+        echo "mutation_gate: shard count must be >= 1 (got $SHARD_N)" >&2
+        exit 2
+    fi
+    if [ "$SHARD_I" -ge "$SHARD_N" ]; then
+        echo "mutation_gate: shard index $SHARD_I out of range for $SHARD_N shards" >&2
+        exit 2
+    fi
+}
+
+# Every <file> target in the scope manifest, one per line. A <file> entry the
+# extraction cannot match (nested elements) is a hard error, never a silent skip.
+scope_file_targets() {
+    local total matched
+    total="$(grep -o '<file>' "$SCOPE_FILE" | wc -l | tr -d ' ' || true)"
+    matched="$(grep -o '<file>[^<]*</file>' "$SCOPE_FILE" | wc -l | tr -d ' ' || true)"
+    if [ "$total" != "$matched" ]; then
+        echo "mutation_gate: FAIL — $SCOPE_FILE has <file> entries this gate cannot parse (nested elements inside <file> are unsupported)." >&2
+        exit 1
+    fi
+    grep -o '<file>[^<]*</file>' "$SCOPE_FILE" \
+        | sed 's:^<file>\(.*\)</file>$:\1:' || true
+}
+
+# The shard's slice of the scope: sorted targets, entry k -> shard k % n. The
+# same partition the CI sweep uses via --emit-shard-config, so sweep and gate
+# agree by construction.
+shard_targets() {
+    scope_file_targets | LC_ALL=C sort \
+        | awk -v i="$SHARD_I" -v n="$SHARD_N" '{ if ((NR - 1) % n == i) print }'
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
         --head) HEAD="$2"; shift 2 ;;
         --report) REPORT="$2"; shift 2 ;;
+        --scope) SCOPE_FILE="$2"; shift 2 ;;
         --require-report) REQUIRE_REPORT=1; shift ;;
+        --shard) parse_shard "$2"; shift 2 ;;
+        --emit-shard-config)
+            parse_shard "$2"
+            EMIT_SHARD=1
+            EMIT_OUT="$3"
+            shift 3
+            ;;
         *) echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# Emit a per-shard scope manifest (the full manifest minus the files this shard
+# does not own) so the CI sweep mutates exactly this shard's files. One <file>
+# entry per line is required so the filter is unambiguous.
+if [ -n "$EMIT_SHARD" ]; then
+    if [ ! -f "$SCOPE_FILE" ]; then
+        echo "mutation_gate: FAIL — mutation scope manifest is missing at $SCOPE_FILE." >&2
+        exit 1
+    fi
+    owned="$(shard_targets)"
+    if [ -z "$owned" ]; then
+        echo "mutation_gate: FAIL — shard $SHARD_I/$SHARD_N owns zero scope files." >&2
+        exit 1
+    fi
+    if grep -Eq '</file>.*<file>' "$SCOPE_FILE"; then
+        echo "mutation_gate: FAIL — $SCOPE_FILE packs multiple <file> entries on one line; emit needs one entry per line." >&2
+        exit 1
+    fi
+    GATE_OWNED="$owned" awk '
+        BEGIN {
+            n = split(ENVIRON["GATE_OWNED"], arr, "\n")
+            for (k = 1; k <= n; k++) if (arr[k] != "") keep[arr[k]] = 1
+        }
+        /<file>/ {
+            path = $0
+            sub(/^.*<file>/, "", path)
+            sub(/<\/file>.*$/, "", path)
+            if (path in keep) print
+            next
+        }
+        { print }
+    ' "$SCOPE_FILE" > "$EMIT_OUT"
+    echo "mutation_gate: shard $SHARD_I/$SHARD_N config written to $EMIT_OUT ($(printf '%s\n' "$owned" | grep -c . || true) files)"
+    exit 0
+fi
 
 # Resolve the base ref when the caller did not name one: the merge base with the
 # default branch (origin/master, else master). A missing base is a hard error —
@@ -121,10 +215,13 @@ if [ "$REPORT_HEAD" != "$EXPECTED_HEAD" ]; then
     exit 1
 fi
 
-SCOPE_TARGETS="$(
-    { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
-        | sed 's:^<file>\(.*\)</file>$:\1:'
-)"
+# The shard's owned targets when --shard is set, else the whole scope. The
+# completeness check below then validates exactly the files this shard swept.
+if [ "$SHARD_N" -gt 0 ]; then
+    SCOPE_TARGETS="$(shard_targets)"
+else
+    SCOPE_TARGETS="$(scope_file_targets)"
+fi
 if [ -z "$SCOPE_TARGETS" ]; then
     echo "mutation_gate: FAIL — mutation scope manifest $SCOPE_FILE lists no files." >&2
     exit 1

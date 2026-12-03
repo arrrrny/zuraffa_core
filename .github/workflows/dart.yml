@@ -4,6 +4,13 @@ on:
   push:
     branches: [master]
 
+# Keep only the latest master sweep: a rapid sequence of merges cancels the
+# previous (now-redundant) post-merge run instead of queueing duplicate full
+# sweeps that starve the PR shard runs of the allowance (unified with ci.yaml).
+concurrency:
+  group: dart-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ZFC-017 static gate (push twin of ci.yaml's `invariants`).
   invariants:
