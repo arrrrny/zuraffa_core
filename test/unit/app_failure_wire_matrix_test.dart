@@ -323,6 +323,64 @@ void main() {
     });
   });
 
+  // 3.0.2's regenerated leaves read `raw['schemaVersion']` (absent => 1),
+  // raise `/schemaVersion` for a non-int or a value > the current version, and
+  // strip the key before the strict unknown-key scan. The existing
+  // `schemaVersion` tests only drive `ZfaStore.decode`, so without this group
+  // the new field-kind behavior is unpinned on the boundary-codec path (AGENTS
+  // rule 6) and the `persistedVersion < 1` no-op branch is never entered.
+  group('schemaVersion envelope', () {
+    for (final tag in _variants.keys) {
+      test('$tag absent schemaVersion => 1, decodes', () {
+        expect(AppFailure.fromWire(_wire(tag)).isOk, isTrue, reason: tag);
+      });
+
+      test('$tag non-int schemaVersion reports /schemaVersion', () {
+        final v = violationsOf(
+          AppFailure.fromWire(<String, Object?>{
+            ..._wire(tag),
+            'schemaVersion': '1',
+          }),
+        );
+        expect(v.single.path, '/schemaVersion', reason: tag);
+        expect(v.single.expected, 'int', reason: tag);
+      });
+
+      test('$tag schemaVersion > current reports int <= 1', () {
+        final v = violationsOf(
+          AppFailure.fromWire(<String, Object?>{
+            ..._wire(tag),
+            'schemaVersion': 2,
+          }),
+        );
+        expect(v.single.path, '/schemaVersion', reason: tag);
+        expect(v.single.expected, 'int <= 1', reason: tag);
+      });
+
+      test('$tag schemaVersion < 1 is a no-op and decodes', () {
+        expect(
+          AppFailure.fromWire(<String, Object?>{
+            ..._wire(tag),
+            'schemaVersion': 0,
+          }).isOk,
+          isTrue,
+          reason: tag,
+        );
+      });
+
+      test('$tag strict strips schemaVersion: 1, not unknown', () {
+        expect(
+          AppFailure.fromWire(<String, Object?>{
+            ..._wire(tag),
+            'schemaVersion': 1,
+          }, mode: ZorphyWireMode.strict).isOk,
+          isTrue,
+          reason: tag,
+        );
+      });
+    }
+  });
+
   // The union forwards `mode` / `depth` / `maxDepth` explicitly, so a leaf's own
   // parameter defaults are only observable when the leaf is entered directly.
   // Without these, `int maxDepth = 64` -> `-64` in each leaf's `fromWire`

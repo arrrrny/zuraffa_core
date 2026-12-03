@@ -314,6 +314,75 @@ void main() {
     });
   });
 
+  // 3.0.2's regenerated leaves read `raw['schemaVersion']` (absent => 1),
+  // raise `/schemaVersion` for a non-int or a value > the current version, and
+  // strip the key before the strict unknown-key scan. Existing `schemaVersion`
+  // tests only drive `ZfaStore.decode`, so this pins the field-kind behavior on
+  // the boundary-codec path (AGENTS rule 6) and enters the `< 1` no-op branch.
+  group('schemaVersion envelope', () {
+    const kinds = <String, Object?>{
+      'no_cache_policy': null,
+      'cache_first_policy': null,
+      'network_first_policy': null,
+      'stale_while_revalidate_policy': Duration(seconds: 1),
+    };
+
+    Map<String, Object?> wire(String name) => <String, Object?>{
+      'kind': name,
+      if (kinds[name] != null) 'maxAge': kinds[name],
+    };
+
+    for (final name in kinds.keys) {
+      test('$name absent schemaVersion => 1, decodes', () {
+        expect(CachePolicy.fromWire(wire(name)).isOk, isTrue, reason: name);
+      });
+
+      test('$name non-int schemaVersion reports /schemaVersion', () {
+        final v = singleViolation(
+          CachePolicy.fromWire(<String, Object?>{
+            ...wire(name),
+            'schemaVersion': '1',
+          }),
+        );
+        expect(v.path, '/schemaVersion', reason: name);
+        expect(v.expected, 'int', reason: name);
+      });
+
+      test('$name schemaVersion > current reports int <= 1', () {
+        final v = singleViolation(
+          CachePolicy.fromWire(<String, Object?>{
+            ...wire(name),
+            'schemaVersion': 2,
+          }),
+        );
+        expect(v.path, '/schemaVersion', reason: name);
+        expect(v.expected, 'int <= 1', reason: name);
+      });
+
+      test('$name schemaVersion < 1 is a no-op and decodes', () {
+        expect(
+          CachePolicy.fromWire(<String, Object?>{
+            ...wire(name),
+            'schemaVersion': 0,
+          }).isOk,
+          isTrue,
+          reason: name,
+        );
+      });
+
+      test('$name strict strips schemaVersion: 1, not unknown', () {
+        expect(
+          CachePolicy.fromWire(<String, Object?>{
+            ...wire(name),
+            'schemaVersion': 1,
+          }, mode: ZorphyWireMode.strict).isOk,
+          isTrue,
+          reason: name,
+        );
+      });
+    }
+  });
+
   group('field coercion violations', () {
     test('a ttl of the wrong type reports the /ttl pointer', () {
       final v = singleViolation(

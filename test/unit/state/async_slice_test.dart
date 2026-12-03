@@ -129,11 +129,12 @@ void main() {
 
     // Regression for the codegen `==`/`hashCode` asymmetry on the nullary
     // leaves (ZFC-010 review finding 🟡): `==` ignores `T` (`other is
-    // AsyncSliceIdle`) while `hashCode` is `runtimeType.hashCode` (includes
-    // `T`), so two equal nullary slices of different element types get
+    // AsyncSliceIdle`) while `hashCode` was `runtimeType.hashCode` (includes
+    // `T`), so two equal nullary slices of different element types got
     // different hashCodes — breaking the `a == b ⟹ a.hashCode == b.hashCode`
-    // contract. This is generated output (`async_slice.zorphy.dart`); the fix
-    // belongs in zorphy, not a hand-edit here. Skip until it lands upstream.
+    // contract. zorphy 3.0.2 regenerates the nullary `hashCode` as a
+    // string-literal (`'AsyncSliceIdle'.hashCode`, `async_slice.zorphy.dart`),
+    // which is `T`-independent, so the contract now holds and this pins it.
     test(
       'equal nullary slices of different element types share a hashCode',
       () {
@@ -147,8 +148,6 @@ void main() {
         expect(loadingInt, loadingString);
         expect(loadingInt.hashCode, loadingString.hashCode);
       },
-      skip:
-          'zorphy dev.10 nullary-leaf ==/hashCode asymmetry — see arrrrny/zorphy#474',
     );
   });
 }
