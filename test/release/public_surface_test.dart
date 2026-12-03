@@ -317,6 +317,10 @@ void main() {
       expect(CryptoHashService, isNotNull);
       expect(I18nService, isNotNull);
       expect(SessionService, isNotNull);
+      // The typed misuse diagnostic the DI/bootstrap factory emits (#106).
+      const misuse = ZfaMisuseError('m', fixHint: 'f');
+      expect(misuse, isA<Exception>());
+      expect(misuse.fixHint, 'f');
     },
   );
 

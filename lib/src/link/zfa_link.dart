@@ -35,7 +35,14 @@ typedef ZfaPatchDecoder<T> = ZorphyPatch<T> Function(Map<String, Object?> wire);
 ///   of holding the producer back.
 /// - **Close.** [close] completes [patches] and tears the transport down;
 ///   sending after close is a no-op and closing twice is a no-op.
-sealed class ZfaLink<T> {
+///
+/// This is an **interface**, not a `sealed` type: the Layer 3 link factory
+/// (`zuraffa_codegen` #105) emits transports that `implements ZfaLink` from a
+/// different library, which a `sealed` type forbids. It stays an `interface`
+/// (not an open class) so an external type must implement the three members
+/// rather than inherit the kernel's private transport base — the contract is
+/// implementable across a library boundary, the base plumbing is not.
+abstract interface class ZfaLink<T> {
   /// The stream of patches received on this link, in send order.
   Stream<ZorphyPatch<T>> get patches;
 

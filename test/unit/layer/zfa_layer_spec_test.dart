@@ -216,4 +216,46 @@ void main() {
       expect(spec.toString(), contains('sqlite'));
     });
   });
+
+  group('ZfaMisuseError', () {
+    test('value equality, hashCode and toString reflect the fields', () {
+      // Non-const instances: distinct objects with equal fields, so `identical`
+      // is false and the field comparison (not the identity short-circuit) runs.
+      final a = ZfaMisuseError(
+        'resolve before bootstrap',
+        fixHint: 'bootstrap',
+      );
+      final b = ZfaMisuseError(
+        'resolve before bootstrap',
+        fixHint: 'bootstrap',
+      );
+      final other = ZfaMisuseError(
+        'resolve before bootstrap',
+        fixHint: 'call run first',
+      );
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      // Pins the field order: a swapped-argument hash would differ.
+      expect(a.hashCode, Object.hash('resolve before bootstrap', 'bootstrap'));
+      expect(a.message, 'resolve before bootstrap');
+      expect(a.fixHint, 'bootstrap');
+      expect(a, isNot(other));
+      expect(a, isNot(Object()));
+      expect(
+        a,
+        isNot(ZfaMisuseError('duplicate registration', fixHint: 'bootstrap')),
+      );
+      expect(a.toString(), contains('resolve before bootstrap'));
+      expect(a.toString(), contains('bootstrap'));
+    });
+
+    test('is a throwable Exception (so emitted hosts can throw it)', () {
+      const error = ZfaMisuseError('x', fixHint: 'y');
+      expect(error, isA<Exception>());
+      expect(
+        () => throw error,
+        throwsA(isA<ZfaMisuseError>().having((e) => e.fixHint, 'fixHint', 'y')),
+      );
+    });
+  });
 }

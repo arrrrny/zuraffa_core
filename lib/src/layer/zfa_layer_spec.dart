@@ -14,6 +14,44 @@ library;
 
 import 'package:meta/meta.dart';
 
+/// A typed diagnostic a generated Layer 3 host throws when its own contract is
+/// misused (ZFC-020).
+///
+/// The DI/bootstrap factory (`zuraffa_codegen` #106) emits composition roots
+/// that signal misuse — resolving a service before bootstrap, registering a
+/// duplicate type, driving a torn-down host — through this type rather than a
+/// raw exception (AGENTS.md rule 4). [fixHint] is the actionable remediation a
+/// developer reads to correct the call; it is carried beside [message] so the
+/// diagnostic is self-explaining at the throw site.
+///
+/// It is an [Exception] so an emitted host can `throw` it without tripping the
+/// `only_throw_errors` lint, and a value object (value equality over both
+/// fields) so two identical misuses compare equal in a test.
+@immutable
+final class ZfaMisuseError implements Exception {
+  /// A human-readable description of the misuse.
+  final String message;
+
+  /// The remediation that corrects the misuse.
+  final String fixHint;
+
+  /// A typed misuse diagnostic carrying [message] and its [fixHint].
+  const ZfaMisuseError(this.message, {required this.fixHint});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ZfaMisuseError &&
+          other.message == message &&
+          other.fixHint == fixHint;
+
+  @override
+  int get hashCode => Object.hash(message, fixHint);
+
+  @override
+  String toString() => 'ZfaMisuseError(message: $message, fixHint: $fixHint)';
+}
+
 /// The persistence backend a self-host spec selects (ZFC-020).
 enum ZfaPersistenceDescriptor {
   /// Ephemeral, process-local storage.
