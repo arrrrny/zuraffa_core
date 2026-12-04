@@ -34,19 +34,12 @@ final class LoadPriceUseCase extends ZfaUseCase<LoadPriceIntent, double> {
 }
 
 /// A pipeline handler: the use case's outcome as a typed [Result], which is
-/// the shape every [ZfaHandler] returns.
+/// the shape every [ZfaHandler] returns. `call` already returns a `Result`
+/// (zuraffa_core#73), so it is returned directly — no re-wrapping.
 Future<Result<double, AppFailure>> loadPrice(
   LoadPriceIntent intent,
   ZfaContext ctx,
-) async {
-  try {
-    return Result<double, AppFailure>.ok(
-      await const LoadPriceUseCase().call(intent, ctx),
-    );
-  } on AppFailure catch (failure) {
-    return Err<double, AppFailure>(failure);
-  }
-}
+) => const LoadPriceUseCase().call(intent, ctx);
 
 /// A pipeline layer that records the pass it intercepted.
 final class RecordingMiddleware
@@ -125,23 +118,23 @@ Future<void> _useCase() async {
   final ctx = ZfaContext.root();
   final useCase = const LoadPriceUseCase();
 
-  final price = await useCase.call(const LoadPriceIntent('SKU-1'), ctx);
+  final price = (await useCase.call(const LoadPriceIntent('SKU-1'), ctx)).fold(
+    (value) => value,
+    (failure) => throw StateError('unexpected failure: ${failure.message}'),
+  );
   print('loaded SKU-1 -> $price');
   _check(price == 12.5, 'the use case returned the price');
 
   // A cancelled context unwinds with a typed failure before `execute` runs.
   final cancelled = ZfaContext.root();
   cancelled.cancellation.cancel();
-  Object? caught;
-  try {
-    await useCase.call(const LoadPriceIntent('SKU-1'), cancelled);
-  } on AppFailure catch (failure) {
-    caught = failure;
-  }
+  // `call` returns the typed abort as an Err rather than throwing (#73).
+  final outcome = await useCase.call(const LoadPriceIntent('SKU-1'), cancelled);
+  final caught = outcome.fold<Object?>((_) => null, (failure) => failure);
   print('cancelled -> ${caught.runtimeType}');
   _check(
     caught is CancelledFailure,
-    'a cancelled context throws a typed failure',
+    'a cancelled context returns a typed failure',
   );
 }
 
