@@ -45,6 +45,9 @@ final class ZfaVirtualClock implements ZfaClock {
   @override
   DateTime get now => _now;
 
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
   /// Simulated time elapsed since the [epoch].
   Duration get elapsed => _now.difference(epoch);
 

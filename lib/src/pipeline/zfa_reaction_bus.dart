@@ -197,6 +197,8 @@ class ZfaReactionBus {
     try {
       context.throwIfCancelled();
       return await handler(intent, context);
+    } on ZfaContextAbortedException catch (aborted) {
+      return Err<Object?, AppFailure>(aborted.failure);
     } on AppFailure catch (failure) {
       return Err<Object?, AppFailure>(failure);
     }

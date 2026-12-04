@@ -1,62 +1,88 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/testing.dart';
 
-void runTaskStorageConformanceSuite(ZfaTaskStorage Function() createStorage) {
-  test('upsert/load/status/update and incomplete listing', () async {
-    final storage = createStorage();
-    final record = ZfaTaskRecord.fromTrusted(
-      taskId: 'a@v1#{}',
-      taskName: 'a',
-      taskVersion: 1,
-      status: ZfaTaskStatus.running,
-      initialWireInput: <String, Object?>{},
-    );
-    await storage.upsertTask(record);
-    expect(await storage.loadTask(record.taskId), record);
-    await storage.updateTaskStatus(record.taskId, ZfaTaskStatus.completed);
-    expect(
-      (await storage.loadTask(record.taskId))!.status,
-      ZfaTaskStatus.completed,
-    );
-    expect(await storage.listIncompleteTasks(), isEmpty);
-  });
-
-  test(
-    'checkpoints deduplicate by phaseName and memo checkpoints evict together',
-    () async {
-      final storage = createStorage();
-      for (var i = 0; i < 3; i++) {
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: 't$i',
-            taskName: 't',
-            taskVersion: 1,
-            status: ZfaTaskStatus.completed,
-            initialWireInput: const <String, Object?>{},
-          ),
-        );
-        await storage.saveCheckpoint(
-          ZfaTaskCheckpoint.fromTrusted(
-            taskId: 't$i',
-            taskName: 't',
-            taskVersion: 1,
-            phaseName: 'phase',
-            phaseIndex: 0,
-            status: ZfaCheckpointStatus.committed,
-            wireInput: const <String, Object?>{},
-            wireOutput: <String, Object?>{'i': i},
-          ),
-        );
-      }
-      await storage.compactCompletedBefore(1);
-      expect(await storage.loadTask('t0'), isNull);
-      expect(await storage.loadTask('t1'), isNull);
-      expect(await storage.loadCheckpoints('t0'), isEmpty);
-      expect(await storage.loadCheckpoints('t2'), hasLength(1));
-    },
-  );
-}
+/// The `package:test` adapter for the shared conformance harness: registration
+/// and assertion delegate straight to the framework, so the suites under
+/// `lib/src/testing/` stay free of any test-runner dependency.
+const ZfaConformanceHarness harness = ZfaConformanceHarness(
+  group: group,
+  test: test,
+  expectEqual: expect,
+  fail: fail,
+  addTearDown: addTearDown,
+);
 
 void main() {
-  runTaskStorageConformanceSuite(InMemoryTaskStorage.new);
+  // The in-memory stores are the reference implementations every generated
+  // backend (JSONL, SQLite) is held to. A handle IS the backing store here, so
+  // closing is a no-op and reopening hands back the same instance: the
+  // persistence-across-handles cases then pin the reference semantics (state
+  // survives a handle cycle) that a real backend must reproduce on disk.
+  Future<void> closeHandle(Object handle) async {}
+
+  test(
+    'ZfaConformanceHarness.expectNotNull fails through the harness fail hook',
+    () {
+      var failedWith;
+      final strict = ZfaConformanceHarness(
+        group: group,
+        test: test,
+        expectEqual: expect,
+        fail: (message) {
+          failedWith = message;
+          throw StateError(message);
+        },
+      );
+      // A non-null value passes straight through to expectEqual (no throw).
+      strict.expectNotNull('present');
+      expect(failedWith, isNull);
+      expect(
+        () => strict.expectNotNull(null, reason: 'was null'),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'message', 'was null'),
+        ),
+      );
+      expect(failedWith, 'was null');
+      // Without a reason the default message is used.
+      expect(() => strict.expectNotNull(null), throwsA(isA<StateError>()));
+      expect(failedWith, 'Expected a non-null value, but received null.');
+    },
+  );
+
+  group('InMemoryTaskStorage', () {
+    runTaskStorageConformanceSuite<InMemoryTaskStorage>(
+      harness: harness,
+      createBackingStore: () async => InMemoryTaskStorage(),
+      openHandle: (storage) async => storage,
+      closeHandle: closeHandle,
+    );
+  });
+
+  group('InMemoryIdempotencyStorage', () {
+    runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>(
+      harness: harness,
+      createBackingStore: () async => InMemoryIdempotencyStorage(),
+      openHandle: (storage) async => storage,
+      closeHandle: closeHandle,
+    );
+  });
+
+  group('InMemoryJournalStorage', () {
+    runJournalStorageConformanceSuite<InMemoryJournalStorage>(
+      harness: harness,
+      createBackingStore: () async => InMemoryJournalStorage(),
+      openHandle: (storage) async => storage,
+      closeHandle: closeHandle,
+    );
+  });
+
+  group('InMemoryOutboxStorage', () {
+    runOutboxStorageConformanceSuite<InMemoryOutboxStorage>(
+      harness: harness,
+      createBackingStore: () async => InMemoryOutboxStorage(),
+      openHandle: (storage) async => storage,
+      closeHandle: closeHandle,
+    );
+  });
 }

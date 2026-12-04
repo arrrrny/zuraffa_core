@@ -22,14 +22,6 @@ class $ZfaTaskRecord {
     required this.status,
     required this.initialWireInput,
   });
-
-  ZfaTaskRecord copyWith({ZfaTaskStatus? status}) => ZfaTaskRecord.fromTrusted(
-    taskId: taskId,
-    taskName: taskName,
-    taskVersion: taskVersion,
-    status: status ?? this.status,
-    initialWireInput: initialWireInput,
-  );
 }
 
 @ZorphyValue()
@@ -56,17 +48,4 @@ class $ZfaTaskCheckpoint {
     this.wireOutput,
     this.traceId,
   });
-
-  ZfaTaskCheckpoint commit(Map<String, Object?> outputWire) =>
-      ZfaTaskCheckpoint.fromTrusted(
-        taskId: taskId,
-        taskName: taskName,
-        taskVersion: taskVersion,
-        phaseName: phaseName,
-        phaseIndex: phaseIndex,
-        status: ZfaCheckpointStatus.committed,
-        wireInput: wireInput,
-        wireOutput: Map<String, Object?>.unmodifiable(outputWire),
-        traceId: traceId,
-      );
 }

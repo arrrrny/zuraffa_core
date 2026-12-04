@@ -18,18 +18,24 @@
 -->
 <mutations version="1.2">
   <files>
-    <file>lib/zuraffa_core.dart</file>
+    <file>lib/durable.dart</file>
+    <file>lib/runtime.dart</file>
     <file>lib/src/cache/cache_policy.dart</file>
     <file>lib/src/cache/cache_policy.zorphy.dart</file>
     <file>lib/src/cache/zfa_store_cache_middleware.dart</file>
-    <file>lib/src/context/cancellation_token.dart</file>
-    <file>lib/src/context/cost_budget.dart</file>
-    <file>lib/src/context/zfa_context.dart</file>
     <file>lib/src/controller/zfa_controller.dart</file>
-    <file>lib/src/failure/app_failure.dart</file>
-    <file>lib/src/failure/app_failure.zorphy.dart</file>
-    <file>lib/src/failure/result.dart</file>
-    <file>lib/src/layer/zfa_layer_spec.dart</file>
+    <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
+    <file>lib/src/durable/idempotency/zfa_idempotency_store.zorphy.dart</file>
+    <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_outbox.zorphy.dart</file>
+    <file>lib/src/durable/task/zfa_memo.dart</file>
+    <file>lib/src/durable/task/zfa_task_checkpoint.dart</file>
+    <file>lib/src/durable/task/zfa_task_checkpoint.zorphy.dart</file>
+    <file>lib/src/durable/task/zfa_task_runner.dart</file>
+    <file>lib/src/durable/task/zfa_task_storage.dart</file>
+    <file>lib/src/durable/wal/zfa_wal_journal.dart</file>
+    <file>lib/src/durable/wal/zfa_wal_journal.zorphy.dart</file>
     <file>lib/src/link/zfa_link.dart</file>
     <file>lib/src/pipeline/zfa_middleware.dart</file>
     <file>lib/src/pipeline/zfa_middlewares.dart</file>
@@ -41,9 +47,20 @@
     <file>lib/src/proof/zfa_proof_harness.dart</file>
     <file>lib/src/proof/zfa_proof_suite.dart</file>
     <file>lib/src/proof/zfa_signal_leak_detector.dart</file>
-    <file>lib/src/proof/zfa_virtual_clock.dart</file>
     <file>lib/src/proof/zfa_wire_boundary_proof.dart</file>
     <file>lib/src/proof/zfa_world_differential_gate.dart</file>
+    <file>lib/src/runtime/context/cancellation_token.dart</file>
+    <file>lib/src/runtime/context/cost_budget.dart</file>
+    <file>lib/src/runtime/context/zfa_clock.dart</file>
+    <file>lib/src/runtime/context/zfa_context.dart</file>
+    <file>lib/src/runtime/context/zfa_virtual_clock.dart</file>
+    <file>lib/src/runtime/failure/app_failure.dart</file>
+    <file>lib/src/runtime/failure/app_failure.zorphy.dart</file>
+    <file>lib/src/runtime/failure/app_failure_extensions.dart</file>
+    <file>lib/src/runtime/failure/result.dart</file>
+    <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
+    <file>lib/src/runtime/spec/zfa_layer_spec.zorphy.dart</file>
+    <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
     <file>lib/src/service/zfa_services.dart</file>
     <file>lib/src/signals/zfa_signals.dart</file>
     <file>lib/src/state/async_slice.dart</file>
@@ -56,10 +73,9 @@
     <file>lib/src/store/zfa_store.dart</file>
     <file>lib/src/store/zfa_store_adapter.dart</file>
     <file>lib/src/store/zfa_type_registry.dart</file>
-    <file>lib/src/sync/zfa_sync_outbox.dart</file>
-    <file>lib/src/usecase/zfa_usecase.dart</file>
-    <file>lib/src/wal/zfa_supervisor.dart</file>
-    <file>lib/src/wal/zfa_wal_journal.dart</file>
+    <file>lib/src/testing/storage_conformance_suites.dart</file>
+    <file>lib/testing.dart</file>
+    <file>lib/zuraffa_core.dart</file>
   </files>
   <exclude>
     <!--

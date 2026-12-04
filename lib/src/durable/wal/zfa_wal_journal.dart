@@ -3,10 +3,18 @@ import 'dart:convert';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+part 'zfa_wal_journal.zorphy.dart';
+
 enum ZfaWalStatus { pending, committed }
 
+/// One write-ahead-log record: an intent's wire payload, journaled before the
+/// intent runs so a crash can replay it (ZFC-014, #79 ruling Q14).
+///
+/// Value equality, `copyWith` and the wire codec come from the `@ZorphyValue`
+/// archetype. [recordId] is the storage key every commit / compaction names.
+@ZorphyValue()
 @immutable
-final class ZfaWalRecord {
+class $ZfaWalRecord {
   final int sequence;
   final String intentName;
   final String intentDigest;
@@ -14,7 +22,7 @@ final class ZfaWalRecord {
   final bool replaySafe;
   final ZfaWalStatus status;
 
-  const ZfaWalRecord({
+  const $ZfaWalRecord({
     required this.sequence,
     required this.intentName,
     required this.intentDigest,
@@ -22,81 +30,18 @@ final class ZfaWalRecord {
     this.replaySafe = false,
     required this.status,
   });
-
-  String get recordId => 'wal-$sequence-$intentDigest';
-
-  ZfaWalRecord copyWith({ZfaWalStatus? status}) => ZfaWalRecord(
-    sequence: sequence,
-    intentName: intentName,
-    intentDigest: intentDigest,
-    wirePayload: wirePayload,
-    replaySafe: replaySafe,
-    status: status ?? this.status,
-  );
-
-  Map<String, Object?> toWire() => <String, Object?>{
-    'recordId': recordId,
-    'sequence': sequence,
-    'intentName': intentName,
-    'intentDigest': intentDigest,
-    'wirePayload': wirePayload,
-    'replaySafe': replaySafe,
-    'status': status.name,
-  };
-
-  static ZfaWalRecord? fromWire(Map<String, Object?> raw) {
-    final sequence = raw['sequence'];
-    final intentName = raw['intentName'];
-    final intentDigest = raw['intentDigest'];
-    final wirePayload = raw['wirePayload'];
-    final replaySafe = raw['replaySafe'];
-    final statusRaw = raw['status'];
-    if (sequence is! int ||
-        intentName is! String ||
-        intentDigest is! String ||
-        wirePayload is! Map<String, Object?> ||
-        replaySafe is! bool ||
-        statusRaw is! String) {
-      return null;
-    }
-    ZfaWalStatus? parsed;
-    for (final candidate in ZfaWalStatus.values) {
-      if (candidate.name == statusRaw) {
-        parsed = candidate;
-      }
-    }
-    if (parsed == null) {
-      return null;
-    }
-    return ZfaWalRecord(
-      sequence: sequence,
-      intentName: intentName,
-      intentDigest: intentDigest,
-      wirePayload: Map<String, Object?>.unmodifiable(wirePayload),
-      replaySafe: replaySafe,
-      status: parsed,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is ZfaWalRecord &&
-          other.sequence == sequence &&
-          other.intentName == intentName &&
-          other.intentDigest == intentDigest &&
-          other.replaySafe == replaySafe &&
-          other.status == status);
-
-  @override
-  int get hashCode =>
-      Object.hash(sequence, intentName, intentDigest, replaySafe, status);
-
-  @override
-  String toString() =>
-      'ZfaWalRecord(sequence: $sequence, intentName: $intentName, status: $status)';
 }
 
+/// Extension accessors over [ZfaWalRecord] that are DERIVED, never stored: the
+/// archetype's field set is exactly the journaled payload, so the storage key
+/// lives here instead of on the declaration (a getter on the declaration would
+/// be generated as a persisted, wire-encoded field).
+extension ZfaWalRecordKey on ZfaWalRecord {
+  /// The storage key every commit / compaction names.
+  String get recordId => 'wal-$sequence-$intentDigest';
+}
+
+/// Persistence contract for the write-ahead log.
 abstract interface class ZfaJournalStorage {
   Future<void> append(ZfaWalRecord record);
   Future<void> markCommitted(
@@ -109,8 +54,11 @@ abstract interface class ZfaJournalStorage {
   Future<int> maxSequence();
 }
 
+/// In-memory [ZfaJournalStorage] for proofs and tests.
 final class InMemoryJournalStorage implements ZfaJournalStorage {
   final List<ZfaWalRecord> _records = <ZfaWalRecord>[];
+  // Tracked apart from the live records: compaction drops records, but a WAL
+  // sequence must never be reused, so the high-water mark survives it.
   int _highestSequence = 0;
 
   @override
@@ -144,9 +92,10 @@ final class InMemoryJournalStorage implements ZfaJournalStorage {
   }
 
   @override
-  Future<List<ZfaWalRecord>> readUncommitted() async => _records
-      .where((record) => record.status == ZfaWalStatus.pending)
-      .toList(growable: false);
+  Future<List<ZfaWalRecord>> readUncommitted() async =>
+      List<ZfaWalRecord>.unmodifiable(
+        _records.where((record) => record.status == ZfaWalStatus.pending),
+      );
 
   @override
   Future<List<ZfaWalRecord>> readAll() async =>
@@ -161,14 +110,24 @@ final class InMemoryJournalStorage implements ZfaJournalStorage {
   Future<int> maxSequence() async => _highestSequence;
 }
 
+/// The intent decoders a recovery sweep rehydrates journaled payloads with.
 final class ZfaIntentRegistry {
   final Map<String, ZorphyIntentBase Function(Map<String, Object?>)> _decoders =
       <String, ZorphyIntentBase Function(Map<String, Object?>)>{};
 
+  /// Registers [decode] for [intentName]; a second registration for the same
+  /// name is rejected so a stale decoder can never shadow a live one.
   void register<I extends ZorphyIntentBase>({
     required String intentName,
     required I Function(Map<String, Object?> wire) decode,
   }) {
+    if (_decoders.containsKey(intentName)) {
+      throw ArgumentError.value(
+        intentName,
+        'intentName',
+        'already registered in ZfaIntentRegistry',
+      );
+    }
     _decoders[intentName] = decode;
   }
 
@@ -190,6 +149,8 @@ final class ZfaIntentRegistry {
     }
     try {
       return Result<ZorphyIntentBase, AppFailure>.ok(decoder(wirePayload));
+    } on AppFailure catch (failure) {
+      return Result<ZorphyIntentBase, AppFailure>.err(failure);
     } catch (error) {
       return Result<ZorphyIntentBase, AppFailure>.err(
         StorageFailure.fromTrusted(
@@ -202,93 +163,89 @@ final class ZfaIntentRegistry {
   }
 }
 
+/// A write-ahead journal over [ZfaJournalStorage] (ZFC-014, #79 ruling Q9).
+///
+/// The journal is the durable half of the supervisor: `dispatch` writes a
+/// pending record before an intent runs and commits it after, so a crash
+/// leaves an uncommitted record `recover` can replay. Only the storage-backed
+/// API exists — the legacy synchronous in-process list (`append` / `commit` /
+/// `recover` returning records) is gone.
 final class ZfaWalJournal {
-  ZfaWalJournal({
-    ZfaJournalStorage? storage,
-    this.registry,
-    String Function(Object? intent)? digest,
-  }) : _storage = storage ?? InMemoryJournalStorage(),
-       _digest = digest ?? _defaultDigest,
-       _nextSequence = null;
+  /// Creates a journal over [storage]; [registry] is optional so a writer
+  /// that never recovers needs no decoders.
+  ZfaWalJournal([ZfaJournalStorage? storage, this.registry])
+    : storage = storage ?? InMemoryJournalStorage();
 
-  final ZfaJournalStorage _storage;
+  final ZfaJournalStorage storage;
   final ZfaIntentRegistry? registry;
-  final String Function(Object? intent) _digest;
-  final Map<int, Object?> _liveIntents = <int, Object?>{};
-  int? _nextSequence;
-  final List<ZfaWalRecord> _legacyRecords = <ZfaWalRecord>[];
-  final Map<int, ZfaWalRecord> _legacyBySequence = <int, ZfaWalRecord>{};
 
-  static String _defaultDigest(Object? intent) {
-    if (intent == null) return 'null';
-    if (intent is ZorphyIntentBase) {
-      return intent.runtimeType.toString();
-    }
-    return intent.runtimeType.toString();
-  }
+  /// Monotonic sequence allocation: the storage's max + 1, so numbering
+  /// survives a reopen without a cached counter drifting.
+  Future<int> _allocateSequence() async => (await storage.maxSequence()) + 1;
 
-  bool get isEmpty => _legacyRecords.isEmpty;
-  int get length => _legacyRecords.length;
-  List<ZfaWalRecord> get records =>
-      List<ZfaWalRecord>.unmodifiable(_legacyRecords);
-  List<ZfaWalRecord> get pending => List<ZfaWalRecord>.unmodifiable(
-    _legacyRecords.where((record) => record.status == ZfaWalStatus.pending),
-  );
-
-  ZfaWalRecord append(Object? intent) {
-    final sequence = _nextSequence ?? _legacyRecords.length;
-    _nextSequence = sequence + 1;
-    final record = ZfaWalRecord(
-      sequence: sequence,
-      intentName: intent?.runtimeType.toString() ?? 'null',
-      intentDigest: _digest(intent),
+  /// Journals [wirePayload] for [intentName] as a pending record.
+  Future<ZfaWalRecord> appendWire({
+    required String intentName,
+    required Map<String, Object?> wirePayload,
+    bool replaySafe = false,
+    String? intentDigest,
+  }) async {
+    final frozen = Map<String, Object?>.unmodifiable(wirePayload);
+    final record = ZfaWalRecord.fromTrusted(
+      sequence: await _allocateSequence(),
+      intentName: intentName,
+      intentDigest: intentDigest ?? computeIntentDigest(frozen),
+      wirePayload: frozen,
+      replaySafe: replaySafe,
       status: ZfaWalStatus.pending,
     );
-    _legacyRecords.add(record);
-    _legacyBySequence[sequence] = record;
-    _liveIntents[sequence] = intent;
+    await storage.append(record);
     return record;
   }
 
-  Object? intentAt(int sequence) => _liveIntents[sequence];
+  /// Journals [intent] through [encodeWire] under its runtime type name.
+  Future<ZfaWalRecord> appendIntent(
+    ZorphyIntentBase intent, {
+    String? intentName,
+    bool replaySafe = false,
+    String? intentDigest,
+    required Map<String, Object?> Function(ZorphyIntentBase intent) encodeWire,
+  }) => appendWire(
+    intentName: intentName ?? intent.runtimeType.toString(),
+    wirePayload: encodeWire(intent),
+    replaySafe: replaySafe,
+    intentDigest: intentDigest,
+  );
 
-  Result<ZfaWalRecord, AppFailure> commit(int sequence) {
-    final existing = _legacyBySequence[sequence];
-    if (existing == null) {
-      return Result<ZfaWalRecord, AppFailure>.err(
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => storage.markCommitted(recordId, commitMetadata: commitMetadata);
+
+  Future<List<ZfaWalRecord>> readUncommitted() => storage.readUncommitted();
+  Future<List<ZfaWalRecord>> readAll() => storage.readAll();
+  Future<void> compactThrough(int sequenceNumber) =>
+      storage.compactThrough(sequenceNumber);
+
+  /// Rehydrates the intent a pending [record] journaled, through the registry.
+  Result<ZorphyIntentBase, AppFailure> resolveIntent(ZfaWalRecord record) {
+    final activeRegistry = registry;
+    if (activeRegistry == null) {
+      return Result<ZorphyIntentBase, AppFailure>.err(
         NotFoundFailure.fromTrusted(
-          message: 'no WAL record at sequence $sequence',
-          code: 'wal.notFound',
+          code: 'missing_wal_intent_registry',
           isRetryable: false,
+          message:
+              'Cannot rehydrate "${record.intentName}" because ZfaWalJournal has no ZfaIntentRegistry configured',
         ),
       );
     }
-    final committed = existing.copyWith(status: ZfaWalStatus.committed);
-    final index = _legacyRecords.indexWhere(
-      (record) => record.sequence == sequence,
-    );
-    _legacyRecords[index] = committed;
-    _legacyBySequence[sequence] = committed;
-    _liveIntents.remove(sequence);
-    return Result<ZfaWalRecord, AppFailure>.ok(committed);
+    return activeRegistry.rehydrate(record.intentName, record.wirePayload);
   }
 
-  void replay(void Function(ZfaWalRecord record) visit) {
-    for (final record in _legacyRecords) {
-      visit(record);
-    }
-  }
-
-  List<ZfaWalRecord> recover({int maxRecords = 0}) {
-    final pendingRecords = pending;
-    if (maxRecords <= 0 || maxRecords >= pendingRecords.length) {
-      return pendingRecords;
-    }
-    return pendingRecords.sublist(0, maxRecords);
-  }
-
+  /// A canonical, order-independent digest of a wire payload.
   static String computeIntentDigest(Map<String, Object?> wire) =>
-      ZfaWalJournal._canonicalJson(wire).hashCode.toString();
+      _canonicalJson(wire).hashCode.toString();
 
   static String _canonicalJson(Object? value) {
     if (value is Map) {
@@ -306,124 +263,5 @@ final class ZfaWalJournal {
     }
     if (value is List) return '[${value.map(_canonicalJson).join(',')}]';
     return jsonEncode(value);
-  }
-
-  Future<int> _allocateSequence() async {
-    final current = _nextSequence ?? ((await _storage.maxSequence()) + 1);
-    _nextSequence = current + 1;
-    return current;
-  }
-
-  Future<ZfaWalRecord> appendWire({
-    required String intentName,
-    required Map<String, Object?> wirePayload,
-    bool replaySafe = false,
-    String? intentDigest,
-  }) async {
-    final sequence = await _allocateSequence();
-    final frozen = Map<String, Object?>.unmodifiable(wirePayload);
-    final record = ZfaWalRecord(
-      sequence: sequence,
-      intentName: intentName,
-      intentDigest: intentDigest ?? computeIntentDigest(frozen),
-      wirePayload: frozen,
-      replaySafe: replaySafe,
-      status: ZfaWalStatus.pending,
-    );
-    await _storage.append(record);
-    return record;
-  }
-
-  Future<ZfaWalRecord> appendIntent(
-    ZorphyIntentBase intent, {
-    String? intentName,
-    bool replaySafe = false,
-    String? intentDigest,
-    Map<String, Object?> Function(ZorphyIntentBase intent)? encodeWire,
-  }) async {
-    final wire = encodeWire?.call(intent) ?? const <String, Object?>{};
-    final record = await appendWire(
-      intentName: intentName ?? intent.runtimeType.toString(),
-      wirePayload: wire,
-      replaySafe: replaySafe,
-      intentDigest: intentDigest,
-    );
-    _liveIntents[record.sequence] = intent;
-    return record;
-  }
-
-  Result<ZorphyIntentBase, AppFailure> resolveIntent(ZfaWalRecord record) {
-    final live = _liveIntents[record.sequence];
-    if (live is ZorphyIntentBase) {
-      return Result<ZorphyIntentBase, AppFailure>.ok(live);
-    }
-    final activeRegistry = registry;
-    if (activeRegistry == null) {
-      return Result<ZorphyIntentBase, AppFailure>.err(
-        NotFoundFailure.fromTrusted(
-          code: 'missing_wal_intent_registry',
-          isRetryable: false,
-          message:
-              'Cannot rehydrate "${record.intentName}" because ZfaWalJournal has no ZfaIntentRegistry configured',
-        ),
-      );
-    }
-    return activeRegistry.rehydrate(record.intentName, record.wirePayload);
-  }
-
-  Future<void> markCommitted(
-    String recordId, {
-    Map<String, Object?>? commitMetadata,
-  }) async => _storage.markCommitted(recordId, commitMetadata: commitMetadata);
-  Future<List<ZfaWalRecord>> readUncommitted() => _storage.readUncommitted();
-  Future<List<ZfaWalRecord>> readAll() => _storage.readAll();
-  Future<void> compactThrough(int sequenceNumber) =>
-      _storage.compactThrough(sequenceNumber);
-
-  Future<Result<int, AppFailure>> replayUncommitted(
-    Future<Result<void, AppFailure>> Function(
-      ZfaWalRecord record,
-      ZorphyIntentBase intent,
-    )
-    handler,
-  ) async {
-    final pending = List<ZfaWalRecord>.of(await _storage.readUncommitted())
-      ..sort((a, b) => a.sequence.compareTo(b.sequence));
-    var replayed = 0;
-    for (final record in pending) {
-      if (!record.replaySafe) {
-        return Result<int, AppFailure>.err(
-          InterruptedFailure.fromTrusted(
-            code: 'wal_unsafe_intent_interrupted',
-            isRetryable: false,
-            requestId: record.recordId,
-            partialOutput: record.wirePayload,
-            message: 'WAL record "${record.recordId}" is replaySafe=false',
-          ),
-        );
-      }
-      final intentResult = resolveIntent(record);
-      if (intentResult.isErr) {
-        return Result<int, AppFailure>.err(intentResult.errorOrNull!);
-      }
-      Result<void, AppFailure> outcome;
-      try {
-        outcome = await handler(record, intentResult.valueOrNull!);
-      } catch (error) {
-        outcome = Result<void, AppFailure>.err(
-          UnexpectedFailure.fromTrusted(
-            code: 'wal_replay_threw',
-            isRetryable: false,
-            message: 'WAL replay failed: $error',
-          ),
-        );
-      }
-      if (outcome.isErr) {
-        return Result<int, AppFailure>.err(outcome.errorOrNull!);
-      }
-      await markCommitted(record.recordId);
-      replayed++;
-    }
-    return Result<int, AppFailure>.ok(replayed);
   }
 }

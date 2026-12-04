@@ -1,14 +1,43 @@
 import 'package:meta/meta.dart';
 
 import 'package:zuraffa_core/runtime.dart';
-import 'zfa_clock.dart';
+
+/// The exception [ZfaContext.throwIfCancelled] raises when a context is done.
+///
+/// It wraps the typed [failure] the cooperative checkpoint selected
+/// ([CancelledFailure] for a cancelled token, [TimeoutFailure] for an elapsed
+/// deadline, [PolicyDeniedFailure] for an exhausted budget) and never carries
+/// anything else: a raw exception still never crosses a boundary (AGENTS.md
+/// rule 4). Wrapping is what keeps a cooperative abort distinguishable from an
+/// [AppFailure] *returned* by a use case — `on ZfaContextAbortedException`
+/// catches the abort and passes [failure] into compensation, while an
+/// `on AppFailure` handler cannot accidentally swallow it (zuraffa_core#79,
+/// ruling Q3).
+@immutable
+final class ZfaContextAbortedException implements Exception {
+  /// The typed failure describing why the context is done.
+  final AppFailure failure;
+
+  /// The stack trace captured at the checkpoint that raised this abort.
+  final StackTrace? stackTrace;
+
+  const ZfaContextAbortedException(this.failure, {this.stackTrace});
+
+  /// The wrapped failure's message (the `Exception.message` contract).
+  String get message => failure.message;
+
+  @override
+  String toString() =>
+      'ZfaContextAbortedException: $failure${stackTrace == null ? '' : '\n$stackTrace'}';
+}
 
 /// The ambient execution context carried across an operation (ZFC-003).
 ///
 /// A [ZfaContext] bundles the four cross-cutting concerns every async boundary
 /// in the kernel observes: distributed-tracing identity ([traceId] / [spanId]),
 /// a [deadline], a cooperative [CancellationToken] tree, and a [CostBudget].
-/// It also carries free-form [metadata] for correlation.
+/// It also carries free-form [metadata] for correlation and the [clock] every
+/// kernel time read goes through.
 ///
 /// Contexts are immutable and hierarchical: [child] derives a new context with
 /// a fresh span id, the same trace id, an inherited (never extended) deadline,
@@ -28,17 +57,32 @@ class ZfaContext {
     this.clock = const ZfaSystemClock(),
   });
 
-  /// A fresh root context: new trace/span ids, no deadline, a fresh root
-  /// cancellation token, an unlimited budget and empty metadata.
-  factory ZfaContext.root({DateTime? deadline, CostBudget? budget}) {
+  /// A fresh root context.
+  ///
+  /// Every dimension is optional: [traceId] pins the trace identity (the span
+  /// id defaults to it), [cancellation] supplies a pre-built token tree,
+  /// [clock] pins the time source (proofs pass a [ZfaVirtualClock]), and
+  /// [deadline] / [budget] bound the work. Omitted dimensions are minted
+  /// fresh: new trace/span ids, no deadline, a fresh root cancellation token,
+  /// an unlimited budget, the system clock and empty metadata.
+  factory ZfaContext.root({
+    String? traceId,
+    DateTime? deadline,
+    CancellationToken? cancellation,
+    CostBudget? budget,
+    ZfaClock? clock,
+    Map<String, Object>? metadata,
+  }) {
     final now = DateTime.now();
+    final resolvedTraceId = traceId ?? _newId(now, 0);
     return ZfaContext(
-      traceId: _newId(now, 0),
-      spanId: _newId(now, 1),
+      traceId: resolvedTraceId,
+      spanId: traceId == null ? _newId(now, 1) : resolvedTraceId,
       deadline: deadline,
-      cancellation: CancellationToken(),
+      cancellation: cancellation ?? CancellationToken(),
       budget: budget ?? const CostBudget.unlimited(),
-      clock: const ZfaSystemClock(),
+      clock: clock ?? const ZfaSystemClock(),
+      metadata: metadata ?? const <String, Object>{},
     );
   }
 
@@ -54,11 +98,11 @@ class ZfaContext {
 
   /// Derives a child context: a fresh [spanId] under the same [traceId], the
   /// same (never extended) [deadline], a child of [cancellation], the same
-  /// [budget], and [metadata] merged over the parent's.
+  /// [budget], [metadata] merged over the parent's, and the same [clock].
   ZfaContext child({Map<String, Object>? metadata}) {
     return ZfaContext(
       traceId: traceId,
-      spanId: _newId(DateTime.now(), 2),
+      spanId: _newId(clock.now, 2),
       deadline: deadline,
       cancellation: cancellation.newChild(),
       budget: budget,
@@ -67,9 +111,9 @@ class ZfaContext {
     );
   }
 
-  /// Whether the deadline has passed at [now] (defaults to [DateTime.now]).
+  /// Whether the deadline has passed at [now] (defaults to [clock]'s now).
   bool isExpired([DateTime? now]) {
-    final at = now ?? DateTime.now();
+    final at = now ?? clock.now;
     return deadline != null && !at.isBefore(deadline!);
   }
 
@@ -81,29 +125,41 @@ class ZfaContext {
   /// The cooperative checkpoint for an async boundary (ZFC-003).
   ///
   /// Enforces all three dimensions in order — cancellation, then deadline,
-  /// then budget — throwing the matching typed [AppFailure] and never a raw
-  /// exception (AGENTS.md rule 4). Returns normally when the context is live.
+  /// then budget — raising a [ZfaContextAbortedException] that wraps the
+  /// matching typed [AppFailure]; a bare [AppFailure] never crosses this
+  /// checkpoint (AGENTS.md rule 4). Returns normally when the context is live.
   ///
   /// The order is the contract: a context that is done in more than one
   /// dimension always reports the same, most-specific abort, so a caller can
   /// branch on the variant without worrying about which check happened to run
   /// first (zuraffa_core#73).
   void throwIfCancelled() {
-    cancellation.throwIfCancelled();
-    if (isExpired()) {
-      throw AppFailure.timeout(message: 'Deadline exceeded');
+    final failure = _abortFailure();
+    if (failure != null) {
+      throw ZfaContextAbortedException(failure);
     }
-    budget.throwIfExhausted();
   }
 
-  /// The retired spelling of [throwIfCancelled] (zuraffa_core#73).
+  /// The typed failure this context is done with, or `null` when it is live.
   ///
-  /// Kept as a `@Deprecated` alias so the existing kernel call sites and every
-  /// downstream caller keep compiling; it is the identical guard, so the two
-  /// spellings can never drift. Prefer [throwIfCancelled] — it is the name the
-  /// generated use-case body emits.
-  @Deprecated('Use throwIfCancelled instead (zuraffa_core#73).')
-  void throwIfDone() => throwIfCancelled();
+  /// The same ordered probe [throwIfCancelled] uses, as a value: a caller that
+  /// wants the variant without the throw reads this instead of catching.
+  AppFailure? get abortFailure => _abortFailure();
+
+  AppFailure? _abortFailure() {
+    if (cancellation.isCancelled) {
+      return AppFailure.cancelled(
+        message: cancellation.reason?.toString() ?? 'Operation cancelled',
+      );
+    }
+    if (isExpired()) {
+      return AppFailure.timeout(message: 'Deadline exceeded');
+    }
+    if (budget.isExhausted) {
+      return AppFailure.policyDenied(message: 'CostBudget exhausted: $budget');
+    }
+    return null;
+  }
 
   /// Cleanup context that cannot inherit cancellation, deadline, or budget
   /// poisoning from the parent. Identity, metadata and clock are preserved;

@@ -144,21 +144,50 @@ void main() {
       ];
       expect(legacyDirs.where((path) => Directory(path).existsSync()), isEmpty);
 
-      const bannedDrivers = <String>[
-        'dart:io',
-        'package:sqlite3/',
-        'package:sqflite/',
-        'package:hive_ce/',
+      // Execution kernel and durable state machines must remain 100%
+      // platform-neutral (no dart:io). SocketZfaLink in lib/src/link/ is
+      // the sole existing transport adapter permitted to use dart:io.
+      final platformNeutralFiles = <File>[
+        File('lib/runtime.dart'),
+        File('lib/durable.dart'),
+        ..._dartFilesIn(Directory('lib/src/runtime')),
+        ..._dartFilesIn(Directory('lib/src/durable')),
       ];
-      final violations = <String>[];
-      for (final file in _dartFilesIn(Directory('lib'))) {
+      final ioViolations = <String>[];
+      for (final file in platformNeutralFiles) {
         for (final uri in _directiveUris(file)) {
-          if (bannedDrivers.any(uri.startsWith)) {
-            violations.add('${file.path} -> "$uri"');
+          if (uri == 'dart:io' || uri.startsWith('dart:io/')) {
+            ioViolations.add('${file.path} -> "$uri"');
           }
         }
       }
-      expect(violations, isEmpty);
+      expect(
+        ioViolations,
+        isEmpty,
+        reason: 'runtime and durable libraries must not import dart:io',
+      );
+
+      // Concrete storage engines and Flutter SDK are banned across all of lib/.
+      const bannedDrivers = <String>[
+        'package:sqlite3/',
+        'package:sqflite/',
+        'package:hive_ce/',
+        'package:flutter/',
+      ];
+      final driverViolations = <String>[];
+      for (final file in _dartFilesIn(Directory('lib'))) {
+        for (final uri in _directiveUris(file)) {
+          if (bannedDrivers.any(uri.startsWith)) {
+            driverViolations.add('${file.path} -> "$uri"');
+          }
+        }
+      }
+      expect(
+        driverViolations,
+        isEmpty,
+        reason:
+            'zuraffa_core must remain pure Dart without DB or Flutter SDK drivers',
+      );
     });
   });
 }

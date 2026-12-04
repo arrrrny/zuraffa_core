@@ -282,7 +282,8 @@ final class ZfaTaskRunner {
 
       try {
         context.throwIfCancelled();
-      } on AppFailure catch (failure) {
+      } on ZfaContextAbortedException catch (aborted) {
+        final failure = aborted.failure;
         final abortOutcome = await _compensateReverse(
           task: task,
           checkpointsByIndex: byIndex,

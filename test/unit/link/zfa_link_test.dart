@@ -47,9 +47,9 @@ void _collect(
 }
 
 void main() {
-  group('LoopbackZfaLink', () {
+  group('InMemoryZfaLink', () {
     test('streams patches in order', () async {
-      final link = LoopbackZfaLink<Product>(_decodeProduct);
+      final link = InMemoryZfaLink<Product>(_decodeProduct);
       final received = <Map<String, Object?>>[];
       final done = Completer<void>();
       _collect(link, 3, received, done);
@@ -68,7 +68,7 @@ void main() {
     });
 
     test('send awaits while the consumer is paused (backpressure)', () async {
-      final link = LoopbackZfaLink<Product>(_decodeProduct);
+      final link = InMemoryZfaLink<Product>(_decodeProduct);
       final received = <ZorphyPatch<Product>>[];
       final subscription = link.patches.listen(received.add);
       await Future<void>.delayed(Duration.zero);
@@ -89,7 +89,7 @@ void main() {
     });
 
     test('close completes the stream and later sends are a no-op', () async {
-      final link = LoopbackZfaLink<Product>(_decodeProduct);
+      final link = InMemoryZfaLink<Product>(_decodeProduct);
       final done = Completer<void>();
       link.patches.listen((_) {}, onDone: () => done.complete());
 
@@ -102,7 +102,7 @@ void main() {
     });
 
     test('close releases a send parked on the backpressure gate', () async {
-      final link = LoopbackZfaLink<Product>(_decodeProduct);
+      final link = InMemoryZfaLink<Product>(_decodeProduct);
       final received = <ZorphyPatch<Product>>[];
       final subscription = link.patches.listen(received.add);
       await Future<void>.delayed(Duration.zero);
@@ -365,7 +365,7 @@ void main() {
 
   group('ZfaLink backpressure policy', () {
     test('a dropOldest policy bounds the incoming patches on pause', () async {
-      final link = LoopbackZfaLink<Product>(
+      final link = InMemoryZfaLink<Product>(
         _decodeProduct,
         backpressure: StreamBackpressurePolicy.dropOldest(capacity: 1),
       );
@@ -392,7 +392,7 @@ void main() {
     });
 
     test('a failOnOverflow policy fails the link stream on overflow', () async {
-      final link = LoopbackZfaLink<Product>(
+      final link = InMemoryZfaLink<Product>(
         _decodeProduct,
         backpressure: StreamBackpressurePolicy.failOnOverflow(capacity: 1),
       );
@@ -447,9 +447,9 @@ void main() {
 /// exercises a real round trip rather than a no-op.
 final class _ExternalZfaLink<T> implements ZfaLink<T> {
   _ExternalZfaLink(ZfaPatchDecoder<T> decoder)
-    : _delegate = LoopbackZfaLink<T>(decoder);
+    : _delegate = InMemoryZfaLink<T>(decoder);
 
-  final LoopbackZfaLink<T> _delegate;
+  final InMemoryZfaLink<T> _delegate;
 
   @override
   Stream<ZorphyPatch<T>> get patches => _delegate.patches;
