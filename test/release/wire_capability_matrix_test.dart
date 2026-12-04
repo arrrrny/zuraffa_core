@@ -1060,7 +1060,68 @@ void main() {
         );
       },
     );
+
+    test(
+      'every Enforced seed sample is an instance of the kind it claims to seed',
+      () {
+        // The seed column is a representative-sample contract (see the file
+        // header): it pins the RUNTIME TYPE a generated fixture's seed value
+        // takes for each kind. A non-null check alone is vacuous — a `String`
+        // row seeded with `7` would pass — so this asserts the sample's type
+        // against the kind, fail-closed. A wrong `_seedSample` literal (or a
+        // kind whose sample drifts to another runtime type) fails here instead
+        // of pinning the test's own literals.
+        for (final row in _matrix) {
+          final cell = row.seed;
+          if (cell is! Enforced) continue;
+          final kind = row.kind;
+          final seed = _seedSample(kind);
+          expect(
+            _seedTypeMatches(kind, seed),
+            isTrue,
+            reason:
+                'seed/$kind: sample "$seed" (${seed.runtimeType}) is not an '
+                'instance of the runtime type the $kind seed contract pins',
+          );
+        }
+      },
+    );
   });
+}
+
+/// Whether a representative [seed] sample is an instance of the runtime type
+/// the [kind]'s seed contract pins — the single authority for the seed
+/// column's type contract (an unknown enforced kind throws, so a new row
+/// cannot silently skip the check).
+bool _seedTypeMatches(String kind, Object? seed) {
+  switch (kind) {
+    case 'String':
+      return seed is String;
+    case 'int':
+      return seed is int;
+    case 'bool':
+      return seed is bool;
+    case 'double':
+      return seed is double;
+    case 'num':
+      return seed is num;
+    case 'DateTime':
+      return seed is DateTime;
+    case 'Duration':
+      return seed is Duration;
+    case 'enum':
+      return seed is AccountTier;
+    case 'List<T>':
+      return seed is List<Object?>;
+    case 'Map<String, V>':
+      return seed is Map<String, Object?>;
+    case 'Set<T>':
+      return seed is Set<Object?>;
+    case 'Map<K, V> (non-String key)':
+      return seed is Map<int, int>;
+    default:
+      throw StateError('no seed type contract for enforced kind $kind');
+  }
 }
 
 /// Extracts the `COVERAGE:<path>:<kind>` set a probe emitted.
