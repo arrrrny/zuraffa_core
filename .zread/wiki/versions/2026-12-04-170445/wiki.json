@@ -1,0 +1,269 @@
+{
+  "id": "2026-12-04-170445",
+  "generated_at": "2026-12-04T14:04:45.407336Z",
+  "language": "en",
+  "pages": [
+    {
+      "slug": "1-overview-the-hand-written-runtime-kernel-of-zuraffa-v8",
+      "title": "Overview: The Hand-Written Runtime Kernel of Zuraffa v8",
+      "file": "1-overview-the-hand-written-runtime-kernel-of-zuraffa-v8.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-quick-start-installing-the-kernel-and-running-your-first-program",
+      "title": "Quick Start: Installing the Kernel and Running Your First Program",
+      "file": "2-quick-start-installing-the-kernel-and-running-your-first-program.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-modelling-success-and-failure-with-result-ok-and-err",
+      "title": "Modelling Success and Failure with Result, Ok and Err",
+      "file": "3-modelling-success-and-failure-with-result-ok-and-err.md",
+      "section": "Get Started",
+      "group": "Your First Kernel Programs",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-writing-a-use-case-that-inherits-cancellation-for-free",
+      "title": "Writing a Use Case That Inherits Cancellation for Free",
+      "file": "4-writing-a-use-case-that-inherits-cancellation-for-free.md",
+      "section": "Get Started",
+      "group": "Your First Kernel Programs",
+      "level": "Beginner"
+    },
+    {
+      "slug": "5-running-and-verifying-the-self-checking-example",
+      "title": "Running and Verifying the Self-Checking Example",
+      "file": "5-running-and-verifying-the-self-checking-example.md",
+      "section": "Get Started",
+      "group": "Your First Kernel Programs",
+      "level": "Beginner"
+    },
+    {
+      "slug": "6-the-three-layer-stack-kernel-generator-generated-apps",
+      "title": "The Three-Layer Stack: Kernel, Generator, Generated Apps",
+      "file": "6-the-three-layer-stack-kernel-generator-generated-apps.md",
+      "section": "Deep Dive",
+      "group": "Architecture and Ground Rules",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "7-non-negotiable-rules-dependency-floor-sealed-types-allowlisted-surface",
+      "title": "Non-Negotiable Rules: Dependency Floor, Sealed Types, Allowlisted Surface",
+      "file": "7-non-negotiable-rules-dependency-floor-sealed-types-allowlisted-surface.md",
+      "section": "Deep Dive",
+      "group": "Architecture and Ground Rules",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "8-the-sealed-result-union-and-the-appfailure-variant-hierarchy",
+      "title": "The Sealed Result Union and the AppFailure Variant Hierarchy",
+      "file": "8-the-sealed-result-union-and-the-appfailure-variant-hierarchy.md",
+      "section": "Deep Dive",
+      "group": "Failures, Context and Execution",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "9-hierarchical-zfacontext-and-cooperative-cancellation-checkpoints",
+      "title": "Hierarchical ZfaContext and Cooperative Cancellation Checkpoints",
+      "file": "9-hierarchical-zfacontext-and-cooperative-cancellation-checkpoints.md",
+      "section": "Deep Dive",
+      "group": "Failures, Context and Execution",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "10-cancellation-token-trees-and-monotonic-cost-budgets",
+      "title": "Cancellation Token Trees and Monotonic Cost Budgets",
+      "file": "10-cancellation-token-trees-and-monotonic-cost-budgets.md",
+      "section": "Deep Dive",
+      "group": "Failures, Context and Execution",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "11-use-case-templates-sync-async-stream-and-background",
+      "title": "Use Case Templates: Sync, Async, Stream and Background",
+      "file": "11-use-case-templates-sync-async-stream-and-background.md",
+      "section": "Deep Dive",
+      "group": "Failures, Context and Execution",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "12-stream-backpressure-policies-and-bounded-buffers",
+      "title": "Stream Backpressure Policies and Bounded Buffers",
+      "file": "12-stream-backpressure-policies-and-bounded-buffers.md",
+      "section": "Deep Dive",
+      "group": "Failures, Context and Execution",
+      "level": "Advanced"
+    },
+    {
+      "slug": "13-the-owner-keyed-reactive-graph-signal-computed-and-effect",
+      "title": "The Owner-Keyed Reactive Graph: Signal, Computed and Effect",
+      "file": "13-the-owner-keyed-reactive-graph-signal-computed-and-effect.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "14-scheduling-batch-transactions-and-re-entrancy-guards",
+      "title": "Scheduling, Batch Transactions and Re-entrancy Guards",
+      "file": "14-scheduling-batch-transactions-and-re-entrancy-guards.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Advanced"
+    },
+    {
+      "slug": "15-reflection-free-entity-descriptors-and-the-type-registry",
+      "title": "Reflection-Free Entity Descriptors and the Type Registry",
+      "file": "15-reflection-free-entity-descriptors-and-the-type-registry.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "16-normalization-reactive-revisions-immutable-queries-and-documents",
+      "title": "Normalization, Reactive Revisions, Immutable Queries and Documents",
+      "file": "16-normalization-reactive-revisions-immutable-queries-and-documents.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "17-store-adapters-deterministic-seeding-and-fault-injection",
+      "title": "Store Adapters, Deterministic Seeding and Fault Injection",
+      "file": "17-store-adapters-deterministic-seeding-and-fault-injection.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "18-feature-state-patch-drafts-and-the-async-slice-lifecycle",
+      "title": "Feature State, Patch Drafts and the Async Slice Lifecycle",
+      "file": "18-feature-state-patch-drafts-and-the-async-slice-lifecycle.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "19-async-slice-wire-codecs-and-typed-boundary-decoding",
+      "title": "Async Slice Wire Codecs and Typed Boundary Decoding",
+      "file": "19-async-slice-wire-codecs-and-typed-boundary-decoding.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Advanced"
+    },
+    {
+      "slug": "20-the-pure-dart-controller-as-the-single-binding-point",
+      "title": "The Pure-Dart Controller as the Single Binding Point",
+      "file": "20-the-pure-dart-controller-as-the-single-binding-point.md",
+      "section": "Deep Dive",
+      "group": "State, Reactivity and the Normalized Store",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "21-the-typed-middleware-onion-and-deterministic-composition",
+      "title": "The Typed Middleware Onion and Deterministic Composition",
+      "file": "21-the-typed-middleware-onion-and-deterministic-composition.md",
+      "section": "Deep Dive",
+      "group": "Pipelines and Choreography",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "22-built-in-layers-policy-retry-telemetry-and-dedupe",
+      "title": "Built-In Layers: Policy, Retry, Telemetry and Dedupe",
+      "file": "22-built-in-layers-policy-retry-telemetry-and-dedupe.md",
+      "section": "Deep Dive",
+      "group": "Pipelines and Choreography",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "23-read-through-cache-policies-and-the-store-cache-layer",
+      "title": "Read-Through Cache Policies and the Store Cache Layer",
+      "file": "23-read-through-cache-policies-and-the-store-cache-layer.md",
+      "section": "Deep Dive",
+      "group": "Pipelines and Choreography",
+      "level": "Advanced"
+    },
+    {
+      "slug": "24-event-driven-reactions-with-the-bus-depth-and-cycle-guards",
+      "title": "Event-Driven Reactions with the Bus, Depth and Cycle Guards",
+      "file": "24-event-driven-reactions-with-the-bus-depth-and-cycle-guards.md",
+      "section": "Deep Dive",
+      "group": "Pipelines and Choreography",
+      "level": "Advanced"
+    },
+    {
+      "slug": "25-write-ahead-logging-replay-and-the-supervisor",
+      "title": "Write-Ahead Logging, Replay and the Supervisor",
+      "file": "25-write-ahead-logging-replay-and-the-supervisor.md",
+      "section": "Deep Dive",
+      "group": "Durability and Distribution",
+      "level": "Advanced"
+    },
+    {
+      "slug": "26-offline-first-sync-outbox-and-three-way-patch-merging",
+      "title": "Offline-First Sync Outbox and Three-Way Patch Merging",
+      "file": "26-offline-first-sync-outbox-and-three-way-patch-merging.md",
+      "section": "Deep Dive",
+      "group": "Durability and Distribution",
+      "level": "Advanced"
+    },
+    {
+      "slug": "27-full-duplex-patch-streaming-over-link-transports",
+      "title": "Full-Duplex Patch Streaming over Link Transports",
+      "file": "27-full-duplex-patch-streaming-over-link-transports.md",
+      "section": "Deep Dive",
+      "group": "Durability and Distribution",
+      "level": "Advanced"
+    },
+    {
+      "slug": "28-proof-primitives-virtual-clock-leak-detector-fuzz-runner-differential-gate",
+      "title": "Proof Primitives: Virtual Clock, Leak Detector, Fuzz Runner, Differential Gate",
+      "file": "28-proof-primitives-virtual-clock-leak-detector-fuzz-runner-differential-gate.md",
+      "section": "Deep Dive",
+      "group": "Proving Generated Code",
+      "level": "Advanced"
+    },
+    {
+      "slug": "29-seeded-mutant-harnesses-proof-suites-and-the-wire-capability-matrix",
+      "title": "Seeded Mutant Harnesses, Proof Suites and the Wire Capability Matrix",
+      "file": "29-seeded-mutant-harnesses-proof-suites-and-the-wire-capability-matrix.md",
+      "section": "Deep Dive",
+      "group": "Proving Generated Code",
+      "level": "Advanced"
+    },
+    {
+      "slug": "30-the-versioned-plugin-contract-and-its-pinned-abi",
+      "title": "The Versioned Plugin Contract and Its Pinned ABI",
+      "file": "30-the-versioned-plugin-contract-and-its-pinned-abi.md",
+      "section": "Deep Dive",
+      "group": "Codegen Seams",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "31-layer-spec-descriptors-and-capability-services-for-self-host-generation",
+      "title": "Layer Spec Descriptors and Capability Services for Self-Host Generation",
+      "file": "31-layer-spec-descriptors-and-capability-services-for-self-host-generation.md",
+      "section": "Deep Dive",
+      "group": "Codegen Seams",
+      "level": "Advanced"
+    },
+    {
+      "slug": "32-ci-merge-gates-invariants-100-coverage-and-mutation-sweeps",
+      "title": "CI Merge Gates: Invariants, 100% Coverage and Mutation Sweeps",
+      "file": "32-ci-merge-gates-invariants-100-coverage-and-mutation-sweeps.md",
+      "section": "Deep Dive",
+      "group": "Quality Gates and Release",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "33-mutation-scope-survivor-triage-and-fleet-version-locking",
+      "title": "Mutation Scope, Survivor Triage and Fleet Version Locking",
+      "file": "33-mutation-scope-survivor-triage-and-fleet-version-locking.md",
+      "section": "Deep Dive",
+      "group": "Quality Gates and Release",
+      "level": "Intermediate"
+    }
+  ]
+}
