@@ -342,26 +342,27 @@ dart pub get
 dart run
 ```
 
-Expected output (abridged, exactly what the program prints):
+Expected output (exactly what the program prints):
 
 ```
 == Result / AppFailure ==
-age=41
-failed: age must be a non-negative int, got forty-one
-== Use case ==
-loaded SKU-1 -> 12.5
-cancelled -> CancelledFailure
+== Context / Cancellation / Budget ==
 == Signals ==
-total: 50.0
 == Store ==
-[Lamp]
-Desk
-{id: p1, name: Lamp, price: 40.0}
+== Store adapters ==
+== Use cases ==
 == Pipeline ==
-result: 12.5
+== Cache middleware ==
+== Controller ==
+== Feature state / AsyncSlice ==
+== Sync outbox ==
+== WAL ==
+== Reaction bus ==
+== Links ==
 == Proof ==
-clock advanced: 0:05:00.000000
-expired: true
+== Plugin contract ==
+== Services ==
+== Layer spec ==
 all example checks passed
 ```
 
