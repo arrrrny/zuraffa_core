@@ -1,0 +1,7 @@
+targets:
+  $default:
+    builders:
+      zorphy:zorphy:
+        enabled: true
+      source_gen|combining_builder:
+        enabled: false

@@ -1,0 +1,146 @@
+part of 'load_price_intent.dart';
+
+// ignore_for_file: UNNECESSARY_CAST
+// ignore_for_file: type=lint
+String _boundaryDescribe(Object? value) {
+  if (value == null) return 'null';
+  final text = value.toString();
+  final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
+  return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
+  if (value is T) return value;
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: '$T',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+
+class LoadPriceIntent implements ZorphyIntentBase {
+  LoadPriceIntent({required this.sku});
+
+  final String sku;
+
+  static ZorphyBoundaryResult<LoadPriceIntent> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<LoadPriceIntent>(
+        targetType: 'LoadPriceIntent',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'sku'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_sku = rawMap['sku'];
+    final String? _sku = _boundaryAs<String>(raw_sku, '/sku', violations);
+    if (violations.isNotEmpty) {
+      return BoundaryErr<LoadPriceIntent>(
+        targetType: 'LoadPriceIntent',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<LoadPriceIntent>(LoadPriceIntent(sku: _sku!));
+  }
+
+  String get intentName => 'load_price_intent';
+
+  bool get replaySafe => true;
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding $intentName',
+      );
+    }
+    return <String, Object?>{'kind': intentName, 'sku': this.sku};
+  }
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute(intentName, {'sku': this.sku});
+}
+
+
+class LoadPriceIntentMockData {
+  LoadPriceIntentMockData._();
+
+  static LoadPriceIntent single({int seed = 0}) {
+    return LoadPriceIntent(sku: 'sku-${seed}');
+  }
+
+  static List<LoadPriceIntent> list({int count = 10}) {
+    return List<LoadPriceIntent>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class LoadPriceIntentWireFixtures {
+  LoadPriceIntentWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return LoadPriceIntentMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('sku'));
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    return maps;
+  }
+}
