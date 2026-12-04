@@ -1,12 +1,3 @@
-/// A runnable tour of the `zuraffa_core` public surface.
-///
-/// Every section exercises real kernel code and asserts its outcome, so the
-/// program is a test as much as a demo: it exits non-zero the moment the
-/// kernel stops behaving the way this README claims.
-///
-///     cd example && dart pub get && dart run build_runner build && dart run
-library;
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -14,8 +5,13 @@ import 'dart:typed_data';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import 'package:zuraffa_core_example/product.dart';
-import 'package:zuraffa_core_example/load_price_intent.dart';
+// Relative imports (not `package:`) so the editor's Dart language server
+// resolves the generated part-file classes without depending on the nested
+// example package being registered as an analysis root.
+// ignore: avoid_relative_lib_imports
+import '../lib/product.dart';
+// ignore: avoid_relative_lib_imports
+import '../lib/load_price_intent.dart';
 
 // ---------------------------------------------------------------------------
 // Use cases (ZFC-006): one async, one sync, one stream, one background.
