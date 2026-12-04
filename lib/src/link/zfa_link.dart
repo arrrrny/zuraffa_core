@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:isolate';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
-import '../usecase/zfa_usecase.dart' show StreamBackpressurePolicy;
+import 'package:zuraffa_core/runtime.dart';
+
 
 /// Decodes a patch's wire map back into a typed [ZorphyPatch].
 ///
@@ -188,65 +187,4 @@ final class IsolateZfaLink<T> extends _ZfaLinkBase<T> {
 
   @override
   Future<void> _dispose() async => _subscription.cancel();
-}
-
-/// A [ZfaLink] over a `dart:io` socket — the cross-process transport (ZFC-011).
-final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
-  /// Creates a link over [socket], decoding frames through [decoder].
-  ///
-  /// Frames are newline-delimited JSON: each sent patch is one JSON line, and
-  /// the receiver splits its byte stream on the newline so a frame that spans
-  /// several reads is reassembled before it is decoded.
-  SocketZfaLink({
-    required Socket socket,
-    required ZfaPatchDecoder<T> decoder,
-    StreamBackpressurePolicy? backpressure,
-  }) : _socket = socket,
-       super(decoder, backpressure: backpressure) {
-    final buffer = <int>[];
-    _subscription = socket.listen((List<int> chunk) {
-      buffer.addAll(chunk);
-      var newline = buffer.indexOf(10);
-      while (newline >= 0) {
-        final line = buffer.sublist(0, newline);
-        buffer.removeRange(0, newline + 1);
-        // Hand the raw line bytes to the guarded `receive`, which decodes
-        // UTF-8 inside its try/catch so a malformed frame surfaces as an
-        // `AppFailure` rather than throwing from this listener.
-        receive(line);
-        newline = buffer.indexOf(10);
-      }
-      // A peer that never sends a newline would grow `buffer` without bound;
-      // cap the reassembly buffer and tear the link down instead.
-      if (buffer.length > _maxFrameBytes) {
-        buffer.clear();
-        _controller.addError(
-          AppFailure.from(
-            StateError('incoming frame exceeds $_maxFrameBytes bytes'),
-            StackTrace.current,
-          ),
-        );
-        close();
-      }
-    });
-  }
-
-  /// The largest reassembly buffer a single newline-delimited frame may reach
-  /// before the link is torn down (1 MiB).
-  static const int _maxFrameBytes = 1 << 20;
-
-  final Socket _socket;
-  late final StreamSubscription<List<int>> _subscription;
-
-  @override
-  Future<void> _writeFrame(Map<String, Object?> frame) async {
-    _socket.add(utf8.encode('${jsonEncode(frame)}\n'));
-    await _socket.flush();
-  }
-
-  @override
-  Future<void> _dispose() async {
-    await _subscription.cancel();
-    _socket.destroy();
-  }
 }

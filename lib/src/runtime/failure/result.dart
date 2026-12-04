@@ -1,6 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../state/async_slice.dart';
+import '../../state/async_slice.dart';
 import 'app_failure.dart';
 
 /// A closed, typed result: either an [Ok] carrying a value, or an [Err]
@@ -31,6 +31,18 @@ sealed class Result<T, F extends AppFailure> {
   /// Returns the success value, or [fallback] when this is an [Err].
   T getOrElse(T Function() fallback);
 
+  /// Whether this result is a success.
+  bool get isOk;
+
+  /// Whether this result is a failure.
+  bool get isErr;
+
+  /// The success value, or `null` when this is an [Err].
+  T? get valueOrNull;
+
+  /// The typed failure, or `null` when this is an [Ok].
+  F? get errorOrNull;
+
   /// Bridges this result to an [AsyncSlice]: an [Ok] becomes an
   /// [AsyncSliceReady], an [Err] becomes an [AsyncSliceFailed].
   ///
@@ -59,6 +71,18 @@ final class Ok<T, F extends AppFailure> extends Result<T, F> {
   @override
   R fold<R>(R Function(T value) onOk, R Function(F failure) onErr) =>
       onOk(value);
+
+  @override
+  bool get isOk => true;
+
+  @override
+  bool get isErr => false;
+
+  @override
+  T? get valueOrNull => value;
+
+  @override
+  F? get errorOrNull => null;
 
   @override
   T getOrElse(T Function() fallback) => value;
@@ -96,6 +120,18 @@ final class Err<T, F extends AppFailure> extends Result<T, F> {
   @override
   R fold<R>(R Function(T value) onOk, R Function(F failure) onErr) =>
       onErr(failure);
+
+  @override
+  bool get isOk => false;
+
+  @override
+  bool get isErr => true;
+
+  @override
+  T? get valueOrNull => null;
+
+  @override
+  F? get errorOrNull => failure;
 
   @override
   T getOrElse(T Function() fallback) => fallback();

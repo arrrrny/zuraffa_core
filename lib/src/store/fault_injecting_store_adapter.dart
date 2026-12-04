@@ -1,7 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
+import 'package:zuraffa_core/runtime.dart';
 import 'zfa_store_adapter.dart';
 
 /// A [ZfaStoreAdapter] that surfaces queued faults as typed [AppFailure]s

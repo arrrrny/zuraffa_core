@@ -1,8 +1,6 @@
 import 'package:meta/meta.dart';
 
-import '../context/zfa_context.dart';
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
+import 'package:zuraffa_core/runtime.dart';
 import 'zfa_middleware.dart';
 
 /// A deterministic, value-based digest of [intent] (ZFC-007).

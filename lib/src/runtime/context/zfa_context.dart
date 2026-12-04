@@ -1,8 +1,7 @@
 import 'package:meta/meta.dart';
 
-import '../failure/app_failure.dart';
-import 'cancellation_token.dart';
-import 'cost_budget.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'zfa_clock.dart';
 
 /// The ambient execution context carried across an operation (ZFC-003).
 ///
@@ -26,6 +25,7 @@ class ZfaContext {
     required this.cancellation,
     required this.budget,
     this.metadata = const <String, Object>{},
+    this.clock = const ZfaSystemClock(),
   });
 
   /// A fresh root context: new trace/span ids, no deadline, a fresh root
@@ -38,6 +38,7 @@ class ZfaContext {
       deadline: deadline,
       cancellation: CancellationToken(),
       budget: budget ?? const CostBudget.unlimited(),
+      clock: const ZfaSystemClock(),
     );
   }
 
@@ -47,6 +48,9 @@ class ZfaContext {
   final CancellationToken cancellation;
   final CostBudget budget;
   final Map<String, Object> metadata;
+
+  /// Deterministic time source observed at this context boundary.
+  final ZfaClock clock;
 
   /// Derives a child context: a fresh [spanId] under the same [traceId], the
   /// same (never extended) [deadline], a child of [cancellation], the same
@@ -59,6 +63,7 @@ class ZfaContext {
       cancellation: cancellation.newChild(),
       budget: budget,
       metadata: <String, Object>{...this.metadata, ...?metadata},
+      clock: clock,
     );
   }
 
@@ -100,6 +105,20 @@ class ZfaContext {
   @Deprecated('Use throwIfCancelled instead (zuraffa_core#73).')
   void throwIfDone() => throwIfCancelled();
 
+  /// Cleanup context that cannot inherit cancellation, deadline, or budget
+  /// poisoning from the parent. Identity, metadata and clock are preserved;
+  /// compensation gets a fresh cancellation token, unlimited budget and a
+  /// bounded 30-second deadline.
+  ZfaContext withoutCancellation() => ZfaContext(
+    traceId: traceId,
+    spanId: spanId,
+    deadline: clock.now.add(const Duration(seconds: 30)),
+    cancellation: CancellationToken(),
+    budget: const CostBudget.unlimited(),
+    metadata: metadata,
+    clock: clock,
+  );
+
   static int _idCounter = 0;
 
   static String _newId(DateTime seed, int salt) {
@@ -124,6 +143,7 @@ class ZfaContext {
           other.deadline == deadline &&
           other.cancellation == cancellation &&
           other.budget == budget &&
+          identical(other.clock, clock) &&
           _mapsEqual(other.metadata, metadata);
 
   @override
@@ -133,6 +153,7 @@ class ZfaContext {
     deadline,
     cancellation,
     budget,
+    clock,
     Object.hashAllUnordered(metadata.entries),
   );
 

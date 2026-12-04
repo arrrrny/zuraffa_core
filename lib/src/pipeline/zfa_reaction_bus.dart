@@ -2,9 +2,7 @@ import 'dart:collection';
 
 import 'package:meta/meta.dart';
 
-import '../context/zfa_context.dart';
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 /// Executes one intent under a [ZfaContext] (ZFC-005).
 ///
