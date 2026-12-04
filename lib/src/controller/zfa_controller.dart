@@ -86,9 +86,9 @@ final class ZfaController<
         _status.value = slice;
         return Result<D, AppFailure>.ok(data);
       }, _fail);
-    } on AppFailure catch (failure) {
-      return _fail(failure);
     } on Object catch (error, st) {
+      // A raw (non-AppFailure) error escaping execute is normalized here;
+      // typed AppFailures never throw — call folds them into the Err branch.
       return _fail(AppFailure.from(error, st));
     }
   }
