@@ -805,7 +805,7 @@ void _controller() {
 
   final owner = Object();
   final controller =
-      ZfaController<Product, ZfaUseCase<ZorphyIntentBase, Product>>(
+      ZfaDefaultController<Product, ZfaUseCase<ZorphyIntentBase, Product>>(
         descriptor: Product.descriptor,
         useCase: _ProductUseCase(),
         owner: owner,
@@ -819,7 +819,7 @@ void _controller() {
     controller.dispatch(LoadPriceIntent(sku: 'SKU-1'), ZfaContext.root()).then((
       result,
     ) {
-      _check(result is Ok<Product, AppFailure>, 'controller dispatch ok');
+      _check(result is Ok<Product?, AppFailure>, 'controller dispatch ok');
     }),
   );
 }
