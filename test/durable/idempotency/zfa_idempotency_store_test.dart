@@ -531,6 +531,27 @@ void main() {
     );
 
     test(
+      'compactExpired evicts a committed record whose completedAtMillis is null',
+      () async {
+        await storage.commit(
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'committed-null-completed',
+            ownerId: 'w1',
+            leaseExpiresAtMillis: 5000,
+            status: ZfaIdempotencyStatus.committed,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            completedAtMillis: null,
+          ),
+        );
+
+        final evicted = await storage.compactExpired(beforeMillis: 10000);
+
+        expect(evicted, 1);
+        expect(await storage.load('committed-null-completed'), isNull);
+      },
+    );
+
+    test(
       'fails closed with StorageFailure when a committed record has missing or corrupt wireOutput',
       () async {
         await storage.commit(

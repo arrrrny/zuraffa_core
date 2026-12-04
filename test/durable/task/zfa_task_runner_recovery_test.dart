@@ -545,35 +545,37 @@ void main() {
       },
     );
 
-    test(
-      'a completed task missing its last checkpoint re-executes instead of replaying',
-      () async {
-        final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
-        var runs = 0;
-        final task = _task(
-          'completed-no-cp',
-          body: (_) async {
-            runs++;
-            return const Ok<Object?, AppFailure>(5);
-          },
-        );
-        // Persisted as completed but with NO checkpoint for the only phase:
-        // the cached-output fast path must not fire.
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: task.taskId,
-            taskName: 'completed-no-cp',
-            taskVersion: 1,
-            status: ZfaTaskStatus.completed,
-            initialWireInput: task.encodeInitialInput(task.input),
-          ),
-        );
-        final outcome = await runner.runOrResume(task, ZfaContext.root());
-        expect(outcome.valueOrNull, 5);
-        expect(runs, 1, reason: 'the phase must actually run');
-      },
-    );
+    test('a completed task missing its last checkpoint fails closed with '
+        'StorageFailure instead of re-running', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage);
+      var runs = 0;
+      final task = _task(
+        'completed-no-cp',
+        body: (_) async {
+          runs++;
+          return const Ok<Object?, AppFailure>(5);
+        },
+      );
+      // Persisted as completed but with NO checkpoint for the only phase: a
+      // state the save-then-complete ordering prevents, so the runner surfaces
+      // the corruption instead of silently re-running every phase.
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'completed-no-cp',
+          taskVersion: 1,
+          status: ZfaTaskStatus.completed,
+          initialWireInput: task.encodeInitialInput(task.input),
+        ),
+      );
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'task_completed_missing_checkpoint');
+      expect(failure.isRetryable, isFalse);
+      expect(runs, 0, reason: 'the phase must NOT re-run on corruption');
+    });
 
     test(
       'an aborting task whose recovery compensation fails surfaces that failure',

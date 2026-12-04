@@ -264,7 +264,24 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     for (final entry in pending) {
       if (_sameKey(entry.entityKeyWire, keyWire)) {
         final patchOutcome = _decodePatch(entry);
-        if (patchOutcome is Err<ZorphyPatch<T>, AppFailure>) continue;
+        if (patchOutcome is Err<ZorphyPatch<T>, AppFailure>) {
+          // The queued entry for this key is undecodable, so its patch cannot
+          // be composed. Overwrite it in place (same [entryId]) with the fresh
+          // patch: an enqueue is an upsert, so this replaces the corrupt entry
+          // instead of leaving it in `_pending` to block every future atomic
+          // flush.
+          await _storage.enqueue(
+            ZfaOutboxEntry.fromTrusted(
+              entryId: entry.entryId,
+              entityType: entry.entityType,
+              entityKeyWire: keyWire,
+              requestId: requestId,
+              patchWire: _codec.encodePatch(patch),
+              createdAtMillis: entry.createdAtMillis,
+            ),
+          );
+          return;
+        }
         final existing = (patchOutcome as Ok<ZorphyPatch<T>, AppFailure>).value;
         final composed = existing.composePatches(patch);
         await _storage.enqueue(

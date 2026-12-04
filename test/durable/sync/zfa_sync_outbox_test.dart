@@ -393,6 +393,39 @@ void main() {
       expect((await storage.readPending()).single.entryId, 'bad-patch');
     });
 
+    test('enqueue overwrites a corrupt same-key entry in place instead of '
+        'leaving it to block every flush', () async {
+      final storage = InMemoryOutboxStorage();
+      await storage.enqueue(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: 'corrupt-entry',
+          entityType: 'Doc',
+          entityKeyWire: const <String, Object?>{'id': 'd1'},
+          requestId: 'req-old',
+          patchWire: const <String, Object?>{'title': 'corrupt'},
+          createdAtMillis: 1,
+        ),
+      );
+      final outbox = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const BadPatchCodec(),
+      );
+
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'body': 'fresh'}),
+        requestId: 'req-new',
+      );
+
+      // The corrupt entry was replaced in place (same entryId), not joined by
+      // a second entry — so the queue holds one entry, not two.
+      final pending = await storage.readPending();
+      expect(pending, hasLength(1));
+      expect(pending.single.entryId, 'corrupt-entry');
+      expect(pending.single.patchWire, <String, Object?>{'body': 'fresh'});
+      expect(pending.single.requestId, 'req-new');
+    });
+
     test(
       'two queued entries for one key compose into a single merged patch',
       () async {

@@ -153,9 +153,12 @@ final class InMemoryIdempotencyStorage implements ZfaIdempotencyStorage {
     for (final entry in _records.entries) {
       final record = entry.value;
       final completedAt = record.completedAtMillis;
+      // A committed record always carries a completion time (`executeOnce`
+      // sets it); a committed record with a null `completedAtMillis` is in an
+      // impossible state, so treat it as evictable rather than retaining it
+      // forever.
       if (record.status == ZfaIdempotencyStatus.committed &&
-          completedAt != null &&
-          completedAt < beforeMillis) {
+          (completedAt == null || completedAt < beforeMillis)) {
         toEvict.add(entry.key);
       }
     }

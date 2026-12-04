@@ -273,6 +273,19 @@ final class ZfaTaskRunner {
           task.decodeFinalOutput(last.wireOutput!),
         );
       }
+      // A completed task must have a committed final checkpoint carrying its
+      // output (the save-then-complete ordering guarantees it). Its absence is
+      // storage corruption: surface it instead of silently re-running every
+      // phase.
+      return Result<O, AppFailure>.err(
+        StorageFailure.fromTrusted(
+          code: 'task_completed_missing_checkpoint',
+          isRetryable: false,
+          message:
+              'Task "${task.taskId}" is marked completed but its final '
+              'checkpoint (phase $lastIndex) is missing or uncommitted.',
+        ),
+      );
     }
 
     if (existingTask == null) {
