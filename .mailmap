@@ -1,0 +1,20 @@
+# .mailmap — canonical commit attribution.
+#
+# GitHub credits a commit to an account by EMAIL, never by the author name. The
+# canonical identity is `ARRRRNY <ahmettok@gmail.com>`; every address on the
+# right of a line below is one the maintainer or an agent committed under.
+#
+# `git shortlog -sne`, `git log`, `git blame` and `git format-patch` honour this
+# file. It does NOT rewrite history.
+
+# Maintainer
+ARRRRNY <ahmettok@gmail.com> Ahmet TOK <48218623+arrrrny@users.noreply.github.com>
+ARRRRNY <ahmettok@gmail.com> arrrrny <48218623+arrrrny@users.noreply.github.com>
+ARRRRNY <ahmettok@gmail.com> <48218623+arrrrny@users.noreply.github.com>
+ARRRRNY <ahmettok@gmail.com> arrrrny <arrrrny@users.noreply.github.com>
+ARRRRNY <ahmettok@gmail.com> <arrrrny@users.noreply.github.com>
+
+# The review bot — first address is the real account, the rest are ad-hoc
+# identities from before its identity was pinned.
+zuraffa-review[bot] <326983185+zuraffa-review[bot]@users.noreply.github.com> <zuraffa-review[bot]@users.noreply.github.com>
+zuraffa-review[bot] <326983185+zuraffa-review[bot]@users.noreply.github.com> <bot@zuraffa-review.local>
