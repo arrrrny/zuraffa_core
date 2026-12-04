@@ -90,7 +90,7 @@ typedef _Hop = ({ZfaReaction<Object, Object> reaction, Object? intent});
 ///   always-different and is bounded by the depth guard alone.
 ///
 /// Cancellation, deadline and budget are enforced at every hop through
-/// [ZfaContext.throwIfDone]: a hop that would run through a done context is not
+/// [ZfaContext.throwIfCancelled]: a hop that would run through a done context is not
 /// dispatched, and the matching typed failure is returned.
 class ZfaReactionBus {
   /// Creates a bus with the given depth guard (default `8` reaction hops).
@@ -190,14 +190,14 @@ class ZfaReactionBus {
   ///
   /// A hop is never dispatched through a done context: cancellation, an
   /// expired deadline or an exhausted budget ends the chain with the typed
-  /// failure [ZfaContext.throwIfDone] produces.
+  /// failure [ZfaContext.throwIfCancelled] produces.
   Future<Result<Object?, AppFailure>> _dispatch(
     ZfaReactionRunner handler,
     Object? intent,
     ZfaContext context,
   ) async {
     try {
-      context.throwIfDone();
+      context.throwIfCancelled();
       return await handler(intent, context);
     } on AppFailure catch (failure) {
       return Err<Object?, AppFailure>(failure);

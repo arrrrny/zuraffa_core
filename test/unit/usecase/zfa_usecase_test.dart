@@ -21,6 +21,38 @@ final class _AddUseCase extends ZfaUseCase<_AddIntent, int> {
       intent.a + intent.b;
 }
 
+/// Counts how often [execute] ran, so a test can prove the abort checkpoint
+/// fires BEFORE the body (a cancelled context must never start the work).
+final class _CountingUseCase extends ZfaUseCase<_AddIntent, int> {
+  int executions = 0;
+
+  @override
+  Future<int> execute(_AddIntent intent, ZfaContext ctx) async {
+    executions++;
+    return intent.a + intent.b;
+  }
+}
+
+/// A body that itself throws the typed failure: call() must surface it as an
+/// Err, never let it escape.
+final class _ThrowingUseCase extends ZfaUseCase<_AddIntent, int> {
+  const _ThrowingUseCase();
+
+  @override
+  Future<int> execute(_AddIntent intent, ZfaContext ctx) async =>
+      throw AppFailure.cancelled(message: 'from body', code: 'from_execute');
+}
+
+/// A body that throws a RAW error: call() must NOT swallow it — normalization
+/// is the boundary's job (ZfaController.dispatch / the pipeline).
+final class _RawThrowingUseCase extends ZfaUseCase<_AddIntent, int> {
+  const _RawThrowingUseCase();
+
+  @override
+  Future<int> execute(_AddIntent intent, ZfaContext ctx) async =>
+      throw StateError('raw');
+}
+
 final class _CountSyncUseCase extends ZfaSyncUseCase<_AddIntent, int> {
   const _CountSyncUseCase();
 
@@ -68,8 +100,13 @@ void main() {
       // A compile-time pin: the call method must accept exactly
       // (I intent, ZfaContext ctx) with the context LAST. Reordering the
       // parameters, or dropping the context, fails to compile here.
-      final Future<int> Function(_AddIntent, ZfaContext) async_ =
-          const _AddUseCase().call;
+      //
+      // The async call returns a Result (zuraffa_core#73); the sync, stream
+      // and background siblings keep their throwing contracts, so their pins
+      // are unchanged — this pin is what keeps the family honest about which
+      // sibling converts the abort and which propagates it.
+      final Future<Result<int, AppFailure>> Function(_AddIntent, ZfaContext)
+      async_ = const _AddUseCase().call;
       final int Function(_AddIntent, ZfaContext) sync =
           const _CountSyncUseCase().call;
       final Stream<int> Function(_AddIntent, ZfaContext) stream =
@@ -84,58 +121,103 @@ void main() {
   });
 
   group('ZfaUseCase', () {
-    test('runs execute against a live context and returns its value', () async {
+    test('runs execute against a live context and returns Ok(value)', () async {
       final ctx = ZfaContext.root();
       final result = await const _AddUseCase().call(
         const _AddIntent(2, 3),
         ctx,
       );
-      expect(result, 5);
+      expect(result, isA<Ok<int, AppFailure>>());
+      expect((result as Ok<int, AppFailure>).value, 5);
     });
 
-    test('respects cooperative cancellation before executing', () {
+    test('never runs execute against a cancelled context', () async {
+      final ctx = ZfaContext.root();
+      final useCase = _CountingUseCase();
+      ctx.cancellation.cancel('stop');
+      final result = await useCase.call(const _AddIntent(2, 3), ctx);
+      expect(result, isA<Err<int, AppFailure>>());
+      expect(useCase.executions, 0);
+    });
+
+    test('returns Err (never throws) when the context is cancelled', () async {
       final ctx = ZfaContext.root();
       ctx.cancellation.cancel('stop');
-      expect(
-        () => const _AddUseCase().call(const _AddIntent(2, 3), ctx),
-        throwsA(
-          isA<AppFailure>().having(
-            (f) => f.isRetryable,
-            'isRetryable',
-            isFalse,
-          ),
-        ),
+      final result = await const _AddUseCase().call(
+        const _AddIntent(2, 3),
+        ctx,
       );
+      await expectLater(
+        Future<Result<int, AppFailure>>.value(result),
+        completion(isA<Err<int, AppFailure>>()),
+      );
+      final failure = (result as Err<int, AppFailure>).failure;
+      expect(failure, isA<CancelledFailure>());
+      expect(failure.isRetryable, isFalse);
     });
 
-    test('throws the typed timeout when the deadline has passed', () {
-      final ctx = ZfaContext.root(
-        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
-      );
-      expect(
-        () => const _AddUseCase().call(const _AddIntent(2, 3), ctx),
-        throwsA(
-          isA<AppFailure>()
-              .having((f) => f.message, 'message', contains('Deadline'))
-              .having((f) => f.isRetryable, 'isRetryable', isTrue),
-        ),
-      );
-    });
+    test(
+      'returns Err with the typed timeout when the deadline has passed',
+      () async {
+        final ctx = ZfaContext.root(
+          deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+        );
+        final result = await const _AddUseCase().call(
+          const _AddIntent(2, 3),
+          ctx,
+        );
+        final failure = (result as Err<int, AppFailure>).failure;
+        expect(failure, isA<TimeoutFailure>());
+        expect(failure.message, contains('Deadline'));
+        expect(failure.isRetryable, isTrue);
+      },
+    );
 
-    test('throws the typed policyDenied when the budget is exhausted', () {
-      final exhausted = const CostBudget(
-        maxTokens: 10,
-        maxUsd: 0,
-        maxRequests: 0,
-      ).add(tokens: 10);
-      final ctx = ZfaContext.root(budget: exhausted);
-      expect(
-        () => const _AddUseCase().call(const _AddIntent(2, 3), ctx),
-        throwsA(
-          isA<AppFailure>()
-              .having((f) => f.message, 'message', contains('CostBudget'))
-              .having((f) => f.isRetryable, 'isRetryable', isFalse),
+    test(
+      'returns Err with the typed policyDenied when the budget is exhausted',
+      () async {
+        final exhausted = const CostBudget(
+          maxTokens: 10,
+          maxUsd: 0,
+          maxRequests: 0,
+        ).add(tokens: 10);
+        final ctx = ZfaContext.root(budget: exhausted);
+        final result = await const _AddUseCase().call(
+          const _AddIntent(2, 3),
+          ctx,
+        );
+        final failure = (result as Err<int, AppFailure>).failure;
+        expect(failure, isA<PolicyDeniedFailure>());
+        expect(failure.message, contains('CostBudget'));
+        expect(failure.isRetryable, isFalse);
+      },
+    );
+
+    test(
+      'returns Err when execute itself throws the typed AppFailure',
+      () async {
+        final result = await const _ThrowingUseCase().call(
+          const _AddIntent(1, 1),
+          ZfaContext.root(),
+        );
+        expect(result, isA<Err<int, AppFailure>>());
+        final failure = (result as Err<int, AppFailure>).failure;
+        expect(failure, isA<CancelledFailure>());
+        expect(failure.code, 'from_execute');
+      },
+    );
+
+    test('a raw exception escaping execute is NOT swallowed by call', () async {
+      // AGENTS.md rule 4 is enforced at BOUNDARIES (ZfaController.dispatch,
+      // the pipeline), not inside the use-case template: call() converts only
+      // the typed abort, so a raw error stays observable and the boundary's
+      // AppFailure.from normalization still has something to normalize.
+      await expectLater(
+        const _RawThrowingUseCase().call(
+          const _AddIntent(1, 1),
+          ZfaContext.root(),
         ),
+        throwsA(isA<StateError>()),
       );
     });
   });

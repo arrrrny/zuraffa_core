@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../context/zfa_context.dart';
 import '../failure/app_failure.dart';
+import '../failure/result.dart';
 
 /// The async request/response use case (ZFC-006).
 ///
@@ -14,21 +15,34 @@ import '../failure/app_failure.dart';
 /// site reads `(intent, ctx)`.
 ///
 /// [call] is the fixed template: it runs the cooperative cancellation
-/// checkpoint ([ZfaContext.throwIfDone]) **before** any work, then delegates
-/// to [execute]. Subclasses implement [execute] only and inherit cancellation
-/// handling, so a cancelled context unwinds with a typed [AppFailure] and
-/// never runs the operation body (AGENTS.md rule 4 — typed failures only).
+/// checkpoint ([ZfaContext.throwIfCancelled]) **before** any work, then
+/// delegates to [execute]. Subclasses implement [execute] only and inherit
+/// cancellation handling, so a cancelled context never runs the operation
+/// body (AGENTS.md rule 4 — typed failures only).
+///
+/// [call] **returns a [Result] and never throws the typed abort**
+/// (zuraffa_core#73): a cancelled, expired or over-budget context — and a
+/// typed [AppFailure] raised inside [execute] — surface as an `Err`, so every
+/// caller gets the no-uncaught-throw guarantee without hand-rolling a
+/// try/catch. A RAW error escaping [execute] is deliberately NOT converted
+/// here: normalization is the boundary's job ([ZfaController.dispatch], the
+/// pipeline), so a stray `StateError` stays observable until that boundary.
 ///
 /// [I] is bounded by [ZorphyIntentBase] so only a real intent — a command with
 /// replay semantics — can drive a use case.
 abstract base class ZfaUseCase<I extends ZorphyIntentBase, O> {
   const ZfaUseCase();
 
-  /// Runs [execute] against a live context, or throws the typed cancellation /
-  /// deadline / budget failure when the context is already done.
-  Future<O> call(I intent, ZfaContext ctx) {
-    ctx.throwIfDone();
-    return execute(intent, ctx);
+  /// Runs [execute] against a live context and returns `Ok(value)`, or `Err`
+  /// carrying the typed abort (cancellation / deadline / budget) — or any
+  /// typed [AppFailure] [execute] raises — without throwing.
+  Future<Result<O, AppFailure>> call(I intent, ZfaContext ctx) async {
+    try {
+      ctx.throwIfCancelled();
+      return Result<O, AppFailure>.ok(await execute(intent, ctx));
+    } on AppFailure catch (failure) {
+      return Result<O, AppFailure>.err(failure);
+    }
   }
 
   /// The operation's body. Implemented by subclasses; [call] owns cancellation.
@@ -45,8 +59,12 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 
   /// Runs [execute] against a live context, or throws the typed failure when
   /// the context is already done.
+  ///
+  /// The sync sibling keeps the throwing contract (zuraffa_core#73): there is
+  /// no `Future` to carry an `Err`, so a [Result] here would force every sync
+  /// caller to unwrap. Callers that prefer a [Result] wrap at their boundary.
   O call(I intent, ZfaContext ctx) {
-    ctx.throwIfDone();
+    ctx.throwIfCancelled();
     return execute(intent, ctx);
   }
 
@@ -83,13 +101,13 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
     ZfaContext ctx, {
     StreamBackpressurePolicy? backpressure,
   }) {
-    ctx.throwIfDone();
+    ctx.throwIfCancelled();
     final raw = execute(intent, ctx);
     final bounded = backpressure == null ? raw : backpressure.pipe(raw);
     return bounded.transform(
       StreamTransformer<O, O>.fromHandlers(
         handleData: (O value, EventSink<O> sink) {
-          ctx.throwIfDone();
+          ctx.throwIfCancelled();
           sink.add(value);
         },
       ),
@@ -114,7 +132,7 @@ abstract base class ZfaBackgroundUseCase<I extends ZorphyIntentBase, O> {
   /// Runs [execute] against a live context to completion, discarding its
   /// value, or throws the typed failure when the context is already done.
   Future<void> call(I intent, ZfaContext ctx) async {
-    ctx.throwIfDone();
+    ctx.throwIfCancelled();
     await execute(intent, ctx);
   }
 

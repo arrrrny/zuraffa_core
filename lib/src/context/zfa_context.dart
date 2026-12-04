@@ -78,13 +78,27 @@ class ZfaContext {
   /// Enforces all three dimensions in order — cancellation, then deadline,
   /// then budget — throwing the matching typed [AppFailure] and never a raw
   /// exception (AGENTS.md rule 4). Returns normally when the context is live.
-  void throwIfDone() {
+  ///
+  /// The order is the contract: a context that is done in more than one
+  /// dimension always reports the same, most-specific abort, so a caller can
+  /// branch on the variant without worrying about which check happened to run
+  /// first (zuraffa_core#73).
+  void throwIfCancelled() {
     cancellation.throwIfCancelled();
     if (isExpired()) {
       throw AppFailure.timeout(message: 'Deadline exceeded');
     }
     budget.throwIfExhausted();
   }
+
+  /// The retired spelling of [throwIfCancelled] (zuraffa_core#73).
+  ///
+  /// Kept as a `@Deprecated` alias so the existing kernel call sites and every
+  /// downstream caller keep compiling; it is the identical guard, so the two
+  /// spellings can never drift. Prefer [throwIfCancelled] — it is the name the
+  /// generated use-case body emits.
+  @Deprecated('Use throwIfCancelled instead (zuraffa_core#73).')
+  void throwIfDone() => throwIfCancelled();
 
   static int _idCounter = 0;
 
