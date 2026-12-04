@@ -11,14 +11,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'package:zuraffa_core_example/product.dart';
-
-/// A generated `@ZorphyIntent`; declared here because the example runs
-/// without a codegen step.
-final class LoadPriceIntent implements ZorphyIntentBase {
-  const LoadPriceIntent(this.sku);
-
-  final String sku;
-}
+import 'package:zuraffa_core_example/load_price_intent.dart';
 
 /// One unit of behaviour: the intent in, the price out. `execute` is the only
 /// method a use case implements — `call` owns the cancellation checkpoint.
@@ -125,7 +118,7 @@ Future<void> _useCase() async {
   final ctx = ZfaContext.root();
   final useCase = const LoadPriceUseCase();
 
-  final price = await useCase.call(const LoadPriceIntent('SKU-1'), ctx);
+  final price = await useCase.call(LoadPriceIntent(sku: 'SKU-1'), ctx);
   print('loaded SKU-1 -> $price');
   _check(price == 12.5, 'the use case returned the price');
 
@@ -134,7 +127,7 @@ Future<void> _useCase() async {
   cancelled.cancellation.cancel();
   Object? caught;
   try {
-    await useCase.call(const LoadPriceIntent('SKU-1'), cancelled);
+    await useCase.call(LoadPriceIntent(sku: 'SKU-1'), cancelled);
   } on AppFailure catch (failure) {
     caught = failure;
   }
@@ -175,7 +168,7 @@ void _signals() {
   _check(count.value == 0, 'an empty store reads zero');
   store.upsert(
     Product.descriptor,
-    const Product(id: 'p1', name: 'Lamp', price: 40),
+    Product.fromTrusted(id: 'p1', name: 'Lamp', price: 40),
   );
   _check(count.value == 1, 'the computed saw the store mutation');
 }
@@ -188,11 +181,11 @@ void _store() {
 
   store.upsert(
     Product.descriptor,
-    const Product(id: 'p1', name: 'Lamp', price: 40),
+    Product.fromTrusted(id: 'p1', name: 'Lamp', price: 40),
   );
   store.upsert(
     Product.descriptor,
-    const Product(id: 'p2', name: 'Desk', price: 220),
+    Product.fromTrusted(id: 'p2', name: 'Desk', price: 220),
   );
 
   final cheap = store
@@ -211,7 +204,7 @@ void _store() {
 
   // Documents write back through the store, never in place.
   final document = store.document(Product.descriptor, 'p2');
-  document.patch(const ProductPatch(<String, Object?>{'price': 199.0}));
+  document.patch(ProductPatch().withPrice(199.0));
   _check(
     document.value?.price == 199.0,
     'a document patches through the store',
@@ -257,7 +250,7 @@ Future<void> _pipeline() async {
   );
 
   final result = await pipeline.run(
-    const LoadPriceIntent('SKU-1'),
+    LoadPriceIntent(sku: 'SKU-1'),
     ZfaContext.root(),
     handler: loadPrice,
   );
@@ -272,7 +265,7 @@ Future<void> _pipeline() async {
 
   // A failure from the handler comes back as an Err, not a throw.
   final failed = await pipeline.run(
-    const LoadPriceIntent('MISSING'),
+    LoadPriceIntent(sku: 'MISSING'),
     ZfaContext.root(),
     handler: loadPrice,
   );
