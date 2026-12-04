@@ -21,7 +21,6 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
   return null;
 }
 
-
 class LoadPriceIntent implements ZorphyIntentBase {
   LoadPriceIntent({required this.sku});
 
@@ -112,7 +111,6 @@ class LoadPriceIntent implements ZorphyIntentBase {
   String intentDigest() =>
       ZorphyIntentDigest.compute(intentName, {'sku': this.sku});
 }
-
 
 class LoadPriceIntentMockData {
   LoadPriceIntentMockData._();
