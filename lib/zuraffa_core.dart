@@ -6,6 +6,7 @@
 /// `test/release/public_surface_test.dart`.
 library;
 
+export 'src/annotation/zfa_route.dart';
 export 'src/cache/cache_policy.dart';
 export 'src/cache/zfa_store_cache_middleware.dart';
 export 'src/context/cancellation_token.dart';
