@@ -75,12 +75,17 @@ final class ZfaController<
   ) async {
     _status.value = AsyncSlice<D>.loading();
     try {
-      final data = await _useCase.call(intent, ctx);
-      final slice = AsyncSlice<D>.ready(data: data, isRefreshing: false);
-      _state.put(data, slice);
-      _lastData = data;
-      _status.value = slice;
-      return Result<D, AppFailure>.ok(data);
+      // `call` returns the typed abort (cancellation / deadline / budget) and
+      // any typed AppFailure from the body as an Err without throwing
+      // (zuraffa_core#73), so the outcome is folded here rather than caught.
+      final outcome = await _useCase.call(intent, ctx);
+      return await outcome.fold((data) {
+        final slice = AsyncSlice<D>.ready(data: data, isRefreshing: false);
+        _state.put(data, slice);
+        _lastData = data;
+        _status.value = slice;
+        return Result<D, AppFailure>.ok(data);
+      }, _fail);
     } on AppFailure catch (failure) {
       return _fail(failure);
     } on Object catch (error, st) {

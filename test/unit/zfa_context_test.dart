@@ -245,4 +245,93 @@ void main() {
       expect(spanIds.length, 100, reason: 'all 100 span ids must be unique');
     });
   });
+
+  // zuraffa_core#73 — the one-line abort guard every generated use-case body
+  // emits first. The CHECK ORDER is the contract: cancellation, then deadline,
+  // then budget. It is deterministic on purpose, so a context that is done in
+  // more than one dimension always reports the same, most-specific abort.
+  group('ZfaContext.throwIfCancelled', () {
+    test('returns normally on a live context', () {
+      expect(ZfaContext.root().throwIfCancelled, returnsNormally);
+    });
+
+    test('throws CancelledFailure when the token is cancelled', () {
+      final ctx = ZfaContext.root();
+      ctx.cancellation.cancel('stop');
+      expect(
+        ctx.throwIfCancelled,
+        throwsA(
+          isA<CancelledFailure>()
+              .having((f) => f.message, 'message', contains('stop'))
+              .having((f) => f.isRetryable, 'isRetryable', isFalse),
+        ),
+      );
+    });
+
+    test('throws TimeoutFailure when the deadline has passed', () {
+      final ctx = ZfaContext.root(
+        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+      );
+      expect(
+        ctx.throwIfCancelled,
+        throwsA(
+          isA<TimeoutFailure>()
+              .having((f) => f.message, 'message', contains('Deadline'))
+              .having((f) => f.isRetryable, 'isRetryable', isTrue),
+        ),
+      );
+    });
+
+    test('throws PolicyDeniedFailure when the budget is exhausted', () {
+      final exhausted = const CostBudget(
+        maxTokens: 10,
+        maxUsd: 0,
+        maxRequests: 0,
+      ).add(tokens: 10);
+      final ctx = ZfaContext.root(budget: exhausted);
+      expect(
+        ctx.throwIfCancelled,
+        throwsA(
+          isA<PolicyDeniedFailure>()
+              .having((f) => f.message, 'message', contains('CostBudget'))
+              .having((f) => f.isRetryable, 'isRetryable', isFalse),
+        ),
+      );
+    });
+
+    test(
+      'checks cancellation BEFORE the deadline (order is deterministic)',
+      () {
+        // Done in two dimensions at once: the cancellation must win.
+        final ctx = ZfaContext.root(
+          deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+        );
+        ctx.cancellation.cancel('wins');
+        expect(ctx.throwIfCancelled, throwsA(isA<CancelledFailure>()));
+      },
+    );
+
+    test('checks the deadline BEFORE the budget (order is deterministic)', () {
+      // Done in two dimensions at once, with a live token: the deadline wins.
+      final exhausted = const CostBudget(
+        maxTokens: 10,
+        maxUsd: 0,
+        maxRequests: 0,
+      ).add(tokens: 10);
+      final ctx = ZfaContext.root(
+        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+        budget: exhausted,
+      );
+      expect(ctx.throwIfCancelled, throwsA(isA<TimeoutFailure>()));
+    });
+
+    test('is the same guard as throwIfDone (the retired spelling)', () {
+      // `throwIfDone` stays as the deprecated alias; both must abort with the
+      // identical variant for the same context so no caller observes a drift.
+      final cancelled = ZfaContext.root();
+      cancelled.cancellation.cancel('alias');
+      expect(cancelled.throwIfDone, throwsA(isA<CancelledFailure>()));
+      expect(cancelled.throwIfCancelled, throwsA(isA<CancelledFailure>()));
+    });
+  });
 }
