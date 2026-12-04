@@ -106,12 +106,12 @@ void main() {
       descriptor: ProductDescriptor.instance,
     );
     expect(presenter.present(state), 0);
-    final ZfaController<ZfaFeatureState<Product>, ZorphyIntentBase> controller =
-        ZfaDefaultController<Product, _ProductUseCase>(
-          descriptor: ProductDescriptor.instance,
-          useCase: const _ProductUseCase(),
-          owner: Object(),
-        );
+    final ZfaController<ZfaFeatureState<Product>, ZorphyIntentBase, Product>
+    controller = ZfaDefaultController<Product, _ProductUseCase>(
+      descriptor: ProductDescriptor.instance,
+      useCase: const _ProductUseCase(),
+      owner: Object(),
+    );
     expect(controller.state, isA<ZfaSignal<ZfaFeatureState<Product>>>());
   });
 

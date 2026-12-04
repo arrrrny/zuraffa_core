@@ -52,7 +52,7 @@ void main() {
     test(
       'ZfaDefaultController is a ZfaController a caller can hold by contract',
       () {
-        final ZfaController<ZfaFeatureState<Product>, ZorphyIntentBase>
+        final ZfaController<ZfaFeatureState<Product>, ZorphyIntentBase, Product>
         controller = ZfaDefaultController<Product, _LoadUseCase>(
           descriptor: ProductDescriptor.instance,
           useCase: const _LoadUseCase(),
@@ -73,7 +73,7 @@ void main() {
         const _LoadIntent('p1'),
         ZfaContext.root(),
       );
-      expect(result, isA<Ok<Object?, AppFailure>>());
+      expect(result, isA<Ok<Product?, AppFailure>>());
       expect(controller.featureState.length, 1);
       controller.dispose();
     });
@@ -88,7 +88,7 @@ void main() {
         const _LoadIntent('p1'),
         ZfaContext.root(),
       );
-      expect(result, isA<Err<Object?, AppFailure>>());
+      expect(result, isA<Err<Product?, AppFailure>>());
       expect(controller.featureState.length, 0);
       controller.dispose();
     });

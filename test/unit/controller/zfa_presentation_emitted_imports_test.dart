@@ -51,7 +51,8 @@ final class _EntityIntent implements ZorphyIntentBase {
 
 // A concrete controller the `controller` emitter generates: it implements the
 // [ZfaController] contract directly and adds no behaviour of its own.
-final class _EntityController extends ZfaController<_Entity, _EntityIntent> {
+final class _EntityController
+    extends ZfaController<_Entity, _EntityIntent, _Entity> {
   _EntityController() : _state = ZfaSignal<_Entity>(_owner, const _Entity(''));
 
   static final Object _owner = Object();
@@ -61,10 +62,10 @@ final class _EntityController extends ZfaController<_Entity, _EntityIntent> {
   ZfaSignal<_Entity> get state => _state;
 
   @override
-  Future<Result<Object?, AppFailure>> dispatch(
+  Future<Result<_Entity?, AppFailure>> dispatch(
     _EntityIntent intent,
     ZfaContext ctx,
-  ) async => Result<Object?, AppFailure>.ok(const _Entity('x'));
+  ) async => Result<_Entity?, AppFailure>.ok(const _Entity('x'));
 
   @override
   void dispose() {}
@@ -81,7 +82,7 @@ final class _EntityPresenter implements ZfaPresenter<_Entity, String> {
 
 // A caller holds the controller by its [ZfaController] contract, never by the
 // concrete type — the surface the emitter targets.
-void drive(ZfaController<_Entity, _EntityIntent> controller) {
+void drive(ZfaController<_Entity, _EntityIntent, _Entity> controller) {
   controller.dispose();
 }
 

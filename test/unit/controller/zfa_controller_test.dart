@@ -99,9 +99,9 @@ void main() {
           ZfaContext.root(),
         );
 
-        expect(result, isA<Ok<Object?, AppFailure>>());
+        expect(result, isA<Ok<Product?, AppFailure>>());
         expect(
-          (result as Ok<Object?, AppFailure>).value,
+          (result as Ok<Product?, AppFailure>).value,
           const Product(id: 'p1', name: 'Loaded', price: 1.0),
         );
 
@@ -131,7 +131,7 @@ void main() {
           ZfaContext.root(),
         );
 
-        expect(result, isA<Err<Object?, AppFailure>>());
+        expect(result, isA<Err<Product?, AppFailure>>());
         // No entity was stored — the failure produced no data.
         expect(controller.featureState.length, 0);
         final slice = controller.status.value;
@@ -160,7 +160,7 @@ void main() {
         );
 
         // The raw StateError never escapes — it crosses as an UnexpectedFailure.
-        expect(result, isA<Err<Object?, AppFailure>>());
+        expect(result, isA<Err<Product?, AppFailure>>());
         final slice = controller.status.value;
         expect(slice, isA<AsyncSliceFailed<Product>>());
         expect(
@@ -183,13 +183,13 @@ void main() {
           const _LoadProductIntent('p1'),
           ZfaContext.root(),
         );
-        expect(ok, isA<Ok<Object?, AppFailure>>());
+        expect(ok, isA<Ok<Product?, AppFailure>>());
 
         final failed = await controller.dispatch(
           const _LoadProductIntent('p1'),
           ZfaContext.root(),
         );
-        expect(failed, isA<Err<Object?, AppFailure>>());
+        expect(failed, isA<Err<Product?, AppFailure>>());
 
         final slice = controller.status.value;
         expect(slice, isA<AsyncSliceFailed<Product>>());
@@ -202,5 +202,46 @@ void main() {
         );
       },
     );
+
+    test('a state effect re-runs after a dispatch (state is live)', () async {
+      final controller = succeedController();
+      var runs = 0;
+      ZfaEffect(Object(), () {
+        controller.state.value;
+        runs++;
+      });
+      // The effect runs once on creation.
+      expect(runs, 1);
+
+      await controller.dispatch(
+        const _LoadProductIntent('p1'),
+        ZfaContext.root(),
+      );
+
+      // The published snapshot differs from the initial one, so the effect
+      // re-runs — the state signal is a real reactive source.
+      expect(runs, 2);
+      expect(controller.state.value.length, 1);
+    });
+
+    test('the published state is a snapshot, not the live instance', () async {
+      final controller = succeedController();
+
+      await controller.dispatch(
+        const _LoadProductIntent('p1'),
+        ZfaContext.root(),
+      );
+
+      final published = controller.state.value;
+      // A subscriber holds a frozen copy, never the controller's own state.
+      expect(published, isNot(same(controller.featureState)));
+      // Mutating the published snapshot cannot reach the controller's state.
+      published.put(
+        const Product(id: 'intruder', name: 'X', price: 0.0),
+        AsyncSlice<Product>.idle(),
+      );
+      expect(controller.featureState.length, 1);
+      expect(controller.featureState.get('intruder'), isNull);
+    });
   });
 }

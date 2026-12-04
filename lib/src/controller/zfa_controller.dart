@@ -23,8 +23,11 @@ import '../usecase/zfa_usecase.dart';
 /// [S] is the state the controller exposes (a [ZfaFeatureState] over the
 /// feature's entity in practice); [I] is the intent that drives a transition,
 /// bounded by [ZorphyIntentBase] so only a real intent — a command with replay
-/// semantics — can drive a controller. The bounds are honest: a caller names
-/// the concrete state and intent, never `ZfaController<Object, Object>`.
+/// semantics — can drive a controller; [R] is the value a transition produces
+/// (the feature's entity in practice), so [dispatch]'s typed result survives
+/// the contract instead of widening to `Object?`. The bounds are honest: a
+/// caller names the concrete state, intent, and result, never
+/// `ZfaController<Object, Object, Object>`.
 ///
 /// The contract is pure Dart: it imports no Flutter and emits no code, so it is
 /// fully unit-testable and mutation-testable in the hand-written kernel. The
@@ -32,7 +35,8 @@ import '../usecase/zfa_usecase.dart';
 /// concrete subclasses against this surface.
 abstract base class ZfaController<
   S extends Object,
-  I extends ZorphyIntentBase
+  I extends ZorphyIntentBase,
+  R extends Object
 > {
   const ZfaController();
 
@@ -45,7 +49,7 @@ abstract base class ZfaController<
   /// The outcome is returned as a [Result] — a controller never rethrows a raw
   /// exception (AGENTS.md rule 4): a non-[AppFailure] error a use case lets
   /// escape is normalized through [AppFailure.from] at the boundary.
-  Future<Result<Object?, AppFailure>> dispatch(I intent, ZfaContext ctx);
+  Future<Result<R?, AppFailure>> dispatch(I intent, ZfaContext ctx);
 
   /// Releases the controller's reactive island. After [dispose] the controller
   /// is no longer usable.
@@ -82,7 +86,7 @@ final class ZfaDefaultController<
   D extends ZorphyEntityBase,
   U extends ZfaUseCase<ZorphyIntentBase, D>
 >
-    extends ZfaController<ZfaFeatureState<D>, ZorphyIntentBase> {
+    extends ZfaController<ZfaFeatureState<D>, ZorphyIntentBase, D> {
   /// Creates a controller over a fresh [ZfaFeatureState] keyed through
   /// [descriptor], driving transitions through [useCase] and publishing them on
   /// a [ZfaSignal] scoped to [owner].
@@ -91,17 +95,15 @@ final class ZfaDefaultController<
     required U useCase,
     required Object owner,
   }) : _state = ZfaFeatureState<D>(descriptor: descriptor),
-       _useCase = useCase,
-       _stateSignal = ZfaSignal<ZfaFeatureState<D>>(
-         owner,
-         ZfaFeatureState<D>(descriptor: descriptor),
-       ),
-       _status = ZfaSignal<AsyncSlice<D>>(owner, AsyncSlice<D>.idle());
+       _useCase = useCase {
+    _stateSignal = ZfaSignal<ZfaFeatureState<D>>(owner, _state.copy());
+    _status = ZfaSignal<AsyncSlice<D>>(owner, AsyncSlice<D>.idle());
+  }
 
   final ZfaFeatureState<D> _state;
   final U _useCase;
-  final ZfaSignal<ZfaFeatureState<D>> _stateSignal;
-  final ZfaSignal<AsyncSlice<D>> _status;
+  late final ZfaSignal<ZfaFeatureState<D>> _stateSignal;
+  late final ZfaSignal<AsyncSlice<D>> _status;
   D? _lastData;
 
   /// The normalized feature state this controller mutates.
@@ -116,7 +118,7 @@ final class ZfaDefaultController<
   ZfaSignal<AsyncSlice<D>> get status => _status;
 
   @override
-  Future<Result<Object?, AppFailure>> dispatch(
+  Future<Result<D?, AppFailure>> dispatch(
     ZorphyIntentBase intent,
     ZfaContext ctx,
   ) async {
@@ -127,8 +129,8 @@ final class ZfaDefaultController<
       _state.put(data, slice);
       _lastData = data;
       _status.value = slice;
-      _stateSignal.value = _state;
-      return Result<Object?, AppFailure>.ok(data);
+      _stateSignal.value = _state.copy();
+      return Result<D?, AppFailure>.ok(data);
     } on AppFailure catch (failure) {
       return _fail(failure);
     } on Object catch (error, st) {
@@ -143,10 +145,10 @@ final class ZfaDefaultController<
     // signal graph, so a disposed controller drops no owner reference early.
   }
 
-  Result<Object?, AppFailure> _fail(AppFailure failure) {
+  Result<D?, AppFailure> _fail(AppFailure failure) {
     final slice = AsyncSlice<D>.failed(failure: failure, staleData: _lastData);
     _status.value = slice;
-    _stateSignal.value = _state;
-    return Result<Object?, AppFailure>.err(failure);
+    _stateSignal.value = _state.copy();
+    return Result<D?, AppFailure>.err(failure);
   }
 }
