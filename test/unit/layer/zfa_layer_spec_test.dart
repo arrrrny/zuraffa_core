@@ -4,19 +4,119 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// ZFC-020 — the Layer 3 self-host descriptor vocabulary the Layer 2 factories
 /// consume (`ZfaLayerSpec` + sub-descriptors).
 ///
-/// The variant descriptors are enums (value semantics, exhaustive switches); the
-/// structural descriptors are `@immutable` value objects with value equality.
+/// `ZfaPersistenceDescriptor` is a sealed Zorphy union (zuraffa_core#76, row
+/// 6): it carries per-target metadata, so a bare enum can no longer express
+/// it. The other variant descriptors stay enums (value semantics, exhaustive
+/// switches); the structural descriptors are `@immutable` value objects.
 /// These tests pin the variant sets, the value semantics and the field wiring.
 void main() {
-  group('ZfaPersistenceDescriptor', () {
-    test('declares exactly the four backends', () {
-      expect(ZfaPersistenceDescriptor.values, <ZfaPersistenceDescriptor>[
-        ZfaPersistenceDescriptor.inMemory,
-        ZfaPersistenceDescriptor.hiveCe,
-        ZfaPersistenceDescriptor.sqlite,
-        ZfaPersistenceDescriptor.fileWal,
-      ]);
+  group('ZfaPersistenceDescriptor (sealed Zorphy union, #76 row 6)', () {
+    test('inMemory carries no metadata and has value equality', () {
+      const a = ZfaPersistenceDescriptor.inMemory();
+      const b = ZfaPersistenceDescriptor.inMemory();
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a, isA<InMemoryPersistenceDescriptor>());
     });
+
+    test('hiveCe carries its box name', () {
+      const d = ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box');
+      expect(d, isA<HiveCePersistenceDescriptor>());
+      expect((d as HiveCePersistenceDescriptor).boxName, 'zfa_box');
+      expect(
+        d,
+        equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box')),
+      );
+      expect(
+        d,
+        isNot(equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'other'))),
+      );
+    });
+
+    test('sqlite carries its table names with the kernel defaults', () {
+      final d = ZfaPersistenceDescriptor.sqlite();
+      final s = d as SqlitePersistenceDescriptor;
+      expect(s.tasksTable, 'zfa_tasks');
+      expect(s.checkpointsTable, 'zfa_task_checkpoints');
+      expect(s.idempotencyTable, 'zfa_idempotency');
+      expect(s.journalTable, 'zfa_wal_journal');
+      expect(s.outboxTable, 'zfa_sync_outbox');
+      expect(
+        d,
+        equals(
+          ZfaPersistenceDescriptor.sqlite(
+            tasksTable: 'zfa_tasks',
+            checkpointsTable: 'zfa_task_checkpoints',
+            idempotencyTable: 'zfa_idempotency',
+            journalTable: 'zfa_wal_journal',
+            outboxTable: 'zfa_sync_outbox',
+          ),
+        ),
+      );
+    });
+
+    test('sqlite lets a host override every table name', () {
+      final d = ZfaPersistenceDescriptor.sqlite(
+        tasksTable: 't1',
+        checkpointsTable: 't2',
+        idempotencyTable: 't3',
+        journalTable: 't4',
+        outboxTable: 't5',
+      );
+      final s = d as SqlitePersistenceDescriptor;
+      expect(s.tasksTable, 't1');
+      expect(s.outboxTable, 't5');
+      expect(d, isNot(equals(ZfaPersistenceDescriptor.sqlite())));
+    });
+
+    test('fileWal carries its directory and defaults schemaVersion to 1', () {
+      final d = ZfaPersistenceDescriptor.fileWal(directoryPath: '/tmp/wal');
+      final f = d as FileWalPersistenceDescriptor;
+      expect(f.directoryPath, '/tmp/wal');
+      expect(f.schemaVersion, 1);
+      expect(
+        d,
+        isNot(
+          equals(
+            ZfaPersistenceDescriptor.fileWal(
+              directoryPath: '/tmp/wal',
+              schemaVersion: 2,
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('a switch over the union is exhaustive over the four targets', () {
+      // Compiles only because the union is sealed and all four leaves are
+      // covered — a fifth target added without a leaf fails HERE.
+      String describe(ZfaPersistenceDescriptor d) => switch (d) {
+        InMemoryPersistenceDescriptor() => 'inMemory',
+        HiveCePersistenceDescriptor(:final boxName) => 'hiveCe:$boxName',
+        SqlitePersistenceDescriptor(:final tasksTable) => 'sqlite:$tasksTable',
+        FileWalPersistenceDescriptor(:final directoryPath) =>
+          'fileWal:$directoryPath',
+      };
+      expect(describe(const ZfaPersistenceDescriptor.inMemory()), 'inMemory');
+      expect(
+        describe(const ZfaPersistenceDescriptor.hiveCe(boxName: 'b')),
+        'hiveCe:b',
+      );
+      expect(describe(ZfaPersistenceDescriptor.sqlite()), 'sqlite:zfa_tasks');
+      expect(
+        describe(ZfaPersistenceDescriptor.fileWal(directoryPath: '/w')),
+        'fileWal:/w',
+      );
+    });
+
+    test(
+      'the union is closed: no value is a bare ZfaPersistenceDescriptor',
+      () {
+        const d = ZfaPersistenceDescriptor.inMemory();
+        expect(d.runtimeType, isNot(ZfaPersistenceDescriptor));
+        expect(d.runtimeType, InMemoryPersistenceDescriptor);
+      },
+    );
   });
 
   group('ZfaCapabilityDescriptor', () {
@@ -99,7 +199,7 @@ void main() {
   group('ZfaLayerSpec', () {
     final spec = ZfaLayerSpec(
       publicExports: <String>['ZfaLayerSpec', 'ClockService'],
-      persistence: ZfaPersistenceDescriptor.sqlite,
+      persistence: ZfaPersistenceDescriptor.sqlite(),
       capabilities: ZfaCapabilityDescriptor.clock,
       links: ZfaLinkDescriptor.isolate,
       diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
@@ -109,7 +209,7 @@ void main() {
 
     test('wires every sub-descriptor through', () {
       expect(spec.publicExports, <String>['ZfaLayerSpec', 'ClockService']);
-      expect(spec.persistence, ZfaPersistenceDescriptor.sqlite);
+      expect(spec.persistence, ZfaPersistenceDescriptor.sqlite());
       expect(spec.capabilities, ZfaCapabilityDescriptor.clock);
       expect(spec.links, ZfaLinkDescriptor.isolate);
       expect(
@@ -126,7 +226,7 @@ void main() {
     test('value equality compares the export list structurally', () {
       final same = ZfaLayerSpec(
         publicExports: <String>['ZfaLayerSpec', 'ClockService'],
-        persistence: ZfaPersistenceDescriptor.sqlite,
+        persistence: ZfaPersistenceDescriptor.sqlite(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
@@ -141,7 +241,7 @@ void main() {
     test('a different export list is unequal (length and element)', () {
       final shorter = ZfaLayerSpec(
         publicExports: <String>['ZfaLayerSpec'],
-        persistence: ZfaPersistenceDescriptor.sqlite,
+        persistence: ZfaPersistenceDescriptor.sqlite(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
@@ -150,7 +250,7 @@ void main() {
       );
       final otherElement = ZfaLayerSpec(
         publicExports: <String>['ZfaLayerSpec', 'RandomIdService'],
-        persistence: ZfaPersistenceDescriptor.sqlite,
+        persistence: ZfaPersistenceDescriptor.sqlite(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
@@ -181,7 +281,11 @@ void main() {
 
       expect(
         spec,
-        isNot(patched(persistence: ZfaPersistenceDescriptor.hiveCe)),
+        isNot(
+          patched(
+            persistence: const ZfaPersistenceDescriptor.hiveCe(boxName: 'b'),
+          ),
+        ),
       );
       expect(spec, isNot(patched(capabilities: ZfaCapabilityDescriptor.i18n)));
       expect(spec, isNot(patched(links: ZfaLinkDescriptor.socket)));
@@ -211,9 +315,18 @@ void main() {
       );
     });
 
-    test('toString names the spec', () {
+    test('toString names the spec and carries the persistence leaf', () {
       expect(spec.toString(), contains('ZfaLayerSpec'));
-      expect(spec.toString(), contains('sqlite'));
+      // The persistence target is a carrying leaf now, so the spec's
+      // `toString` renders the leaf's own `toString` — type name and fields —
+      // not an enum value name.
+      expect(
+        spec.toString(),
+        contains(
+          'persistence: SqlitePersistenceDescriptor('
+          'tasksTable: zfa_tasks',
+        ),
+      );
     });
   });
 
