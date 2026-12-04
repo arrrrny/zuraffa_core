@@ -168,6 +168,32 @@
       test/unit/app_failure_wire_matrix_test.dart.
     -->
     <regex pattern="switch \(seed % 10\)"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the generated union roots' schema-version
+      guard: `} else if (persistedVersion < 1) { rawMap = rawMap; }`. The
+      `builtin.if_0` mutation negates `persistedVersion < 1` to
+      `persistedVersion >= 1`, but BOTH branches execute the identical no-op
+      `rawMap = rawMap` (the schema-migration upcast is a pass-through when
+      the persisted version is below 1), so the mutated guard is
+      observationally identical to the original for every input. Measured, not
+      assumed: the body is literally `rawMap = rawMap;` in every one of the
+      four cache_policy and ten app_failure leaves. The pattern is anchored on
+      the full no-op branch, so a future `persistedVersion < 1` whose body
+      actually migrates is NOT excluded and stays live.
+    -->
+    <regex pattern="\} else if \(persistedVersion &lt; 1\) \{\n      rawMap = rawMap;" dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) on the abstract `toWire` declaration in the
+      sealed union root: `Map<String, Object?> toWire({int depth = 0, int
+      maxDepth = 64});`. The `builtin.number.negative_0` mutation turns
+      `depth = 0` into `depth = -0`, and `-0 == 0` in Dart (IEEE 754), so the
+      default is identical. The declaration is abstract (no body), so the
+      concrete-root exclude above (anchored on `final value = this;`) does not
+      cover it. The pattern is anchored on the abstract signature (trailing
+      `;`), so the four concrete leaf `toWire` bodies with the same default
+      stay fully mutable.
+    -->
+    <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>

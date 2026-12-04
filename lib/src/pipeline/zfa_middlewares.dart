@@ -64,7 +64,7 @@ final class PolicyMiddleware<I, O> implements ZfaMiddleware<I, O> {
 /// (the total number of calls, the first included): the last failure is
 /// returned once the budget is spent.
 ///
-/// The cooperative checkpoint [ZfaContext.throwIfDone] runs before every
+/// The cooperative checkpoint [ZfaContext.throwIfCancelled] runs before every
 /// attempt, so a cancelled, past-deadline or out-of-budget context unwinds with
 /// its typed failure instead of firing another attempt (AGENTS.md rule 4).
 @immutable
@@ -95,7 +95,7 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
   ) async {
     Result<O, AppFailure>? last;
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
-      context.throwIfDone();
+      context.throwIfCancelled();
       final current = await next(input, context);
       last = current;
       switch (current) {
@@ -173,7 +173,7 @@ final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
     _inFlight[key] = future;
     // `whenComplete` returns a NEW future that re-throws the inner error; if it
     // is discarded, a handler that *throws* (including a typed AppFailure from a
-    // throwIfDone checkpoint) surfaces an Unhandled exception at the isolate
+    // throwIfCancelled checkpoint) surfaces an Unhandled exception at the isolate
     // level in addition to the caller's Err. The caller still holds `future`, so
     // mark the derived future's errors handled rather than leaving them unheard.
     future.whenComplete(() => _inFlight.remove(key)).ignore();
