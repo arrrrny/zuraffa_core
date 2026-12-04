@@ -59,8 +59,8 @@ void main() {
   group('ZfaController<D, U>', () {
     final descriptor = ProductDescriptor.instance;
 
-    ZfaController<Product, _SucceedUseCase> succeedController() =>
-        ZfaController<Product, _SucceedUseCase>(
+    ZfaDefaultController<Product, _SucceedUseCase> succeedController() =>
+        ZfaDefaultController<Product, _SucceedUseCase>(
           descriptor: descriptor,
           useCase: const _SucceedUseCase(),
           owner: Object(),
@@ -68,15 +68,15 @@ void main() {
 
     test('binds an empty feature state and an idle status signal', () {
       final controller = succeedController();
-      expect(controller.state, isA<ZfaFeatureState<Product>>());
-      expect(controller.state.length, 0);
+      expect(controller.state, isA<ZfaSignal<ZfaFeatureState<Product>>>());
+      expect(controller.featureState.length, 0);
       expect(controller.status, isA<ZfaSignal<AsyncSlice<Product>>>());
       expect(controller.status.value, isA<AsyncSliceIdle<Product>>());
     });
 
     test('exposes the descriptor it keys through', () {
       final controller = succeedController();
-      expect(controller.state.descriptor, same(descriptor));
+      expect(controller.featureState.descriptor, same(descriptor));
     });
 
     test('dispatch drives a loading transition synchronously', () {
@@ -99,15 +99,18 @@ void main() {
           ZfaContext.root(),
         );
 
-        expect(result, isA<Ok<Product, AppFailure>>());
+        expect(result, isA<Ok<Object?, AppFailure>>());
         expect(
-          (result as Ok<Product, AppFailure>).value,
+          (result as Ok<Object?, AppFailure>).value,
           const Product(id: 'p1', name: 'Loaded', price: 1.0),
         );
 
         // The feature state is keyed by the entity's principal key ('p1').
-        expect(controller.state.length, 1);
-        expect(controller.state.get('p1'), isA<AsyncSliceReady<Product>>());
+        expect(controller.featureState.length, 1);
+        expect(
+          controller.featureState.get('p1'),
+          isA<AsyncSliceReady<Product>>(),
+        );
         final slice = controller.status.value;
         expect(slice, isA<AsyncSliceReady<Product>>());
         expect((slice as AsyncSliceReady<Product>).isRefreshing, isFalse);
@@ -117,7 +120,7 @@ void main() {
     test(
       'a failing dispatch records a failed slice and returns an Err',
       () async {
-        final controller = ZfaController<Product, _FailUseCase>(
+        final controller = ZfaDefaultController<Product, _FailUseCase>(
           descriptor: descriptor,
           useCase: const _FailUseCase(),
           owner: Object(),
@@ -128,9 +131,9 @@ void main() {
           ZfaContext.root(),
         );
 
-        expect(result, isA<Err<Product, AppFailure>>());
+        expect(result, isA<Err<Object?, AppFailure>>());
         // No entity was stored — the failure produced no data.
-        expect(controller.state.length, 0);
+        expect(controller.featureState.length, 0);
         final slice = controller.status.value;
         expect(slice, isA<AsyncSliceFailed<Product>>());
         expect(
@@ -145,7 +148,7 @@ void main() {
     test(
       'a raw error from a use case is normalized into a typed failure',
       () async {
-        final controller = ZfaController<Product, _ThrowUseCase>(
+        final controller = ZfaDefaultController<Product, _ThrowUseCase>(
           descriptor: descriptor,
           useCase: const _ThrowUseCase(),
           owner: Object(),
@@ -157,7 +160,7 @@ void main() {
         );
 
         // The raw StateError never escapes — it crosses as an UnexpectedFailure.
-        expect(result, isA<Err<Product, AppFailure>>());
+        expect(result, isA<Err<Object?, AppFailure>>());
         final slice = controller.status.value;
         expect(slice, isA<AsyncSliceFailed<Product>>());
         expect(
@@ -170,7 +173,7 @@ void main() {
     test(
       'a failed refresh surfaces the last good value as staleData',
       () async {
-        final controller = ZfaController<Product, _FlakyUseCase>(
+        final controller = ZfaDefaultController<Product, _FlakyUseCase>(
           descriptor: descriptor,
           useCase: _FlakyUseCase(),
           owner: Object(),
@@ -180,13 +183,13 @@ void main() {
           const _LoadProductIntent('p1'),
           ZfaContext.root(),
         );
-        expect(ok, isA<Ok<Product, AppFailure>>());
+        expect(ok, isA<Ok<Object?, AppFailure>>());
 
         final failed = await controller.dispatch(
           const _LoadProductIntent('p1'),
           ZfaContext.root(),
         );
-        expect(failed, isA<Err<Product, AppFailure>>());
+        expect(failed, isA<Err<Object?, AppFailure>>());
 
         final slice = controller.status.value;
         expect(slice, isA<AsyncSliceFailed<Product>>());
