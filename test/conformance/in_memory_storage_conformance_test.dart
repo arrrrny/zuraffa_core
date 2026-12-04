@@ -24,7 +24,7 @@ void main() {
   test(
     'ZfaConformanceHarness.expectNotNull fails through the harness fail hook',
     () {
-      var failedWith;
+      String? failedWith;
       final strict = ZfaConformanceHarness(
         group: group,
         test: test,

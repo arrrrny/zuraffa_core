@@ -52,6 +52,42 @@ final class ZfaTaskPhase<I, O> {
     this.compensate,
     this.compensatePending,
   });
+
+  /// This phase with its callbacks erased to the wire-level `Object?` shape
+  /// [ZfaTask.phases] stores, WITHOUT a runtime downcast.
+  ///
+  /// A `ZfaTaskPhase<int, int>` assigned to a `List<ZfaTaskPhase<Object?, Object?>>`
+  /// is accepted at compile time (covariant generics) but its field reads then
+  /// carry the erased static type, so invoking `phase.execute` on the stored
+  /// element throws a `TypeError` on the first call. Each erased callback here
+  /// CLOSES OVER the typed one instead, so the only casts are the explicit
+  /// `as I` / `as O` on values the phase itself produced or validated.
+  ZfaTaskPhase<Object?, Object?> get erased {
+    final typedDecodeInput = decodeInput;
+    final typedEncodeInput = encodeInput;
+    final typedDecodeOutput = decodeOutput;
+    final typedEncodeOutput = encodeOutput;
+    final typedExecute = execute;
+    final typedCompensate = compensate;
+    final typedCompensatePending = compensatePending;
+    return ZfaTaskPhase<Object?, Object?>(
+      name: name,
+      decodeInput: (Map<String, Object?> wire) => typedDecodeInput(wire),
+      encodeInput: (Object? input) => typedEncodeInput(input as I),
+      decodeOutput: (Map<String, Object?> wire) => typedDecodeOutput(wire),
+      encodeOutput: (Object? output) => typedEncodeOutput(output as O),
+      execute: (Object? input, ZfaPhaseRuntime runtime) =>
+          typedExecute(input as I, runtime),
+      compensate: typedCompensate == null
+          ? null
+          : (Object? output, ZfaPhaseRuntime runtime) =>
+                typedCompensate(output as O, runtime),
+      compensatePending: typedCompensatePending == null
+          ? null
+          : (Object? input, ZfaPhaseRuntime runtime) =>
+                typedCompensatePending(input as I, runtime),
+    );
+  }
 }
 
 final class ZfaTask<I, O> {
@@ -63,15 +99,20 @@ final class ZfaTask<I, O> {
   final O Function(Map<String, Object?> wire) decodeFinalOutput;
   final List<ZfaTaskPhase<Object?, Object?>> phases;
 
-  const ZfaTask({
+  /// [phases] may hold typed phases (`ZfaTaskPhase<Map<String, Object?>, …>`):
+  /// each one is erased once here, so the runner only ever invokes callbacks
+  /// whose argument types match the values they receive.
+  ZfaTask({
     required this.name,
     required this.version,
     required this.input,
     required this.extractIdentity,
     required this.encodeInitialInput,
     required this.decodeFinalOutput,
-    required this.phases,
-  });
+    required List<ZfaTaskPhase<Object?, Object?>> phases,
+  }) : phases = List<ZfaTaskPhase<Object?, Object?>>.unmodifiable(
+         phases.map((phase) => phase.erased),
+       );
 
   String get taskId =>
       '$name@v$version#${_canonicalJson(extractIdentity(input))}';
