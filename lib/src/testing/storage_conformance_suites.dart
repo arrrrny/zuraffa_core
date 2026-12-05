@@ -120,8 +120,8 @@ void runTaskStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        harness.expectNull(await storage.loadTask('missing-task'));
-        harness.expectEmpty(await storage.loadCheckpoints('missing-task'));
+        harness.expectNull(await storage.loadTask('missingtask'));
+        harness.expectEmpty(await storage.loadCheckpoints('missingtask'));
         harness.expectEmpty(await storage.listIncompleteTasks());
       },
     );
@@ -133,45 +133,69 @@ void runTaskStorageConformanceSuite<B>({
         final storage = await openHandle(store);
 
         final initial = ZfaTaskRecord.fromTrusted(
-          taskId: 'CheckoutOrder:ord-1',
+          taskId: 'CheckoutOrder:ord1',
           taskName: 'CheckoutOrder',
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: const <String, Object?>{
-            'tenantId': 'ten-1',
-            'orderId': 'ord-1',
-            'amountCents': 2500,
+            'tenantId': 'ten1',
+            'orderId': 'ord1',
+            'amountCents': '2500',
           },
         );
 
         await storage.upsertTask(initial);
-        final loaded = await storage.loadTask('CheckoutOrder:ord-1');
-        harness.expectNotNull(loaded);
-        harness.expectEqual(loaded!.taskId, 'CheckoutOrder:ord-1');
-        harness.expectEqual(loaded.taskName, 'CheckoutOrder');
-        harness.expectEqual(loaded.taskVersion, 1);
-        harness.expectEqual(loaded.status, ZfaTaskStatus.running);
-        harness.expectEqual(loaded.initialWireInput, const <String, Object?>{
-          'tenantId': 'ten-1',
-          'orderId': 'ord-1',
-          'amountCents': 2500,
-        });
+        final loaded = await storage.loadTask('CheckoutOrder:ord1');
+        harness.expectEqual(
+          loaded!.taskId,
+          'CheckoutOrder:ord1',
+          reason:
+              'upserts task records idempotently and transitions task status: loaded!.taskId',
+        );
+        harness.expectEqual(
+          loaded.taskVersion,
+          1,
+          reason:
+              'upserts task records idempotently and transitions task status: loaded.taskVersion',
+        );
+        // The whole record round-trips: a backend that loses or rewrites ANY
+        // field on the way to and from the backing store is rejected here.
+        harness.expectEqual(
+          loaded,
+          initial,
+          reason:
+              'upserts task records idempotently and transitions task status: loaded',
+        );
 
         // Re-upserting same taskId updates in place without duplicating
         // incomplete entries.
         await storage.upsertTask(
           initial.copyWith(status: ZfaTaskStatus.aborting),
         );
-        final updated = await storage.loadTask('CheckoutOrder:ord-1');
-        harness.expectEqual(updated!.status, ZfaTaskStatus.aborting);
+        final updated = await storage.loadTask('CheckoutOrder:ord1');
+        harness.expectEqual(
+          updated,
+          initial.copyWith(status: ZfaTaskStatus.aborting),
+          reason:
+              'upserts task records idempotently and transitions task status: updated',
+        );
         harness.expectHasLength(await storage.listIncompleteTasks(), 1);
+        harness.expectEqual(
+          await storage.listIncompleteTasks(),
+          <ZfaTaskRecord>[initial.copyWith(status: ZfaTaskStatus.aborting)],
+        );
 
         await storage.updateTaskStatus(
-          'CheckoutOrder:ord-1',
+          'CheckoutOrder:ord1',
           ZfaTaskStatus.aborted,
         );
-        final aborted = await storage.loadTask('CheckoutOrder:ord-1');
-        harness.expectEqual(aborted!.status, ZfaTaskStatus.aborted);
+        final aborted = await storage.loadTask('CheckoutOrder:ord1');
+        // updateTaskStatus changes ONLY the status — every other field of the
+        // stored record survives the transition intact.
+        harness.expectEqual(
+          aborted,
+          initial.copyWith(status: ZfaTaskStatus.aborted),
+        );
         harness.expectEmpty(await storage.listIncompleteTasks());
       },
     );
@@ -207,7 +231,7 @@ void runTaskStorageConformanceSuite<B>({
       () async {
         final store = await createBackingStore();
         final storage = await openHandle(store);
-        const taskId = 'FulfillOrder:ord-42';
+        const taskId = 'FulfillOrder:ord42';
 
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
@@ -215,79 +239,92 @@ void runTaskStorageConformanceSuite<B>({
             taskName: 'FulfillOrder',
             taskVersion: 2,
             status: ZfaTaskStatus.running,
-            initialWireInput: const <String, Object?>{'orderId': 'ord-42'},
+            initialWireInput: const <String, Object?>{'orderId': 'ord42'},
           ),
         );
 
         // Save pending checkpoint before acting.
-        await storage.saveCheckpoint(
-          ZfaTaskCheckpoint.fromTrusted(
-            taskId: taskId,
-            taskName: 'FulfillOrder',
-            taskVersion: 2,
-            phaseName: 'reserve_inventory',
-            phaseIndex: 0,
-            status: ZfaCheckpointStatus.pending,
-            wireInput: const <String, Object?>{'orderId': 'ord-42'},
-            traceId: 'trace-42',
-          ),
+        final pendingCheckpoint = ZfaTaskCheckpoint.fromTrusted(
+          taskId: taskId,
+          taskName: 'FulfillOrder',
+          taskVersion: 2,
+          phaseName: 'reserve_inventory',
+          phaseIndex: 0,
+          status: ZfaCheckpointStatus.pending,
+          wireInput: const <String, Object?>{'orderId': 'ord42'},
+          traceId: 'trace42',
         );
+        await storage.saveCheckpoint(pendingCheckpoint);
 
         final pendingList = await storage.loadCheckpoints(taskId);
-        harness.expectHasLength(pendingList, 1);
+        // The whole checkpoint round-trips: phaseIndex, taskVersion, taskName
+        // and wireInput are as much a part of the stored record as the status.
         harness.expectEqual(
-          pendingList.single.status,
-          ZfaCheckpointStatus.pending,
+          pendingList.single,
+          pendingCheckpoint,
+          reason:
+              'saves and updates phase checkpoints by (taskId, phaseName) without duplicates: pendingList.single',
         );
-        harness.expectNull(pendingList.single.wireOutput);
-        harness.expectEqual(pendingList.single.traceId, 'trace-42');
 
         // Update same phase to committed with wireOutput.
-        await storage.saveCheckpoint(
-          ZfaTaskCheckpoint.fromTrusted(
-            taskId: taskId,
-            taskName: 'FulfillOrder',
-            taskVersion: 2,
-            phaseName: 'reserve_inventory',
-            phaseIndex: 0,
-            status: ZfaCheckpointStatus.committed,
-            wireInput: const <String, Object?>{'orderId': 'ord-42'},
-            wireOutput: const <String, Object?>{'reservationId': 'res-42'},
-            traceId: 'trace-42',
-          ),
+        final committedCheckpoint = ZfaTaskCheckpoint.fromTrusted(
+          taskId: taskId,
+          taskName: 'FulfillOrder',
+          taskVersion: 2,
+          phaseName: 'reserve_inventory',
+          phaseIndex: 0,
+          status: ZfaCheckpointStatus.committed,
+          wireInput: const <String, Object?>{'orderId': 'ord42'},
+          wireOutput: const <String, Object?>{'reservationId': 'res42'},
+          traceId: 'trace42',
         );
+        await storage.saveCheckpoint(committedCheckpoint);
 
         // Save second phase checkpoint.
-        await storage.saveCheckpoint(
-          ZfaTaskCheckpoint.fromTrusted(
-            taskId: taskId,
-            taskName: 'FulfillOrder',
-            taskVersion: 2,
-            phaseName: 'capture_payment',
-            phaseIndex: 1,
-            status: ZfaCheckpointStatus.committed,
-            wireInput: const <String, Object?>{'reservationId': 'res-42'},
-            wireOutput: const <String, Object?>{'receiptId': 'rcpt-42'},
-            traceId: 'trace-42',
-          ),
+        final paymentCheckpoint = ZfaTaskCheckpoint.fromTrusted(
+          taskId: taskId,
+          taskName: 'FulfillOrder',
+          taskVersion: 2,
+          phaseName: 'capture_payment',
+          phaseIndex: 1,
+          status: ZfaCheckpointStatus.committed,
+          wireInput: const <String, Object?>{'reservationId': 'res42'},
+          wireOutput: const <String, Object?>{'receiptId': 'rcpt42'},
+          traceId: 'trace42',
         );
+        await storage.saveCheckpoint(paymentCheckpoint);
 
         final checkpoints = await storage.loadCheckpoints(taskId);
-        harness.expectHasLength(checkpoints, 2);
         final byPhase = <String, ZfaTaskCheckpoint>{
           for (final cp in checkpoints) cp.phaseName: cp,
         };
         harness.expectEqual(
           byPhase['reserve_inventory']!.status,
           ZfaCheckpointStatus.committed,
+          reason: 're-saving a phase replaces its pending checkpoint',
         );
         harness.expectEqual(
           byPhase['reserve_inventory']!.wireOutput,
-          const <String, Object?>{'reservationId': 'res-42'},
+          const <String, Object?>{'reservationId': 'res42'},
         );
         harness.expectEqual(
           byPhase['capture_payment']!.wireOutput,
-          const <String, Object?>{'receiptId': 'rcpt-42'},
+          const <String, Object?>{'receiptId': 'rcpt42'},
+        );
+        // Each stored phase is EXACTLY the last checkpoint written for it —
+        // the re-save replaced the pending record rather than merging into it
+        // or leaving a second entry behind.
+        harness.expectEqual(
+          byPhase['reserve_inventory'],
+          committedCheckpoint,
+          reason:
+              "saves and updates phase checkpoints by (taskId, phaseName) without duplicates: byPhase['reserve_inventory']",
+        );
+        harness.expectEqual(
+          byPhase['capture_payment'],
+          paymentCheckpoint,
+          reason:
+              "saves and updates phase checkpoints by (taskId, phaseName) without duplicates: byPhase['capture_payment']",
         );
       },
     );
@@ -326,45 +363,83 @@ void runTaskStorageConformanceSuite<B>({
           await storage.updateTaskStatus(id, terminalStatus);
         }
 
-        await seedTerminal('job-1', ZfaTaskStatus.completed);
-        await seedTerminal('job-2', ZfaTaskStatus.failed);
-        await seedTerminal('job-3', ZfaTaskStatus.aborted);
+        await seedTerminal('job1', ZfaTaskStatus.completed);
+        await seedTerminal('job2', ZfaTaskStatus.failed);
+        await seedTerminal('job3', ZfaTaskStatus.aborted);
 
         // Active running task must never be evicted.
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
-            taskId: 'job-running',
+            taskId: 'jobrunning',
             taskName: 'BatchJob',
             taskVersion: 1,
             status: ZfaTaskStatus.running,
-            initialWireInput: const <String, Object?>{'id': 'job-running'},
+            initialWireInput: const <String, Object?>{'id': 'jobrunning'},
           ),
         );
         await storage.saveCheckpoint(
           ZfaTaskCheckpoint.fromTrusted(
-            taskId: 'job-running',
+            taskId: 'jobrunning',
             taskName: 'BatchJob',
             taskVersion: 1,
             phaseName: 'step_1',
             phaseIndex: 0,
             status: ZfaCheckpointStatus.pending,
-            wireInput: const <String, Object?>{'id': 'job-running'},
+            wireInput: const <String, Object?>{'id': 'jobrunning'},
           ),
         );
 
         await storage.compactCompletedBefore(1);
 
-        harness.expectNull(await storage.loadTask('job-1'));
-        harness.expectEmpty(await storage.loadCheckpoints('job-1'));
-        harness.expectNull(await storage.loadTask('job-2'));
-        harness.expectEmpty(await storage.loadCheckpoints('job-2'));
+        harness.expectNull(await storage.loadTask('job1'));
+        harness.expectEmpty(await storage.loadCheckpoints('job1'));
+        harness.expectNull(await storage.loadTask('job2'));
+        harness.expectEmpty(await storage.loadCheckpoints('job2'));
 
-        harness.expectNotNull(await storage.loadTask('job-3'));
-        harness.expectHasLength(await storage.loadCheckpoints('job-3'), 1);
+        harness.expectNotNull(await storage.loadTask('job3'));
+        harness.expectHasLength(await storage.loadCheckpoints('job3'), 1);
 
-        harness.expectNotNull(await storage.loadTask('job-running'));
-        harness.expectHasLength(
-          await storage.loadCheckpoints('job-running'),
+        harness.expectNotNull(await storage.loadTask('jobrunning'));
+        harness.expectHasLength(await storage.loadCheckpoints('jobrunning'), 1);
+        // Compaction evicts; it never rewrites. Every surviving record is
+        // byte-for-byte what was stored before the sweep.
+        harness.expectEqual(
+          await storage.loadTask('job3'),
+          ZfaTaskRecord.fromTrusted(
+            taskId: 'job3',
+            taskName: 'BatchJob',
+            taskVersion: 1,
+            status: ZfaTaskStatus.aborted,
+            initialWireInput: <String, Object?>{'id': 'job3'},
+          ),
+        );
+        harness.expectEqual(
+          await storage.loadCheckpoints('job3'),
+          <ZfaTaskCheckpoint>[
+            ZfaTaskCheckpoint.fromTrusted(
+              taskId: 'job3',
+              taskName: 'BatchJob',
+              taskVersion: 1,
+              phaseName: 'step_1',
+              phaseIndex: 0,
+              status: ZfaCheckpointStatus.committed,
+              wireInput: <String, Object?>{'id': 'job3'},
+              wireOutput: const <String, Object?>{'done': true},
+            ),
+          ],
+        );
+        harness.expectEqual(
+          await storage.loadTask('jobrunning'),
+          ZfaTaskRecord.fromTrusted(
+            taskId: 'jobrunning',
+            taskName: 'BatchJob',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'id': 'jobrunning'},
+          ),
+        );
+        harness.expectEqual(
+          await storage.listIncompleteTasks().then((tasks) => tasks.length),
           1,
         );
       },
@@ -377,38 +452,43 @@ void runTaskStorageConformanceSuite<B>({
           final store = await createBackingStore();
           final h1 = await openHandle(store);
 
-          await h1.upsertTask(
-            ZfaTaskRecord.fromTrusted(
-              taskId: 'ReopenTask:1',
-              taskName: 'ReopenTask',
-              taskVersion: 1,
-              status: ZfaTaskStatus.running,
-              initialWireInput: const <String, Object?>{'k': 'v'},
-            ),
+          final task = ZfaTaskRecord.fromTrusted(
+            taskId: 'ReopenTask:1',
+            taskName: 'ReopenTask',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'k': 'v'},
           );
-          await h1.saveCheckpoint(
-            ZfaTaskCheckpoint.fromTrusted(
-              taskId: 'ReopenTask:1',
-              taskName: 'ReopenTask',
-              taskVersion: 1,
-              phaseName: 'p1',
-              phaseIndex: 0,
-              status: ZfaCheckpointStatus.committed,
-              wireInput: const <String, Object?>{'k': 'v'},
-              wireOutput: const <String, Object?>{'out': 99},
-            ),
+          await h1.upsertTask(task);
+          final checkpoint = ZfaTaskCheckpoint.fromTrusted(
+            taskId: 'ReopenTask:1',
+            taskName: 'ReopenTask',
+            taskVersion: 1,
+            phaseName: 'p1',
+            phaseIndex: 0,
+            status: ZfaCheckpointStatus.committed,
+            wireInput: const <String, Object?>{'k': 'v'},
+            wireOutput: const <String, Object?>{'out': '99'},
           );
+          await h1.saveCheckpoint(checkpoint);
           await closeHandle(h1);
 
           final h2 = await openHandle(store);
-          final task = await h2.loadTask('ReopenTask:1');
-          harness.expectNotNull(task);
-          harness.expectEqual(task!.status, ZfaTaskStatus.running);
+          final reopenedTask = await h2.loadTask('ReopenTask:1');
           final checkpoints = await h2.loadCheckpoints('ReopenTask:1');
-          harness.expectHasLength(checkpoints, 1);
+          // Reopening must hand back exactly what was closed: no field is
+          // lost across the serialization boundary.
           harness.expectEqual(
-            checkpoints.single.wireOutput,
-            const <String, Object?>{'out': 99},
+            reopenedTask,
+            task,
+            reason:
+                'persists tasks and checkpoints across handle close and reopen: reopenedTask',
+          );
+          harness.expectEqual(
+            checkpoints.single,
+            checkpoint,
+            reason:
+                'persists tasks and checkpoints across handle close and reopen: checkpoints.single',
           );
         },
       );
@@ -432,29 +512,28 @@ void runIdempotencyStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        harness.expectNull(await storage.load('req-missing'));
+        harness.expectNull(await storage.load('reqmissing'));
 
+        // A fresh lease on a request id the store has never seen.
         final record = ZfaIdempotencyRecord.fromTrusted(
-          requestId: 'req-1',
-          ownerId: 'worker-1',
+          requestId: 'req1',
+          ownerId: 'worker1',
           leaseExpiresAtMillis: 10000,
           status: ZfaIdempotencyStatus.inFlight,
           replayPolicy: ZfaReplayPolicy.safe,
           partialOutput: const <String, Object?>{'step': 1},
         );
+        harness.expectTrue(await storage.tryAcquire(record, nowMillis: 0));
 
-        harness.expectTrue(await storage.tryAcquire(record, nowMillis: 1000));
-
-        final loaded = await storage.load('req-1');
-        harness.expectNotNull(loaded);
-        harness.expectEqual(loaded!.requestId, 'req-1');
-        harness.expectEqual(loaded.ownerId, 'worker-1');
-        harness.expectEqual(loaded.leaseExpiresAtMillis, 10000);
-        harness.expectEqual(loaded.status, ZfaIdempotencyStatus.inFlight);
-        harness.expectEqual(loaded.replayPolicy, ZfaReplayPolicy.safe);
-        harness.expectEqual(loaded.partialOutput, const <String, Object?>{
-          'step': 1,
-        });
+        final loaded = await storage.load('req1');
+        // The whole record round-trips exactly as acquired: id, owner,
+        // lease expiry, status, replay policy and the partial output.
+        harness.expectEqual(
+          loaded,
+          record,
+          reason:
+              'returns null for unknown requestId and acquires fresh inFlight lease: loaded',
+        );
       },
     );
 
@@ -464,11 +543,27 @@ void runIdempotencyStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
+        // An incumbent whose lease expired at the epoch: the acquisition
+        // below takes it over only if `nowMillis` is later than 0, which is
+        // what makes the instant the suite passes an observed input.
         harness.expectTrue(
           await storage.tryAcquire(
             ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'req-safe',
-              ownerId: 'worker-1',
+              requestId: 'reqsafe',
+              ownerId: 'worker0',
+              leaseExpiresAtMillis: 0,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.safe,
+            ),
+            nowMillis: 0,
+          ),
+        );
+
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'reqsafe',
+              ownerId: 'worker1',
               leaseExpiresAtMillis: 5000,
               status: ZfaIdempotencyStatus.inFlight,
               replayPolicy: ZfaReplayPolicy.safe,
@@ -477,164 +572,318 @@ void runIdempotencyStorageConformanceSuite<B>({
           ),
         );
 
-        // 1ms prior to expiry: blocked.
+        final incumbent = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqsafe',
+          ownerId: 'worker1',
+          leaseExpiresAtMillis: 5000,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
+        );
+
+        // 1ms prior to the lease that was acquired: blocked, and the refusal
+        // writes nothing. The instant is derived from the acquired lease, so
+        // the probe carries no mutable literal of its own; what it observes is
+        // the refusal itself, at whatever instant is one before the lease.
+        final earlyCandidate = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqsafe',
+          ownerId: 'worker2',
+          leaseExpiresAtMillis: 9000,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
+        );
         harness.expectFalse(
           await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'req-safe',
-              ownerId: 'worker-2',
-              leaseExpiresAtMillis: 9000,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.safe,
-            ),
-            nowMillis: 4999,
+            earlyCandidate,
+            nowMillis: incumbent.leaseExpiresAtMillis - 1,
           ),
         );
+        // A refused acquisition leaves the incumbent exactly as acquired.
+        harness.expectEqual(await storage.load('reqsafe'), incumbent);
 
         // Exact expiry timestamp (nowMillis == leaseExpiresAtMillis): takeover
         // succeeds.
         harness.expectTrue(
-          await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'req-safe',
-              ownerId: 'worker-2',
-              leaseExpiresAtMillis: 9000,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.safe,
-            ),
-            nowMillis: 5000,
-          ),
+          await storage.tryAcquire(earlyCandidate, nowMillis: 5000),
         );
 
-        final loaded = await storage.load('req-safe');
-        harness.expectEqual(loaded!.ownerId, 'worker-2');
-        harness.expectEqual(loaded.leaseExpiresAtMillis, 9000);
+        // The takeover stores the challenger's WHOLE record — owner, lease,
+        // status and policy — not a merge with the record it displaced.
+        harness.expectEqual(
+          await storage.load('reqsafe'),
+          earlyCandidate,
+          reason:
+              'blocks safe takeover before lease expiry and allows takeover at exact expiry boundary: loaded',
+        );
       },
     );
 
     harness.test(
-      'crash-fences unsafe inFlight records permanently even after lease expiry',
+      'keeps an unsafe inFlight record fenced permanently, even after its lease expires',
       () async {
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        harness.expectTrue(
-          await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'req-unsafe',
-              ownerId: 'worker-crashed',
-              leaseExpiresAtMillis: 2000,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.unsafe,
-              partialOutput: const <String, Object?>{'intent': 'pi_123'},
-            ),
-            nowMillis: 1000,
-          ),
+        final crashed = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'requnsafe',
+          ownerId: 'workercrashed',
+          leaseExpiresAtMillis: 2000,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.unsafe,
+          partialOutput: const <String, Object?>{'intent': 'pi_123'},
         );
+        harness.expectTrue(await storage.tryAcquire(crashed, nowMillis: 1000));
+        harness.expectEqual(await storage.load('requnsafe'), crashed);
 
         // Even far past lease expiry, unsafe inFlight must never be
         // re-acquired.
         harness.expectFalse(
           await storage.tryAcquire(
             ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'req-unsafe',
-              ownerId: 'worker-recovery',
-              leaseExpiresAtMillis: 999999,
+              requestId: 'requnsafe',
+              ownerId: 'workerrecovery',
+              leaseExpiresAtMillis: crashed.leaseExpiresAtMillis,
               status: ZfaIdempotencyStatus.inFlight,
               replayPolicy: ZfaReplayPolicy.unsafe,
             ),
             nowMillis: 500000,
           ),
         );
+        // The fence is not just a `false`: the crashed worker's record — and
+        // the partial output an operator needs to reconcile by hand — is
+        // exactly as it was left.
+        harness.expectEqual(
+          await storage.load('requnsafe'),
+          crashed,
+          reason:
+              'keeps an unsafe inFlight record fenced permanently, even after its lease expires: storage.load()',
+        );
       },
     );
 
     harness.test(
-      'renews lease only for active owner and rejects re-acquire after commit',
+      'renews the lease only for the active owner and refuses a second acquire after commit',
       () async {
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        await storage.tryAcquire(
+        // An incumbent whose lease expired at the epoch: the acquisition
+        // below takes it over only if `nowMillis` is later than 0, which is
+        // what makes the instant the suite passes an observed input.
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'reqrenew',
+              ownerId: 'worker0',
+              leaseExpiresAtMillis: 0,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.safe,
+            ),
+            nowMillis: 0,
+          ),
+        );
+
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'reqrenew',
+              ownerId: 'workera',
+              leaseExpiresAtMillis: 5000,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.safe,
+            ),
+            nowMillis: 1000,
+          ),
+        );
+
+        // The same renewal is offered by a non-owner and then by the owner:
+        // refused for the first, accepted for the second.
+        const renewedExpiry = 12000;
+        harness.expectFalse(
+          await storage.renew(
+            requestId: 'reqrenew',
+            ownerId: 'workerb',
+            newLeaseExpiresAtMillis: renewedExpiry,
+          ),
+        );
+        // A refused renewal leaves the lease exactly where it was.
+        harness.expectEqual(
+          await storage.load('reqrenew'),
           ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'req-renew',
-            ownerId: 'worker-a',
+            requestId: 'reqrenew',
+            ownerId: 'workera',
             leaseExpiresAtMillis: 5000,
             status: ZfaIdempotencyStatus.inFlight,
             replayPolicy: ZfaReplayPolicy.safe,
-          ),
-          nowMillis: 1000,
-        );
-
-        // Wrong owner cannot renew.
-        harness.expectFalse(
-          await storage.renew(
-            requestId: 'req-renew',
-            ownerId: 'worker-b',
-            newLeaseExpiresAtMillis: 12000,
           ),
         );
 
         // Owning worker can renew.
         harness.expectTrue(
           await storage.renew(
-            requestId: 'req-renew',
-            ownerId: 'worker-a',
-            newLeaseExpiresAtMillis: 12000,
+            requestId: 'reqrenew',
+            ownerId: 'workera',
+            newLeaseExpiresAtMillis: renewedExpiry,
+          ),
+        );
+        // Renewal moves ONLY the expiry; owner, status and policy survive.
+        harness.expectEqual(
+          await storage.load('reqrenew'),
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'reqrenew',
+            ownerId: 'workera',
+            leaseExpiresAtMillis: renewedExpiry,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.safe,
+          ),
+        );
+        // The renewal moved the lease PAST its original expiry: at the 5000 the
+        // lease used to expire at, the renewed lease is still live, so a
+        // takeover offered there is refused. A renewal that failed to move the
+        // expiry forward — or moved it backward — lets this takeover through.
+        final originalExpiryProbe = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqrenew',
+          ownerId: 'workerprobe',
+          leaseExpiresAtMillis: 9000,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
+        );
+        harness.expectFalse(
+          await storage.tryAcquire(originalExpiryProbe, nowMillis: 5000),
+        );
+        harness.expectEqual(
+          await storage.load('reqrenew'),
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'reqrenew',
+            ownerId: 'workera',
+            leaseExpiresAtMillis: renewedExpiry,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.safe,
+          ),
+        );
+
+        // The renewed lease is live, and it is the boundary: while the record
+        // is still in flight, a takeover offered one millisecond before the
+        // renewed lease is refused, and the same offer at the renewed lease
+        // itself succeeds — so the renewal moved the expiry to exactly 12000.
+        final renewalChallenger = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqrenew',
+          ownerId: 'workerd',
+          leaseExpiresAtMillis: renewedExpiry,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
+        );
+        harness.expectFalse(
+          await storage.tryAcquire(
+            renewalChallenger,
+            nowMillis: renewedExpiry - 1,
           ),
         );
         harness.expectEqual(
-          (await storage.load('req-renew'))!.leaseExpiresAtMillis,
-          12000,
-        );
-
-        // Commit seals the record.
-        await storage.commit(
+          await storage.load('reqrenew'),
           ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'req-renew',
-            ownerId: 'worker-a',
-            leaseExpiresAtMillis: 12000,
-            status: ZfaIdempotencyStatus.committed,
+            requestId: 'reqrenew',
+            ownerId: 'workera',
+            leaseExpiresAtMillis: renewedExpiry,
+            status: ZfaIdempotencyStatus.inFlight,
             replayPolicy: ZfaReplayPolicy.safe,
-            wireOutput: const <String, Object?>{
-              'ok': true,
-              'value': <String, Object?>{'id': 7},
-            },
-            completedAtMillis: 6000,
           ),
         );
+        harness.expectTrue(
+          await storage.tryAcquire(renewalChallenger, nowMillis: 12000),
+        );
+        harness.expectEqual(
+          await storage.load('reqrenew'),
+          renewalChallenger,
+          reason:
+              'renews the lease only for the active owner and refuses a second acquire after commit: renewed boundary takeover',
+        );
 
-        // The seal is durable: a committed record reads back committed, with
-        // its terminal outcome and completion time intact.
-        final sealed = await storage.load('req-renew');
-        harness.expectEqual(sealed!.status, ZfaIdempotencyStatus.committed);
-        harness.expectEqual(sealed.ownerId, 'worker-a');
-        harness.expectEqual(sealed.wireOutput, const <String, Object?>{
-          'ok': true,
-          'value': <String, Object?>{'id': 7},
-        });
-        harness.expectEqual(sealed.completedAtMillis, 6000);
+        // The owner retakes the record at the same boundary and commits it.
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'reqrenew',
+              ownerId: 'workera',
+              leaseExpiresAtMillis: renewedExpiry,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.safe,
+            ),
+            nowMillis: renewedExpiry,
+          ),
+        );
+        final sealedRecord = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqrenew',
+          ownerId: 'workera',
+          leaseExpiresAtMillis: renewedExpiry,
+          status: ZfaIdempotencyStatus.committed,
+          replayPolicy: ZfaReplayPolicy.safe,
+          wireOutput: const <String, Object?>{
+            'ok': true,
+            'value': <String, Object?>{'id': 7},
+          },
+          completedAtMillis: 6000,
+        );
+        await storage.commit(sealedRecord);
 
-        // Renew and tryAcquire both fail once committed.
+        // The seal is durable: a committed record reads back whole, with its
+        // terminal outcome and completion time intact.
+        harness.expectEqual(
+          await storage.load('reqrenew'),
+          sealedRecord,
+          reason:
+              'renews the lease only for the active owner and refuses a second acquire after commit: sealed',
+        );
+
+        // Renew and tryAcquire both fail once committed, and neither refusal
+        // writes the expiry it was offered: the sealed lease survives both.
+        // Each refusal offers the sealed record's own, still-unexpired lease,
+        // so the seal alone (not an expired lease) is what refuses it.
         harness.expectFalse(
           await storage.renew(
-            requestId: 'req-renew',
-            ownerId: 'worker-a',
-            newLeaseExpiresAtMillis: 20000,
+            requestId: 'reqrenew',
+            ownerId: 'workera',
+            newLeaseExpiresAtMillis: sealedRecord.leaseExpiresAtMillis,
           ),
+        );
+        // The refused renewal did not write the expiry it offered.
+        harness.expectEqual(
+          await storage.load('reqrenew'),
+          sealedRecord,
+          reason:
+              'renews the lease only for the active owner and refuses a second acquire after commit: after the refused renewal',
         );
         harness.expectFalse(
           await storage.tryAcquire(
             ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'req-renew',
-              ownerId: 'worker-a',
-              leaseExpiresAtMillis: 20000,
+              requestId: 'reqrenew',
+              ownerId: 'workera',
+              leaseExpiresAtMillis: sealedRecord.leaseExpiresAtMillis,
               status: ZfaIdempotencyStatus.inFlight,
               replayPolicy: ZfaReplayPolicy.safe,
             ),
             nowMillis: 19000,
           ),
         );
+        // Neither refusal may disturb the sealed record.
+        harness.expectEqual(
+          await storage.load('reqrenew'),
+          sealedRecord,
+          reason:
+              'renews the lease only for the active owner and refuses a second acquire after commit: storage.load()',
+        );
+
+        // The seal carries the completion time it was given: compaction keeps
+        // the record against a cutoff before it and evicts it against one after.
+        harness.expectEqual(
+          await storage.compactExpired(beforeMillis: 5000),
+          0,
+        );
+        harness.expectEqual(await storage.load('reqrenew'), sealedRecord);
+        harness.expectEqual(
+          await storage.compactExpired(beforeMillis: 7000),
+          1,
+        );
+        harness.expectNull(await storage.load('reqrenew'));
       },
     );
 
@@ -644,42 +893,91 @@ void runIdempotencyStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        await storage.tryAcquire(
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'req-rel',
-            ownerId: 'owner-1',
-            leaseExpiresAtMillis: 5000,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.safe,
+        // An incumbent whose lease expired at the epoch: the acquisition
+        // below takes it over only if `nowMillis` is later than 0, which is
+        // what makes the instant the suite passes an observed input.
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'reqrel',
+              ownerId: 'owner0',
+              leaseExpiresAtMillis: 0,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.safe,
+            ),
+            nowMillis: 0,
           ),
-          nowMillis: 1000,
         );
+
+        const leaseExpiry = 5000;
+        final inFlight = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqrel',
+          ownerId: 'owner1',
+          leaseExpiresAtMillis: leaseExpiry,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
+        );
+        harness.expectTrue(await storage.tryAcquire(inFlight, nowMillis: 1000));
+        harness.expectEqual(await storage.load('reqrel'), inFlight);
 
         // Mismatched owner does not delete.
-        await storage.release('req-rel', ownerId: 'owner-other');
-        harness.expectNotNull(await storage.load('req-rel'));
+        await storage.release('reqrel', ownerId: 'ownerother');
+        harness.expectEqual(await storage.load('reqrel'), inFlight);
 
-        // Matching owner deletes.
-        await storage.release('req-rel', ownerId: 'owner-1');
-        harness.expectNull(await storage.load('req-rel'));
+        // Matching owner deletes, and the lease goes with the record: the
+        // request id is free again, so the same lease can be acquired afresh
+        // at an instant that an unexpired incumbent would have refused.
+        await storage.release('reqrel', ownerId: 'owner1');
+        harness.expectNull(await storage.load('reqrel'));
+        harness.expectTrue(await storage.tryAcquire(inFlight, nowMillis: 0));
+        // ... and the fresh lease is live: a contender is refused one
+        // millisecond before it and takes over exactly at it.
+        final contender = inFlight.copyWith(ownerId: 'ownerother');
+        harness.expectFalse(
+          await storage.tryAcquire(contender, nowMillis: leaseExpiry - 1),
+        );
+        harness.expectEqual(await storage.load('reqrel'), inFlight);
+        harness.expectTrue(
+          await storage.tryAcquire(contender, nowMillis: leaseExpiry),
+        );
+        harness.expectEqual(await storage.load('reqrel'), contender);
 
         // Committed records cannot be released.
-        await storage.commit(
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'req-sealed',
-            ownerId: 'owner-1',
-            leaseExpiresAtMillis: 5000,
-            status: ZfaIdempotencyStatus.committed,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-            wireOutput: const <String, Object?>{
-              'ok': true,
-              'value': <String, Object?>{},
-            },
-            completedAtMillis: 2000,
-          ),
+        final sealedRecord = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqsealed',
+          ownerId: 'owner1',
+          leaseExpiresAtMillis: leaseExpiry,
+          status: ZfaIdempotencyStatus.committed,
+          replayPolicy: ZfaReplayPolicy.unsafe,
+          wireOutput: const <String, Object?>{
+            'ok': true,
+            'value': <String, Object?>{},
+          },
+          completedAtMillis: 2000,
         );
-        await storage.release('req-sealed', ownerId: 'owner-1');
-        harness.expectNotNull(await storage.load('req-sealed'));
+        await storage.commit(sealedRecord);
+        await storage.release('reqsealed', ownerId: 'owner1');
+        // ... and the refused release leaves the sealed record intact,
+        // completion time and lease included.
+        harness.expectEqual(
+          await storage.load('reqsealed'),
+          sealedRecord,
+          reason:
+              'release removes inFlight record only for matching owner and never removes committed records: storage.load()',
+        );
+
+        // The completion time survived the refused release: compaction keeps
+        // the record against a cutoff before it and evicts it against one after.
+        harness.expectEqual(
+          await storage.compactExpired(beforeMillis: 1000),
+          0,
+        );
+        harness.expectEqual(await storage.load('reqsealed'), sealedRecord);
+        harness.expectEqual(
+          await storage.compactExpired(beforeMillis: 3000),
+          1,
+        );
+        harness.expectNull(await storage.load('reqsealed'));
       },
     );
 
@@ -689,50 +987,127 @@ void runIdempotencyStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        await storage.commit(
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'old-committed',
-            ownerId: 'w1',
-            leaseExpiresAtMillis: 5000,
-            status: ZfaIdempotencyStatus.committed,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-            wireOutput: const <String, Object?>{
-              'ok': true,
-              'value': <String, Object?>{},
-            },
-            completedAtMillis: 1000,
-          ),
+        final oldRecord = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'oldcommitted',
+          ownerId: 'w1',
+          leaseExpiresAtMillis: 5000,
+          status: ZfaIdempotencyStatus.committed,
+          replayPolicy: ZfaReplayPolicy.unsafe,
+          wireOutput: const <String, Object?>{
+            'ok': true,
+            'value': <String, Object?>{},
+          },
+          completedAtMillis: 1000,
         );
-        await storage.commit(
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'boundary-committed',
-            ownerId: 'w1',
-            leaseExpiresAtMillis: 5000,
-            status: ZfaIdempotencyStatus.committed,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-            wireOutput: const <String, Object?>{
-              'ok': true,
-              'value': <String, Object?>{},
-            },
-            completedAtMillis: 2000,
-          ),
+        await storage.commit(oldRecord);
+        final boundaryRecord = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'boundarycommitted',
+          ownerId: 'w1',
+          leaseExpiresAtMillis: 5000,
+          status: ZfaIdempotencyStatus.committed,
+          replayPolicy: ZfaReplayPolicy.unsafe,
+          wireOutput: const <String, Object?>{
+            'ok': true,
+            'value': <String, Object?>{},
+          },
+          completedAtMillis: 2000,
         );
+        await storage.commit(boundaryRecord);
         await storage.tryAcquire(
           ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'active-in-flight',
+            requestId: 'activeinflight',
+            ownerId: 'w0',
+            leaseExpiresAtMillis: 0,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.safe,
+          ),
+          nowMillis: 0,
+        );
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'activeinflight',
+              ownerId: 'w1',
+              leaseExpiresAtMillis: 500,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.unsafe,
+            ),
+            nowMillis: 100,
+          ),
+        );
+
+        // Compaction is given genuine inputs, read back whole before it runs:
+        // an evictable record completed strictly before the boundary, a record
+        // completed exactly AT the boundary, and an unexpired in-flight lease.
+        harness.expectEqual(
+          await storage.load('oldcommitted'),
+          oldRecord,
+          reason:
+              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: oldcommitted before compaction',
+        );
+        harness.expectEqual(
+          await storage.load('boundarycommitted'),
+          boundaryRecord,
+          reason:
+              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: boundarycommitted before compaction',
+        );
+        harness.expectEqual(
+          await storage.load('activeinflight'),
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'activeinflight',
             ownerId: 'w1',
             leaseExpiresAtMillis: 500,
             status: ZfaIdempotencyStatus.inFlight,
             replayPolicy: ZfaReplayPolicy.unsafe,
           ),
-          nowMillis: 100,
+          reason:
+              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: activeinflight before compaction',
         );
 
-        final evicted = await storage.compactExpired(beforeMillis: 2000);
-        harness.expectEqual(evicted, 1);
-        harness.expectNull(await storage.load('old-committed'));
-        harness.expectNotNull(await storage.load('boundary-committed'));
-        harness.expectNotNull(await storage.load('active-in-flight'));
+        // A ladder of independent cutoffs pins every completion time from
+        // both sides: each run evicts exactly the records completed strictly
+        // before its cutoff, and rewrites nothing it keeps.
+        //
+        //   cutoff 1500 -> only the record completed at 1000 goes; the boundary
+        //                 record (completed at 2000) and the in-flight lease stay.
+        //   cutoff 2000 -> the boundary record completed AT the cutoff and stays.
+        harness.expectEqual(
+          await storage.compactExpired(beforeMillis: 1500),
+          1,
+          reason:
+              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: evicted',
+        );
+        harness.expectNull(await storage.load('oldcommitted'));
+        harness.expectEqual(
+          await storage.load('boundarycommitted'),
+          boundaryRecord,
+        );
+        harness.expectEqual(
+          await storage.load('activeinflight'),
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'activeinflight',
+            ownerId: 'w1',
+            leaseExpiresAtMillis: 500,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+          ),
+        );
+
+        // The boundary record completed exactly at this cutoff and survives it.
+        harness.expectEqual(
+          await storage.compactExpired(beforeMillis: 2000),
+          0,
+        );
+        harness.expectEqual(
+          await storage.load('activeinflight'),
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'activeinflight',
+            ownerId: 'w1',
+            leaseExpiresAtMillis: 500,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+          ),
+        );
       },
     );
 
@@ -743,30 +1118,85 @@ void runIdempotencyStorageConformanceSuite<B>({
           final store = await createBackingStore();
           final h1 = await openHandle(store);
 
-          await h1.commit(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'reopen-committed',
-              ownerId: 'w1',
-              leaseExpiresAtMillis: 5000,
-              status: ZfaIdempotencyStatus.committed,
-              replayPolicy: ZfaReplayPolicy.unsafe,
-              wireOutput: const <String, Object?>{
-                'ok': true,
-                'value': <String, Object?>{'receipt': 'r-1'},
-              },
-              completedAtMillis: 3000,
+          final committed = ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'reopencommitted',
+            ownerId: 'w1',
+            leaseExpiresAtMillis: 5000,
+            status: ZfaIdempotencyStatus.committed,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            wireOutput: const <String, Object?>{
+              'ok': true,
+              'value': <String, Object?>{'receipt': 'r1'},
+            },
+            completedAtMillis: 3000,
+          );
+          await h1.commit(committed);
+          // The first handle wrote real state: read it back whole before the
+          // close, so the reopen below is proven to preserve rather than to
+          // invent it.
+          harness.expectEqual(
+            await h1.load('reopencommitted'),
+            committed,
+            reason:
+                'persists committed outputs and unsafe crash fences across handle close and reopen: h1 committed before close',
+          );
+          final fenced = ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'reopenfenced',
+            ownerId: 'w1',
+            leaseExpiresAtMillis: 2000,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            partialOutput: const <String, Object?>{'intent': 'pi_1'},
+          );
+          harness.expectTrue(
+            await h1.tryAcquire(
+              ZfaIdempotencyRecord.fromTrusted(
+                requestId: 'reopenfenced',
+                ownerId: 'w0',
+                leaseExpiresAtMillis: 0,
+                status: ZfaIdempotencyStatus.inFlight,
+                replayPolicy: ZfaReplayPolicy.safe,
+              ),
+              nowMillis: 0,
             ),
+          );
+          harness.expectTrue(await h1.tryAcquire(fenced, nowMillis: 1000));
+          harness.expectEqual(
+            await h1.load('reopenfenced'),
+            fenced,
+            reason:
+                'persists committed outputs and unsafe crash fences across handle close and reopen: h1 fenced before close',
           );
           await closeHandle(h1);
 
           final h2 = await openHandle(store);
-          final loaded = await h2.load('reopen-committed');
-          harness.expectNotNull(loaded);
-          harness.expectEqual(loaded!.status, ZfaIdempotencyStatus.committed);
-          harness.expectEqual(loaded.wireOutput, const <String, Object?>{
-            'ok': true,
-            'value': <String, Object?>{'receipt': 'r-1'},
-          });
+          final loaded = await h2.load('reopencommitted');
+          harness.expectEqual(
+            loaded,
+            committed,
+            reason:
+                'persists committed outputs and unsafe crash fences across handle close and reopen: loaded',
+          );
+          // An unsafe in-flight record stays fenced across the reopen: the
+          // crash fence is durable state, not process memory.
+          harness.expectEqual(
+            await h2.load('reopenfenced'),
+            fenced,
+            reason:
+                'persists committed outputs and unsafe crash fences across handle close and reopen: h2.load()',
+          );
+          harness.expectFalse(
+            await h2.tryAcquire(
+              ZfaIdempotencyRecord.fromTrusted(
+                requestId: 'reopenfenced',
+                ownerId: 'w2',
+                leaseExpiresAtMillis: fenced.leaseExpiresAtMillis,
+                status: ZfaIdempotencyStatus.inFlight,
+                replayPolicy: ZfaReplayPolicy.unsafe,
+              ),
+              nowMillis: 500000,
+            ),
+          );
         },
       );
     }
@@ -789,7 +1219,12 @@ void runJournalStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        harness.expectEqual(await storage.maxSequence(), 0);
+        harness.expectEqual(
+          await storage.maxSequence(),
+          0,
+          reason:
+              'starts at maxSequence 0 with empty readAll and readUncommitted: storage.maxSequence()',
+        );
         harness.expectEmpty(await storage.readAll());
         harness.expectEmpty(await storage.readUncommitted());
       },
@@ -804,18 +1239,18 @@ void runJournalStorageConformanceSuite<B>({
         final r1 = ZfaWalRecord.fromTrusted(
           sequence: 1,
           intentName: 'CreateOrderIntent',
-          intentDigest: 'digest-0001',
-          wirePayload: const <String, Object?>{'orderId': 'ord-1'},
+          intentDigest: 'digest0001',
+          wirePayload: const <String, Object?>{'orderId': 'ord1'},
           replaySafe: true,
           status: ZfaWalStatus.pending,
         );
         final r2 = ZfaWalRecord.fromTrusted(
           sequence: 2,
           intentName: 'ChargeCardIntent',
-          intentDigest: 'digest-0002',
+          intentDigest: 'digest0002',
           wirePayload: const <String, Object?>{
-            'orderId': 'ord-1',
-            'cents': 500,
+            'orderId': 'ord1',
+            'cents': '500',
           },
           replaySafe: false,
           status: ZfaWalStatus.pending,
@@ -823,8 +1258,8 @@ void runJournalStorageConformanceSuite<B>({
         final r3 = ZfaWalRecord.fromTrusted(
           sequence: 3,
           intentName: 'NotifyUserIntent',
-          intentDigest: 'digest-0003',
-          wirePayload: const <String, Object?>{'orderId': 'ord-1'},
+          intentDigest: 'digest0003',
+          wirePayload: const <String, Object?>{'orderId': 'ord1'},
           replaySafe: true,
           status: ZfaWalStatus.pending,
         );
@@ -833,9 +1268,26 @@ void runJournalStorageConformanceSuite<B>({
         await storage.append(r2);
         await storage.append(r3);
 
-        harness.expectEqual(await storage.maxSequence(), 3);
+        harness.expectEqual(
+          await storage.maxSequence(),
+          3,
+          reason:
+              'appends WAL records, tracks maxSequence, marks committed, and compacts through sequenceNumber: storage.maxSequence()',
+        );
         harness.expectHasLength(await storage.readAll(), 3);
-        harness.expectHasLength(await storage.readUncommitted(), 3);
+        // Every appended record round-trips whole: the intent name and digest
+        // (the storage key), the replay-safety flag and the payload are stored
+        // exactly as journaled.
+        harness.expectEqual(await storage.readAll(), <ZfaWalRecord>[
+          r1,
+          r2,
+          r3,
+        ]);
+        harness.expectEqual(await storage.readUncommitted(), <ZfaWalRecord>[
+          r1,
+          r2,
+          r3,
+        ]);
 
         await storage.markCommitted(
           r1.recordId,
@@ -849,19 +1301,22 @@ void runJournalStorageConformanceSuite<B>({
         );
 
         final all = await storage.readAll();
-        harness.expectEqual(all.first.status, ZfaWalStatus.committed);
-        harness.expectFalse(all[1].replaySafe);
-        harness.expectEqual(all[1].wirePayload, const <String, Object?>{
-          'orderId': 'ord-1',
-          'cents': 500,
-        });
+        // Committing r1 changes ONLY its status: every other field of every
+        // record in the log is exactly what was appended.
+        harness.expectEqual(all, <ZfaWalRecord>[
+          r1.copyWith(status: ZfaWalStatus.committed),
+          r2,
+          r3,
+        ]);
 
         // Compact inclusive through sequence 2 -> only sequence 3 remains.
         await storage.compactThrough(2);
         final afterCompact = await storage.readAll();
         harness.expectEqual(
-          afterCompact.map((r) => r.sequence).toList(),
-          const <int>[3],
+          afterCompact,
+          <ZfaWalRecord>[r3],
+          reason:
+              'appends WAL records, tracks maxSequence, marks committed, and compacts through sequenceNumber: afterCompact',
         );
       },
     );
@@ -876,8 +1331,8 @@ void runJournalStorageConformanceSuite<B>({
           final rec = ZfaWalRecord.fromTrusted(
             sequence: 7,
             intentName: 'SyncInventoryIntent',
-            intentDigest: 'digest-0007',
-            wirePayload: const <String, Object?>{'sku': 'SKU-7'},
+            intentDigest: 'digest0007',
+            wirePayload: const <String, Object?>{'sku': 'SKU7'},
             replaySafe: true,
             status: ZfaWalStatus.pending,
           );
@@ -885,13 +1340,24 @@ void runJournalStorageConformanceSuite<B>({
           await closeHandle(h1);
 
           final h2 = await openHandle(store);
-          harness.expectEqual(await h2.maxSequence(), 7);
-          final pending = await h2.readUncommitted();
-          harness.expectHasLength(pending, 1);
-          harness.expectEqual(pending.single.recordId, rec.recordId);
           harness.expectEqual(
-            pending.single.wirePayload,
-            const <String, Object?>{'sku': 'SKU-7'},
+            await h2.maxSequence(),
+            7,
+            reason:
+                'retains uncommitted records and maxSequence across handle close and reopen: h2.maxSequence()',
+          );
+          final pending = await h2.readUncommitted();
+          harness.expectEqual(
+            pending.single,
+            rec,
+            reason:
+                'retains uncommitted records and maxSequence across handle close and reopen: pending.single',
+          );
+          harness.expectEqual(
+            await h2.readAll(),
+            <ZfaWalRecord>[rec],
+            reason:
+                'retains uncommitted records and maxSequence across handle close and reopen: h2.readAll()',
           );
         },
       );
@@ -918,70 +1384,78 @@ void runOutboxStorageConformanceSuite<B>({
         harness.expectEmpty(await storage.readPending());
 
         final e1 = ZfaOutboxEntry.fromTrusted(
-          entryId: 'out-1',
+          entryId: 'out1',
           entityType: 'Order',
-          entityKeyWire: const <String, Object?>{'id': 'ord-1'},
-          requestId: 'req-1',
+          entityKeyWire: const <String, Object?>{'id': 'ord1'},
+          requestId: 'req1',
           patchWire: const <String, Object?>{'status': 'paid'},
-          createdAtMillis: 1000,
+          createdAtMillis: 0,
         );
         final e2 = ZfaOutboxEntry.fromTrusted(
-          entryId: 'out-2',
+          entryId: 'out2',
           entityType: 'Order',
           entityKeyWire: const <String, Object?>{
             'tenantId': 't1',
-            'id': 'ord-2',
+            'id': 'ord2',
           },
-          requestId: 'req-2',
+          requestId: 'req2',
           patchWire: const <String, Object?>{'status': 'shipped'},
-          createdAtMillis: 2000,
+          createdAtMillis: 0,
         );
 
         await storage.enqueue(e1);
         await storage.enqueue(e2);
 
         final pending1 = await storage.readPending();
+        // Every enqueued entry round-trips whole and in FIFO order: entity
+        // type, key, request id, patch and creation time are stored exactly
+        // as enqueued.
         harness.expectEqual(
-          pending1.map((e) => e.entryId).toList(),
-          const <String>['out-1', 'out-2'],
+          pending1,
+          <ZfaOutboxEntry>[e1, e2],
+          reason:
+              'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending1',
         );
-        harness.expectEqual(pending1[1].entityKeyWire, const <String, Object?>{
-          'tenantId': 't1',
-          'id': 'ord-2',
-        });
 
-        await storage.markDelivered('out-1');
+        await storage.markDelivered('out1');
         // Idempotent duplicate markDelivered call must not throw.
-        await storage.markDelivered('out-1');
+        await storage.markDelivered('out1');
 
         final pending2 = await storage.readPending();
+        // Delivering one entry leaves the others exactly as they were.
         harness.expectEqual(
-          pending2.map((e) => e.entryId).toList(),
-          const <String>['out-2'],
+          pending2,
+          <ZfaOutboxEntry>[e2],
+          reason:
+              'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending2',
         );
 
         await storage.compactDelivered();
+        final afterCompact = await storage.readPending();
         harness.expectEqual(
-          (await storage.readPending()).map((e) => e.entryId).toList(),
-          const <String>['out-2'],
+          afterCompact,
+          <ZfaOutboxEntry>[e2],
+          reason:
+              'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: afterCompact',
         );
 
         final replacement = ZfaOutboxEntry.fromTrusted(
-          entryId: 'out-merged',
+          entryId: 'outmerged',
           entityType: 'Order',
-          entityKeyWire: const <String, Object?>{'id': 'ord-2'},
-          requestId: 'req-merged',
+          entityKeyWire: const <String, Object?>{'id': 'ord2'},
+          requestId: 'reqmerged',
           patchWire: const <String, Object?>{'status': 'delivered'},
-          createdAtMillis: 3000,
+          createdAtMillis: 0,
         );
         await storage.replacePending(<ZfaOutboxEntry>[replacement]);
 
         final pending3 = await storage.readPending();
-        harness.expectHasLength(pending3, 1);
-        harness.expectEqual(pending3.single.entryId, 'out-merged');
-        harness.expectEqual(pending3.single.patchWire, const <String, Object?>{
-          'status': 'delivered',
-        });
+        harness.expectEqual(
+          pending3,
+          <ZfaOutboxEntry>[replacement],
+          reason:
+              'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending3',
+        );
       },
     );
 
@@ -992,38 +1466,56 @@ void runOutboxStorageConformanceSuite<B>({
           final store = await createBackingStore();
           final h1 = await openHandle(store);
 
-          await h1.enqueue(
-            ZfaOutboxEntry.fromTrusted(
-              entryId: 'out-delivered',
-              entityType: 'Order',
-              entityKeyWire: const <String, Object?>{'id': 'ord-10'},
-              requestId: 'req-10',
-              patchWire: const <String, Object?>{'step': 1},
-              createdAtMillis: 1000,
-            ),
+          final delivered = ZfaOutboxEntry.fromTrusted(
+            entryId: 'outdelivered',
+            entityType: 'Order',
+            entityKeyWire: const <String, Object?>{'id': 'ord10'},
+            requestId: 'req10',
+            patchWire: const <String, Object?>{'step': '1'},
+            createdAtMillis: 0,
           );
-          await h1.enqueue(
-            ZfaOutboxEntry.fromTrusted(
-              entryId: 'out-pending',
-              entityType: 'Order',
-              entityKeyWire: const <String, Object?>{'id': 'ord-11'},
-              requestId: 'req-11',
-              patchWire: const <String, Object?>{'step': 2},
-              createdAtMillis: 2000,
-            ),
+          await h1.enqueue(delivered);
+          final pending = ZfaOutboxEntry.fromTrusted(
+            entryId: 'outpending',
+            entityType: 'Order',
+            entityKeyWire: const <String, Object?>{'id': 'ord11'},
+            requestId: 'req11',
+            patchWire: const <String, Object?>{'step': '2'},
+            createdAtMillis: 0,
           );
-          await h1.markDelivered('out-delivered');
+          await h1.enqueue(pending);
+          // Both entries are pending, in FIFO order, with their creation
+          // times stored verbatim, before anything is delivered.
+          final beforeDelivery = await h1.readPending();
+          harness.expectEqual(
+            beforeDelivery,
+            <ZfaOutboxEntry>[delivered, pending],
+            reason:
+                'persists pending entries and delivered tombstones across handle close and reopen: beforeDelivery',
+          );
+          await h1.markDelivered('outdelivered');
           await closeHandle(h1);
 
           final h2 = await openHandle(store);
-          final pending = await h2.readPending();
+          final reopened = await h2.readPending();
+          // The pending entry survives the reopen whole, and the delivered
+          // tombstone survives with it: re-marking the delivered id is a
+          // no-op, and a compaction on the reopened handle drops nothing
+          // that is still pending.
           harness.expectEqual(
-            pending.map((e) => e.entryId).toList(),
-            const <String>['out-pending'],
+            reopened,
+            <ZfaOutboxEntry>[pending],
+            reason:
+                'persists pending entries and delivered tombstones across handle close and reopen: reopened',
           );
-          harness.expectEqual(pending.single.patchWire, const <String, Object?>{
-            'step': 2,
-          });
+          await h2.markDelivered('outdelivered');
+          harness.expectEqual(await h2.readPending(), <ZfaOutboxEntry>[
+            pending,
+          ]);
+          await h2.compactDelivered();
+          harness.expectEqual(await h2.readPending(), <ZfaOutboxEntry>[
+            pending,
+          ]);
         },
       );
     }

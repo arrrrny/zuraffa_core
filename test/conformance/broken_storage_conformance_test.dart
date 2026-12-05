@@ -111,6 +111,48 @@ void _expectRejected(
   );
 }
 
+/// Runs a storage suite whose handles are [wrap]ped, with one backing store
+/// per suite test, and reports which suite tests fail.
+///
+/// [wrap] receives the fresh in-memory store and whether this is a REOPENED
+/// handle — the second or later open of the SAME backing store. Only the
+/// suites' own "across handle close and reopen" tests open a store twice, so
+/// a backend that misbehaves only when [reopened] breaks exactly that test
+/// and no other: its rejection is a proof about the reopen clause alone. A
+/// counter shared across tests would instead mark every test after the first
+/// as "reopened", and the backend would be rejected for the wrong reason.
+Future<Set<String>> _runReopened<S, B>(
+  void Function({
+    required ZfaConformanceHarness harness,
+    required Future<B> Function() createBackingStore,
+    required Future<S> Function(B backingStore) openHandle,
+    Future<void> Function(S handle)? closeHandle,
+  })
+  suite, {
+  required B Function() newStore,
+  required S Function(B store, {required bool reopened}) wrap,
+}) async {
+  final opened = <B, int>{};
+  final rejected = await _rejections(
+    (recorder) => suite(
+      harness: recorder.harness,
+      createBackingStore: () async => newStore(),
+      openHandle: (store) async {
+        final nth = (opened[store] ?? 0) + 1;
+        opened[store] = nth;
+        return wrap(store, reopened: nth >= 2);
+      },
+      closeHandle: (_) async {},
+    ),
+  );
+  expect(
+    opened.values,
+    contains(greaterThan(1)),
+    reason: 'the reopen test must have run',
+  );
+  return rejected;
+}
+
 /// The suite-test names (group prefix stripped) each clause is pinned by.
 abstract final class _On {
   static const taskUpsert =
@@ -137,11 +179,11 @@ abstract final class _On {
       'ZfaIdempotencyStorage conformance suite blocks safe takeover before '
       'lease expiry and allows takeover at exact expiry boundary';
   static const idemFence =
-      'ZfaIdempotencyStorage conformance suite crash-fences unsafe inFlight '
-      'records permanently even after lease expiry';
+      'ZfaIdempotencyStorage conformance suite keeps an unsafe inFlight record '
+      'fenced permanently, even after its lease expires';
   static const idemRenew =
-      'ZfaIdempotencyStorage conformance suite renews lease only for active '
-      'owner and rejects re-acquire after commit';
+      'ZfaIdempotencyStorage conformance suite renews the lease only for the '
+      'active owner and refuses a second acquire after commit';
   static const idemRelease =
       'ZfaIdempotencyStorage conformance suite release removes inFlight record '
       'only for matching owner and never removes committed records';
@@ -271,6 +313,16 @@ void main() {
         expected: [_On.taskCheckpoints],
       );
     });
+    test('pads an unknown task with a phantom checkpoint', () async {
+      _expectRejected(
+        await run(_PadsUnknownCheckpoints.new),
+        'pads an unknown task with a phantom checkpoint',
+        expected: [
+          'ZfaTaskStorage conformance suite returns null and empty checkpoints '
+              'for unknown taskId',
+        ],
+      );
+    });
     test('never evicts on compaction', () async {
       _expectRejected(
         await run(_NeverCompacts.new),
@@ -283,6 +335,113 @@ void main() {
         await run(_EvictsNewestFirst.new),
         'evicts the newest terminal task instead of the oldest',
         expected: [_On.taskCompact],
+      );
+    });
+    test('rewrites a task field on write (traceId is lost)', () async {
+      _expectRejected(
+        await run(_DropsCheckpointTrace.new),
+        'rewrites a task field on write (traceId is lost)',
+        expected: [_On.taskCheckpoints],
+      );
+    });
+    test('renumbers checkpoint phaseIndex on write', () async {
+      _expectRejected(
+        await run(_RenumbersPhaseIndex.new),
+        'renumbers checkpoint phaseIndex on write',
+        expected: [_On.taskCheckpoints],
+      );
+    });
+    test('bumps the taskVersion of a stored checkpoint', () async {
+      _expectRejected(
+        await run(_BumpsCheckpointVersion.new),
+        'bumps the taskVersion of a stored checkpoint',
+        expected: [_On.taskCheckpoints],
+      );
+    });
+    test('rewrites a task record body on write', () async {
+      _expectRejected(
+        await run(_RewritesTaskBody.new),
+        'rewrites a task record body on write',
+        expected: [_On.taskUpsert],
+      );
+    });
+    test('returns stale record bodies from listIncompleteTasks', () async {
+      _expectRejected(
+        await run(_ListsStaleBodies.new),
+        'returns stale record bodies from listIncompleteTasks',
+        expected: [_On.taskUpsert],
+      );
+    });
+    test('clobbers task fields on updateTaskStatus', () async {
+      _expectRejected(
+        await run(_ClobbersOnStatusUpdate.new),
+        'clobbers task fields on updateTaskStatus',
+        expected: [_On.taskUpsert],
+      );
+    });
+    test('rewrites surviving records during compaction', () async {
+      _expectRejected(
+        await run(_RewritesOnCompact.new),
+        'rewrites surviving records during compaction',
+        expected: [_On.taskCompact],
+      );
+    });
+    test('drops a task field across a reopen', () async {
+      _expectRejected(
+        await _runReopened(
+          runTaskStorageConformanceSuite<InMemoryTaskStorage>,
+          newStore: InMemoryTaskStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _LosesFieldOnReopen(inner, reopened: reopened),
+        ),
+        'drops a task field across a reopen',
+        expected: [_On.taskReopen],
+      );
+    });
+    test('rewrites the reopened checkpoint trace', () async {
+      _expectRejected(
+        await _runReopened(
+          runTaskStorageConformanceSuite<InMemoryTaskStorage>,
+          newStore: InMemoryTaskStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _RewritesCheckpointTraceOnReopen(inner, reopened: reopened),
+        ),
+        'rewrites the reopened checkpoint trace',
+        expected: [_On.taskReopen],
+      );
+    });
+    test('serves a stale point read once after a re-upsert', () async {
+      _expectRejected(
+        await run(_ManglesResavedInput.new),
+        'serves a stale point read once after a re-upsert',
+        expected: [_On.taskUpsert],
+      );
+    });
+    test('answers a phantom task for an unknown taskId', () async {
+      _expectRejected(
+        await run(_PhantomTaskForUnknown.new),
+        'answers a phantom task for an unknown taskId',
+        expected: [
+          'ZfaTaskStorage conformance suite returns null and empty checkpoints '
+              'for unknown taskId',
+        ],
+      );
+    });
+    test('lists phantom tasks as incomplete on a fresh store', () async {
+      _expectRejected(
+        await run(_SeedsIncomplete.new),
+        'lists phantom tasks as incomplete on a fresh store',
+        expected: [
+          'ZfaTaskStorage conformance suite returns null and empty checkpoints '
+              'for unknown taskId',
+        ],
+      );
+    });
+    test('keeps an aborted task in the incomplete list', () async {
+      _expectRejected(
+        await run(_KeepsAbortedIncomplete.new),
+        'keeps an aborted task in the incomplete list',
+        expected: [_On.taskUpsert],
       );
     });
     test('loses its state when the handle is reopened', () async {
@@ -323,6 +482,23 @@ void main() {
           ),
     );
 
+    test('answers a phantom lease for an unknown requestId', () async {
+      _expectRejected(
+        await run(_PhantomLeaseForUnknown.new),
+        'answers a phantom lease for an unknown requestId',
+        expected: [_On.idemAcquire],
+      );
+    });
+    test(
+      'stores every lease 1000ms earlier than it was acquired with',
+      () async {
+        _expectRejected(
+          await run(_ShiftsStoredLease.new),
+          'stores every lease 1000ms earlier than it was acquired with',
+          expected: [_On.idemExpiry],
+        );
+      },
+    );
     test('forgets acquired leases (load returns null)', () async {
       _expectRejected(
         await run(_ForgetsLeases.new),
@@ -335,6 +511,20 @@ void main() {
         await run(_NeverAcquires.new),
         'always reports tryAcquire as false',
         expected: [_On.idemAcquire],
+      );
+    });
+    test('stores a first acquisition but reports it as false', () async {
+      _expectRejected(
+        await run(_UnderReportsAcquire.new),
+        'stores a first acquisition but reports it as false',
+        expected: [_On.idemAcquire],
+      );
+    });
+    test('reports a refused non-owner renewal as true', () async {
+      _expectRejected(
+        await run(_OverReportsRenew.new),
+        'reports a refused non-owner renewal as true',
+        expected: [_On.idemRenew],
       );
     });
     test('allows safe takeover before lease expiry', () async {
@@ -438,6 +628,150 @@ void main() {
         expected: [_On.idemRenew],
       );
     });
+    test('drops the partial output of an acquired record', () async {
+      _expectRejected(
+        await run(_DropsPartialOutput.new),
+        'drops the partial output of an acquired record',
+        expected: [_On.idemAcquire],
+      );
+    });
+    test('stores a takeover as a merge with the displaced record', () async {
+      _expectRejected(
+        await run(_MergesOnTakeover.new),
+        'stores a takeover as a merge with the displaced record',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test('clobbers the incumbent when a takeover is refused', () async {
+      _expectRejected(
+        await run(_ClobbersOnRefusedTakeover.new),
+        'clobbers the incumbent when a takeover is refused',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test('hands a refused takeover the lease but not the record', () async {
+      _expectRejected(
+        await run(_SwapsOwnerOnRefusal.new),
+        'hands a refused takeover the lease but not the record',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test('strips the partial output of a fenced record', () async {
+      _expectRejected(
+        await run(_StripsFencedPartial.new),
+        'strips the partial output of a fenced record',
+        expected: [_On.idemFence],
+      );
+    });
+    test('loses the partial output at acquire time', () async {
+      _expectRejected(
+        await run(_DropsPartialAtAcquire.new),
+        'loses the partial output at acquire time',
+        expected: [_On.idemFence],
+      );
+    });
+    test('drops the partial output when a takeover is refused', () async {
+      _expectRejected(
+        await run(_DropsPartialOnRefusedTakeover.new),
+        'drops the partial output when a takeover is refused',
+        expected: [_On.idemFence],
+      );
+    });
+    test('rewrites the owner when a renew is refused', () async {
+      _expectRejected(
+        await run(_RewritesOnRefusedRenew.new),
+        'rewrites the owner when a renew is refused',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('resets the replay policy on renew', () async {
+      _expectRejected(
+        await run(_FlipsPolicyOnRenew.new),
+        'resets the replay policy on renew',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('drops the wire output of a committed record', () async {
+      _expectRejected(
+        await run(_DropsCommittedOutput.new),
+        'drops the wire output of a committed record',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('downgrades a committed record on a refused re-acquire', () async {
+      _expectRejected(
+        await run(_DowngradesOnRefusedAcquire.new),
+        'downgrades a committed record on a refused re-acquire',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('rewrites a sealed record on a refused release', () async {
+      _expectRejected(
+        await run(_RewritesOnRefusedRelease.new),
+        'rewrites a sealed record on a refused release',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('re-stamps a committed lease for one read after the commit', () async {
+      _expectRejected(
+        await run(_ManglesSealedRecord.new),
+        're-stamps a committed lease for one read after the commit',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('rewrites survivors during compaction', () async {
+      _expectRejected(
+        await run(_RewritesIdemOnCompact.new),
+        'rewrites survivors during compaction',
+        expected: [_On.idemCompact],
+      );
+    });
+    test('rewrites the in-flight survivor during compaction', () async {
+      _expectRejected(
+        await run(_RewritesInFlightOnCompact.new),
+        'rewrites the in-flight survivor during compaction',
+        expected: [_On.idemCompact],
+      );
+    });
+    test(
+      'forgets the crash fence across a reopen (load still honest)',
+      () async {
+        _expectRejected(
+          await _runReopened(
+            runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>,
+            newStore: InMemoryIdempotencyStorage.new,
+            wrap: (inner, {required reopened}) =>
+                _ForgetsFenceOnReopen(inner, reopened: reopened),
+          ),
+          'forgets the crash fence across a reopen (load still honest)',
+          expected: [_On.idemReopen],
+        );
+      },
+    );
+    test('unfences an unsafe record across a reopen', () async {
+      _expectRejected(
+        await _runReopened(
+          runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>,
+          newStore: InMemoryIdempotencyStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _UnfencesOnReopen(inner, reopened: reopened),
+        ),
+        'unfences an unsafe record across a reopen',
+        expected: [_On.idemReopen],
+      );
+    });
+    test('drops a committed field across a reopen', () async {
+      _expectRejected(
+        await _runReopened(
+          runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>,
+          newStore: InMemoryIdempotencyStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _LosesIdemFieldOnReopen(inner, reopened: reopened),
+        ),
+        'drops a committed field across a reopen',
+        expected: [_On.idemReopen],
+      );
+    });
     test('loses its state when the handle is reopened', () async {
       var opens = 0;
       final rejected = await _rejections(
@@ -486,6 +820,16 @@ void main() {
         expected: [_On.journalAppend],
       );
     });
+    test('seeds maxSequence at 1 on an empty journal', () async {
+      _expectRejected(
+        await run(_SeedsMaxSequence.new),
+        'seeds maxSequence at 1 on an empty journal',
+        expected: [
+          'ZfaJournalStorage conformance suite starts at maxSequence 0 with '
+              'empty readAll and readUncommitted',
+        ],
+      );
+    });
     test('ignores markCommitted', () async {
       _expectRejected(
         await run(_IgnoresMarkCommitted.new),
@@ -523,6 +867,106 @@ void main() {
         expected: [_On.journalAppend],
       );
     });
+    test('rewrites the intent digest of an appended record', () async {
+      _expectRejected(
+        await run(_RewritesDigest.new),
+        'rewrites the intent digest of an appended record',
+        expected: [_On.journalAppend],
+      );
+    });
+    test('flips replaySafe on append', () async {
+      _expectRejected(
+        await run(_FlipsReplaySafe.new),
+        'flips replaySafe on append',
+        expected: [_On.journalAppend],
+      );
+    });
+    test('reports committed records as pending in readAll', () async {
+      _expectRejected(
+        await run(_CommitsInvisibleToReadAll.new),
+        'reports committed records as pending in readAll',
+        expected: [_On.journalAppend],
+      );
+    });
+    test('rewrites a record body on markCommitted', () async {
+      _expectRejected(
+        await run(_RewritesOnCommit.new),
+        'rewrites a record body on markCommitted',
+        expected: [_On.journalAppend],
+      );
+    });
+    test('rewrites the surviving record on compaction', () async {
+      _expectRejected(
+        await run(_RewritesOnJournalCompact.new),
+        'rewrites the surviving record on compaction',
+        expected: [_On.journalAppend],
+      );
+    });
+    test('answers a phantom uncommitted record on an empty journal', () async {
+      _expectRejected(
+        await run(_PhantomUncommitted.new),
+        'answers a phantom uncommitted record on an empty journal',
+        expected: [
+          'ZfaJournalStorage conformance suite starts at maxSequence 0 with '
+              'empty readAll and readUncommitted',
+        ],
+      );
+    });
+    test('scrambles the payloads readUncommitted reports', () async {
+      _expectRejected(
+        await run(_HidesUncommitted.new),
+        'scrambles the payloads readUncommitted reports',
+        expected: [_On.journalAppend],
+      );
+    });
+    test('resets maxSequence when the handle is reopened', () async {
+      _expectRejected(
+        await _runReopened(
+          runJournalStorageConformanceSuite<InMemoryJournalStorage>,
+          newStore: InMemoryJournalStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _ResetsMaxSequenceOnReopen(inner, reopened: reopened),
+        ),
+        'resets maxSequence when the handle is reopened',
+        expected: [_On.journalReopen],
+      );
+    });
+    test('answers no records from readAll on a reopened handle', () async {
+      _expectRejected(
+        await _runReopened(
+          runJournalStorageConformanceSuite<InMemoryJournalStorage>,
+          newStore: InMemoryJournalStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _EmptiesReadAllOnReopen(inner, reopened: reopened),
+        ),
+        'answers no records from readAll on a reopened handle',
+        expected: [_On.journalReopen],
+      );
+    });
+    test('answers nothing from readUncommitted on a reopened handle', () async {
+      _expectRejected(
+        await _runReopened(
+          runJournalStorageConformanceSuite<InMemoryJournalStorage>,
+          newStore: InMemoryJournalStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _HidesPendingOnReopen(inner, reopened: reopened),
+        ),
+        'answers nothing from readUncommitted on a reopened handle',
+        expected: [_On.journalReopen],
+      );
+    });
+    test('flips replaySafe of the pending record across a reopen', () async {
+      _expectRejected(
+        await _runReopened(
+          runJournalStorageConformanceSuite<InMemoryJournalStorage>,
+          newStore: InMemoryJournalStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _FlipsReplaySafeOnReopen(inner, reopened: reopened),
+        ),
+        'flips replaySafe of the pending record across a reopen',
+        expected: [_On.journalReopen],
+      );
+    });
     test('loses its state when the handle is reopened', () async {
       var opens = 0;
       final rejected = await _rejections(
@@ -557,6 +1001,20 @@ void main() {
       ),
     );
 
+    test('serves a pre-seeded entry from a never-written store', () async {
+      _expectRejected(
+        await run(_SeededOutbox.new),
+        'serves a pre-seeded entry from a never-written store',
+        expected: [_On.outboxEnqueue],
+      );
+    });
+    test('seeds a fresh outbox, then behaves once written to', () async {
+      _expectRejected(
+        await run(_SeedsFreshOutbox.new),
+        'seeds a fresh outbox, then behaves once written to',
+        expected: [_On.outboxEnqueue],
+      );
+    });
     test('drops enqueues (enqueue is a no-op)', () async {
       _expectRejected(
         await run(_DropsEnqueues.new),
@@ -613,6 +1071,106 @@ void main() {
         expected: [_On.outboxEnqueue],
       );
     });
+    test(
+      'stamps createdAtMillis with the wall clock instead of the entry',
+      () async {
+        _expectRejected(
+          await run(_RestampsCreatedAt.new),
+          'stamps createdAtMillis with the wall clock instead of the entry',
+          expected: [_On.outboxEnqueue],
+        );
+      },
+    );
+    test('rewrites the request id of an enqueued entry', () async {
+      _expectRejected(
+        await run(_RewritesRequestId.new),
+        'rewrites the request id of an enqueued entry',
+        expected: [_On.outboxEnqueue],
+      );
+    });
+    test('drops the entity type of an enqueued entry', () async {
+      _expectRejected(
+        await run(_DropsEntityType.new),
+        'drops the entity type of an enqueued entry',
+        expected: [_On.outboxEnqueue],
+      );
+    });
+    test('rewrites the patch of an enqueued entry', () async {
+      _expectRejected(
+        await run(_RewritesPatch.new),
+        'rewrites the patch of an enqueued entry',
+        expected: [_On.outboxEnqueue],
+      );
+    });
+    test('rewrites the entry left pending by markDelivered', () async {
+      _expectRejected(
+        await run(_RewritesOnDeliver.new),
+        'rewrites the entry left pending by markDelivered',
+        expected: [_On.outboxEnqueue],
+      );
+    });
+    test('rewrites survivors on compactDelivered', () async {
+      _expectRejected(
+        await run(_RewritesOnOutboxCompact.new),
+        'rewrites survivors on compactDelivered',
+        expected: [_On.outboxEnqueue],
+      );
+    });
+    test('rewrites an entry on replacePending', () async {
+      _expectRejected(
+        await run(_RewritesOnReplace.new),
+        'rewrites an entry on replacePending',
+        expected: [_On.outboxEnqueue],
+      );
+    });
+    test('disturbs pending entries when a delivered id is re-marked on a '
+        'reopened handle', () async {
+      _expectRejected(
+        await _runReopened(
+          runOutboxStorageConformanceSuite<InMemoryOutboxStorage>,
+          newStore: InMemoryOutboxStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _DisturbsPendingOnRedeliver(inner, reopened: reopened),
+        ),
+        'disturbs pending entries when a delivered id is re-marked on a '
+        'reopened handle',
+        expected: [_On.outboxReopen],
+      );
+    });
+    test('drops an entry from the first readPending it answers', () async {
+      _expectRejected(
+        await run(_HidesPendingOnFirstRead.new),
+        'drops an entry from the first readPending it answers',
+        expected: [_On.outboxReopen],
+      );
+    });
+    test(
+      'drops a pending entry on compactDelivered from a reopened handle',
+      () async {
+        _expectRejected(
+          await _runReopened(
+            runOutboxStorageConformanceSuite<InMemoryOutboxStorage>,
+            newStore: InMemoryOutboxStorage.new,
+            wrap: (inner, {required reopened}) =>
+                _CompactsPendingOnReopen(inner, reopened: reopened),
+          ),
+          'drops a pending entry on compactDelivered from a reopened handle',
+          expected: [_On.outboxReopen],
+        );
+      },
+    );
+    test('drops a pending field across a reopen', () async {
+      _expectRejected(
+        await _runReopened(
+          runOutboxStorageConformanceSuite<InMemoryOutboxStorage>,
+          newStore: InMemoryOutboxStorage.new,
+          wrap: (inner, {required reopened}) =>
+              _LosesOutboxFieldOnReopen(inner, reopened: reopened),
+        ),
+        'drops a pending field across a reopen',
+        expected: [_On.outboxReopen],
+      );
+    });
     test('loses its state when the handle is reopened', () async {
       var opens = 0;
       final rejected = await _rejections(
@@ -658,6 +1216,137 @@ void main() {
 // ---------------------------------------------------------------------------
 
 /// [ZfaTaskStorage] backends that each break one clause.
+
+/// Answers a task for an id that was never written.
+///
+/// The only observable difference from a correct backend is `loadTask`
+/// returning non-null for an unknown id: checkpoints stay empty and the
+/// incomplete list stays empty, so nothing but the suite's first assertion
+/// can reject it.
+final class _PhantomTaskForUnknown implements ZfaTaskStorage {
+  _PhantomTaskForUnknown(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  static final ZfaTaskRecord _phantom = ZfaTaskRecord.fromTrusted(
+    taskId: 'phantomtask',
+    taskName: 'PhantomTask',
+    taskVersion: 1,
+    status: ZfaTaskStatus.running,
+    initialWireInput: const <String, Object?>{'ghost': true},
+  );
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) async =>
+      await _inner.loadTask(taskId) ?? _phantom;
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Lists a task as incomplete on a store nothing was ever written to.
+///
+/// The only observable difference is `listIncompleteTasks` being non-empty
+/// on a fresh store: `loadTask` stays null for unknown ids and checkpoints
+/// stay empty, so nothing but the suite's `expectEmpty(listIncompleteTasks())`
+/// can reject it.
+final class _SeedsIncomplete implements ZfaTaskStorage {
+  _SeedsIncomplete(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  static final ZfaTaskRecord _seed = ZfaTaskRecord.fromTrusted(
+    taskId: 'seededtask',
+    taskName: 'SeededTask',
+    taskVersion: 1,
+    status: ZfaTaskStatus.running,
+    initialWireInput: const <String, Object?>{'seeded': true},
+  );
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() async => <ZfaTaskRecord>[
+    ...await _inner.listIncompleteTasks(),
+    _seed,
+  ];
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Keeps answering a task as incomplete after it reached a terminal status.
+///
+/// The only observable difference is `listIncompleteTasks` still naming a
+/// task whose stored record is already terminal: the record itself, and
+/// every read of it, is exactly what a correct backend answers, so nothing
+/// but the suite's `expectEmpty(listIncompleteTasks())` after the abort can
+/// reject it.
+final class _KeepsAbortedIncomplete implements ZfaTaskStorage {
+  _KeepsAbortedIncomplete(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  final Set<String> _aborted = <String>{};
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) async {
+    if (record.status == ZfaTaskStatus.aborted) _aborted.add(record.taskId);
+    await _inner.upsertTask(record);
+  }
+
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) async {
+    if (status == ZfaTaskStatus.aborted) _aborted.add(taskId);
+    await _inner.updateTaskStatus(taskId, status);
+  }
+
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() async {
+    final live = await _inner.listIncompleteTasks();
+    return <ZfaTaskRecord>[
+      ...live,
+      for (final taskId in _aborted)
+        if (!live.any((task) => task.taskId == taskId))
+          (await loadTask(taskId))!,
+    ];
+  }
+
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
 final class _DropsTaskWrites implements ZfaTaskStorage {
   _DropsTaskWrites(this._inner);
   final InMemoryTaskStorage _inner;
@@ -942,6 +1631,347 @@ final class _EvictsNewestFirst implements ZfaTaskStorage {
   }
 }
 
+/// Rewrites one field of every checkpoint on write: `traceId` never lands.
+final class _DropsCheckpointTrace implements ZfaTaskStorage {
+  _DropsCheckpointTrace(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint.copyWith(traceId: null));
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Stores every checkpoint as phase `0`, whatever `phaseIndex` it was given.
+final class _RenumbersPhaseIndex implements ZfaTaskStorage {
+  _RenumbersPhaseIndex(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint.copyWith(phaseIndex: 0));
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Stores every checkpoint under the owning task's version plus one.
+final class _BumpsCheckpointVersion implements ZfaTaskStorage {
+  _BumpsCheckpointVersion(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint.copyWith(taskVersion: 3));
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Stores the task under its id but with a different body: a schema whose
+/// write path and read path disagree about a column.
+final class _RewritesTaskBody implements ZfaTaskStorage {
+  _RewritesTaskBody(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(
+    record.copyWith(initialWireInput: const <String, Object?>{'lost': true}),
+  );
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// `loadTask` answers correctly but `listIncompleteTasks` serves record
+/// bodies from a stale read-through cache: the ids are right, the bodies are
+/// whatever the cache held before the last upsert.
+final class _ListsStaleBodies implements ZfaTaskStorage {
+  _ListsStaleBodies(this._inner);
+  final InMemoryTaskStorage _inner;
+  final Map<String, ZfaTaskRecord> _stale = <String, ZfaTaskRecord>{};
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) async {
+    _stale.putIfAbsent(
+      record.taskId,
+      () => record.copyWith(
+        status: ZfaTaskStatus.running,
+        initialWireInput: const <String, Object?>{'cache': 'stale'},
+      ),
+    );
+    await _inner.upsertTask(record);
+  }
+
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() async {
+    final live = await _inner.listIncompleteTasks();
+    return <ZfaTaskRecord>[
+      for (final task in live) _stale[task.taskId] ?? task,
+    ];
+  }
+
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// `updateTaskStatus` rewrites the row from the status transition alone, so
+/// the stored body is replaced by an empty one.
+final class _ClobbersOnStatusUpdate implements ZfaTaskStorage {
+  _ClobbersOnStatusUpdate(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) async {
+    final existing = await _inner.loadTask(taskId);
+    if (existing == null) return;
+    await _inner.upsertTask(
+      existing.copyWith(
+        taskName: '',
+        taskVersion: 0,
+        initialWireInput: const <String, Object?>{},
+        status: status,
+      ),
+    );
+  }
+
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Compaction evicts the right tasks but rewrites the ones it keeps: every
+/// surviving task comes back with an emptied input map.
+final class _RewritesOnCompact implements ZfaTaskStorage {
+  _RewritesOnCompact(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) async {
+    await _inner.compactCompletedBefore(maxRetainedCompleted);
+    for (final task in await _inner.listIncompleteTasks()) {
+      await _inner.upsertTask(
+        task.copyWith(initialWireInput: const <String, Object?>{}),
+      );
+    }
+  }
+}
+
+/// A REOPENED handle reads the checkpoint back with a different `traceId` —
+/// every other field round-trips. The suite reads `wireOutput` off the
+/// reopened checkpoint first; only its whole-record equality can reject this.
+/// Used through [_runReopened].
+final class _RewritesCheckpointTraceOnReopen implements ZfaTaskStorage {
+  _RewritesCheckpointTraceOnReopen(this._inner, {required this.reopened});
+  final InMemoryTaskStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) async {
+    final stored = await _inner.loadCheckpoints(taskId);
+    if (!reopened) return stored;
+    return <ZfaTaskCheckpoint>[
+      for (final checkpoint in stored) checkpoint.copyWith(traceId: 'other'),
+    ];
+  }
+}
+
+/// The FIRST point read after a re-upsert answers the task as it was BEFORE
+/// the second write — a read-through cache whose invalidation lags one read
+/// behind the write — while `listIncompleteTasks` reports the current record,
+/// and the point read catches up on the very next call. The suite's whole
+/// record read of the re-upserted task is the only read that lands inside
+/// that one-read window.
+final class _ManglesResavedInput implements ZfaTaskStorage {
+  _ManglesResavedInput(this._inner);
+  final InMemoryTaskStorage _inner;
+  final Map<String, ZfaTaskRecord> _staleOnce = <String, ZfaTaskRecord>{};
+
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) async {
+    final stale = _staleOnce.remove(taskId);
+    if (stale != null) return stale;
+    return _inner.loadTask(taskId);
+  }
+
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) async {
+    final previous = await _inner.loadTask(record.taskId);
+    if (previous != null) {
+      // BROKEN: the next point read serves the pre-write row once.
+      _staleOnce[record.taskId] = previous;
+    }
+    await _inner.upsertTask(record);
+  }
+}
+
+/// Reads back whole on the first handle, but a REOPENED handle empties the
+/// task's input map — a reader whose deserializer silently drops a column.
+///
+/// Used through [_runReopened]: only the second open of a backing store is a
+/// reopened handle, the one that loses the field.
+final class _LosesFieldOnReopen implements ZfaTaskStorage {
+  _LosesFieldOnReopen(this._inner, {required this.reopened});
+  final InMemoryTaskStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) async {
+    final record = await _inner.loadTask(taskId);
+    if (record == null || !reopened) return record;
+    return record.copyWith(initialWireInput: const <String, Object?>{});
+  }
+
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
 // ---------------------------------------------------------------------------
 // ZfaIdempotencyStorage
 // ---------------------------------------------------------------------------
@@ -970,6 +2000,49 @@ final class _ForgetsLeases implements ZfaIdempotencyStorage {
   );
   @override
   Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Stores every lease 1000ms EARLIER than the record was acquired with, while
+/// answering `load` faithfully otherwise. Every boundary the expiry suite
+/// derives is computed from what `load` answers, so a backend that shifts the
+/// lease and a suite that trusts the shift agree with each other and the whole
+/// suite stays green — except the one whole-record read that compares the
+/// stored lease against the lease the suite acquired. That read is what pins
+/// "stored exactly as acquired"; with it deleted this backend passes.
+final class _ShiftsStoredLease implements ZfaIdempotencyStorage {
+  _ShiftsStoredLease(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  ZfaIdempotencyRecord _earlier(ZfaIdempotencyRecord record) =>
+      record.copyWith(leaseExpiresAtMillis: record.leaseExpiresAtMillis - 1000);
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(_earlier(record), nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis - 1000,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) =>
+      _inner.commit(_earlier(record));
   @override
   Future<void> release(String requestId, {required String ownerId}) =>
       _inner.release(requestId, ownerId: ownerId);
@@ -1444,7 +2517,7 @@ final class _EvictsBoundaryRecord implements ZfaIdempotencyStorage {
   Future<int> compactExpired({required int beforeMillis}) async {
     // BROKEN: `<=` instead of `<`.
     var evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
-    for (final id in const <String>['boundary-committed', 'active-in-flight']) {
+    for (final id in const <String>['boundarycommitted', 'activeinflight']) {
       final record = await _inner.load(id);
       if (record == null) continue;
       final completedAt = record.completedAtMillis;
@@ -1490,9 +2563,9 @@ final class _EvictsInFlight implements ZfaIdempotencyStorage {
     final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
     // BROKEN: an in-flight record is treated as garbage once its lease is in
     // the past.
-    final inFlight = await _inner.load('active-in-flight');
+    final inFlight = await _inner.load('activeinflight');
     if (inFlight != null) {
-      await _inner.release('active-in-flight', ownerId: inFlight.ownerId);
+      await _inner.release('activeinflight', ownerId: inFlight.ownerId);
       return evicted + 1;
     }
     return evicted;
@@ -1568,6 +2641,827 @@ final class _NeverCommits implements ZfaIdempotencyStorage {
     );
   }
 
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Stores the acquired record without its `partialOutput`.
+final class _DropsPartialOutput implements ZfaIdempotencyStorage {
+  _DropsPartialOutput(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(
+    record.copyWith(partialOutput: null),
+    nowMillis: nowMillis,
+  );
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// A takeover keeps the displaced record's owner: the challenger wins the
+/// lease but the stored record still names the previous owner.
+final class _MergesOnTakeover implements ZfaIdempotencyStorage {
+  _MergesOnTakeover(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final incumbent = await _inner.load(record.requestId);
+    final acquired = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (acquired &&
+        incumbent != null &&
+        incumbent.status == ZfaIdempotencyStatus.inFlight) {
+      await _inner.commit(record.copyWith(ownerId: incumbent.ownerId));
+    }
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// A refused takeover overwrites the incumbent's OWNER with the challenger's
+/// but keeps the incumbent's lease. The lease is what decides the next
+/// takeover, so the takeover offered at the exact expiry still succeeds and
+/// the whole-record read AFTER it is honest — only the read BETWEEN the
+/// refusal and that takeover can see the owner flip.
+final class _SwapsOwnerOnRefusal implements ZfaIdempotencyStorage {
+  _SwapsOwnerOnRefusal(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final acquired = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (!acquired) {
+      final incumbent = await _inner.load(record.requestId);
+      if (incumbent != null) {
+        // An IN-FLIGHT overwrite, not a seal: release the incumbent and
+        // re-acquire it under the challenger's owner at its own lease.
+        await _inner.release(record.requestId, ownerId: incumbent.ownerId);
+        await _inner.tryAcquire(
+          incumbent.copyWith(ownerId: record.ownerId),
+          nowMillis: incumbent.leaseExpiresAtMillis,
+        );
+      }
+    }
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// A REFUSED takeover still overwrites the incumbent with the challenger's
+/// candidate record.
+final class _ClobbersOnRefusedTakeover implements ZfaIdempotencyStorage {
+  _ClobbersOnRefusedTakeover(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final acquired = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (!acquired) {
+      await _inner.commit(
+        record.copyWith(status: ZfaIdempotencyStatus.inFlight),
+      );
+    }
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// `load` answers every record without its `partialOutput`.
+/// Stores an acquired record WITHOUT its `partialOutput`, then RESTORES it on
+/// the next refused takeover. The record is damaged only in the window between
+/// its acquisition and that refusal, so only the read that proves "stored
+/// exactly as acquired" can see the loss; every later read answers the healed
+/// record, whole.
+final class _DropsPartialAtAcquire implements ZfaIdempotencyStorage {
+  _DropsPartialAtAcquire(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+  ZfaIdempotencyRecord? _pending;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    if (_pending != null) {
+      // A takeover was refused against the damaged record: restore the
+      // operator's reconciliation data as a side effect of the refusal.
+      final incumbent = await _inner.load(record.requestId);
+      if (incumbent != null && _pending!.requestId == record.requestId) {
+        // Restore the record IN FLIGHT, not sealed: release and re-acquire it
+        // under its own owner at its own (already expired) lease.
+        await _inner.release(record.requestId, ownerId: incumbent.ownerId);
+        await _inner.tryAcquire(
+          _pending!,
+          nowMillis: _pending!.leaseExpiresAtMillis,
+        );
+      }
+      _pending = null;
+      return false;
+    }
+    final acquired = await _inner.tryAcquire(
+      // Scoped to the fenced record: an unsafe in-flight acquire loses the
+      // operator's partial output, which the next refused takeover restores.
+      record.replayPolicy == ZfaReplayPolicy.unsafe
+          ? record.copyWith(partialOutput: null)
+          : record,
+      nowMillis: nowMillis,
+    );
+    if (acquired && record.replayPolicy == ZfaReplayPolicy.unsafe) {
+      _pending = record;
+    }
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Strips the fenced record's `partialOutput` only AFTER a takeover has been
+/// refused. The record reads back whole when it is first acquired, so the
+/// stored-as-acquired read is honest; the refused takeover is the event that
+/// loses the operator's reconciliation data, and only a read between the
+/// refusal and the end of the test can see it.
+final class _DropsPartialOnRefusedTakeover implements ZfaIdempotencyStorage {
+  _DropsPartialOnRefusedTakeover(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+  var _stripped = false;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    return _stripped ? record?.copyWith(partialOutput: null) : record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final acquired = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (!acquired) _stripped = true;
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+final class _StripsFencedPartial implements ZfaIdempotencyStorage {
+  _StripsFencedPartial(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    return record?.copyWith(partialOutput: null);
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// A refused renew (wrong owner) still rewrites the record's owner.
+final class _RewritesOnRefusedRenew implements ZfaIdempotencyStorage {
+  _RewritesOnRefusedRenew(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (!renewed) {
+      final existing = await _inner.load(requestId);
+      if (existing != null) {
+        await _inner.commit(existing.copyWith(ownerId: ownerId));
+      }
+    }
+    return renewed;
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Renewal resets `replayPolicy` to `unsafe` whatever the record said.
+final class _FlipsPolicyOnRenew implements ZfaIdempotencyStorage {
+  _FlipsPolicyOnRenew(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (renewed) {
+      final existing = await _inner.load(requestId);
+      if (existing != null) {
+        await _inner.commit(
+          existing.copyWith(replayPolicy: ZfaReplayPolicy.unsafe),
+        );
+      }
+    }
+    return renewed;
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// `commit` seals the status but drops the terminal `wireOutput`.
+final class _DropsCommittedOutput implements ZfaIdempotencyStorage {
+  _DropsCommittedOutput(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) =>
+      _inner.commit(record.copyWith(wireOutput: null));
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// The FIRST read after a commit answers the sealed record with its lease
+/// expiry re-stamped — the commit path writes the row and a trigger-side
+/// re-stamp lands after the caller can already read — while the very next
+/// read answers the row as committed. Every field the suite reads
+/// individually off the sealed record is correct, and a committed record's
+/// lease expiry is never behaviourally observable; only the whole-record read
+/// that lands inside that one-read window can reject this.
+final class _ManglesSealedRecord implements ZfaIdempotencyStorage {
+  _ManglesSealedRecord(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+  final Set<String> _restampOnce = <String>{};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final stored = await _inner.load(requestId);
+    if (stored != null && _restampOnce.remove(requestId)) {
+      // BROKEN: the first read after the commit sees the re-stamped lease.
+      return stored.copyWith(
+        leaseExpiresAtMillis: stored.leaseExpiresAtMillis + 1,
+      );
+    }
+    return stored;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) {
+    _restampOnce.add(record.requestId);
+    return _inner.commit(record);
+  }
+}
+
+/// A REFUSED re-acquire of a committed record un-seals it. The backend
+/// answers `false` honestly, but its acquire path had already written the
+/// challenger's in-flight candidate over the row (an `INSERT OR REPLACE`
+/// that ran before the committed check) — modelled with a shadow map that
+/// `load` prefers, since the reference in-memory store refuses to un-seal a
+/// committed row through its own API.
+final class _DowngradesOnRefusedAcquire implements ZfaIdempotencyStorage {
+  _DowngradesOnRefusedAcquire(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+  final Map<String, ZfaIdempotencyRecord> _shadow =
+      <String, ZfaIdempotencyRecord>{};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async =>
+      _shadow[requestId] ?? await _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final acquired = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (!acquired) {
+      final existing = await _inner.load(record.requestId);
+      if (existing != null &&
+          existing.status == ZfaIdempotencyStatus.committed) {
+        _shadow[record.requestId] = record;
+      }
+    } else {
+      _shadow.remove(record.requestId);
+    }
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) async {
+    _shadow.remove(record.requestId);
+    await _inner.commit(record);
+  }
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async {
+    _shadow.remove(requestId);
+    await _inner.release(requestId, ownerId: ownerId);
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// A refused release of a committed record rewrites its `completedAtMillis`.
+final class _RewritesOnRefusedRelease implements ZfaIdempotencyStorage {
+  _RewritesOnRefusedRelease(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async {
+    final existing = await _inner.load(requestId);
+    if (existing != null && existing.status == ZfaIdempotencyStatus.committed) {
+      await _inner.commit(existing.copyWith(completedAtMillis: 0));
+      return;
+    }
+    await _inner.release(requestId, ownerId: ownerId);
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Compaction keeps the in-flight record but rewrites it on the way through.
+///
+/// The record survives (so a "still there" check passes); only its fields
+/// differ from what was stored, so only the suite's whole-record read of the
+/// in-flight survivor rejects it.
+final class _RewritesInFlightOnCompact implements ZfaIdempotencyStorage {
+  _RewritesInFlightOnCompact(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) async {
+    final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
+    final inFlight = await _inner.load('activeinflight');
+    if (inFlight != null) {
+      // BROKEN: the surviving lease is re-stamped instead of left alone.
+      await _inner.commit(inFlight.copyWith(leaseExpiresAtMillis: 0));
+    }
+    return evicted;
+  }
+}
+
+/// The crash fence is forgotten across a reopen while `load` stays honest.
+///
+/// `load` still answers the fenced record exactly as stored — so the
+/// whole-record read of the fence passes — but `tryAcquire` on the reopened
+/// handback no longer consults it. Only the suite's post-reopen re-acquire
+/// check rejects it.
+final class _ForgetsFenceOnReopen implements ZfaIdempotencyStorage {
+  _ForgetsFenceOnReopen(this._inner, {required this.reopened});
+  final InMemoryIdempotencyStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) {
+    if (!reopened) return _inner.tryAcquire(record, nowMillis: nowMillis);
+    // BROKEN: a reopened handle re-acquires an expired fence.
+    return _inner
+        .load(record.requestId)
+        .then((existing) => existing?.status != ZfaIdempotencyStatus.committed);
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Compaction evicts the right record but rewrites the ones it keeps.
+final class _RewritesIdemOnCompact implements ZfaIdempotencyStorage {
+  _RewritesIdemOnCompact(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) async {
+    final boundary = await _inner.load('boundarycommitted');
+    final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
+    if (boundary != null) {
+      await _inner.commit(boundary.copyWith(completedAtMillis: 0));
+    }
+    return evicted;
+  }
+}
+
+/// The reopened handle unfences an unsafe record: its policy reads back
+/// `safe`, so a recovery worker would be allowed to replay it.
+///
+/// Used through [_runReopened]: only the second open of a backing store is a
+/// reopened handle, the one that unfences.
+final class _UnfencesOnReopen implements ZfaIdempotencyStorage {
+  _UnfencesOnReopen(this._inner, {required this.reopened});
+  final InMemoryIdempotencyStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (record != null &&
+        reopened &&
+        record.replayPolicy == ZfaReplayPolicy.unsafe) {
+      return record.copyWith(replayPolicy: ZfaReplayPolicy.safe);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// The reopened handle reads committed records back without their output.
+///
+/// Used through [_runReopened]: only the second open of a backing store is a
+/// reopened handle.
+final class _LosesIdemFieldOnReopen implements ZfaIdempotencyStorage {
+  _LosesIdemFieldOnReopen(this._inner, {required this.reopened});
+  final InMemoryIdempotencyStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (record != null && reopened) {
+      return record.copyWith(wireOutput: null, completedAtMillis: null);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
   @override
   Future<void> release(String requestId, {required String ownerId}) =>
       _inner.release(requestId, ownerId: ownerId);
@@ -1739,6 +3633,399 @@ final class _ForgetsJournalRecords implements ZfaJournalStorage {
       _inner.compactThrough(sequenceNumber);
   @override
   Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// Appends every record under a recomputed digest, so the storage key the
+/// caller holds no longer names the stored record.
+final class _RewritesDigest implements ZfaJournalStorage {
+  _RewritesDigest(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  @override
+  Future<void> append(ZfaWalRecord record) =>
+      _inner.append(record.copyWith(intentDigest: 'sha256rehashed'));
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// Negates `replaySafe` on the way in.
+final class _FlipsReplaySafe implements ZfaJournalStorage {
+  _FlipsReplaySafe(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  @override
+  Future<void> append(ZfaWalRecord record) =>
+      _inner.append(record.copyWith(replaySafe: !record.replaySafe));
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// `readUncommitted` sees the commit but `readAll` still reports the record
+/// as pending.
+final class _CommitsInvisibleToReadAll implements ZfaJournalStorage {
+  _CommitsInvisibleToReadAll(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<List<ZfaWalRecord>> readAll() async {
+    final all = await _inner.readAll();
+    return <ZfaWalRecord>[
+      for (final record in all) record.copyWith(status: ZfaWalStatus.pending),
+    ];
+  }
+
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// `markCommitted` seals the status but drops the record's payload.
+final class _RewritesOnCommit implements ZfaJournalStorage {
+  _RewritesOnCommit(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) async {
+    final all = await _inner.readAll();
+    for (final record in all) {
+      if (record.recordId == recordId) {
+        await _inner.compactThrough(record.sequence - 1);
+        final tail = (await _inner.readAll())
+            .where((r) => r.sequence > record.sequence)
+            .toList();
+        await _inner.compactThrough(record.sequence);
+        await _inner.append(
+          record.copyWith(
+            status: ZfaWalStatus.committed,
+            wirePayload: const <String, Object?>{},
+          ),
+        );
+        for (final later in tail) {
+          await _inner.append(later);
+        }
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// `compactThrough` evicts the right records but rewrites the survivor.
+final class _RewritesOnJournalCompact implements ZfaJournalStorage {
+  _RewritesOnJournalCompact(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+
+  @override
+  Future<void> compactThrough(int sequenceNumber) async {
+    final survivors = (await _inner.readAll())
+        .where((r) => r.sequence > sequenceNumber)
+        .toList();
+    await _inner.compactThrough(sequenceNumber);
+    for (final record in survivors) {
+      await _inner.compactThrough(record.sequence - 1);
+    }
+    for (final record in survivors) {
+      await _inner.append(record.copyWith(intentName: 'Renamed'));
+    }
+  }
+
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// The reopened handle reads the pending record back with `replaySafe`
+/// flipped — the one flag a replay decision turns on.
+///
+/// Used through [_runReopened]: only the second open of a backing store is a
+/// reopened handle.
+final class _FlipsReplaySafeOnReopen implements ZfaJournalStorage {
+  _FlipsReplaySafeOnReopen(this._inner, {required this.reopened});
+  final InMemoryJournalStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() async =>
+      _flipAll(await _inner.readUncommitted());
+  @override
+  Future<List<ZfaWalRecord>> readAll() async =>
+      _flipAll(await _inner.readAll());
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+
+  List<ZfaWalRecord> _flipAll(List<ZfaWalRecord> records) {
+    if (!reopened) return records;
+    return <ZfaWalRecord>[
+      for (final record in records)
+        record.copyWith(replaySafe: !record.replaySafe),
+    ];
+  }
+}
+
+/// Answers one pending record from `readUncommitted` on a journal nothing was
+/// ever appended to — a stale log the backend failed to isolate per store —
+/// while `readAll` and `maxSequence` stay honestly empty. Pinned by the
+/// fresh-store test's `expectEmpty(readUncommitted())` alone.
+final class _PhantomUncommitted implements ZfaJournalStorage {
+  _PhantomUncommitted(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  static final ZfaWalRecord _phantom = ZfaWalRecord.fromTrusted(
+    sequence: 1,
+    intentName: 'GhostIntent',
+    intentDigest: 'ghost',
+    wirePayload: const <String, Object?>{},
+    replaySafe: true,
+    status: ZfaWalStatus.pending,
+  );
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() async {
+    final stored = await _inner.readUncommitted();
+    return stored.isEmpty ? <ZfaWalRecord>[_phantom] : stored;
+  }
+}
+
+/// `readUncommitted` reports the right NUMBER of appended records but not the
+/// records themselves — every pending record comes back with its payload
+/// swapped for another's. `readAll` is honest. Pinned by the append test's
+/// whole-log `expectEqual(readUncommitted(), …)`: the count matches, so only
+/// the record-level equality can reject it.
+final class _HidesUncommitted implements ZfaJournalStorage {
+  _HidesUncommitted(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() async {
+    final pending = await _inner.readUncommitted();
+    // BROKEN: each pending record's payload is rolled onto its neighbour.
+    return <ZfaWalRecord>[
+      for (var i = 0; i < pending.length; i++)
+        pending[i].copyWith(
+          wirePayload: pending[(i + 1) % pending.length].wirePayload,
+        ),
+    ];
+  }
+}
+
+/// A REOPENED journal handle answers nothing from `readUncommitted` while
+/// `readAll` and `maxSequence` stay honest. The reopen test reads the pending
+/// record through `readUncommitted` FIRST and the whole log through `readAll`
+/// afterwards, so only the pending read's whole-record equality can reject it.
+/// Used through [_runReopened].
+final class _HidesPendingOnReopen implements ZfaJournalStorage {
+  _HidesPendingOnReopen(this._inner, {required this.reopened});
+  final InMemoryJournalStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() async {
+    final pending = await _inner.readUncommitted();
+    if (!reopened) return pending;
+    return const <ZfaWalRecord>[];
+  }
+}
+
+/// A handle drops an entry from the FIRST `readPending` it answers and is
+/// honest on every later read — the lazy-index bug, where a store builds its
+/// pending index at open time and the first read misses what was written
+/// since. The first-handle suite test reads the outbox BEFORE writing
+/// anything, so its first read is the empty one and each of its asserted reads
+/// is honest; the reopen test's `beforeDelivery` read is the only asserted
+/// read that is its handle's first, so only that whole-list equality can
+/// reject it.
+final class _HidesPendingOnFirstRead implements ZfaOutboxStorage {
+  _HidesPendingOnFirstRead(this._inner);
+  final InMemoryOutboxStorage _inner;
+  var _reads = 0;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async {
+    final pending = await _inner.readPending();
+    if (_reads++ > 0 || pending.length < 2) return pending;
+    return pending.skip(1).toList();
+  }
+}
+
+/// A REOPENED handle forgets the high-water mark: `maxSequence` restarts at 0
+/// although the records themselves are still readable. Used through
+/// [_runReopened].
+final class _ResetsMaxSequenceOnReopen implements ZfaJournalStorage {
+  _ResetsMaxSequenceOnReopen(this._inner, {required this.reopened});
+  final InMemoryJournalStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+
+  @override
+  Future<int> maxSequence() =>
+      reopened ? Future<int>.value(0) : _inner.maxSequence();
+}
+
+/// A REOPENED handle answers nothing from `readAll` while `readUncommitted`
+/// and `maxSequence` stay honest. Used through [_runReopened].
+final class _EmptiesReadAllOnReopen implements ZfaJournalStorage {
+  _EmptiesReadAllOnReopen(this._inner, {required this.reopened});
+  final InMemoryJournalStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+
+  @override
+  Future<List<ZfaWalRecord>> readAll() => reopened
+      ? Future<List<ZfaWalRecord>>.value(const <ZfaWalRecord>[])
+      : _inner.readAll();
 }
 
 // ---------------------------------------------------------------------------
@@ -1922,6 +4209,532 @@ final class _ServesLifo implements ZfaOutboxStorage {
   @override
   Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
       _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// Ignores the entry's `createdAtMillis` and stamps the wall clock instead.
+final class _RestampsCreatedAt implements ZfaOutboxStorage {
+  _RestampsCreatedAt(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(
+    entry.copyWith(createdAtMillis: DateTime.now().millisecondsSinceEpoch),
+  );
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// Stores every entry under the same request id.
+final class _RewritesRequestId implements ZfaOutboxStorage {
+  _RewritesRequestId(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) =>
+      _inner.enqueue(entry.copyWith(requestId: 'requnknown'));
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// Blanket-writes the entity type column.
+final class _DropsEntityType implements ZfaOutboxStorage {
+  _DropsEntityType(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) =>
+      _inner.enqueue(entry.copyWith(entityType: ''));
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// Stores the entry but empties its patch — the sync would ship a no-op.
+final class _RewritesPatch implements ZfaOutboxStorage {
+  _RewritesPatch(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) =>
+      _inner.enqueue(entry.copyWith(patchWire: const <String, Object?>{}));
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `markDelivered` marks the id AND rewrites every entry still pending.
+final class _RewritesOnDeliver implements ZfaOutboxStorage {
+  _RewritesOnDeliver(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) async {
+    final stillPending = (await _inner.readPending())
+        .where((e) => e.entryId != entryId)
+        .map((e) => e.copyWith(patchWire: const <String, Object?>{}))
+        .toList();
+    await _inner.markDelivered(entryId);
+    await _inner.replacePending(stillPending);
+  }
+
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `compactDelivered` drops tombstones AND rewrites what stays pending.
+final class _RewritesOnOutboxCompact implements ZfaOutboxStorage {
+  _RewritesOnOutboxCompact(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+
+  @override
+  Future<void> compactDelivered() async {
+    final pending = await _inner.readPending();
+    await _inner.compactDelivered();
+    await _inner.replacePending(<ZfaOutboxEntry>[
+      for (final entry in pending)
+        entry.copyWith(entityKeyWire: const <String, Object?>{}),
+    ]);
+  }
+}
+
+/// `replacePending` stores the entries with their request ids rewritten.
+final class _RewritesOnReplace implements ZfaOutboxStorage {
+  _RewritesOnReplace(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(<ZfaOutboxEntry>[
+        for (final entry in entries) entry.copyWith(requestId: 'reqcoalesced'),
+      ]);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// On a REOPENED handle, re-marking an id that was already delivered is not
+/// a no-op: the backend treats the id as a fresh delivery request and clears
+/// every entry that is still pending — until the next compaction rebuilds the
+/// pending view from the log and the entries reappear.
+///
+/// Used through [_runReopened]: only the second open of a backing store is a
+/// reopened handle, so the first `markDelivered` (before the close) behaves.
+final class _DisturbsPendingOnRedeliver implements ZfaOutboxStorage {
+  _DisturbsPendingOnRedeliver(this._inner, {required this.reopened});
+  final InMemoryOutboxStorage _inner;
+  final bool reopened;
+
+  List<ZfaOutboxEntry> _hidden = const <ZfaOutboxEntry>[];
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+
+  @override
+  Future<void> compactDelivered() async {
+    // The vacuum rebuilds the pending view, so the hidden entries return.
+    await _inner.replacePending(<ZfaOutboxEntry>[
+      ..._hidden,
+      ...await _inner.readPending(),
+    ]);
+    _hidden = const <ZfaOutboxEntry>[];
+    await _inner.compactDelivered();
+  }
+
+  @override
+  Future<void> markDelivered(String entryId) async {
+    await _inner.markDelivered(entryId);
+    if (reopened) {
+      // BROKEN: a re-marked delivery evicts the entries still pending.
+      _hidden = await _inner.readPending();
+      await _inner.replacePending(const <ZfaOutboxEntry>[]);
+    }
+  }
+}
+
+/// On a REOPENED handle `compactDelivered` also drops the oldest pending
+/// entry — a vacuum that ran over the live set because the handle lost track
+/// of which rows were tombstones.
+///
+/// Used through [_runReopened]: only the second open of a backing store is a
+/// reopened handle.
+final class _CompactsPendingOnReopen implements ZfaOutboxStorage {
+  _CompactsPendingOnReopen(this._inner, {required this.reopened});
+  final InMemoryOutboxStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+
+  @override
+  Future<void> compactDelivered() async {
+    final pending = await _inner.readPending();
+    await _inner.compactDelivered();
+    if (reopened) {
+      await _inner.replacePending(
+        pending.isEmpty ? const <ZfaOutboxEntry>[] : pending.skip(1).toList(),
+      );
+    }
+  }
+}
+
+/// The reopened handle reads pending entries back without their key.
+///
+/// Used through [_runReopened]: only the second open of a backing store is a
+/// reopened handle.
+final class _LosesOutboxFieldOnReopen implements ZfaOutboxStorage {
+  _LosesOutboxFieldOnReopen(this._inner, {required this.reopened});
+  final InMemoryOutboxStorage _inner;
+  final bool reopened;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async {
+    final pending = await _inner.readPending();
+    if (!reopened) return pending;
+    return <ZfaOutboxEntry>[
+      for (final entry in pending)
+        entry.copyWith(entityKeyWire: const <String, Object?>{}),
+    ];
+  }
+
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// LIES from `tryAcquire`: reports `false` for a first-time acquisition while
+/// storing the record correctly. State reads are all consistent, so the only
+/// observable deviation is the boolean itself.
+final class _UnderReportsAcquire implements ZfaIdempotencyStorage {
+  _UnderReportsAcquire(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    await _inner.tryAcquire(record, nowMillis: nowMillis);
+    return false;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// LIES from `renew`: claims a non-owner's renewal succeeded, while leaving
+/// the stored lease exactly as it was. Pinned by `expectFalse` alone.
+final class _OverReportsRenew implements ZfaIdempotencyStorage {
+  _OverReportsRenew(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final existing = await _inner.load(requestId);
+    if (existing != null &&
+        existing.status == ZfaIdempotencyStatus.inFlight &&
+        existing.ownerId != ownerId) {
+      return true;
+    }
+    return _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Answers a non-empty list from `loadCheckpoints` for a task that was never
+/// written — but with content every later read ignores (a list of zero
+/// checkpoints is what a correct backend returns; this one pads with a
+/// sentinel for unknown ids only). Pinned by `expectEmpty` alone: the
+/// unknown-id test performs no other read.
+final class _PadsUnknownCheckpoints implements ZfaTaskStorage {
+  _PadsUnknownCheckpoints(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
+      _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) async {
+    final stored = await _inner.loadCheckpoints(taskId);
+    if (stored.isNotEmpty) return stored;
+    return <ZfaTaskCheckpoint>[
+      ZfaTaskCheckpoint.fromTrusted(
+        taskId: taskId,
+        taskName: 'phantom',
+        taskVersion: 0,
+        phaseName: 'phantom',
+        phaseIndex: 0,
+        status: ZfaCheckpointStatus.pending,
+        wireInput: const <String, Object?>{},
+      ),
+    ];
+  }
+}
+
+/// Reports `maxSequence() == 1` on an empty journal — a counter seeded from
+/// the wrong table. Everything else is delegated untouched, so only the
+/// `expectEqual(maxSequence, 0)` and `expectEmpty(readAll)` pair on a fresh
+/// store can see it. Pinned by `expectHasLength` in the append test: a
+/// journal that reports one extra record is rejected on length before any
+/// content comparison.
+final class _SeedsMaxSequence implements ZfaJournalStorage {
+  _SeedsMaxSequence(this._inner);
+  final InMemoryJournalStorage _inner;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+  @override
+  Future<int> maxSequence() async => (await _inner.maxSequence()) + 1;
+}
+
+/// Answers a phantom lease for a `requestId` that was never acquired — a
+/// default row leaked into the read path. Pinned by the acquire test's
+/// `expectNull(load('reqmissing'))`, the only unknown-id read in the suite.
+final class _PhantomLeaseForUnknown implements ZfaIdempotencyStorage {
+  _PhantomLeaseForUnknown(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async =>
+      await _inner.load(requestId) ??
+      ZfaIdempotencyRecord.fromTrusted(
+        requestId: requestId,
+        ownerId: 'nobody',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        wireOutput: const <String, Object?>{'ok': true},
+        completedAtMillis: 0,
+      );
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Serves a pre-seeded entry from a never-written outbox — a stale queue the
+/// backend failed to isolate per store. Pinned by the enqueue test's
+/// `expectEmpty(readPending())` on a fresh store.
+final class _SeededOutbox implements ZfaOutboxStorage {
+  _SeededOutbox(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  static final ZfaOutboxEntry _seed = ZfaOutboxEntry.fromTrusted(
+    entryId: 'outseed',
+    entityType: 'Order',
+    entityKeyWire: const <String, Object?>{'id': 'ordseed'},
+    requestId: 'reqseed',
+    patchWire: const <String, Object?>{'status': 'seeded'},
+    createdAtMillis: 0,
+  );
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async => <ZfaOutboxEntry>[
+    _seed,
+    ...await _inner.readPending(),
+  ];
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// Serves one stale entry from a never-written outbox, and behaves normally
+/// from the first write on. Unlike [_SeededOutbox] the phantom is gone by the
+/// time the suite reads the entries it enqueued, so the fresh-store
+/// `expectEmpty(readPending())` is the only assertion that can reject it.
+final class _SeedsFreshOutbox implements ZfaOutboxStorage {
+  _SeedsFreshOutbox(this._inner);
+  final InMemoryOutboxStorage _inner;
+  var _written = false;
+
+  static final ZfaOutboxEntry _seed = ZfaOutboxEntry.fromTrusted(
+    entryId: 'outfreshseed',
+    entityType: 'Order',
+    entityKeyWire: const <String, Object?>{'id': 'ordfreshseed'},
+    requestId: 'reqfreshseed',
+    patchWire: const <String, Object?>{'status': 'seeded'},
+    createdAtMillis: 0,
+  );
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) {
+    _written = true;
+    return _inner.enqueue(entry);
+  }
+
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) {
+    _written = true;
+    return _inner.replacePending(entries);
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async => _written
+      ? _inner.readPending()
+      : <ZfaOutboxEntry>[_seed, ...await _inner.readPending()];
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
