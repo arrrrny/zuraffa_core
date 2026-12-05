@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart' as durable;
 import 'package:zuraffa_core/runtime.dart' as runtime;
+import 'package:zuraffa_core/testing.dart' as testing;
 // The test body probes the umbrella unprefixed; the three prefixed imports
 // above exist for the barrel-isolation assertions only.
 // ignore: unused_import
@@ -396,6 +397,58 @@ void main() {
             'ZfaPersistenceDescriptor',
             'ZfaLink',
             'SocketZfaLink',
+            'InMemoryZfaStore',
+          }),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'lib/testing.dart exports exactly the shared storage conformance suites and nothing from the runtime, durable, link, or store barrels',
+      () {
+        final testingSymbols = _resolveExportedPublicSymbols(
+          'lib/testing.dart',
+        );
+
+        // An exact-set pin: the barrel is a complete `show` list, so any new
+        // export is a deliberate act that updates this test in the same PR.
+        expect(testingSymbols, <String>{
+          'ZfaConformanceExpectEqualFn',
+          'ZfaConformanceFailFn',
+          'ZfaConformanceGroupFn',
+          'ZfaConformanceHarness',
+          'ZfaConformanceTearDownFn',
+          'ZfaConformanceTestFn',
+          'runIdempotencyStorageConformanceSuite',
+          'runJournalStorageConformanceSuite',
+          'runOutboxStorageConformanceSuite',
+          'runTaskStorageConformanceSuite',
+        });
+
+        // Compile-time verification that the suite entrypoints resolve through
+        // the testing barrel without a runner dependency.
+        expect(testing.ZfaConformanceHarness, isNotNull);
+        expect(testing.runTaskStorageConformanceSuite, isNotNull);
+        expect(testing.runIdempotencyStorageConformanceSuite, isNotNull);
+        expect(testing.runJournalStorageConformanceSuite, isNotNull);
+        expect(testing.runOutboxStorageConformanceSuite, isNotNull);
+
+        // The suite library must stay free of runner coupling and of every
+        // runtime type: the backends it exercises are supplied by the caller.
+        expect(
+          testingSymbols.intersection(<String>{
+            'ZfaUseCase',
+            'ZfaContext',
+            'Result',
+            'AppFailure',
+            'ZfaPersistenceDescriptor',
+            'ZfaTask',
+            'ZfaTaskStorage',
+            'ZfaIdempotencyStorage',
+            'ZfaJournalStorage',
+            'ZfaOutboxStorage',
+            'ZfaLink',
             'InMemoryZfaStore',
           }),
           isEmpty,
