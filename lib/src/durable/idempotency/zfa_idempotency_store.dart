@@ -120,7 +120,7 @@ final class InMemoryIdempotencyStorage implements ZfaIdempotencyStorage {
     final existing = _records[requestId];
     if (existing == null ||
         existing.status != ZfaIdempotencyStatus.inFlight ||
-        existing.ownerId == ownerId) {
+        existing.ownerId != ownerId) {
       return false;
     }
 
