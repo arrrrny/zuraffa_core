@@ -422,6 +422,42 @@ void main() {
       expect(d1.toString(), contains('acquired: true'));
     });
 
+    test('decision hashCode pins the field order', () {
+      const envelope = <String, Object?>{'v': 1};
+      final d = ZfaIdempotencyDecision(
+        acquired: true,
+        state: ZfaIdempotencyState.committed,
+        envelope: envelope,
+      );
+      // Recompute the hash from the real fields in declaration order: an
+      // argument swap in the lib's Object.hash call no longer matches.
+      expect(
+        d.hashCode,
+        Object.hash(true, ZfaIdempotencyState.committed, envelope),
+      );
+    });
+
+    test('commit is owner-fenced: a non-holder cannot commit the lease', () {
+      final storage = InMemoryZfaIdempotencyStorage();
+      final store = ZfaIdempotencyStore(storage: storage);
+      store.tryAcquire(
+        key: 'k1',
+        owner: 'a',
+        lease: const Duration(seconds: 30),
+        replaySafe: true,
+      );
+
+      final denied = store.commit(
+        key: 'k1',
+        owner: 'b',
+        envelope: const <String, Object?>{'v': 1},
+      );
+
+      expect(denied, isA<Err<ZfaIdempotencyEntry, AppFailure>>());
+      // The lease is untouched: still in flight under 'a', never committed.
+      expect(storage.read('k1')!.state, ZfaIdempotencyState.inFlight);
+    });
+
     test('exposes the storage seam it persists through', () {
       final storage = InMemoryZfaIdempotencyStorage();
       final store = ZfaIdempotencyStore(storage: storage);
