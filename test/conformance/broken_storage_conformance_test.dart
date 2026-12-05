@@ -506,6 +506,69 @@ void main() {
         );
       },
     );
+    test('refuses a fresh acquire offered exactly at the epoch', () async {
+      _expectRejected(
+        await run((inner) => _RefusesFreshAcquireAtEpoch(inner, onAttempt: 1)),
+        'refuses a fresh acquire offered exactly at the epoch',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test('opens the takeover gate one millisecond before the lease', () async {
+      _expectRejected(
+        await run((inner) => _OpensGateOneMsEarly(inner, onAttempt: 3)),
+        'opens the takeover gate one millisecond before the lease',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test(
+      'damages the incumbent for one read after a refused takeover',
+      () async {
+        _expectRejected(
+          await run(
+            (inner) =>
+                _BruisesOnceOnAttempt(inner, onAttempt: 3, afterGrant: false),
+          ),
+          'damages the incumbent for one read after a refused takeover',
+          expected: [_On.idemExpiry],
+        );
+      },
+    );
+    test('damages the stored record for one read after a takeover', () async {
+      _expectRejected(
+        await run(
+          (inner) =>
+              _BruisesOnceOnAttempt(inner, onAttempt: 4, afterGrant: true),
+        ),
+        'damages the stored record for one read after a takeover',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test('damages the incumbent for one read after a LATER refusal', () async {
+      _expectRejected(
+        await run(
+          (inner) =>
+              _BruisesOnceOnAttempt(inner, onAttempt: 5, afterGrant: false),
+        ),
+        'damages the incumbent for one read after a later refusal',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test('keeps gating on the displaced boundary after a takeover', () async {
+      _expectRejected(
+        await run(
+          (inner) => _KeepsStaleBoundaryAfterTakeover(inner, onAttempt: 5),
+        ),
+        'keeps gating on the displaced boundary after a takeover',
+        expected: [_On.idemExpiry],
+      );
+    });
+    test('refuses a takeover at the exact boundary, once', () async {
+      _expectRejected(
+        await run((inner) => _RefusesOnceAtBoundary(inner, onAttempt: 6)),
+        'refuses a takeover at the exact boundary',
+        expected: [_On.idemExpiry],
+      );
+    });
     test(
       'stores every lease 1000ms earlier than it was acquired with',
       () async {
@@ -4682,6 +4745,201 @@ final class _PhantomLeaseForUnknown implements ZfaIdempotencyStorage {
   @override
   Future<int> compactExpired({required int beforeMillis}) =>
       _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// A decorator that stores and loads honestly and lets a subclass intercept
+/// ONE `tryAcquire` — the [onAttempt]-th against its request id — with the
+/// incumbent in hand. Every other call, and every other method, goes straight
+/// through. A deleted probe assertion survives whenever a backend trips that
+/// assertion AND another in the same test; scoping the breakage to a single
+/// attempt is what makes each negative proof about exactly one clause.
+abstract base class _TakeoverAttemptHook implements ZfaIdempotencyStorage {
+  _TakeoverAttemptHook(this._inner, {required this.onAttempt});
+
+  final InMemoryIdempotencyStorage _inner;
+  final int onAttempt;
+  final Map<String, int> _attempts = {};
+
+  /// Returns the verdict to report; `null` forwards to the honest store.
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  );
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final attempt = (_attempts[record.requestId] ?? 0) + 1;
+    _attempts[record.requestId] = attempt;
+    final incumbent = await _inner.load(record.requestId);
+    if (attempt == onAttempt) {
+      return await intercept(record, nowMillis, incumbent) ??
+          _inner.tryAcquire(record, nowMillis: nowMillis);
+    }
+    return _inner.tryAcquire(record, nowMillis: nowMillis);
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      _inner.release(requestId, ownerId: ownerId);
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Refuses a FRESH acquire offered exactly at the epoch — a backend whose
+/// "unknown id" path rejects `nowMillis == 0`. Pinned by the expiry test's
+/// epoch-lease seed, the only acquire in that test on an unseen id.
+final class _RefusesFreshAcquireAtEpoch extends _TakeoverAttemptHook {
+  _RefusesFreshAcquireAtEpoch(super.inner, {required super.onAttempt});
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => incumbent == null && nowMillis == 0 ? false : null;
+}
+
+/// Opens the takeover gate exactly ONE millisecond before the stored lease —
+/// on the hook's attempt only. The challenger at `lease - 1` gets in while
+/// every whole-record read stays honest and the exact-boundary grant still
+/// succeeds. Pinned by the expiry test's refused probe at `lease - 1`.
+final class _OpensGateOneMsEarly extends _TakeoverAttemptHook {
+  _OpensGateOneMsEarly(super.inner, {required super.onAttempt});
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    if (incumbent == null) return null;
+    if (incumbent.leaseExpiresAtMillis - nowMillis != 1) return null;
+    final granted = await _inner.tryAcquire(
+      record,
+      nowMillis: incumbent.leaseExpiresAtMillis,
+    );
+    return granted;
+  }
+}
+
+/// After a takeover, keeps gating on the DISPLACED incumbent's lease: the new
+/// record is stored, but the boundary stays at the old 5000, so a second
+/// takeover at 8000 sails through. Pinned by the expiry test's refused probe
+/// against the renewed boundary.
+final class _KeepsStaleBoundaryAfterTakeover extends _TakeoverAttemptHook {
+  _KeepsStaleBoundaryAfterTakeover(super.inner, {required super.onAttempt});
+
+  ZfaIdempotencyRecord? _stale;
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final incumbent = await _inner.load(record.requestId);
+    final granted = await super.tryAcquire(record, nowMillis: nowMillis);
+    if (granted && incumbent != null && _stale == null) _stale = incumbent;
+    return granted;
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    final stale = _stale;
+    if (stale == null || incumbent == null) return null;
+    if (nowMillis < stale.leaseExpiresAtMillis) return null;
+    return _inner.tryAcquire(record, nowMillis: incumbent.leaseExpiresAtMillis);
+  }
+}
+
+/// Damages ONLY a field the takeover gate never consults (`partialOutput`),
+/// and only as a READ-VIEW: the inner store is never written, `load` serves
+/// a bruised copy of the record for the reads between the hook's attempt and
+/// the next acquire against that id. The whole-record read right after the
+/// attempt disagrees while every probe before and after is unaffected — which
+/// is what makes the proof about that ONE read rather than about the gate.
+final class _BruisesOnceOnAttempt extends _TakeoverAttemptHook {
+  _BruisesOnceOnAttempt(
+    super.inner, {
+    required super.onAttempt,
+    required this.afterGrant,
+  });
+
+  /// Whether the damage lands after a GRANTED takeover (the record now
+  /// stored is the challenger's) or after a REFUSED one (the incumbent stays).
+  final bool afterGrant;
+  String? _bruisedId;
+
+  static const _bruise = <String, Object?>{'bruised': true};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (_bruisedId == requestId && record != null) {
+      return record.copyWith(partialOutput: _bruise);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) {
+    _bruisedId = null;
+    return super.tryAcquire(record, nowMillis: nowMillis);
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    if (incumbent == null) return null;
+    final granted = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (granted == afterGrant) _bruisedId = record.requestId;
+    return granted;
+  }
+}
+
+/// Keeps the takeover gate shut through the stored lease on ONE attempt —
+/// the clock runs behind by exactly the lease's remaining life, so the grant
+/// at the exact boundary is refused. Pinned by the expiry test's granted probe
+/// at the challenger's own boundary.
+final class _RefusesOnceAtBoundary extends _TakeoverAttemptHook {
+  _RefusesOnceAtBoundary(super.inner, {required super.onAttempt});
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => incumbent == null ? null : false;
 }
 
 /// Gates takeovers as though the clock ran 1000ms AHEAD, while storing and
