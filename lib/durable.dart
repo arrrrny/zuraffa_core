@@ -15,6 +15,7 @@ export 'src/durable/store/zfa_store_adapter.dart';
 export 'src/durable/store/zfa_type_registry.dart';
 export 'src/durable/store/in_memory_zfa_store.dart';
 export 'src/durable/store/fault_injecting_store_adapter.dart';
+export 'src/durable/idempotency/zfa_idempotency_store.dart';
 export 'src/durable/sync/zfa_sync_outbox.dart';
 export 'src/durable/wal/zfa_supervisor.dart';
 export 'src/durable/wal/zfa_wal_journal.dart';
