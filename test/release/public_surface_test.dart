@@ -322,7 +322,7 @@ void main() {
     () {
       const spec = ZfaLayerSpec(
         publicExports: <String>['ZfaLayerSpec'],
-        persistence: const ZfaPersistenceDescriptor.inMemory(),
+        persistence: ZfaPersistenceDescriptor.inMemory(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.inProcess,
         diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
