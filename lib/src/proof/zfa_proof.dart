@@ -1,7 +1,8 @@
 /// The proof layer of the kernel (ZFC-016): the deterministic machinery a
 /// proof needs to show its own strength.
 ///
-/// - [ZfaVirtualClock] — deterministic virtual time, never the wall clock.
+/// - [ZfaVirtualClock] — deterministic virtual time, never the wall clock
+///   (the kernel's `ZfaClock`, re-exported from the runtime).
 /// - [ZfaSignalLeakDetector] — weak-reference leak detection for an owner's
 ///   reactive island.
 /// - [ZfaBoundaryFuzzRunner] — descriptor-derived malformed-input coverage of
@@ -16,6 +17,6 @@ export 'zfa_boundary_fuzz_runner.dart';
 export 'zfa_proof_harness.dart';
 export 'zfa_proof_suite.dart';
 export 'zfa_signal_leak_detector.dart';
-export 'zfa_virtual_clock.dart';
+export '../runtime/context/zfa_virtual_clock.dart';
 export 'zfa_wire_boundary_proof.dart';
 export 'zfa_world_differential_gate.dart';

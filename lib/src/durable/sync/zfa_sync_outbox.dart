@@ -1,0 +1,428 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+part 'zfa_sync_outbox.zorphy.dart';
+
+/// A type-erased, durable sync-outbox entry as the storage seam sees it
+/// (ZFC-023, #79 ruling row 3).
+///
+/// [ZfaOutboxStorage] operates on this non-generic record so one storage
+/// backend serves every entity type; the typed [ZfaSyncOutbox] bridges typed
+/// keys and `ZorphyPatch<T>` through a [ZfaOutboxCodec] without touching
+/// Layer 0's `ZorphyEntityDescriptor`.
+///
+/// [entityKeyWire] is a map, never a bare scalar, so the wire validation is
+/// strict and dynamic-free: a single-field key encodes as
+/// `<String, Object?>{'id': k}` through `ZfaOutboxCodec.encodeKey`.
+@ZorphyValue()
+@immutable
+class $ZfaOutboxEntry {
+  final String entryId;
+  final String entityType;
+  final Map<String, Object?> entityKeyWire;
+  final String requestId;
+  final Map<String, Object?> patchWire;
+  final int createdAtMillis;
+
+  const $ZfaOutboxEntry({
+    required this.entryId,
+    required this.entityType,
+    required this.entityKeyWire,
+    required this.requestId,
+    required this.patchWire,
+    required this.createdAtMillis,
+  });
+}
+
+/// Persistence contract for pending entity mutations awaiting sync.
+abstract interface class ZfaOutboxStorage {
+  /// Appends [entry]; an entry with the same [ZfaOutboxEntry.entryId] replaces
+  /// the existing one in place (an enqueue is an upsert, never a duplicate).
+  Future<void> enqueue(ZfaOutboxEntry entry);
+
+  /// The pending entries in FIFO order (oldest [ZfaOutboxEntry.createdAtMillis]
+  /// first), as an unmodifiable snapshot.
+  Future<List<ZfaOutboxEntry>> readPending();
+
+  /// Marks [entryId] delivered (a tombstone the next [compactDelivered] drops).
+  /// Idempotent: marking an unknown or already-delivered id is a no-op.
+  Future<void> markDelivered(String entryId);
+
+  /// Atomically replaces the whole pending set with [entries] — the
+  /// coalesced/merged queue a flush wrote back. Delivered tombstones are kept.
+  Future<void> replacePending(List<ZfaOutboxEntry> entries);
+
+  /// Drops every delivered tombstone. Pending entries are never touched.
+  Future<void> compactDelivered();
+}
+
+/// Pure-Dart in-memory [ZfaOutboxStorage] for proofs, tests and the
+/// in-memory persistence descriptor.
+final class InMemoryOutboxStorage implements ZfaOutboxStorage {
+  final List<ZfaOutboxEntry> _pending = <ZfaOutboxEntry>[];
+  final Set<String> _delivered = <String>{};
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) async {
+    final index = _pending.indexWhere((e) => e.entryId == entry.entryId);
+    if (index >= 0) {
+      _pending[index] = entry;
+    } else {
+      _pending.add(entry);
+    }
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async =>
+      List<ZfaOutboxEntry>.unmodifiable(
+        _pending.toList()
+          ..sort((a, b) => a.createdAtMillis.compareTo(b.createdAtMillis)),
+      );
+
+  @override
+  Future<void> markDelivered(String entryId) async {
+    _delivered.add(entryId);
+    _pending.removeWhere((e) => e.entryId == entryId);
+  }
+
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) async {
+    _pending
+      ..clear()
+      ..addAll(entries);
+  }
+
+  @override
+  Future<void> compactDelivered() async => _delivered.clear();
+}
+
+/// How a divergent three-way merge is resolved: which side's value wins the
+/// overlapping paths, or whether the flush aborts (ZFC-013, #79 ruling Q10).
+enum ZfaConflictStrategy {
+  /// Disjoint field changes compose automatically via `ZorphyPatch.compose`
+  /// (`remote` first, then `local`, so the local value wins the overlap).
+  localWins,
+
+  /// Disjoint field changes compose automatically; the remote value wins the
+  /// overlap (`local` first, then `remote`).
+  remoteWins,
+
+  /// Any overlapping key set to different values aborts the flush with
+  /// `Result.err(ConflictFailure.fromTrusted(...))`; the queue is kept.
+  failOnConflict,
+}
+
+/// Bridges typed entity keys / patches and [ZfaOutboxEntry]'s wire maps
+/// (ZFC-023, #79 ruling row 3 / Q19).
+///
+/// The decoders return zorphy 3.0.3's `ZorphyBoundaryResult<T>` so generated
+/// `Patch.fromWire` functions plug in directly without adapter wrappers;
+/// inside [ZfaSyncOutbox] a `BoundaryErr` maps to a typed
+/// `BoundaryViolationFailure`, never a raw cast.
+abstract interface class ZfaOutboxCodec<T extends ZorphyEntityBase<K>, K> {
+  Map<String, Object?> encodeKey(K key);
+  Map<String, Object?> encodePatch(ZorphyPatch<T> patch);
+  ZorphyBoundaryResult<K> decodeKey(Map<String, Object?> wire);
+  ZorphyBoundaryResult<ZorphyPatch<T>> decodePatch(Map<String, Object?> wire);
+}
+
+/// One mutation the flush produced: the key it targets, the merged patch to
+/// send, and the outbox entry ids it replaces (so a coalesced key can retire
+/// several queued entries at once).
+final class ZfaDecodedOutboxMutation {
+  final String key;
+  final ZorphyPatch<Object?> patch;
+  final List<String> replacesEntryIds;
+
+  const ZfaDecodedOutboxMutation({
+    required this.key,
+    required this.patch,
+    required this.replacesEntryIds,
+  });
+}
+
+/// Three-way merge of two patches that diverged from a common base (ZFC-013).
+///
+/// [local] and [remote] are the deltas each replica applied since the base
+/// both started from:
+///
+/// - **Disjoint edits** — [ZorphyPatch.conflictingPaths] is empty, so the two
+///   deltas touch different fields and compose under every [strategy].
+/// - **Convergent edits** — both sides changed the same field to the *same*
+///   value; the overlap is not a conflict and the merge succeeds.
+/// - **Divergent edits** — the conflict set holds a path the two sides set to
+///   *different* values. [strategy] decides: [ZfaConflictStrategy.localWins]
+///   applies remote then local, [ZfaConflictStrategy.remoteWins] applies local
+///   then remote, and [ZfaConflictStrategy.failOnConflict] returns
+///   `Result.err(ConflictFailure(code: 'sync.conflict'))` listing the
+///   conflicting pointers in a stable, sorted order.
+///
+/// The merge is pure and reflection-free: it reads only the patches' changed
+/// paths, their wire values, and their composition.
+Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
+  required ZorphyPatch<T> local,
+  required ZorphyPatch<T> remote,
+  ZfaConflictStrategy strategy = ZfaConflictStrategy.failOnConflict,
+}) {
+  final localWire = local.toWire();
+  final remoteWire = remote.toWire();
+  // Keep only the overlaps the two sides set to DIFFERENT values; an overlap
+  // both sides resolved to the same value is convergent, not a conflict.
+  final divergent = <String>{
+    for (final pointer in local.conflictingPaths(remote))
+      if (localWire[pointer.substring(1)] != remoteWire[pointer.substring(1)])
+        pointer,
+  };
+  if (divergent.isEmpty) {
+    return Result<ZorphyPatch<T>, AppFailure>.ok(local.composePatches(remote));
+  }
+  switch (strategy) {
+    case ZfaConflictStrategy.localWins:
+      return Result<ZorphyPatch<T>, AppFailure>.ok(
+        remote.composePatches(local),
+      );
+    case ZfaConflictStrategy.remoteWins:
+      return Result<ZorphyPatch<T>, AppFailure>.ok(
+        local.composePatches(remote),
+      );
+    case ZfaConflictStrategy.failOnConflict:
+      final paths = divergent.toList()..sort();
+      return Result<ZorphyPatch<T>, AppFailure>.err(
+        ConflictFailure.fromTrusted(
+          message: 'Three-way merge conflict on: ${paths.join(', ')}',
+          code: 'sync.conflict',
+          isRetryable: false,
+        ),
+      );
+  }
+}
+
+/// An offline-first queue of unsynced entity patches backed by
+/// [ZfaOutboxStorage] (ZFC-013, #79 ruling Q8).
+///
+/// While a replica is offline every local edit is [enqueue]d as an
+/// [ZfaOutboxEntry] keyed by the entity's principal key; the queue holds one
+/// cumulative entry per key (a repeated edit composes onto the queued patch).
+/// On reconnect [flush] three-way merges each queued patch against the
+/// server's patch for the same key ([zfaMergeThreeWay]) and the
+/// [conflictStrategy]:
+///
+/// - a key the server did not touch flushes as the local patch alone;
+/// - a key both sides touched merges when the edits are disjoint or the
+///   strategy resolves the overlap;
+/// - under [ZfaConflictStrategy.failOnConflict] the first divergent key aborts
+///   the flush with the typed conflict and leaves the queue intact, so a
+///   later flush retries the whole batch.
+///
+/// [T] is the entity type the queued patches apply to; [K] is that entity's
+/// principal-key type, so the queue cannot mix keys of different types.
+final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
+  /// Creates an outbox over [storage] bridged by [codec].
+  ZfaSyncOutbox({
+    required ZfaOutboxStorage storage,
+    required ZfaOutboxCodec<T, K> codec,
+    ZfaConflictStrategy conflictStrategy = ZfaConflictStrategy.failOnConflict,
+    int Function()? createdAtMillis,
+  }) : _storage = storage,
+       _codec = codec,
+       _conflictStrategy = conflictStrategy,
+       _nowMillis = createdAtMillis ?? _systemNowMillis;
+
+  final ZfaOutboxStorage _storage;
+  final ZfaOutboxCodec<T, K> _codec;
+  final ZfaConflictStrategy _conflictStrategy;
+  final int Function() _nowMillis;
+
+  static int _systemNowMillis() => DateTime.now().millisecondsSinceEpoch;
+
+  /// Whether the queue holds no unsynced entry.
+  Future<bool> get isEmpty async => (await _storage.readPending()).isEmpty;
+
+  /// The number of pending entries.
+  Future<int> get pendingCount async => (await _storage.readPending()).length;
+
+  /// The typed keys with a pending entry, as an unmodifiable snapshot.
+  Future<List<K>> get pendingKeys async {
+    final keys = <K>[];
+    for (final entry in await _storage.readPending()) {
+      final outcome = _decodeKey(entry);
+      if (outcome is Ok<K, AppFailure>) keys.add(outcome.value);
+    }
+    return List<K>.unmodifiable(keys);
+  }
+
+  /// Queues [patch] for [key] under [requestId], composing onto the entry
+  /// already queued for that key.
+  Future<void> enqueue(
+    K key,
+    ZorphyPatch<T> patch, {
+    required String requestId,
+    ZfaContext? context,
+  }) async {
+    final keyWire = _codec.encodeKey(key);
+    final pending = await _storage.readPending();
+    for (final entry in pending) {
+      if (_sameKey(entry.entityKeyWire, keyWire)) {
+        final patchOutcome = _decodePatch(entry);
+        if (patchOutcome is Err<ZorphyPatch<T>, AppFailure>) {
+          // The queued entry for this key is undecodable, so its patch cannot
+          // be composed. Overwrite it in place (same [entryId]) with the fresh
+          // patch: an enqueue is an upsert, so this replaces the corrupt entry
+          // instead of leaving it in `_pending` to block every future atomic
+          // flush.
+          await _storage.enqueue(
+            ZfaOutboxEntry.fromTrusted(
+              entryId: entry.entryId,
+              entityType: entry.entityType,
+              entityKeyWire: keyWire,
+              requestId: requestId,
+              patchWire: _codec.encodePatch(patch),
+              createdAtMillis: entry.createdAtMillis,
+            ),
+          );
+          return;
+        }
+        final existing = (patchOutcome as Ok<ZorphyPatch<T>, AppFailure>).value;
+        final composed = existing.composePatches(patch);
+        await _storage.enqueue(
+          ZfaOutboxEntry.fromTrusted(
+            entryId: entry.entryId,
+            entityType: entry.entityType,
+            entityKeyWire: keyWire,
+            requestId: requestId,
+            patchWire: _codec.encodePatch(composed),
+            createdAtMillis: entry.createdAtMillis,
+          ),
+        );
+        return;
+      }
+    }
+    await _storage.enqueue(
+      ZfaOutboxEntry.fromTrusted(
+        entryId: _entryIdFor(requestId, keyWire),
+        entityType: _entityTypeName,
+        entityKeyWire: keyWire,
+        requestId: requestId,
+        patchWire: _codec.encodePatch(patch),
+        createdAtMillis: _nowMillis(),
+      ),
+    );
+  }
+
+  /// Three-way merges every queued patch against [remotePatches] and returns
+  /// the merged patch per key, marking the flushed entries delivered.
+  ///
+  /// [remotePatches] maps a key to the patch the server applied since the
+  /// shared base; a key absent from it is treated as untouched remotely. The
+  /// flush is atomic: the first conflict (or codec boundary error) returns an
+  /// `Err` and keeps the whole queue for a later retry.
+  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> flush(
+    Map<K, ZorphyPatch<T>> remotePatches, {
+    ZfaContext? context,
+  }) async {
+    final pending = await _storage.readPending();
+    final merged = <K, ZorphyPatch<T>>{};
+    final flushedEntryIds = <String>[];
+    for (final entry in pending) {
+      final keyOutcome = _decodeKey(entry);
+      if (keyOutcome is Err<K, AppFailure>) {
+        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
+          keyOutcome.failure,
+        );
+      }
+      final key = (keyOutcome as Ok<K, AppFailure>).value;
+      final patchOutcome = _decodePatch(entry);
+      if (patchOutcome is Err<ZorphyPatch<T>, AppFailure>) {
+        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
+          patchOutcome.failure,
+        );
+      }
+      final local = (patchOutcome as Ok<ZorphyPatch<T>, AppFailure>).value;
+      final theirPatch = remotePatches[key];
+      var resolved = local;
+      if (theirPatch != null) {
+        final outcome = zfaMergeThreeWay<T>(
+          local: local,
+          remote: theirPatch,
+          strategy: _conflictStrategy,
+        );
+        switch (outcome) {
+          case Ok<ZorphyPatch<T>, AppFailure>(:final value):
+            resolved = value;
+          case Err<ZorphyPatch<T>, AppFailure>(:final failure):
+            return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+        }
+      }
+      // A repeated key (two entries for one entity) composes onto the merged.
+      final existing = merged[key];
+      merged[key] = existing == null
+          ? resolved
+          : existing.composePatches(resolved);
+      flushedEntryIds.add(entry.entryId);
+    }
+    // Nothing is marked delivered until every entry has resolved: the flush
+    // is atomic, so a failing decode or conflict leaves the queue intact.
+    for (final entryId in flushedEntryIds) {
+      await _storage.markDelivered(entryId);
+    }
+    return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(merged);
+  }
+
+  Result<K, AppFailure> _decodeKey(ZfaOutboxEntry entry) {
+    final result = _codec.decodeKey(entry.entityKeyWire);
+    switch (result) {
+      case BoundaryOk<K>(:final value):
+        return Result<K, AppFailure>.ok(value);
+      case BoundaryErr<K>(:final targetType, :final violations):
+        return Result<K, AppFailure>.err(
+          BoundaryViolationFailure.fromTrusted(
+            message:
+                'Outbox entry "${entry.entryId}" has an undecodable key '
+                '(expected $targetType).',
+            violations: violations,
+            isRetryable: false,
+            code: 'outbox_key_decode_failed',
+          ),
+        );
+    }
+  }
+
+  Result<ZorphyPatch<T>, AppFailure> _decodePatch(ZfaOutboxEntry entry) {
+    final result = _codec.decodePatch(entry.patchWire);
+    switch (result) {
+      case BoundaryOk<ZorphyPatch<T>>(:final value):
+        return Result<ZorphyPatch<T>, AppFailure>.ok(value);
+      case BoundaryErr<ZorphyPatch<T>>(:final targetType, :final violations):
+        return Result<ZorphyPatch<T>, AppFailure>.err(
+          BoundaryViolationFailure.fromTrusted(
+            message:
+                'Outbox entry "${entry.entryId}" has an undecodable patch '
+                '(expected $targetType).',
+            violations: violations,
+            isRetryable: false,
+            code: 'outbox_patch_decode_failed',
+          ),
+        );
+    }
+  }
+
+  static String get _entityTypeName => 'ZorphyEntity';
+
+  static String _entryIdFor(String requestId, Map<String, Object?> keyWire) {
+    final keys = keyWire.keys.toList()..sort();
+    final body = keys
+        .map((k) => '${ZorphyPatchWire.pointerToken(k)}=${keyWire[k]}')
+        .join('&');
+    return '$requestId:$body';
+  }
+
+  static bool _sameKey(Map<String, Object?> a, Map<String, Object?> b) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (!b.containsKey(entry.key) || b[entry.key] != entry.value) {
+        return false;
+      }
+    }
+    return true;
+  }
+}

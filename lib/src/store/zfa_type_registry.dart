@@ -1,6 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 /// A reflection-free registry of entity descriptors (ZFC-008).
 ///

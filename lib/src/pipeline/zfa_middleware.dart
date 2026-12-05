@@ -1,8 +1,6 @@
 import 'package:meta/meta.dart';
 
-import '../context/zfa_context.dart';
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 /// The terminal, innermost step of a [ZfaPipeline] (ZFC-005).
 ///
@@ -79,11 +77,12 @@ class ZfaPipeline<I, O> {
   /// The returned future completes with the result produced by the outermost
   /// layer that returned — the handler's result when every layer delegates.
   ///
-  /// A thrown [AppFailure] is caught here and returned as an [Err]: the
-  /// checkpoint both this class and [ZfaReactionBus] document —
-  /// [ZfaContext.throwIfCancelled] — *throws* the matching typed failure, so this
-  /// boundary is what keeps the public API's "typed failures only" contract
-  /// (AGENTS.md rule 4) true for a middleware that follows it.
+  /// A thrown abort is caught here and returned as an [Err]: the checkpoint both
+  /// this class and [ZfaReactionBus] document — [ZfaContext.throwIfCancelled] —
+  /// *throws* the [ZfaContextAbortedException] wrapping the matching typed
+  /// failure, and an [AppFailure] a middleware raises by hand is caught too, so
+  /// this boundary is what keeps the public API's "typed failures only"
+  /// contract (AGENTS.md rule 4) true for a middleware that follows it.
   Future<Result<O, AppFailure>> run(
     I input,
     ZfaContext context, {
@@ -96,6 +95,8 @@ class ZfaPipeline<I, O> {
     }
     try {
       return await next(input, context);
+    } on ZfaContextAbortedException catch (aborted) {
+      return Err<O, AppFailure>(aborted.failure);
     } on AppFailure catch (failure) {
       return Err<O, AppFailure>(failure);
     }

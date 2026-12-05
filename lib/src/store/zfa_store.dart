@@ -1,7 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
+import 'package:zuraffa_core/runtime.dart';
 import '../signals/zfa_signals.dart';
 import 'zfa_document.dart';
 import 'zfa_query.dart';

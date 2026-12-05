@@ -5,8 +5,7 @@ import 'dart:isolate';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
-import '../usecase/zfa_usecase.dart' show StreamBackpressurePolicy;
+import 'package:zuraffa_core/runtime.dart';
 
 /// Decodes a patch's wire map back into a typed [ZorphyPatch].
 ///
@@ -152,10 +151,10 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
 
 /// An in-memory [ZfaLink] that loops every sent frame back on its own
 /// [patches] stream — the same-isolate transport.
-final class LoopbackZfaLink<T> extends _ZfaLinkBase<T> {
+final class InMemoryZfaLink<T> extends _ZfaLinkBase<T> {
   /// Creates a loopback link that decodes incoming frames through [decoder],
   /// bounding their delivery with [backpressure] when given.
-  LoopbackZfaLink(super.decoder, {super.backpressure});
+  InMemoryZfaLink(super.decoder, {super.backpressure});
 
   @override
   Future<void> _writeFrame(Map<String, Object?> frame) async => receive(frame);

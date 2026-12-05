@@ -141,5 +141,22 @@ void main() {
       expect(slice, isA<AsyncSliceFailed<int>>());
       expect((slice as AsyncSliceFailed<int>).failure, same(failure));
     });
+
+    test('errorOrNull is null on Ok and the failure on Err', () {
+      final ok = Result<int, AppFailure>.ok(1);
+      final failure = AppFailure.unexpected(message: 'x');
+      final err = Result<int, AppFailure>.err(failure);
+      expect(ok.errorOrNull, isNull);
+      expect(err.errorOrNull, same(failure));
+    });
+
+    test('valueOrNull is the value on Ok and null on Err', () {
+      final ok = Result<int, AppFailure>.ok(7);
+      final err = Result<int, AppFailure>.err(
+        AppFailure.unexpected(message: 'x'),
+      );
+      expect(ok.valueOrNull, 7);
+      expect(err.valueOrNull, isNull);
+    });
   });
 }

@@ -1,0 +1,193 @@
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:test/test.dart';
+
+List<File> _dartFilesIn(Directory dir) {
+  if (!dir.existsSync()) return const <File>[];
+  return dir
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where((file) => file.path.endsWith('.dart'))
+      .toList(growable: false)
+    ..sort((a, b) => a.path.compareTo(b.path));
+}
+
+List<String> _directiveUris(File file) {
+  final unit = parseString(content: file.readAsStringSync()).unit;
+  final uris = <String>[];
+  for (final directive in unit.directives) {
+    if (directive is UriBasedDirective) {
+      final value = directive.uri.stringValue;
+      if (value != null) uris.add(value);
+    }
+  }
+  return uris;
+}
+
+Set<String> _shownSymbols(File barrelFile) {
+  final unit = parseString(content: barrelFile.readAsStringSync()).unit;
+  final symbols = <String>{};
+  for (final directive in unit.directives.whereType<ExportDirective>()) {
+    for (final combinator
+        in directive.combinators.whereType<ShowCombinator>()) {
+      symbols.addAll(combinator.shownNames.map((name) => name.name));
+    }
+  }
+  return symbols;
+}
+
+void main() {
+  group('ZFC-024 runtime vs durable architectural boundary', () {
+    test(
+      'lib/src/runtime and lib/runtime.dart never import or export durable modules',
+      () {
+        final runtimeFiles = <File>[
+          File('lib/runtime.dart'),
+          ..._dartFilesIn(Directory('lib/src/runtime')),
+        ];
+
+        final bannedPatterns = <RegExp>[
+          RegExp(r'^package:zuraffa_core/durable\.dart$'),
+          RegExp(r'(^|/)durable(/|$)'),
+          RegExp(r'(^|/)(wal|sync|idempotency|task|supervisor)(/|$)'),
+        ];
+
+        final violations = <String>[];
+        for (final file in runtimeFiles) {
+          for (final uri in _directiveUris(file)) {
+            if (bannedPatterns.any((pattern) => pattern.hasMatch(uri))) {
+              violations.add('${file.path} -> "$uri"');
+            }
+          }
+        }
+
+        expect(violations, isEmpty);
+      },
+    );
+
+    test('lib/src/durable accesses runtime primitives via runtime barrel', () {
+      final durableFiles = _dartFilesIn(Directory('lib/src/durable'));
+      final violations = <String>[];
+      for (final file in durableFiles) {
+        for (final uri in _directiveUris(file)) {
+          if (uri.contains('/runtime/') || uri.startsWith('../runtime')) {
+            violations.add('${file.path} uses relative runtime import "$uri"');
+          }
+          if (uri == 'package:zuraffa_core/zuraffa_core.dart') {
+            violations.add('${file.path} imports umbrella barrel "$uri"');
+          }
+        }
+      }
+      expect(violations, isEmpty);
+    });
+
+    test('runtime and durable barrels export disjoint file trees', () {
+      final runtimeExports = _directiveUris(File('lib/runtime.dart'));
+      expect(runtimeExports, isNotEmpty);
+      expect(
+        runtimeExports.every((uri) => uri.startsWith('src/runtime/')),
+        isTrue,
+      );
+
+      final durableExports = _directiveUris(File('lib/durable.dart'));
+      expect(durableExports, isNotEmpty);
+      expect(
+        durableExports.every((uri) => uri.startsWith('src/durable/')),
+        isTrue,
+      );
+
+      final runtimeSymbols = _shownSymbols(File('lib/runtime.dart'));
+      final durableSymbols = _shownSymbols(File('lib/durable.dart'));
+
+      expect(
+        runtimeSymbols.intersection(<String>{
+          'ZfaTaskRunner',
+          'ZfaDurableUseCase',
+          'ZfaIdempotencyStore',
+          'ZfaWalJournal',
+          'ZfaSyncOutbox',
+          'ZfaSupervisor',
+        }),
+        isEmpty,
+      );
+
+      expect(
+        durableSymbols,
+        containsAll(<String>{
+          'ZfaTask',
+          'ZfaTaskPhase',
+          'ZfaTaskRunner',
+          'ZfaTaskRegistry',
+          'ZfaTaskStorage',
+          'ZfaMemo',
+          'ZfaDurableUseCase',
+        }),
+      );
+
+      expect(
+        _directiveUris(File('lib/zuraffa_core.dart')),
+        containsAll(<String>['runtime.dart', 'durable.dart']),
+      );
+    });
+
+    test('no legacy split directories linger and lib stays pure Dart', () {
+      const legacyDirs = <String>[
+        'lib/src/context',
+        'lib/src/failure',
+        'lib/src/usecase',
+        'lib/src/spec',
+        'lib/src/wal',
+        'lib/src/sync',
+        'lib/src/supervisor',
+      ];
+      expect(legacyDirs.where((path) => Directory(path).existsSync()), isEmpty);
+
+      // Execution kernel and durable state machines must remain 100%
+      // platform-neutral (no dart:io). SocketZfaLink in lib/src/link/ is
+      // the sole existing transport adapter permitted to use dart:io.
+      final platformNeutralFiles = <File>[
+        File('lib/runtime.dart'),
+        File('lib/durable.dart'),
+        ..._dartFilesIn(Directory('lib/src/runtime')),
+        ..._dartFilesIn(Directory('lib/src/durable')),
+      ];
+      final ioViolations = <String>[];
+      for (final file in platformNeutralFiles) {
+        for (final uri in _directiveUris(file)) {
+          if (uri == 'dart:io' || uri.startsWith('dart:io/')) {
+            ioViolations.add('${file.path} -> "$uri"');
+          }
+        }
+      }
+      expect(
+        ioViolations,
+        isEmpty,
+        reason: 'runtime and durable libraries must not import dart:io',
+      );
+
+      // Concrete storage engines and Flutter SDK are banned across all of lib/.
+      const bannedDrivers = <String>[
+        'package:sqlite3/',
+        'package:sqflite/',
+        'package:hive_ce/',
+        'package:flutter/',
+      ];
+      final driverViolations = <String>[];
+      for (final file in _dartFilesIn(Directory('lib'))) {
+        for (final uri in _directiveUris(file)) {
+          if (bannedDrivers.any(uri.startsWith)) {
+            driverViolations.add('${file.path} -> "$uri"');
+          }
+        }
+      }
+      expect(
+        driverViolations,
+        isEmpty,
+        reason:
+            'zuraffa_core must remain pure Dart without DB or Flutter SDK drivers',
+      );
+    });
+  });
+}
