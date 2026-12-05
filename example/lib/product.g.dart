@@ -183,7 +183,6 @@ final class _ProductCopyWith implements ProductCopyWith {
   }
 }
 
-
 final class ProductPatch implements ZorphyPatch<Product> {
   ProductPatch({
     PatchValue<String> id = const PatchValue.unchanged(),
@@ -417,7 +416,6 @@ class ProductWireFixtures {
   }
 }
 
-
 String _boundaryDescribe(Object? value) {
   if (value == null) return 'null';
   final text = value.toString();
@@ -453,7 +451,6 @@ double? _boundaryDouble(
   );
   return null;
 }
-
 
 /// Typed lenses over [Product] — one per writable field.
 ///
@@ -491,7 +488,6 @@ final class ProductLenses {
   static Product _setPrice(Product root, double value) =>
       root.copyWith(price: value);
 }
-
 
 /// Typed field descriptors over [Product] — one
 /// `ZorphyField` per payload field, inherited fields
@@ -546,7 +542,6 @@ abstract final class ProductFields {
   static Product _setPrice(Product root, double value) =>
       root.copyWith(price: value);
 }
-
 
 /// The reflection-free descriptor for [Product] (issue #251).
 final class _ProductDescriptor implements ZorphyEntityDescriptor<Product> {
