@@ -569,6 +569,40 @@ void main() {
         expected: [_On.idemExpiry],
       );
     });
+    test('refuses the fence test its epoch-lease seed', () async {
+      _expectRejected(
+        await run((inner) => _RefusesFreshAcquireAtEpoch(inner, onAttempt: 1)),
+        'refuses a fresh acquire offered exactly at the epoch (fence seed)',
+        expected: [_On.idemFence],
+      );
+    });
+    test(
+      'damages the fenced record for one read after the fence holds',
+      () async {
+        _expectRejected(
+          await run(
+            (inner) =>
+                _BruisesOnceOnAttempt(inner, onAttempt: 3, afterGrant: false),
+          ),
+          'damages the fenced record for one read after the fence holds',
+          expected: [_On.idemFence],
+        );
+      },
+    );
+    test('reports a renewal granted but parks the lease elsewhere', () async {
+      _expectRejected(
+        await run((inner) => _MisreportsRenewedLease(inner, onAttempt: 4)),
+        'reports a renewal granted but parks the lease elsewhere',
+        expected: [_On.idemFence],
+      );
+    });
+    test('lifts the unsafe fence once the record is renewed', () async {
+      _expectRejected(
+        await run((inner) => _UnfencesAfterRenewal(inner, onAttempt: 4)),
+        'lifts the unsafe fence once the record is renewed',
+        expected: [_On.idemFence],
+      );
+    });
     test(
       'stores every lease 1000ms earlier than it was acquired with',
       () async {
@@ -4915,6 +4949,20 @@ final class _BruisesOnceOnAttempt extends _TakeoverAttemptHook {
   }
 
   @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) {
+    _bruisedId = null;
+    return super.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+  }
+
+  @override
   Future<bool?> intercept(
     ZfaIdempotencyRecord record,
     int nowMillis,
@@ -4940,6 +4988,83 @@ final class _RefusesOnceAtBoundary extends _TakeoverAttemptHook {
     int nowMillis,
     ZfaIdempotencyRecord? incumbent,
   ) async => incumbent == null ? null : false;
+}
+
+/// Reports a renewal as granted but parks the lease somewhere else — the
+/// read right after disagrees on the one field the renewal was supposed to
+/// move. The parked value is far in the past so the record's gate is not
+/// disturbed in a way any later probe in the fence test observes.
+final class _MisreportsRenewedLease extends _TakeoverAttemptHook {
+  _MisreportsRenewedLease(super.inner, {required super.onAttempt});
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (renewed) {
+      final current = await _inner.load(requestId);
+      if (current != null) {
+        // Re-seal in place with a different lease: release and re-acquire as
+        // the same owner at an instant the (still-fenced) record accepts.
+        final parked = current.leaseExpiresAtMillis - 1;
+        await _inner.release(requestId, ownerId: ownerId);
+        await _inner.tryAcquire(
+          current.copyWith(leaseExpiresAtMillis: parked),
+          nowMillis: 0,
+        );
+      }
+    }
+    return renewed;
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => null;
+}
+
+/// Lifts an UNSAFE fence once the record has been renewed: the next takeover
+/// against it is answered as though the record were safe and expired. Pinned
+/// by the fence test's "the fence survives the renewal" probe.
+final class _UnfencesAfterRenewal extends _TakeoverAttemptHook {
+  _UnfencesAfterRenewal(super.inner, {required super.onAttempt});
+
+  bool _renewed = false;
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (renewed) _renewed = true;
+    return renewed;
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    if (!_renewed || incumbent == null) return null;
+    await _inner.release(record.requestId, ownerId: incumbent.ownerId);
+    return _inner.tryAcquire(record, nowMillis: nowMillis);
+  }
 }
 
 /// Gates takeovers as though the clock ran 1000ms AHEAD, while storing and
