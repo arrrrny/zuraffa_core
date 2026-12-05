@@ -767,6 +767,51 @@ void main() {
         expect(outcome.errorOrNull!.isRetryable, isFalse);
       },
     );
+
+    test(
+      'the constructor default leases an in-flight record for 30s and renews from it',
+      () async {
+        final gate = Completer<void>();
+        final store = ZfaIdempotencyStore(
+          storage: storage,
+          ownerId: 'worker-1',
+        );
+
+        final inFlight = store.executeOnce<String>(
+          requestId: 'default-lease',
+          context: context(),
+          replayPolicy: ZfaReplayPolicy.safe,
+          encode: (v) => <String, Object?>{'v': v},
+          decode: (w) => w['v']! as String,
+          action: (_) async {
+            await gate.future;
+            return const Result<String, AppFailure>.ok('done');
+          },
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          (await storage.load('default-lease'))!.leaseExpiresAtMillis,
+          31000,
+        );
+
+        clock.setMillis(16000);
+        expect(
+          await store.renewLease(
+            requestId: 'default-lease',
+            context: context(),
+          ),
+          isTrue,
+        );
+        expect(
+          (await storage.load('default-lease'))!.leaseExpiresAtMillis,
+          46000,
+        );
+
+        gate.complete();
+        expect((await inFlight).isOk, isTrue);
+      },
+    );
   });
 
   group('ZfaIdempotencyStore wire guards & failure codec', () {
