@@ -259,6 +259,50 @@ void main() {
     });
   });
 
+  group(
+    'control — a backend that only acts off the contract is still accepted',
+    () {
+      // Each backend below deviates only at an input the pristine suite never
+      // offers (a negative instant, a negative completion stamp), so the suite
+      // accepts it. These controls are the killers of the suite's SIGN
+      // mutants: when a literal flips to its negative the input IS offered,
+      // the backend deviates, and the control goes red.
+      Future<Set<String>> run(
+        ZfaIdempotencyStorage Function(InMemoryIdempotencyStorage) wrap,
+      ) => _rejections(
+        (recorder) =>
+            runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>(
+              harness: recorder.harness,
+              createBackingStore: () async => InMemoryIdempotencyStorage(),
+              openHandle: (inner) async => wrap(inner),
+              closeHandle: (_) async {},
+            ),
+      );
+
+      test(
+        'grants a takeover only at a negative instant (release 4999 probe)',
+        () async {
+          expect(
+            await run((inner) => _GrantsAtNegativeInstant(inner, onAttempt: 3)),
+            isEmpty,
+            reason:
+                'the pristine suite offered a negative instant to the release '
+                'test\'s third acquire — the control is no longer off-contract',
+          );
+        },
+      );
+      test('keeps negatively-stamped seals on compaction', () async {
+        expect(
+          await run((inner) => _KeepsNegativeCompletions(inner, onCompact: 1)),
+          isEmpty,
+          reason:
+              'the pristine suite offered a negative completion stamp to a '
+              'compaction — the control is no longer off-contract',
+        );
+      });
+    },
+  );
+
   group('ZfaTaskStorage — the suite rejects a backend that', () {
     Future<Set<String>> run(
       ZfaTaskStorage Function(InMemoryTaskStorage inner) wrap,
@@ -5492,6 +5536,40 @@ final class _GrantsAtNegativeInstant extends _TakeoverAttemptHook {
   ) async {
     if (incumbent == null || nowMillis >= 0) return null;
     return _inner.tryAcquire(record, nowMillis: incumbent.leaseExpiresAtMillis);
+  }
+}
+
+/// Compaction keeps every record whose completion time is NEGATIVE — it
+/// reads a negative stamp as "not completed yet" — and evicts the rest
+/// honestly. The suite's honest literals are all positive, so on the pristine
+/// contract this backend is indistinguishable from an honest one; it exists
+/// for the sign mutant that flips a seal's `completedAtMillis` to a negative
+/// value, which then stops being evicted at the cutoff the suite expects.
+final class _KeepsNegativeCompletions extends _CompactHook {
+  _KeepsNegativeCompletions(super.inner, {required super.onCompact});
+
+  @override
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  ) async {
+    if (_compacts != onCompact) return null;
+    final due = committed.where((r) {
+      final at = r.completedAtMillis;
+      return at != null && at >= 0 && at < beforeMillis;
+    });
+    for (final r in due) {
+      await _inner.commit(r.copyWith(completedAtMillis: beforeMillis - 1));
+    }
+    final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
+    for (final r in committed) {
+      final at = r.completedAtMillis;
+      if (at != null && at < 0 && at < beforeMillis) {
+        // A negatively-stamped seal is restored untouched.
+        await _inner.commit(r);
+      }
+    }
+    return evicted;
   }
 }
 

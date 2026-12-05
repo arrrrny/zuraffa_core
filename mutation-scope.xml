@@ -184,6 +184,23 @@
     -->
     <regex pattern="requestId: 'reopenfenced',\n\s+ownerId: 'w2',[\s\S]*?nowMillis: 500000" dotAll="true"/>
     <!--
+      Equivalent mutant (ZFC-017) in the idempotency conformance suite's fence
+      test: the post-renewal fence probe
+      `storage.tryAcquire(renewedCrashed!.copyWith(ownerId: 'workerrecovery'),
+      nowMillis: 8000)` against an in-flight UNSAFE record. The contract grants
+      a takeover only when no record exists, or the existing record is inFlight
+      AND safe AND expired; an unsafe incumbent fails the `safe` clause for
+      EVERY `nowMillis`, so the probe is refused at 8000 and at -8000 alike, and
+      a refusal writes nothing. `nowMillis` is never consulted on this path — no
+      conforming backend can tell the signs apart. The probe still earns its
+      place (it proves the fence holds past the ORIGINAL expiry and before the
+      renewed one, after the record was renewed), but its magnitude is inert by
+      construction. Anchored from the unique `workerrecovery` owner through the
+      instant (dotAll), so the sign-live probes in the acquire, expiry and
+      release tests stay fully mutable.
+    -->
+    <regex pattern="ownerId: 'workerrecovery'\),\n\s+nowMillis: 8000" dotAll="true"/>
+    <!--
       Equivalent mutant (ZFC-017) in the generated union roots' schema-version
       guard: `} else if (persistedVersion < 1) { rawMap = rawMap; }`. The
       `builtin.if_0` mutation negates `persistedVersion < 1` to
