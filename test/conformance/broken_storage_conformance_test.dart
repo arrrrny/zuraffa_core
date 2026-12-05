@@ -603,6 +603,98 @@ void main() {
         expected: [_On.idemFence],
       );
     });
+    test('damages the first acquired record for one read', () async {
+      _expectRejected(
+        await run((inner) => _BruisesAfterFreshAcquire(inner, onAttempt: 1)),
+        'damages the first acquired record for one read',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('grants a takeover offered at a negative instant', () async {
+      _expectRejected(
+        await run((inner) => _GrantsAtNegativeInstant(inner, onAttempt: 2)),
+        'grants a takeover offered at a negative instant',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('damages the incumbent for one read after the -1 refusal', () async {
+      _expectRejected(
+        await run(
+          (inner) =>
+              _BruisesOnceOnAttempt(inner, onAttempt: 2, afterGrant: false),
+        ),
+        'damages the incumbent for one read after the -1 refusal',
+        expected: [_On.idemRenew],
+      );
+    });
+    test(
+      'damages the incumbent for one read after a refused renewal',
+      () async {
+        _expectRejected(
+          await run(
+            (inner) =>
+                _BruisesOnceOnRenew(inner, onRenew: 1, afterGrant: false),
+          ),
+          'damages the incumbent for one read after a refused renewal',
+          expected: [_On.idemRenew],
+        );
+      },
+    );
+    test('misreports the renewed lease (renew)', () async {
+      _expectRejected(
+        await run((inner) => _MisreportsRenewedLease(inner, onAttempt: 3)),
+        'misreports the renewed lease',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('opens the gate 1ms early at the original expiry', () async {
+      _expectRejected(
+        await run((inner) => _GatesOnPreRenewalLease(inner, onAttempt: 3)),
+        'keeps gating on the pre-renewal lease',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('opens the gate 1ms early at the renewed expiry', () async {
+      _expectRejected(
+        await run((inner) => _OpensGateOneMsEarly(inner, onAttempt: 4)),
+        'opens the gate 1ms early at the renewed expiry',
+        expected: [_On.idemRenew],
+      );
+    });
+    test(
+      'damages the renewed record for one read after two refusals',
+      () async {
+        _expectRejected(
+          await run(
+            (inner) =>
+                _BruisesOnceOnAttempt(inner, onAttempt: 4, afterGrant: false),
+          ),
+          'damages the renewed record for one read after two refusals',
+          expected: [_On.idemRenew],
+        );
+      },
+    );
+    test('evicts the wrong side of the cutoff', () async {
+      _expectRejected(
+        await run((inner) => _EvictsWrongSideOfCutoff(inner, onCompact: 1)),
+        'evicts the wrong side of the cutoff',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('damages the surviving seal for one read after compaction', () async {
+      _expectRejected(
+        await run((inner) => _BruisesSurvivorsOnCompact(inner, onCompact: 1)),
+        'damages the surviving seal for one read after compaction',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('reports evictions it never performed', () async {
+      _expectRejected(
+        await run((inner) => _LiesAboutCompactionCount(inner, onCompact: 2)),
+        'reports evictions it never performed',
+        expected: [_On.idemRenew],
+      );
+    });
     test(
       'stores every lease 1000ms earlier than it was acquired with',
       () async {
@@ -711,6 +803,103 @@ void main() {
       _expectRejected(
         await run(_IgnoresRelease.new),
         'ignores release (never removes in-flight records)',
+        expected: [_On.idemRelease],
+      );
+    });
+    test(
+      'damages the acquired lease until the next release (release)',
+      () async {
+        _expectRejected(
+          await run((inner) => _BruisesUntilNextRelease(inner, onAcquire: 1)),
+          'damages the acquired lease until the next release',
+          expected: [_On.idemRelease],
+        );
+      },
+    );
+    test('answers a phantom read after a matching release', () async {
+      _expectRejected(
+        await run(_PhantomReadsAfterRelease.new),
+        'answers a phantom read after a matching release',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('refuses the re-acquire of a released id (release)', () async {
+      _expectRejected(
+        await run((inner) => _RefusesFreshAcquireAtEpoch(inner, onAttempt: 2)),
+        'refuses the re-acquire of a released id',
+        expected: [_On.idemRelease],
+      );
+    });
+    test(
+      'damages the re-acquired lease until the next probe (release)',
+      () async {
+        _expectRejected(
+          await run((inner) => _BruisesUntilNextRelease(inner, onAcquire: 2)),
+          'damages the re-acquired lease until the next probe',
+          expected: [_On.idemRelease],
+        );
+      },
+    );
+    test('misreports the refused probe at 4999 as granted', () async {
+      _expectRejected(
+        await run((inner) => _MisreportsOneRefusal(inner, onAttempt: 3)),
+        'misreports the refused probe at 4999 as granted',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('damages the incumbent for one read after the 4999 refusal', () async {
+      _expectRejected(
+        await run(
+          (inner) =>
+              _BruisesOnceOnAttempt(inner, onAttempt: 3, afterGrant: false),
+        ),
+        'damages the incumbent for one read after the 4999 refusal',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('damages the taken-over record for one read (release)', () async {
+      _expectRejected(
+        await run(
+          (inner) =>
+              _BruisesOnceOnAttempt(inner, onAttempt: 4, afterGrant: true),
+        ),
+        'damages the taken-over record for one read',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('damages the sealed record until the next commit (release)', () async {
+      _expectRejected(
+        await run(_BruisesAfterRefusedRelease.new),
+        'damages the sealed record until the next commit',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('evicts newest-first after a no-op compaction (release)', () async {
+      _expectRejected(
+        await run((inner) => _EvictsNewestAfterALie(inner, onCompact: 1)),
+        'evicts newest-first after a no-op compaction',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('damages the surviving seal for one read after the first compaction '
+        '(release)', () async {
+      _expectRejected(
+        await run((inner) => _BruisesSurvivorsOnCompact(inner, onCompact: 1)),
+        'damages the surviving seal for one read after the first compaction',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('forgets the later compaction (release)', () async {
+      _expectRejected(
+        await run((inner) => _ForgetsOneCompaction(inner, onCompact: 2)),
+        'forgets the later compaction',
+        expected: [_On.idemRelease],
+      );
+    });
+    test('over-reports the later compaction (release)', () async {
+      _expectRejected(
+        await run((inner) => _OverReportsOneCompaction(inner, onCompact: 2)),
+        'over-reports the later compaction',
         expected: [_On.idemRelease],
       );
     });
@@ -4990,10 +5179,12 @@ final class _RefusesOnceAtBoundary extends _TakeoverAttemptHook {
   ) async => incumbent == null ? null : false;
 }
 
-/// Reports a renewal as granted but parks the lease somewhere else — the
-/// read right after disagrees on the one field the renewal was supposed to
-/// move. The parked value is far in the past so the record's gate is not
-/// disturbed in a way any later probe in the fence test observes.
+/// Reports a renewal as granted but parks the lease ONE MILLISECOND LATER than
+/// requested: the read right after disagrees on the one field the renewal was
+/// supposed to move, while every probe's verdict is unchanged (a lease one
+/// millisecond longer still refuses the same instants and grants the same
+/// boundaries). Re-seated through the contract's own release + acquire so the
+/// record is never sealed.
 final class _MisreportsRenewedLease extends _TakeoverAttemptHook {
   _MisreportsRenewedLease(super.inner, {required super.onAttempt});
 
@@ -5013,7 +5204,7 @@ final class _MisreportsRenewedLease extends _TakeoverAttemptHook {
       if (current != null) {
         // Re-seal in place with a different lease: release and re-acquire as
         // the same owner at an instant the (still-fenced) record accepts.
-        final parked = current.leaseExpiresAtMillis - 1;
+        final parked = newLeaseExpiresAtMillis + 1;
         await _inner.release(requestId, ownerId: ownerId);
         await _inner.tryAcquire(
           current.copyWith(leaseExpiresAtMillis: parked),
@@ -5064,6 +5255,647 @@ final class _UnfencesAfterRenewal extends _TakeoverAttemptHook {
     if (!_renewed || incumbent == null) return null;
     await _inner.release(record.requestId, ownerId: incumbent.ownerId);
     return _inner.tryAcquire(record, nowMillis: nowMillis);
+  }
+}
+
+/// Bruises the record for the reads between the [onRenew]-th renewal and the
+/// next acquire or renewal against that id. Same read-view discipline as
+/// `_BruisesOnceOnAttempt` (never writes), keyed to a renewal instead.
+final class _BruisesOnceOnRenew extends _TakeoverAttemptHook {
+  _BruisesOnceOnRenew(
+    super.inner, {
+    required this.onRenew,
+    required this.afterGrant,
+  }) : super(onAttempt: -1);
+
+  final int onRenew;
+  final bool afterGrant;
+  final Map<String, int> _renews = {};
+  String? _bruisedId;
+
+  static const _bruise = <String, Object?>{'bruised': true};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (_bruisedId == requestId && record != null) {
+      return record.copyWith(partialOutput: _bruise);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) {
+    _bruisedId = null;
+    return super.tryAcquire(record, nowMillis: nowMillis);
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    _bruisedId = null;
+    final attempt = (_renews[requestId] ?? 0) + 1;
+    _renews[requestId] = attempt;
+    final granted = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (attempt == onRenew && granted == afterGrant) _bruisedId = requestId;
+    return granted;
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => null;
+}
+
+/// A read-view bruise armed by a FRESH acquire (no incumbent): the first
+/// record the store ever holds for an id is served bruised for the reads
+/// until the next acquire or renewal against it. `_BruisesOnceOnAttempt`
+/// deliberately ignores fresh acquires to protect seeded incumbents; this is
+/// its sibling for the read right after a test's very first acquisition.
+final class _BruisesAfterFreshAcquire extends _TakeoverAttemptHook {
+  _BruisesAfterFreshAcquire(super.inner, {required super.onAttempt});
+
+  String? _bruisedId;
+
+  static const _bruise = <String, Object?>{'bruised': true};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (_bruisedId == requestId && record != null) {
+      return record.copyWith(partialOutput: _bruise);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) {
+    _bruisedId = null;
+    return super.tryAcquire(record, nowMillis: nowMillis);
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) {
+    _bruisedId = null;
+    return super.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    if (incumbent != null) return null;
+    final granted = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (granted) _bruisedId = record.requestId;
+    return granted;
+  }
+}
+
+/// Grants a takeover offered at a NEGATIVE instant while the lease is still
+/// live — a backend whose gate treats `nowMillis < 0` as "always open". Pinned
+/// by the renew test's `-1` probe on the acquired lease.
+final class _GrantsAtNegativeInstant extends _TakeoverAttemptHook {
+  _GrantsAtNegativeInstant(super.inner, {required super.onAttempt});
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    if (incumbent == null || nowMillis >= 0) return null;
+    return _inner.tryAcquire(record, nowMillis: incumbent.leaseExpiresAtMillis);
+  }
+}
+
+/// A decorator that stores, loads, acquires and renews honestly and lets a
+/// subclass intercept the [onCompact]-th `compactExpired` call, with every
+/// committed record in hand.
+abstract base class _CompactHook extends _TakeoverAttemptHook {
+  _CompactHook(super.inner, {required this.onCompact}) : super(onAttempt: -1);
+
+  final int onCompact;
+  int _compacts = 0;
+
+  /// Returns the count to report, or `null` to forward to the honest store.
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  );
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) async {
+    _compacts += 1;
+    if (_compacts != onCompact) {
+      return _inner.compactExpired(beforeMillis: beforeMillis);
+    }
+    final committed = <ZfaIdempotencyRecord>[];
+    for (final id in await _committedIds()) {
+      final r = await _inner.load(id);
+      if (r != null) committed.add(r);
+    }
+    return await interceptCompact(beforeMillis, committed) ??
+        _inner.compactExpired(beforeMillis: beforeMillis);
+  }
+
+  /// Every request id this store has ever seen through the decorator.
+  Future<List<String>> _committedIds() async => _seen.keys.toList();
+
+  final Map<String, int> _seen = {};
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) {
+    _seen[record.requestId] = 1;
+    return super.tryAcquire(record, nowMillis: nowMillis);
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) {
+    _seen[record.requestId] = 1;
+    return _inner.commit(record);
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => null;
+}
+
+/// Evicts the WRONG record at the cutoff: removes the seals completed AT OR
+/// AFTER it and keeps the ones completed before. The count still matches, so
+/// only the "which record survived" read can tell. Pinned by the renew test's
+/// earlier-seal read after compaction.
+final class _EvictsWrongSideOfCutoff extends _CompactHook {
+  _EvictsWrongSideOfCutoff(super.inner, {required super.onCompact});
+
+  @override
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  ) async {
+    final evicted = committed
+        .where((r) => (r.completedAtMillis ?? 0) >= beforeMillis)
+        .toList();
+    final kept = committed
+        .where((r) => (r.completedAtMillis ?? 0) < beforeMillis)
+        .toList();
+    // The honest store evicts `kept`; undo that and evict `evicted` instead.
+    await _inner.compactExpired(beforeMillis: beforeMillis);
+    for (final r in evicted) {
+      await _inner.release(r.requestId, ownerId: r.ownerId);
+    }
+    for (final r in kept) {
+      await _inner.commit(r);
+    }
+    return kept.length;
+  }
+}
+
+/// Compacts honestly but serves every SURVIVING committed record with a
+/// foreign `partialOutput` for the reads until the next compact — a read-view
+/// bruise on the survivors, so the count and the evictions are right and only
+/// the "survivor is intact" read can tell. Pinned by the renew test's sealed
+/// read after the first compaction.
+final class _BruisesSurvivorsOnCompact extends _CompactHook {
+  _BruisesSurvivorsOnCompact(super.inner, {required super.onCompact});
+
+  static const _bruise = <String, Object?>{'bruised': true};
+  bool _armed = false;
+
+  @override
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  ) async {
+    final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
+    _armed = evicted >= 0;
+    return evicted;
+  }
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (_armed &&
+        record != null &&
+        record.status == ZfaIdempotencyStatus.committed) {
+      return record.copyWith(partialOutput: _bruise);
+    }
+    return record;
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) {
+    _armed = false;
+    return super.compactExpired(beforeMillis: beforeMillis);
+  }
+}
+
+/// Reports the honest eviction count while evicting NOTHING — a backend that
+/// answers `n` and leaves every record in place. Pinned by the renew test's
+/// "the seal is gone after the later cutoff" read.
+final class _LiesAboutCompactionCount extends _CompactHook {
+  _LiesAboutCompactionCount(super.inner, {required super.onCompact});
+
+  @override
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  ) async =>
+      committed.where((r) => (r.completedAtMillis ?? 0) < beforeMillis).length;
+}
+
+/// Damages ONLY `partialOutput`, as a READ-VIEW armed by the [onAcquire]-th
+/// FRESH acquire (no incumbent) of an id and CLEARED by the next `release`,
+/// `renew` or `commit` against the store — not by the next read. The release
+/// test reads the acquired lease, then releases it under a foreign owner and
+/// reads it AGAIN; a bruise that clears as it is served would simply move to
+/// that second read when the first is deleted, and the suite would stay red.
+/// Anchoring the clear to the operation that follows the target read is what
+/// makes the proof about that ONE read: with the read deleted, the release
+/// disarms the bruise before anything can observe it.
+final class _BruisesUntilNextRelease extends _TakeoverAttemptHook {
+  _BruisesUntilNextRelease(super.inner, {required this.onAcquire})
+    : super(onAttempt: -1);
+
+  final int onAcquire;
+  final Map<String, int> _fresh = {};
+  String? _bruisedId;
+
+  static const _bruise = <String, Object?>{'bruised': true};
+
+  void _disarm() => _bruisedId = null;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (_bruisedId == requestId && record != null) {
+      return record.copyWith(partialOutput: _bruise);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final incumbent = await _inner.load(record.requestId);
+    final fresh = incumbent == null;
+    final granted = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (fresh && granted) {
+      final n = (_fresh[record.requestId] ?? 0) + 1;
+      _fresh[record.requestId] = n;
+      if (n == onAcquire) _bruisedId = record.requestId;
+    } else {
+      _disarm();
+    }
+    return granted;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) {
+    _disarm();
+    return super.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) {
+    _disarm();
+    return _inner.commit(record);
+  }
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) {
+    _disarm();
+    return _inner.release(requestId, ownerId: ownerId);
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) {
+    _disarm();
+    return _inner.compactExpired(beforeMillis: beforeMillis);
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => null;
+}
+
+/// Releases honestly, then answers ONE phantom read of the released id: the
+/// inner store no longer holds the record, but the very next `load` of it is
+/// served the record as it was. Pinned by the release test's `null` read
+/// right after the matching release — the next read (after the re-acquire)
+/// is honest again, so nothing else in the test can tell.
+final class _PhantomReadsAfterRelease implements ZfaIdempotencyStorage {
+  _PhantomReadsAfterRelease(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  ZfaIdempotencyRecord? _phantom;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (record != null) return record;
+    final phantom = _phantom;
+    if (phantom != null && phantom.requestId == requestId) {
+      _phantom = null;
+      return phantom;
+    }
+    return null;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => _inner.commit(record);
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async {
+    final existing = await _inner.load(requestId);
+    await _inner.release(requestId, ownerId: ownerId);
+    if (existing != null &&
+        existing.ownerId == ownerId &&
+        existing.status == ZfaIdempotencyStatus.inFlight) {
+      _phantom = existing;
+    }
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Reports ONE refused takeover probe as granted — without granting it. The
+/// inner store still refuses (the incumbent is untouched), so every read
+/// after the probe is honest and the probe's own verdict is the only lie.
+/// Pinned by the release test's `expectFalse` at `lease - 1`.
+final class _MisreportsOneRefusal extends _TakeoverAttemptHook {
+  _MisreportsOneRefusal(super.inner, {required super.onAttempt});
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    if (incumbent == null) return null;
+    final granted = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    return granted ? null : true;
+  }
+}
+
+/// Damages ONLY `partialOutput`, as a READ-VIEW: after a release is REFUSED
+/// because the record is committed, `load` serves that id bruised until the
+/// next `commit` or `compactExpired`. Pinned by the release test's
+/// whole-record read of the seal right after the refused release; the clear
+/// is anchored to the commit/compaction that follow that read, so with the
+/// read deleted nothing later can observe the bruise.
+final class _BruisesAfterRefusedRelease implements ZfaIdempotencyStorage {
+  _BruisesAfterRefusedRelease(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+
+  String? _bruisedId;
+
+  static const _bruise = <String, Object?>{'bruised': true};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (_bruisedId == requestId && record != null) {
+      return record.copyWith(partialOutput: _bruise);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => _inner.tryAcquire(record, nowMillis: nowMillis);
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) {
+    _bruisedId = null;
+    return _inner.commit(record);
+  }
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async {
+    final existing = await _inner.load(requestId);
+    await _inner.release(requestId, ownerId: ownerId);
+    if (existing != null && existing.status == ZfaIdempotencyStatus.committed) {
+      _bruisedId = requestId;
+    }
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) {
+    _bruisedId = null;
+    return _inner.compactExpired(beforeMillis: beforeMillis);
+  }
+}
+
+/// The [onCompact]-th compaction evicts NOTHING and reports the honest count;
+/// every compaction AFTER it evicts NEWEST-first — the records completed
+/// latest, up to the honest count. The count is always right and the store
+/// always shrinks by it, so only a "which record is gone" read can tell.
+/// Pinned by the release test's "the earlier seal is gone after the first
+/// cutoff" read: with that read deleted, the first compaction's no-op and
+/// the second's newest-first eviction leave every remaining read honest.
+final class _EvictsNewestAfterALie extends _CompactHook {
+  _EvictsNewestAfterALie(super.inner, {required super.onCompact});
+
+  @override
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  ) async =>
+      committed.where((r) => (r.completedAtMillis ?? 0) < beforeMillis).length;
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) async {
+    if (_compacts + 1 <= onCompact) {
+      return super.compactExpired(beforeMillis: beforeMillis);
+    }
+    _compacts += 1;
+    final committed = <ZfaIdempotencyRecord>[];
+    for (final id in await _committedIds()) {
+      final r = await _inner.load(id);
+      if (r != null) committed.add(r);
+    }
+    final due =
+        committed
+            .where((r) => (r.completedAtMillis ?? 0) < beforeMillis)
+            .toList()
+          ..sort(
+            (a, b) =>
+                (b.completedAtMillis ?? 0).compareTo(a.completedAtMillis ?? 0),
+          );
+    // Exactly ONE eviction per later compaction, and it is the newest: the
+    // count matches what an honest store that had already taken the oldest
+    // would report, so only "which record is gone" can tell. A committed seal
+    // is not removable through `release` (that is the contract the suite
+    // pins), so the eviction re-stamps the victim under the cutoff and lets
+    // the honest compaction take it.
+    if (due.isEmpty) return 0;
+    final victim = due.first;
+    for (final r in due.skip(1)) {
+      if ((r.completedAtMillis ?? 0) < beforeMillis) {
+        await _inner.commit(r.copyWith(completedAtMillis: beforeMillis));
+      }
+    }
+    await _inner.compactExpired(beforeMillis: beforeMillis + 1);
+    await _inner.commit(victim.copyWith(completedAtMillis: beforeMillis));
+    return 1;
+  }
+}
+
+/// The [onCompact]-th compaction is FORGOTTEN: it reports the honest eviction
+/// count but restores every record it evicted, so the store still holds them.
+/// Earlier and later compactions are honest. Pinned by the release test's
+/// "the seal is gone after the later cutoff" read.
+final class _ForgetsOneCompaction extends _CompactHook {
+  _ForgetsOneCompaction(super.inner, {required super.onCompact});
+
+  @override
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  ) async {
+    if (_compacts != onCompact) return null;
+    final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
+    for (final r in committed) {
+      if ((r.completedAtMillis ?? 0) < beforeMillis) {
+        await _inner.commit(r);
+      }
+    }
+    return evicted;
+  }
+}
+
+/// The [onCompact]-th compaction evicts honestly but OVER-REPORTS the count
+/// by one. Every record read after it is honest, so only the count assertion
+/// can tell. Pinned by the release test's `expectEqual(compact(…), 1)` on the
+/// later cutoff.
+final class _OverReportsOneCompaction extends _CompactHook {
+  _OverReportsOneCompaction(super.inner, {required super.onCompact});
+
+  @override
+  Future<int?> interceptCompact(
+    int beforeMillis,
+    List<ZfaIdempotencyRecord> committed,
+  ) async {
+    if (_compacts != onCompact) return null;
+    return await _inner.compactExpired(beforeMillis: beforeMillis) + 1;
+  }
+}
+
+/// After a renewal, keeps gating on the PRE-renewal lease: the renewal is
+/// reported granted and the record's lease moves, but the takeover gate still
+/// opens at the old boundary. Pinned by the renew test's probe at the original
+/// expiry against a lease renewed past it.
+final class _GatesOnPreRenewalLease extends _TakeoverAttemptHook {
+  _GatesOnPreRenewalLease(super.inner, {required super.onAttempt});
+
+  final Map<String, int> _preRenewal = {};
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final current = await _inner.load(requestId);
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (renewed && current != null && !_preRenewal.containsKey(requestId)) {
+      _preRenewal[requestId] = current.leaseExpiresAtMillis;
+    }
+    return renewed;
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async {
+    final stale = _preRenewal[record.requestId];
+    if (stale == null || incumbent == null) return null;
+    if (nowMillis < stale || nowMillis >= incumbent.leaseExpiresAtMillis) {
+      return null;
+    }
+    return _inner.tryAcquire(record, nowMillis: incumbent.leaseExpiresAtMillis);
   }
 }
 

@@ -82,16 +82,26 @@ drained.
    that matter: an unlisted source, a generated part whose library IS listed, and
    a manifest entry whose file no longer exists. It lands last, once rows 4-5
    make the inventory complete.
+   It also guards **exclude liveness**: an `<exclude><regex>` that masks no
+   mutant in any scoped file fails the suite, exactly like a ghost `<file>`.
+   The semantics it pins are `mutation_test` 1.8.1's own — a mutant is masked
+   only when the START or the END of a rule match falls strictly inside the
+   exclude's match (`start <= position < end`) — so two shapes of rot are
+   caught: a proof whose text no longer exists (the seeder was renumbered, the
+   proof still named the old rotation), and a regex that ends exactly where the
+   mutant ends (the void-call rule's match ends at the statement's `;`, so an
+   exclude that stops at that same `;` covers neither endpoint and masks
+   nothing — extend it one character past the terminator).
 
 ## Upstream observations worth filing against zorphy
 
-1. **The generated union root's `toWire` is dead code.** `shared_part_builder`
-   emits `toWire` on the root AND on every leaf; because the union is sealed, the
-   root's implementation can never be selected, yet it is still mutated — its
-   unread `maxDepth = 64` default is an unkillable mutant, excluded in
-   `mutation-scope.xml` with a reachability proof (see the `final value = this;`
-   anchor). Not emitting a root `toWire` when every leaf overrides it removes the
-   whole problem.
+1. **The generated union root's `toWire` is dead code — RESOLVED.** The current
+   `shared_part_builder` no longer emits a concrete `toWire` on the sealed union
+   root (verified: `final value = this;` occurs 0 times in
+   `cache_policy.zorphy.dart` and `app_failure.zorphy.dart`); only the abstract
+   declaration remains, whose `depth = 0` -> `-0` default is a sign-identical
+   mutant excluded below. The reachability-proof exclusion for the root body was
+   retired when the liveness guard flagged it inert.
 2. **`builtin.arith.div` fires inside string literals.** For generated code that
    is mostly JSON-Pointer text (`'/ttl'` -> `'*ttl'`), a single field name yields
    several mutants, so a part file's mutant count is dominated by its pointer
@@ -128,6 +138,29 @@ exclusions), the census prints
 `<exclude>`, exactly this table's prediction. So the inventory and the exclusions
 are mutually consistent, not merely plausible; a future gate log that disagrees
 with the table means something left the sweep.
+
+### Census since the durable runtime landed (#79) — Dec 5 2026
+
+The table above is the ledger of the five merged rows and stays as written. The
+durable task engine (#79), the sealed persistence descriptors (#76) and the
+storage conformance suites (action plan 6) widened the kernel, so the current
+authoritative census is:
+
+```bash
+# ALWAYS from a /tmp snapshot copy, never the real checkout — without -d this is
+# a full sweep that mutates lib/ in place.
+dart run mutation_test -d -f all -o /tmp/census-out mutation-scope.xml
+# -> Found 3227 mutations in 58 source files!
+```
+
+The manifest carries eight live `<regex>` exclusions. Three proofs that had gone
+inert were retired on Dec 5 2026, each caught by the new exclude-liveness guard
+rather than by reading: `(seed + 248) % 2` and `switch (seed % 10)` (the seeder
+rotation was renumbered to eleven variants when `CompositeAbortFailure` landed),
+and the unreachable union-root `toWire` anchor (the codegen no longer emits that
+root body). `switch (seed % 11)` replaces the renumbered rotation proof —
+Euclidean `%`, and a narrowed sweep of lines 3407-3426 shows it is the only
+survivor there (3 mutants, 2 killed).
 
 ## Files with no mutable construct (0 mutants is honest, not a blind spot)
 
