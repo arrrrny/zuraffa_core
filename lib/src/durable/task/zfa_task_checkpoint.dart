@@ -13,7 +13,7 @@ part 'zfa_task_checkpoint.zorphy.dart';
 /// wire codec, `copyWith`, value equality and boundary validation.
 @ZorphyValue()
 @immutable
-abstract class $ZfaTaskCheckpoint {
+class $ZfaTaskCheckpoint {
   /// The id of the task this checkpoint belongs to.
   final String taskId;
 

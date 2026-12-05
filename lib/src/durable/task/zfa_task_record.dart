@@ -21,7 +21,7 @@ enum ZfaTaskStatus { queued, running, done, failed }
 /// the number of times the task has been dispatched (0 on first mint).
 @ZorphyValue()
 @immutable
-abstract class $ZfaTaskRecord {
+class $ZfaTaskRecord {
   /// The stable, unique id of the task.
   final String taskId;
 

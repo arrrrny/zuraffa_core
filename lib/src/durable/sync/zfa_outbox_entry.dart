@@ -16,7 +16,7 @@ part 'zfa_outbox_entry.zorphy.dart';
 /// codec, `copyWith`, value equality and boundary validation.
 @ZorphyValue()
 @immutable
-abstract class $ZfaOutboxEntry {
+class $ZfaOutboxEntry {
   /// The stable, unique id of this entry.
   final String entryId;
 

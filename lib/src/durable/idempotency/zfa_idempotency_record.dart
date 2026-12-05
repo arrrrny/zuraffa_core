@@ -17,7 +17,7 @@ part 'zfa_idempotency_record.zorphy.dart';
 /// boundary validation.
 @ZorphyValue()
 @immutable
-abstract class $ZfaIdempotencyRecord {
+class $ZfaIdempotencyRecord {
   /// The caller's idempotency key.
   final String key;
 

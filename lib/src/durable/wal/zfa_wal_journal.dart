@@ -31,7 +31,7 @@ enum ZfaWalStatus { pending, committed }
 /// codec rather than a hand-rolled one.
 @ZorphyValue()
 @immutable
-abstract class $ZfaWalRecord {
+class $ZfaWalRecord {
   /// The monotonically increasing position assigned at append time.
   final int sequence;
 
