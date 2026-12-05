@@ -1,11 +1,18 @@
 import 'dart:io';
 
-/// ZFC-001 invariant gate for the hand-written runtime kernel.
+/// ZFC-001 + ZFA010 invariant gate for the hand-written runtime kernel.
 ///
 /// Exits non-zero (failing fast) when any file under `lib/`:
 ///   - imports `package:flutter`, `package:analyzer`, or `package:code_builder`
 ///   - contains any identifier whose name ends in `Impl` (type declarations,
 ///     top-level/ local variables, functions, getters/setters, or references).
+///   - declares a hand-rolled wire codec (ZFA010, issue #77): a **concrete**
+///     class with a `toWire()` method or a static `fromWire(...)` in a library
+///     WITHOUT a `part '<name>.zorphy.dart';` directive. Such a type must be an
+///     abstract `$<Name>` spec carrying a `@Zorphy*` annotation so zorphy
+///     generates the concrete sibling, its wire codec, `copyWith`, value
+///     equality and boundary validation. The only exceptions are the explicit
+///     [zfa010Allowlist], each entry carrying its tracking issue and a date.
 ///
 /// The kernel must stay a zero-tool-time-dependency runtime: no Flutter, no
 /// analyzer/code_builder, and no hand-written `*Impl` identifiers
@@ -17,44 +24,9 @@ void main() {
     return;
   }
 
-  final importRe = RegExp(
-    r'''^\s*(?:import|export)\s+['"](package:(?:flutter|analyzer|code_builder)/[^'"]*)['"]''',
-  );
-  // Reject ANY identifier ending in `Impl`, not just type declarations: a
-  // top-level `final fooImpl`, a `void barImpl()` function, or a getter must
-  // all trip the gate (the issue's contract is "any identifier ending in
-  // Impl"). A word token ending in `Impl` is matched wherever it appears —
-  // in a zero-Impl kernel any such identifier is a violation regardless of the
-  // declaration form.
-  final declImplRe = RegExp(r'\b[A-Za-z_]\w*Impl\b');
-
-  final files =
-      libDir
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.dart'))
-          .toList()
-        ..sort((a, b) => a.path.compareTo(b.path));
-
-  final violations = <String>[];
-  for (final file in files) {
-    final lines = file.readAsStringSync().split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      final imp = importRe.firstMatch(line);
-      if (imp != null) {
-        violations.add(
-          '${file.path}:${i + 1}: forbidden import ${imp.group(1)}',
-        );
-      }
-      if (declImplRe.hasMatch(line)) {
-        violations.add('${file.path}:${i + 1}: identifier ending in Impl');
-      }
-    }
-  }
-
+  final violations = checkDirectory(libDir);
   if (violations.isEmpty) {
-    stdout.writeln('check_invariants: OK (${files.length} files scanned)');
+    stdout.writeln('check_invariants: OK');
     return;
   }
 
@@ -62,5 +34,303 @@ void main() {
   for (final v in violations) {
     stderr.writeln('  $v');
   }
-  exit(1);
+  exitCode = 1;
+}
+
+/// The ZFA010 exceptions (issue #77): hand-written wire codecs that predate the
+/// archetype rule and are tracked for conversion. Keyed by the file's path
+/// relative to the package root; each value names the tracking issue and the
+/// date the exception was recorded. Nothing else may declare a hand-rolled wire
+/// codec in a library without a `<name>.zorphy.dart` part.
+const Map<String, ({int issue, String date})> zfa010AllowlistEntries =
+    <String, ({int issue, String date})>{
+      'lib/src/runtime/plugin/zfa_plugin_contract.dart': (
+        issue: 77,
+        date: '2026-12-05',
+      ),
+      'lib/src/runtime/state/zfa_feature_state.dart': (
+        issue: 77,
+        date: '2026-12-05',
+      ),
+      'lib/src/runtime/link/zfa_link.dart': (issue: 77, date: '2026-12-05'),
+      'lib/src/durable/sync/zfa_sync_outbox.dart': (
+        issue: 77,
+        date: '2026-12-05',
+      ),
+    };
+
+/// The allowlisted paths, as a set (the form [checkWireCodecs] consumes).
+Set<String> get zfa010Allowlist => zfa010AllowlistEntries.keys.toSet();
+
+final RegExp _importRe = RegExp(
+  r'''^\s*(?:import|export)\s+['"](package:(?:flutter|analyzer|code_builder)/[^'"]*)['"]''',
+);
+
+/// Reject ANY identifier ending in `Impl`, not just type declarations: a
+/// top-level `final fooImpl`, a `void barImpl()` function, or a getter must
+/// all trip the gate (the issue's contract is "any identifier ending in
+/// Impl"). A word token ending in `Impl` is matched wherever it appears —
+/// in a zero-Impl kernel any such identifier is a violation regardless of the
+/// declaration form.
+final RegExp _declImplRe = RegExp(r'\b[A-Za-z_]\w*Impl\b');
+
+/// A `part '<name>.zorphy.dart';` directive — the marker that a library's
+/// concrete types are generated from a zorphy spec, so its codecs are exempt.
+final RegExp _zorphyPartRe = RegExp(
+  r'''^\s*part\s+['"][^'"]*\.zorphy\.dart['"]\s*;''',
+  multiLine: true,
+);
+
+final RegExp _classDeclRe = RegExp(r'\bclass\s+([A-Za-z_]\w*)');
+final RegExp _abstractRe = RegExp(r'\babstract\b');
+final RegExp _toWireRe = RegExp(r'\btoWire\s*\(');
+final RegExp _toWireCallRe = RegExp(r'\.\s*toWire\s*\(');
+final RegExp _staticFromWireRe = RegExp(r'^\s*static\b[^=;]*\bfromWire\s*\(');
+
+/// A statement that begins with a keyword, never a method's return type — used
+/// to tell a `toWire` *declaration* (`Map<…> toWire(…)`) from a `toWire()`
+/// *call* that happens to start a line (`return toWire();`).
+final RegExp _statementStartRe = RegExp(
+  r'^\s*(return|await|throw|if|for|while|switch|case|final|var|const|else|do|try|assert|yield)\b',
+);
+
+/// Scans every `.dart` file under [dir] (recursively) and returns the
+/// `path:line: message` violations, sorted by path. [allowlist] holds the
+/// package-relative paths exempt from the ZFA010 wire-codec scan.
+List<String> checkDirectory(Directory dir, {Set<String>? allowlist}) {
+  final allowed = allowlist ?? zfa010Allowlist;
+  if (!dir.existsSync()) return const <String>[];
+  final files =
+      dir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+  final violations = <String>[];
+  for (final file in files) {
+    final relative = _relative(file.path);
+    violations.addAll(
+      checkFile(
+        path: relative,
+        content: file.readAsStringSync(),
+        allowlist: allowed,
+      ),
+    );
+  }
+  return violations;
+}
+
+/// The package-relative form of [path] (best effort: strips a leading `lib/`
+/// parent so an absolute temp path still reads as `…/lib/src/x.dart`).
+String _relative(String path) => path.replaceAll(r'\', '/');
+
+/// All ZFC-001 + ZFA010 violations in one source file. [path] is the file's
+/// path used both for the allowlist check and the violation message.
+List<String> checkFile({
+  required String path,
+  required String content,
+  required Set<String> allowlist,
+}) {
+  final violations = <String>[];
+  final lines = content.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    final imp = _importRe.firstMatch(line);
+    if (imp != null) {
+      violations.add('$path:${i + 1}: forbidden import ${imp.group(1)}');
+    }
+    if (_declImplRe.hasMatch(line)) {
+      violations.add('$path:${i + 1}: identifier ending in Impl');
+    }
+  }
+  violations.addAll(
+    checkWireCodecs(path: path, content: content, allowlist: allowlist),
+  );
+  return violations;
+}
+
+/// The ZFA010 wire-codec violations in [content]: one message per concrete
+/// class that declares a `toWire()` method or a static `fromWire(...)` in a
+/// library without a `part '<name>.zorphy.dart';` directive. [path] is exempt
+/// when it is in [allowlist].
+List<String> checkWireCodecs({
+  required String path,
+  required String content,
+  required Set<String> allowlist,
+}) {
+  if (allowlist.contains(path)) return const <String>[];
+  // A generated part file (`*.zorphy.dart`, `part of …`) is never hand-written.
+  if (path.endsWith('.zorphy.dart')) return const <String>[];
+  // A library that carries a zorphy part generates its concrete siblings.
+  if (_zorphyPartRe.hasMatch(content)) return const <String>[];
+
+  final code = _codeOnlyLines(content);
+  final violations = <String>[];
+  var i = 0;
+  while (i < code.length) {
+    final match = _classDeclRe.firstMatch(code[i]);
+    if (match == null) {
+      i++;
+      continue;
+    }
+    final name = match.group(1)!;
+    final isAbstract = _abstractRe.hasMatch(code[i].substring(0, match.start));
+    // Find the class body: the first `{` after the declaration through its
+    // matching `}` (brace counting over the string/comment-free `code`).
+    var depth = 0;
+    var started = false;
+    var j = i;
+    for (; j < code.length; j++) {
+      for (final ch in code[j].split('')) {
+        if (ch == '{') {
+          depth++;
+          started = true;
+        } else if (ch == '}') {
+          depth--;
+        }
+      }
+      if (started && depth <= 0) break;
+    }
+    if (!isAbstract) {
+      var declaresToWire = false;
+      var declaresFromWire = false;
+      for (var k = i; k <= j && k < code.length; k++) {
+        final body = code[k];
+        if (_staticFromWireRe.hasMatch(body)) declaresFromWire = true;
+        if (_toWireRe.hasMatch(body) &&
+            !_toWireCallRe.hasMatch(body) &&
+            !_statementStartRe.hasMatch(body)) {
+          declaresToWire = true;
+        }
+      }
+      if (declaresToWire || declaresFromWire) {
+        final which = declaresToWire && declaresFromWire
+            ? 'toWire()/fromWire()'
+            : declaresToWire
+            ? 'toWire()'
+            : 'fromWire()';
+        violations.add(
+          '$path:${i + 1}: $name is a concrete class declaring a wire codec '
+          '($which) without a <name>.zorphy.dart part — declare it as an '
+          'abstract \$<Name> spec with a @Zorphy* annotation (ZFA010, #77)',
+        );
+      }
+    }
+    i = j + 1;
+  }
+  return violations;
+}
+
+enum _LexState {
+  code,
+  lineComment,
+  blockComment,
+  single,
+  double,
+  tripleSingle,
+  tripleDouble,
+}
+
+/// Returns [content] with the bodies of strings and comments blanked to spaces
+/// (newlines preserved), one output line per input line. Brace counting and
+/// declaration matching then never trip over a brace, `.toWire()` text or a
+/// keyword that lives inside a string or comment.
+List<String> _codeOnlyLines(String content) {
+  final out = StringBuffer();
+  var i = 0;
+  var state = _LexState.code;
+  while (i < content.length) {
+    final c = content[i];
+    switch (state) {
+      case _LexState.code:
+        if (c == '/' && i + 1 < content.length && content[i + 1] == '/') {
+          out.write('  ');
+          i += 2;
+          state = _LexState.lineComment;
+          continue;
+        }
+        if (c == '/' && i + 1 < content.length && content[i + 1] == '*') {
+          out.write('  ');
+          i += 2;
+          state = _LexState.blockComment;
+          continue;
+        }
+        if (c == "'" || c == '"') {
+          final triple =
+              i + 2 < content.length &&
+              content[i + 1] == c &&
+              content[i + 2] == c;
+          if (triple) {
+            out.write('   ');
+            i += 3;
+            state = c == "'" ? _LexState.tripleSingle : _LexState.tripleDouble;
+          } else {
+            out.write(' ');
+            i++;
+            state = c == "'" ? _LexState.single : _LexState.double;
+          }
+          continue;
+        }
+        out.write(c);
+        i++;
+        continue;
+      case _LexState.lineComment:
+        if (c == '\n') {
+          out.write('\n');
+          state = _LexState.code;
+        } else {
+          out.write(' ');
+        }
+        i++;
+        continue;
+      case _LexState.blockComment:
+        if (c == '*' && i + 1 < content.length && content[i + 1] == '/') {
+          out.write('  ');
+          i += 2;
+          state = _LexState.code;
+          continue;
+        }
+        out.write(c == '\n' ? '\n' : ' ');
+        i++;
+        continue;
+      case _LexState.single:
+      case _LexState.double:
+        final quote = state == _LexState.single ? "'" : '"';
+        if (c == '\\') {
+          out.write(' ');
+          if (i + 1 < content.length) {
+            out.write(content[i + 1] == '\n' ? '\n' : ' ');
+            i++;
+          }
+          i++;
+          continue;
+        }
+        if (c == quote) {
+          out.write(' ');
+          i++;
+          state = _LexState.code;
+          continue;
+        }
+        out.write(c == '\n' ? '\n' : ' ');
+        i++;
+        continue;
+      case _LexState.tripleSingle:
+      case _LexState.tripleDouble:
+        final tripleQuote = state == _LexState.tripleSingle ? "'''" : '"""';
+        if (c == tripleQuote[0] &&
+            i + 2 < content.length &&
+            content[i + 1] == tripleQuote[0] &&
+            content[i + 2] == tripleQuote[0]) {
+          out.write('   ');
+          i += 3;
+          state = _LexState.code;
+          continue;
+        }
+        out.write(c == '\n' ? '\n' : ' ');
+        i++;
+        continue;
+    }
+  }
+  return out.toString().split('\n');
 }
