@@ -119,6 +119,25 @@ void main() {
     );
   });
 
+  group('hand-written Zorphy source leaves (zuraffa_core#76 row 6)', () {
+    // The public `ZfaPersistenceDescriptor.*` factories build the GENERATED
+    // leaves; the hand-written `$`-prefixed source leaves are the Zorphy
+    // declarations those are generated from. Construct each one at runtime
+    // (non-const) so its const constructor body is executed — a const-only
+    // invocation is folded at compile time and records no coverage.
+    test('each source leaf constructs with its declared fields', () {
+      final inMemory = $InMemoryPersistenceDescriptor();
+      final hiveCe = $HiveCePersistenceDescriptor(boxName: 'zfa_box');
+      final sqlite = $SqlitePersistenceDescriptor();
+      final fileWal = $FileWalPersistenceDescriptor(directoryPath: '/tmp/wal');
+      expect(inMemory, isA<$InMemoryPersistenceDescriptor>());
+      expect(hiveCe.boxName, 'zfa_box');
+      expect(sqlite.tasksTable, 'zfa_tasks');
+      expect(fileWal.directoryPath, '/tmp/wal');
+      expect(fileWal.schemaVersion, 1);
+    });
+  });
+
   group('ZfaCapabilityDescriptor', () {
     test('declares exactly the five capabilities', () {
       expect(ZfaCapabilityDescriptor.values, <ZfaCapabilityDescriptor>[
