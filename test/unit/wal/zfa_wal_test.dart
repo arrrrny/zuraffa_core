@@ -164,7 +164,7 @@ void main() {
     test('records and pending are equal by value', () {
       final journal = ZfaWalJournal();
       final record = journal.append(const _Intent('a'));
-      final copy = ZfaWalRecord(
+      final copy = ZfaWalRecord.fromTrusted(
         sequence: record.sequence,
         intentName: record.intentName,
         intentDigest: record.intentDigest,
