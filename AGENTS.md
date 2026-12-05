@@ -24,7 +24,7 @@ The **only hand-written runtime** in the Zuraffa v8 stack. `zuraffa`, `zuraffa_f
 ## CI gates (ZFC-017, `.github/workflows/`)
 Every PR and every push to `master` runs, and fails closed on any violation:
 - **Invariants** — `dart run tool/check_invariants.dart` (zero `*Impl`, zero Flutter/analyzer/code_builder imports).
-- **Coverage** — `scripts/check_coverage.sh` requires 100% of `lib/`'s executable lines; a new lib source no test imports is compiled in via a throwaway bootstrap so it cannot pass uncovered.
+- **Coverage** — `scripts/check_coverage.sh` requires 100% of `lib/`'s executable lines; a new lib source no test imports is compiled in via a throwaway bootstrap so it cannot pass uncovered. Generator-input `$`-archetype declaration lines (the zorphy 3.0.3 emitter's input; never executed at runtime — the generated public class is what runs) are exempt from the measurement, narrowly and loudly, by `tool/exempt_generator_input.dart` inside the gate (zuraffa_core#94): only `$`-prefixed declarations qualify, every exempted line is printed, and any other uncovered line still fails.
 - **Mutants** — `scripts/mutation_gate.sh` regenerates the `mutation-scope.xml` sweep and requires 100% of mutants killed. **Every new `lib/**/*.dart` source MUST be added to `mutation-scope.xml` in the same PR** — including generated `*.zorphy.dart` parts, which the sweep only reaches when listed by name (`test/release/mutation_scope_inventory_test.dart` enforces the inventory; `docs/mutation-coverage.md` tracks the gap).
 - **Analyze / format / test** — `dart analyze --fatal-infos`, `dart format --set-exit-if-changed`, `dart test -j 2`.
 

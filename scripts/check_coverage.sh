@@ -21,6 +21,25 @@
 # every transitive dependency (pub-cache) and the test files themselves, which
 # are filtered out by keeping only `SF:` records under `$ROOT_DIR/lib/`.
 #
+# One narrow, loud exemption (generator-input `$` archetypes, zuraffa_core#94):
+# zorphy's generator-input declarations — the `$`-prefixed archetypes consumed
+# by the zorphy 3.0.3 emitter — are build-time vocabulary. Their hand-written
+# bodies (const constructors, defaulted body factories) never execute at
+# runtime; the generated public classes in `*.zorphy.dart` (already excluded
+# from the measurement) are what runs. Covering them would widen the public
+# surface (AGENTS.md rule 2). After formatting, the gate therefore drops the
+# DA entries inside `$`-prefixed type declarations via
+# `tool/exempt_generator_input.dart` — narrowly (only `$` declarations
+# qualify) and loudly (every exempted line is printed with its owning
+# declaration; the summary states the policy). Any other uncovered line still
+# fails the gate, and a malformed report or unreadable source is a hard error
+# — the exemption cannot become a silent green.
+#
+# Ignore comments (`// coverage:ignore-line` / `ignore-file`) are NOT used:
+# `format_coverage` runs here without `--check-ignore`, so they are a no-op in
+# this pipeline; the exemption is applied where it is deterministic and
+# auditable — in the pipeline itself.
+#
 # A scaffold whose `lib/` has zero executable lines is a VACUOUS pass: there is
 # nothing to cover yet, and the gate begins enforcing the moment the first
 # executable line lands. The message says so explicitly — never a silent green.
@@ -95,6 +114,15 @@ fi
 
 if [ ! -f "$LCOV" ]; then
     echo "check_coverage: FAIL — $LCOV was not produced." >&2
+    exit 1
+fi
+
+# Generator-input `$` exemption (zuraffa_core#94, see the header above): drop
+# the DA entries inside `$`-prefixed generator-input declarations and rewrite
+# LF/LH accordingly, before the sums below. Fail closed: the tool errors on a
+# malformed report, a stale source path or an unscannable declaration.
+if ! dart run tool/exempt_generator_input.dart --lcov "$LCOV" --root "$ROOT_DIR/lib"; then
+    echo "check_coverage: FAIL — the generator-input exemption could not be applied." >&2
     exit 1
 fi
 
