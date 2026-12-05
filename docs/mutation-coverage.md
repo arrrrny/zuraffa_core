@@ -153,7 +153,8 @@ dart run mutation_test -d -f all -o /tmp/census-out mutation-scope.xml
 # -> Found 3227 mutations in 58 source files!
 ```
 
-The manifest carries eight live `<regex>` exclusions. Three proofs that had gone
+The manifest carries **seventeen** live `<regex>` exclusions: eight kernel-wide
+and nine in the storage conformance suites (below). Three proofs that had gone
 inert were retired on Dec 5 2026, each caught by the new exclude-liveness guard
 rather than by reading: `(seed + 248) % 2` and `switch (seed % 10)` (the seeder
 rotation was renumbered to eleven variants when `CompositeAbortFailure` landed),
@@ -161,6 +162,113 @@ and the unreachable union-root `toWire` anchor (the codegen no longer emits that
 root body). `switch (seed % 11)` replaces the renumbered rotation proof —
 Euclidean `%`, and a narrowed sweep of lines 3407-3426 shows it is the only
 survivor there (3 mutants, 2 killed).
+
+### The storage conformance suites' own mutation ledger (action plan 6) — Dec 5 2026
+
+`lib/src/testing/storage_conformance_suites.dart` is the one lib source whose
+mutants are assertions, so its sweep is a proof about the SUITES: an
+`expectEqual` deleted and nothing goes red means that assertion was carrying
+no clause. The suites were driven to zero survivors in four scoped sweeps
+(191 mutants, 190 after the first exclude, 192 once the ladder rewrite added
+statements, and 185 on the final sweep with 17 excludes — six of them masking
+exactly one sign mutant each):
+
+```bash
+# a one-file manifest carrying the gate's own <exclude> block, test command
+# narrowed to the file that kills every one of these mutants
+dart run mutation_test -f all -o /tmp/mut-out mutation-scope-conformance.xml
+# -> Found 191 mutations in 1 source files!   (sweep #1: 15 non-killed)
+# -> Found 190 mutations in 1 source files!   (sweep #2: 5 non-killed)
+# -> Found 192 mutations in 1 source files!   (sweep #3: 10 non-killed — all sign mutants)
+# -> Found 185 mutations in 1 source files!   (sweep #4: 0 non-killed — the gate's verdict)
+```
+
+Sweep #3 is worth a sentence of its own: the deletion mutants were all dead by
+then, and the ten survivors were a CLASS the rewrite itself introduced — nine
+`builtin.number.negative` literals and one `+`->`-` inside a string. New
+statements breed new sign mutants; every literal a rewrite adds needs either a
+control that makes its sign observable or an exclude with a proof.
+
+Four things the sweeps taught, each paid for once:
+
+1. **The xunit `Line` of a `removeVoidCall` mutant is the line BEFORE the
+   deleted statement.** The report prints the previous statement's closing `);`
+   as context and then the statement it removes: the removed statement STARTS
+   on `Line + 1`. Reading `Line1067` as "the statement that ends on 1067", or
+   as "the statement that starts on 1067", deletes a NEIGHBOUR — and a
+   neighbour's kill is indistinguishable from the target's in a simulation
+   that only reads the exit code. Sweep #2 exposed exactly this: five deletions
+   "proven killed" by simulation were the gate's five survivors. The corrected
+   simulation deletes the statement beginning on `Line + 1` and reproduces the
+   gate 5/5 before any fix was attempted.
+2. **A deletion is killed only by a backend the suite accepts SOLELY when that
+   assertion is gone.** Sharpening an assertion is not enough: if every
+   registered broken backend is still rejected through some OTHER assertion,
+   the deletion is equivalent. The compact-expiry and reopen tests were
+   restructured around this rule —
+   * redundant pairs became ONE statement over a combined observable
+     (`[count, load(id)] == [1, null]`), so no clause has a twin;
+   * each restructured step then received a clause-specific control in
+     `broken_storage_conformance_test.dart`, a backend whose deviation is
+     observable at exactly that step: one that reports the honest eviction
+     count and quietly restores the seal it evicted at the final cutoff, two
+     that lie only on a backing store's FIRST open and only for the reopen
+     test's own ids (so a reopened handle serves the truth and only a
+     pre-close read can tell), and one that shifts the fence's lease for the
+     reopened read alone while the fence keeps refusing takeovers.
+3. **A kill is a registration that FAILS under the deletion.** The broken-backend
+   registrations assert rejection; under a deleted assertion the suite goes
+   green, the backend is accepted, the registration fails — that is the kill.
+   Simulating the deletion against the whole conformance file and reading the
+   exit code is the gate's own semantics with no inversion to get wrong.
+4. **A bruise must be disarmed by the next OPERATION, never by the next read.**
+   The release test reads the same record back to back; a read-view bruise
+   cleared as it is served just moves to the next read when the target is
+   deleted. `_BruisesArmedBy` arms on an operation (a granted acquire, a granted
+   or refused renewal, a commit, a release) and disarms on the next mutating
+   operation, so with the target read deleted nothing later can observe it.
+   A refused renewal or acquire arms only when the SEAL refused it — one refused
+   for a non-owner trips the suite's earlier "left as acquired" read instead.
+   A first-open-only deviation cannot use `_runReopened`, whose precondition
+   demands a store opened twice: a backend that fails the suite BEFORE the
+   close never reaches the second open. It needs a per-test fresh store whose
+   first open lies (`runLyingOnFirstOpen`).
+
+Nine conformance-suite excludes are contract proofs about magnitudes no
+conforming backend can observe. Six concern probes against an UNSAFE incumbent
+or a missing record — the fence test's `workerrecovery` probe at 8000, the
+renew test's `challenger` probe at 5000 against a lease renewed to 12000, the
+reopen test's `reopenfenced` probe at 500000, the reopen test's pre-close `w9`
+probe (lease 9999 and instant 1) — an unsafe record is refused at EVERY
+instant and a refusal never consults the candidate's lease, so neither sign
+can be observed; the boundary id's fresh acquire at 9000 is the no-incumbent
+mirror image (granted at every instant). Three more cover the compact test's
+committed seed leases (`oldcommitted`, `boundarycommitted`, 5000) and the
+`freshAfterEviction` candidate's 9999: `compactExpired` reads only
+`status == committed` and `completedAtMillis`, and a granted fresh acquire's
+stored lease is never read back. Every exclude is anchored on a unique id so
+the sign-live literals around it stay fully mutable — the in-flight lease 500
+in the very same compact test is a real, killed mutant — and
+`test/release/mutation_scope_inventory_test.dart` proves all seventeen live
+on every run.
+
+The sign mutants that are NOT inert (`4999`, `4000`, `500`, the ladder's four
+cutoffs, the lease 500 read back before its renewal) die to controls in
+`broken_storage_conformance_test.dart` or to an assertion that observes the
+literal directly. The latest addition is an off-contract control that evicts
+every committed record only when a compaction is offered a NEGATIVE cutoff: on
+the pristine suite no negative cutoff is ever offered, so the backend is
+accepted — and the moment the first cutoff's `1000` flips to `-1000` both
+seeds go and the cutoff's joint assertion goes red.
+
+The sign mutants that are NOT inert (`4999`, `4000`, `500`) die to a new
+**off-contract control** group in `broken_storage_conformance_test.dart`: a
+backend that deviates only at an input the pristine suite never offers — a
+negative instant, a negative completion stamp — is ACCEPTED by the suite, and
+that acceptance is what turns lethal the moment a literal's sign flips. A
+`_expectRejected` registration cannot hold such a backend (it is invisible on
+the honest contract); the control asserts acceptance and the sweep supplies the
+flip.
 
 ## Files with no mutable construct (0 mutants is honest, not a blind spot)
 

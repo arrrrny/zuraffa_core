@@ -1021,6 +1021,16 @@ void runIdempotencyStorageConformanceSuite<B>({
           completedAtMillis: 2000,
         );
         await storage.commit(boundaryRecord);
+        // A fresh lease on the boundary id, offered only AFTER the cutoff that
+        // must have evicted the seal: a committed record refuses every
+        // acquire, so a grant proves the eviction really happened.
+        final freshAfterEviction = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'boundarycommitted',
+          ownerId: 'w2',
+          leaseExpiresAtMillis: 9999,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
+        );
         await storage.tryAcquire(
           ZfaIdempotencyRecord.fromTrusted(
             requestId: 'activeinflight',
@@ -1044,100 +1054,99 @@ void runIdempotencyStorageConformanceSuite<B>({
           ),
         );
 
-        // Compaction is given genuine inputs, read back whole before it runs —
-        // each expectation spelled independently, so the lease and completion
-        // time the records were committed with are pinned against absolute
-        // values rather than against the very literals that produced them.
-        harness.expectEqual(
-          await storage.load('oldcommitted'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'oldcommitted',
-            ownerId: 'w1',
-            leaseExpiresAtMillis: 5000,
-            status: ZfaIdempotencyStatus.committed,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-            wireOutput: const <String, Object?>{
-              'ok': true,
-              'value': <String, Object?>{},
-            },
-            completedAtMillis: 1000,
-          ),
-          reason:
-              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: oldcommitted before compaction',
-        );
-        harness.expectEqual(
-          await storage.load('boundarycommitted'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'boundarycommitted',
-            ownerId: 'w1',
-            leaseExpiresAtMillis: 5000,
-            status: ZfaIdempotencyStatus.committed,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-            wireOutput: const <String, Object?>{
-              'ok': true,
-              'value': <String, Object?>{},
-            },
-            completedAtMillis: 2000,
-          ),
-          reason:
-              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: boundarycommitted before compaction',
-        );
-        harness.expectEqual(
-          await storage.load('activeinflight'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'activeinflight',
-            ownerId: 'w1',
-            leaseExpiresAtMillis: 500,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-          ),
-          reason:
-              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: activeinflight before compaction',
-        );
-
-        // A ladder of independent cutoffs pins every completion time from
-        // both sides: each run evicts exactly the records completed strictly
-        // before its cutoff, and rewrites nothing it keeps.
+        // Compaction is judged against each record's OWN completion time. Every
+        // assertion below is ONE statement over a combined observable, so no
+        // clause has a twin elsewhere that could carry a deleted assertion:
         //
-        //   cutoff 1500 -> only the record completed at 1000 goes; the boundary
-        //                 record (completed at 2000) and the in-flight lease stay.
-        //   cutoff 2000 -> the boundary record completed AT the cutoff and stays.
+        //   cutoff 1000 -> 0 evicted and the oldest record (completed AT it)
+        //                  is still there.
+        //   cutoff 1001 -> exactly 1 evicted: the oldest is gone AND the later
+        //                  record is intact — which record went is pinned.
+        //   cutoff 2000 -> 0 evicted and the survivor (completed AT it) still
+        //                  there.
+        //   cutoff 2001 -> exactly 1 evicted, and that record is gone.
+        //
+        // A backend that evicts nothing, evicts the wrong record, evicts a
+        // record completed AT the cutoff, or miscounts fails exactly one of
+        // these; none restates another.
+        const reason =
+            'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records';
+
         harness.expectEqual(
-          await storage.compactExpired(beforeMillis: 1500),
-          1,
+          [
+            await storage.compactExpired(beforeMillis: 1000),
+            await storage.load('oldcommitted') == oldRecord,
+          ],
+          [0, true],
           reason:
-              'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: evicted',
-        );
-        harness.expectNull(await storage.load('oldcommitted'));
-        harness.expectEqual(
-          await storage.load('boundarycommitted'),
-          boundaryRecord,
-        );
-        harness.expectEqual(
-          await storage.load('activeinflight'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'activeinflight',
-            ownerId: 'w1',
-            leaseExpiresAtMillis: 500,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-          ),
+              '$reason: nothing is strictly older than the oldest completion, '
+              'so the record completed AT the cutoff is still there',
         );
 
-        // The boundary record completed exactly at this cutoff and survives it.
         harness.expectEqual(
-          await storage.compactExpired(beforeMillis: 2000),
-          0,
+          [
+            await storage.compactExpired(beforeMillis: 1001),
+            await storage.load('oldcommitted'),
+            await storage.load('boundarycommitted') == boundaryRecord,
+          ],
+          [1, null, true],
+          reason:
+              '$reason: exactly the record completed at the earlier stamp is '
+              'older than the cutoff just past it — it is gone and the later record is intact',
         );
+
         harness.expectEqual(
-          await storage.load('activeinflight'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'activeinflight',
-            ownerId: 'w1',
-            leaseExpiresAtMillis: 500,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.unsafe,
-          ),
+          [
+            await storage.compactExpired(beforeMillis: 2000),
+            await storage.load('boundarycommitted') == boundaryRecord,
+          ],
+          [0, true],
+          reason:
+              '$reason: the survivor completed AT this cutoff, so it is not '
+              'older and is still there afterwards',
+        );
+
+        harness.expectEqual(
+          [
+            await storage.compactExpired(beforeMillis: 2001),
+            await storage.load('boundarycommitted'),
+            // An evicted seal no longer fences: the same id acquires fresh.
+            await storage.tryAcquire(freshAfterEviction, nowMillis: 9000),
+          ],
+          [1, null, true],
+          reason:
+              '$reason: exactly the last committed record is older than the '
+              'cutoff just past its stamp — it is gone, so its id no longer refuses a fresh acquire',
+        );
+
+        // The in-flight lease was never eviction material at any cutoff, and is
+        // proven intact by an operation only its live owner can perform: a
+        // renewal that a backend which dropped or damaged the lease refuses,
+        // whose effect is read back on the lease itself.
+        harness.expectEqual(
+          [
+            await storage.load('activeinflight'),
+            await storage.renew(
+              requestId: 'activeinflight',
+              ownerId: 'w1',
+              newLeaseExpiresAtMillis: 600,
+            ),
+            (await storage.load('activeinflight'))!.leaseExpiresAtMillis,
+          ],
+          [
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'activeinflight',
+              ownerId: 'w1',
+              leaseExpiresAtMillis: 500,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.unsafe,
+            ),
+            true,
+            600,
+          ],
+          reason:
+              '$reason: the in flight lease survives every cutoff and its '
+              'owner can still renew it',
         );
       },
     );
@@ -1192,9 +1201,26 @@ void runIdempotencyStorageConformanceSuite<B>({
             ),
           );
           harness.expectTrue(await h1.tryAcquire(fenced, nowMillis: 1000));
+          // The takeover installed the UNSAFE fence rather than leaving the
+          // earlier safe lease in place: at an instant where that safe lease
+          // (expiry 0) would have granted a takeover, the fence refuses one.
+          // Only a read taken BEFORE the close can observe this — the fence's
+          // survival across the reopen is asserted separately below.
           harness.expectEqual(
-            await h1.load('reopenfenced'),
-            fenced,
+            [
+              await h1.load('reopenfenced') == fenced,
+              await h1.tryAcquire(
+                ZfaIdempotencyRecord.fromTrusted(
+                  requestId: 'reopenfenced',
+                  ownerId: 'w9',
+                  leaseExpiresAtMillis: 9999,
+                  status: ZfaIdempotencyStatus.inFlight,
+                  replayPolicy: ZfaReplayPolicy.safe,
+                ),
+                nowMillis: 1,
+              ),
+            ],
+            [true, false],
             reason:
                 'persists committed outputs and unsafe crash fences across handle close and reopen: h1 fenced before close',
           );
