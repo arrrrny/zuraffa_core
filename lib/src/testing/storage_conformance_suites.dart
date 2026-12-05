@@ -525,14 +525,25 @@ void runIdempotencyStorageConformanceSuite<B>({
         );
         harness.expectTrue(await storage.tryAcquire(record, nowMillis: 0));
 
-        final loaded = await storage.load('req1');
         // The whole record round-trips exactly as acquired: id, owner,
         // lease expiry, status, replay policy and the partial output.
         harness.expectEqual(
-          loaded,
+          await storage.load('req1'),
           record,
           reason:
               'returns null for unknown requestId and acquires fresh inFlight lease: loaded',
+        );
+
+        // The lease is stored as the LIVE boundary, not merely as data: while
+        // it runs, a takeover is refused, and it is refused on the lease the
+        // suite acquired — one millisecond before 10000 — so a store that
+        // parked the expiry anywhere else lets this takeover through.
+        final challenger = record.copyWith(ownerId: 'worker2');
+        harness.expectFalse(
+          await storage.tryAcquire(challenger, nowMillis: 9999),
+        );
+        harness.expectTrue(
+          await storage.tryAcquire(challenger, nowMillis: 10000),
         );
       },
     );
@@ -614,6 +625,23 @@ void runIdempotencyStorageConformanceSuite<B>({
           reason:
               'blocks safe takeover before lease expiry and allows takeover at exact expiry boundary: loaded',
         );
+
+        // ... and the challenger's lease is now THE live boundary, at an
+        // absolute instant that lies past the incumbent's 5000 and before the
+        // challenger's 9000: the correct store refuses a second takeover here,
+        // and one that had kept the old boundary — or parked the challenger's
+        // lease anywhere below 8000 — would grant it.
+        final secondChallenger = earlyCandidate.copyWith(ownerId: 'worker3');
+        harness.expectFalse(
+          await storage.tryAcquire(secondChallenger, nowMillis: 8000),
+        );
+        harness.expectEqual(await storage.load('reqsafe'), earlyCandidate);
+        harness.expectTrue(
+          await storage.tryAcquire(
+            secondChallenger,
+            nowMillis: earlyCandidate.leaseExpiresAtMillis,
+          ),
+        );
       },
     );
 
@@ -622,6 +650,23 @@ void runIdempotencyStorageConformanceSuite<B>({
       () async {
         final store = await createBackingStore();
         final storage = await openHandle(store);
+
+        // A safe incumbent whose lease expired at the epoch holds the request
+        // id first: the crashed worker's acquire below succeeds only because
+        // its instant (1000) is at or past that expiry, which is what makes the
+        // instant an observed input rather than a don't-care.
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'requnsafe',
+              ownerId: 'worker0',
+              leaseExpiresAtMillis: 0,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.safe,
+            ),
+            nowMillis: 0,
+          ),
+        );
 
         final crashed = ZfaIdempotencyRecord.fromTrusted(
           requestId: 'requnsafe',
@@ -632,7 +677,23 @@ void runIdempotencyStorageConformanceSuite<B>({
           partialOutput: const <String, Object?>{'intent': 'pi_123'},
         );
         harness.expectTrue(await storage.tryAcquire(crashed, nowMillis: 1000));
-        harness.expectEqual(await storage.load('requnsafe'), crashed);
+        // The acquired record reads back whole, spelled out independently: an
+        // unsafe record's lease never gates a takeover (the policy refuses
+        // first), so this read is the one contract-visible place the lease it
+        // was acquired with can be observed at all.
+        harness.expectEqual(
+          await storage.load('requnsafe'),
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'requnsafe',
+            ownerId: 'workercrashed',
+            leaseExpiresAtMillis: 2000,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            partialOutput: const <String, Object?>{'intent': 'pi_123'},
+          ),
+          reason:
+              'keeps an unsafe inFlight record fenced permanently, even after its lease expires: acquired',
+        );
 
         // Even far past lease expiry, unsafe inFlight must never be
         // re-acquired.
@@ -657,6 +718,44 @@ void runIdempotencyStorageConformanceSuite<B>({
           reason:
               'keeps an unsafe inFlight record fenced permanently, even after its lease expires: storage.load()',
         );
+
+        // The stored lease is real state even under the fence: the crashed
+        // worker's own renewal moves it, and the moved value reads back as the
+        // ABSOLUTE 9000 — spelled out, not derived from `crashed`, so the
+        // lease the record was acquired with is pinned independently of what
+        // renewal overwrote it with. An unsafe record's lease never gates a
+        // takeover (the policy refuses first), so reading it back is the only
+        // contract-visible way to observe that it was stored at all.
+        harness.expectTrue(
+          await storage.renew(
+            requestId: 'requnsafe',
+            ownerId: crashed.ownerId,
+            newLeaseExpiresAtMillis: 9000,
+          ),
+        );
+        final renewedCrashed = await storage.load('requnsafe');
+        harness.expectEqual(
+          renewedCrashed,
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'requnsafe',
+            ownerId: 'workercrashed',
+            leaseExpiresAtMillis: 9000,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            partialOutput: const <String, Object?>{'intent': 'pi_123'},
+          ),
+          reason:
+              'keeps an unsafe inFlight record fenced permanently, even after its lease expires: renewed',
+        );
+        // The fence survives the renewal unchanged: still refused at an
+        // instant that would be past the ORIGINAL 2000 expiry and before the
+        // renewed one — the refusal is the policy's, at any instant.
+        harness.expectFalse(
+          await storage.tryAcquire(
+            renewedCrashed!.copyWith(ownerId: 'workerrecovery'),
+            nowMillis: 8000,
+          ),
+        );
       },
     );
 
@@ -674,6 +773,18 @@ void runIdempotencyStorageConformanceSuite<B>({
           replayPolicy: ZfaReplayPolicy.safe,
         );
         harness.expectTrue(await storage.tryAcquire(incumbent, nowMillis: 0));
+        harness.expectEqual(await storage.load('reqrenew'), incumbent);
+
+        // The acquired lease is the live boundary at its ABSOLUTE magnitude: a
+        // takeover offered at -1 is refused, because 5000 is still in the
+        // future there. A sign-flipped lease (-5000) would already have
+        // expired at -1 and would let the takeover through.
+        harness.expectFalse(
+          await storage.tryAcquire(
+            incumbent.copyWith(ownerId: 'workerz'),
+            nowMillis: -1,
+          ),
+        );
         harness.expectEqual(await storage.load('reqrenew'), incumbent);
 
         // The same renewal is offered by a non-owner and then by the owner:
@@ -762,11 +873,28 @@ void runIdempotencyStorageConformanceSuite<B>({
         harness.expectEqual(await storage.load('reqrenew'), sealed);
 
         // The seal carries the completion time it was given: compaction keeps
-        // the record against a cutoff before it and evicts it against one after.
+        // the record against a cutoff before it and evicts it against one
+        // after. A second, earlier seal completed at 4000 makes the first
+        // cutoff load-bearing from both sides — 5000 evicts the earlier seal
+        // and keeps this one, while a sign-flipped cutoff (-5000) evicts
+        // nothing at all.
+        await storage.commit(
+          sealed.copyWith(
+            requestId: 'reqrenewearlier',
+            wireOutput: const <String, Object?>{
+              'ok': true,
+              'value': <String, Object?>{'id': 6},
+            },
+            completedAtMillis: 4000,
+          ),
+        );
         harness.expectEqual(
           await storage.compactExpired(beforeMillis: 5000),
-          0,
+          1,
+          reason:
+              'renews the lease only for the active owner and refuses a second acquire after commit: earlier seal evicted',
         );
+        harness.expectNull(await storage.load('reqrenewearlier'));
         harness.expectEqual(await storage.load('reqrenew'), sealed);
         harness.expectEqual(
           await storage.compactExpired(beforeMillis: 7000),
@@ -803,21 +931,18 @@ void runIdempotencyStorageConformanceSuite<B>({
         harness.expectNull(await storage.load('reqrel'));
         harness.expectTrue(await storage.tryAcquire(inFlight, nowMillis: 0));
         harness.expectEqual(await storage.load('reqrel'), inFlight);
-        // ... and the fresh lease is live: a contender is refused one
-        // millisecond before it and takes over exactly at it.
+        // ... and the fresh lease is live at its ABSOLUTE magnitude: a
+        // contender is refused at 4999 — one millisecond before the 5000 the
+        // lease was acquired with, spelled independently so a sign-flipped
+        // lease (-5000), already expired at 4999, cannot hide behind a probe
+        // derived from it — and takes over exactly at 5000.
         final contender = inFlight.copyWith(ownerId: 'ownerother');
         harness.expectFalse(
-          await storage.tryAcquire(
-            contender,
-            nowMillis: inFlight.leaseExpiresAtMillis - 1,
-          ),
+          await storage.tryAcquire(contender, nowMillis: 4999),
         );
         harness.expectEqual(await storage.load('reqrel'), inFlight);
         harness.expectTrue(
-          await storage.tryAcquire(
-            contender,
-            nowMillis: inFlight.leaseExpiresAtMillis,
-          ),
+          await storage.tryAcquire(contender, nowMillis: 5000),
         );
         harness.expectEqual(await storage.load('reqrel'), contender);
 
@@ -838,12 +963,23 @@ void runIdempotencyStorageConformanceSuite<B>({
         // completion time and lease included.
         harness.expectEqual(await storage.load('reqsealed'), sealed);
 
-        // The completion time survived the refused release: compaction keeps
-        // the record against a cutoff before it and evicts it against one after.
+        // The completion time survived the refused release: a second, earlier
+        // seal completed at 500 makes the first cutoff partition from both
+        // sides — 1000 evicts the earlier seal and keeps this one, while a
+        // sign-flipped cutoff (-1000) evicts nothing.
+        await storage.commit(
+          sealed.copyWith(
+            requestId: 'reqsealedearlier',
+            completedAtMillis: 500,
+          ),
+        );
         harness.expectEqual(
           await storage.compactExpired(beforeMillis: 1000),
-          0,
+          1,
+          reason:
+              'release removes inFlight record only for matching owner and never removes committed records: earlier seal evicted',
         );
+        harness.expectNull(await storage.load('reqsealedearlier'));
         harness.expectEqual(await storage.load('reqsealed'), sealed);
         harness.expectEqual(
           await storage.compactExpired(beforeMillis: 3000),
@@ -908,18 +1044,41 @@ void runIdempotencyStorageConformanceSuite<B>({
           ),
         );
 
-        // Compaction is given genuine inputs, read back whole before it runs:
-        // an evictable record completed strictly before the boundary, a record
-        // completed exactly AT the boundary, and an unexpired in-flight lease.
+        // Compaction is given genuine inputs, read back whole before it runs —
+        // each expectation spelled independently, so the lease and completion
+        // time the records were committed with are pinned against absolute
+        // values rather than against the very literals that produced them.
         harness.expectEqual(
           await storage.load('oldcommitted'),
-          oldRecord,
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'oldcommitted',
+            ownerId: 'w1',
+            leaseExpiresAtMillis: 5000,
+            status: ZfaIdempotencyStatus.committed,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            wireOutput: const <String, Object?>{
+              'ok': true,
+              'value': <String, Object?>{},
+            },
+            completedAtMillis: 1000,
+          ),
           reason:
               'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: oldcommitted before compaction',
         );
         harness.expectEqual(
           await storage.load('boundarycommitted'),
-          boundaryRecord,
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'boundarycommitted',
+            ownerId: 'w1',
+            leaseExpiresAtMillis: 5000,
+            status: ZfaIdempotencyStatus.committed,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            wireOutput: const <String, Object?>{
+              'ok': true,
+              'value': <String, Object?>{},
+            },
+            completedAtMillis: 2000,
+          ),
           reason:
               'compactExpired evicts committed records strictly older than beforeMillis while preserving boundary and inFlight records: boundarycommitted before compaction',
         );
@@ -1042,18 +1201,41 @@ void runIdempotencyStorageConformanceSuite<B>({
           await closeHandle(h1);
 
           final h2 = await openHandle(store);
-          final loaded = await h2.load('reopencommitted');
+          // The reopened handle hands back exactly what was committed, spelled
+          // independently: completion time and lease are pinned against
+          // absolute values, so a store that lost or altered either across the
+          // serialization boundary — and a sign flip in the literals that
+          // built the record — cannot hide behind a self-referential check.
           harness.expectEqual(
-            loaded,
-            committed,
+            await h2.load('reopencommitted'),
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'reopencommitted',
+              ownerId: 'w1',
+              leaseExpiresAtMillis: 5000,
+              status: ZfaIdempotencyStatus.committed,
+              replayPolicy: ZfaReplayPolicy.unsafe,
+              wireOutput: const <String, Object?>{
+                'ok': true,
+                'value': <String, Object?>{'receipt': 'r1'},
+              },
+              completedAtMillis: 3000,
+            ),
             reason:
                 'persists committed outputs and unsafe crash fences across handle close and reopen: loaded',
           );
           // An unsafe in-flight record stays fenced across the reopen: the
-          // crash fence is durable state, not process memory.
+          // crash fence is durable state, not process memory — and the lease
+          // it was fenced with reads back as the absolute 2000 it was given.
           harness.expectEqual(
             await h2.load('reopenfenced'),
-            fenced,
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'reopenfenced',
+              ownerId: 'w1',
+              leaseExpiresAtMillis: 2000,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.unsafe,
+              partialOutput: const <String, Object?>{'intent': 'pi_1'},
+            ),
             reason:
                 'persists committed outputs and unsafe crash fences across handle close and reopen: h2.load()',
           );
