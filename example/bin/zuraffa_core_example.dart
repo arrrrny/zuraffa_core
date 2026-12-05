@@ -76,19 +76,12 @@ final class RecordAccessUseCase
 }
 
 /// A pipeline handler: the use case's outcome as a typed [Result], which is
-/// the shape every [ZfaHandler] returns.
+/// the shape every [ZfaHandler] returns. `call` already returns a `Result`
+/// (zuraffa_core#73), so it is returned directly — no re-wrapping.
 Future<Result<double, AppFailure>> loadPrice(
   LoadPriceIntent intent,
   ZfaContext ctx,
-) async {
-  try {
-    return Result<double, AppFailure>.ok(
-      await const LoadPriceUseCase().call(intent, ctx),
-    );
-  } on AppFailure catch (failure) {
-    return Err<double, AppFailure>(failure);
-  }
-}
+) => const LoadPriceUseCase().call(intent, ctx);
 
 /// A pipeline layer that records the pass it intercepted.
 final class RecordingMiddleware
@@ -605,7 +598,11 @@ Future<void> _useCases() async {
 
   final ctx = ZfaContext.root();
   final async = const LoadPriceUseCase();
-  _check(await async.call(LoadPriceIntent(sku: 'SKU-1'), ctx) == 12.5, 'async');
+  final price = (await async.call(LoadPriceIntent(sku: 'SKU-1'), ctx)).fold(
+    (value) => value,
+    (failure) => throw StateError('unexpected failure: ${failure.message}'),
+  );
+  _check(price == 12.5, 'async');
 
   final sync = const LookupSkuUseCase();
   _check(sync.call(LoadPriceIntent(sku: 'SKU-2'), ctx) == 'sku:SKU-2', 'sync');
@@ -618,15 +615,11 @@ Future<void> _useCases() async {
   await bg.call(LoadPriceIntent(sku: 'SKU-1'), ctx);
   _check(true, 'background awaited to completion');
 
-  // Cancelled context unwinds before execute runs.
+  // Cancelled context returns a typed Err before execute runs (#73).
   final cancelled = ZfaContext.root();
   cancelled.cancellation.cancel();
-  Object? caught;
-  try {
-    await async.call(LoadPriceIntent(sku: 'SKU-1'), cancelled);
-  } on AppFailure catch (f) {
-    caught = f;
-  }
+  final outcome = await async.call(LoadPriceIntent(sku: 'SKU-1'), cancelled);
+  final caught = outcome.fold<Object?>((_) => null, (failure) => failure);
   _check(caught is CancelledFailure, 'cancelled → CancelledFailure');
 
   // Backpressure: dropOldest keeps the newest N.

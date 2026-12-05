@@ -1,3 +1,19 @@
+## Unreleased
+
+- **`ZfaUseCase.call` returns a `Result` and never throws the typed abort**
+  (#73). A cancelled, expired or over-budget context — and any typed
+  `AppFailure` raised inside `execute` — surface as an `Err`, so every caller
+  gets the no-uncaught-throw guarantee without a hand-rolled `try/catch`.
+  `execute` is unchanged (`Future<O>`); a *raw* error still escapes to the
+  boundary (`ZfaController.dispatch`, the pipeline), which keeps normalizing it
+  through `AppFailure.from`. The sync / stream / background siblings keep their
+  throwing contracts.
+- **`ZfaContext.throwIfCancelled()`** (#73) is the cooperative abort guard: it
+  checks cancellation → deadline → budget in a fixed order and throws the
+  matching `CancelledFailure` / `TimeoutFailure` / `PolicyDeniedFailure`.
+  `throwIfDone()` remains as a `@Deprecated` alias. Migration guide:
+  `docs/migration-v7-usecase-to-v8.md`.
+
 ## 8.0.0-dev.5
 
 - Opens the `ZfaLink` contract for cross-library implementation (#105): the

@@ -81,7 +81,7 @@ class ZfaPipeline<I, O> {
   ///
   /// A thrown [AppFailure] is caught here and returned as an [Err]: the
   /// checkpoint both this class and [ZfaReactionBus] document —
-  /// [ZfaContext.throwIfDone] — *throws* the matching typed failure, so this
+  /// [ZfaContext.throwIfCancelled] — *throws* the matching typed failure, so this
   /// boundary is what keeps the public API's "typed failures only" contract
   /// (AGENTS.md rule 4) true for a middleware that follows it.
   Future<Result<O, AppFailure>> run(
