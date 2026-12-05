@@ -1,10 +1,10 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../context/zfa_context.dart';
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
-import '../pipeline/zfa_middleware.dart';
-import '../pipeline/zfa_middlewares.dart' show intentDigest;
+import '../../runtime/context/zfa_context.dart';
+import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/result.dart';
+import '../../runtime/pipeline/zfa_middleware.dart';
+import '../../runtime/pipeline/zfa_middlewares.dart' show intentDigest;
 import 'cache_policy.dart';
 
 /// Decodes untrusted wire data into the intent type [I] under a [ZorphyWireMode].

@@ -14,6 +14,13 @@ The **only hand-written runtime** in the Zuraffa v8 stack. `zuraffa`, `zuraffa_f
 6. **Wire-capability matrix is defined ONCE** in `test/release/wire_capability_matrix_test.dart`: field kind × (boundary codec, patch envelope, mock seeder). A fix lands on every path or it does not land.
 7. `dart analyze --fatal-infos` clean, `dart test` green, on every commit.
 
+## Effect-domain layout (ZFC-024, issue #81)
+`lib/src/` is split by effect domain: `lib/src/durable/` is the persistent substrate (store seams, WAL journal + supervisor, sync outbox, cache seam, type-registry descriptors) and `lib/src/runtime/` is the ephemeral execution tier (`ZfaContext`, signals, reaction bus + middleware, links, use-case bases, proof harness, state slices, controllers, `AppFailure`/`Result`). Sub-barrels `lib/durable.dart` and `lib/runtime.dart` re-export each domain; `lib/zuraffa_core.dart` keeps exporting everything. Four fail-closed release gates enforce the boundary (`test/release/`):
+- `durable_runtime_boundary_test.dart` — `runtime/` must not import `durable/` (durable may import runtime).
+- `no_domain_nouns_test.dart` — no public Layer 1 type named after a domain noun (`Product`/`Order`/`Listing`).
+- `dart_io_boundary_test.dart` — no `dart:io` outside `runtime/link/` (which legitimately imports it for `SocketZfaLink`).
+- `single_layer_spec_test.dart` — exactly one `ZfaLayerSpec` declaration (Layer 2 must not re-declare a Layer 1 type; AGENTS.md rule 1).
+
 ## CI gates (ZFC-017, `.github/workflows/`)
 Every PR and every push to `master` runs, and fails closed on any violation:
 - **Invariants** — `dart run tool/check_invariants.dart` (zero `*Impl`, zero Flutter/analyzer/code_builder imports).

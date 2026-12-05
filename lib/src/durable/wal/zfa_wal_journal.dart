@@ -1,8 +1,8 @@
 import 'package:meta/meta.dart';
 
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
-import '../pipeline/zfa_middlewares.dart' show intentDigest;
+import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/result.dart';
+import '../../runtime/pipeline/zfa_middlewares.dart' show intentDigest;
 
 /// The lifecycle state of one journaled intent (ZFC-014).
 ///
