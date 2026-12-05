@@ -315,6 +315,42 @@ void main() {
       expect(storage.read('expiring'), isNull);
       expect(storage.read('committed'), isNotNull);
     });
+
+    test('keeps an expired unsafe lease so a re-run cannot double-apply', () {
+      final storage = InMemoryZfaIdempotencyStorage();
+      final clock = _Clock(DateTime.utc(2026));
+      final store = ZfaIdempotencyStore(storage: storage, now: clock.now);
+      store.tryAcquire(
+        key: 'charge',
+        owner: 'a',
+        lease: const Duration(seconds: 10),
+        replaySafe: false,
+      );
+
+      clock.advance(const Duration(seconds: 11));
+      final removed = store.compactExpired();
+
+      expect(removed, isEmpty);
+      expect(storage.read('charge'), isNotNull);
+      // The expired unsafe lease still refuses a re-acquire: the effect must
+      // not run twice (ZFC-023).
+      final retry = store
+          .tryAcquire(
+            key: 'charge',
+            owner: 'b',
+            lease: const Duration(seconds: 10),
+            replaySafe: false,
+          )
+          .fold((d) => d, (_) => _fail());
+      expect(retry.acquired, isFalse);
+      expect(retry.state, ZfaIdempotencyState.inFlight);
+    });
+
+    test('skips a key that vanishes between keys() and read()', () {
+      // A non-atomic adapter: keys() lists a key read() no longer finds.
+      final store = ZfaIdempotencyStore(storage: _VanishingKeyStorage());
+      expect(store.compactExpired(), isEmpty);
+    });
   });
 
   group('exactly-once across a simulated crash', () {
@@ -386,3 +422,20 @@ void main() {
 }
 
 ZfaIdempotencyDecision _fail() => throw StateError('expected an Ok decision');
+
+/// A non-atomic [ZfaIdempotencyStorage] whose [keys] lists a key [read] then
+/// reports as absent, modelling a disk/wire adapter where a key vanishes
+/// between the two calls (ZFC-023).
+final class _VanishingKeyStorage implements ZfaIdempotencyStorage {
+  @override
+  ZfaIdempotencyEntry? read(String key) => null;
+
+  @override
+  void write(ZfaIdempotencyEntry entry) {}
+
+  @override
+  void remove(String key) {}
+
+  @override
+  List<String> keys() => <String>['ghost'];
+}

@@ -193,6 +193,17 @@ abstract interface class ZfaOutboxStorage<T extends ZorphyEntityBase<K>, K> {
   Map<K, ZorphyPatch<T>> readPending();
 
   /// Replaces the whole pending queue with [pending].
+  ///
+  /// **Atomicity requirement (ZFC-023):** a durable adapter must make the
+  /// read-modify-write pairs the outbox runs (`readPending` then
+  /// `writePending`, and the `readTombstones`/`writeTombstones` pair) atomic
+  /// with respect to other writers, or serialize all outbox access through a
+  /// single owner. The in-memory default is single-threaded and trivially
+  /// safe; a disk/wire adapter that lets a concurrent writer interleave an
+  /// [enqueue] between a [ZfaSyncOutbox.flush] read and its `markDelivered`
+  /// write would otherwise lose that late edit (the flush's `markDelivered`
+  /// guards this by removing only keys whose pending patch is unchanged since
+  /// the flush, but a fully atomic seam removes the hazard at the source).
   void writePending(Map<K, ZorphyPatch<T>> pending);
 
   /// The delivered-key tombstones, as an unmodifiable snapshot.
@@ -322,7 +333,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
           return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
       }
     }
-    markDelivered(merged.keys.toSet());
+    markDelivered(merged.keys.toSet(), delivered: pending);
     return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(merged);
   }
 
@@ -332,11 +343,24 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// A delivered key is recorded, not erased, so a reopen over the same storage
   /// cannot resurrect it. The tombstone set is left holding exactly its prior
   /// members union [keys].
-  void markDelivered(Set<K> keys) {
+  ///
+  /// When [delivered] is supplied — as [flush] does, with the pending snapshot
+  /// it read — a key is dropped from the queue only if its currently-pending
+  /// patch is still equal to the one that snapshot held. An edit a concurrent
+  /// writer enqueued to a just-delivered key between the flush's read and this
+  /// write is therefore preserved (composed-on) rather than silently removed;
+  /// the tombstone still records the key as delivered, so the preserved edit
+  /// flushes on the next round. With no [delivered] snapshot (a direct caller
+  /// explicitly naming the keys to drop) every named key is removed as before.
+  void markDelivered(Set<K> keys, {Map<K, ZorphyPatch<T>>? delivered}) {
     final tombstones = <K>{..._storage.readTombstones()}..addAll(keys);
     _storage.writeTombstones(tombstones);
     final pending = <K, ZorphyPatch<T>>{..._storage.readPending()}
-      ..removeWhere((key, _) => keys.contains(key));
+      ..removeWhere(
+        (key, patch) =>
+            keys.contains(key) &&
+            (delivered == null || patch == delivered[key]),
+      );
     _storage.writePending(pending);
   }
 

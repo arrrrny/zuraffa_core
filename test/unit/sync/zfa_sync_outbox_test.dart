@@ -210,6 +210,40 @@ void main() {
       expect(outbox.pendingCount, 1);
       expect(outbox.pendingKeys, <String>['d1']);
     });
+
+    test(
+      'flush preserves a concurrent edit enqueued to a just-delivered key',
+      () {
+        final outbox = ZfaSyncOutbox<Doc, String>();
+        outbox.enqueue('d1', const DocPatch(<String, Object?>{'title': 'A'}));
+        // The patch the flush read for d1, before a concurrent writer composed
+        // a late edit onto the same key.
+        final flushedSnapshot = outbox.storage.readPending();
+        outbox.enqueue('d1', const DocPatch(<String, Object?>{'body': 'B'}));
+
+        outbox.markDelivered(<String>{'d1'}, delivered: flushedSnapshot);
+
+        // The late edit survives (not silently removed); the key is tombstoned
+        // so it flushes again next round (ZFC-023).
+        expect(outbox.pendingCount, 1);
+        expect(outbox.storage.readPending()['d1']!.toWire(), <String, Object?>{
+          'title': 'A',
+          'body': 'B',
+        });
+        expect(outbox.tombstones, contains('d1'));
+      },
+    );
+
+    test('markDelivered drops a key whose pending patch is unchanged', () {
+      final outbox = ZfaSyncOutbox<Doc, String>();
+      outbox.enqueue('d1', const DocPatch(<String, Object?>{'title': 'A'}));
+      final snapshot = outbox.storage.readPending();
+
+      outbox.markDelivered(<String>{'d1'}, delivered: snapshot);
+
+      expect(outbox.pendingCount, 0);
+      expect(outbox.tombstones, contains('d1'));
+    });
   });
 
   group('ZfaConflictStrategy', () {

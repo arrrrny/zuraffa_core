@@ -360,17 +360,24 @@ final class ZfaIdempotencyStore {
     }
   }
 
-  /// Drops every expired in-flight lease and returns the keys removed.
+  /// Drops every expired, replay-safe in-flight lease and returns the keys
+  /// removed.
   ///
-  /// A committed entry is never compacted (it is the exactly-once memory); an
-  /// in-flight lease is dropped only when `now > leaseExpiresAt` (strict).
+  /// A committed entry is never compacted (it is the exactly-once memory). An
+  /// in-flight lease is dropped only when it is `replaySafe` and `now >
+  /// leaseExpiresAt` (strict): an expired `unsafe` lease is **kept**, because
+  /// its in-flight record is the only thing preventing a re-run — compacting it
+  /// would let a later [tryAcquire] find no entry, re-grant, and double-apply
+  /// the effect (ZFC-023).
   List<String> compactExpired() {
     final now = _now();
     final removed = <String>[];
     for (final key in _storage.keys()) {
-      final entry = _storage.read(key)!;
+      final entry = _storage.read(key);
+      if (entry == null) continue;
       final expires = entry.leaseExpiresAt;
       if (entry.state == ZfaIdempotencyState.inFlight &&
+          entry.replaySafe &&
           expires != null &&
           now.isAfter(expires)) {
         _storage.remove(key);
