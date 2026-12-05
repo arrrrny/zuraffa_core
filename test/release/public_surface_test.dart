@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_core/testing.dart' as testing;
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -366,6 +368,34 @@ void main() {
       isA<Ok<ZfaWalRecord, AppFailure>>(),
     );
   });
+
+  test(
+    'the testing barrel exports the conformance suites and stays isolated',
+    () {
+      // `lib/testing.dart` is a deliberate second entrypoint (action plan 6):
+      // it must be importable on its own, carry the shared storage conformance
+      // suites, and never be re-exported by the runtime barrel.
+      expect(testing.ZfaConformanceHarness, isNotNull);
+      expect(testing.runIdempotencyStorageConformanceSuite, isNotNull);
+      expect(testing.runJournalStorageConformanceSuite, isNotNull);
+      expect(testing.runOutboxStorageConformanceSuite, isNotNull);
+
+      final runtimeBarrel = File('lib/zuraffa_core.dart').readAsStringSync();
+      expect(
+        runtimeBarrel.contains('testing'),
+        isFalse,
+        reason:
+            'the runtime barrel must not re-export the testing library: a '
+            'test-support surface is opt-in and never rides the runtime import',
+      );
+      final testingBarrel = File('lib/testing.dart').readAsStringSync();
+      expect(
+        testingBarrel.contains("export 'zuraffa_core.dart'"),
+        isFalse,
+        reason: 'the testing barrel must not pull the whole runtime back in',
+      );
+    },
+  );
 }
 
 final class _TestIntent implements ZorphyIntentBase {

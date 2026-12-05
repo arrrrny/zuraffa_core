@@ -63,6 +63,8 @@
     <file>lib/src/runtime/state/async_slice.zorphy.dart</file>
     <file>lib/src/runtime/state/zfa_feature_state.dart</file>
     <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
+    <file>lib/src/testing/storage_conformance_suites.dart</file>
+    <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
   </files>
   <exclude>
@@ -198,6 +200,71 @@
       stay fully mutable.
     -->
     <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
+    <!--
+      Equivalent mutants (ZFC-017) in testing/storage_conformance_suites.dart,
+      every one MEASURED with a census built on this very tool's parser and
+      exclusion predicate (Configuration + Range.isInRange): the file yields
+      190 raw mutants; 144 fall to the builtin comment / for-loop exclusions;
+      the 20 below are the scope's excludes; 170 are swept. Nothing else is
+      excluded — the assertion REMOVALS are live mutants, each killed by
+      test/conformance/suite_assertion_trace_test.dart, which pins the exact
+      ordered assertion trace (deleting any one of them fails that suite).
+
+      That file is a test LIBRARY: its product is the sequence of assertions
+      it makes. Its equivalent mutants come in four shapes.
+
+      (A) builtin.function.arg2 on an expectEqual whose two arguments are
+      `==` on every passing run (the same String literal, the same enum
+      constant, the same DateTime, or null/null). Swapping the arguments
+      yields the identical call, so no harness — recording or real — can
+      observe it. Only the swap is excluded.
+
+      (B) builtin.arith.sub inside a String literal that names an ABSENT key
+      ('req-missing', 'req-never-there', and 'req-1' read after its remove):
+      the mutated key is absent exactly as the original is, so `read` answers
+      null and `remove` is a no-op either way. The keys that ARE present are
+      pinned by `storage.keys()` assertions, which stay live.
+
+      (C) builtin.function.removeVoidCall2 deleting
+      `storage.remove('req-never-there');` outright: removing an absent key IS
+      the no-op under test (measured: the suite stays green with the call
+      removed).
+
+      (D) A test NAME ('…-1 and every read…', 'round-trips'), a failure
+      diagnostic ('non-null'), and 'digest-$sequence' — a literal whose whole
+      record is rebuilt by the same helper on read-back. None is data any
+      assertion compares against a different value.
+
+      HOW THE TOOL BOUNDS AN EXCLUSION (the reason the patterns look like
+      this — both rules read from mutation_test 1.8.1's source and confirmed
+      by the census):
+        1. A mutant is excluded when its WHOLE-match start OR end lies inside
+           an exclusion span. removeVoidCall2's match is
+           `([};]\s*)(<call>;)`: it BEGINS at the `;` of the previous
+           statement, not at the call. So (i) a pattern anchored with a
+           leading `\s` can never cover a call's removal, and (ii) a
+           single-line exclude that ends AFTER its `;` also swallows the
+           removal of the NEXT statement — which hid three live assertion
+           deletions until this was measured.
+        2. Therefore every single-line assertion exclude below stops BEFORE
+           its `;` (`\)` not `\);`), and the no-op remove's removal is
+           excluded by its own pattern, anchored at the preceding `;`.
+    -->
+    <regex pattern="\s harness\.expectEqual\(loaded!\.key, 'req-1'\)"/>
+    <regex pattern="\s harness\.expectEqual\(loaded\.state, ZfaIdempotencyState\.(?:inFlight|committed)\)"/>
+    <regex pattern="\s harness\.expectEqual\(loaded!\.state, ZfaIdempotencyState\.committed\)"/>
+    <regex pattern="\s harness\.expectEqual\(loaded\.owner, (?:'worker-1'|null)\)"/>
+    <regex pattern="\s harness\.expectEqual\(loaded\.leaseExpiresAt, null\)"/>
+    <regex pattern="\s harness\.expectEqual\(loaded\.envelope, null\)"/>
+    <regex pattern="\s harness\.expectEqual\(all\[1\]\.status, ZfaWalStatus\.committed\)"/>
+    <regex pattern="fail\(reason \?\? 'Expected a non-null value, but received null\.'\);"/>
+    <regex pattern="\s harness\.test\('starts empty: maxSequence is -1 and every read is empty', \(\) \{"/>
+    <regex pattern="\s harness\.test\('a composed patch round-trips with every field intact', \(\) \{"/>
+    <regex pattern="intentDigest: 'digest-\$sequence',"/>
+    <regex pattern="\s harness\.expectNull\(storage\.read\('req-missing'\)\)"/>
+    <regex pattern="storage\.remove\('req-never-there'\);"/>
+    <regex pattern=";\n        storage\.remove\('req-never-there'\);"/>
+    <regex pattern="\s harness\.expectNull\(storage\.read\('req-1'\)\)"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
