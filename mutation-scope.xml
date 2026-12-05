@@ -196,6 +196,42 @@
       stay fully mutable.
     -->
     <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
+    <!--
+      Equivalent mutants (ZFC-017) from the zfa_layer_spec.zorphy.dart sweep
+      (row 6, #76). Each was left as a survivor by the generated wire surface;
+      these three are unkillable BY CONSTRUCTION, proven on this commit rather
+      than assumed:
+
+      1. `} else if (persistedVersion < 1) {` — the downgrade arm. The zorphy
+         emitter fills it with a self-assignment, `rawMap = rawMap;`, whenever
+         the node has no `migrateWire` upcaster. Measured over the whole tree:
+         all 18 occurrences in the three committed `.zorphy.dart` parts have
+         exactly that body (`grep -A2 "persistedVersion < 1" lib` -> 18x
+         `rawMap = rawMap;`, 0 upcaster calls). Executing or skipping a
+         self-assignment is unobservable, so the negated condition changes no
+         output. PREMISE: if a node ever gains a `migrateWire` upcaster, its
+         `< 1` arm becomes live and this exclusion must be narrowed to the
+         upcaster-free nodes.
+
+      2. `Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});` —
+         the sealed union root's ABSTRACT declaration (3 occurrences, one per
+         union root). An abstract method has no body, so its default values are
+         never evaluated: every call dispatches to a concrete leaf, which
+         declares its OWN default. Mutating this `64` to `-64` is therefore
+         unreachable, and the leaves' defaults stay fully mutable (pinned by the
+         `toWire(depth: 65)` throw assertions in the wire-matrix tests).
+
+      3. `seed % 97` — `builtin.number.negative` rewrites it to `seed % -97`,
+         and Dart's `%` is the Euclidean modulo, so `a % b == a % -b` for every
+         int (verified exhaustively over s in [-500, 500]: 0 mismatches). The
+         rotation it feeds selects the identical value for every seed. Only the
+         modulo is excluded: the surrounding `+ 327` offset is still mutated and
+         is killed by the mock-seeder assertions (`single(seed: 0)` -> 327,
+         `single(seed: 1)` -> 328, `single(seed: 97)` -> 327).
+    -->
+    <regex pattern="persistedVersion &lt; 1"/>
+    <regex pattern="toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
+    <regex pattern="seed % 97"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
