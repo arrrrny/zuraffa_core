@@ -118,7 +118,13 @@ final class _GeneratorInputExemptor {
   String apply(String lcov) {
     final out = StringBuffer();
     var record = <String>[];
-    for (final line in lcov.split('\n')) {
+    final lines = lcov.split('\n');
+    // A trailing newline yields a final empty element; drop it so the rewrite
+    // is byte-idempotent (otherwise each run appends one blank line).
+    if (lines.isNotEmpty && lines.last.isEmpty) {
+      lines.removeLast();
+    }
+    for (final line in lines) {
       if (line.startsWith('SF:')) {
         record = [line];
         continue;
@@ -277,7 +283,17 @@ final class _GeneratorInputExemptor {
         continue;
       }
       final declaration = match.group(1)!;
-      final openOffset = masked.indexOf('{', lineStarts[i] + match.start);
+      final headerStart = lineStarts[i] + match.start;
+      final braceOffset = masked.indexOf('{', headerStart);
+      final semiOffset = masked.indexOf(';', headerStart);
+      // A `;` before the first `{` is a braceless declaration (`extension type
+      // $Foo = int;`): its range is the declaration line only, so a later
+      // declaration's body is never bound to this `$` name. Without this guard
+      // the brace search would scan the whole rest of the file and over-exempt.
+      final openOffset =
+          (semiOffset >= 0 && (braceOffset < 0 || semiOffset < braceOffset))
+          ? -1
+          : braceOffset;
       if (openOffset < 0) {
         // No body brace (a braceless declaration form): a declaration with no
         // body carries no executable lines, so the range stays on the
