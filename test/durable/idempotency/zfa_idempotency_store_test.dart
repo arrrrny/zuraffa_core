@@ -26,6 +26,113 @@ final class _MutableClock implements ZfaClock {
 }
 
 void main() {
+  group('ZfaIdempotencyRecord value semantics', () {
+    ZfaIdempotencyRecord record({
+      Map<String, Object?>? wireOutput = const <String, Object?>{'ok': true},
+      Map<String, Object?>? partialOutput = const <String, Object?>{'step': 1},
+      int? completedAtMillis = 4500,
+    }) => ZfaIdempotencyRecord.fromTrusted(
+      requestId: 'req-1',
+      ownerId: 'worker-1',
+      leaseExpiresAtMillis: 5000,
+      status: ZfaIdempotencyStatus.inFlight,
+      replayPolicy: ZfaReplayPolicy.unsafe,
+      wireOutput: wireOutput,
+      partialOutput: partialOutput,
+      completedAtMillis: completedAtMillis,
+    );
+
+    test('equal records with equal (deep) maps are == with equal hashCode', () {
+      final a = record();
+      // A structurally identical but NOT identical map instance: equality
+      // must be deep, not reference identity.
+      final b = record(
+        wireOutput: <String, Object?>{'ok': true},
+        partialOutput: <String, Object?>{'step': 1},
+      );
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
+    });
+
+    test('differs on every field, including the map payloads', () {
+      final base = record();
+      expect(base, isNot(equals(base.copyWith(requestId: 'req-2'))));
+      expect(base, isNot(equals(base.copyWith(ownerId: 'worker-2'))));
+      expect(base, isNot(equals(base.copyWith(leaseExpiresAtMillis: 9000))));
+      expect(
+        base,
+        isNot(equals(base.copyWith(status: ZfaIdempotencyStatus.committed))),
+      );
+      expect(
+        base,
+        isNot(equals(base.copyWith(replayPolicy: ZfaReplayPolicy.safe))),
+      );
+      expect(base, isNot(equals(base.copyWith(completedAtMillis: 4501))));
+      // The payloads participate in identity: same keys, different value.
+      expect(
+        base,
+        isNot(
+          equals(base.copyWith(wireOutput: <String, Object?>{'ok': false})),
+        ),
+      );
+      expect(
+        base,
+        isNot(
+          equals(base.copyWith(partialOutput: <String, Object?>{'step': 2})),
+        ),
+      );
+    });
+
+    test('copyWith with no arguments preserves every field', () {
+      final a = record();
+      final unchanged = a.copyWith();
+      expect(unchanged, equals(a));
+      expect(unchanged.hashCode, equals(a.hashCode));
+      expect(unchanged.wireOutput, <String, Object?>{'ok': true});
+      expect(unchanged.partialOutput, <String, Object?>{'step': 1});
+      expect(unchanged.completedAtMillis, 4500);
+    });
+
+    test('copyWith clears a nullable field on explicit null', () {
+      final cleared = record().copyWith(
+        wireOutput: null,
+        partialOutput: null,
+        completedAtMillis: null,
+      );
+      expect(cleared.wireOutput, isNull);
+      expect(cleared.partialOutput, isNull);
+      expect(cleared.completedAtMillis, isNull);
+      expect(cleared, isNot(equals(record())));
+      // The non-nullable fields are untouched by clearing the nullable ones.
+      expect(cleared.requestId, 'req-1');
+      expect(cleared.status, ZfaIdempotencyStatus.inFlight);
+    });
+
+    test(
+      'a record built with null payloads can be given values via copyWith',
+      () {
+        final empty =
+            record(
+              wireOutput: null,
+              partialOutput: null,
+              completedAtMillis: null,
+            ).copyWith(
+              wireOutput: const <String, Object?>{'ok': true},
+              partialOutput: const <String, Object?>{'step': 1},
+              completedAtMillis: 4500,
+            );
+        expect(empty, equals(record()));
+      },
+    );
+
+    test('copyWith never mutates the receiver', () {
+      final a = record();
+      a.copyWith(ownerId: 'worker-2', completedAtMillis: null);
+      expect(a.ownerId, 'worker-1');
+      expect(a.completedAtMillis, 4500);
+    });
+  });
+
   group('ZfaIdempotencyStore lease semantics, crash fencing & failure caching', () {
     late InMemoryIdempotencyStorage storage;
     late _MutableClock clock;
@@ -530,6 +637,86 @@ void main() {
       },
     );
 
+    test('compaction never sweeps an inFlight record, and compactExpired keeps '
+        'a record completed exactly at the boundary', () async {
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+
+      // An interrupted unsafe lease acquired at t = 1000ms and long since
+      // expired: it is the crash fence for a non-idempotent side effect and
+      // must survive every sweep regardless of age.
+      expect(
+        await storage.tryAcquire(
+          ZfaIdempotencyRecord.fromTrusted(
+            requestId: 'req-in-flight',
+            ownerId: 'crashed-worker',
+            leaseExpiresAtMillis: 2000,
+            status: ZfaIdempotencyStatus.inFlight,
+            replayPolicy: ZfaReplayPolicy.unsafe,
+          ),
+          nowMillis: 1000,
+        ),
+        isTrue,
+      );
+
+      // A committed record at t = 60000ms.
+      clock.setMillis(60000);
+      await store.executeOnce<int>(
+        requestId: 'req-committed',
+        context: context(),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.ok(1),
+      );
+
+      // At t = 90000ms with ttl = 45000ms the cutoff is t = 45000ms: far
+      // past the inFlight lease's own expiry, and past nothing committed.
+      // The fence survives; so does the committed record.
+      clock.setMillis(90000);
+      expect(
+        await store.compactOlderThan(
+          const Duration(seconds: 45),
+          context: context(),
+        ),
+        0,
+      );
+      expect(await storage.load('req-in-flight'), isNotNull);
+      expect(await storage.load('req-committed'), isNotNull);
+
+      // Exact boundary on compactExpired: a record completed AT beforeMillis
+      // is NOT evicted (strictly older only).
+      final committed = (await storage.load('req-committed'))!;
+      expect(
+        await storage.compactExpired(
+          beforeMillis: committed.completedAtMillis!,
+        ),
+        0,
+      );
+      expect(await storage.load('req-committed'), isNotNull);
+
+      // One millisecond past the boundary evicts it — and only it.
+      expect(
+        await storage.compactExpired(
+          beforeMillis: committed.completedAtMillis! + 1,
+        ),
+        1,
+      );
+      expect(await storage.load('req-committed'), isNull);
+      expect(await storage.load('req-in-flight'), isNotNull);
+
+      // The most aggressive sweep possible — cutoff == now — finds nothing
+      // left to evict, because the inFlight crash fence is never eligible
+      // no matter how long ago its lease expired (t = 2000ms; it is now
+      // t = 90000ms). A sweep that reclaimed it would un-fence a
+      // non-idempotent side effect.
+      expect(
+        await store.compactOlderThan(Duration.zero, context: context()),
+        0,
+      );
+      final fence = (await storage.load('req-in-flight'))!;
+      expect(fence.status, ZfaIdempotencyStatus.inFlight);
+      expect(fence.replayPolicy, ZfaReplayPolicy.unsafe);
+    });
+
     test(
       'compactExpired evicts a committed record whose completedAtMillis is null',
       () async {
@@ -650,27 +837,57 @@ void main() {
     );
 
     test(
-      'a committed error record whose error is not a map fails closed',
+      'a committed failure record whose failure is not a map fails closed',
       () async {
         final store = await committedStore('req', <String, Object?>{
           'ok': false,
-          'error': 42,
+          'failure': 42,
         });
         final outcome = await replay(store);
         expect(outcome.errorOrNull, isA<StorageFailure>());
-        expect(outcome.errorOrNull!.code, 'corrupt_idempotency_error');
+        expect(outcome.errorOrNull!.code, 'corrupt_idempotency_failure');
         expect(outcome.errorOrNull!.isRetryable, isFalse);
       },
     );
 
-    test('an unknown failure kind decodes as UnexpectedFailure', () async {
+    test('a committed failure the Zorphy decoder rejects fails closed as '
+        'StorageFailure carrying the boundary violation', () async {
       final store = await committedStore('req', <String, Object?>{
         'ok': false,
-        'error': <String, Object?>{'kind': 'martian', 'message': '??'},
+        'failure': <String, Object?>{'kind': 'martian', 'message': '??'},
       });
       final outcome = await replay(store);
-      expect(outcome.errorOrNull, isA<UnexpectedFailure>());
-      expect(outcome.errorOrNull!.message, '??');
+      // Never a silently degraded UnexpectedFailure: the sealed answer is
+      // unreadable, so the caller learns exactly that, and where.
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'corrupt_idempotency_failure');
+      expect(failure.isRetryable, isFalse);
+      expect(failure.message, contains('/kind'));
+      expect(failure.message, contains('martian'));
+    });
+
+    test('a committed ok record the caller decoder REJECTS fails closed '
+        'instead of throwing across the wire', () async {
+      final store = await committedStore('req', <String, Object?>{
+        'ok': true,
+        'value': <String, Object?>{'v': 'ok'},
+      });
+      // The shape is a Map, so the structural guard passes; the payload is
+      // still wrong for this decoder, which a strict generated `fromWire`
+      // signals by throwing.
+      final outcome = await store.executeOnce<String>(
+        requestId: 'req',
+        context: context(),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (_) => throw const FormatException('bad schema'),
+        action: (_) async => const Result<String, AppFailure>.ok('never'),
+      );
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<StorageFailure>());
+      expect(outcome.errorOrNull!.code, 'corrupt_idempotency_value');
+      expect(outcome.errorOrNull!.isRetryable, isFalse);
+      expect(outcome.errorOrNull!.message, contains('bad schema'));
     });
 
     final roundTripCases = <String, AppFailure>{
@@ -717,6 +934,130 @@ void main() {
         isRetryable: false,
       ),
     };
+
+    group('the committed failure envelope IS the Zorphy AppFailure codec', () {
+      // Drives a terminal failure through executeOnce and hands back the
+      // record it sealed. The failure MUST be non-retryable: a retryable one
+      // is released, never cached (that is the contract under test next door).
+      Future<ZfaIdempotencyRecord> committedRecordOf(AppFailure failure) async {
+        final storage = InMemoryIdempotencyStorage();
+        final store = ZfaIdempotencyStore(storage: storage, ownerId: 'w1');
+        await store.executeOnce<String>(
+          requestId: 'envelope',
+          context: context(),
+          encode: (v) => <String, Object?>{'v': v},
+          decode: (w) => w['v']! as String,
+          action: (_) async {
+            expect(failure.isRetryable, isFalse);
+            return Result<String, AppFailure>.err(failure);
+          },
+        );
+        final record = await storage.load('envelope');
+        expect(record, isNotNull, reason: 'a terminal failure is cached');
+        return record!;
+      }
+
+      test('stores the failure under "failure" as failure.toWire()', () async {
+        final failure = PolicyDeniedFailure.fromTrusted(
+          message: 'geo blocked',
+          traceId: 'trace-geo',
+          code: 'geo_blocked',
+          isRetryable: false,
+        );
+        final record = await committedRecordOf(failure);
+        final wire = record.wireOutput!;
+        expect(wire['ok'], isFalse);
+        expect(wire['failure'], failure.toWire());
+        expect(wire['failure'], <String, Object?>{
+          'kind': 'policy_denied_failure',
+          'message': 'geo blocked',
+          'traceId': 'trace-geo',
+          'code': 'geo_blocked',
+          'isRetryable': false,
+        });
+        // The store's private codec must not exist alongside the generated
+        // one: the same wire read two ways is the drift this pins out.
+        expect(wire.containsKey('error'), isFalse);
+      });
+
+      test(
+        'a failure Zorphy itself wrote replays as the same variant',
+        () async {
+          // A record persisted by anything that speaks the standard AppFailure
+          // codec (AsyncSlice, a generated backend, another store version).
+          final failure = AppFailure.fromWire(<String, Object?>{
+            'kind': 'policy_denied_failure',
+            'message': 'geo blocked',
+            'traceId': 'trace-geo',
+            'code': 'geo_blocked',
+            'isRetryable': false,
+          }).getOrThrow();
+          final store = await committedStore('req', <String, Object?>{
+            'ok': false,
+            'failure': failure.toWire(),
+          });
+          final outcome = await replay(store);
+          expect(outcome.errorOrNull, isA<PolicyDeniedFailure>());
+          expect(outcome.errorOrNull!.message, 'geo blocked');
+          expect(outcome.errorOrNull!.traceId, 'trace-geo');
+          expect(outcome.errorOrNull!.code, 'geo_blocked');
+          expect(outcome.errorOrNull!.isRetryable, isFalse);
+        },
+      );
+
+      test('an unreadable failure fails closed as StorageFailure, never as a '
+          'silently degraded UnexpectedFailure', () async {
+        for (final corrupt in <Map<String, Object?>>[
+          <String, Object?>{'ok': false, 'failure': 'not-a-map'},
+          <String, Object?>{'ok': false},
+          <String, Object?>{
+            'ok': false,
+            'failure': <String, Object?>{'kind': 'martian', 'message': '??'},
+          },
+          // The retired private vocabulary: unreadable by the one codec.
+          <String, Object?>{
+            'ok': false,
+            'error': <String, Object?>{'kind': 'policy_denied', 'message': 'x'},
+          },
+        ]) {
+          final store = await committedStore('req', corrupt);
+          final outcome = await replay(store);
+          expect(
+            outcome.errorOrNull,
+            isA<StorageFailure>(),
+            reason: 'for $corrupt',
+          );
+          expect(outcome.errorOrNull!.code, 'corrupt_idempotency_failure');
+          expect(outcome.errorOrNull!.isRetryable, isFalse);
+        }
+      });
+
+      test('traceId survives the cache round trip', () async {
+        final failure = TimeoutFailure.fromTrusted(
+          message: 'slow',
+          traceId: 'trace-timeout',
+          isRetryable: false,
+        );
+        final record = await committedRecordOf(failure);
+        final storage = InMemoryIdempotencyStorage();
+        await storage.commit(record);
+        final store = ZfaIdempotencyStore(storage: storage, ownerId: 'w2');
+        var reRan = false;
+        final outcome = await store.executeOnce<String>(
+          requestId: 'envelope',
+          context: context(),
+          encode: (v) => <String, Object?>{'v': v},
+          decode: (w) => w['v']! as String,
+          action: (_) async {
+            reRan = true;
+            return const Result<String, AppFailure>.ok('never');
+          },
+        );
+        expect(reRan, isFalse);
+        expect(outcome.errorOrNull, isA<TimeoutFailure>());
+        expect(outcome.errorOrNull!.traceId, 'trace-timeout');
+      });
+    });
 
     for (final entry in roundTripCases.entries) {
       test(

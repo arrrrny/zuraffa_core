@@ -120,7 +120,7 @@ final class InMemoryIdempotencyStorage implements ZfaIdempotencyStorage {
     final existing = _records[requestId];
     if (existing == null ||
         existing.status != ZfaIdempotencyStatus.inFlight ||
-        existing.ownerId != ownerId) {
+        existing.ownerId == ownerId) {
       return false;
     }
 
@@ -287,7 +287,7 @@ final class ZfaIdempotencyStore {
           status: ZfaIdempotencyStatus.committed,
           wireOutput: <String, Object?>{
             'ok': false,
-            'error': _encodeFailure(failure),
+            'failure': failure.toWire(),
           },
           completedAtMillis: completedAtMillis,
         ),
@@ -352,132 +352,60 @@ final class ZfaIdempotencyStore {
           ),
         );
       }
-      return Result<T, AppFailure>.ok(decode(rawValue));
+      // The caller's decoder is a boundary too: a payload it rejects is a
+      // corrupt record, which fails closed as an AppFailure rather than
+      // escaping as a raw exception across the wire.
+      try {
+        return Result<T, AppFailure>.ok(decode(rawValue));
+      } on Object catch (error) {
+        return Result<T, AppFailure>.err(
+          StorageFailure.fromTrusted(
+            message:
+                'Committed idempotency record "${record.requestId}" could not be decoded: $error',
+            isRetryable: false,
+            code: 'corrupt_idempotency_value',
+          ),
+        );
+      }
     }
 
-    final rawError = wire['error'];
-    if (rawError is! Map<String, Object?>) {
+    final rawFailure = wire['failure'];
+    if (rawFailure is! Map<String, Object?>) {
       return Result<T, AppFailure>.err(
         StorageFailure.fromTrusted(
           message:
-              'Committed idempotency record "${record.requestId}" has invalid wire error payload.',
+              'Committed idempotency record "${record.requestId}" has invalid wire failure payload.',
           isRetryable: false,
-          code: 'corrupt_idempotency_error',
+          code: 'corrupt_idempotency_failure',
         ),
       );
     }
 
-    final failure = decodeFailure != null
-        ? decodeFailure(rawError)
-        : _decodeFailure(rawError);
-    return Result<T, AppFailure>.err(failure);
-  }
+    if (decodeFailure != null) {
+      return Result<T, AppFailure>.err(decodeFailure(rawFailure));
+    }
 
-  Map<String, Object?> _encodeFailure(AppFailure failure) => <String, Object?>{
-    'kind': failure.kind,
-    'message': failure.message,
-    'code': failure.code,
-    'isRetryable': failure.isRetryable,
-    if (failure is InterruptedFailure) ...<String, Object?>{
-      'requestId': failure.requestId,
-      'partialOutput': failure.partialOutput,
-    },
-    if (failure is BoundaryViolationFailure) ...<String, Object?>{
-      'violations': failure.violations
-          .map(
-            (v) => <String, Object?>{
-              'path': v.path,
-              'expected': v.expected,
-              'actual': v.actual,
-            },
-          )
-          .toList(),
-    },
-    if (failure is CompositeAbortFailure) ...<String, Object?>{
-      'attemptedCompensations': failure.attemptedCompensations,
-      'failures': failure.failures.map(_encodeFailure).toList(),
-    },
-  };
-
-  AppFailure _decodeFailure(Map<String, Object?> wire) {
-    final kind = wire['kind'] as String? ?? 'unexpected';
-    final message = wire['message'] as String? ?? 'Cached failure';
-    final code = wire['code'] as String?;
-    final isRetryable = wire['isRetryable'] as bool? ?? false;
-
-    return switch (kind) {
-      'network' => NetworkFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'timeout' => TimeoutFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'boundary_violation' => BoundaryViolationFailure.fromTrusted(
-        message: message,
-        violations: (wire['violations'] as List<Object?>? ?? const <Object?>[])
-            .whereType<Map<String, Object?>>()
-            .map(
-              (v) => FieldViolation(
-                path: v['path'] as String? ?? '',
-                expected: v['expected'] as String? ?? '',
-                actual: v['actual'] as String? ?? '',
-              ),
-            )
-            .toList(),
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'cancelled' => CancelledFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'interrupted' => InterruptedFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-        requestId: wire['requestId'] as String? ?? '',
-        partialOutput: wire['partialOutput'] as Map<String, Object?>?,
-      ),
-      'conflict' => ConflictFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'not_found' => NotFoundFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'policy_denied' => PolicyDeniedFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'storage' => StorageFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-      ),
-      'composite_abort' => CompositeAbortFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
-        attemptedCompensations: wire['attemptedCompensations'] as int? ?? 0,
-        failures: (wire['failures'] as List<Object?>? ?? const <Object?>[])
-            .whereType<Map<String, Object?>>()
-            .map(_decodeFailure)
-            .toList(),
-      ),
-      _ => UnexpectedFailure.fromTrusted(
-        message: message,
-        code: code,
-        isRetryable: isRetryable,
+    // The one wire codec for AppFailure is the generated boundary decoder.
+    // A record it cannot read is corrupt, and fails closed: replaying it as
+    // some weaker failure would hand the caller a different answer than the
+    // one that was sealed.
+    final decoded = AppFailure.fromWire(rawFailure);
+    return switch (decoded) {
+      BoundaryOk<AppFailure>(:final value) => Result<T, AppFailure>.err(value),
+      BoundaryErr<AppFailure>(:final violations) => Result<T, AppFailure>.err(
+        StorageFailure.fromTrusted(
+          message:
+              'Committed idempotency record "${record.requestId}" holds an '
+              'unreadable failure: '
+              '${violations.map(_describeViolation).join('; ')}',
+          isRetryable: false,
+          code: 'corrupt_idempotency_failure',
+        ),
       ),
     };
   }
+
+  static String _describeViolation(FieldViolation violation) =>
+      '${violation.path} expected ${violation.expected} '
+      'but got ${violation.actual}';
 }
