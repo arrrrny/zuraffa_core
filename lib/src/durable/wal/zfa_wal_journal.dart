@@ -1,8 +1,10 @@
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/pipeline/zfa_middlewares.dart' show intentDigest;
+
+part 'zfa_wal_journal.zorphy.dart';
 
 /// The lifecycle state of one journaled intent (ZFC-014).
 ///
@@ -21,19 +23,15 @@ enum ZfaWalStatus { pending, committed }
 /// canonical digest the dedupe middleware keys on, ZFC-007); [status] is the
 /// record's lifecycle state.
 ///
-/// Records are immutable values with value equality, so two reads of the same
-/// journal position compare equal regardless of when they were taken.
+/// Records are zorphy archetypes (ZFA010, issue #77): this `$ZfaWalRecord`
+/// spec carries the fields, and zorphy generates the concrete `ZfaWalRecord`
+/// with its wire codec, `copyWith`, value equality and boundary validation — so
+/// two reads of the same journal position compare equal regardless of when they
+/// were taken, and the record crosses a durability boundary through a generated
+/// codec rather than a hand-rolled one.
+@ZorphyValue()
 @immutable
-final class ZfaWalRecord {
-  /// Creates a record at [sequence] for an intent of [intentName] /
-  /// [intentDigest] in [status].
-  const ZfaWalRecord({
-    required this.sequence,
-    required this.intentName,
-    required this.intentDigest,
-    required this.status,
-  });
-
+abstract class $ZfaWalRecord {
   /// The monotonically increasing position assigned at append time.
   final int sequence;
 
@@ -46,22 +44,14 @@ final class ZfaWalRecord {
   /// Whether the record is still pending replay or already committed.
   final ZfaWalStatus status;
 
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ZfaWalRecord &&
-          other.sequence == sequence &&
-          other.intentName == intentName &&
-          other.intentDigest == intentDigest &&
-          other.status == status;
-
-  @override
-  int get hashCode => Object.hash(sequence, intentName, intentDigest, status);
-
-  @override
-  String toString() =>
-      'ZfaWalRecord(sequence: $sequence, intentName: $intentName, '
-      'status: $status)';
+  /// Creates a record at [sequence] for an intent of [intentName] /
+  /// [intentDigest] in [status].
+  const $ZfaWalRecord({
+    required this.sequence,
+    required this.intentName,
+    required this.intentDigest,
+    required this.status,
+  });
 }
 
 /// A deterministic, append-only write-ahead log of intents (ZFC-014).
@@ -107,7 +97,7 @@ final class ZfaWalJournal {
 
   /// Appends [intent] as a new [pending] record and returns it.
   ZfaWalRecord append(Object? intent) {
-    final record = ZfaWalRecord(
+    final record = ZfaWalRecord.fromTrusted(
       sequence: _nextSequence,
       intentName: intent?.runtimeType.toString() ?? 'null',
       intentDigest: _digest(intent),
@@ -137,7 +127,7 @@ final class ZfaWalJournal {
   Result<ZfaWalRecord, AppFailure> commit(int sequence) {
     for (var i = 0; i < _records.length; i++) {
       if (_records[i].sequence == sequence) {
-        final committed = ZfaWalRecord(
+        final committed = ZfaWalRecord.fromTrusted(
           sequence: _records[i].sequence,
           intentName: _records[i].intentName,
           intentDigest: _records[i].intentDigest,
