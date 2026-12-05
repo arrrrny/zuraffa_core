@@ -489,6 +489,23 @@ void main() {
         expected: [_On.idemAcquire],
       );
     });
+    test('opens the takeover gate 1000ms before the lease expires', () async {
+      _expectRejected(
+        await run(_GatesWithFastClock.new),
+        'opens the takeover gate 1000ms before the lease expires',
+        expected: [_On.idemAcquire],
+      );
+    });
+    test(
+      'keeps the takeover gate shut through the exact expiry instant',
+      () async {
+        _expectRejected(
+          await run(_GatesWithSlowClock.new),
+          'keeps the takeover gate shut through the exact expiry instant',
+          expected: [_On.idemAcquire],
+        );
+      },
+    );
     test(
       'stores every lease 1000ms earlier than it was acquired with',
       () async {
@@ -4665,6 +4682,156 @@ final class _PhantomLeaseForUnknown implements ZfaIdempotencyStorage {
   @override
   Future<int> compactExpired({required int beforeMillis}) =>
       _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Gates takeovers as though the clock ran 1000ms AHEAD, while storing and
+/// loading records honestly. The stored lease is exact, so every whole-record
+/// read passes; only the takeover boundary moves — a challenger is let in one
+/// millisecond before the lease really expires. Pinned by the acquire test's
+/// refused probe at `lease - 1`.
+final class _GatesWithFastClock implements ZfaIdempotencyStorage {
+  _GatesWithFastClock(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+  final Map<String, ZfaIdempotencyRecord> _incumbent = {};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final incumbent = _incumbent[record.requestId];
+    // A fresh id, or one whose gate has already opened, is taken straight
+    // through; otherwise the gate consults the discounted clock.
+    final open =
+        incumbent == null || incumbent.leaseExpiresAtMillis <= nowMillis + 1000;
+    if (!open) return false;
+    final acquired = await _inner.tryAcquire(
+      record,
+      nowMillis: incumbent?.leaseExpiresAtMillis ?? nowMillis,
+    );
+    if (acquired) _incumbent[record.requestId] = record;
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (renewed) {
+      _incumbent.update(
+        requestId,
+        (r) => r.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis),
+      );
+    }
+    return renewed;
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) async {
+    await _inner.commit(record);
+    _incumbent[record.requestId] = record;
+  }
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async {
+    await _inner.release(requestId, ownerId: ownerId);
+    _incumbent.remove(requestId);
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) async {
+    final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
+    if (evicted > 0) {
+      for (final id in _incumbent.keys.toList()) {
+        if (await _inner.load(id) == null) _incumbent.remove(id);
+      }
+    }
+    return evicted;
+  }
+}
+
+/// Gates takeovers as though the clock ran 1000ms BEHIND, while storing and
+/// loading records honestly. A challenger is refused right up to and including
+/// the instant the lease really expires. Pinned by the acquire test's granted
+/// probe at the exact boundary.
+final class _GatesWithSlowClock implements ZfaIdempotencyStorage {
+  _GatesWithSlowClock(this._inner);
+  final InMemoryIdempotencyStorage _inner;
+  final Map<String, ZfaIdempotencyRecord> _incumbent = {};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) =>
+      _inner.load(requestId);
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final incumbent = _incumbent[record.requestId];
+    if (incumbent != null &&
+        incumbent.leaseExpiresAtMillis > nowMillis - 1000) {
+      return false;
+    }
+    final acquired = await _inner.tryAcquire(
+      record,
+      nowMillis: incumbent?.leaseExpiresAtMillis ?? nowMillis,
+    );
+    if (acquired) _incumbent[record.requestId] = record;
+    return acquired;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (renewed) {
+      _incumbent.update(
+        requestId,
+        (r) => r.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis),
+      );
+    }
+    return renewed;
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) async {
+    await _inner.commit(record);
+    _incumbent[record.requestId] = record;
+  }
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async {
+    await _inner.release(requestId, ownerId: ownerId);
+    _incumbent.remove(requestId);
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) async {
+    final evicted = await _inner.compactExpired(beforeMillis: beforeMillis);
+    if (evicted > 0) {
+      for (final id in _incumbent.keys.toList()) {
+        if (await _inner.load(id) == null) _incumbent.remove(id);
+      }
+    }
+    return evicted;
+  }
 }
 
 /// Serves a pre-seeded entry from a never-written outbox — a stale queue the
