@@ -1125,6 +1125,20 @@ void main() {
         expected: [_On.idemReopen],
       );
     });
+    test('refuses the fence seed offered at the epoch (reopen)', () async {
+      _expectRejected(
+        await run((inner) => _RefusesFreshAcquireAtEpoch(inner, onAttempt: 1)),
+        'refuses the fence seed offered at the epoch',
+        expected: [_On.idemReopen],
+      );
+    });
+    test('under-reports the takeover that installs the fence', () async {
+      _expectRejected(
+        await run(_UnderReportsTakeover.new),
+        'under-reports the takeover that installs the fence',
+        expected: [_On.idemReopen],
+      );
+    });
     test('drops a committed field across a reopen', () async {
       _expectRejected(
         await _runReopened(
@@ -4871,6 +4885,32 @@ final class _UnderReportsAcquire implements ZfaIdempotencyStorage {
   @override
   Future<int> compactExpired({required int beforeMillis}) =>
       _inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Reports every TAKEOVER (an acquire with an incumbent) as refused while
+/// granting and storing it — the verdict is the only lie. A fresh acquire is
+/// honest, so a suite's seed acquire passes and only the takeover's own
+/// `expectTrue` can tell. Pinned by the reopen test's "the unsafe fence is
+/// installed on the first handle" probe.
+final class _UnderReportsTakeover extends _TakeoverAttemptHook {
+  _UnderReportsTakeover(super.inner) : super(onAttempt: -1);
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => null;
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    final incumbent = await _inner.load(record.requestId);
+    final granted = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    return incumbent == null ? granted : false;
+  }
 }
 
 /// LIES from `renew`: claims a non-owner's renewal succeeded, while leaving
