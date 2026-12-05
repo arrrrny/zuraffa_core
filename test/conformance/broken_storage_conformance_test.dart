@@ -695,6 +695,31 @@ void main() {
         expected: [_On.idemRenew],
       );
     });
+    test('damages the renewed record until the next probe', () async {
+      _expectRejected(
+        await run((inner) => _BruisesArmedBy(inner, armedOn: {Op.renew})),
+        'damages the renewed record until the next probe',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('damages the seal for the read after a refused renewal', () async {
+      _expectRejected(
+        await run(
+          (inner) => _BruisesArmedBy(inner, armedOn: {Op.renewRefused}),
+        ),
+        'damages the seal for the read after a refused renewal',
+        expected: [_On.idemRenew],
+      );
+    });
+    test('damages the seal for the read after a refused acquire', () async {
+      _expectRejected(
+        await run(
+          (inner) => _BruisesArmedBy(inner, armedOn: {Op.acquireRefused}),
+        ),
+        'damages the seal for the read after a refused acquire',
+        expected: [_On.idemRenew],
+      );
+    });
     test(
       'stores every lease 1000ms earlier than it was acquired with',
       () async {
@@ -1033,6 +1058,43 @@ void main() {
       _expectRejected(
         await run(_RewritesInFlightOnCompact.new),
         'rewrites the in-flight survivor during compaction',
+        expected: [_On.idemCompact],
+      );
+    });
+    test('damages the oldest seal for the read before compaction', () async {
+      _expectRejected(
+        await run(
+          (inner) => _BruisesArmedBy(
+            inner,
+            armedOn: {Op.acquire},
+            bruiseId: 'oldcommitted',
+          ),
+        ),
+        'damages the oldest seal for the read before compaction',
+        expected: [_On.idemCompact],
+      );
+    });
+    test('over-reports the first compaction', () async {
+      _expectRejected(
+        await run((inner) => _OverReportsOneCompaction(inner, onCompact: 1)),
+        'over-reports the first compaction',
+        expected: [_On.idemCompact],
+      );
+    });
+    test(
+      'damages the boundary survivor for one read after compaction',
+      () async {
+        _expectRejected(
+          await run((inner) => _BruisesSurvivorsOnCompact(inner, onCompact: 1)),
+          'damages the boundary survivor for one read after compaction',
+          expected: [_On.idemCompact],
+        );
+      },
+    );
+    test('over-reports the second compaction', () async {
+      _expectRejected(
+        await run((inner) => _OverReportsOneCompaction(inner, onCompact: 2)),
+        'over-reports the second compaction',
         expected: [_On.idemCompact],
       );
     });
@@ -5532,6 +5594,139 @@ final class _LiesAboutCompactionCount extends _CompactHook {
     List<ZfaIdempotencyRecord> committed,
   ) async =>
       committed.where((r) => (r.completedAtMillis ?? 0) < beforeMillis).length;
+}
+
+/// A read-view bruise of `partialOutput`, armed by the operations in [armedOn]
+/// and disarmed by the NEXT mutating operation of any kind — never by a read.
+///
+/// A suite's whole-record read right after an operation is load-bearing only
+/// if some backend deviates at exactly that read. Arming on the operation and
+/// disarming on the one after it gives such a backend: with the read present
+/// the suite goes red; with the read deleted the next operation disarms the
+/// bruise before any later read can observe it, so the suite stays green and
+/// the mutant dies. A bruise cleared by the read itself would merely move to
+/// the suite's next read of the same id.
+final class _BruisesArmedBy extends _TakeoverAttemptHook {
+  _BruisesArmedBy(super.inner, {required this.armedOn, this.bruiseId})
+    : super(onAttempt: -1);
+
+  final Set<Op> armedOn;
+
+  /// When set, the bruise always lands on THIS id, whichever id the arming
+  /// operation touched — for a read of a record the suite never operates on
+  /// again before reading (a committed seal read back before compaction).
+  final String? bruiseId;
+  String? _bruisedId;
+
+  static const _bruise = <String, Object?>{'bruised': true};
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async {
+    final record = await _inner.load(requestId);
+    if (_bruisedId == requestId && record != null) {
+      return record.copyWith(partialOutput: _bruise);
+    }
+    return record;
+  }
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) async {
+    _bruisedId = null;
+    final before = await _inner.load(record.requestId);
+    final granted = await _inner.tryAcquire(record, nowMillis: nowMillis);
+    if (granted && armedOn.contains(Op.acquire)) {
+      _bruisedId = bruiseId ?? record.requestId;
+    }
+    // A refused acquire arms only when the SEAL refused it, for the same
+    // reason as the refused renewal above.
+    if (!granted &&
+        armedOn.contains(Op.acquireRefused) &&
+        before != null &&
+        before.status == ZfaIdempotencyStatus.committed) {
+      _bruisedId = bruiseId ?? record.requestId;
+    }
+    return granted;
+  }
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    _bruisedId = null;
+    final before = await _inner.load(requestId);
+    final renewed = await _inner.renew(
+      requestId: requestId,
+      ownerId: ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    if (renewed && armedOn.contains(Op.renew)) {
+      _bruisedId = bruiseId ?? requestId;
+    }
+    // A refused renewal arms only when the SEAL refused it (a committed
+    // record): a renewal refused for a non-owner is refused by the ownership
+    // check instead, and bruising there would trip the suite's earlier
+    // "a refused renewal leaves the record as acquired" read.
+    if (!renewed &&
+        armedOn.contains(Op.renewRefused) &&
+        before != null &&
+        before.status == ZfaIdempotencyStatus.committed) {
+      _bruisedId = bruiseId ?? requestId;
+    }
+    return renewed;
+  }
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) async {
+    _bruisedId = null;
+    await _inner.commit(record);
+    if (armedOn.contains(Op.commit)) _bruisedId = bruiseId ?? record.requestId;
+  }
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async {
+    _bruisedId = null;
+    await _inner.release(requestId, ownerId: ownerId);
+    if (armedOn.contains(Op.release)) _bruisedId = bruiseId ?? requestId;
+  }
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) async {
+    _bruisedId = null;
+    return _inner.compactExpired(beforeMillis: beforeMillis);
+  }
+
+  @override
+  Future<bool?> intercept(
+    ZfaIdempotencyRecord record,
+    int nowMillis,
+    ZfaIdempotencyRecord? incumbent,
+  ) async => null;
+}
+
+/// The operations [_BruisesArmedBy] can arm on.
+enum Op {
+  /// A granted acquire.
+  acquire,
+
+  /// A granted renewal.
+  renew,
+
+  /// A refused renewal.
+  renewRefused,
+
+  /// An acquire the SEAL refused (a committed incumbent).
+  acquireRefused,
+
+  /// A commit.
+  commit,
+
+  /// A release, granted or refused alike.
+  release,
 }
 
 /// Damages ONLY `partialOutput`, as a READ-VIEW armed by the [onAcquire]-th
