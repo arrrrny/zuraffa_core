@@ -167,5 +167,11 @@ void main() {
       final outcome = journal.replayUncommitted();
       expect(outcome.fold((r) => r, (_) => <ZfaWalRecord>[]), isEmpty);
     });
+
+    test('exposes the storage seam it persists through', () {
+      final journal = ZfaWalJournal();
+      expect(journal.storage, same(journal.storage));
+      expect(journal.storage, isA<ZfaJournalStorage>());
+    });
   });
 }

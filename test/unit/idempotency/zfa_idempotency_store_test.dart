@@ -386,7 +386,10 @@ void main() {
 
   group('ZfaIdempotencyEntry value equality', () {
     test('entries and decisions compare by value', () {
-      const a = ZfaIdempotencyEntry(
+      // Non-const instances: distinct identities so `identical` is false and
+      // the field-by-field comparison is exercised (a const pair canonicalises
+      // to one instance and short-circuits the `==` body).
+      final a = ZfaIdempotencyEntry(
         key: 'k',
         state: ZfaIdempotencyState.inFlight,
         replaySafe: true,
@@ -394,7 +397,7 @@ void main() {
         leaseExpiresAt: null,
         envelope: null,
       );
-      const b = ZfaIdempotencyEntry(
+      final b = ZfaIdempotencyEntry(
         key: 'k',
         state: ZfaIdempotencyState.inFlight,
         replaySafe: true,
@@ -406,17 +409,50 @@ void main() {
       expect(a.hashCode, b.hashCode);
       expect(a.toString(), contains('ZfaIdempotencyEntry(key: k'));
 
-      const d1 = ZfaIdempotencyDecision(
+      final d1 = ZfaIdempotencyDecision(
         acquired: true,
         state: ZfaIdempotencyState.inFlight,
       );
-      const d2 = ZfaIdempotencyDecision(
+      final d2 = ZfaIdempotencyDecision(
         acquired: true,
         state: ZfaIdempotencyState.inFlight,
       );
       expect(d1, d2);
       expect(d1.hashCode, d2.hashCode);
       expect(d1.toString(), contains('acquired: true'));
+    });
+
+    test('exposes the storage seam it persists through', () {
+      final storage = InMemoryZfaIdempotencyStorage();
+      final store = ZfaIdempotencyStore(storage: storage);
+      expect(store.storage, same(storage));
+    });
+
+    test('finish commits the value of an Ok outcome', () {
+      final store = ZfaIdempotencyStore(
+        storage: InMemoryZfaIdempotencyStorage(),
+      );
+      store.tryAcquire(
+        key: 'k',
+        owner: 'o',
+        lease: const Duration(seconds: 30),
+        replaySafe: true,
+      );
+
+      final recorded = store.finish(
+        key: 'k',
+        owner: 'o',
+        outcome: const Result<Map<String, Object?>, AppFailure>.ok(
+          <String, Object?>{'v': 1},
+        ),
+      );
+
+      final entry = recorded.fold(
+        (e) => e,
+        (f) => throw StateError('expected an Ok entry: ${f.code}'),
+      );
+      expect(entry.state, ZfaIdempotencyState.committed);
+      expect(entry.envelope, <String, Object?>{'v': 1});
     });
   });
 }
