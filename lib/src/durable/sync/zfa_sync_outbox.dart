@@ -1,7 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
+import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/result.dart';
 
 /// The signature of a custom conflict-resolution function (ZFC-013, #46).
 ///

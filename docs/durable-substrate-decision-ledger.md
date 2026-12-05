@@ -130,7 +130,7 @@
 - **Assumes:** `PersistenceTarget.fileWal`, `descriptor.targets` (per-target
   metadata).
 - **Actually exists:** `enum ZfaPersistenceDescriptor { inMemory, hiveCe, sqlite,
-  fileWal }` (`lib/src/layer/zfa_layer_spec.dart:56`) — an enum, no `.targets`.
+  fileWal }` (`lib/src/runtime/layer/zfa_layer_spec.dart:56`) — an enum, no `.targets`.
   There is no `PersistenceTarget` type.
 - **Oracle ruling — DEFER the enum→class conversion; `PersistenceTarget` does
   not exist and must not be invented.** An enum cannot carry per-target metadata
@@ -146,10 +146,10 @@
 
 ## Row 7 — Two `ZfaLayerSpec` declarations (input-contract rule)
 
-- **Assumes:** a Layer-1 `zuraffa_core/lib/src/layer/zfa_layer_spec.dart` **and**
+- **Assumes:** a Layer-1 `zuraffa_core/lib/src/runtime/layer/zfa_layer_spec.dart` **and**
   a Layer-2 `zuraffa_codegen/lib/src/self_host/zfa_layer_spec.dart` copy.
 - **Actually exists:** exactly **one** declaration —
-  `zuraffa_core/lib/src/layer/zfa_layer_spec.dart` (the Layer-1 canonical). A
+  `zuraffa_core/lib/src/runtime/layer/zfa_layer_spec.dart` (the Layer-1 canonical). A
   `zfa_layer_spec.dart` under `zuraffa_codegen/lib/src/self_host/` **does not
   exist** on codegen's default branch (`ci/unified-naming`); `grep` for
   `class ZfaLayerSpec` / `enum ZfaPersistenceDescriptor` across `zuraffa_codegen/lib`

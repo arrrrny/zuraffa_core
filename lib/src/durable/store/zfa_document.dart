@@ -1,6 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../signals/zfa_signals.dart';
+import '../../runtime/signals/zfa_signals.dart';
 import 'zfa_store.dart';
 
 /// A reactive handle to one entity inside a [ZfaStore] (ZFC-008).

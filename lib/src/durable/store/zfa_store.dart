@@ -1,8 +1,8 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
-import '../signals/zfa_signals.dart';
+import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/result.dart';
+import '../../runtime/signals/zfa_signals.dart';
 import 'zfa_document.dart';
 import 'zfa_query.dart';
 import 'zfa_type_registry.dart';

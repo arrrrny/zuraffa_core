@@ -18,50 +18,52 @@
 -->
 <mutations version="1.2">
   <files>
+    <file>lib/durable.dart</file>
+    <file>lib/runtime.dart</file>
+    <file>lib/src/durable/cache/cache_policy.dart</file>
+    <file>lib/src/durable/cache/cache_policy.zorphy.dart</file>
+    <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
+    <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
+    <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
+    <file>lib/src/durable/store/zfa_document.dart</file>
+    <file>lib/src/durable/store/zfa_query.dart</file>
+    <file>lib/src/durable/store/zfa_store.dart</file>
+    <file>lib/src/durable/store/zfa_store_adapter.dart</file>
+    <file>lib/src/durable/store/zfa_type_registry.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
+    <file>lib/src/durable/wal/zfa_supervisor.dart</file>
+    <file>lib/src/durable/wal/zfa_wal_journal.dart</file>
+    <file>lib/src/runtime/annotation/zfa_route.dart</file>
+    <file>lib/src/runtime/context/cancellation_token.dart</file>
+    <file>lib/src/runtime/context/cost_budget.dart</file>
+    <file>lib/src/runtime/context/zfa_context.dart</file>
+    <file>lib/src/runtime/controller/zfa_controller.dart</file>
+    <file>lib/src/runtime/failure/app_failure.dart</file>
+    <file>lib/src/runtime/failure/app_failure.zorphy.dart</file>
+    <file>lib/src/runtime/failure/result.dart</file>
+    <file>lib/src/runtime/layer/zfa_layer_spec.dart</file>
+    <file>lib/src/runtime/layer/zfa_layer_spec.zorphy.dart</file>
+    <file>lib/src/runtime/link/zfa_link.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_bus.dart</file>
+    <file>lib/src/runtime/plugin/zfa_plugin_contract.dart</file>
+    <file>lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart</file>
+    <file>lib/src/runtime/proof/zfa_deep_equals.dart</file>
+    <file>lib/src/runtime/proof/zfa_proof.dart</file>
+    <file>lib/src/runtime/proof/zfa_proof_harness.dart</file>
+    <file>lib/src/runtime/proof/zfa_proof_suite.dart</file>
+    <file>lib/src/runtime/proof/zfa_signal_leak_detector.dart</file>
+    <file>lib/src/runtime/proof/zfa_virtual_clock.dart</file>
+    <file>lib/src/runtime/proof/zfa_wire_boundary_proof.dart</file>
+    <file>lib/src/runtime/proof/zfa_world_differential_gate.dart</file>
+    <file>lib/src/runtime/service/zfa_services.dart</file>
+    <file>lib/src/runtime/signals/zfa_signals.dart</file>
+    <file>lib/src/runtime/state/async_slice.dart</file>
+    <file>lib/src/runtime/state/async_slice.zorphy.dart</file>
+    <file>lib/src/runtime/state/zfa_feature_state.dart</file>
+    <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
     <file>lib/zuraffa_core.dart</file>
-    <file>lib/src/annotation/zfa_route.dart</file>
-    <file>lib/src/cache/cache_policy.dart</file>
-    <file>lib/src/cache/cache_policy.zorphy.dart</file>
-    <file>lib/src/cache/zfa_store_cache_middleware.dart</file>
-    <file>lib/src/context/cancellation_token.dart</file>
-    <file>lib/src/context/cost_budget.dart</file>
-    <file>lib/src/context/zfa_context.dart</file>
-    <file>lib/src/controller/zfa_controller.dart</file>
-    <file>lib/src/failure/app_failure.dart</file>
-    <file>lib/src/failure/app_failure.zorphy.dart</file>
-    <file>lib/src/failure/result.dart</file>
-    <file>lib/src/layer/zfa_layer_spec.dart</file>
-    <file>lib/src/layer/zfa_layer_spec.zorphy.dart</file>
-    <file>lib/src/link/zfa_link.dart</file>
-    <file>lib/src/pipeline/zfa_middleware.dart</file>
-    <file>lib/src/pipeline/zfa_middlewares.dart</file>
-    <file>lib/src/pipeline/zfa_reaction_bus.dart</file>
-    <file>lib/src/plugin/zfa_plugin_contract.dart</file>
-    <file>lib/src/proof/zfa_boundary_fuzz_runner.dart</file>
-    <file>lib/src/proof/zfa_deep_equals.dart</file>
-    <file>lib/src/proof/zfa_proof.dart</file>
-    <file>lib/src/proof/zfa_proof_harness.dart</file>
-    <file>lib/src/proof/zfa_proof_suite.dart</file>
-    <file>lib/src/proof/zfa_signal_leak_detector.dart</file>
-    <file>lib/src/proof/zfa_virtual_clock.dart</file>
-    <file>lib/src/proof/zfa_wire_boundary_proof.dart</file>
-    <file>lib/src/proof/zfa_world_differential_gate.dart</file>
-    <file>lib/src/service/zfa_services.dart</file>
-    <file>lib/src/signals/zfa_signals.dart</file>
-    <file>lib/src/state/async_slice.dart</file>
-    <file>lib/src/state/async_slice.zorphy.dart</file>
-    <file>lib/src/state/zfa_feature_state.dart</file>
-    <file>lib/src/store/fault_injecting_store_adapter.dart</file>
-    <file>lib/src/store/in_memory_zfa_store.dart</file>
-    <file>lib/src/store/zfa_document.dart</file>
-    <file>lib/src/store/zfa_query.dart</file>
-    <file>lib/src/store/zfa_store.dart</file>
-    <file>lib/src/store/zfa_store_adapter.dart</file>
-    <file>lib/src/store/zfa_type_registry.dart</file>
-    <file>lib/src/sync/zfa_sync_outbox.dart</file>
-    <file>lib/src/usecase/zfa_usecase.dart</file>
-    <file>lib/src/wal/zfa_supervisor.dart</file>
-    <file>lib/src/wal/zfa_wal_journal.dart</file>
   </files>
   <exclude>
     <!--
@@ -197,40 +199,17 @@
     -->
     <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
     <!--
-      Equivalent mutants (ZFC-017) from the zfa_layer_spec.zorphy.dart sweep
-      (row 6, #76). Each was left as a survivor by the generated wire surface;
-      these three are unkillable BY CONSTRUCTION, proven on this commit rather
-      than assumed:
-
-      1. `} else if (persistedVersion < 1) {` — the downgrade arm. The zorphy
-         emitter fills it with a self-assignment, `rawMap = rawMap;`, whenever
-         the node has no `migrateWire` upcaster. Measured over the whole tree:
-         all 18 occurrences in the three committed `.zorphy.dart` parts have
-         exactly that body (`grep -A2 "persistedVersion < 1" lib` -> 18x
-         `rawMap = rawMap;`, 0 upcaster calls). Executing or skipping a
-         self-assignment is unobservable, so the negated condition changes no
-         output. PREMISE: if a node ever gains a `migrateWire` upcaster, its
-         `< 1` arm becomes live and this exclusion must be narrowed to the
-         upcaster-free nodes.
-
-      2. `Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});` —
-         the sealed union root's ABSTRACT declaration (3 occurrences, one per
-         union root). An abstract method has no body, so its default values are
-         never evaluated: every call dispatches to a concrete leaf, which
-         declares its OWN default. Mutating this `64` to `-64` is therefore
-         unreachable, and the leaves' defaults stay fully mutable (pinned by the
-         `toWire(depth: 65)` throw assertions in the wire-matrix tests).
-
-      3. `seed % 97` — `builtin.number.negative` rewrites it to `seed % -97`,
-         and Dart's `%` is the Euclidean modulo, so `a % b == a % -b` for every
-         int (verified exhaustively over s in [-500, 500]: 0 mismatches). The
-         rotation it feeds selects the identical value for every seed. Only the
-         modulo is excluded: the surrounding `+ 327` offset is still mutated and
-         is killed by the mock-seeder assertions (`single(seed: 0)` -> 327,
-         `single(seed: 1)` -> 328, `single(seed: 97)` -> 327).
+      Equivalent mutant (ZFC-017) in FileWalPersistenceDescriptorMockData.single:
+      `schemaVersion: seed % 97 + 327` -> `seed % -97 + 327`
+      (`builtin.number.negative`). Same proof as `switch (seed % 10)` above —
+      Dart's `%` is the Euclidean modulo, so `a % b == a % -b` for every int
+      (verified exhaustively over s in [-500, 500]: 0 mismatches) — and the
+      value it feeds is identical for every seed. Only the modulo is excluded:
+      the `+ 327` offset is still mutated and is killed by the mock-seeder
+      assertions (`single(seed: 0)` -> 327, `single(seed: 1)` -> 328,
+      `single(seed: 97)` -> 327) in
+      test/unit/layer/zfa_layer_spec_wire_matrix_test.dart.
     -->
-    <regex pattern="persistedVersion &lt; 1"/>
-    <regex pattern="toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
     <regex pattern="seed % 97"/>
   </exclude>
   <commands>
