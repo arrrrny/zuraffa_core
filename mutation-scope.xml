@@ -31,6 +31,7 @@
     <file>lib/src/failure/app_failure.zorphy.dart</file>
     <file>lib/src/failure/result.dart</file>
     <file>lib/src/layer/zfa_layer_spec.dart</file>
+    <file>lib/src/layer/zfa_layer_spec.zorphy.dart</file>
     <file>lib/src/link/zfa_link.dart</file>
     <file>lib/src/pipeline/zfa_middleware.dart</file>
     <file>lib/src/pipeline/zfa_middlewares.dart</file>
