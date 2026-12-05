@@ -34,6 +34,7 @@ unswept**:
 | `lib/src/cache/cache_policy.zorphy.dart` | 137 | merged — #57 (`cd483ac`) | needed a real kill set: `cache_policy_wire_matrix_test.dart` (42 tests) pins the pointer text, the depth-guard message, the strict-mode rejection per leaf, the `copyWith` sentinel and the mock-seeder constants; one unreachable mutant excluded with proof |
 | `lib/src/failure/app_failure.zorphy.dart` | 753 (752 swept) | merged — #59 (`da9d466`) | kill set = `test/unit/app_failure_wire_matrix_test.dart` (227 tests, data-driven over the ten variants): per-leaf lens pointers, `copyWith` sentinel polarity, `hashCode` field order, seeder `list()` defaults and the `AppFailure.from` WARNING record. The 22 mutants the three new `<exclude>` proofs remove are one symmetric `arg2` and two sign-invariant modulo forms |
 | the previously listed files | 460 raw / 448 after excludes | yes | 100% killed; the aggregate has since climbed 448 → 464 → 466 → 495 → 630 → 1293, each count matching this table |
+| `testing/storage_conformance_suites.dart` + `testing.dart` | 192 raw / 172 swept | this PR (row 7) | a test LIBRARY: its mutants are assertions, so the kill set is the assertion-trace pin `test/conformance/suite_assertion_trace_test.dart`; 20 equivalent mutants excluded with written proofs (9 `arg2` swaps of `==` arguments, 3 absent-key literals, the no-op `remove`, 4 name/diagnostic literals) |
 
 ## Why the generated parts are a real gap
 
@@ -82,6 +83,47 @@ drained.
    that matter: an unlisted source, a generated part whose library IS listed, and
    a manifest entry whose file no longer exists. It lands last, once rows 4-5
    make the inventory complete.
+7. **Row 7 — `testing/storage_conformance_suites.dart` + `testing.dart`
+   (192 raw / 172 swept).** The shared storage contract conformance suites
+   (action plan 6, `arrrrny/zuraffa#79`): `lib/testing.dart` exports
+   `ZfaConformanceHarness`, `ZfaConformancePatch` and the three suites with no
+   `package:test` dependency. The suites file is a test LIBRARY, which changes
+   what a mutant means: the product is the sequence of assertions, so "nothing
+   failed" proves nothing — an assertion can be deleted, or its two arguments
+   swapped, and a correct backend still passes. The kill set is
+   `test/conformance/suite_assertion_trace_test.dart`: a harness that records
+   every assertion in order and pins the exact trace for the plain and the
+   reopen configuration of each suite (8 tests; 75 in the directory). A deleted
+   assertion shortens the trace; a changed literal alters it.
+   The suites file yields 190 raw mutants; 144 fall to the builtin comment and
+   loop exclusions; the 20 below are the scope's excludes; 170 are swept. The
+   barrel `lib/testing.dart` adds 2 — the two slashes inside the export path
+   string `'src/testing/storage_conformance_suites.dart'` (`builtin.arith.div`:
+   `/t`, `/s`), live and killed because a broken export path fails every import
+   of the package — so the aggregate for this row is 172. Every one of the 20 is an equivalent mutant excluded
+   with a written proof in `mutation-scope.xml`:
+   - 9 `builtin.function.arg2` swaps of two `==` arguments (the same literal /
+     enum constant / `null`): no harness can observe the order.
+   - 3 absent-key literals (`'req-missing'`, `'req-never-there'` x2, the
+     post-remove `'req-1'`): the mutated key is absent exactly as the original,
+     so `read` is `null` and `remove` a no-op either way.
+   - 1 `removeVoidCall2` deleting `storage.remove('req-never-there')`:
+     removing an absent key IS the no-op under test.
+   - 4 name / diagnostic literals (two test names, the `non-null` diagnostic,
+     `'digest-$sequence'`): a test's own name has no observable behavior, and
+     the digest is rebuilt by the same helper on read-back.
+   Two boundary rules were MEASURED (census built on `mutation_test` 1.8.1's
+   own `Configuration` + `Range.isInRange`) and are recorded next to the
+   patterns, because both caused a live mutant to be hidden before they were
+   understood: (1) `removeVoidCall2`'s match BEGINS at the previous statement's
+   `;`, so a single-line exclude that ends AFTER its own `;` also swallows the
+   removal of the NEXT statement; (2) a mutant is excluded when its whole-match
+   start OR end lies inside an exclusion span, so a leading-`\s` anchor can
+   never cover a call's removal. Every single-line assertion exclude therefore
+   stops BEFORE its `;`, and the no-op remove's removal has its own pattern
+   anchored at the preceding `;`. Assertion removals stay live and killed:
+   deleting any of the three that an earlier draft of the excludes hid fails
+   the trace suite (verified by deleting the line and running it).
 
 ## Upstream observations worth filing against zorphy
 
@@ -120,6 +162,8 @@ different number means a file silently left the sweep:
 | row 3 (`async_slice.zorphy.dart`, 31 − 2 excluded) | 495 |
 | row 4 (`cache_policy.zorphy.dart`, 136 − 1 excluded) | 630 |
 | row 5 (`app_failure.zorphy.dart`, 753 − 1 root-`toWire` = 752 swept) | 1382 |
+| master `cc59acb` (`8.0.0-dev.6`, 46 files — measured: `Found 1681 mutations`, `Undetected Mutations: 0`) | 1681 |
+| row 7 (`testing/storage_conformance_suites.dart` 190 − 20 excluded + `testing.dart` 2 = 172 swept) | 1853 |
 
 448 → 464 → 466 already match the merged gate logs. Measured independently on a
 pristine tree at row 4's tip using the final manifest (all 38 sources listed, six

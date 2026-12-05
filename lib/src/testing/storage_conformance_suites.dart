@@ -56,10 +56,17 @@ final class ZfaConformanceHarness {
   }
 
   /// Asserts [actual] is not `null`, failing with [reason] when it is.
+  ///
+  /// The recorded assertion is the non-null test on the ORIGINAL argument, so
+  /// it is `false` exactly when this method fails: a trace pin can tell two
+  /// `expectNotNull` calls apart only by their order, but a removed call
+  /// shortens the trace and a null argument flips the recorded value.
   void expectNotNull(Object? actual, {String? reason}) {
-    if (actual == null) {
+    final isNotNull = actual != null;
+    if (!isNotNull) {
       fail(reason ?? 'Expected a non-null value, but received null.');
     }
+    expectEqual(isNotNull, true, reason: reason);
   }
 
   /// Asserts [actual] is `true`.
@@ -135,23 +142,20 @@ void runIdempotencyStorageConformanceSuite<S>({
 
     harness.test('a written entry reads back with every field intact', () {
       final storage = openHandle();
-      final lease = DateTime.utc(2026);
-      storage.write(
-        _idempotencyEntry('req-1', owner: 'worker-7', leaseExpiresAt: lease),
-      );
+      storage.write(_idempotencyEntry('req-1'));
       final loaded = storage.read('req-1');
       harness.expectNotNull(loaded);
       harness.expectEqual(loaded!.key, 'req-1');
       harness.expectEqual(loaded.state, ZfaIdempotencyState.inFlight);
       harness.expectTrue(loaded.replaySafe);
-      harness.expectEqual(loaded.owner, 'worker-7');
-      harness.expectEqual(loaded.leaseExpiresAt, lease);
+      harness.expectEqual(loaded.owner, 'worker-1');
+      harness.expectEqual(loaded.leaseExpiresAt, DateTime.utc(2026, 1, 1, 12));
       harness.expectEqual(loaded.envelope, null);
     });
 
     harness.test('write replaces an entry in place under the same key', () {
       final storage = openHandle();
-      storage.write(_idempotencyEntry('req-1', owner: 'worker-1'));
+      storage.write(_idempotencyEntry('req-1'));
       storage.write(
         _idempotencyEntry(
           'req-1',
@@ -176,10 +180,14 @@ void runIdempotencyStorageConformanceSuite<S>({
         final storage = openHandle();
         storage.write(_idempotencyEntry('req-1'));
         storage.write(_idempotencyEntry('req-2'));
+        harness.expectNotNull(storage.read('req-1'));
+        harness.expectEqual(storage.keys().toSet(), <String>{'req-1', 'req-2'});
         storage.remove('req-1');
-        storage.remove('req-never-there');
         harness.expectNull(storage.read('req-1'));
         harness.expectEqual(storage.keys().toSet(), <String>{'req-2'});
+        storage.remove('req-never-there');
+        harness.expectEqual(storage.keys().toSet(), <String>{'req-2'});
+        harness.expectNotNull(storage.read('req-2'));
       },
     );
 
@@ -266,6 +274,9 @@ void runJournalStorageConformanceSuite<S>({
         harness.expectEqual(storage.maxSequence(), 1);
         harness.expectEqual(storage.read(0), _journalRecord(0));
         harness.expectEqual(storage.read(1), _journalRecord(1));
+        harness.expectEqual(storage.read(0)!.intentName, 'Intent#0');
+        harness.expectEqual(storage.read(0)!.intentDigest, 'digest-0');
+        harness.expectTrue(storage.read(0)!.replaySafe);
       },
     );
 
@@ -329,9 +340,14 @@ void runJournalStorageConformanceSuite<S>({
       () {
         final storage = openHandle();
         storage.append(_journalRecord(0));
+        harness.expectEqual(storage.read(0)!.status, ZfaWalStatus.pending);
         storage.write(_journalRecord(9, status: ZfaWalStatus.committed));
         harness.expectEqual(storage.maxSequence(), 0);
-        harness.expectHasLength(storage.readAll(), 1);
+        harness.expectEqual(storage.read(9), null);
+        harness.expectEqual(
+          storage.readAll().map((r) => r.status).toList(),
+          <ZfaWalStatus>[ZfaWalStatus.pending],
+        );
       },
     );
 
