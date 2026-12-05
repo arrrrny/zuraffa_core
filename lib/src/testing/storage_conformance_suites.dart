@@ -666,34 +666,15 @@ void runIdempotencyStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        // An incumbent whose lease expired at the epoch: the acquisition
-        // below takes it over only if `nowMillis` is later than 0, which is
-        // what makes the instant the suite passes an observed input.
-        harness.expectTrue(
-          await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'reqrenew',
-              ownerId: 'worker0',
-              leaseExpiresAtMillis: 0,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.safe,
-            ),
-            nowMillis: 0,
-          ),
+        final incumbent = ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'reqrenew',
+          ownerId: 'workera',
+          leaseExpiresAtMillis: 5000,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
         );
-
-        harness.expectTrue(
-          await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'reqrenew',
-              ownerId: 'workera',
-              leaseExpiresAtMillis: 5000,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.safe,
-            ),
-            nowMillis: 1000,
-          ),
-        );
+        harness.expectTrue(await storage.tryAcquire(incumbent, nowMillis: 0));
+        harness.expectEqual(await storage.load('reqrenew'), incumbent);
 
         // The same renewal is offered by a non-owner and then by the owner:
         // refused for the first, accepted for the second.
@@ -705,17 +686,8 @@ void runIdempotencyStorageConformanceSuite<B>({
             newLeaseExpiresAtMillis: renewedExpiry,
           ),
         );
-        // A refused renewal leaves the lease exactly where it was.
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'reqrenew',
-            ownerId: 'workera',
-            leaseExpiresAtMillis: 5000,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.safe,
-          ),
-        );
+        // A refused renewal leaves the record exactly as acquired.
+        harness.expectEqual(await storage.load('reqrenew'), incumbent);
 
         // Owning worker can renew.
         harness.expectTrue(
@@ -726,151 +698,68 @@ void runIdempotencyStorageConformanceSuite<B>({
           ),
         );
         // Renewal moves ONLY the expiry; owner, status and policy survive.
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'reqrenew',
-            ownerId: 'workera',
-            leaseExpiresAtMillis: renewedExpiry,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.safe,
-          ),
-        );
-        // The renewal moved the lease PAST its original expiry: at the 5000 the
-        // lease used to expire at, the renewed lease is still live, so a
-        // takeover offered there is refused. A renewal that failed to move the
-        // expiry forward — or moved it backward — lets this takeover through.
-        final originalExpiryProbe = ZfaIdempotencyRecord.fromTrusted(
-          requestId: 'reqrenew',
-          ownerId: 'workerprobe',
-          leaseExpiresAtMillis: 9000,
-          status: ZfaIdempotencyStatus.inFlight,
-          replayPolicy: ZfaReplayPolicy.safe,
-        );
-        harness.expectFalse(
-          await storage.tryAcquire(originalExpiryProbe, nowMillis: 5000),
-        );
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'reqrenew',
-            ownerId: 'workera',
-            leaseExpiresAtMillis: renewedExpiry,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.safe,
-          ),
-        );
+        final renewed = incumbent.copyWith(leaseExpiresAtMillis: renewedExpiry);
+        harness.expectEqual(await storage.load('reqrenew'), renewed);
 
-        // The renewed lease is live, and it is the boundary: while the record
-        // is still in flight, a takeover offered one millisecond before the
-        // renewed lease is refused, and the same offer at the renewed lease
-        // itself succeeds — so the renewal moved the expiry to exactly 12000.
-        final renewalChallenger = ZfaIdempotencyRecord.fromTrusted(
-          requestId: 'reqrenew',
-          ownerId: 'workerd',
-          leaseExpiresAtMillis: renewedExpiry,
-          status: ZfaIdempotencyStatus.inFlight,
-          replayPolicy: ZfaReplayPolicy.safe,
+        // The renewal moved the lease PAST its original expiry, and the renewed
+        // lease is itself the takeover boundary: while the record is in flight,
+        // a takeover is refused at the ORIGINAL expiry and one millisecond
+        // before the renewed one, and succeeds exactly at the renewed one.
+        final challenger = renewed.copyWith(ownerId: 'workerd');
+        harness.expectFalse(
+          await storage.tryAcquire(challenger, nowMillis: 5000),
         );
         harness.expectFalse(
-          await storage.tryAcquire(
-            renewalChallenger,
-            nowMillis: renewedExpiry - 1,
-          ),
+          await storage.tryAcquire(challenger, nowMillis: renewedExpiry - 1),
         );
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          ZfaIdempotencyRecord.fromTrusted(
-            requestId: 'reqrenew',
-            ownerId: 'workera',
-            leaseExpiresAtMillis: renewedExpiry,
-            status: ZfaIdempotencyStatus.inFlight,
-            replayPolicy: ZfaReplayPolicy.safe,
-          ),
-        );
+        // The refused takeovers wrote nothing.
+        harness.expectEqual(await storage.load('reqrenew'), renewed);
         harness.expectTrue(
-          await storage.tryAcquire(renewalChallenger, nowMillis: 12000),
+          await storage.tryAcquire(challenger, nowMillis: 12000),
         );
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          renewalChallenger,
-          reason:
-              'renews the lease only for the active owner and refuses a second acquire after commit: renewed boundary takeover',
-        );
+        harness.expectEqual(await storage.load('reqrenew'), challenger);
 
         // The owner retakes the record at the same boundary and commits it.
         harness.expectTrue(
           await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'reqrenew',
-              ownerId: 'workera',
-              leaseExpiresAtMillis: renewedExpiry,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.safe,
-            ),
+            renewed.copyWith(ownerId: 'workera'),
             nowMillis: renewedExpiry,
           ),
         );
-        final sealedRecord = ZfaIdempotencyRecord.fromTrusted(
-          requestId: 'reqrenew',
+        final sealed = renewed.copyWith(
           ownerId: 'workera',
-          leaseExpiresAtMillis: renewedExpiry,
           status: ZfaIdempotencyStatus.committed,
-          replayPolicy: ZfaReplayPolicy.safe,
           wireOutput: const <String, Object?>{
             'ok': true,
             'value': <String, Object?>{'id': 7},
           },
           completedAtMillis: 6000,
         );
-        await storage.commit(sealedRecord);
+        await storage.commit(sealed);
 
         // The seal is durable: a committed record reads back whole, with its
         // terminal outcome and completion time intact.
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          sealedRecord,
-          reason:
-              'renews the lease only for the active owner and refuses a second acquire after commit: sealed',
-        );
+        harness.expectEqual(await storage.load('reqrenew'), sealed);
 
-        // Renew and tryAcquire both fail once committed, and neither refusal
-        // writes the expiry it was offered: the sealed lease survives both.
-        // Each refusal offers the sealed record's own, still-unexpired lease,
-        // so the seal alone (not an expired lease) is what refuses it.
+        // Renew and tryAcquire both fail once committed. Each refusal offers
+        // the sealed record's own, still-unexpired lease, so the seal alone —
+        // not an expired lease — is what refuses it, and neither refusal may
+        // disturb the sealed record.
         harness.expectFalse(
           await storage.renew(
             requestId: 'reqrenew',
             ownerId: 'workera',
-            newLeaseExpiresAtMillis: sealedRecord.leaseExpiresAtMillis,
+            newLeaseExpiresAtMillis: sealed.leaseExpiresAtMillis,
           ),
         );
-        // The refused renewal did not write the expiry it offered.
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          sealedRecord,
-          reason:
-              'renews the lease only for the active owner and refuses a second acquire after commit: after the refused renewal',
-        );
+        harness.expectEqual(await storage.load('reqrenew'), sealed);
         harness.expectFalse(
           await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'reqrenew',
-              ownerId: 'workera',
-              leaseExpiresAtMillis: sealedRecord.leaseExpiresAtMillis,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.safe,
-            ),
+            sealed.copyWith(status: ZfaIdempotencyStatus.inFlight),
             nowMillis: 19000,
           ),
         );
-        // Neither refusal may disturb the sealed record.
-        harness.expectEqual(
-          await storage.load('reqrenew'),
-          sealedRecord,
-          reason:
-              'renews the lease only for the active owner and refuses a second acquire after commit: storage.load()',
-        );
+        harness.expectEqual(await storage.load('reqrenew'), sealed);
 
         // The seal carries the completion time it was given: compaction keeps
         // the record against a cutoff before it and evicts it against one after.
@@ -878,7 +767,7 @@ void runIdempotencyStorageConformanceSuite<B>({
           await storage.compactExpired(beforeMillis: 5000),
           0,
         );
-        harness.expectEqual(await storage.load('reqrenew'), sealedRecord);
+        harness.expectEqual(await storage.load('reqrenew'), sealed);
         harness.expectEqual(
           await storage.compactExpired(beforeMillis: 7000),
           1,
@@ -893,31 +782,14 @@ void runIdempotencyStorageConformanceSuite<B>({
         final store = await createBackingStore();
         final storage = await openHandle(store);
 
-        // An incumbent whose lease expired at the epoch: the acquisition
-        // below takes it over only if `nowMillis` is later than 0, which is
-        // what makes the instant the suite passes an observed input.
-        harness.expectTrue(
-          await storage.tryAcquire(
-            ZfaIdempotencyRecord.fromTrusted(
-              requestId: 'reqrel',
-              ownerId: 'owner0',
-              leaseExpiresAtMillis: 0,
-              status: ZfaIdempotencyStatus.inFlight,
-              replayPolicy: ZfaReplayPolicy.safe,
-            ),
-            nowMillis: 0,
-          ),
-        );
-
-        const leaseExpiry = 5000;
         final inFlight = ZfaIdempotencyRecord.fromTrusted(
           requestId: 'reqrel',
           ownerId: 'owner1',
-          leaseExpiresAtMillis: leaseExpiry,
+          leaseExpiresAtMillis: 5000,
           status: ZfaIdempotencyStatus.inFlight,
           replayPolicy: ZfaReplayPolicy.safe,
         );
-        harness.expectTrue(await storage.tryAcquire(inFlight, nowMillis: 1000));
+        harness.expectTrue(await storage.tryAcquire(inFlight, nowMillis: 0));
         harness.expectEqual(await storage.load('reqrel'), inFlight);
 
         // Mismatched owner does not delete.
@@ -930,23 +802,28 @@ void runIdempotencyStorageConformanceSuite<B>({
         await storage.release('reqrel', ownerId: 'owner1');
         harness.expectNull(await storage.load('reqrel'));
         harness.expectTrue(await storage.tryAcquire(inFlight, nowMillis: 0));
+        harness.expectEqual(await storage.load('reqrel'), inFlight);
         // ... and the fresh lease is live: a contender is refused one
         // millisecond before it and takes over exactly at it.
         final contender = inFlight.copyWith(ownerId: 'ownerother');
         harness.expectFalse(
-          await storage.tryAcquire(contender, nowMillis: leaseExpiry - 1),
+          await storage.tryAcquire(
+            contender,
+            nowMillis: inFlight.leaseExpiresAtMillis - 1,
+          ),
         );
         harness.expectEqual(await storage.load('reqrel'), inFlight);
         harness.expectTrue(
-          await storage.tryAcquire(contender, nowMillis: leaseExpiry),
+          await storage.tryAcquire(
+            contender,
+            nowMillis: inFlight.leaseExpiresAtMillis,
+          ),
         );
         harness.expectEqual(await storage.load('reqrel'), contender);
 
         // Committed records cannot be released.
-        final sealedRecord = ZfaIdempotencyRecord.fromTrusted(
+        final sealed = contender.copyWith(
           requestId: 'reqsealed',
-          ownerId: 'owner1',
-          leaseExpiresAtMillis: leaseExpiry,
           status: ZfaIdempotencyStatus.committed,
           replayPolicy: ZfaReplayPolicy.unsafe,
           wireOutput: const <String, Object?>{
@@ -955,16 +832,11 @@ void runIdempotencyStorageConformanceSuite<B>({
           },
           completedAtMillis: 2000,
         );
-        await storage.commit(sealedRecord);
-        await storage.release('reqsealed', ownerId: 'owner1');
+        await storage.commit(sealed);
+        await storage.release('reqsealed', ownerId: sealed.ownerId);
         // ... and the refused release leaves the sealed record intact,
         // completion time and lease included.
-        harness.expectEqual(
-          await storage.load('reqsealed'),
-          sealedRecord,
-          reason:
-              'release removes inFlight record only for matching owner and never removes committed records: storage.load()',
-        );
+        harness.expectEqual(await storage.load('reqsealed'), sealed);
 
         // The completion time survived the refused release: compaction keeps
         // the record against a cutoff before it and evicts it against one after.
@@ -972,7 +844,7 @@ void runIdempotencyStorageConformanceSuite<B>({
           await storage.compactExpired(beforeMillis: 1000),
           0,
         );
-        harness.expectEqual(await storage.load('reqsealed'), sealedRecord);
+        harness.expectEqual(await storage.load('reqsealed'), sealed);
         harness.expectEqual(
           await storage.compactExpired(beforeMillis: 3000),
           1,
