@@ -6,13 +6,21 @@
 /// are wired. The variant sub-descriptors are enums (value semantics, exhaustive
 /// `switch`); the structural sub-descriptors are `@immutable` value objects.
 ///
-/// The vocabulary is hand-written and consumed at codegen time as immutable
-/// Dart values — no descriptor serializes across a wire yet, so none carries a
-/// generated `ZorphyValue` codec. A codec is added when a factory first
-/// serializes one.
+/// The one exception is [ZfaPersistenceDescriptor]: it carries per-target
+/// metadata (a Hive box name, SQLite table names, a WAL directory), which a
+/// bare enum cannot express, so it is a sealed Zorphy union (zuraffa_core#76,
+/// row 6) — its four leaves are generated `@ZorphyValue` archetypes with value
+/// equality and a wire codec.
+///
+/// The rest of the vocabulary is hand-written and consumed at codegen time as
+/// immutable Dart values — no other descriptor serializes across a wire yet, so
+/// none carries a generated `ZorphyValue` codec. A codec is added when a
+/// factory first serializes one.
 library;
 
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zfa_layer_spec.zorphy.dart';
 
 /// A typed diagnostic a generated Layer 3 host throws when its own contract is
 /// misused (ZFC-020).
@@ -52,19 +60,108 @@ final class ZfaMisuseError implements Exception {
   String toString() => 'ZfaMisuseError(message: $message, fixHint: $fixHint)';
 }
 
-/// The persistence backend a self-host spec selects (ZFC-020).
-enum ZfaPersistenceDescriptor {
+/// The persistence backend a self-host spec selects (ZFC-020; zuraffa_core#76,
+/// row 6).
+///
+/// A sealed Zorphy union rather than an enum because each target carries
+/// per-target metadata a bare enum value cannot: a Hive box name, the SQLite
+/// table names, or the write-ahead log's directory and schema version.
+///
+/// [ZfaPersistenceDescriptor] is `sealed`, so a `switch` over it is exhaustive
+/// with no default arm. The leaves are built through the generated redirecting
+/// factories (`ZfaPersistenceDescriptor.inMemory()`,
+/// `ZfaPersistenceDescriptor.sqlite()`, …) and every leaf has value equality
+/// and a wire codec.
+@ZorphyUnion()
+@immutable
+abstract class $ZfaPersistenceDescriptor {
   /// Ephemeral, process-local storage.
-  inMemory,
+  const factory $ZfaPersistenceDescriptor.inMemory() =
+      $InMemoryPersistenceDescriptor;
 
-  /// `hive_ce` boxed storage.
-  hiveCe,
+  /// `hive_ce` boxed storage under [boxName].
+  const factory $ZfaPersistenceDescriptor.hiveCe({required String boxName}) =
+      $HiveCePersistenceDescriptor;
 
-  /// A SQLite database.
-  sqlite,
+  /// A SQLite database, with the kernel's default table names unless overridden.
+  const factory $ZfaPersistenceDescriptor.sqlite({
+    String tasksTable,
+    String checkpointsTable,
+    String idempotencyTable,
+    String journalTable,
+    String outboxTable,
+  }) = $SqlitePersistenceDescriptor;
 
-  /// Append-only file-backed write-ahead log.
-  fileWal,
+  /// An append-only file-backed write-ahead log under [directoryPath].
+  ///
+  /// [schemaVersion] defaults to `1` on the leaf; the factory declares it
+  /// default-less because Dart forbids a default on a redirecting factory,
+  /// and the generated factory carries the leaf's default (zorphy#607).
+  const factory $ZfaPersistenceDescriptor.fileWal({
+    required String directoryPath,
+    int schemaVersion,
+  }) = $FileWalPersistenceDescriptor;
+}
+
+/// The [ZfaPersistenceDescriptor] leaf for ephemeral, process-local storage.
+@ZorphyValue()
+@immutable
+class $InMemoryPersistenceDescriptor implements $ZfaPersistenceDescriptor {
+  const $InMemoryPersistenceDescriptor();
+}
+
+/// The [ZfaPersistenceDescriptor] leaf for `hive_ce` boxed storage.
+@ZorphyValue()
+@immutable
+class $HiveCePersistenceDescriptor implements $ZfaPersistenceDescriptor {
+  /// The `hive_ce` box the host persists into.
+  final String boxName;
+
+  const $HiveCePersistenceDescriptor({required this.boxName});
+}
+
+/// The [ZfaPersistenceDescriptor] leaf for a SQLite database.
+@ZorphyValue()
+@immutable
+class $SqlitePersistenceDescriptor implements $ZfaPersistenceDescriptor {
+  /// The durable-task table.
+  final String tasksTable;
+
+  /// The task-checkpoint table.
+  final String checkpointsTable;
+
+  /// The exactly-once idempotency table.
+  final String idempotencyTable;
+
+  /// The write-ahead journal table.
+  final String journalTable;
+
+  /// The sync outbox table.
+  final String outboxTable;
+
+  const $SqlitePersistenceDescriptor({
+    this.tasksTable = 'zfa_tasks',
+    this.checkpointsTable = 'zfa_task_checkpoints',
+    this.idempotencyTable = 'zfa_idempotency',
+    this.journalTable = 'zfa_wal_journal',
+    this.outboxTable = 'zfa_sync_outbox',
+  });
+}
+
+/// The [ZfaPersistenceDescriptor] leaf for an append-only file-backed WAL.
+@ZorphyValue()
+@immutable
+class $FileWalPersistenceDescriptor implements $ZfaPersistenceDescriptor {
+  /// The directory the append-only log segments live in.
+  final String directoryPath;
+
+  /// The on-disk record schema version, bumped on an incompatible change.
+  final int schemaVersion;
+
+  const $FileWalPersistenceDescriptor({
+    required this.directoryPath,
+    this.schemaVersion = 1,
+  });
 }
 
 /// A capability service a self-host spec exposes (ZFC-020).

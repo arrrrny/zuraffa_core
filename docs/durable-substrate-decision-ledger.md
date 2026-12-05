@@ -1,0 +1,255 @@
+# Durable-substrate decision ledger (issue #76)
+
+> **Status:** decision ledger only — **no behaviour change** (issue #76, "Out of
+> scope for this issue: No behaviour changes here"). This document is the
+> contract that stops the four queued durable-substrate specs (ZFC-019, ZFC-020,
+> ZFC-021 in `zuraffa_core`, and the `Layer3PersistenceFactory` rewrite in
+> `zuraffa_codegen`) from being un-implementable at review time.
+>
+> Every row below is grounded against `zuraffa_core` as it stands on `master`
+> at the commit this file was added (file:line references are exact as of that
+> commit). Each row is **landed** (this document records the ruling) or
+> **explicitly deferred with a reason**. Rows 3, 4, 6 and 8 change a public
+> type and carry an **oracle ruling** (also posted as a comment on #76 before
+> any implementation starts).
+
+## How to read a row
+
+- **Assumes** — what a queued spec writes.
+- **Actually exists** — the verified current API, with `file:line`.
+- **Ruling** — the decision: *land now*, *defer with reason*, or *the spec
+  must change to match reality*.
+- **Owner / gate** — who lands it and which CI gate proves it.
+
+---
+
+## Row 1 — `Result` ergonomics (extend, do not break)
+
+- **Assumes:** `Result.success(...)` / `Result.failure(...)`, `isFailure`,
+  `valueOrNull`, `failureOrNull`, named-parameter `fold(onSuccess:, onFailure:)`.
+- **Actually exists:** `sealed class Result<T, F extends AppFailure>` with
+  `Result.ok` / `Result.err` factories (`lib/src/failure/result.dart:17,20`) and
+  a **positional** `fold<R>(R Function(T) onOk, R Function(F) onErr)`
+  (`result.dart:29`). No `isOk`/`isErr`/`valueOrNull`/`failureOrNull` anywhere.
+- **Ruling — DEFER the additive getters; the specs conform, not the kernel.**
+  No behaviour change in this issue. When a durable-substrate spec needs the
+  ergonomic getters, add `isOk`, `isErr`, `valueOrNull`, `failureOrNull` as
+  **pure additive getters** (non-breaking, value-preserving) in a PR that lists
+  `result.dart` in `mutation-scope.xml` and extends
+  `test/release/public_surface_test.dart`. **Do NOT** change `fold` to named
+  parameters — that breaks every existing call site (`result.dart`,
+  `zfa_wal_journal.dart`, `zfa_sync_outbox.dart`, all `test/unit/**`). Specs
+  must be written against `Result.ok` / `Result.err` + positional `fold`.
+- **Owner / gate:** the spec that first needs the getters; mutation gate (100%
+  mutants killed on `result.dart`) + `public_surface_test.dart`.
+
+## Row 2 — `ZfaWalRecord` wire codec + identity
+
+- **Assumes:** `record.toWire()`, `record.recordId`, `ZfaWalRecord.fromWire(f)`.
+- **Actually exists:** `final class ZfaWalRecord{sequence, intentName,
+  intentDigest, status}` (`lib/src/wal/zfa_wal_journal.dart:27`). No `recordId`,
+  no `toWire`, no `fromWire`. The record is an `@immutable` value with value
+  equality; `sequence` is the monotonic append position
+  (`zfa_wal_journal.dart:append`).
+- **Ruling — DEFER the codec; `sequence` IS the identity.** No behaviour change
+  here. When an L3 adapter needs to serialize a record, add a codec in a PR that
+  lists the WAL source in `mutation-scope.xml`. **Identity decision: `sequence`
+  is the record identity** (it is already the monotonic, replay-ordering key the
+  journal and `recover()`/`replay()` depend on). Do **not** add a separate
+  `recordId` — a second identity would fork the replay order. Specs that need a
+  stable id use `sequence`.
+- **Owner / gate:** the L3 WAL-adapter spec; mutation gate on the WAL source.
+
+## Row 3 — `ZfaOutboxEntry` (type-erased vs generic) — ORACLE RULING
+
+- **Assumes:** a non-generic `ZfaOutboxEntry` and a `ZfaOutboxStorage` seam.
+- **Actually exists:** `final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>,
+  K>` over `Map<K, ZorphyPatch<T>>` (`lib/src/sync/zfa_sync_outbox.dart:200`) —
+  generic over the entity and its key, holding typed `ZorphyPatch<T>`.
+- **Oracle ruling — TYPE-ERASED entry for the storage seam; the typed outbox
+  stays.** A `ZfaOutboxStorage` seam that is not generic cannot hold
+  `ZorphyPatch<T>` for every `T`, so the **persisted** entry is type-erased:
+  `{ entityType, key, wirePatch }` (entity type name + serialized patch). The
+  in-memory `ZfaSyncOutbox<T, K>` is **unchanged** and remains the typed
+  front-end; the type-erased entry exists only at the storage boundary. This is
+  a **new public type**, so the spec that introduces it must (a) add it to
+  `lib/zuraffa_core.dart`'s allowlist + `public_surface_test.dart`, (b) list its
+  source in `mutation-scope.xml`, and (c) audit every exhaustive `switch` the
+  new sealed type participates in. **No implementation in this issue.**
+- **Owner / gate:** the outbox-storage spec; public-surface + mutation gates.
+
+## Row 4 — Sealed-union `AppFailure` variants — ORACLE RULING
+
+- **Assumes:** `CompositeAbortFailure`, `TaskVersionMismatchFailure`,
+  `UnreplayableInterruptedFailure`.
+- **Actually exists:** `AppFailure` is a sealed zorphy union
+  (`lib/src/failure/app_failure.dart:34`, `@ZorphyUnion()`) whose variants already
+  include **`CancelledFailure`** (`app_failure.dart:211`) and
+  **`InterruptedFailure`** (`app_failure.dart:231`).
+- **Oracle ruling — TWO of the three are NOT new; only ONE is genuinely new.**
+  - `CompositeAbortFailure` → **already covered by `CancelledFailure`**. The
+    composite-abort case (more than one abort dimension) is already modelled:
+    `ZfaContext.throwIfCancelled` reports the single most-specific abort
+    (`lib/src/context/zfa_context.dart:86`, the order-is-the-contract note). Do
+    **not** add `CompositeAbortFailure`.
+  - `UnreplayableInterruptedFailure` → **covered by `InterruptedFailure`**
+    (`app_failure.dart:231`). A replay that cannot proceed is an interrupted
+    worker; carry the "unreplayable" detail in `message`/`code`. Do **not** add
+    it as a new variant.
+  - `TaskVersionMismatchFailure` → **genuinely new** (optimistic-concurrency
+    version clash distinct from `ConflictFailure`'s duplicate-resource case). When
+    a spec needs it, add it via `zfa entity`/zorphy union regeneration (never
+    hand-edit `app_failure.zorphy.dart`), then **audit every exhaustive
+    `switch`**: `test/unit/result_test.dart`, `test/unit/app_failure_test.dart`,
+    `test/unit/wal/zfa_wal_test.dart`, `test/unit/pipeline/zfa_middlewares_test.dart`,
+    `test/unit/zfa_context_test.dart`, `test/unit/cache/zfa_store_cache_middleware_test.dart`,
+    `test/unit/cache/cache_policy_test.dart`, `test/unit/state/zfa_feature_state_test.dart`,
+    `test/unit/state/async_slice_negative_analyzer_test.dart`,
+    `test/unit/cancellation_token_test.dart`. The PR that adds it MUST list every
+    switch it touched. **No new variant in this issue.**
+- **Owner / gate:** the spec that needs version-mismatch; invariants +
+  `public_surface_test.dart` + mutation gate.
+
+## Row 5 — `AppFailure` decode shape
+
+- **Assumes:** `AppFailure.fromWire` usable as a `Map -> AppFailure` tear-off
+  (`failureFromWire: AppFailure.fromWire`).
+- **Actually exists:** `static ZorphyBoundaryResult<AppFailure> fromWire(...)`
+  (`lib/src/failure/app_failure.zorphy.dart:147`) — returns a **boundary
+  result**, not an `AppFailure`.
+- **Ruling — DEFER; specs use a decode helper or unwrap the boundary result.**
+  No behaviour change here. A spec that needs a `Map -> AppFailure` shape either
+  (a) adds a thin `decodeAppFailure(Map)` helper that unwraps the
+  `ZorphyBoundaryResult` (listing its source in `mutation-scope.xml`), or (b)
+  calls `AppFailure.fromWire(...).fold(...)` at the call site. **Do not** change
+  the generated `fromWire` signature (it is zorphy-generated).
+- **Owner / gate:** the spec that decodes a failure at a boundary; mutation gate.
+
+## Row 6 — `ZfaPersistenceDescriptor`: enum or class — ORACLE RULING
+
+- **Assumes:** `PersistenceTarget.fileWal`, `descriptor.targets` (per-target
+  metadata).
+- **Actually exists:** `enum ZfaPersistenceDescriptor { inMemory, hiveCe, sqlite,
+  fileWal }` (`lib/src/runtime/layer/zfa_layer_spec.dart:56`) — an enum, no `.targets`.
+  There is no `PersistenceTarget` type.
+- **Oracle ruling — DEFER the enum→class conversion; `PersistenceTarget` does
+  not exist and must not be invented.** An enum cannot carry per-target metadata
+  (JSONL record schema, table names). When a spec needs that metadata, convert
+  `ZfaPersistenceDescriptor` to an `@immutable final class` with named instances
+  (`ZfaPersistenceDescriptor.fileWal`, …) carrying the metadata. That is a
+  **public-type break** and is **explicitly accepted**: the converting PR MUST
+  update `test/release/public_surface_test.dart` in the same change. Specs must
+  use `ZfaPersistenceDescriptor` (the real name) — **never `PersistenceTarget`**.
+  **No conversion in this issue.**
+- **Owner / gate:** the spec that needs per-target metadata;
+  `public_surface_test.dart` (the accepted break) + mutation gate.
+
+## Row 7 — Two `ZfaLayerSpec` declarations (input-contract rule)
+
+- **Assumes:** a Layer-1 `zuraffa_core/lib/src/runtime/layer/zfa_layer_spec.dart` **and**
+  a Layer-2 `zuraffa_codegen/lib/src/self_host/zfa_layer_spec.dart` copy.
+- **Actually exists:** exactly **one** declaration —
+  `zuraffa_core/lib/src/runtime/layer/zfa_layer_spec.dart` (the Layer-1 canonical). A
+  `zfa_layer_spec.dart` under `zuraffa_codegen/lib/src/self_host/` **does not
+  exist** on codegen's default branch (`ci/unified-naming`); `grep` for
+  `class ZfaLayerSpec` / `enum ZfaPersistenceDescriptor` across `zuraffa_codegen/lib`
+  returns nothing.
+- **Ruling — RESOLVED (single canonical declaration); no copy to delete.** The
+  duplicate the issue anticipated is not present on the current default branch.
+  Canonical is `zuraffa_core` (Layer 1), consumed by codegen at codegen time —
+  consistent with AGENTS.md rule 1 (a Layer-1 type is not re-declared in Layer
+  2). If a future codegen branch reintroduces a copy, it is deleted or replaced
+  with an import of the Layer-1 type; it is **not** re-declared.
+- **Owner / gate:** n/a (already single-source). Re-check on any codegen branch
+  that touches `self_host/`.
+
+## Row 8 — Persistence-axis collision (`Layer3PersistenceFactory`) — ORACLE RULING
+
+- **Assumes:** the new spec's `JsonlWalStorage` + `SqliteWalStorage`
+  implementing four *different* seams (`ZfaJournalStorage`, `ZfaOutboxStorage`,
+  `ZfaTaskStorage`, `ZfaIdempotencyStorage`), and asks whether
+  `file_wal_store_datasource.dart` is the same artifact as `JsonlWalStorage`.
+- **Actually exists:** `Layer3PersistenceFactory` **already exists**
+  (`zuraffa_codegen/lib/src/self_host/layer3_persistence_factory.dart`, ZCG-011 /
+  #104) and emits **four `ZfaStoreAdapter<T>` files**: `in_memory_`,
+  `hive_`, `sqlite_`, `file_wal_store_datasource.dart` — all over the
+  `ZfaStore<T>` / `ZorphyEntityDescriptor<T>` persistence axis.
+- **Oracle ruling — SHIP BOTH; they are different axes and different seams.**
+  The existing factory emits **`ZfaStoreAdapter<T>`** implementations (the
+  entity-store axis). The new spec's `JsonlWalStorage`/`SqliteWalStorage`
+  implement the **durable-substrate seams** (`ZfaJournalStorage`,
+  `ZfaOutboxStorage`, `ZfaTaskStorage`, `ZfaIdempotencyStorage`) — a different
+  contract. `file_wal_store_datasource.dart` is **NOT** the same artifact as
+  `JsonlWalStorage`: the former is a `ZfaStoreAdapter<T>` over entities; the
+  latter is a journal/outbox/task/idempotency storage seam. **Replace nothing;
+  ship both.** The new storages get their own factory (or a new axis on the
+  existing one) and their own `mutation-scope.xml` entries. **No implementation
+  in this issue.**
+- **Owner / gate:** the durable-substrate storage spec; mutation gate +
+  `dependency_boundary_test.dart` (no new runtime package).
+
+## Row 9 — Who registers replay policy
+
+- **Assumes:** the emitted `<Capability>Service` declares `static const
+  ZfaReplayPolicy replayPolicy` but nothing calls `ZfaReplayRegistry.register`.
+- **Actually exists:** the policy declaration exists; no registration call site.
+- **Ruling — DEFER to the Layer 3 bootstrap (`Layer3DiBootstrapFactory`,
+  zuraffa_codegen #106).** The natural owner of `ZfaReplayRegistry.register` is
+  the Layer-3 DI bootstrap that composes the host. The wave that *introduces*
+  the policy does not register it; registration lands with #106. Out of scope
+  for this issue and for the policy-introducing spec.
+- **Owner / gate:** #106 (Layer3DiBootstrapFactory).
+
+## Row 10 — Gate commands (the specs invoke a tool that does not exist)
+
+- **Assumes:** every acceptance criterion runs `dart run tool/mutation_gate.dart
+  --config mutation-scope.xml --strict`.
+- **Actually exists:** `tool/mutation_gate.dart` **does not exist** in this repo
+  and those flags do not exist. The real gate is
+  `dart run mutation_test -f all -o mutation-out mutation-scope.xml` followed by
+  `scripts/mutation_gate.sh` (verified by `test/release/mutation_gate_test.dart`).
+  The TDD-pairing flag exists only in `zuraffa_codegen`.
+- **Ruling — the specs MUST be rewritten to the real gate.** No code change;
+  this is a spec-text correction. Replace the invented invocation with the two
+  real commands above in ZFC-019/020/021.
+- **Owner / gate:** whoever edits the specs (see "Spec edits" below).
+
+---
+
+## Spec edits required (exit criterion 2 & 3) — DEFERRED, with reason
+
+The four specs (ZFC-019, ZFC-020, ZFC-021, and the `Layer3PersistenceFactory`
+rewrite) are **not committed to any repository on disk** at the time this ledger
+lands — a `find` across `zuraffa_core`, `zuraffa`, and `zuraffa_codegen` finds no
+`ZFC-019/020/021` spec directory and no `specs/` tree in `zuraffa_core`. They
+are *queued for the pool* but not yet authored. Therefore:
+
+- **Exit criterion 2** (edit the four specs to the real `Result` API, real gate
+  commands, `ZfaPersistenceDescriptor` shape, no `PersistenceTarget`, no
+  invented `ZfaOutboxEntry` without a ruling) — **DEFERRED**: there is no spec
+  file to edit. When each spec is authored, it MUST conform to Rows 1–10 above.
+- **Exit criterion 3** (each spec's `depends_on` lists #73 where it calls
+  `throwIfCancelled`) — **DEFERRED** for the same reason. Note: `throwIfCancelled`
+  now **exists** on `ZfaContext` (`lib/src/context/zfa_context.dart:86`); #73 has
+  landed the method (the retired `throwIfDone` spelling is a `@Deprecated` alias).
+  Specs that call it still declare `depends_on: #73` until #73 is fully closed.
+
+## Exit-criteria status
+
+- [x] Every row landed (this ledger records the ruling) or explicitly deferred
+      with a reason — Rows 1–10 each carry a ruling; deferred rows name the
+      reason and the owning spec/PR.
+- [~] Four specs edited to match — **DEFERRED**: specs not yet authored (see
+      above). This ledger is the contract they must satisfy.
+- [~] Each spec's `depends_on` lists #73 — **DEFERRED**: same reason; #73's
+      `throwIfCancelled` is already on `ZfaContext`.
+- [x] Rows 3, 4, 6, 8 oracle rulings recorded (this document + the #76 comment)
+      before any implementation starts.
+
+## Related
+
+- zuraffa_core #73 (`throwIfCancelled` + `ZfaUseCase.call`), #74 (annotation
+  ownership), #75 (presentation contracts)
+- zuraffa_codegen #126 (five-gate pipeline), #128 (self-host façade), #124 (`make`),
+  #104 (ZCG-011 Layer3PersistenceFactory), #106 (Layer3DiBootstrapFactory)
+- zuraffa #2358 (conformance epic)
