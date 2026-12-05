@@ -7,16 +7,23 @@ import '../durable/sync/zfa_sync_outbox.dart';
 import '../durable/wal/zfa_wal_journal.dart';
 
 /// Registers a group of conformance tests named [description].
-typedef ZfaConformanceGroupFn =
-    void Function(String description, void Function() body);
+typedef ZfaConformanceGroupFn = void Function(
+  String description,
+  void Function() body,
+);
 
 /// Registers one conformance test named [description].
-typedef ZfaConformanceTestFn =
-    void Function(String description, FutureOr<void> Function() body);
+typedef ZfaConformanceTestFn = void Function(
+  String description,
+  FutureOr<void> Function() body,
+);
 
 /// Asserts that [actual] deep-equals [expected].
-typedef ZfaConformanceExpectEqualFn =
-    void Function(Object? actual, Object? expected, {String? reason});
+typedef ZfaConformanceExpectEqualFn = void Function(
+  Object? actual,
+  Object? expected, {
+  String? reason,
+});
 
 /// Fails the running test with [message].
 typedef ZfaConformanceFailFn = Never Function(String message);
@@ -382,6 +389,13 @@ void runJournalStorageConformanceSuite<S>({
 /// It implements the full [ZorphyPatch] contract because the storage seam
 /// requires it, but the suite only ever reads a queued patch back through
 /// [ZorphyPatch.toWire] and [ZorphyPatch.compose].
+///
+/// [compose] assumes `next` is another [ZfaConformancePatch] (it reads
+/// `next.changes`); composing with a different [ZorphyPatch] implementation
+/// throws a [TypeError]. This is safe in-tree — the suites only ever compose
+/// two [ZfaConformancePatch] values — but the class is exported publicly via
+/// `package:zuraffa_core/testing.dart`, so callers must honour the same-type
+/// precondition.
 final class ZfaConformancePatch<T extends ZorphyEntityBase<K>, K>
     implements ZorphyPatch<T> {
   /// Creates a patch carrying [changes].

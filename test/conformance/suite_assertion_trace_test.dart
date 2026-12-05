@@ -33,6 +33,13 @@ final class _TraceHarness {
       }
     },
     fail: (message) {
+      // A `fail(...)` row is not always a defect in the suite under test:
+      // `ZfaConformanceHarness.expectNotNull` records a `fail('Expected a
+      // non-null value…')` entry AND a following `equal(true | true)` on the
+      // null path, while the happy path records only `equal(true | true)` (see
+      // `lib/src/testing/storage_conformance_suites.dart`). A future editor
+      // reading an extra `fail(...)` row in a pinned trace should not treat it
+      // as a bug — it is the documented null-path signature.
       trace.add('fail(${_fmt(message)})');
       throw TestFailure(message);
     },
