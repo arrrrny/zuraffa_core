@@ -604,6 +604,17 @@ void runIdempotencyStorageConformanceSuite<B>({
           ),
         );
 
+        // The seal is durable: a committed record reads back committed, with
+        // its terminal outcome and completion time intact.
+        final sealed = await storage.load('req-renew');
+        harness.expectEqual(sealed!.status, ZfaIdempotencyStatus.committed);
+        harness.expectEqual(sealed.ownerId, 'worker-a');
+        harness.expectEqual(sealed.wireOutput, const <String, Object?>{
+          'ok': true,
+          'value': <String, Object?>{'id': 7},
+        });
+        harness.expectEqual(sealed.completedAtMillis, 6000);
+
         // Renew and tryAcquire both fail once committed.
         harness.expectFalse(
           await storage.renew(
