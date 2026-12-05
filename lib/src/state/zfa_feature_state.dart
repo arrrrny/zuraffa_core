@@ -23,6 +23,15 @@ final class ZfaFeatureState<T extends ZorphyEntityBase> {
   final ZorphyEntityDescriptor<T> _descriptor;
   final Map<Object, AsyncSlice<T>> _byKey;
 
+  /// Returns an independent snapshot of this state.
+  ///
+  /// The copy holds the same slices under the same keys but a fresh backing
+  /// map, so mutating the receiver afterwards is not observable through the
+  /// snapshot. A controller publishes a copy — never the live instance — so a
+  /// reactive subscriber cannot mutate the controller's state behind its back.
+  ZfaFeatureState<T> copy() =>
+      ZfaFeatureState<T>(descriptor: _descriptor).._byKey.addAll(_byKey);
+
   /// The descriptor this state keys entities through.
   ZorphyEntityDescriptor<T> get descriptor => _descriptor;
 

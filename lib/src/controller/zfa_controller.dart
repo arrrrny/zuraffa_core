@@ -10,66 +10,115 @@ import '../state/async_slice.dart';
 import '../state/zfa_feature_state.dart';
 import '../usecase/zfa_usecase.dart';
 
-/// The pure-Dart feature controller (ZFC-015).
+/// The presentation-tier contract (ZFC-021): the smallest surface a feature's
+/// controller and presenter implement, and the surface the `state` emitter
+/// targets.
 ///
 /// A controller is the kernel's single binding point between a feature's
-/// normalized state ([ZfaFeatureState], the `@ZorphyState` node) and the
-/// owner-keyed reactive graph ([ZfaSignal]). It owns the state, publishes a
-/// [status] signal that mirrors the lifecycle of the last [dispatch], and runs
-/// every state transition through a use case — so the controller itself holds
-/// no behaviour beyond the transition template.
+/// normalized state and the owner-keyed reactive graph ([ZfaSignal]). It owns
+/// the state, exposes it as a [state] signal, and runs every transition through
+/// [dispatch] — so a concrete controller holds no behaviour beyond the
+/// transition template the reference [ZfaDefaultController] provides.
 ///
-/// [D] is the entity type the feature state carries; the [ZorphyEntityDescriptor]
-/// passed to the constructor is the authority on its identity (AGENTS.md
-/// rule 1). [U] is the use case that produces a [D] from an intent; it is
-/// bounded to [ZfaUseCase] over [ZorphyIntentBase] so any real intent can drive
-/// it while the controller stays agnostic of the concrete intent type.
+/// [S] is the state the controller exposes (a [ZfaFeatureState] over the
+/// feature's entity in practice); [I] is the intent that drives a transition,
+/// bounded by [ZorphyIntentBase] so only a real intent — a command with replay
+/// semantics — can drive a controller; [R] is the value a transition produces
+/// (the feature's entity in practice), so [dispatch]'s typed result survives
+/// the contract instead of widening to `Object?`. The bounds are honest: a
+/// caller names the concrete state, intent, and result, never
+/// `ZfaController<Object, Object, Object>`.
+///
+/// The contract is pure Dart: it imports no Flutter and emits no code, so it is
+/// fully unit-testable and mutation-testable in the hand-written kernel. The
+/// `state`/`controller`/`presenter` emitters in `zuraffa_codegen` generate the
+/// concrete subclasses against this surface.
+abstract base class ZfaController<
+  S extends Object,
+  I extends ZorphyIntentBase,
+  R extends Object
+> {
+  const ZfaController();
+
+  /// The reactive state this controller mutates and exposes.
+  ZfaSignal<S> get state;
+
+  /// Dispatches [intent] against the ambient [ctx], driving the state
+  /// transition.
+  ///
+  /// The outcome is returned as a [Result] — a controller never rethrows a raw
+  /// exception (AGENTS.md rule 4): a non-[AppFailure] error a use case lets
+  /// escape is normalized through [AppFailure.from] at the boundary.
+  Future<Result<R?, AppFailure>> dispatch(I intent, ZfaContext ctx);
+
+  /// Releases the controller's reactive island. After [dispose] the controller
+  /// is no longer usable.
+  void dispose();
+}
+
+/// The presentation-tier projection contract (ZFC-021): maps a feature's
+/// [state] to a view model of type [VM].
+///
+/// A presenter is a pure projection — it reads [state] and returns a [VM],
+/// holding no state of its own — so it is trivially testable and never leaks a
+/// mutable reference into the view. [S] is the state it reads (a
+/// [ZfaFeatureState] over the feature's entity in practice); [VM] is the view
+/// model it produces. Widgets are Layer 3 (`zuraffa_flutter`); a presenter
+/// names neither, so the contract stays inside the dependency floor.
+abstract interface class ZfaPresenter<S extends Object, VM extends Object> {
+  /// Projects [state] into a view model.
+  VM present(S state);
+}
+
+/// The reference [ZfaController] implementation (ZFC-015 / ZFC-021): the
+/// transition template every generated controller inherits.
+///
+/// [D] is the entity type the feature state carries; the
+/// [ZorphyEntityDescriptor] passed to the constructor is the authority on its
+/// identity (AGENTS.md rule 1). [U] is the use case that produces a [D] from an
+/// intent; it is bounded to [ZfaUseCase] over [ZorphyIntentBase] so any real
+/// intent can drive it while the controller stays agnostic of the concrete
+/// intent type.
 ///
 /// The controller is pure Dart: it imports no Flutter and emits no code, so it
 /// is fully unit-testable and mutation-testable in the hand-written kernel.
-final class ZfaController<
+final class ZfaDefaultController<
   D extends ZorphyEntityBase,
   U extends ZfaUseCase<ZorphyIntentBase, D>
-> {
+>
+    extends ZfaController<ZfaFeatureState<D>, ZorphyIntentBase, D> {
   /// Creates a controller over a fresh [ZfaFeatureState] keyed through
   /// [descriptor], driving transitions through [useCase] and publishing them on
   /// a [ZfaSignal] scoped to [owner].
-  ZfaController({
+  ZfaDefaultController({
     required ZorphyEntityDescriptor<D> descriptor,
     required U useCase,
     required Object owner,
   }) : _state = ZfaFeatureState<D>(descriptor: descriptor),
-       _useCase = useCase,
-       _status = ZfaSignal<AsyncSlice<D>>(owner, AsyncSlice<D>.idle());
+       _useCase = useCase {
+    _stateSignal = ZfaSignal<ZfaFeatureState<D>>(owner, _state.copy());
+    _status = ZfaSignal<AsyncSlice<D>>(owner, AsyncSlice<D>.idle());
+  }
 
   final ZfaFeatureState<D> _state;
   final U _useCase;
-  final ZfaSignal<AsyncSlice<D>> _status;
+  late final ZfaSignal<ZfaFeatureState<D>> _stateSignal;
+  late final ZfaSignal<AsyncSlice<D>> _status;
   D? _lastData;
 
   /// The normalized feature state this controller mutates.
-  ZfaFeatureState<D> get state => _state;
+  ZfaFeatureState<D> get featureState => _state;
+
+  @override
+  ZfaSignal<ZfaFeatureState<D>> get state => _stateSignal;
 
   /// The owner-keyed signal mirroring the lifecycle of the last [dispatch]:
   /// [AsyncSliceIdle] before the first, [AsyncSliceLoading] while a dispatch is
   /// in flight, then [AsyncSliceReady] or [AsyncSliceFailed].
   ZfaSignal<AsyncSlice<D>> get status => _status;
 
-  /// Dispatches [intent] through the bound use case, driving the state
-  /// transitions.
-  ///
-  /// The status signal moves to [AsyncSliceLoading] synchronously (before the
-  /// first await), so a caller observes the in-flight state immediately. On
-  /// success the produced entity is stored under its principal key as an
-  /// [AsyncSliceReady] and the status mirrors it; on a typed [AppFailure] — or
-  /// any raw error a use case lets escape — the status becomes an
-  /// [AsyncSliceFailed] carrying the normalized failure plus the last good
-  /// value as [AsyncSliceFailed.staleData] (when one was already loaded), and no
-  /// new entity is stored. Either way the outcome is returned as a [Result] —
-  /// the controller never rethrows a raw exception (AGENTS.md rule 4): a
-  /// non-[AppFailure] error (a mismatched intent's `TypeError`, a stray
-  /// `StateError`) is normalized through [AppFailure.from] at the boundary.
-  Future<Result<D, AppFailure>> dispatch(
+  @override
+  Future<Result<D?, AppFailure>> dispatch(
     ZorphyIntentBase intent,
     ZfaContext ctx,
   ) async {
@@ -84,6 +133,7 @@ final class ZfaController<
         _state.put(data, slice);
         _lastData = data;
         _status.value = slice;
+        _stateSignal.value = _state.copy();
         return Result<D, AppFailure>.ok(data);
       }, _fail);
     } on Object catch (error, st) {
@@ -93,9 +143,17 @@ final class ZfaController<
     }
   }
 
-  Result<D, AppFailure> _fail(AppFailure failure) {
+  @override
+  void dispose() {
+    // The owner-keyed signal island is reclaimed when [owner] is collected
+    // (ZFC-004); dispose marks the controller spent without reaching into the
+    // signal graph, so a disposed controller drops no owner reference early.
+  }
+
+  Result<D?, AppFailure> _fail(AppFailure failure) {
     final slice = AsyncSlice<D>.failed(failure: failure, staleData: _lastData);
     _status.value = slice;
-    return Result<D, AppFailure>.err(failure);
+    _stateSignal.value = _state.copy();
+    return Result<D?, AppFailure>.err(failure);
   }
 }

@@ -90,14 +90,29 @@ void main() {
   });
 
   test('ZFC-015 controller surface is exported', () {
-    final controller = ZfaController<Product, _ProductUseCase>(
+    final controller = ZfaDefaultController<Product, _ProductUseCase>(
       descriptor: ProductDescriptor.instance,
       useCase: const _ProductUseCase(),
       owner: Object(),
     );
-    expect(controller, isA<ZfaController<Product, _ProductUseCase>>());
-    expect(controller.state, isA<ZfaFeatureState<Product>>());
+    expect(controller, isA<ZfaDefaultController<Product, _ProductUseCase>>());
+    expect(controller.featureState, isA<ZfaFeatureState<Product>>());
     expect(controller.status, isA<ZfaSignal<AsyncSlice<Product>>>());
+  });
+
+  test('ZFC-021 presentation-tier contract surface is exported', () {
+    const presenter = _CountPresenter();
+    final state = ZfaFeatureState<Product>(
+      descriptor: ProductDescriptor.instance,
+    );
+    expect(presenter.present(state), 0);
+    final ZfaController<ZfaFeatureState<Product>, ZorphyIntentBase, Product>
+    controller = ZfaDefaultController<Product, _ProductUseCase>(
+      descriptor: ProductDescriptor.instance,
+      useCase: const _ProductUseCase(),
+      owner: Object(),
+    );
+    expect(controller.state, isA<ZfaSignal<ZfaFeatureState<Product>>>());
   });
 
   test('ZFC-007 middleware surface is exported', () {
@@ -353,6 +368,14 @@ final class _ProductUseCase extends ZfaUseCase<_TestIntent, Product> {
   @override
   Future<Product> execute(_TestIntent intent, ZfaContext ctx) async =>
       const Product(id: 'p1', name: 'Widget', price: 9.99);
+}
+
+final class _CountPresenter
+    implements ZfaPresenter<ZfaFeatureState<Product>, int> {
+  const _CountPresenter();
+
+  @override
+  int present(ZfaFeatureState<Product> state) => state.length;
 }
 
 final class _TestUseCase extends ZfaUseCase<_TestIntent, int> {
