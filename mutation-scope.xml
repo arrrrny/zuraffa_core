@@ -19,6 +19,7 @@
 <mutations version="1.2">
   <files>
     <file>lib/zuraffa_core.dart</file>
+    <file>lib/src/annotation/zfa_route.dart</file>
     <file>lib/src/cache/cache_policy.dart</file>
     <file>lib/src/cache/cache_policy.zorphy.dart</file>
     <file>lib/src/cache/zfa_store_cache_middleware.dart</file>

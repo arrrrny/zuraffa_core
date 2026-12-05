@@ -307,6 +307,16 @@ void main() {
     expect(contract.toWire()['pluginApiVersion'], 1);
   });
 
+  test('#74 ZfaRoute architectural decorator is exported (L1 owns it)', () {
+    // Layer 1 owns architectural decorators; @ZfaRoute is the only one that
+    // ships now, with the RoutePlugin emitter that consumes it (L2-005).
+    const route = ZfaRoute('/products');
+    expect(route, isA<ZfaRoute>());
+    expect(route.path, '/products');
+    // The L0 data decorators stay in zorphy_annotation; L1 ships no @ZfaEntity.
+    expect(ZfaRoute, isNotNull);
+  });
+
   test(
     'ZFC-020 Layer 3 self-host descriptor + service vocabulary is exported',
     () {
