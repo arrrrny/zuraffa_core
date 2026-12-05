@@ -48,6 +48,7 @@ Part of the Zuraffa v8 stack. Architecture and hard constraints:
 - [The normalized store](#the-normalized-store)
 - [Middleware pipelines](#middleware-pipelines)
 - [Proof harness](#proof-harness)
+- [Storage conformance suites](#storage-conformance-suites)
 - [Runnable example](#runnable-example)
 - [Constraints the kernel enforces](#constraints-the-kernel-enforces)
 - [Development](#development)
@@ -328,6 +329,45 @@ void main() {
   print(ctx.isExpired()); // true
 }
 ```
+
+## Storage conformance suites
+
+`package:zuraffa_core/testing.dart` ships the contract every durable storage
+backend must satisfy, so a backend is *proved* conformant rather than assumed
+to be. It has zero dependency on `package:test`: you hand in a
+`ZfaConformanceHarness` built from your own test runner, and the suites drive
+it.
+
+- `runIdempotencyStorageConformanceSuite`, `runJournalStorageConformanceSuite`
+  and `runOutboxStorageConformanceSuite` each take a handle factory and assert
+  the storage contract against it. Give them `createBackingStore` and
+  `reopenHandle` and they also prove the data survives closing and reopening a
+  handle over the same backing store.
+- `ZfaConformancePatch` is the patch the outbox suite queues; the suite is
+  generic over your entity and key types, so it needs no domain types of its own.
+
+```dart
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/testing.dart';
+
+void main() {
+  final harness = ZfaConformanceHarness(
+    group: group,
+    test: test,
+    expectEqual: expect,
+    fail: fail,
+  );
+
+  runIdempotencyStorageConformanceSuite<void>(
+    harness: harness,
+    openHandle: InMemoryZfaIdempotencyStorage.new,
+  );
+}
+```
+
+A backend that violates the contract fails the suite; see
+`test/conformance/broken_*_storage_test.dart` for each rejection.
 
 ## Runnable example
 
