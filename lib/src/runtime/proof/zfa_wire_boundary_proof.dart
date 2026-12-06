@@ -1,8 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../failure/app_failure.dart';
-import 'zfa_proof_harness.dart';
-import 'zfa_proof_suite.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 /// The wire-boundary proof flow (ZFC-016).
 ///

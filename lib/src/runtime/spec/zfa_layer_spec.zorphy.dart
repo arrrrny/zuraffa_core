@@ -1,4 +1,3 @@
-// dart format width=80
 part of 'zfa_layer_spec.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
@@ -543,7 +542,7 @@ final class _HiveCePersistenceDescriptorCopyWith
 }
 
 final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
-    implements ZorphyUnionBase {
+    implements ZorphyValueBase {
   const SqlitePersistenceDescriptor.fromTrusted({
     required this.tasksTable,
     required this.checkpointsTable,
@@ -813,7 +812,7 @@ final class _SqlitePersistenceDescriptorCopyWith
 }
 
 final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
-    implements ZorphyUnionBase {
+    implements ZorphyValueBase {
   const FileWalPersistenceDescriptor.fromTrusted({
     required this.directoryPath,
     required this.schemaVersion,

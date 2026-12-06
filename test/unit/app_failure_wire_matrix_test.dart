@@ -7,7 +7,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 /// enter `mutation-scope.xml`.
 ///
 /// This is the largest single mutation surface in the kernel (753 of the 1400
-/// mutants the rule set finds). The union's ten variants share one generated
+/// mutants the rule set finds). The union's eleven variants share one generated
 /// shape, so the pins are driven from a table. Every assertion below is a value
 /// a consumer of `AppFailure` may depend on — the wire key set, the JSON-Pointer
 /// of each field, the boundary-violation text, the mock-seeder constants, the
@@ -24,6 +24,33 @@ const Map<String, String> _variants = <String, String>{
   'policy_denied_failure': 'PolicyDeniedFailure',
   'storage_failure': 'StorageFailure',
   'unexpected_failure': 'UnexpectedFailure',
+  'composite_abort_failure': 'CompositeAbortFailure',
+};
+
+/// The extra REQUIRED wire fields a variant declares beyond the two every
+/// leaf carries (`message`, `isRetryable`), mapped to the wire value the
+/// canonical payload uses and the `expected` text the boundary reports.
+///
+/// This is the single place the matrix learns a variant's extra required
+/// fields: the boundary (missing/wrong-type), strict-mode and wire-shape rows
+/// all derive from it, so a variant added to the union lands here or the
+/// matrix fails — never silently drifts (AGENTS.md rule 6).
+const Map<String, Map<String, Object?>> _extraRequired =
+    <String, Map<String, Object?>>{
+      'boundary_violation_failure': <String, Object?>{
+        'violations': <Object?>[],
+      },
+      'composite_abort_failure': <String, Object?>{
+        'failures': <Object?>[],
+        'attemptedCompensations': 0,
+      },
+    };
+
+/// The `expected` text the boundary reports for each extra required field.
+const Map<String, String> _extraRequiredExpected = <String, String>{
+  'violations': 'List<Object?>',
+  'failures': 'List<Object?>',
+  'attemptedCompensations': 'int',
 };
 
 /// Builds the variant named by [tag]. `boundary_violation_failure` is the only
@@ -91,12 +118,21 @@ AppFailure _build(
     isRetryable: retry,
     code: code,
   ),
-  _ => UnexpectedFailure.fromTrusted(
+  'composite_abort_failure' => CompositeAbortFailure.fromTrusted(
+    message: message,
+    traceId: traceId,
+    isRetryable: retry,
+    code: code,
+    failures: const <AppFailure>[],
+    attemptedCompensations: 0,
+  ),
+  'unexpected_failure' => UnexpectedFailure.fromTrusted(
     message: message,
     traceId: traceId,
     isRetryable: retry,
     code: code,
   ),
+  _ => throw StateError('unknown AppFailure variant tag: $tag'),
 };
 
 /// The wire form of the canonical payload: `kind` + the two required scalars,
@@ -108,7 +144,7 @@ Map<String, Object?> _wire(String tag, {String? traceId, String? code}) => {
   'isRetryable': false,
   'traceId': ?traceId,
   'code': ?code,
-  if (tag == 'boundary_violation_failure') 'violations': <Object?>[],
+  ...?_extraRequired[tag],
 };
 
 /// Calls the leaf's generated `copyWith`. `AppFailure` itself declares no
@@ -157,10 +193,15 @@ AppFailure _copyWith(
     message: message,
     isRetryable: isRetryable,
   ),
-  _ => (value as UnexpectedFailure).copyWith(
+  'CompositeAbortFailure' => (value as CompositeAbortFailure).copyWith(
     message: message,
     isRetryable: isRetryable,
   ),
+  'UnexpectedFailure' => (value as UnexpectedFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  _ => throw StateError('unknown AppFailure leaf type: $type'),
 };
 
 void main() {
@@ -176,8 +217,8 @@ void main() {
         v.single.expected,
         'String (one of: network_failure, timeout_failure, '
         'boundary_violation_failure, cancelled_failure, interrupted_failure, '
-        'conflict_failure, not_found_failure, policy_denied_failure, '
-        'storage_failure, unexpected_failure)',
+        'composite_abort_failure, conflict_failure, not_found_failure, '
+        'policy_denied_failure, storage_failure, unexpected_failure)',
       );
       expect(v.single.actual, 'String ("nope")');
     });
@@ -209,21 +250,20 @@ void main() {
 
   group('required fields are enforced at the boundary', () {
     for (final tag in _variants.keys) {
-      final isViolationLeaf = tag == 'boundary_violation_failure';
+      final extra = _extraRequired[tag] ?? const <String, Object?>{};
 
       test('$tag missing its required fields reports every pointer', () {
         final v = violationsOf(AppFailure.fromWire({'kind': tag}));
         expect(v.map((f) => f.path).toSet(), {
           '/message',
           '/isRetryable',
-          if (isViolationLeaf) '/violations',
-        }, reason: '$tag requires message + isRetryable (+ violations)');
-        expect(
-          v.map((f) => f.expected).toSet(),
-          isViolationLeaf
-              ? {'String', 'bool', 'List<Object?>'}
-              : {'String', 'bool'},
-        );
+          for (final field in extra.keys) '/$field',
+        }, reason: '$tag requires message + isRetryable (+ its own extras)');
+        expect(v.map((f) => f.expected).toSet(), {
+          'String',
+          'bool',
+          for (final field in extra.keys) _extraRequiredExpected[field]!,
+        });
         expect(v.map((f) => f.actual).toSet(), {'null'});
       });
 
@@ -235,9 +275,12 @@ void main() {
             'isRetryable': 'yes',
             'traceId': 6,
             'code': 7,
+            // The variant's extra required fields are present but valid, so
+            // only the four deliberately-wrong fields are reported.
+            ...extra,
           }),
         );
-        expect(v, hasLength(isViolationLeaf ? 5 : 4));
+        expect(v, hasLength(4));
         final byPath = {for (final f in v) f.path: f};
         expect(byPath['/message']!.expected, 'String');
         expect(byPath['/message']!.actual, 'int ("5")');
@@ -451,6 +494,7 @@ void main() {
           policyDeniedFailure: (_) => 'policy_denied_failure',
           storageFailure: (_) => 'storage_failure',
           unexpectedFailure: (_) => 'unexpected_failure',
+          compositeAbortFailure: (_) => 'composite_abort_failure',
         );
         expect(label, entry.key);
         final fallback = value.maybeWhen(
@@ -465,6 +509,7 @@ void main() {
           policyDeniedFailure: (_) => 'policy_denied_failure',
           storageFailure: (_) => 'storage_failure',
           unexpectedFailure: (_) => 'unexpected_failure',
+          compositeAbortFailure: (_) => 'composite_abort_failure',
         );
         expect(fallback, entry.key);
       });
@@ -487,7 +532,11 @@ void main() {
             original.toJson(),
           ),
           'StorageFailure' => StorageFailure.fromJson(original.toJson()),
-          _ => UnexpectedFailure.fromJson(original.toJson()),
+          'CompositeAbortFailure' => CompositeAbortFailure.fromJson(
+            original.toJson(),
+          ),
+          'UnexpectedFailure' => UnexpectedFailure.fromJson(original.toJson()),
+          _ => throw StateError('unknown leaf type: $type'),
         };
         expect(back.valueOrNull, original);
       });
@@ -546,7 +595,17 @@ void main() {
         mode: mode,
         depth: depth ?? 0,
       ),
-      _ => UnexpectedFailure.fromWire(wire, mode: mode, depth: depth ?? 0),
+      'CompositeAbortFailure' => CompositeAbortFailure.fromWire(
+        wire,
+        mode: mode,
+        depth: depth ?? 0,
+      ),
+      'UnexpectedFailure' => UnexpectedFailure.fromWire(
+        wire,
+        mode: mode,
+        depth: depth ?? 0,
+      ),
+      _ => throw StateError('unknown leaf type: $type'),
     };
 
     for (final entry in _variants.entries) {
@@ -796,15 +855,25 @@ void main() {
         'NotFoundFailure': NotFoundFailureFields.all,
         'PolicyDeniedFailure': PolicyDeniedFailureFields.all,
         'StorageFailure': StorageFailureFields.all,
+        'CompositeAbortFailure': CompositeAbortFailureFields.all,
         'UnexpectedFailure': UnexpectedFailureFields.all,
       };
       for (final entry in all.entries) {
+        final tag = _variants.entries
+            .firstWhere((e) => e.value == entry.key)
+            .key;
         expect(entry.value.map((f) => f.pointer).toSet(), {
           '/message',
           '/traceId',
           '/isRetryable',
           '/code',
-          if (entry.key == 'BoundaryViolationFailure') '/violations',
+          if (entry.key == 'InterruptedFailure') ...{
+            '/requestId',
+            '/partialOutput',
+          },
+          for (final field
+              in (_extraRequired[tag] ?? const <String, Object?>{}).keys)
+            '/$field',
         }, reason: '${entry.key} exposes the shared pointers');
         for (final field in entry.value) {
           expect(field.pointer, '/${field.name}', reason: entry.key);
@@ -973,7 +1042,11 @@ void main() {
             seed: 3,
           ),
           'storage_failure' => StorageFailureMockData.single(seed: 3),
-          _ => UnexpectedFailureMockData.single(seed: 3),
+          'composite_abort_failure' => CompositeAbortFailureMockData.single(
+            seed: 3,
+          ),
+          'unexpected_failure' => UnexpectedFailureMockData.single(seed: 3),
+          _ => throw StateError('unknown variant tag: $tag'),
         };
         expect(single.message, 'message-3', reason: tag);
         expect(single.traceId, 'traceid-3', reason: tag);
@@ -988,12 +1061,12 @@ void main() {
       );
     });
 
-    test('the union mock rotates through all ten variants', () {
+    test('the union mock rotates through all eleven variants', () {
       final kinds = AppFailureMockData.list(
-        count: 20,
+        count: 22,
       ).map((f) => f.runtimeType).toList();
-      expect(kinds.take(10).toSet(), hasLength(10));
-      expect(kinds.sublist(0, 10), kinds.sublist(10, 20));
+      expect(kinds.take(11).toSet(), hasLength(11));
+      expect(kinds.sublist(0, 11), kinds.sublist(11, 22));
     });
 
     test('list() defaults to ten entries and honours a count', () {
@@ -1014,6 +1087,7 @@ void main() {
         () => PolicyDeniedFailureMockData.list().length,
         () => StorageFailureMockData.list().length,
         () => UnexpectedFailureMockData.list().length,
+        () => CompositeAbortFailureMockData.list().length,
       ]) {
         expect(leaf(), 10);
       }
@@ -1035,14 +1109,47 @@ void main() {
   // order is only observable against an explicitly built combination: an
   // equality assertion moves both sides together and cannot see a reordering.
   group('hashCode field order', () {
+    // The fields every leaf hashes, in DECLARATION order, with the optional
+    // ones marked so the canonical value below can supply `null`. Derived from
+    // the same per-variant table the wire rows read, so a reordered field in
+    // the generated part fails here instead of drifting.
+    const collections = <String>{'violations', 'failures', 'partialOutput'};
+    // The fields each leaf declares BEYOND the shared four, in declaration
+    // order (required and optional alike), mirroring `app_failure.dart`.
+    const leafExtras = <String, List<String>>{
+      'boundary_violation_failure': <String>['violations'],
+      'interrupted_failure': <String>['requestId', 'partialOutput'],
+      'composite_abort_failure': <String>['failures', 'attemptedCompensations'],
+    };
+    List<Object?> canonicalHashPayload(String tag) {
+      final wire = _wire(tag);
+      final names = <String>[
+        'message',
+        'traceId',
+        'isRetryable',
+        'code',
+        ...leafExtras[tag] ?? const <String>[],
+      ];
+      // Mirror the generator exactly: a collection-typed field is ALWAYS
+      // wrapped in `ZorphyCollections.hash(fieldValue)` — including when the
+      // field is null (the helper hashes `null` itself) — while a scalar
+      // optional field the wire omitted contributes `null` directly.
+      Object? fieldValue(String name) =>
+          wire.containsKey(name) ? wire[name] : null;
+      return <Object?>[
+        for (final name in names)
+          if (collections.contains(name))
+            ZorphyCollections.hash(fieldValue(name))
+          else
+            fieldValue(name),
+      ];
+    }
+
     for (final entry in _variants.entries) {
-      // The `violations` leaf hashes five values (four fields plus the
-      // collection hash), a shape this four-argument pin does not describe.
-      if (entry.key == 'boundary_violation_failure') continue;
       test('${entry.value}.hashCode hashes the declared field order', () {
         expect(
           _build(entry.key, message: 'm').hashCode,
-          Object.hashAll(<Object?>['m', null, false, null]),
+          Object.hashAll(canonicalHashPayload(entry.key)),
           reason: entry.key,
         );
       });

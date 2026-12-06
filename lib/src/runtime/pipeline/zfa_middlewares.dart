@@ -1,9 +1,6 @@
 import 'package:meta/meta.dart';
 
-import '../context/zfa_context.dart';
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
-import 'zfa_middleware.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 /// A deterministic, value-based digest of [intent] (ZFC-007).
 ///
@@ -33,8 +30,9 @@ String intentDigest(Object? intent) =>
 ///
 /// [decide] is called synchronously and must **not** throw: it is expected to
 /// return a typed [AppFailure] denial (or `null` to allow). A raw (non-
-/// `AppFailure`) throw from [decide] escapes [ZfaPipeline.run]'s `on AppFailure`
-/// boundary as a raw exception, breaking the typed-failures-only contract.
+/// `AppFailure`, non-[ZfaContextAbortedException]) throw from [decide] escapes
+/// [ZfaPipeline.run]'s typed boundary as a raw exception, breaking the
+/// typed-failures-only contract.
 @immutable
 final class PolicyMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a gate that consults [decide] on every pass.
