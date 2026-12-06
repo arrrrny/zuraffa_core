@@ -116,7 +116,7 @@ ZfaIdempotencyEntry _idempotencyEntry(
     replaySafe: replaySafe,
     owner: owner ?? (committed ? null : 'worker-1'),
     leaseExpiresAt:
-        leaseExpiresAt ?? (committed ? null : DateTime.utc(2026, 1, 1, 12)),
+        leaseExpiresAt ?? (committed ? null : DateTime.utc(2026, 1, 2, 12)),
     envelope: envelope,
   );
 }
@@ -142,12 +142,7 @@ void runIdempotencyStorageConformanceSuite<S>({
 
     harness.test('a written entry reads back with every field intact', () {
       final storage = openHandle();
-      storage.write(
-        _idempotencyEntry(
-          'req-1',
-          leaseExpiresAt: DateTime.utc(2026, 1, 2, 12),
-        ),
-      );
+      storage.write(_idempotencyEntry('req-1'));
       final loaded = storage.read('req-1');
       harness.expectNotNull(loaded);
       harness.expectEqual(loaded!.key, 'req-1');
