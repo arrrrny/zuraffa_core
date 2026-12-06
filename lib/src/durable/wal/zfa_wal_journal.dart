@@ -38,7 +38,13 @@ class $ZfaWalRecord {
 /// be generated as a persisted, wire-encoded field).
 extension ZfaWalRecordKey on ZfaWalRecord {
   /// The storage key every commit / compaction names.
-  String get recordId => 'wal-$sequence-$intentDigest';
+  String get recordId => 'wal-${_record.sequence}-${_record.intentDigest}';
+
+  // The receiver is bound to a local before the interpolation: inside an
+  // extension the BARE names resolve past the receiver to the generated class's
+  // static members, which is how this getter once shipped a
+  // `Closure: (Object?) => String` instead of the digest.
+  ZfaWalRecord get _record => this;
 }
 
 /// Persistence contract for the write-ahead log.
@@ -258,12 +264,17 @@ final class ZfaWalJournal {
     const mask = 0xFFFFFFFFFFFFFFFF; // 64-bit wrap.
     for (final unit in canonical.codeUnits) {
       hash ^= unit;
-      // Multiply mod 2^64: the intermediate product exceeds 64 bits, so mask
-      // back to 64 bits each step (Dart promotes the overflow to a BigInt
-      // transparently; the masked result is always < 2^64).
+      // Multiply mod 2^64: the product wraps in Dart's 64-bit two's complement
+      // representation, which is the modulo the algorithm asks for.
       hash = (hash * prime) & mask;
     }
-    return hash.toRadixString(16).padLeft(16, '0');
+    // `BigInt.toUnsigned(64)`: Dart's int is 64-bit *signed*, so the wrapped
+    // product can be negative and `int.toRadixString` would prefix a '-' (a
+    // 17-character digest that is no longer the documented hex key).
+    // `int.toUnsigned(64)` cannot help — it is the identity for a 64-bit int —
+    // so the two's complement goes through BigInt, and `padLeft` fills the
+    // digests whose leading nibbles are zero.
+    return BigInt.from(hash).toUnsigned(64).toRadixString(16).padLeft(16, '0');
   }
 
   static String _canonicalJson(Object? value) {

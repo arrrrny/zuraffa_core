@@ -23,12 +23,8 @@ import 'zfa_store_adapter.dart';
 /// that seeds and a test that asserts the same seeds agree without a fixture.
 final class InMemoryZfaStore<T extends ZorphyEntityBase>
     implements ZfaStoreAdapter<T> {
-  /// Creates an adapter over [store]'s bucket for [descriptor]'s type.
-  const InMemoryZfaStore({
-    required ZfaStore store,
-    required ZorphyEntityDescriptor<T> descriptor,
-  }) : _store = store,
-       _descriptor = descriptor;
+  /// Creates an adapter over [_store]'s bucket for [_descriptor]'s type.
+  const InMemoryZfaStore({required this._store, required this._descriptor});
 
   final ZfaStore _store;
   final ZorphyEntityDescriptor<T> _descriptor;

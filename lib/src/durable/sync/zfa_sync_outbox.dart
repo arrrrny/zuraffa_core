@@ -219,19 +219,16 @@ Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
 /// entry persists the entity's type name (via [ZfaSyncOutbox]'s `entityTypeName`
 /// resolver) so entries for different entity types stay discriminable.
 final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
-  /// Creates an outbox over [storage] bridged by [codec]. [entityTypeName]
+  /// Creates an outbox over [_storage] bridged by [_codec]. [entityTypeName]
   /// resolves `T` to the persisted `entityType` discriminator (defaults to
   /// `T.toString()`).
   ZfaSyncOutbox({
-    required ZfaOutboxStorage storage,
-    required ZfaOutboxCodec<T, K> codec,
-    ZfaConflictStrategy conflictStrategy = ZfaConflictStrategy.failOnConflict,
+    required this._storage,
+    required this._codec,
+    this._conflictStrategy = ZfaConflictStrategy.failOnConflict,
     int Function()? createdAtMillis,
     String Function(Type entityType)? entityTypeName,
-  }) : _storage = storage,
-       _codec = codec,
-       _conflictStrategy = conflictStrategy,
-       _nowMillis = createdAtMillis ?? _systemNowMillis,
+  }) : _nowMillis = createdAtMillis ?? _systemNowMillis,
        _entityTypeName = entityTypeName ?? _defaultEntityTypeName;
 
   final ZfaOutboxStorage _storage;

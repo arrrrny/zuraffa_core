@@ -105,15 +105,14 @@ final class ZfaFuzzReport {
 /// [ZfaFuzzRejection] and contributes no cases: a malformed seed cannot prove
 /// a boundary.
 final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
-  /// Creates a fuzz runner over [descriptor]'s boundary, seeding from [corpus].
+  /// Creates a fuzz runner over [_descriptor]'s boundary, seeding from [corpus].
   ///
   /// The corpus must not be empty: a fuzz run with nothing to seed from would
   /// be a vacuous green, so it is refused here rather than reported as a pass.
   ZfaBoundaryFuzzRunner({
-    required ZorphyEntityDescriptor<T> descriptor,
+    required this._descriptor,
     required List<Map<String, Object?>> corpus,
-  }) : _descriptor = descriptor,
-       _corpus = List<Map<String, Object?>>.of(corpus) {
+  }) : _corpus = List<Map<String, Object?>>.of(corpus) {
     if (_corpus.isEmpty) {
       throw ArgumentError.value(corpus, 'corpus', 'must not be empty');
     }

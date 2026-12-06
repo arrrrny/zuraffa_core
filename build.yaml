@@ -2,10 +2,22 @@
 # The builder (`zorphy:zorphy`) emits `build_to: source` outputs next to their
 # libraries (never an `_br_/` mirror tree). `source_gen|combining_builder` is
 # disabled so its auto-applied combiner cannot claim the same `.g.dart` files.
+#
+# ZFA010 (issue #77) — the builder declares no `generate_for` of its own, so its
+# default is `lib/**` only. `generate_for` below widens it to `test/**` as well,
+# so a test fixture carrying a `@Zorphy*` annotation (e.g. an `@ZorphyIntent`
+# leaf) gets its concrete sibling generated in place instead of being
+# hand-written. `example/**` stays listed so the example's generated `.g.dart`
+# outputs are still produced. Files without a `@Zorphy*` annotation produce no
+# output.
 targets:
   $default:
     builders:
       zorphy:zorphy:
         enabled: true
+        generate_for:
+          - lib/**
+          - test/**
+          - example/**
       source_gen|combining_builder:
         enabled: false

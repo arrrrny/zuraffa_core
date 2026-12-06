@@ -1,0 +1,644 @@
+// dart format width=80
+part of 'zfa_wire_patch_fixture.dart';
+
+// ignore_for_file: UNNECESSARY_CAST
+// ignore_for_file: type=lint
+final class ZfaWireDraft implements ZorphyEntityBase<String> {
+  const ZfaWireDraft.fromTrusted({
+    required this.id,
+    required this.name,
+    required this.revision,
+  });
+
+  final String id;
+
+  final String name;
+
+  final int revision;
+
+  static const ZfaWireDraftLenses lenses = ZfaWireDraftLenses();
+
+  static const ZorphyEntityDescriptor<ZfaWireDraft> descriptor =
+      _ZfaWireDraftDescriptor._();
+
+  ZfaWireDraftCopyWith get copyWith => _ZfaWireDraftCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ZfaWireDraft &&
+        this.id == other.id &&
+        this.name == other.name &&
+        this.revision == other.revision;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([id, name, revision]);
+
+  @override
+  String toString() =>
+      'ZfaWireDraft(id: ${id}, name: ${name}, revision: ${revision})';
+
+  String get principalKey => id;
+
+  static ZorphyBoundaryResult<ZfaWireDraft> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<ZfaWireDraft>(
+        targetType: 'ZfaWireDraft',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'id', 'name', 'revision'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_id = rawMap['id'];
+    final String? _id = _boundaryAs<String>(raw_id, '/id', violations);
+    final Object? raw_name = rawMap['name'];
+    final String? _name = _boundaryAs<String>(raw_name, '/name', violations);
+    final Object? raw_revision = rawMap['revision'];
+    final int? _revision = _boundaryAs<int>(
+      raw_revision,
+      '/revision',
+      violations,
+    );
+    if (violations.isNotEmpty) {
+      return BoundaryErr<ZfaWireDraft>(
+        targetType: 'ZfaWireDraft',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<ZfaWireDraft>(
+      ZfaWireDraft.fromTrusted(id: _id!, name: _name!, revision: _revision!),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaWireDraft',
+      );
+    }
+    final map = <String, Object?>{};
+    map['id'] = this.id;
+    map['name'] = this.name;
+    map['revision'] = this.revision;
+    return map;
+  }
+
+  static ZorphyBoundaryResult<ZfaWireDraft> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return ZfaWireDraft.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [ZfaWireDraft].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<ZfaWireDraft, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      '/id' => ZorphyLens<ZfaWireDraft, Object?>(
+        path: '/id',
+        get: (root) => root.id,
+        set: (root, value) => root.copyWith(id: value as String),
+      ),
+      '/name' => ZorphyLens<ZfaWireDraft, Object?>(
+        path: '/name',
+        get: (root) => root.name,
+        set: (root, value) => root.copyWith(name: value as String),
+      ),
+      '/revision' => ZorphyLens<ZfaWireDraft, Object?>(
+        path: '/revision',
+        get: (root) => root.revision,
+        set: (root, value) => root.copyWith(revision: value as int),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class ZfaWireDraftCopyWith {
+  ZfaWireDraft call({String? id, String? name, int? revision});
+}
+
+final class _ZfaWireDraftCopyWith implements ZfaWireDraftCopyWith {
+  const _ZfaWireDraftCopyWith(this._value);
+
+  final ZfaWireDraft _value;
+
+  @override
+  ZfaWireDraft call({Object? id, Object? name, Object? revision}) {
+    _value;
+    return ZfaWireDraft.fromTrusted(
+      id: id == null ? _value.id : id as String,
+      name: name == null ? _value.name : name as String,
+      revision: revision == null ? _value.revision : revision as int,
+    );
+  }
+}
+
+final class ZfaWireDraftPatch implements ZorphyPatch<ZfaWireDraft> {
+  ZfaWireDraftPatch({
+    PatchValue<String> id = const PatchValue.unchanged(),
+    PatchValue<String> name = const PatchValue.unchanged(),
+    PatchValue<int> revision = const PatchValue.unchanged(),
+  }) : id = id,
+       name = name,
+       revision = revision;
+
+  final PatchValue<String> id;
+
+  final PatchValue<String> name;
+
+  final PatchValue<int> revision;
+
+  ZfaWireDraftPatch withId(String value) {
+    return ZfaWireDraftPatch(
+      id: PatchValue.set(value),
+      name: this.name,
+      revision: this.revision,
+    );
+  }
+
+  ZfaWireDraftPatch withName(String value) {
+    return ZfaWireDraftPatch(
+      id: this.id,
+      name: PatchValue.set(value),
+      revision: this.revision,
+    );
+  }
+
+  ZfaWireDraftPatch withRevision(int value) {
+    return ZfaWireDraftPatch(
+      id: this.id,
+      name: this.name,
+      revision: PatchValue.set(value),
+    );
+  }
+
+  @override
+  bool get isEmpty {
+    return id.isUnchanged && name.isUnchanged && revision.isUnchanged;
+  }
+
+  @override
+  bool get isNotEmpty {
+    return !isEmpty;
+  }
+
+  @override
+  ZfaWireDraft apply(covariant ZfaWireDraft target) {
+    if (isEmpty) return target;
+    return target.copyWith(
+      id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
+      name: this.name.isUnchanged ? target.name : this.name.valueOrNull,
+      revision: this.revision.isUnchanged
+          ? target.revision
+          : this.revision.valueOrNull,
+    );
+  }
+
+  @override
+  ZfaWireDraftPatch compose(ZorphyPatch<ZfaWireDraft> next) {
+    if (next.isEmpty) return this;
+    if (next is! ZfaWireDraftPatch) {
+      throw ArgumentError.value(
+        next,
+        'next',
+        'ZfaWireDraftPatch cannot compose ${next.runtimeType}',
+      );
+    }
+    if (isEmpty) return next;
+    return ZfaWireDraftPatch(
+      id: next.id.isUnchanged ? this.id : next.id,
+      name: next.name.isUnchanged ? this.name : next.name,
+      revision: next.revision.isUnchanged ? this.revision : next.revision,
+    );
+  }
+
+  @override
+  ZfaWireDraftPatch invert(ZfaWireDraft before) {
+    return ZfaWireDraftPatch(
+      id: this.id.isUnchanged
+          ? const PatchValue.unchanged()
+          : PatchValue.set(before.id),
+      name: this.name.isUnchanged
+          ? const PatchValue.unchanged()
+          : PatchValue.set(before.name),
+      revision: this.revision.isUnchanged
+          ? const PatchValue.unchanged()
+          : PatchValue.set(before.revision),
+    );
+  }
+
+  @override
+  Map<String, Object?> toWire() {
+    final wire = <String, Object?>{};
+    if (this.id.isSet) wire['id'] = this.id.valueOrNull;
+    if (this.name.isSet) wire['name'] = this.name.valueOrNull;
+    if (this.revision.isSet) wire['revision'] = this.revision.valueOrNull;
+    return wire;
+  }
+
+  Map<String, Object?> toEnvelope({Object? principalKey}) {
+    return <String, Object?>{
+      'entityType': 'ZfaWireDraft',
+      'patchKind': 'ZfaWireDraft',
+      'principalKey': principalKey,
+      'ops': toWire(),
+    };
+  }
+
+  static ZfaWireDraftPatch diff(ZfaWireDraft previous, ZfaWireDraft next) {
+    if (identical(previous, next)) return ZfaWireDraftPatch();
+    var changes = ZfaWireDraftPatch();
+    if (previous.id != next.id) changes = changes.withId(next.id);
+    if (previous.name != next.name) changes = changes.withName(next.name);
+    if (previous.revision != next.revision)
+      changes = changes.withRevision(next.revision);
+    return changes;
+  }
+
+  static ZorphyBoundaryResult<ZfaWireDraftPatch> fromWire(
+    Map<String, Object?> raw,
+  ) {
+    final violations = <FieldViolation>[];
+    final ops = ZorphyPatchWire.opsOf(raw, '', violations);
+    final prefix = ZorphyPatchWire.opsPathOf(raw);
+    PatchValue<String>? idValue;
+    if (ops != null && ops.containsKey('id')) {
+      final Object? rawValue = ZorphyPatchWire.fieldValue(
+        ops['id'],
+        '$prefix/id',
+        violations,
+      );
+      idValue = (() {
+        final idDecoded = ZorphyPatchWire.as<String>(
+          rawValue,
+          '$prefix/id',
+          violations,
+        );
+        return idDecoded == null ? null : PatchValue<String>.set(idDecoded);
+      })();
+    }
+    PatchValue<String>? nameValue;
+    if (ops != null && ops.containsKey('name')) {
+      final Object? rawValue = ZorphyPatchWire.fieldValue(
+        ops['name'],
+        '$prefix/name',
+        violations,
+      );
+      nameValue = (() {
+        final nameDecoded = ZorphyPatchWire.as<String>(
+          rawValue,
+          '$prefix/name',
+          violations,
+        );
+        return nameDecoded == null ? null : PatchValue<String>.set(nameDecoded);
+      })();
+    }
+    PatchValue<int>? revisionValue;
+    if (ops != null && ops.containsKey('revision')) {
+      final Object? rawValue = ZorphyPatchWire.fieldValue(
+        ops['revision'],
+        '$prefix/revision',
+        violations,
+      );
+      revisionValue = (() {
+        final revisionDecoded = ZorphyPatchWire.as<int>(
+          rawValue,
+          '$prefix/revision',
+          violations,
+        );
+        return revisionDecoded == null
+            ? null
+            : PatchValue<int>.set(revisionDecoded);
+      })();
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<ZfaWireDraftPatch>(
+        targetType: 'ZfaWireDraftPatch',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<ZfaWireDraftPatch>(
+      ZfaWireDraftPatch(
+        id: idValue ?? const PatchValue<String>.unchanged(),
+        name: nameValue ?? const PatchValue<String>.unchanged(),
+        revision: revisionValue ?? const PatchValue<int>.unchanged(),
+      ),
+    );
+  }
+}
+
+class ZfaWireDraftMockData {
+  ZfaWireDraftMockData._();
+
+  static ZfaWireDraft single({int seed = 0}) {
+    return ZfaWireDraft.fromTrusted(
+      id: 'id-${seed}',
+      name: 'name-${seed}',
+      revision: seed % 97 + 379,
+    );
+  }
+
+  static List<ZfaWireDraft> list({int count = 10}) {
+    return List<ZfaWireDraft>.generate(count, (index) => single(seed: index));
+  }
+
+  static ZfaWireDraftPatch samplePatch() {
+    var patch = ZfaWireDraftPatch();
+    patch = patch.withId('id-${0}');
+    patch = patch.withName('name-${0}');
+    patch = patch.withRevision(0 % 97 + 379);
+    return patch;
+  }
+}
+
+class ZfaWireDraftWireFixtures {
+  ZfaWireDraftWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaWireDraftMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('revision'));
+    maps.add(Map<String, Object?>.of(base)..['revision'] = 'not-an-int');
+    return maps;
+  }
+}
+
+String _boundaryDescribe(Object? value) {
+  if (value == null) return 'null';
+  final text = value.toString();
+  final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
+  return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
+  if (value is T) return value;
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: '$T',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+/// Typed lenses over [ZfaWireDraft] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `ZfaWireDraft.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class ZfaWireDraftLenses {
+  const ZfaWireDraftLenses();
+
+  ZorphyLens<ZfaWireDraft, String> get id =>
+      const ZorphyLens<ZfaWireDraft, String>(
+        path: '/id',
+        get: _getId,
+        set: _setId,
+      );
+
+  static String _getId(ZfaWireDraft root) => root.id;
+
+  static ZfaWireDraft _setId(ZfaWireDraft root, String value) =>
+      root.copyWith(id: value);
+
+  ZorphyLens<ZfaWireDraft, String> get name =>
+      const ZorphyLens<ZfaWireDraft, String>(
+        path: '/name',
+        get: _getName,
+        set: _setName,
+      );
+
+  static String _getName(ZfaWireDraft root) => root.name;
+
+  static ZfaWireDraft _setName(ZfaWireDraft root, String value) =>
+      root.copyWith(name: value);
+
+  ZorphyLens<ZfaWireDraft, int> get revision =>
+      const ZorphyLens<ZfaWireDraft, int>(
+        path: '/revision',
+        get: _getRevision,
+        set: _setRevision,
+      );
+
+  static int _getRevision(ZfaWireDraft root) => root.revision;
+
+  static ZfaWireDraft _setRevision(ZfaWireDraft root, int value) =>
+      root.copyWith(revision: value);
+}
+
+/// Typed field descriptors over [ZfaWireDraft] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `ZfaWireDraftFields.all`.
+abstract final class ZfaWireDraftFields {
+  static const ZorphyField<ZfaWireDraft, String> id =
+      ZorphyField<ZfaWireDraft, String>(
+        name: 'id',
+        jsonKey: 'id',
+        pointer: '/id',
+        get: _getId,
+        set: _setId,
+      );
+
+  static const ZorphyField<ZfaWireDraft, String> name =
+      ZorphyField<ZfaWireDraft, String>(
+        name: 'name',
+        jsonKey: 'name',
+        pointer: '/name',
+        get: _getName,
+        set: _setName,
+      );
+
+  static const ZorphyField<ZfaWireDraft, int> revision =
+      ZorphyField<ZfaWireDraft, int>(
+        name: 'revision',
+        jsonKey: 'revision',
+        pointer: '/revision',
+        get: _getRevision,
+        set: _setRevision,
+      );
+
+  static final List<ZorphyField<ZfaWireDraft, Object?>> all = List.unmodifiable(
+    [id.asObject, name.asObject, revision.asObject],
+  );
+
+  static String _getId(ZfaWireDraft root) => root.id;
+
+  static ZfaWireDraft _setId(ZfaWireDraft root, String value) =>
+      root.copyWith(id: value);
+
+  static String _getName(ZfaWireDraft root) => root.name;
+
+  static ZfaWireDraft _setName(ZfaWireDraft root, String value) =>
+      root.copyWith(name: value);
+
+  static int _getRevision(ZfaWireDraft root) => root.revision;
+
+  static ZfaWireDraft _setRevision(ZfaWireDraft root, int value) =>
+      root.copyWith(revision: value);
+}
+
+/// The reflection-free descriptor for [ZfaWireDraft] (issue #251).
+final class _ZfaWireDraftDescriptor
+    implements ZorphyEntityDescriptor<ZfaWireDraft> {
+  const _ZfaWireDraftDescriptor._();
+
+  String get typeName {
+    return 'ZfaWireDraft';
+  }
+
+  int get schemaVersion {
+    return 1;
+  }
+
+  Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
+  get migrateWire {
+    return null;
+  }
+
+  Field<ZfaWireDraft, Object?> get principalKeyField {
+    return Field<ZfaWireDraft, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    );
+  }
+
+  List<Field<ZfaWireDraft, Object?>> get fields {
+    return [
+      Field<ZfaWireDraft, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<ZfaWireDraft, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<ZfaWireDraft, Object?>(
+        'revision',
+        (entity) => entity.revision,
+        (entity, value) => entity.copyWith(revision: value as int),
+      ),
+    ];
+  }
+
+  ZorphyPatch<ZfaWireDraft> diff(ZfaWireDraft previous, ZfaWireDraft next) {
+    return ZfaWireDraftPatch.diff(previous, next);
+  }
+
+  ZfaWireDraft applyPatch(
+    ZfaWireDraft entity,
+    ZorphyPatch<ZfaWireDraft> patch,
+  ) {
+    return patch.apply(entity);
+  }
+
+  Map<String, Object?> toWire(ZfaWireDraft entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaWireDraft> fromWire(Map<String, Object?> raw) {
+    return ZfaWireDraft.fromWire(raw);
+  }
+
+  Object principalKeyOf(ZfaWireDraft entity) {
+    return entity.id;
+  }
+
+  Field<ZfaWireDraft, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+
+  Set<String> conflictingPaths(
+    ZorphyPatch<ZfaWireDraft> a,
+    ZorphyPatch<ZfaWireDraft> b,
+  ) {
+    final mine = a.toWire().keys.toSet();
+    final theirs = b.toWire().keys.toSet();
+    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+  }
+
+  ZorphyPatch<ZfaWireDraft> composePatches(
+    ZorphyPatch<ZfaWireDraft> base,
+    ZorphyPatch<ZfaWireDraft> next,
+  ) {
+    return base.compose(next);
+  }
+}

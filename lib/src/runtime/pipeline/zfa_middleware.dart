@@ -14,14 +14,18 @@ import 'package:zuraffa_core/runtime.dart';
 /// mis-wired call site type-checks and then casts at runtime inside the handler.
 /// Declare the handler against the pipeline's `I` unless a wider parameter is
 /// what you mean.
-typedef ZfaHandler<I, O> =
-    Future<Result<O, AppFailure>> Function(I intent, ZfaContext context);
+typedef ZfaHandler<I, O> = Future<Result<O, AppFailure>> Function(
+  I intent,
+  ZfaContext context,
+);
 
 /// The continuation a [ZfaMiddleware] calls to run the layers inside it.
 ///
 /// The type parameters match [ZfaHandler], so the same contravariance applies.
-typedef ZfaNext<I, O> =
-    Future<Result<O, AppFailure>> Function(I intent, ZfaContext context);
+typedef ZfaNext<I, O> = Future<Result<O, AppFailure>> Function(
+  I intent,
+  ZfaContext context,
+);
 
 /// A typed onion middleware (ZFC-005).
 ///

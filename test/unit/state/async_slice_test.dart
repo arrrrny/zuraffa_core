@@ -15,15 +15,17 @@ void main() {
       // (Dart forbids defaults on redirecting factories), so the public
       // factory takes it explicitly; the hand-written descriptor leaf keeps
       // the `= false` default (asserted below).
-      final ready =
-          AsyncSlice<int>.ready(data: 7, isRefreshing: false)
-              as AsyncSliceReady<int>;
+      final ready = AsyncSlice<int>.ready(
+        data: 7,
+        isRefreshing: false,
+      ) as AsyncSliceReady<int>;
       expect(ready.data, 7);
       expect(ready.isRefreshing, isFalse);
 
-      final refreshing =
-          AsyncSlice<int>.ready(data: 7, isRefreshing: true)
-              as AsyncSliceReady<int>;
+      final refreshing = AsyncSlice<int>.ready(
+        data: 7,
+        isRefreshing: true,
+      ) as AsyncSliceReady<int>;
       expect(refreshing.isRefreshing, isTrue);
 
       const descriptorLeaf = $AsyncSliceReady<int>(data: 7);
@@ -32,9 +34,10 @@ void main() {
 
     test('failed carries the failure and optional staleData', () {
       final failure = AppFailure.timeout(message: 't');
-      final failed =
-          AsyncSlice<int>.failed(failure: failure, staleData: 3)
-              as AsyncSliceFailed<int>;
+      final failed = AsyncSlice<int>.failed(
+        failure: failure,
+        staleData: 3,
+      ) as AsyncSliceFailed<int>;
       expect(failed.failure, same(failure));
       expect(failed.staleData, 3);
 
@@ -45,12 +48,10 @@ void main() {
   });
 
   group('AsyncSliceFailed.copyWith three-way sentinel on staleData', () {
-    final base =
-        AsyncSlice<int>.failed(
-              failure: AppFailure.network(message: 'x'),
-              staleData: 5,
-            )
-            as AsyncSliceFailed<int>;
+    final base = AsyncSlice<int>.failed(
+      failure: AppFailure.network(message: 'x'),
+      staleData: 5,
+    ) as AsyncSliceFailed<int>;
 
     test('copyWith() with no argument preserves staleData', () {
       final next = base.copyWith();

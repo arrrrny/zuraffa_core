@@ -16,9 +16,8 @@ import 'package:test/test.dart';
 /// package config, so `package:zuraffa_core/...` resolves to this working copy.
 void main() {
   test('copyWith(staleData: <wrong type>) is a compile-time type error', () {
-    final packageConfig = File(
-      '.dart_tool/package_config.json',
-    ).absolute.resolveSymbolicLinksSync();
+    final packageConfig = File('.dart_tool/package_config.json').absolute
+        .resolveSymbolicLinksSync();
 
     final dir = Directory.systemTemp.createTempSync(
       'issue-11-negative-19a16d41-',

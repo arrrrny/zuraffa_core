@@ -125,117 +125,110 @@ void main() {
           decodeFinalOutput: (wire) => wire['n']! as int,
           phases: const <ZfaTaskPhase<Object?, Object?>>[],
         );
-        final outcome = await ZfaTaskRunner(
-          storage: InMemoryTaskStorage(),
-        ).runOrResume(task, ZfaContext.root());
+        final outcome = await ZfaTaskRunner(storage: InMemoryTaskStorage())
+            .runOrResume(task, ZfaContext.root());
         expect(outcome.valueOrNull, 42);
       },
     );
 
-    test(
-      'resuming a task parked in aborting runs the reverse sweep and reports interrupted',
-      () async {
-        final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
-        final compensated = <String>[];
-        final task = _task(
-          'aborting',
-          compensate: (output, _) async {
-            compensated.add('committed:$output');
-            return const Ok<void, AppFailure>(null);
-          },
-          body: (_) async => const Ok(5),
-        );
-        // Persist the task as aborting with a committed phase checkpoint.
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: task.taskId,
-            taskName: 'aborting',
-            taskVersion: 1,
-            status: ZfaTaskStatus.aborting,
-            initialWireInput: task.encodeInitialInput(task.input),
-          ),
-        );
-        await storage.saveCheckpoint(
-          ZfaTaskCheckpoint.fromTrusted(
-            taskId: task.taskId,
-            taskName: 'aborting',
-            taskVersion: 1,
-            phaseName: 'only',
-            phaseIndex: 0,
-            status: ZfaCheckpointStatus.committed,
-            wireInput: const <String, Object?>{'n': 0},
-            wireOutput: const <String, Object?>{'n': 5},
-          ),
-        );
-        final outcome = await runner.runOrResume(task, ZfaContext.root());
-        final failure = outcome.errorOrNull!;
-        expect(failure, isA<InterruptedFailure>());
-        expect(failure.code, 'interrupted_unsafe_in_flight');
-        expect(compensated, <String>['committed:5']);
-        expect(
-          (await storage.loadTask(task.taskId))!.status,
-          ZfaTaskStatus.aborted,
-        );
-      },
-    );
+    test('resuming a task parked in aborting runs the reverse sweep and reports interrupted', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage);
+      final compensated = <String>[];
+      final task = _task(
+        'aborting',
+        compensate: (output, _) async {
+          compensated.add('committed:$output');
+          return const Ok<void, AppFailure>(null);
+        },
+        body: (_) async => const Ok(5),
+      );
+      // Persist the task as aborting with a committed phase checkpoint.
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'aborting',
+          taskVersion: 1,
+          status: ZfaTaskStatus.aborting,
+          initialWireInput: task.encodeInitialInput(task.input),
+        ),
+      );
+      await storage.saveCheckpoint(
+        ZfaTaskCheckpoint.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'aborting',
+          taskVersion: 1,
+          phaseName: 'only',
+          phaseIndex: 0,
+          status: ZfaCheckpointStatus.committed,
+          wireInput: const <String, Object?>{'n': 0},
+          wireOutput: const <String, Object?>{'n': 5},
+        ),
+      );
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<InterruptedFailure>());
+      expect(failure.code, 'interrupted_unsafe_in_flight');
+      expect(compensated, <String>['committed:5']);
+      expect(
+        (await storage.loadTask(task.taskId))!.status,
+        ZfaTaskStatus.aborted,
+      );
+    });
 
-    test(
-      'a cancellation observed before a phase compensates and reports the abort',
-      () async {
-        final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
-        final token = CancellationToken();
-        final context = ZfaContext.root(cancellation: token);
-        final compensated = <String>[];
-        var first = true;
-        final task = _task(
-          'cancel-mid',
-          compensate: (output, _) async {
-            compensated.add('c:$output');
-            return const Ok<void, AppFailure>(null);
-          },
-          body: (_) async {
-            if (first) {
-              first = false;
-              return const Ok<Object?, AppFailure>(1);
-            }
-            return const Ok<Object?, AppFailure>(2);
-          },
-        );
-        // Drive a clean first run so a committed checkpoint exists.
-        await runner.runOrResume(task, ZfaContext.root());
-        // Re-run a NEW task (version 2) of the same name whose second phase sees
-        // a cancelled context: version 1 completed, so make a fresh task id.
-        final fresh = _task(
-          'cancel-mid-2',
-          compensate: (output, _) async {
-            compensated.add('c:$output');
-            return const Ok<void, AppFailure>(null);
-          },
-          body: (_) async => const Ok(9),
-        );
-        // Pre-seed a pending checkpoint so the phase is re-entered.
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: fresh.taskId,
-            taskName: 'cancel-mid-2',
-            taskVersion: 1,
-            status: ZfaTaskStatus.running,
-            initialWireInput: fresh.encodeInitialInput(fresh.input),
-          ),
-        );
-        token.cancel('stop');
-        final outcome = await runner.runOrResume(fresh, context);
-        final failure = outcome.errorOrNull!;
-        expect(failure, isA<CancelledFailure>());
-        expect(failure.message, contains('stop'));
-        expect(
-          (await storage.loadTask(fresh.taskId))!.status,
-          ZfaTaskStatus.aborted,
-        );
-      },
-    );
+    test('a cancellation observed before a phase compensates and reports the abort', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage);
+      final token = CancellationToken();
+      final context = ZfaContext.root(cancellation: token);
+      final compensated = <String>[];
+      var first = true;
+      final task = _task(
+        'cancel-mid',
+        compensate: (output, _) async {
+          compensated.add('c:$output');
+          return const Ok<void, AppFailure>(null);
+        },
+        body: (_) async {
+          if (first) {
+            first = false;
+            return const Ok<Object?, AppFailure>(1);
+          }
+          return const Ok<Object?, AppFailure>(2);
+        },
+      );
+      // Drive a clean first run so a committed checkpoint exists.
+      await runner.runOrResume(task, ZfaContext.root());
+      // Re-run a NEW task (version 2) of the same name whose second phase sees
+      // a cancelled context: version 1 completed, so make a fresh task id.
+      final fresh = _task(
+        'cancel-mid-2',
+        compensate: (output, _) async {
+          compensated.add('c:$output');
+          return const Ok<void, AppFailure>(null);
+        },
+        body: (_) async => const Ok(9),
+      );
+      // Pre-seed a pending checkpoint so the phase is re-entered.
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: fresh.taskId,
+          taskName: 'cancel-mid-2',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: fresh.encodeInitialInput(fresh.input),
+        ),
+      );
+      token.cancel('stop');
+      final outcome = await runner.runOrResume(fresh, context);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<CancelledFailure>());
+      expect(failure.message, contains('stop'));
+      expect(
+        (await storage.loadTask(fresh.taskId))!.status,
+        ZfaTaskStatus.aborted,
+      );
+    });
 
     test(
       'a phase that throws a raw error is wrapped as UnexpectedFailure',
@@ -270,60 +263,55 @@ void main() {
       },
     );
 
-    test(
-      'a committed compensation that throws a raw error becomes a CompositeAbortFailure',
-      () async {
-        // Two phases: phase A commits, then phase B fails. The reverse sweep
-        // compensates A (committed) — and A's compensation throws a raw error,
-        // which must be wrapped and collected rather than escape the sweep.
-        Future<Result<Object?, AppFailure>> ok(Object? v) async =>
-            Ok<Object?, AppFailure>(v);
-        final task = ZfaTask<_Intent, int>(
-          name: 'two-phase',
-          version: 1,
-          input: const _Intent('i'),
-          extractIdentity: (intent) => <String, Object?>{'id': intent.id},
-          encodeInitialInput: (intent) => <String, Object?>{
-            'n': 0,
-            'id': intent.id,
-          },
-          decodeFinalOutput: (wire) => wire['n']! as int,
-          phases: <ZfaTaskPhase<Object?, Object?>>[
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'A',
-              decodeInput: (wire) => wire['n'],
-              encodeInput: (i) => <String, Object?>{'n': i},
-              decodeOutput: (wire) => wire['n'],
-              encodeOutput: (o) => <String, Object?>{'n': o, 'stage': 'A'},
-              execute: (_, _) async => ok(1),
-              compensate: (output, _) async =>
-                  throw StateError('refund failed'),
-            ),
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'B',
-              decodeInput: (wire) => wire['n'],
-              encodeInput: (i) => <String, Object?>{'n': i},
-              decodeOutput: (wire) => wire['n'],
-              encodeOutput: (o) => <String, Object?>{'n': o},
-              execute: (_, _) async =>
-                  throw AppFailure.storage(message: 'disk'),
-            ),
-          ],
-        );
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
-        final outcome = await runner.runOrResume(task, ZfaContext.root());
-        final failure = outcome.errorOrNull!;
-        expect(failure, isA<CompositeAbortFailure>());
-        final composite = failure as CompositeAbortFailure;
-        expect(composite.attemptedCompensations, 1);
-        expect(composite.failures.single, isA<UnexpectedFailure>());
-        expect(composite.failures.single.message, contains('refund failed'));
-        expect(
-          (await runner.storage.loadTask(task.taskId))!.status,
-          ZfaTaskStatus.failed,
-        );
-      },
-    );
+    test('a committed compensation that throws a raw error becomes a CompositeAbortFailure', () async {
+      // Two phases: phase A commits, then phase B fails. The reverse sweep
+      // compensates A (committed) — and A's compensation throws a raw error,
+      // which must be wrapped and collected rather than escape the sweep.
+      Future<Result<Object?, AppFailure>> ok(Object? v) async =>
+          Ok<Object?, AppFailure>(v);
+      final task = ZfaTask<_Intent, int>(
+        name: 'two-phase',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => <String, Object?>{
+          'n': 0,
+          'id': intent.id,
+        },
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'A',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o, 'stage': 'A'},
+            execute: (_, _) async => ok(1),
+            compensate: (output, _) async => throw StateError('refund failed'),
+          ),
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'B',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, _) async => throw AppFailure.storage(message: 'disk'),
+          ),
+        ],
+      );
+      final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<CompositeAbortFailure>());
+      final composite = failure as CompositeAbortFailure;
+      expect(composite.attemptedCompensations, 1);
+      expect(composite.failures.single, isA<UnexpectedFailure>());
+      expect(composite.failures.single.message, contains('refund failed'));
+      expect(
+        (await runner.storage.loadTask(task.taskId))!.status,
+        ZfaTaskStatus.failed,
+      );
+    });
 
     test(
       'a committed compensation that returns Err is collected, not thrown',
@@ -372,70 +360,62 @@ void main() {
       },
     );
 
-    test(
-      'a committed compensation that throws an AppFailure surfaces that variant',
-      () async {
-        Future<Result<Object?, AppFailure>> ok(Object? v) async =>
-            Ok<Object?, AppFailure>(v);
-        final task = ZfaTask<_Intent, int>(
-          name: 'committed-typed',
-          version: 1,
-          input: const _Intent('i'),
-          extractIdentity: (intent) => <String, Object?>{'id': intent.id},
-          encodeInitialInput: (intent) => <String, Object?>{
-            'n': 0,
-            'id': intent.id,
-          },
-          decodeFinalOutput: (wire) => wire['n']! as int,
-          phases: <ZfaTaskPhase<Object?, Object?>>[
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'A',
-              decodeInput: (wire) => wire['n'],
-              encodeInput: (i) => <String, Object?>{'n': i},
-              decodeOutput: (wire) => wire['n'],
-              encodeOutput: (o) => <String, Object?>{'n': o, 'stage': 'A'},
-              execute: (_, _) async => ok(1),
-              compensate: (output, _) async =>
-                  throw AppFailure.timeout(message: 'slow'),
-            ),
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'B',
-              decodeInput: (wire) => wire['n'],
-              encodeInput: (i) => <String, Object?>{'n': i},
-              decodeOutput: (wire) => wire['n'],
-              encodeOutput: (o) => <String, Object?>{'n': o},
-              execute: (_, _) async =>
-                  throw AppFailure.storage(message: 'disk'),
-            ),
-          ],
-        );
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
-        final outcome = await runner.runOrResume(task, ZfaContext.root());
-        final failure = outcome.errorOrNull!;
-        expect(failure, isA<CompositeAbortFailure>());
-        final composite = failure as CompositeAbortFailure;
-        expect(composite.failures.single, isA<TimeoutFailure>());
-      },
-    );
+    test('a committed compensation that throws an AppFailure surfaces that variant', () async {
+      Future<Result<Object?, AppFailure>> ok(Object? v) async =>
+          Ok<Object?, AppFailure>(v);
+      final task = ZfaTask<_Intent, int>(
+        name: 'committed-typed',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => <String, Object?>{
+          'n': 0,
+          'id': intent.id,
+        },
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'A',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o, 'stage': 'A'},
+            execute: (_, _) async => ok(1),
+            compensate: (output, _) async =>
+                throw AppFailure.timeout(message: 'slow'),
+          ),
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'B',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, _) async => throw AppFailure.storage(message: 'disk'),
+          ),
+        ],
+      );
+      final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<CompositeAbortFailure>());
+      final composite = failure as CompositeAbortFailure;
+      expect(composite.failures.single, isA<TimeoutFailure>());
+    });
 
-    test(
-      'a pending compensation that throws a raw error is reported in the composite',
-      () async {
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
-        final task = _task(
-          'bad-pending',
-          compensatePending: (input, _) async =>
-              throw StateError('void failed'),
-          body: (_) async => throw StateError('phase blew up'),
-        );
-        final outcome = await runner.runOrResume(task, ZfaContext.root());
-        final failure = outcome.errorOrNull!;
-        expect(failure, isA<CompositeAbortFailure>());
-        final composite = failure as CompositeAbortFailure;
-        expect(composite.attemptedCompensations, 1);
-        expect(composite.failures.single.message, contains('void failed'));
-      },
-    );
+    test('a pending compensation that throws a raw error is reported in the composite', () async {
+      final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+      final task = _task(
+        'bad-pending',
+        compensatePending: (input, _) async => throw StateError('void failed'),
+        body: (_) async => throw StateError('phase blew up'),
+      );
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<CompositeAbortFailure>());
+      final composite = failure as CompositeAbortFailure;
+      expect(composite.attemptedCompensations, 1);
+      expect(composite.failures.single.message, contains('void failed'));
+    });
 
     test(
       'a compensation that returns Err is collected into the composite',
@@ -577,115 +557,109 @@ void main() {
       expect(runs, 0, reason: 'the phase must NOT re-run on corruption');
     });
 
-    test(
-      'an aborting task whose recovery compensation fails surfaces that failure',
-      () async {
-        final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
-        final task = _task(
-          'aborting-bad-comp',
-          compensate: (_, _) async => throw StateError('refund down'),
-          body: (_) async => const Ok(5),
-        );
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: task.taskId,
-            taskName: 'aborting-bad-comp',
-            taskVersion: 1,
-            status: ZfaTaskStatus.aborting,
-            initialWireInput: task.encodeInitialInput(task.input),
-          ),
-        );
-        await storage.saveCheckpoint(
-          ZfaTaskCheckpoint.fromTrusted(
-            taskId: task.taskId,
-            taskName: 'aborting-bad-comp',
-            taskVersion: 1,
-            phaseName: 'only',
-            phaseIndex: 0,
-            status: ZfaCheckpointStatus.committed,
-            wireInput: const <String, Object?>{'n': 0},
-            wireOutput: const <String, Object?>{'n': 5},
-          ),
-        );
-        final outcome = await runner.runOrResume(task, ZfaContext.root());
-        final failure = outcome.errorOrNull!;
-        // The sweep's own failure wins over the generic "aborted" Interrupted.
-        expect(failure, isA<CompositeAbortFailure>());
-        final composite = failure as CompositeAbortFailure;
-        expect(composite.failures.single.message, contains('refund down'));
-      },
-    );
+    test('an aborting task whose recovery compensation fails surfaces that failure', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage);
+      final task = _task(
+        'aborting-bad-comp',
+        compensate: (_, _) async => throw StateError('refund down'),
+        body: (_) async => const Ok(5),
+      );
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'aborting-bad-comp',
+          taskVersion: 1,
+          status: ZfaTaskStatus.aborting,
+          initialWireInput: task.encodeInitialInput(task.input),
+        ),
+      );
+      await storage.saveCheckpoint(
+        ZfaTaskCheckpoint.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'aborting-bad-comp',
+          taskVersion: 1,
+          phaseName: 'only',
+          phaseIndex: 0,
+          status: ZfaCheckpointStatus.committed,
+          wireInput: const <String, Object?>{'n': 0},
+          wireOutput: const <String, Object?>{'n': 5},
+        ),
+      );
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      final failure = outcome.errorOrNull!;
+      // The sweep's own failure wins over the generic "aborted" Interrupted.
+      expect(failure, isA<CompositeAbortFailure>());
+      final composite = failure as CompositeAbortFailure;
+      expect(composite.failures.single.message, contains('refund down'));
+    });
 
-    test(
-      'a cancellation whose reverse sweep fails surfaces the compensation failure',
-      () async {
-        final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
-        final token = CancellationToken();
-        final context = ZfaContext.root(cancellation: token);
-        final task = ZfaTask<_Intent, int>(
-          name: 'cancel-bad-sweep',
-          version: 1,
-          input: const _Intent('i'),
-          extractIdentity: (intent) => <String, Object?>{'id': intent.id},
-          encodeInitialInput: (intent) => <String, Object?>{
-            'n': 0,
-            'id': intent.id,
-          },
-          decodeFinalOutput: (wire) => wire['n']! as int,
-          phases: <ZfaTaskPhase<Object?, Object?>>[
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'A',
-              decodeInput: (wire) => wire['n'],
-              encodeInput: (i) => <String, Object?>{'n': i},
-              decodeOutput: (wire) => wire['n'],
-              encodeOutput: (o) => <String, Object?>{'n': o},
-              execute: (_, _) async => const Ok<Object?, AppFailure>(1),
-              compensate: (_, _) async => throw StateError('refund down'),
-            ),
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'B',
-              decodeInput: (wire) => wire['n'],
-              encodeInput: (i) => <String, Object?>{'n': i},
-              decodeOutput: (wire) => wire['n'],
-              encodeOutput: (o) => <String, Object?>{'n': o},
-              execute: (_, _) async => const Ok<Object?, AppFailure>(2),
-            ),
-          ],
-        );
-        // Phase A committed; phase B never started. Cancelling before B makes
-        // the runner observe the abort at index 1, so the reverse sweep starts
-        // at A (index 0) -- whose compensation throws.
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: task.taskId,
-            taskName: 'cancel-bad-sweep',
-            taskVersion: 1,
-            status: ZfaTaskStatus.running,
-            initialWireInput: task.encodeInitialInput(task.input),
+    test('a cancellation whose reverse sweep fails surfaces the compensation failure', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage);
+      final token = CancellationToken();
+      final context = ZfaContext.root(cancellation: token);
+      final task = ZfaTask<_Intent, int>(
+        name: 'cancel-bad-sweep',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => <String, Object?>{
+          'n': 0,
+          'id': intent.id,
+        },
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'A',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, _) async => const Ok<Object?, AppFailure>(1),
+            compensate: (_, _) async => throw StateError('refund down'),
           ),
-        );
-        await storage.saveCheckpoint(
-          ZfaTaskCheckpoint.fromTrusted(
-            taskId: task.taskId,
-            taskName: 'cancel-bad-sweep',
-            taskVersion: 1,
-            phaseName: 'A',
-            phaseIndex: 0,
-            status: ZfaCheckpointStatus.committed,
-            wireInput: const <String, Object?>{'n': 0},
-            wireOutput: const <String, Object?>{'n': 1},
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'B',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, _) async => const Ok<Object?, AppFailure>(2),
           ),
-        );
-        token.cancel('halt');
-        final outcome = await runner.runOrResume(task, context);
-        final failure = outcome.errorOrNull!;
-        expect(failure, isA<CompositeAbortFailure>());
-        final composite = failure as CompositeAbortFailure;
-        expect(composite.failures.single.message, contains('refund down'));
-      },
-    );
+        ],
+      );
+      // Phase A committed; phase B never started. Cancelling before B makes
+      // the runner observe the abort at index 1, so the reverse sweep starts
+      // at A (index 0) -- whose compensation throws.
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'cancel-bad-sweep',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: task.encodeInitialInput(task.input),
+        ),
+      );
+      await storage.saveCheckpoint(
+        ZfaTaskCheckpoint.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'cancel-bad-sweep',
+          taskVersion: 1,
+          phaseName: 'A',
+          phaseIndex: 0,
+          status: ZfaCheckpointStatus.committed,
+          wireInput: const <String, Object?>{'n': 0},
+          wireOutput: const <String, Object?>{'n': 1},
+        ),
+      );
+      token.cancel('halt');
+      final outcome = await runner.runOrResume(task, context);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<CompositeAbortFailure>());
+      final composite = failure as CompositeAbortFailure;
+      expect(composite.failures.single.message, contains('refund down'));
+    });
   });
 
   group('ZfaPhaseRuntime', () {

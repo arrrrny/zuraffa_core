@@ -38,9 +38,8 @@ List<String> runtimeToDurableViolations(Map<String, String> sources) {
 /// Handles both relative URIs (`../../durable/store/x.dart`) and the package
 /// self-reference (`package:zuraffa_core/src/durable/...`).
 String? _resolvedImportTarget(String line, String fromPath) {
-  final match = RegExp(
-    r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
-  ).firstMatch(line);
+  final match = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''')
+      .firstMatch(line);
   if (match == null) return null;
   final uri = match.group(1)!;
   if (uri.startsWith('package:zuraffa_core/')) {
@@ -105,8 +104,7 @@ void main() {
 
       test('a package self-reference runtime -> durable import is flagged', () {
         final violations = runtimeToDurableViolations({
-          'lib/src/runtime/signals/y.dart':
-              "import 'package:zuraffa_core/src/durable/wal/zfa_wal_journal.dart';\n",
+          'lib/src/runtime/signals/y.dart': "import 'package:zuraffa_core/src/durable/wal/zfa_wal_journal.dart';\n",
         });
         expect(violations, hasLength(1));
       });

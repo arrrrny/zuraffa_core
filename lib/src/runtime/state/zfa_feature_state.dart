@@ -15,10 +15,9 @@ import 'async_slice.dart';
 /// [T] is the entity type the slices carry; the descriptor is the authority on
 /// its identity.
 final class ZfaFeatureState<T extends ZorphyEntityBase> {
-  /// Creates an empty state that keys entities through [descriptor].
-  ZfaFeatureState({required ZorphyEntityDescriptor<T> descriptor})
-    : _descriptor = descriptor,
-      _byKey = <Object, AsyncSlice<T>>{};
+  /// Creates an empty state that keys entities through [_descriptor].
+  ZfaFeatureState({required this._descriptor})
+    : _byKey = <Object, AsyncSlice<T>>{};
 
   final ZorphyEntityDescriptor<T> _descriptor;
   final Map<Object, AsyncSlice<T>> _byKey;

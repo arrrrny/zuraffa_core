@@ -247,27 +247,24 @@ void main() {
       expect(s1, isNot(contains('<file>lib/a.dart</file>')));
     });
 
-    test(
-      '--shard gates only its own slice (a survivor in the other shard is ignored)',
-      () {
-        // Sorted [lib/a.dart, lib/b.dart]: shard 1 of 2 owns lib/b.dart (clean);
-        // the survivor lives in lib/a.dart (shard 0), so shard 1 must pass. A
-        // real shard report contains only the shard's own file.
-        setUpRepo(mode: 'shard-b');
-        final (code, out) = gate([
-          '--base',
-          'HEAD~1',
-          '--head',
-          'HEAD',
-          '--report',
-          'mutation-out/mutation-test.xunit.xml',
-          '--shard',
-          '1/2',
-        ]);
-        expect(code, 0, reason: out);
-        expect(out, contains('pass — 100% of 1 mutants killed'));
-      },
-    );
+    test('--shard gates only its own slice (a survivor in the other shard is ignored)', () {
+      // Sorted [lib/a.dart, lib/b.dart]: shard 1 of 2 owns lib/b.dart (clean);
+      // the survivor lives in lib/a.dart (shard 0), so shard 1 must pass. A
+      // real shard report contains only the shard's own file.
+      setUpRepo(mode: 'shard-b');
+      final (code, out) = gate([
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--report',
+        'mutation-out/mutation-test.xunit.xml',
+        '--shard',
+        '1/2',
+      ]);
+      expect(code, 0, reason: out);
+      expect(out, contains('pass — 100% of 1 mutants killed'));
+    });
 
     test('--shard fails on a survivor in its own slice', () {
       // Shard 0 of 2 owns lib/a.dart, which carries the survivor.

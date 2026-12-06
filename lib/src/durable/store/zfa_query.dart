@@ -21,15 +21,14 @@ import 'zfa_store.dart';
 /// recomputes when the store changes.
 final class ZfaQuery<T extends ZorphyEntityBase> {
   /// Creates a query over [descriptor] in [store], optionally pre-filtered by
-  /// [filter] and ordered by [sorts] (applied in order).
+  /// [_filter] and ordered by [sorts] (applied in order).
   ZfaQuery(
     ZfaStore store,
     ZorphyEntityDescriptor<T> descriptor, {
-    ZorphyFilter<T>? filter,
+    this._filter,
     List<ZorphySort<T>> sorts = const [],
   }) : _store = store,
        _descriptor = descriptor,
-       _filter = filter,
        _sorts = List<ZorphySort<T>>.unmodifiable(sorts);
 
   final ZfaStore _store;

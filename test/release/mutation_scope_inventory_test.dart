@@ -16,9 +16,11 @@ import 'package:test/test.dart';
 /// generated wire codecs ARE the shipped runtime (AGENTS.md rule 5: nothing is
 /// emitted at runtime), and a mutator working on text can and must reach them.
 /// Do not "align" the two lists.
-Set<String> scopedTargets(String manifestXml) => RegExp(
-  r'<file>([^<]+)</file>',
-).allMatches(manifestXml).map((m) => m.group(1)!.trim()).toSet();
+Set<String> scopedTargets(String manifestXml) =>
+    RegExp(r'<file>([^<]+)</file>')
+        .allMatches(manifestXml)
+        .map((m) => m.group(1)!.trim())
+        .toSet();
 
 /// lib sources that a sweep would never mutate.
 Set<String> missingFromScope({
@@ -59,13 +61,11 @@ const List<({String pattern, bool dotAll})> builtinRulePatterns = [
     dotAll: false,
   ),
   (
-    pattern:
-        r'([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*;',
+    pattern: r'([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*;',
     dotAll: false,
   ),
   (
-    pattern:
-        r'([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*;',
+    pattern: r'([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*;',
     dotAll: false,
   ),
   (pattern: r'\+([^=])', dotAll: false),
@@ -89,9 +89,9 @@ Set<String> inertExcludePatterns({
   required String manifestXml,
   required Map<String, String> scopedSources,
 }) {
-  final excludes = RegExp(
-    r'<regex pattern="([^"]*)"(?:\s+dotAll="true")?\s*/>',
-  ).allMatches(manifestXml).toList();
+  final excludes = RegExp(r'<regex pattern="([^"]*)"(?:\s+dotAll="true")?\s*/>')
+      .allMatches(manifestXml)
+      .toList();
   final patterns = <String, RegExp>{};
   for (final m in excludes) {
     final xml = m.group(1)!;
