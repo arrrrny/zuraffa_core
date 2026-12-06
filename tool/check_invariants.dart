@@ -38,29 +38,52 @@ void main() {
 }
 
 /// The ZFA010 exceptions (issue #77): hand-written wire codecs that predate the
-/// archetype rule and are tracked for conversion. Keyed by the file's path
-/// relative to the package root; each value names the tracking issue and the
-/// date the exception was recorded. Nothing else may declare a hand-rolled wire
-/// codec in a library without a `<name>.zorphy.dart` part.
-const Map<String, ({int issue, String date})> zfa010AllowlistEntries =
-    <String, ({int issue, String date})>{
-      'lib/src/runtime/plugin/zfa_plugin_contract.dart': (
+/// archetype rule and are tracked for conversion. Keyed by the class that owns
+/// the codec — `(path relative to the package root, class name)` — so a SECOND
+/// hand-written codec cannot hide in an allowlisted file: every other class in
+/// that file is still scanned and still fails. Each value names the tracking
+/// issue and the date the exception was recorded.
+const Map<({String path, String className}), ({int issue, String date})>
+zfa010AllowlistEntries =
+    <({String path, String className}), ({int issue, String date})>{
+      (
+        path: 'lib/src/runtime/plugin/zfa_plugin_contract.dart',
+        className: 'ZfaPluginContract',
+      ): (
         issue: 77,
         date: '2026-12-05',
       ),
-      'lib/src/runtime/state/zfa_feature_state.dart': (
+      (
+        path: 'lib/src/runtime/state/zfa_feature_state.dart',
+        className: 'ZfaFeatureState',
+      ): (
         issue: 77,
         date: '2026-12-05',
       ),
-      'lib/src/runtime/link/zfa_link.dart': (issue: 77, date: '2026-12-05'),
-      'lib/src/durable/sync/zfa_sync_outbox.dart': (
+      (
+        path: 'lib/src/runtime/state/zfa_feature_state.dart',
+        className: 'PatchDraft',
+      ): (
+        issue: 77,
+        date: '2026-12-05',
+      ),
+      (path: 'lib/src/runtime/link/zfa_link.dart', className: 'ZfaLink'): (
+        issue: 77,
+        date: '2026-12-05',
+      ),
+      (
+        path: 'lib/src/durable/sync/zfa_sync_outbox.dart',
+        className: 'ZfaDecodedOutboxMutation',
+      ): (
         issue: 77,
         date: '2026-12-05',
       ),
     };
 
-/// The allowlisted paths, as a set (the form [checkWireCodecs] consumes).
-Set<String> get zfa010Allowlist => zfa010AllowlistEntries.keys.toSet();
+/// The allowlisted paths, as a set — the whole-file exemption the unit tests
+/// drive directly. The package gate uses the per-class entries above.
+Set<String> get zfa010Allowlist =>
+    zfa010AllowlistEntries.keys.map((key) => key.path).toSet();
 
 final RegExp _importRe = RegExp(
   r'''^\s*(?:import|export)\s+['"](package:(?:flutter|analyzer|code_builder)/[^'"]*)['"]''',
@@ -76,16 +99,14 @@ final RegExp _declImplRe = RegExp(r'\b[A-Za-z_]\w*Impl\b');
 
 /// A `part '<name>.zorphy.dart';` directive — the marker that a library's
 /// concrete types are generated from a zorphy spec, so its codecs are exempt.
-final RegExp _zorphyPartRe = RegExp(
-  r'''^\s*part\s+['"][^'"]*\.zorphy\.dart['"]\s*;''',
-  multiLine: true,
-);
 
 final RegExp _classDeclRe = RegExp(r'\bclass\s+([A-Za-z_]\w*)');
 final RegExp _abstractRe = RegExp(r'\babstract\b');
 final RegExp _toWireRe = RegExp(r'\btoWire\s*\(');
 final RegExp _toWireCallRe = RegExp(r'\.\s*toWire\s*\(');
-final RegExp _staticFromWireRe = RegExp(r'^\s*static\b[^=;]*\bfromWire\s*\(');
+final RegExp _staticFromWireRe = RegExp(
+  r'^\s*(?:static|factory)\b[^=;]*\bfromWire\s*\(',
+);
 
 /// A statement that begins with a keyword, never a method's return type — used
 /// to tell a `toWire` *declaration* (`Map<…> toWire(…)`) from a `toWire()`
@@ -116,8 +137,13 @@ bool _declaresToWire(String line) {
 /// Scans every `.dart` file under [dir] (recursively) and returns the
 /// `path:line: message` violations, sorted by path. [allowlist] holds the
 /// package-relative paths exempt from the ZFA010 wire-codec scan.
-List<String> checkDirectory(Directory dir, {Set<String>? allowlist}) {
-  final allowed = allowlist ?? zfa010Allowlist;
+List<String> checkDirectory(
+  Directory dir, {
+  Set<String>? allowlist,
+  Map<({String path, String className}), ({int issue, String date})>?
+  classAllowlist,
+}) {
+  final allowed = allowlist ?? const <String>{};
   if (!dir.existsSync()) return const <String>[];
   final files =
       dir
@@ -134,6 +160,7 @@ List<String> checkDirectory(Directory dir, {Set<String>? allowlist}) {
         path: relative,
         content: file.readAsStringSync(),
         allowlist: allowed,
+        classAllowlist: classAllowlist ?? zfa010AllowlistEntries,
       ),
     );
   }
@@ -150,6 +177,8 @@ List<String> checkFile({
   required String path,
   required String content,
   required Set<String> allowlist,
+  Map<({String path, String className}), ({int issue, String date})>?
+  classAllowlist,
 }) {
   final violations = <String>[];
   final lines = content.split('\n');
@@ -164,7 +193,12 @@ List<String> checkFile({
     }
   }
   violations.addAll(
-    checkWireCodecs(path: path, content: content, allowlist: allowlist),
+    checkWireCodecs(
+      path: path,
+      content: content,
+      allowlist: allowlist,
+      classAllowlist: classAllowlist,
+    ),
   );
   return violations;
 }
@@ -177,12 +211,16 @@ List<String> checkWireCodecs({
   required String path,
   required String content,
   required Set<String> allowlist,
+  Map<({String path, String className}), ({int issue, String date})>?
+  classAllowlist,
 }) {
   if (allowlist.contains(path)) return const <String>[];
   // A generated part file (`*.zorphy.dart`, `part of …`) is never hand-written.
   if (path.endsWith('.zorphy.dart')) return const <String>[];
-  // A library that carries a zorphy part generates its concrete siblings.
-  if (_zorphyPartRe.hasMatch(content)) return const <String>[];
+  // A `part '<name>.zorphy.dart';` directive does NOT exempt the rest of the
+  // library: the generated sibling only covers the `$<Name>` spec, so a second
+  // concrete class with its own codec is still the drift this gate stops.
+  final exceptions = classAllowlist ?? zfa010AllowlistEntries;
 
   final code = _codeOnlyLines(content);
   final violations = <String>[];
@@ -221,7 +259,8 @@ List<String> checkWireCodecs({
           declaresToWire = true;
         }
       }
-      if (declaresToWire || declaresFromWire) {
+      final exempt = exceptions[(path: path, className: name)] != null;
+      if ((declaresToWire || declaresFromWire) && !exempt) {
         final which = declaresToWire && declaresFromWire
             ? 'toWire()/fromWire()'
             : declaresToWire
