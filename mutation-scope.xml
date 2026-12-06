@@ -233,6 +233,29 @@
       test/unit/layer/zfa_layer_spec_wire_matrix_test.dart.
     -->
     <regex pattern="seed % 97"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the generated zfa_wal_journal.zorphy.dart
+      map-entry decode: `builtin.arith.div` is a text mutator (`/([^=])` ->
+      `*$1`), so it also rewrites the '/' character inside the two JSON-Pointer
+      literals that build `path_wirePayload` (`'/wirePayload'` and `'/'`). That
+      string is dead: its only use is the `path` argument of the
+      `_boundaryAs<Object?>` call one line below, and `value is Object?` is true
+      for every value including null (measured on the VM), so the helper returns
+      before it can record a violation and the pointer never reaches a
+      FieldViolation. No input can distinguish either mutant, so both are
+      excluded with this proof rather than left as permanent survivors. The
+      pointers that ARE observable stay live and are killed by
+      test/unit/durable/durable_records_wire_matrix_test.dart:
+      `_boundaryObject`'s non-map rejection ('/wirePayload') and
+      `_boundaryAs<bool>`'s type rejection ('/replaySafe'). Both patterns are
+      anchored so nothing else is excluded: the first reaches only the
+      `path_wirePayload` assignment (the same literal at `_boundaryObject`'s call
+      site stays mutated, and so does the '/replaySafe' literal), and the second
+      covers the bare `'/'` separator alone (the `+` operators beside it stay
+      mutated — the substitution does not compile, so they stay killed).
+    -->
+    <regex pattern="path_wirePayload =\s*'/w"/>
+    <regex pattern="/'\s"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>

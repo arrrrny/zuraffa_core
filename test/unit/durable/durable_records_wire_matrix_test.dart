@@ -109,6 +109,53 @@ void main() {
       expect(v.actual, 'null');
     });
 
+    test('wirePayload keeps null and non-null entry values', () {
+      // The map field is the only wire field with a per-entry decode: a null
+      // entry must survive as a key with a null value (it is a payload leaf,
+      // not an absent field), and a non-null entry must be copied through.
+      final wire = <String, Object?>{
+        'sequence': 0,
+        'intentName': 'n',
+        'intentDigest': 'd',
+        'status': 'pending',
+        'wirePayload': <String, Object?>{'a': null, 'b': 7},
+        'replaySafe': false,
+      };
+      expect(ZfaWalRecord.fromWire(wire).valueOrNull?.wirePayload, {
+        'a': null,
+        'b': 7,
+      });
+    });
+
+    test('a wirePayload that is not a map reports the field pointer', () {
+      final v = singleViolation(
+        ZfaWalRecord.fromWire(<String, Object?>{
+          'sequence': 0,
+          'intentName': 'n',
+          'intentDigest': 'd',
+          'status': 'pending',
+          'wirePayload': 'not-a-map',
+          'replaySafe': false,
+        }),
+      );
+      expect(v.path, '/wirePayload');
+      expect(v.expected, 'Map<String, Object?>');
+    });
+
+    test('a replaySafe that is not a bool reports the field pointer', () {
+      final v = singleViolation(
+        ZfaWalRecord.fromWire(<String, Object?>{
+          'sequence': 0,
+          'intentName': 'n',
+          'intentDigest': 'd',
+          'status': 'pending',
+          'replaySafe': 'yes',
+        }),
+      );
+      expect(v.path, '/replaySafe');
+      expect(v.expected, 'bool');
+    });
+
     test('schemaVersion envelope', () {
       const base = <String, Object?>{
         'sequence': 0,
