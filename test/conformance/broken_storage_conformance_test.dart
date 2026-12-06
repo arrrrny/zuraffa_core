@@ -168,6 +168,9 @@ abstract final class _On {
       'ZfaTaskStorage conformance suite compactCompletedBefore evicts oldest '
       'terminal tasks and checkpoints while retaining recent and incomplete '
       'tasks';
+  static const taskMemoDedupe =
+      'ZfaTaskStorage conformance suite dedupes checkpoints by (taskId, '
+      'phaseName) including negative memo phase indices';
   static const taskReopen =
       'ZfaTaskStorage conformance suite persists tasks and checkpoints across '
       'handle close and reopen';
@@ -198,6 +201,9 @@ abstract final class _On {
   static const journalAppend =
       'ZfaJournalStorage conformance suite appends WAL records, tracks '
       'maxSequence, marks committed, and compacts through sequenceNumber';
+  static const journalIdempotentCompact =
+      'ZfaJournalStorage conformance suite markCommitted is idempotent and '
+      'compactThrough is monotonic and never resurrects';
   static const journalReopen =
       'ZfaJournalStorage conformance suite retains uncommitted records and '
       'maxSequence across handle close and reopen';
@@ -388,6 +394,13 @@ void main() {
         await run(_EvictsNewestFirst.new),
         'evicts the newest terminal task instead of the oldest',
         expected: [_On.taskCompact],
+      );
+    });
+    test('drops negative-index memo checkpoints on save', () async {
+      _expectRejected(
+        await run(_DropsNegativeMemoCheckpoints.new),
+        'drops negative-index memo checkpoints on save',
+        expected: [_On.taskMemoDedupe],
       );
     });
     test('rewrites a task field on write (traceId is lost)', () async {
@@ -1353,6 +1366,15 @@ void main() {
         expected: [_On.journalAppend],
       );
     });
+    test('resets the high-water mark on compaction (a compacted sequence is '
+        'reused)', () async {
+      _expectRejected(
+        await run(_ResetsHighWaterOnCompaction.new),
+        'resets the high-water mark on compaction (a compacted sequence is '
+        'reused)',
+        expected: [_On.journalIdempotentCompact],
+      );
+    });
     test('returns no records from readAll', () async {
       _expectRejected(
         await run(_ForgetsJournalRecords.new),
@@ -1859,6 +1881,36 @@ final class _DropsTaskWrites implements ZfaTaskStorage {
   @override
   Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
       _inner.saveCheckpoint(checkpoint);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Drops every negative-index memo checkpoint on save (the memo never persists,
+/// so the (taskId, phaseName) dedupe of a negative memo index is not asserted).
+final class _DropsNegativeMemoCheckpoints implements ZfaTaskStorage {
+  _DropsNegativeMemoCheckpoints(this._inner);
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+  @override
+  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
+      _inner.updateTaskStatus(taskId, status);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+  @override
+  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) async {
+    if (checkpoint.phaseIndex < 0) return;
+    await _inner.saveCheckpoint(checkpoint);
+  }
+
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -4250,6 +4302,36 @@ final class _DropsBoundarySequence implements ZfaJournalStorage {
       _inner.compactThrough(sequenceNumber + 1);
   @override
   Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// `compactThrough` resets the high-water mark, so a sequence already compacted
+/// is reused by a later append (the compacted prefix is resurrected and the
+/// high-water mark is not monotonic across compaction).
+final class _ResetsHighWaterOnCompaction implements ZfaJournalStorage {
+  _ResetsHighWaterOnCompaction(this._inner);
+  final InMemoryJournalStorage _inner;
+  bool _compacted = false;
+
+  @override
+  Future<void> append(ZfaWalRecord record) => _inner.append(record);
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+  @override
+  Future<void> compactThrough(int sequenceNumber) async {
+    await _inner.compactThrough(sequenceNumber);
+    _compacted = true;
+  }
+
+  @override
+  Future<int> maxSequence() async =>
+      _compacted ? 0 : await _inner.maxSequence();
 }
 
 /// `readAll` always answers an empty list.

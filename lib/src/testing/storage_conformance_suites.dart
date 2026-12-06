@@ -445,6 +445,61 @@ void runTaskStorageConformanceSuite<B>({
       },
     );
 
+    harness.test(
+      'dedupes checkpoints by (taskId, phaseName) including negative memo phase indices',
+      () async {
+        final store = await createBackingStore();
+        final storage = await openHandle(store);
+        const taskId = 'MemoTask:1';
+
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: taskId,
+            taskName: 'MemoTask',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'id': '1'},
+          ),
+        );
+
+        // A memo checkpoint carries a negative phaseIndex (-1 is the memo
+        // slot); the dedupe key is (taskId, phaseName), so the phaseIndex — a
+        // memo's negative index included — is NOT part of the key.
+        final memoPending = ZfaTaskCheckpoint.fromTrusted(
+          taskId: taskId,
+          taskName: 'MemoTask',
+          taskVersion: 1,
+          phaseName: 'memo',
+          phaseIndex: -1,
+          status: ZfaCheckpointStatus.pending,
+          wireInput: const <String, Object?>{'note': 'a'},
+        );
+        await storage.saveCheckpoint(memoPending);
+
+        final memoCommitted = ZfaTaskCheckpoint.fromTrusted(
+          taskId: taskId,
+          taskName: 'MemoTask',
+          taskVersion: 1,
+          phaseName: 'memo',
+          phaseIndex: -1,
+          status: ZfaCheckpointStatus.committed,
+          wireInput: const <String, Object?>{'note': 'a'},
+          wireOutput: const <String, Object?>{'done': true},
+        );
+        await storage.saveCheckpoint(memoCommitted);
+
+        // Re-saving the same phaseName replaced the pending memo in place: one
+        // entry, exactly the committed record — the negative phaseIndex did not
+        // fork a second entry.
+        harness.expectEqual(
+          await storage.loadCheckpoints(taskId),
+          <ZfaTaskCheckpoint>[memoCommitted],
+          reason:
+              'dedupes checkpoints by (taskId, phaseName) including negative memo phase indices: loadCheckpoints',
+        );
+      },
+    );
+
     if (closeHandle != null) {
       harness.test(
         'persists tasks and checkpoints across handle close and reopen',
@@ -1397,6 +1452,85 @@ void runJournalStorageConformanceSuite<B>({
           <ZfaWalRecord>[r3],
           reason:
               'appends WAL records, tracks maxSequence, marks committed, and compacts through sequenceNumber: afterCompact',
+        );
+      },
+    );
+
+    harness.test(
+      'markCommitted is idempotent and compactThrough is monotonic and never resurrects',
+      () async {
+        final store = await createBackingStore();
+        final storage = await openHandle(store);
+
+        final r1 = ZfaWalRecord.fromTrusted(
+          sequence: 1,
+          intentName: 'CreateOrderIntent',
+          intentDigest: 'digest0001',
+          wirePayload: const <String, Object?>{'orderId': 'ord1'},
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        );
+        final r2 = ZfaWalRecord.fromTrusted(
+          sequence: 2,
+          intentName: 'ChargeCardIntent',
+          intentDigest: 'digest0002',
+          wirePayload: const <String, Object?>{'orderId': 'ord1'},
+          replaySafe: false,
+          status: ZfaWalStatus.pending,
+        );
+        await storage.append(r1);
+        await storage.append(r2);
+
+        // markCommitted is idempotent: a second marking of the SAME record is
+        // a no-op — it neither throws nor duplicates nor regresses the status,
+        // and the still-pending record is the only uncommitted one left.
+        await storage.markCommitted(r1.recordId);
+        await storage.markCommitted(r1.recordId);
+        harness.expectEqual(
+          await storage.readUncommitted(),
+          <ZfaWalRecord>[r2],
+          reason:
+              'markCommitted is idempotent and compactThrough is monotonic and never resurrects: readUncommitted after double markCommitted',
+        );
+        harness.expectEqual(
+          (await storage.readAll()).map((r) => r.status).toList(),
+          <ZfaWalStatus>[ZfaWalStatus.committed, ZfaWalStatus.pending],
+          reason:
+              'markCommitted is idempotent and compactThrough is monotonic and never resurrects: statuses after double markCommitted',
+        );
+
+        // Compaction drops the committed prefix and never resurrects it; the
+        // high-water mark is monotonic, so a later append continues PAST the
+        // compacted sequence rather than reusing it.
+        await storage.compactThrough(1);
+        harness.expectEqual(
+          await storage.readAll(),
+          <ZfaWalRecord>[r2],
+          reason:
+              'markCommitted is idempotent and compactThrough is monotonic and never resurrects: readAll after compactThrough(1)',
+        );
+        final r3 = ZfaWalRecord.fromTrusted(
+          sequence: 3,
+          intentName: 'NotifyUserIntent',
+          intentDigest: 'digest0003',
+          wirePayload: const <String, Object?>{'orderId': 'ord1'},
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        );
+        await storage.append(r3);
+        // The compacted sequence 1 is gone for good (no resurrection) and the
+        // high-water mark advanced to 3, not back to 1.
+        harness.expectEqual(
+          await storage.maxSequence(),
+          3,
+          reason:
+              'markCommitted is idempotent and compactThrough is monotonic and never resurrects: maxSequence after append past a compacted prefix',
+        );
+        harness.expectEqual(
+          await storage.readAll(),
+          <ZfaWalRecord>[r2, r3],
+          reason:
+              'markCommitted is idempotent and compactThrough is monotonic and never resurrects: readAll after append past a compacted prefix',
         );
       },
     );
