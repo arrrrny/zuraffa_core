@@ -1,10 +1,13 @@
-# Durable-substrate decision ledger (issue #76)
+# Durable-substrate decision ledger (issues #76, #77)
 
 > **Status:** decision ledger only — **no behaviour change** (issue #76, "Out of
-> scope for this issue: No behaviour changes here"). This document is the
-> contract that stops the four queued durable-substrate specs (ZFC-019, ZFC-020,
-> ZFC-021 in `zuraffa_core`, and the `Layer3PersistenceFactory` rewrite in
-> `zuraffa_codegen`) from being un-implementable at review time.
+> scope for this issue: No behaviour changes here"; issue #77 landed the
+> archetype shapes this ledger's §"Archetype shape decisions (#77 review)"
+> records). This document is the contract that stops the four queued
+> durable-substrate specs (ZFC-019, ZFC-020, ZFC-021 in `zuraffa_core`, and the
+> `Layer3PersistenceFactory` rewrite in `zuraffa_codegen`) — and the #108
+> task/phase models — from being un-implementable, or re-litigated, at review
+> time.
 >
 > Every row below is grounded against `zuraffa_core` as it stands on `master`
 > at the commit this file was added (file:line references are exact as of that
@@ -246,10 +249,119 @@ are *queued for the pool* but not yet authored. Therefore:
 - [x] Rows 3, 4, 6, 8 oracle rulings recorded (this document + the #76 comment)
       before any implementation starts.
 
+## Archetype shape decisions (#77 review)
+
+> **Why this section exists (issue #116).** The #77 review proposed concrete
+> shapes for the five durable records; #77 landed *different* ones. The
+> reasoning lived only in a PR review and would be re-litigated from scratch by
+> #108 (the task/phase models). This section records each rejected shape with
+> the reason it was rejected, grounded against `zuraffa_core` as it stands on
+> `master` (file:line exact at the commit this section was added). **#108's
+> task/phase models either adopt a shape that satisfies these constraints, or
+> supersede one here with the reasoning written down — never re-open a settled
+> row without that reasoning.**
+
+### D1 — `checkpoints` are NOT nested inside `$ZfaTaskRecord`
+
+- **Rejected shape:** `checkpoints: List<$ZfaTaskCheckpoint>` nested inside
+  `$ZfaTaskRecord` (`lib/src/durable/task/zfa_task_checkpoint.dart:11`).
+- **Landed shape:** `$ZfaTaskRecord` carries only task-level fields
+  (`taskId`, `taskName`, `taskVersion`, `status`, `initialWireInput` —
+  `zfa_task_checkpoint.dart:11-25`); checkpoints are a **separate** record
+  (`$ZfaTaskCheckpoint`, `zfa_task_checkpoint.dart:29`) behind a per-phase
+  storage seam.
+- **Reason:** the storage seam is **per-phase rows** —
+  `ZfaTaskStorage.saveCheckpoint` / `loadCheckpoints(taskId)`
+  (`lib/src/durable/task/zfa_task_storage.dart:9-10`). Nesting the list turns
+  every phase write into a **read-modify-write of the whole aggregate** (load
+  the task, append, re-`upsertTask`) instead of an independent per-phase
+  `saveCheckpoint`, and it adds **nested-codec mutant surface** (a
+  `List<$ZfaTaskCheckpoint>` field the wire matrix must encode/decode as a
+  collection-of-entities, on top of the scalar field kinds the matrix already
+  pins).
+
+### D2 — `status` is an enum, NOT a `String`
+
+- **Rejected shape:** `status: String`.
+- **Landed shape:** `status: ZfaTaskStatus` (enum `running / aborting /
+  completed / failed / aborted`, `zfa_task_checkpoint.dart:5`) on the task,
+  and `ZfaCheckpointStatus` (enum `pending / committed`,
+  `zfa_task_checkpoint.dart:7`) on the checkpoint.
+- **Reason:** statuses are enums and the boundary/wire tests rely on
+  **`enumByName` rejecting an unknown value** — e.g. `'bogus'` at `/status`
+  must be a decode violation, not a silently-accepted string
+  (`test/release/wire_capability_matrix_test.dart:137,263` — the
+  `enumByName (violation on mismatch)` rows). A `String` field deletes that
+  wire-matrix row: any string decodes, so the "violation on mismatch" guarantee
+  is gone.
+
+### D3 — `isTerminal` / `isCancelled` are DERIVED, never stored
+
+- **Rejected shape:** stored `isTerminal` / `isCancelled` boolean fields on the
+  record.
+- **Landed shape:** a single private helper `_isTerminal(status)`
+  (`lib/src/durable/task/zfa_task_storage.dart:21-24`) derives terminality from
+  `status`; nothing is persisted.
+- **Reason:** derived state can **disagree** with `status` (a stored flag drifts
+  the moment `updateTaskStatus` flips the enum but the cached boolean is stale).
+  `_isTerminal(status)` keeps **one source of truth** — the enum — so there is
+  no second field to keep in sync and no mutant for "flag says terminal while
+  status says running".
+
+### D4 — wire fields are `int …Millis`, NOT `DateTime`
+
+- **Rejected shape:** `DateTime` fields on the durable records.
+- **Landed shape:** the wire matrix is **field-kind × codec over JSON-native
+  scalars**; temporal values cross the wire as `int …Millis` (JSON-native
+  number), not a `DateTime` object.
+- **Reason:** `DateTime` is not a JSON-native scalar — it would need its own
+  codec row (and its own encode/decode mutant surface) in the field-kind ×
+  codec matrix (`test/release/wire_capability_matrix_test.dart`). Carrying
+  `int …Millis` keeps every durable-record field inside the scalar kinds the
+  matrix already pins, so no new codec path is introduced.
+
+### D5 — the WAL record carries `intentName` / `intentDigest` / `replaySafe`, NOT `streamId` / `entryType` / `checksum`
+
+- **Rejected shape:** the WAL record's `streamId` / `entryType` / `checksum`
+  (and a separate `recordedAt`).
+- **Landed shape:** `$ZfaWalRecord` carries exactly `sequence`, `intentName`,
+  `intentDigest`, `wirePayload`, `replaySafe`, `status`
+  (`lib/src/durable/wal/zfa_wal_journal.dart:17-33`); the storage key
+  `recordId` is a **derived** getter, not a stored field
+  (`zfa_wal_journal.dart:39-42`).
+- **Reason, field by field:**
+  - replay needs **`intentName`** — it is the key the decoder registry
+    rehydrates with (`ZfaIntentRegistry.rehydrate`,
+    `zfa_wal_journal.dart:136-164`); `entryType` carries no decoder binding.
+  - replay/dedupe needs **`intentDigest`** — the stable, order-independent
+    content key (`computeIntentDigest`, `zfa_wal_journal.dart:254-267`) folded
+    into `recordId`; `streamId` is a second, conflicting identity that would
+    fork the replay order (the same ruling as Row 2: `sequence` is the
+    identity).
+  - **`replaySafe`** is the explicit safety gate the supervisor reads;
+    `checksum` is deferred to **#114** (integrity is a separate concern from
+    replay identity).
+  - **`recordedAt` duplicates `sequence`** — `sequence` is already the
+    monotonic, replay-ordering, time-bearing key (`_allocateSequence`,
+    `zfa_wal_journal.dart:184`), so a second timestamp is redundant state that
+    can disagree with it.
+
+### Acceptance for #108
+
+#108's task/phase models **either** adopt a shape that satisfies D1–D5 above,
+**or** supersede a row here with the reasoning written down in the #108 PR. A
+#108 shape that silently re-introduces a rejected row (nested checkpoints,
+`String` status, stored terminal flags, `DateTime` wire fields, or a WAL
+`streamId`/`entryType`/`checksum`) re-opens a settled decision and MUST cite
+new reasoning that defeats the reason recorded here.
+
 ## Related
 
 - zuraffa_core #73 (`throwIfCancelled` + `ZfaUseCase.call`), #74 (annotation
   ownership), #75 (presentation contracts)
+- zuraffa_core #77 (durable archetype shapes — the rulings recorded in
+  "Archetype shape decisions (#77 review)" above), #108 (task/phase models that
+  must conform to or supersede them), #114 (WAL integrity/checksum)
 - zuraffa_codegen #126 (five-gate pipeline), #128 (self-host façade), #124 (`make`),
   #104 (ZCG-011 Layer3PersistenceFactory), #106 (Layer3DiBootstrapFactory)
 - zuraffa #2358 (conformance epic)
