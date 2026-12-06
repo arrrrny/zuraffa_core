@@ -1,3 +1,4 @@
+// dart format width=80
 part of 'cache_policy.dart';
 
 // ignore_for_file: UNNECESSARY_CAST

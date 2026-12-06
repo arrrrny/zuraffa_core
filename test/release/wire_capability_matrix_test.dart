@@ -136,6 +136,7 @@ void _checkDecodeContract(String decode, String label) {
     case 'asDateTime (violation on mismatch)':
     case 'enumByName (violation on mismatch)':
     case 'recursive fromWire (re-pathed violations)':
+    case 'patch fromWire (re-pathed violations)':
     case 'decodeT(raw)':
     case 'element-wise (re-pathed violations)':
     case 'entry-wise (re-pathed violations)':
@@ -304,6 +305,25 @@ const _matrix = <WireRow>[
       reason:
           'MockData does not construct a nested entity; only scalars and '
           'collections of seedable elements are seeded',
+    ),
+  ),
+  WireRow(
+    kind: 'ZorphyPatch<T>',
+    responsible: 'ZfaCodec boundary / ZorphyPatchWire',
+    boundary: Enforced(
+      encode: 'patch toWire()',
+      jsonSurvives: true,
+      decode: 'patch fromWire (re-pathed violations)',
+    ),
+    patch: Omitted(
+      reason:
+          'the patch envelope emitter has no delta for a ZorphyPatch<T>-typed '
+          'field; the boundary codec owns the whole wire contract (issue #600)',
+    ),
+    seed: Omitted(
+      reason:
+          'MockData does not construct a patch; only scalars and collections '
+          'of seedable elements are seeded',
     ),
   ),
   WireRow(
@@ -500,6 +520,12 @@ void _expectWireForm(Enforced cell, Object? wire, String label) {
         isA<Map<Object?, Object?>>(),
         reason: '$label: encode=nested toWire()',
       );
+    case 'patch toWire()':
+      expect(
+        wire,
+        isA<Map<Object?, Object?>>(),
+        reason: '$label: encode=patch toWire()',
+      );
     case 'encodeT(value)':
       expect(
         wire,
@@ -541,6 +567,126 @@ final class Child {
 
   @override
   String toString() => 'Child($sku, $price)';
+}
+
+/// A test-only patch standing in for a generated `<Entity>Patch`, carrying a
+/// `ZorphyPatch<Invoice>`-typed field through the boundary contract the
+/// `ZorphyPatch<T>` row enforces (issue #600).
+final class Invoice {
+  final String id;
+  final int cents;
+
+  const Invoice({required this.id, required this.cents});
+
+  Map<String, Object?> toWire() => <String, Object?>{'id': id, 'cents': cents};
+
+  @override
+  bool operator ==(Object other) =>
+      other is Invoice && other.id == id && other.cents == cents;
+
+  @override
+  int get hashCode => Object.hash(id, cents);
+
+  @override
+  String toString() => 'Invoice($id, $cents)';
+}
+
+final class InvoicePatch implements ZorphyPatch<Invoice> {
+  InvoicePatch({
+    this.id = const PatchValue<String>.unchanged(),
+    this.cents = const PatchValue<int>.unchanged(),
+  });
+
+  final PatchValue<String> id;
+  final PatchValue<int> cents;
+
+  InvoicePatch withId(String value) =>
+      InvoicePatch(id: PatchValue.set(value), cents: cents);
+
+  InvoicePatch withCents(int value) =>
+      InvoicePatch(id: id, cents: PatchValue.set(value));
+
+  @override
+  bool get isEmpty => !id.isSet && !cents.isSet;
+
+  @override
+  bool get isNotEmpty => id.isSet || cents.isSet;
+
+  @override
+  Invoice apply(Invoice target) => Invoice(
+    id: id.isSet ? id.valueOrNull! : target.id,
+    cents: cents.isSet ? cents.valueOrNull! : target.cents,
+  );
+
+  @override
+  ZorphyPatch<Invoice> compose(covariant ZorphyPatch<Invoice> next) {
+    final other = next as InvoicePatch;
+    return InvoicePatch(
+      id: other.id.isSet ? other.id : id,
+      cents: other.cents.isSet ? other.cents : cents,
+    );
+  }
+
+  @override
+  ZorphyPatch<Invoice> invert(Invoice before) => InvoicePatch(
+    id: id.isSet ? PatchValue.set(before.id) : const PatchValue.unchanged(),
+    cents: cents.isSet
+        ? PatchValue.set(before.cents)
+        : const PatchValue.unchanged(),
+  );
+
+  @override
+  Map<String, Object?> toWire() {
+    final wire = <String, Object?>{};
+    if (id.isSet) wire['id'] = id.valueOrNull;
+    if (cents.isSet) wire['cents'] = cents.valueOrNull;
+    return wire;
+  }
+
+  /// The generated fromWire shape: ops read through `ZorphyPatchWire.opsOf`
+  /// (bare `toWire()` map or full envelope), re-pathed violations, and a
+  /// typed `BoundaryOk`/`BoundaryErr` answer.
+  static ZorphyBoundaryResult<InvoicePatch> fromWire(Map<String, Object?> raw) {
+    final violations = <FieldViolation>[];
+    final ops = ZorphyPatchWire.opsOf(raw, '', violations);
+    final prefix = ZorphyPatchWire.opsPathOf(raw);
+    PatchValue<String>? idValue;
+    PatchValue<int>? centsValue;
+    if (ops != null) {
+      idValue = (() {
+        final key = ops.containsKey('id') ? 'id' : null;
+        if (key == null) return null;
+        final decoded = ZorphyPatchWire.as<String>(
+          ops[key],
+          '$prefix/id',
+          violations,
+        );
+        return decoded == null ? null : PatchValue<String>.set(decoded);
+      })();
+      centsValue = (() {
+        final key = ops.containsKey('cents') ? 'cents' : null;
+        if (key == null) return null;
+        final decoded = ZorphyPatchWire.as<int>(
+          ops[key],
+          '$prefix/cents',
+          violations,
+        );
+        return decoded == null ? null : PatchValue<int>.set(decoded);
+      })();
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<InvoicePatch>(
+        targetType: 'InvoicePatch',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<InvoicePatch>(
+      InvoicePatch(
+        id: idValue ?? const PatchValue<String>.unchanged(),
+        cents: centsValue ?? const PatchValue<int>.unchanged(),
+      ),
+    );
+  }
 }
 
 ZorphyBoundaryResult<Object?> _okOrErr(
@@ -626,6 +772,31 @@ ZfaCodec<Object?> _boundaryCodec(String kind) {
             return _okOrErr(null, 'Child', violations);
           }
           return BoundaryOk<Object?>(Child(sku: sku!, price: price!));
+        },
+      );
+    case 'patch fromWire (re-pathed violations)' || 'ZorphyPatch<T>':
+      return ZfaCodec<Object?>(
+        encode: (value) => (value as InvoicePatch).toWire(),
+        decode: (raw) {
+          final violations = <FieldViolation>[];
+          final map = ZorphyPatchWire.asObject(raw, '/invoice', violations);
+          if (map == null) {
+            return _okOrErr(null, 'InvoicePatch', violations);
+          }
+          final decoded = InvoicePatch.fromWire(map);
+          if (decoded is BoundaryErr<InvoicePatch>) {
+            for (final v in decoded.violations) {
+              violations.add(
+                FieldViolation(
+                  path: '/invoice${v.path}',
+                  expected: v.expected,
+                  actual: v.actual,
+                ),
+              );
+            }
+            return _okOrErr(null, 'InvoicePatch', violations);
+          }
+          return _okOrErr(decoded.valueOrNull, 'InvoicePatch', violations);
         },
       );
     case 'generic type param (T)':
@@ -738,6 +909,11 @@ Object? _boundarySample(String kind) {
       return AccountTier.pro;
     case 'nested entity':
       return const Child(sku: 'sku-1', price: 9.5);
+    case 'ZorphyPatch<T>':
+      return InvoicePatch(
+        id: PatchValue.set('inv-1'),
+        cents: PatchValue.set(4200),
+      );
     case 'generic type param (T)':
       return 41;
     case 'List<T>':
