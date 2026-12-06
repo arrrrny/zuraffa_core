@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zorphy/zorphy.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/src/durable/idempotency/zfa_idempotency_store.dart';
 import 'package:zuraffa_core/src/durable/sync/zfa_sync_outbox.dart';
@@ -44,6 +45,7 @@ final class _Archetype {
     required this.copyWithNoArgs,
     required this.copyWithChanged,
     required this.seedPins,
+    required this.fieldPointers,
   });
 
   final String label;
@@ -52,6 +54,12 @@ final class _Archetype {
   final List<String> pointers;
 
   final List<String> lensPaths;
+
+  /// The `pointer:` literals `Fields.all` carries — a THIRD copy of the
+  /// declaration order beside the lenses and `resolvePath`, and the one the
+  /// wire matrix otherwise never reads.
+  final List<String> Function() fieldPointers;
+
   final String? Function(String pointer) resolve;
   final Map<String, Object?> Function(int seed) wireOf;
   final _Decode decode;
@@ -93,6 +101,7 @@ void _runArchetype(_Archetype spec) {
       // carries: the `Fields` entries, the `lenses` paths and the `resolvePath`
       // cases must all agree with the declaration order.
       expect(spec.pointers, hasLength(greaterThan(0)));
+      expect(spec.fieldPointers(), spec.pointers, reason: 'Fields.all');
       for (var i = 0; i < spec.pointers.length; i++) {
         final pointer = spec.pointers[i];
         expect(spec.lensPaths[i], pointer, reason: '$pointer lens');
@@ -156,7 +165,9 @@ void _runArchetype(_Archetype spec) {
 
     test('schemaVersion envelope', () {
       final base = Map<String, Object?>.of(spec.wireOf(0));
-      expect(singleViolation({...base, 'schemaVersion': '1'}).expected, 'int');
+      final notInt = singleViolation({...base, 'schemaVersion': '1'});
+      expect(notInt.path, '/schemaVersion');
+      expect(notInt.expected, 'int');
       final tooNew = singleViolation({...base, 'schemaVersion': 2});
       expect(tooNew.path, '/schemaVersion');
       expect(tooNew.expected, 'int <= 1');
@@ -271,6 +282,8 @@ void main() {
         ('completedAtMillis', 1, 397),
         ('leaseExpiresAtMillis', 0, 427),
       ],
+      fieldPointers: () =>
+          ZfaIdempotencyRecordFields.all.map((field) => field.pointer).toList(),
     ),
   );
 
@@ -327,6 +340,8 @@ void main() {
         ('taskVersion', 1, 228),
         ('taskVersion', 0, 227),
       ],
+      fieldPointers: () =>
+          ZfaTaskRecordFields.all.map((field) => field.pointer).toList(),
     ),
   );
 
@@ -399,6 +414,8 @@ void main() {
         ('taskVersion', 1, 228),
         ('phaseIndex', 1, 744),
       ],
+      fieldPointers: () =>
+          ZfaTaskCheckpointFields.all.map((field) => field.pointer).toList(),
     ),
   );
 
@@ -460,6 +477,74 @@ void main() {
         ('createdAtMillis', 1, 538),
         ('createdAtMillis', 0, 537),
       ],
+      fieldPointers: () =>
+          ZfaOutboxEntryFields.all.map((field) => field.pointer).toList(),
+    ),
+  );
+
+  _runArchetype(
+    _Archetype(
+      label: 'ZfaWalRecord',
+      pointers: const [
+        '/sequence',
+        '/intentName',
+        '/intentDigest',
+        '/wirePayload',
+        '/replaySafe',
+        '/status',
+      ],
+      lensPaths: [
+        ZfaWalRecord.lenses.sequence.path,
+        ZfaWalRecord.lenses.intentName.path,
+        ZfaWalRecord.lenses.intentDigest.path,
+        ZfaWalRecord.lenses.wirePayload.path,
+        ZfaWalRecord.lenses.replaySafe.path,
+        ZfaWalRecord.lenses.status.path,
+      ],
+      resolve: (pointer) => ZfaWalRecord.resolvePath(pointer)?.path,
+      wireOf: (seed) => ZfaWalRecordMockData.single(seed: seed).toWire(),
+      decode:
+          (raw, {depth = 0, maxDepth = 64, mode = ZorphyWireMode.tolerant}) =>
+              _probe(
+                ZfaWalRecord.fromWire(
+                  raw,
+                  depth: depth,
+                  maxDepth: maxDepth,
+                  mode: mode,
+                ),
+              ),
+      requiredPointers: const [
+        '/sequence',
+        '/intentName',
+        '/intentDigest',
+        '/wirePayload',
+        '/replaySafe',
+        '/status',
+      ],
+      invalidByPointer: const {
+        '/sequence': 'x',
+        '/intentName': 1,
+        '/intentDigest': 1,
+        '/wirePayload': 'not-a-map',
+        '/replaySafe': 'yes',
+        '/status': 'bogus',
+      },
+      toWireOf: (raw) => ZfaWalRecord.fromWire(raw).valueOrNull!.toWire(),
+      copyWithNoArgs: () => ZfaWalRecordMockData.single(),
+      copyWithChanged: () =>
+          ZfaWalRecordMockData.single().copyWith(intentName: 'other'),
+      seedPins: const [
+        ('sequence', 0, 337),
+        ('sequence', 1, 338),
+        ('intentName', 1, 'intentname-1'),
+        ('intentDigest', 1, 'intentdigest-1'),
+        ('replaySafe', 0, true),
+        ('replaySafe', 1, false),
+        ('status', 0, 'pending'),
+        ('status', 1, 'committed'),
+      ],
+      fieldPointers: () =>
+          ZfaWalRecordFields.all.map((field) => field.pointer).toList(),
     ),
   );
 
@@ -500,6 +585,48 @@ void main() {
       expect(probe.isOk, isFalse);
       expect(probe.violations.single.path, '/replaySafe');
       expect(probe.violations.single.expected, 'bool');
+    });
+
+    test('toWire refuses a depth past its guard with the pinned message', () {
+      // The encode-side guard spells both bounds out in its message (unlike the
+      // other archetypes, which interpolate `$maxDepth`), so the literals here
+      // are the only place the two numbers are observable.
+      expect(
+        () => ZfaWalRecordMockData.single().toWire(depth: 65),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'max_depth_exceeded: depth 65 > maxDepth 64 while encoding '
+                'ZfaWalRecord',
+          ),
+        ),
+      );
+      expect(ZfaWalRecordMockData.single().toWire(depth: 64), isNotEmpty);
+    });
+
+    test('hashCode combines the fields in declaration order', () {
+      // `Object.hashAll` combines its arguments in order, so the generated field
+      // order is only observable against an explicitly built combination — an
+      // equality assertion moves both sides together and cannot see a swap.
+      final record = ZfaWalRecordMockData.single(seed: 1);
+      expect(
+        record.hashCode,
+        Object.hashAll([
+          record.sequence,
+          record.intentName,
+          record.intentDigest,
+          ZorphyCollections.hash(record.wirePayload),
+          record.replaySafe,
+          record.status,
+        ]),
+      );
+    });
+
+    test('the mock seeder list defaults to ten records', () {
+      // `list({int count = 10})`: the default is only observable by calling it.
+      expect(ZfaWalRecordMockData.list(), hasLength(10));
+      expect(ZfaWalRecordMockData.list(count: 3), hasLength(3));
     });
   });
 }
