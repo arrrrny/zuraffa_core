@@ -43,6 +43,7 @@
     <file>lib/src/runtime/failure/app_failure.zorphy.dart</file>
     <file>lib/src/runtime/failure/result.dart</file>
     <file>lib/src/runtime/layer/zfa_layer_spec.dart</file>
+    <file>lib/src/runtime/layer/zfa_layer_spec.zorphy.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
@@ -265,6 +266,19 @@
     <regex pattern="storage\.remove\('req-never-there'\);"/>
     <regex pattern=";\n        storage\.remove\('req-never-there'\);"/>
     <regex pattern="\s harness\.expectNull\(storage\.read\('req-1'\)\)"/>
+    <!--
+      Equivalent mutant (ZFC-017) in FileWalPersistenceDescriptorMockData.single:
+      `schemaVersion: seed % 97 + 327` -> `seed % -97 + 327`
+      (`builtin.number.negative`). Same proof as `switch (seed % 10)` above —
+      Dart's `%` is the Euclidean modulo, so `a % b == a % -b` for every int
+      (verified exhaustively over s in [-500, 500]: 0 mismatches) — and the
+      value it feeds is identical for every seed. Only the modulo is excluded:
+      the `+ 327` offset is still mutated and is killed by the mock-seeder
+      assertions (`single(seed: 0)` -> 327, `single(seed: 1)` -> 328,
+      `single(seed: 97)` -> 327) in
+      test/unit/layer/zfa_layer_spec_wire_matrix_test.dart.
+    -->
+    <regex pattern="seed % 97"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
