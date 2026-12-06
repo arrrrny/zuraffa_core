@@ -36,7 +36,19 @@ void main() {
     expect(v.actual, 'depth 65');
     expect(v.code, 'max_depth_exceeded');
     expect(decode(wire, depth: 64).isOk, isTrue);
-    expect(() => encode(depth: 65), throwsA(isA<StateError>()));
+    // The emitted message repeats both the offending depth and the default
+    // bound, so a consumer logging a StateError sees the numbers, not a prose
+    // summary. The raised string is part of the wire contract.
+    expect(
+      () => encode(depth: 65),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('depth 65'), contains('maxDepth 64')),
+        ),
+      ),
+    );
     expect(() => encode(depth: 64), returnsNormally);
   }
 
@@ -698,6 +710,348 @@ void main() {
       for (final r in ZfaOutboxEntryMockData.list(count: 12)) {
         expect(ZfaOutboxEntry.fromWire(r.toWire()).valueOrNull, r);
       }
+    });
+  });
+
+  // The literal surface the five generated codecs commit to: JSON-Pointer text,
+  // the mock-seeder alphabet and stride, the boundary-describe clipping, the
+  // schema-version envelope ahead of the strict unknown-key check, and the
+  // hashCode field order. Each expectation is a value a consumer can depend on.
+  void expectPointers(
+    String label,
+    List<String> pointers,
+    Iterable<String> fieldPointers,
+    Iterable<String> lensPaths,
+    String? Function(String pointer) resolve,
+  ) {
+    expect(fieldPointers, pointers, reason: '$label fields');
+    expect(lensPaths, pointers, reason: '$label lenses');
+    for (final pointer in pointers) {
+      expect(resolve(pointer), pointer, reason: '$label $pointer');
+    }
+    expect(resolve('/not-a-field'), isNull, reason: '$label unknown pointer');
+  }
+
+  group('generated literals', () {
+    test('ZfaWalRecord', () {
+      expectPointers(
+        'ZfaWalRecord',
+        const ['/sequence', '/intentName', '/intentDigest', '/status'],
+        ZfaWalRecordFields.all.map((field) => field.pointer),
+        [
+          ZfaWalRecord.lenses.sequence.path,
+          ZfaWalRecord.lenses.intentName.path,
+          ZfaWalRecord.lenses.intentDigest.path,
+          ZfaWalRecord.lenses.status.path,
+        ],
+        (pointer) => ZfaWalRecord.resolvePath(pointer)?.path,
+      );
+
+      final seeded = ZfaWalRecordMockData.single(seed: 1);
+      expect(seeded.sequence, 338);
+      expect(seeded.intentName, 'intentname-1');
+      expect(seeded.intentDigest, 'intentdigest-1');
+
+      final sample = ZfaWalRecord.fromTrusted(
+        sequence: 3,
+        intentName: '_Intent',
+        intentDigest: 'abc',
+        status: ZfaWalStatus.pending,
+      );
+      expect(
+        sample.hashCode,
+        Object.hashAll(<Object?>[3, '_Intent', 'abc', ZfaWalStatus.pending]),
+      );
+      // The envelope is stripped BEFORE the strict unknown-key check, so a
+      // present schemaVersion must not read as an undeclared field.
+      expect(
+        ZfaWalRecord.fromWire({
+          ...sample.toWire(),
+          'schemaVersion': 1,
+        }, mode: ZorphyWireMode.strict).isOk,
+        isTrue,
+      );
+      // Both envelope rejections name the same pointer, so a consumer can
+      // map the violation back onto the envelope field.
+      expect(
+        singleViolation(
+          ZfaWalRecord.fromWire({...sample.toWire(), 'schemaVersion': '1'}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaWalRecord.fromWire({...sample.toWire(), 'schemaVersion': 2}),
+        ).path,
+        '/schemaVersion',
+      );
+      // A short wrong-type value is described verbatim: the clip bound is 60,
+      // and a null check that ran backwards would answer 'null' for it.
+      expect(
+        singleViolation(
+          ZfaWalRecord.fromWire({...sample.toWire(), 'intentName': 1}),
+        ).actual,
+        'int ("1")',
+      );
+      // Describing a 65-character wrong-typed value must not throw: the
+      // description keeps the first 60 characters plus the ellipsis, and a
+      // clip that reached past the start of the string would raise instead.
+      expect(
+        () => ZfaWalRecord.fromWire({...sample.toWire(), 'sequence': 'x' * 65}),
+        returnsNormally,
+      );
+    });
+
+    test('ZfaTaskRecord', () {
+      expectPointers(
+        'ZfaTaskRecord',
+        const ['/taskId', '/kind', '/payload', '/status', '/attempt'],
+        ZfaTaskRecordFields.all.map((field) => field.pointer),
+        [
+          ZfaTaskRecord.lenses.taskId.path,
+          ZfaTaskRecord.lenses.kind.path,
+          ZfaTaskRecord.lenses.payload.path,
+          ZfaTaskRecord.lenses.status.path,
+          ZfaTaskRecord.lenses.attempt.path,
+        ],
+        (pointer) => ZfaTaskRecord.resolvePath(pointer)?.path,
+      );
+
+      final seeded = ZfaTaskRecordMockData.single(seed: 1);
+      expect(seeded.taskId, 'taskid-1');
+      expect(seeded.kind, 'kind-1');
+      expect(seeded.payload, 'payload-1');
+      expect(seeded.attempt, 238);
+
+      final wire = ZfaTaskRecordMockData.single(seed: 0).toWire();
+      expect(
+        ZfaTaskRecord.fromWire({
+          ...wire,
+          'schemaVersion': 1,
+        }, mode: ZorphyWireMode.strict).isOk,
+        isTrue,
+      );
+      // Both envelope rejections name the same pointer, so a consumer can
+      // map the violation back onto the envelope field.
+      expect(
+        singleViolation(
+          ZfaTaskRecord.fromWire({...wire, 'schemaVersion': '1'}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaTaskRecord.fromWire({...wire, 'schemaVersion': 2}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(ZfaTaskRecord.fromWire({...wire, 'taskId': 1})).actual,
+        'int ("1")',
+      );
+    });
+
+    test('ZfaTaskCheckpoint', () {
+      expectPointers(
+        'ZfaTaskCheckpoint',
+        const ['/taskId', '/sequence', '/phase', '/data'],
+        ZfaTaskCheckpointFields.all.map((field) => field.pointer),
+        [
+          ZfaTaskCheckpoint.lenses.taskId.path,
+          ZfaTaskCheckpoint.lenses.sequence.path,
+          ZfaTaskCheckpoint.lenses.phase.path,
+          ZfaTaskCheckpoint.lenses.data.path,
+        ],
+        (pointer) => ZfaTaskCheckpoint.resolvePath(pointer)?.path,
+      );
+
+      final seeded = ZfaTaskCheckpointMockData.single(seed: 1);
+      expect(seeded.taskId, 'taskid-1');
+      expect(seeded.sequence, 338);
+      expect(seeded.phase, 'phase-1');
+      expect(seeded.data, 'data-1');
+      expect(ZfaTaskCheckpointMockData.list(), hasLength(10));
+
+      final sample = ZfaTaskCheckpointMockData.single(seed: 0);
+      expect(
+        sample.hashCode,
+        Object.hashAll(<Object?>[
+          sample.taskId,
+          sample.sequence,
+          sample.phase,
+          sample.data,
+        ]),
+      );
+      final wire = sample.toWire();
+      expect(
+        ZfaTaskCheckpoint.fromWire({
+          ...wire,
+          'schemaVersion': 1,
+        }, mode: ZorphyWireMode.strict).isOk,
+        isTrue,
+      );
+      // Both envelope rejections name the same pointer, so a consumer can
+      // map the violation back onto the envelope field.
+      expect(
+        singleViolation(
+          ZfaTaskCheckpoint.fromWire({...wire, 'schemaVersion': '1'}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaTaskCheckpoint.fromWire({...wire, 'schemaVersion': 2}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaTaskCheckpoint.fromWire({...wire, 'phase': 1}),
+        ).actual,
+        'int ("1")',
+      );
+      // Describing a 65-character wrong-typed value must not throw: the
+      // description keeps the first 60 characters plus the ellipsis, and a
+      // clip that reached past the start of the string would raise instead.
+      expect(
+        () => ZfaTaskCheckpoint.fromWire({...wire, 'sequence': 'x' * 65}),
+        returnsNormally,
+      );
+      // Describing a 65-character wrong-typed value must not throw: the
+      // description keeps the first 60 characters plus the ellipsis, and a
+      // clip that reached past the start of the string would raise instead.
+      expect(
+        () => ZfaTaskRecord.fromWire({...wire, 'attempt': 'x' * 65}),
+        returnsNormally,
+      );
+    });
+
+    test('ZfaIdempotencyRecord', () {
+      expectPointers(
+        'ZfaIdempotencyRecord',
+        const ['/key', '/fingerprint', '/result', '/committed'],
+        ZfaIdempotencyRecordFields.all.map((field) => field.pointer),
+        [
+          ZfaIdempotencyRecord.lenses.key.path,
+          ZfaIdempotencyRecord.lenses.fingerprint.path,
+          ZfaIdempotencyRecord.lenses.result.path,
+          ZfaIdempotencyRecord.lenses.committed.path,
+        ],
+        (pointer) => ZfaIdempotencyRecord.resolvePath(pointer)?.path,
+      );
+
+      final seeded = ZfaIdempotencyRecordMockData.single(seed: 1);
+      expect(seeded.key, 'key-1');
+      expect(seeded.fingerprint, 'fingerprint-1');
+      expect(seeded.result, 'result-1');
+      expect(seeded.committed, isFalse);
+      expect(ZfaIdempotencyRecordMockData.list(), hasLength(10));
+
+      final sample = ZfaIdempotencyRecordMockData.single(seed: 0);
+      expect(
+        sample.hashCode,
+        Object.hashAll(<Object?>[
+          sample.key,
+          sample.fingerprint,
+          sample.result,
+          sample.committed,
+        ]),
+      );
+      final wire = sample.toWire();
+      expect(
+        ZfaIdempotencyRecord.fromWire({
+          ...wire,
+          'schemaVersion': 1,
+        }, mode: ZorphyWireMode.strict).isOk,
+        isTrue,
+      );
+      // Both envelope rejections name the same pointer, so a consumer can
+      // map the violation back onto the envelope field.
+      expect(
+        singleViolation(
+          ZfaIdempotencyRecord.fromWire({...wire, 'schemaVersion': '1'}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaIdempotencyRecord.fromWire({...wire, 'schemaVersion': 2}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaIdempotencyRecord.fromWire({...wire, 'key': 1}),
+        ).actual,
+        'int ("1")',
+      );
+      // Describing a 65-character wrong-typed value must not throw: the
+      // description keeps the first 60 characters plus the ellipsis, and a
+      // clip that reached past the start of the string would raise instead.
+      expect(
+        () => ZfaIdempotencyRecord.fromWire({...wire, 'committed': 'x' * 65}),
+        returnsNormally,
+      );
+    });
+
+    test('ZfaOutboxEntry', () {
+      expectPointers(
+        'ZfaOutboxEntry',
+        const ['/entryId', '/entityType', '/entityKey', '/patch', '/sequence'],
+        ZfaOutboxEntryFields.all.map((field) => field.pointer),
+        [
+          ZfaOutboxEntry.lenses.entryId.path,
+          ZfaOutboxEntry.lenses.entityType.path,
+          ZfaOutboxEntry.lenses.entityKey.path,
+          ZfaOutboxEntry.lenses.patch.path,
+          ZfaOutboxEntry.lenses.sequence.path,
+        ],
+        (pointer) => ZfaOutboxEntry.resolvePath(pointer)?.path,
+      );
+
+      final seeded = ZfaOutboxEntryMockData.single(seed: 1);
+      expect(seeded.entryId, 'entryid-1');
+      expect(seeded.entityType, 'entitytype-1');
+      expect(seeded.entityKey, 'entitykey-1');
+      expect(seeded.patch, 'patch-1');
+      expect(seeded.sequence, 338);
+      expect(ZfaOutboxEntryMockData.list(), hasLength(10));
+
+      final wire = ZfaOutboxEntryMockData.single(seed: 0).toWire();
+      expect(
+        ZfaOutboxEntry.fromWire({
+          ...wire,
+          'schemaVersion': 1,
+        }, mode: ZorphyWireMode.strict).isOk,
+        isTrue,
+      );
+      // Both envelope rejections name the same pointer, so a consumer can
+      // map the violation back onto the envelope field.
+      expect(
+        singleViolation(
+          ZfaOutboxEntry.fromWire({...wire, 'schemaVersion': '1'}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaOutboxEntry.fromWire({...wire, 'schemaVersion': 2}),
+        ).path,
+        '/schemaVersion',
+      );
+      expect(
+        singleViolation(
+          ZfaOutboxEntry.fromWire({...wire, 'entryId': 1}),
+        ).actual,
+        'int ("1")',
+      );
+      // Describing a 65-character wrong-typed value must not throw: the
+      // description keeps the first 60 characters plus the ellipsis, and a
+      // clip that reached past the start of the string would raise instead.
+      expect(
+        () => ZfaOutboxEntry.fromWire({...wire, 'sequence': 'x' * 65}),
+        returnsNormally,
+      );
     });
   });
 

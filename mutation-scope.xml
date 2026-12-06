@@ -205,6 +205,18 @@
       `;`), so the four concrete leaf `toWire` bodies with the same default
       stay fully mutable.
     -->
+    <!--
+      Equivalent mutant (ZFC-017): the mock seeders' `sequence: seed % 97 + 337`
+      (and `attempt: seed % 97 + 237` in zfa_task_record). The
+      `builtin.number.negative_0` mutation negates the divisor, and Dart's `%`
+      is Euclidean — its result lies in `[0, |divisor|)`, so `a % 97 == a % -97`
+      for every int `a` (measured over 0, +/-1, +/-97, 238 and the seeders' own
+      seeds: identical for all). No test can distinguish the mutant. The pattern
+      is anchored on the `% 97 ` divisor alone, so the `+ 337` / `+ 237` add
+      mutants stay live and are killed by the `single(seed: 1)` stride pins in
+      test/unit/durable/durable_records_wire_matrix_test.dart.
+    -->
+    <regex pattern="% 97 "/>
     <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
   </exclude>
   <commands>
