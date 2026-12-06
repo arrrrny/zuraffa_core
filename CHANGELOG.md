@@ -1,3 +1,17 @@
+## 8.0.0-dev.8
+
+- **Release hygiene since `8.0.0-dev.7`**: the post-bump review fixes from the
+  dev.7 release PR (#104) — merge-artifact resolution (layer-spec factory
+  conflict, duplicate virtual clock, orphaned surface-test blocks), the example
+  rewritten against the #79 async API, and branch-side gate alignment with the
+  #81 effect-domain contract — plus the `ZfaIdempotencyRecord` equality matrix
+  test (#111, shard-0 mutation gate). No new runtime behavior.
+- **Re-affirms the durable-substrate contract deltas** (#76, PR #96 — `Result`
+  helpers, the `ZfaWalRecord` codec, `ZfaOutboxEntry`, the sealed-union
+  variants, and the row-6 `ZfaPersistenceDescriptor` union). These have shipped
+  since `8.0.0-dev.7`; this release exists so consumers awaiting a fresh core
+  release can proceed.
+
 ## 8.0.0-dev.7
 
 - **The durable task engine ships** (#79, re-landing the content orphaned by
