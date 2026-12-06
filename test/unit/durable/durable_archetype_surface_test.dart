@@ -20,13 +20,12 @@ import 'package:zuraffa_core/src/durable/wal/zfa_wal_journal.dart';
 /// `ZorphyCollections.equals` argument swap).
 typedef _Probe = ({bool isOk, List<FieldViolation> violations});
 
-typedef _Decode =
-    _Probe Function(
-      Map<String, Object?> raw, {
-      int depth,
-      int maxDepth,
-      ZorphyWireMode mode,
-    });
+typedef _Decode = _Probe Function(
+  Map<String, Object?> raw, {
+  int depth,
+  int maxDepth,
+  ZorphyWireMode mode,
+});
 
 /// One generated `@ZorphyValue` record's surface, as closures over its own
 /// static members (the concrete class is the public surface; nothing reflective

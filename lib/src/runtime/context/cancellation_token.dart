@@ -23,9 +23,8 @@ class CancellationToken {
   CancellationToken._({
     required this.parent,
     required bool cancelled,
-    required Object? reason,
-  }) : _isCancelled = cancelled,
-       _reason = reason;
+    required this._reason,
+  }) : _isCancelled = cancelled;
 
   /// A fresh, independent root token that is not cancelled.
   factory CancellationToken() =>

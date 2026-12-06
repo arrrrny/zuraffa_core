@@ -1,3 +1,11 @@
+## 8.0.0-dev.9
+
+- **Zorphy 3.1.0 bump**: `zorphy` and `zorphy_annotation` constraints raised
+  from `^3.0.3` to `^3.1.0` (#107, PR #120). Required by `zuraffa_codegen`'s
+  upgrade to the same floor.
+- **Format fix**: `dart format` applied across all 134 files (36 changed),
+  resolving the CI format gate failure on the PR.
+
 ## Unreleased
 
 - **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision

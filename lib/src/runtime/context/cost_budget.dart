@@ -59,12 +59,10 @@ class CostBudget {
     required this.maxTokens,
     required this.maxUsd,
     required this.maxRequests,
-    required int spentTokens,
-    required double spentUsd,
-    required int spentRequests,
-  }) : _spentTokens = spentTokens,
-       _spentUsd = spentUsd,
-       _spentRequests = spentRequests;
+    required this._spentTokens,
+    required this._spentUsd,
+    required this._spentRequests,
+  });
 
   final int _spentTokens;
   final double _spentUsd;

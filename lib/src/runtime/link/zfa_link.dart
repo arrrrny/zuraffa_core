@@ -61,8 +61,7 @@ abstract interface class ZfaLink<T> {
 /// cannot keep up ([StreamBackpressurePolicy]); without one the incoming
 /// stream buffers without bound while the consumer is paused.
 abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
-  _ZfaLinkBase(this._decoder, {StreamBackpressurePolicy? backpressure})
-    : _backpressure = backpressure {
+  _ZfaLinkBase(this._decoder, {this._backpressure}) {
     _controller = StreamController<ZorphyPatch<T>>(
       onPause: () => _paused = Completer<void>(),
       onResume: () {
@@ -165,16 +164,15 @@ final class InMemoryZfaLink<T> extends _ZfaLinkBase<T> {
 
 /// An [ZfaLink] over a pair of isolate ports (ZFC-011).
 final class IsolateZfaLink<T> extends _ZfaLinkBase<T> {
-  /// Creates a link that sends on [outgoing] and receives on [incoming],
+  /// Creates a link that sends on [_outgoing] and receives on [incoming],
   /// decoding frames through [decoder], bounding their delivery with
   /// [backpressure] when given.
   IsolateZfaLink({
-    required SendPort outgoing,
+    required this._outgoing,
     required ReceivePort incoming,
     required ZfaPatchDecoder<T> decoder,
     StreamBackpressurePolicy? backpressure,
-  }) : _outgoing = outgoing,
-       super(decoder, backpressure: backpressure) {
+  }) : super(decoder, backpressure: backpressure) {
     _subscription = incoming.listen(receive);
   }
 

@@ -63,23 +63,20 @@ void main() {
       }
     });
 
-    test(
-      'append replaces an existing record at any index, not only the first',
-      () async {
-        final storage = InMemoryJournalStorage();
-        final first = walRecord(sequence: 1, digest: 'd1');
-        final second = walRecord(sequence: 2, digest: 'd2');
-        await storage.append(first);
-        await storage.append(second);
-        // The second record sits at index 1: a replace-in-place check written as
-        // `index == 0` would append a duplicate instead.
-        await storage.append(second.copyWith(status: ZfaWalStatus.committed));
-        final all = await storage.readAll();
-        expect(all, hasLength(2));
-        expect(all.last.recordId, second.recordId);
-        expect(all.last.status, ZfaWalStatus.committed);
-      },
-    );
+    test('append replaces an existing record at any index, not only the first', () async {
+      final storage = InMemoryJournalStorage();
+      final first = walRecord(sequence: 1, digest: 'd1');
+      final second = walRecord(sequence: 2, digest: 'd2');
+      await storage.append(first);
+      await storage.append(second);
+      // The second record sits at index 1: a replace-in-place check written as
+      // `index == 0` would append a duplicate instead.
+      await storage.append(second.copyWith(status: ZfaWalStatus.committed));
+      final all = await storage.readAll();
+      expect(all, hasLength(2));
+      expect(all.last.recordId, second.recordId);
+      expect(all.last.status, ZfaWalStatus.committed);
+    });
 
     test('markCommitted flips the named record at any index', () async {
       final storage = InMemoryJournalStorage();
