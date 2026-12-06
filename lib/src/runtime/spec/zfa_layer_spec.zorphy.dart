@@ -101,8 +101,7 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
       violations: <FieldViolation>[
         FieldViolation(
           path: '/kind',
-          expected:
-              'String (one of: in_memory_persistence_descriptor, hive_ce_persistence_descriptor, sqlite_persistence_descriptor, file_wal_persistence_descriptor)',
+          expected: 'String (one of: in_memory_persistence_descriptor, hive_ce_persistence_descriptor, sqlite_persistence_descriptor, file_wal_persistence_descriptor)',
           actual: _boundaryDescribe(tag),
         ),
       ],

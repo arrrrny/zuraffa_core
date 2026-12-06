@@ -369,22 +369,19 @@ void main() {
       expect(caught, isA<ZfaContextAbortedException>());
     });
 
-    test(
-      'ZfaContextAbortedException exposes the typed failure and a readable toString',
-      () {
-        final cancelled = ZfaContext.root();
-        cancelled.cancellation.cancel('boom');
-        try {
-          cancelled.throwIfCancelled();
-          fail('expected ZfaContextAbortedException');
-        } on ZfaContextAbortedException catch (e) {
-          expect(e.failure, isA<CancelledFailure>());
-          expect(e.message, contains('boom'));
-          expect(e.toString(), contains('ZfaContextAbortedException'));
-          expect(e.toString(), contains('boom'));
-        }
-      },
-    );
+    test('ZfaContextAbortedException exposes the typed failure and a readable toString', () {
+      final cancelled = ZfaContext.root();
+      cancelled.cancellation.cancel('boom');
+      try {
+        cancelled.throwIfCancelled();
+        fail('expected ZfaContextAbortedException');
+      } on ZfaContextAbortedException catch (e) {
+        expect(e.failure, isA<CancelledFailure>());
+        expect(e.message, contains('boom'));
+        expect(e.toString(), contains('ZfaContextAbortedException'));
+        expect(e.toString(), contains('boom'));
+      }
+    });
 
     test('root accepts explicit traceId, cancellation and clock overrides', () {
       final token = CancellationToken()..cancel('preset');

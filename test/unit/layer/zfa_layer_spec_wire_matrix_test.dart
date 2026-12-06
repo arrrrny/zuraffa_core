@@ -264,15 +264,17 @@ void main() {
           const {'kind': 'hive_ce_persistence_descriptor', 'boxName': 'b'},
           depth: 65,
         ),
-        'SqlitePersistenceDescriptor':
-            SqlitePersistenceDescriptor.fromWire(const {
-              'kind': 'sqlite_persistence_descriptor',
-              'tasksTable': 'a',
-              'checkpointsTable': 'b',
-              'idempotencyTable': 'c',
-              'journalTable': 'd',
-              'outboxTable': 'e',
-            }, depth: 65),
+        'SqlitePersistenceDescriptor': SqlitePersistenceDescriptor.fromWire(
+          const {
+            'kind': 'sqlite_persistence_descriptor',
+            'tasksTable': 'a',
+            'checkpointsTable': 'b',
+            'idempotencyTable': 'c',
+            'journalTable': 'd',
+            'outboxTable': 'e',
+          },
+          depth: 65,
+        ),
         'FileWalPersistenceDescriptor': FileWalPersistenceDescriptor.fromWire(
           const {
             'kind': 'file_wal_persistence_descriptor',
@@ -907,9 +909,9 @@ void main() {
   group('copyWith sentinels', () {
     test('an explicit null keeps the current value', () {
       expect(
-        HiveCePersistenceDescriptor.fromTrusted(
-          boxName: 'x',
-        ).copyWith(boxName: null).boxName,
+        HiveCePersistenceDescriptor.fromTrusted(boxName: 'x')
+            .copyWith(boxName: null)
+            .boxName,
         'x',
       );
       final sqlite = SqlitePersistenceDescriptor.fromTrusted(
@@ -931,9 +933,9 @@ void main() {
 
     test('a supplied value replaces', () {
       expect(
-        HiveCePersistenceDescriptor.fromTrusted(
-          boxName: 'x',
-        ).copyWith(boxName: 'y').boxName,
+        HiveCePersistenceDescriptor.fromTrusted(boxName: 'x')
+            .copyWith(boxName: 'y')
+            .boxName,
         'y',
       );
       final sqlite = SqlitePersistenceDescriptor.fromTrusted(
@@ -966,9 +968,9 @@ void main() {
 
     test('the union rotation covers every variant', () {
       expect(
-        ZfaPersistenceDescriptorMockData.list(
-          count: 8,
-        ).map((d) => d.runtimeType).toList(),
+        ZfaPersistenceDescriptorMockData.list(count: 8)
+            .map((d) => d.runtimeType)
+            .toList(),
         <Type>[
           InMemoryPersistenceDescriptor,
           HiveCePersistenceDescriptor,
@@ -1001,9 +1003,9 @@ void main() {
       expect(node.journalTable, 'journaltable-2');
       expect(node.outboxTable, 'outboxtable-2');
       expect(
-        SqlitePersistenceDescriptorMockData.list(
-          count: 2,
-        ).map((n) => n.tasksTable).toList(),
+        SqlitePersistenceDescriptorMockData.list(count: 2)
+            .map((n) => n.tasksTable)
+            .toList(),
         <String>['taskstable-0', 'taskstable-1'],
       );
     });

@@ -233,8 +233,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
         violations: <FieldViolation>[
           FieldViolation(
             path: '/kind',
-            expected:
-                'String (one of: async_slice_idle, async_slice_loading, async_slice_ready, async_slice_failed)',
+            expected: 'String (one of: async_slice_idle, async_slice_loading, async_slice_ready, async_slice_failed)',
             actual: kind.runtimeType.toString(),
           ),
         ],
