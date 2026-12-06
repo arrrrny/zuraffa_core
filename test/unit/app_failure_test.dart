@@ -133,22 +133,19 @@ void main() {
       },
     );
 
-    test(
-      'an already-typed AppFailure normalizes idempotently and logs nothing',
-      () async {
-        // The early `error is $AppFailure` return must stay BEFORE the log: an
-        // already-typed failure crossing a boundary twice is not a normalization.
-        final records = <LogRecord>[];
-        final sub = Logger('zuraffa_core.failure').onRecord.listen(records.add);
-        addTearDown(sub.cancel);
+    test('an already-typed AppFailure normalizes idempotently and logs nothing', () async {
+      // The early `error is $AppFailure` return must stay BEFORE the log: an
+      // already-typed failure crossing a boundary twice is not a normalization.
+      final records = <LogRecord>[];
+      final sub = Logger('zuraffa_core.failure').onRecord.listen(records.add);
+      addTearDown(sub.cancel);
 
-        final typed = $NetworkFailure(message: 'm');
-        expect($AppFailure.from(typed, StackTrace.current), same(typed));
-        await pumpEventQueue();
+      final typed = $NetworkFailure(message: 'm');
+      expect($AppFailure.from(typed, StackTrace.current), same(typed));
+      await pumpEventQueue();
 
-        expect(records, isEmpty);
-      },
-    );
+      expect(records, isEmpty);
+    });
   });
 
   group(

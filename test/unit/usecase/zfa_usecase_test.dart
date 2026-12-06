@@ -356,9 +356,9 @@ void main() {
     test('dropLatest drops the newest emission on overflow', () async {
       final source = StreamController<int>();
       final received = <int>[];
-      final subscription = StreamBackpressurePolicy.dropLatest(
-        capacity: 2,
-      ).pipe(source.stream).listen(received.add);
+      final subscription = StreamBackpressurePolicy.dropLatest(capacity: 2)
+          .pipe(source.stream)
+          .listen(received.add);
       await Future<void>.delayed(Duration.zero);
       subscription.pause();
       await Future<void>.delayed(Duration.zero);
@@ -447,9 +447,9 @@ void main() {
       final source = StreamController<int>();
       final received = <int>[];
       final done = Completer<void>();
-      StreamBackpressurePolicy.dropOldest(
-        capacity: 1,
-      ).pipe(source.stream).listen(received.add, onDone: () => done.complete());
+      StreamBackpressurePolicy.dropOldest(capacity: 1)
+          .pipe(source.stream)
+          .listen(received.add, onDone: () => done.complete());
       for (final value in const <int>[1, 2, 3]) {
         source.add(value);
       }
@@ -462,9 +462,9 @@ void main() {
       final source = StreamController<int>();
       final received = <int>[];
       final done = Completer<void>();
-      final subscription = StreamBackpressurePolicy.dropOldest(
-        capacity: 3,
-      ).pipe(source.stream).listen(received.add, onDone: () => done.complete());
+      final subscription = StreamBackpressurePolicy.dropOldest(capacity: 3)
+          .pipe(source.stream)
+          .listen(received.add, onDone: () => done.complete());
       await Future<void>.delayed(Duration.zero);
       subscription.pause();
       await Future<void>.delayed(Duration.zero);

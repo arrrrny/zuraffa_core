@@ -356,45 +356,42 @@ void main() {
       expect(await storage.readUncommitted(), isEmpty);
     });
 
-    test(
-      'recover stops at the first replaySafe=false record with InterruptedFailure',
-      () async {
-        final storage = InMemoryJournalStorage();
-        final calls = <String>[];
-        final supervisor = ZfaSupervisor(storage: storage)
-          ..registerUseCase<_Intent, String>(
-            intentName: _intentName,
-            decodeIntent: _decode,
-            useCase: _OkUseCase(calls: calls),
-          );
-        await storage.append(
-          ZfaWalRecord.fromTrusted(
-            sequence: 1,
-            intentName: _intentName,
-            intentDigest: 'd1',
-            wirePayload: _encode(const _Intent('unsafe')),
-            replaySafe: false,
-            status: ZfaWalStatus.pending,
-          ),
+    test('recover stops at the first replaySafe=false record with InterruptedFailure', () async {
+      final storage = InMemoryJournalStorage();
+      final calls = <String>[];
+      final supervisor = ZfaSupervisor(storage: storage)
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _OkUseCase(calls: calls),
         );
-        await storage.append(
-          ZfaWalRecord.fromTrusted(
-            sequence: 2,
-            intentName: _intentName,
-            intentDigest: 'd2',
-            wirePayload: _encode(const _Intent('after')),
-            replaySafe: true,
-            status: ZfaWalStatus.pending,
-          ),
-        );
-        final recovered = await supervisor.recover(ZfaContext.root());
-        final failure = recovered.fold((_) => fail('expected Err'), (f) => f);
-        expect(failure, isA<InterruptedFailure>());
-        expect(failure.code, 'wal_unsafe_intent_interrupted');
-        expect(calls, isEmpty);
-        expect(await storage.readUncommitted(), hasLength(2));
-      },
-    );
+      await storage.append(
+        ZfaWalRecord.fromTrusted(
+          sequence: 1,
+          intentName: _intentName,
+          intentDigest: 'd1',
+          wirePayload: _encode(const _Intent('unsafe')),
+          replaySafe: false,
+          status: ZfaWalStatus.pending,
+        ),
+      );
+      await storage.append(
+        ZfaWalRecord.fromTrusted(
+          sequence: 2,
+          intentName: _intentName,
+          intentDigest: 'd2',
+          wirePayload: _encode(const _Intent('after')),
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        ),
+      );
+      final recovered = await supervisor.recover(ZfaContext.root());
+      final failure = recovered.fold((_) => fail('expected Err'), (f) => f);
+      expect(failure, isA<InterruptedFailure>());
+      expect(failure.code, 'wal_unsafe_intent_interrupted');
+      expect(calls, isEmpty);
+      expect(await storage.readUncommitted(), hasLength(2));
+    });
 
     test('recover is bounded by recoveryBound', () async {
       final storage = InMemoryJournalStorage();

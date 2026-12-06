@@ -259,58 +259,55 @@ void main() {
     });
   });
 
-  group(
-    'control — a backend that only acts off the contract is still accepted',
-    () {
-      // Each backend below deviates only at an input the pristine suite never
-      // offers (a negative instant, a negative completion stamp), so the suite
-      // accepts it. These controls are the killers of the suite's SIGN
-      // mutants: when a literal flips to its negative the input IS offered,
-      // the backend deviates, and the control goes red.
-      Future<Set<String>> run(
-        ZfaIdempotencyStorage Function(InMemoryIdempotencyStorage) wrap,
-      ) => _rejections(
-        (recorder) =>
-            runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>(
-              harness: recorder.harness,
-              createBackingStore: () async => InMemoryIdempotencyStorage(),
-              openHandle: (inner) async => wrap(inner),
-              closeHandle: (_) async {},
-            ),
-      );
+  group('control — a backend that only acts off the contract is still accepted', () {
+    // Each backend below deviates only at an input the pristine suite never
+    // offers (a negative instant, a negative completion stamp), so the suite
+    // accepts it. These controls are the killers of the suite's SIGN
+    // mutants: when a literal flips to its negative the input IS offered,
+    // the backend deviates, and the control goes red.
+    Future<Set<String>> run(
+      ZfaIdempotencyStorage Function(InMemoryIdempotencyStorage) wrap,
+    ) => _rejections(
+      (recorder) =>
+          runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>(
+            harness: recorder.harness,
+            createBackingStore: () async => InMemoryIdempotencyStorage(),
+            openHandle: (inner) async => wrap(inner),
+            closeHandle: (_) async {},
+          ),
+    );
 
-      test(
-        'grants a takeover only at a negative instant (release 4999 probe)',
-        () async {
-          expect(
-            await run((inner) => _GrantsAtNegativeInstant(inner, onAttempt: 3)),
-            isEmpty,
-            reason:
-                'the pristine suite offered a negative instant to the release '
-                'test\'s third acquire — the control is no longer off-contract',
-          );
-        },
+    test(
+      'grants a takeover only at a negative instant (release 4999 probe)',
+      () async {
+        expect(
+          await run((inner) => _GrantsAtNegativeInstant(inner, onAttempt: 3)),
+          isEmpty,
+          reason:
+              'the pristine suite offered a negative instant to the release '
+              'test\'s third acquire — the control is no longer off-contract',
+        );
+      },
+    );
+    test('evicts everything at a negative cutoff', () async {
+      expect(
+        await run((inner) => _EvictsAllOnNegativeCutoff(inner, onCompact: 1)),
+        isEmpty,
+        reason:
+            'the pristine suite offered a negative cutoff to the compact '
+            'test\'s first compaction — the control is no longer off-contract',
       );
-      test('evicts everything at a negative cutoff', () async {
-        expect(
-          await run((inner) => _EvictsAllOnNegativeCutoff(inner, onCompact: 1)),
-          isEmpty,
-          reason:
-              'the pristine suite offered a negative cutoff to the compact '
-              'test\'s first compaction — the control is no longer off-contract',
-        );
-      });
-      test('keeps negatively-stamped seals on compaction', () async {
-        expect(
-          await run((inner) => _KeepsNegativeCompletions(inner, onCompact: 1)),
-          isEmpty,
-          reason:
-              'the pristine suite offered a negative completion stamp to a '
-              'compaction — the control is no longer off-contract',
-        );
-      });
-    },
-  );
+    });
+    test('keeps negatively-stamped seals on compaction', () async {
+      expect(
+        await run((inner) => _KeepsNegativeCompletions(inner, onCompact: 1)),
+        isEmpty,
+        reason:
+            'the pristine suite offered a negative completion stamp to a '
+            'compaction — the control is no longer off-contract',
+      );
+    });
+  });
 
   group('ZfaTaskStorage — the suite rejects a backend that', () {
     Future<Set<String>> run(

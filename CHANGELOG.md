@@ -1,3 +1,13 @@
+## Unreleased
+
+- **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision
+  is Dart 3.13, so the declared floor now matches it. This drops the
+  `3.8.0`–`3.12.x` range — the published `8.0.0-dev.N` line will no longer
+  resolve on those SDKs. The cost is contained: this package publishes only on
+  the prerelease `8.0.0-dev.N` line, version-locked with `zuraffa` /
+  `zuraffa_codegen`, and the fleet pins Dart 3.14.0. No runtime behavior
+  changes.
+
 ## 8.0.0-dev.8
 
 - **Release hygiene since `8.0.0-dev.7`**: the post-bump review fixes from the

@@ -145,30 +145,27 @@ void main() {
       },
     );
 
-    test(
-      'a raw error from a use case is normalized into a typed failure',
-      () async {
-        final controller = ZfaDefaultController<Product, _ThrowUseCase>(
-          descriptor: descriptor,
-          useCase: const _ThrowUseCase(),
-          owner: Object(),
-        );
+    test('a raw error from a use case is normalized into a typed failure', () async {
+      final controller = ZfaDefaultController<Product, _ThrowUseCase>(
+        descriptor: descriptor,
+        useCase: const _ThrowUseCase(),
+        owner: Object(),
+      );
 
-        final result = await controller.dispatch(
-          const _LoadProductIntent('p1'),
-          ZfaContext.root(),
-        );
+      final result = await controller.dispatch(
+        const _LoadProductIntent('p1'),
+        ZfaContext.root(),
+      );
 
-        // The raw StateError never escapes — it crosses as an UnexpectedFailure.
-        expect(result, isA<Err<Product?, AppFailure>>());
-        final slice = controller.status.value;
-        expect(slice, isA<AsyncSliceFailed<Product>>());
-        expect(
-          (slice as AsyncSliceFailed<Product>).failure,
-          isA<UnexpectedFailure>(),
-        );
-      },
-    );
+      // The raw StateError never escapes — it crosses as an UnexpectedFailure.
+      expect(result, isA<Err<Product?, AppFailure>>());
+      final slice = controller.status.value;
+      expect(slice, isA<AsyncSliceFailed<Product>>());
+      expect(
+        (slice as AsyncSliceFailed<Product>).failure,
+        isA<UnexpectedFailure>(),
+      );
+    });
 
     test(
       'a failed refresh surfaces the last good value as staleData',
