@@ -327,6 +327,26 @@
       expression stays live.
     -->
     <regex pattern="padLeft\(16, '0'\)"/>
+    <!--
+      Equivalent mutants (ZFC-017) in InMemoryTaskStorage.compactCompletedBefore:
+        - `builtin.op.leq_1` turns `_terminalOrder.length <= keepCount` into
+          `<`. The guards differ only when the length EQUALS the keep count, and
+          the mutated branch then computes `evictCount = 0`, `sublist(0, 0)` and
+          `removeRange(0, 0)` — both empty, so the state is identical. The `==`
+          mutation of the same guard is NOT equivalent (it runs for
+          length < keepCount, where `evictCount` goes negative and
+          `sublist(0, -1)` throws) and stays live, killed by the
+          "compaction below the keep count is a no-op" test.
+        - `builtin.function.removeVoidCall2` drops
+          `_terminalOrder.removeRange(0, evictCount)`. The kept tombstones are
+          exactly the evicted prefix, in order, so every later call recounts them
+          into `evictCount` and re-evicts that same prefix (removing ids that are
+          already gone); the live tail keeps its position and the last `keepCount`
+          live ids still survive. The loop that removes the tasks/checkpoints is
+          NOT excluded and stays live.
+    -->
+    <regex pattern="_terminalOrder\.length <= keepCount"/>
+    <regex pattern="\}\s*_terminalOrder\.removeRange\(0, evictCount\);"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
