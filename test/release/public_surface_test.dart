@@ -299,6 +299,11 @@ void main() {
           'HiveCePersistenceDescriptor',
           'SqlitePersistenceDescriptor',
           'FileWalPersistenceDescriptor',
+          'ZfaPool',
+          'ZfaPoolStats',
+          'ZfaPoolFailure',
+          'ZfaPoolClosedFailure',
+          'ZfaPoolConfigurationFailure',
         ]),
       );
 

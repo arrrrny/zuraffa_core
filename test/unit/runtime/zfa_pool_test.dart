@@ -1,0 +1,292 @@
+import 'dart:async';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+void main() {
+  group('ZfaPool configuration', () {
+    test('rejects a capacity below one with a typed configuration failure', () {
+      expect(() => ZfaPool(0), throwsA(isA<ZfaPoolConfigurationFailure>()));
+      expect(() => ZfaPool(-3), throwsA(isA<ZfaPoolConfigurationFailure>()));
+    });
+
+    test('a configuration failure carries the offending capacity', () {
+      try {
+        ZfaPool(0);
+        fail('expected ZfaPoolConfigurationFailure');
+      } on ZfaPoolConfigurationFailure catch (failure) {
+        expect(failure.maxAllocated, 0);
+        expect(failure.message, contains('>= 1'));
+      }
+    });
+
+    test('the typed failures render a runtime-type prefixed message', () {
+      expect(
+        const ZfaPoolClosedFailure().toString(),
+        'ZfaPoolClosedFailure: Cannot acquire a resource from a closed ZfaPool.',
+      );
+      expect(
+        const ZfaPoolConfigurationFailure(7).toString(),
+        contains('ZfaPoolConfigurationFailure:'),
+      );
+    });
+  });
+
+  group('ZfaPoolStats', () {
+    test('compares by value and renders a stable summary', () {
+      const a = ZfaPoolStats(
+        allocated: 1,
+        available: 1,
+        queued: 2,
+        maxAllocated: 2,
+      );
+      const b = ZfaPoolStats(
+        allocated: 1,
+        available: 1,
+        queued: 2,
+        maxAllocated: 2,
+      );
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(a.toString(), contains('ZfaPoolStats('));
+    });
+
+    test('differs when any single counter differs', () {
+      const base = ZfaPoolStats(
+        allocated: 1,
+        available: 1,
+        queued: 0,
+        maxAllocated: 2,
+      );
+      expect(
+        base,
+        isNot(
+          const ZfaPoolStats(
+            allocated: 9,
+            available: 1,
+            queued: 0,
+            maxAllocated: 2,
+          ),
+        ),
+      );
+      expect(
+        base,
+        isNot(
+          const ZfaPoolStats(
+            allocated: 1,
+            available: 9,
+            queued: 0,
+            maxAllocated: 2,
+          ),
+        ),
+      );
+      expect(
+        base,
+        isNot(
+          const ZfaPoolStats(
+            allocated: 1,
+            available: 1,
+            queued: 9,
+            maxAllocated: 2,
+          ),
+        ),
+      );
+      expect(
+        base,
+        isNot(
+          const ZfaPoolStats(
+            allocated: 1,
+            available: 1,
+            queued: 0,
+            maxAllocated: 9,
+          ),
+        ),
+      );
+      expect(base, isNot(9));
+    });
+  });
+
+  group('ZfaPool admission', () {
+    test('admits up to the bound and never over-admits', () async {
+      final pool = ZfaPool(2);
+      var peak = 0;
+      var active = 0;
+
+      final first = pool.withResource<int>(() async {
+        active++;
+        peak = active > peak ? active : peak;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        active--;
+        return 1;
+      });
+      final second = pool.withResource<int>(() async {
+        active++;
+        peak = active > peak ? active : peak;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        active--;
+        return 2;
+      });
+      final third = pool.withResource<int>(() async {
+        active++;
+        peak = active > peak ? active : peak;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        active--;
+        return 3;
+      });
+
+      expect(pool.stats.queued, 1);
+      expect(await Future.wait<int>([first, second, third]), <int>[1, 2, 3]);
+      expect(peak, 2);
+      expect(
+        pool.stats,
+        const ZfaPoolStats(
+          allocated: 0,
+          available: 2,
+          queued: 0,
+          maxAllocated: 2,
+        ),
+      );
+      await pool.close();
+    });
+
+    test('admits waiters in FIFO order', () async {
+      final pool = ZfaPool(1);
+      final order = <String>[];
+      final gate = Completer<void>();
+
+      final holder = pool.withResource<void>(() => gate.future);
+      await Future<void>.delayed(Duration.zero);
+
+      final a = pool.withResource<void>(() async {
+        order.add('A');
+      });
+      final b = pool.withResource<void>(() async {
+        order.add('B');
+      });
+      final c = pool.withResource<void>(() async {
+        order.add('C');
+      });
+
+      gate.complete();
+      await Future.wait<void>([holder, a, b, c]);
+      expect(order, <String>['A', 'B', 'C']);
+      await pool.close();
+    });
+
+    test('releases the slot when the callback throws synchronously', () async {
+      final pool = ZfaPool(2);
+      await expectLater(
+        pool.withResource<void>(() => throw StateError('sync')),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        pool.stats,
+        const ZfaPoolStats(
+          allocated: 0,
+          available: 2,
+          queued: 0,
+          maxAllocated: 2,
+        ),
+      );
+      await pool.close();
+    });
+
+    test('releases the slot when the callback throws asynchronously', () async {
+      final pool = ZfaPool(2);
+      await expectLater(
+        pool.withResource<void>(() async => throw StateError('async')),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        pool.stats,
+        const ZfaPoolStats(
+          allocated: 0,
+          available: 2,
+          queued: 0,
+          maxAllocated: 2,
+        ),
+      );
+      await pool.close();
+    });
+  });
+
+  group('ZfaPool.withResources', () {
+    test(
+      'returns results in input order regardless of completion order',
+      () async {
+        final pool = ZfaPool(2);
+        Future<int> delayed(int value, int ms) async {
+          await Future<void>.delayed(Duration(milliseconds: ms));
+          return value;
+        }
+
+        final results = await pool.withResources<int>([
+          () => delayed(1, 30),
+          () => delayed(2, 10),
+          () => delayed(3, 1),
+        ]);
+        expect(results, <int>[1, 2, 3]);
+        await pool.close();
+      },
+    );
+
+    test('fails when any callback errors', () async {
+      final pool = ZfaPool(2);
+      await expectLater(
+        pool.withResources<int>([
+          () async => 1,
+          () async => throw StateError('boom'),
+        ]),
+        throwsA(isA<StateError>()),
+      );
+      await pool.close();
+    });
+  });
+
+  group('ZfaPool.close', () {
+    test('refuses new work once closed with a typed failure', () async {
+      final pool = ZfaPool(1);
+      await pool.close();
+      expect(pool.isClosed, isTrue);
+      await expectLater(
+        pool.withResource<void>(() async {}),
+        throwsA(isA<ZfaPoolClosedFailure>()),
+      );
+    });
+
+    test('waits for in-flight work to drain before completing', () async {
+      final pool = ZfaPool(1);
+      final gate = Completer<void>();
+      var finished = false;
+
+      final work = pool.withResource<void>(() async {
+        await gate.future;
+        finished = true;
+      });
+      final closing = pool.close();
+      expect(finished, isFalse);
+
+      gate.complete();
+      await work;
+      await closing;
+      expect(finished, isTrue);
+      expect(
+        pool.stats,
+        const ZfaPoolStats(
+          allocated: 0,
+          available: 1,
+          queued: 0,
+          maxAllocated: 1,
+        ),
+      );
+    });
+
+    test('is idempotent and returns the same completion future', () async {
+      final pool = ZfaPool(1);
+      final first = pool.close();
+      final second = pool.close();
+      expect(second, same(first));
+      await first;
+    });
+  });
+}

@@ -74,6 +74,7 @@
     <file>lib/src/runtime/state/async_slice.zorphy.dart</file>
     <file>lib/src/runtime/state/zfa_feature_state.dart</file>
     <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
+    <file>lib/src/runtime/zfa_pool.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
     <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
