@@ -67,14 +67,15 @@ void main() {
       },
     );
 
-    test('lib/src/durable accesses runtime primitives via runtime barrel', () {
+    test('lib/src/durable never imports the umbrella barrel', () {
       final durableFiles = _dartFilesIn(Directory('lib/src/durable'));
       final violations = <String>[];
       for (final file in durableFiles) {
         for (final uri in _directiveUris(file)) {
-          if (uri.contains('/runtime/') || uri.startsWith('../runtime')) {
-            violations.add('${file.path} uses relative runtime import "$uri"');
-          }
+          // The #81 effect-domain split made relative runtime imports legal:
+          // the durable domain MAY depend on the runtime domain (one-way —
+          // the release-side durable_runtime_boundary_test.dart enforces the
+          // illegal runtime -> durable direction).
           if (uri == 'package:zuraffa_core/zuraffa_core.dart') {
             violations.add('${file.path} imports umbrella barrel "$uri"');
           }
@@ -145,14 +146,16 @@ void main() {
       expect(legacyDirs.where((path) => Directory(path).existsSync()), isEmpty);
 
       // Execution kernel and durable state machines must remain 100%
-      // platform-neutral (no dart:io). SocketZfaLink in lib/src/link/ is
-      // the sole existing transport adapter permitted to use dart:io.
+      // platform-neutral (no dart:io). The #81 split made the link tier part
+      // of runtime, and SocketZfaLink in lib/src/runtime/link/ is the sole
+      // existing transport adapter permitted to use dart:io (the release-side
+      // dart_io_boundary_test.dart enforces that carve-out fail-closed).
       final platformNeutralFiles = <File>[
         File('lib/runtime.dart'),
         File('lib/durable.dart'),
         ..._dartFilesIn(Directory('lib/src/runtime')),
         ..._dartFilesIn(Directory('lib/src/durable')),
-      ];
+      ].where((file) => !file.path.startsWith('lib/src/runtime/link/'));
       final ioViolations = <String>[];
       for (final file in platformNeutralFiles) {
         for (final uri in _directiveUris(file)) {

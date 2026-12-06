@@ -332,12 +332,13 @@ void main() {
             'ZfaOutboxCodec',
             'ZfaOutboxEntry',
             'ZfaSupervisor',
-            'ZfaLink',
-            'SocketZfaLink',
             'InMemoryZfaStore',
           }),
           isEmpty,
         );
+        // The #81 effect-domain split kept the link tier inside runtime:
+        // ZfaLink/SocketZfaLink are runtime surface, deliberately absent from
+        // the exclusion list above.
       },
     );
 
@@ -387,7 +388,7 @@ void main() {
           ]),
         );
 
-        // Guard against false positives: durable.dart does not re-export runtime, link, or store types.
+        // Guard against false positives: durable.dart does not re-export runtime or link types.
         expect(
           durableSymbols.intersection(<String>{
             'ZfaUseCase',
@@ -397,7 +398,6 @@ void main() {
             'ZfaPersistenceDescriptor',
             'ZfaLink',
             'SocketZfaLink',
-            'InMemoryZfaStore',
           }),
           isEmpty,
         );
