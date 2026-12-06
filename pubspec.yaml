@@ -3,7 +3,7 @@ description: The hand-written runtime kernel of the Zuraffa v8 framework — Res
 version: 8.0.0-dev.8
 
 environment:
-  sdk: ^3.8.0
+  sdk: ^3.13.0
 
 dependencies:
   zorphy_annotation: ^3.0.3
