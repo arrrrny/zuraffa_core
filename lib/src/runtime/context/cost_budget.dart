@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-import '../failure/app_failure.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 /// A monotonic resource budget for an operation (ZFC-003).
 ///

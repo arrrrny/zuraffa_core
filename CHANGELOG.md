@@ -1,3 +1,27 @@
+## 8.0.0-dev.7
+
+- **The durable task engine ships** (#79, re-landing the content orphaned by
+  #92's stale-base merge): `ZfaTask`/`ZfaTaskRunner`/`ZfaTaskRegistry` with
+  declarative phase graphs, checkpointing and reverse compensation
+  (`ZfaDurableUseCase`), `ZfaMemo`, `ZfaTaskStorage`/`ZfaTaskCheckpoint`
+  (Zorphy archetypes), and the `ZfaSupervisor` crash-recovery loop relocated to
+  `durable/supervisor/`.
+- **The lease-based idempotency store is the canonical #80 implementation**
+  (action plans 2–3): `executeOnce` with owner fencing, strict `>` lease
+  expiry, permanent crash-fencing for `ZfaReplayPolicy.unsafe`, cached-failure
+  replay through the Zorphy `AppFailure` codec, and `compactExpired`/`compactOlderThan`.
+- **`ZfaContextAbortedException` + the kernel clock** join the runtime
+  contract: a cooperative abort wraps the typed failure it selected, and every
+  kernel time read goes through the injectable `ZfaClock`
+  (`ZfaSystemClock`/`ZfaVirtualClock`).
+- **Shared storage conformance suites** (`lib/testing.dart`, action plan 6,
+  PR #103): `runTaskStorageConformanceSuite`,
+  `runIdempotencyStorageConformanceSuite`, `runJournalStorageConformanceSuite`,
+  `runOutboxStorageConformanceSuite` behind the `package:test`-free
+  `ZfaConformanceHarness`.
+- **`runtime/spec/zfa_layer_spec.dart` is the canonical layer-spec** (ctor
+  defaults + body-factory workaround); the `runtime/layer/` copy is folded in.
+
 ## 8.0.0-dev.6
 
 - **100% coverage gate restored on the durable substrate** (#94). The coverage

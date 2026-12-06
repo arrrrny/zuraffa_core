@@ -205,7 +205,7 @@ Future<void> main() async {
   _controller();
   _featureStateAndAsyncSlice();
   _syncOutbox();
-  _wal();
+  await _wal();
   await _reactionBus();
   await _links();
   _proof();
@@ -265,7 +265,8 @@ void _resultAndFailure() {
       CancelledFailure() ||
       NotFoundFailure() ||
       PolicyDeniedFailure() ||
-      UnexpectedFailure() => false,
+      UnexpectedFailure() ||
+      CompositeAbortFailure() => false,
     });
   }
   _check(retryable.where((r) => r).length == 5, 'five retryable variants');
@@ -885,40 +886,38 @@ void _featureStateAndAsyncSlice() {
 void _syncOutbox() {
   print('== Sync outbox ==');
 
-  // Conflict strategies.
+  // Conflict strategies (ZfaConflictStrategy is an enum since #79; the merge
+  // policy it feeds is `zfaMergeThreeWay(strategy:)`).
   final local = ProductPatch().withName('local');
   final remote = ProductPatch().withName('remote');
-  final t0 = DateTime(2026, 1, 1);
-  final t1 = DateTime(2026, 1, 2);
   _check(
-    const ZfaServerWins<Product>().resolve(
+    zfaMergeThreeWay<Product>(
           local: local,
           remote: remote,
-          localTime: t0,
-          remoteTime: t1,
-        ) ==
-        remote,
-    'server wins',
+          strategy: ZfaConflictStrategy.localWins,
+        )
+        is Ok<ZorphyPatch<Product>, AppFailure>,
+    'localWins composes divergent edits',
   );
   _check(
-    const ZfaClientWins<Product>().resolve(
+    zfaMergeThreeWay<Product>(
           local: local,
           remote: remote,
-          localTime: t0,
-          remoteTime: t1,
-        ) ==
-        local,
-    'client wins',
+          strategy: ZfaConflictStrategy.remoteWins,
+        )
+        is Ok<ZorphyPatch<Product>, AppFailure>,
+    'remoteWins composes divergent edits',
   );
   _check(
-    const ZfaLastWriteWins<Product>().resolve(
-          local: local,
-          remote: remote,
-          localTime: t0,
-          remoteTime: t1,
-        ) ==
-        remote,
-    'last write wins (remote newer)',
+    zfaMergeThreeWay<Product>(
+      local: local,
+      remote: remote,
+      strategy: ZfaConflictStrategy.failOnConflict,
+    ).fold(
+      (_) => false,
+      (f) => f is ConflictFailure && f.code == 'sync.conflict',
+    ),
+    'failOnConflict → sync.conflict',
   );
 
   // Three-way merge: disjoint edits compose.
@@ -940,31 +939,6 @@ void _syncOutbox() {
     ),
     'divergent → sync.conflict',
   );
-
-  // Outbox: enqueue composes, flush is atomic on conflict.
-  final outbox = ZfaSyncOutbox<Product, String>();
-  _check(outbox.isEmpty, 'outbox starts empty');
-  outbox.enqueue('p1', ProductPatch().withName('A'));
-  outbox.enqueue('p1', ProductPatch().withPrice(1.0));
-  _check(outbox.pendingCount == 1, 'enqueue composes per key');
-  _check(outbox.pendingKeys.single == 'p1', 'pendingKeys');
-
-  final flushOk = outbox.flush(<String, ZorphyPatch<Product>>{
-    // Disjoint from the local `name`/`price` edits on a different key path →
-    // the remote `name` would conflict, so use a key the local queue did not
-    // touch to keep the flush unambiguous.
-    'p2': ProductPatch().withName('server'),
-  });
-  _check(
-    flushOk is Ok<Map<String, ZorphyPatch<Product>>, AppFailure>,
-    'flush ok',
-  );
-  _check(outbox.isEmpty, 'outbox empty after flush');
-
-  // Compact drops net-empty patches.
-  outbox.enqueue('p2', ProductPatch());
-  final compacted = outbox.compactPendingPatches();
-  _check(compacted.isEmpty, 'compact drops net-empty');
 }
 
 // ---------------------------------------------------------------------------
@@ -974,61 +948,81 @@ void _syncOutbox() {
 Future<void> _wal() async {
   print('== WAL ==');
 
+  // The #79 journal is async and storage-backed; appendWire journals a wire
+  // payload under an intent name (that name is what recovery rehydrates).
   final journal = ZfaWalJournal();
-  _check(journal.isEmpty, 'journal starts empty');
-  final r1 = journal.append(LoadPriceIntent(sku: 'SKU-1'));
-  journal.append(LoadPriceIntent(sku: 'SKU-2'));
-  _check(journal.length == 2, 'two records');
-  _check(journal.pending.length == 2, 'both pending');
+  final pending0 = await journal.readUncommitted();
+  _check(pending0.isEmpty, 'journal starts empty');
+  final r1 = await journal.appendWire(
+    intentName: 'LoadPriceIntent',
+    wirePayload: <String, Object?>{'sku': 'SKU-1'},
+    replaySafe: true,
+  );
+  await journal.appendWire(
+    intentName: 'LoadPriceIntent',
+    wirePayload: <String, Object?>{'sku': 'SKU-2'},
+    replaySafe: true,
+  );
+  _check((await journal.readAll()).length == 2, 'two records');
+  _check((await journal.readUncommitted()).length == 2, 'both pending');
 
-  final committed = journal.commit(r1.sequence);
-  _check(committed is Ok<ZfaWalRecord, AppFailure>, 'commit ok');
-  _check(journal.pending.length == 1, 'one pending after commit');
-
-  final notFound = journal.commit(999);
+  await journal.markCommitted(r1.recordId);
   _check(
-    notFound.fold(
-      (_) => false,
-      (f) => f is NotFoundFailure && f.code == 'wal.notFound',
-    ),
-    'commit unknown → wal.notFound',
+    (await journal.readUncommitted()).length == 1,
+    'one pending after commit',
   );
 
-  // Replay visits in order.
-  final visited = <int>[];
-  journal.replay((record) => visited.add(record.sequence));
-  _check(visited.length == 2, 'replay visits all');
+  // Sequence allocation is monotonic per storage.
+  final maxSeq = await journal.storage.maxSequence();
+  _check(maxSeq == 2, 'storage max sequence is 2');
 
-  // Supervisor: run commits on success, leaves pending on failure.
-  final supJournal = ZfaWalJournal();
-  final supervisor = ZfaSupervisor(
-    handler: (intent, _) async => intent is LoadPriceIntent
-        ? Result<Object?, AppFailure>.ok(intent.sku)
-        : Result<Object?, AppFailure>.err(
-            AppFailure.notFound(message: 'unknown'),
-          ),
-    journal: supJournal,
+  // Supervisor: register a use case, then dispatch through the journal —
+  // dispatch writes the pending record first and commits on Ok.
+  final supervisor = ZfaSupervisor();
+  supervisor.registerUseCase<LoadPriceIntent, double>(
+    intentName: 'LoadPriceIntent',
+    decodeIntent: (wire) {
+      final decoded = LoadPriceIntent.fromWire(wire);
+      return decoded is BoundaryOk<LoadPriceIntent>
+          ? decoded.value
+          : LoadPriceIntent(sku: '');
+    },
+    useCase: const LoadPriceUseCase(),
+    replaySafe: true,
   );
-  final ok = await supervisor.run(
-    LoadPriceIntent(sku: 'SKU-1'),
-    ZfaContext.root(),
-  );
+  final ok = await supervisor.dispatch('LoadPriceIntent', <String, Object?>{
+    'sku': 'SKU-1',
+  }, ZfaContext.root());
   _check(ok is Ok<Object?, AppFailure>, 'supervisor ok');
-  _check(supJournal.pending.isEmpty, 'committed after ok');
-
-  final bad = await supervisor.run('not-an-intent', ZfaContext.root());
-  _check(bad is Err<Object?, AppFailure>, 'supervisor err');
-  _check(supJournal.pending.length == 1, 'left pending after err');
-
-  final recovered = await supervisor.recover(ZfaContext.root());
-  // The pending record's handler fails again, so nothing is committed this pass.
   _check(
-    recovered.fold((list) => list.length, (_) => -1) == 0,
-    'recover replays pending (handler still fails, none committed)',
+    (await supervisor.journal.readUncommitted()).isEmpty,
+    'committed after ok',
+  );
+
+  final bad = await supervisor.dispatch('UnknownIntent', <String, Object?>{
+    'sku': 'SKU-9',
+  }, ZfaContext.root());
+  _check(bad is Err<Object?, AppFailure>, 'unregistered intent → err');
+  _check(
+    (await supervisor.journal.readUncommitted()).isEmpty,
+    'unregistered dispatch journals nothing (no use case to run)',
+  );
+
+  // Journal a pending record directly, then let recover replay it — the
+  // registered use case runs the journaled wire payload.
+  await supervisor.journal.appendWire(
+    intentName: 'LoadPriceIntent',
+    wirePayload: <String, Object?>{'sku': 'SKU-2'},
+    replaySafe: true,
+  );
+  final recovered = await supervisor.recover(ZfaContext.root());
+  _check(
+    recovered.fold((committed) => committed == 1, (_) => false),
+    'recover replays pending and commits the survivor',
   );
   _check(
-    supJournal.pending.length == 1,
-    'record left pending after failed recover',
+    (await supervisor.journal.readUncommitted()).isEmpty,
+    'nothing left pending after successful recover',
   );
 }
 
@@ -1104,14 +1098,14 @@ Future<void> _reactionBus() async {
 }
 
 // ---------------------------------------------------------------------------
-// 14. Links: LoopbackZfaLink (full-duplex patch transport).
+// 14. Links: InMemoryZfaLink (full-duplex patch transport).
 // ---------------------------------------------------------------------------
 
 Future<void> _links() async {
   print('== Links ==');
 
   ZfaPatchDecoder<Product> decode = _decodeProductPatchWire;
-  final link = LoopbackZfaLink<Product>(decode);
+  final link = InMemoryZfaLink<Product>(decode);
   final received = <ZorphyPatch<Product>>[];
   final sub = link.patches.listen(received.add);
 

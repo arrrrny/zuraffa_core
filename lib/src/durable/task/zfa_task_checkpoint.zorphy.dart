@@ -1,4 +1,3 @@
-// dart format width=80
 part of 'zfa_task_checkpoint.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
@@ -12,21 +11,339 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class ZfaTaskCheckpoint implements ZorphyValueBase {
-  const ZfaTaskCheckpoint.fromTrusted({
+final class ZfaTaskRecord implements ZorphyValueBase {
+  ZfaTaskRecord.fromTrusted({
     required this.taskId,
-    required this.sequence,
-    required this.phase,
-    this.data,
-  });
+    required this.taskName,
+    required this.taskVersion,
+    required this.status,
+    required Map<String, Object?> initialWireInput,
+  }) : initialWireInput = Map<String, Object?>.of(initialWireInput);
 
   final String taskId;
 
-  final int sequence;
+  final String taskName;
 
-  final String phase;
+  final int taskVersion;
 
-  final String? data;
+  final ZfaTaskStatus status;
+
+  final Map<String, Object?> initialWireInput;
+
+  static const ZfaTaskRecordLenses lenses = ZfaTaskRecordLenses();
+
+  ZfaTaskRecordCopyWith get copyWith => _ZfaTaskRecordCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ZfaTaskRecord &&
+        this.taskId == other.taskId &&
+        this.taskName == other.taskName &&
+        this.taskVersion == other.taskVersion &&
+        this.status == other.status &&
+        ZorphyCollections.equals(this.initialWireInput, other.initialWireInput);
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    taskId,
+    taskName,
+    taskVersion,
+    status,
+    ZorphyCollections.hash(initialWireInput),
+  ]);
+
+  @override
+  String toString() =>
+      'ZfaTaskRecord(taskId: ${taskId}, taskName: ${taskName}, taskVersion: ${taskVersion}, status: ${status}, initialWireInput: ${initialWireInput})';
+
+  static ZorphyBoundaryResult<ZfaTaskRecord> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<ZfaTaskRecord>(
+        targetType: 'ZfaTaskRecord',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{
+          'taskId',
+          'taskName',
+          'taskVersion',
+          'status',
+          'initialWireInput',
+        }.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_taskId = rawMap['taskId'];
+    final String? _taskId = _boundaryAs<String>(
+      raw_taskId,
+      '/taskId',
+      violations,
+    );
+    final Object? raw_taskName = rawMap['taskName'];
+    final String? _taskName = _boundaryAs<String>(
+      raw_taskName,
+      '/taskName',
+      violations,
+    );
+    final Object? raw_taskVersion = rawMap['taskVersion'];
+    final int? _taskVersion = _boundaryAs<int>(
+      raw_taskVersion,
+      '/taskVersion',
+      violations,
+    );
+    final Object? raw_status = rawMap['status'];
+    final ZfaTaskStatus? _status = ZorphyPatchWire.enumByName<ZfaTaskStatus>(
+      ZfaTaskStatus.values,
+      raw_status,
+      '/status',
+      violations,
+    );
+    final Object? raw_initialWireInput = rawMap['initialWireInput'];
+    Map<String, Object?>? _initialWireInput;
+    final map_initialWireInput = _boundaryObject(
+      raw_initialWireInput,
+      '/initialWireInput',
+      violations,
+    );
+    if (map_initialWireInput != null) {
+      final decoded_initialWireInput = <String, Object?>{};
+      for (final entry in map_initialWireInput.entries) {
+        final path_initialWireInput =
+            '/initialWireInput' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+        if (map_initialWireInput[entry.key] == null) {
+          decoded_initialWireInput[entry.key] = null;
+        } else {
+          final element_initialWireInput = _boundaryAs<Object?>(
+            map_initialWireInput[entry.key],
+            path_initialWireInput,
+            violations,
+          );
+          if (element_initialWireInput != null) {
+            decoded_initialWireInput[entry.key] = element_initialWireInput;
+          }
+        }
+      }
+      _initialWireInput = decoded_initialWireInput;
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<ZfaTaskRecord>(
+        targetType: 'ZfaTaskRecord',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<ZfaTaskRecord>(
+      ZfaTaskRecord.fromTrusted(
+        taskId: _taskId!,
+        taskName: _taskName!,
+        taskVersion: _taskVersion!,
+        status: _status!,
+        initialWireInput: _initialWireInput!,
+      ),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaTaskRecord',
+      );
+    }
+    final map = <String, Object?>{};
+    map['taskId'] = this.taskId;
+    map['taskName'] = this.taskName;
+    map['taskVersion'] = this.taskVersion;
+    map['status'] = this.status.name;
+    map['initialWireInput'] = this.initialWireInput;
+    return map;
+  }
+
+  static ZorphyBoundaryResult<ZfaTaskRecord> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return ZfaTaskRecord.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [ZfaTaskRecord].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<ZfaTaskRecord, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      '/taskId' => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: '/taskId',
+        get: (root) => root.taskId,
+        set: (root, value) => root.copyWith(taskId: value as String),
+      ),
+      '/taskName' => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: '/taskName',
+        get: (root) => root.taskName,
+        set: (root, value) => root.copyWith(taskName: value as String),
+      ),
+      '/taskVersion' => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: '/taskVersion',
+        get: (root) => root.taskVersion,
+        set: (root, value) => root.copyWith(taskVersion: value as int),
+      ),
+      '/status' => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: '/status',
+        get: (root) => root.status,
+        set: (root, value) => root.copyWith(status: value as ZfaTaskStatus),
+      ),
+      '/initialWireInput' => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: '/initialWireInput',
+        get: (root) => root.initialWireInput,
+        set: (root, value) =>
+            root.copyWith(initialWireInput: value as Map<String, Object?>),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class ZfaTaskRecordCopyWith {
+  ZfaTaskRecord call({
+    String? taskId,
+    String? taskName,
+    int? taskVersion,
+    ZfaTaskStatus? status,
+    Map<String, Object?>? initialWireInput,
+  });
+}
+
+final class _ZfaTaskRecordCopyWith implements ZfaTaskRecordCopyWith {
+  const _ZfaTaskRecordCopyWith(this._value);
+
+  final ZfaTaskRecord _value;
+
+  @override
+  ZfaTaskRecord call({
+    Object? taskId,
+    Object? taskName,
+    Object? taskVersion,
+    Object? status,
+    Object? initialWireInput,
+  }) {
+    _value;
+    return ZfaTaskRecord.fromTrusted(
+      taskId: taskId == null ? _value.taskId : taskId as String,
+      taskName: taskName == null ? _value.taskName : taskName as String,
+      taskVersion: taskVersion == null
+          ? _value.taskVersion
+          : taskVersion as int,
+      status: status == null ? _value.status : status as ZfaTaskStatus,
+      initialWireInput: initialWireInput == null
+          ? _value.initialWireInput
+          : initialWireInput as Map<String, Object?>,
+    );
+  }
+}
+
+class ZfaTaskRecordMockData {
+  ZfaTaskRecordMockData._();
+
+  static ZfaTaskRecord single({int seed = 0}) {
+    return ZfaTaskRecord.fromTrusted(
+      taskId: 'taskid-${seed}',
+      taskName: 'taskname-${seed}',
+      taskVersion: seed % 97 + 227,
+      status: ZfaTaskStatus.values[seed % ZfaTaskStatus.values.length],
+      initialWireInput: {},
+    );
+  }
+
+  static List<ZfaTaskRecord> list({int count = 10}) {
+    return List<ZfaTaskRecord>.generate(count, (index) => single(seed: index));
+  }
+}
+
+final class ZfaTaskCheckpoint implements ZorphyValueBase {
+  ZfaTaskCheckpoint.fromTrusted({
+    required this.taskId,
+    required this.taskName,
+    required this.taskVersion,
+    required this.phaseName,
+    required this.phaseIndex,
+    required this.status,
+    required Map<String, Object?> wireInput,
+    Map<String, Object?>? wireOutput,
+    this.traceId,
+  }) : wireInput = Map<String, Object?>.of(wireInput),
+       wireOutput = wireOutput == null
+           ? null
+           : Map<String, Object?>.of(wireOutput);
+
+  final String taskId;
+
+  final String taskName;
+
+  final int taskVersion;
+
+  final String phaseName;
+
+  final int phaseIndex;
+
+  final ZfaCheckpointStatus status;
+
+  final Map<String, Object?> wireInput;
+
+  final Map<String, Object?>? wireOutput;
+
+  final String? traceId;
 
   static const ZfaTaskCheckpointLenses lenses = ZfaTaskCheckpointLenses();
 
@@ -37,17 +354,32 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
     if (identical(this, other)) return true;
     return other is ZfaTaskCheckpoint &&
         this.taskId == other.taskId &&
-        this.sequence == other.sequence &&
-        this.phase == other.phase &&
-        this.data == other.data;
+        this.taskName == other.taskName &&
+        this.taskVersion == other.taskVersion &&
+        this.phaseName == other.phaseName &&
+        this.phaseIndex == other.phaseIndex &&
+        this.status == other.status &&
+        ZorphyCollections.equals(this.wireInput, other.wireInput) &&
+        ZorphyCollections.equals(this.wireOutput, other.wireOutput) &&
+        this.traceId == other.traceId;
   }
 
   @override
-  int get hashCode => Object.hashAll([taskId, sequence, phase, data]);
+  int get hashCode => Object.hashAll([
+    taskId,
+    taskName,
+    taskVersion,
+    phaseName,
+    phaseIndex,
+    status,
+    ZorphyCollections.hash(wireInput),
+    ZorphyCollections.hash(wireOutput),
+    traceId,
+  ]);
 
   @override
   String toString() =>
-      'ZfaTaskCheckpoint(taskId: ${taskId}, sequence: ${sequence}, phase: ${phase}, data: ${data})';
+      'ZfaTaskCheckpoint(taskId: ${taskId}, taskName: ${taskName}, taskVersion: ${taskVersion}, phaseName: ${phaseName}, phaseIndex: ${phaseIndex}, status: ${status}, wireInput: ${wireInput}, wireOutput: ${wireOutput}, traceId: ${traceId})';
 
   static ZorphyBoundaryResult<ZfaTaskCheckpoint> fromWire(
     Map<String, Object?> raw, {
@@ -95,7 +427,17 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
     }
     if (mode == ZorphyWireMode.strict) {
       for (final key in rawMap.keys) {
-        if (!<String>{'taskId', 'sequence', 'phase', 'data'}.contains(key)) {
+        if (!<String>{
+          'taskId',
+          'taskName',
+          'taskVersion',
+          'phaseName',
+          'phaseIndex',
+          'status',
+          'wireInput',
+          'wireOutput',
+          'traceId',
+        }.contains(key)) {
           violations.add(
             FieldViolation(
               path: '/${ZorphyPatchWire.pointerToken(key)}',
@@ -113,18 +455,98 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
       '/taskId',
       violations,
     );
-    final Object? raw_sequence = rawMap['sequence'];
-    final int? _sequence = _boundaryAs<int>(
-      raw_sequence,
-      '/sequence',
+    final Object? raw_taskName = rawMap['taskName'];
+    final String? _taskName = _boundaryAs<String>(
+      raw_taskName,
+      '/taskName',
       violations,
     );
-    final Object? raw_phase = rawMap['phase'];
-    final String? _phase = _boundaryAs<String>(raw_phase, '/phase', violations);
-    final Object? raw_data = rawMap['data'];
-    String? _data;
-    if (raw_data != null) {
-      _data = _boundaryAs<String>(raw_data, '/data', violations);
+    final Object? raw_taskVersion = rawMap['taskVersion'];
+    final int? _taskVersion = _boundaryAs<int>(
+      raw_taskVersion,
+      '/taskVersion',
+      violations,
+    );
+    final Object? raw_phaseName = rawMap['phaseName'];
+    final String? _phaseName = _boundaryAs<String>(
+      raw_phaseName,
+      '/phaseName',
+      violations,
+    );
+    final Object? raw_phaseIndex = rawMap['phaseIndex'];
+    final int? _phaseIndex = _boundaryAs<int>(
+      raw_phaseIndex,
+      '/phaseIndex',
+      violations,
+    );
+    final Object? raw_status = rawMap['status'];
+    final ZfaCheckpointStatus? _status =
+        ZorphyPatchWire.enumByName<ZfaCheckpointStatus>(
+          ZfaCheckpointStatus.values,
+          raw_status,
+          '/status',
+          violations,
+        );
+    final Object? raw_wireInput = rawMap['wireInput'];
+    Map<String, Object?>? _wireInput;
+    final map_wireInput = _boundaryObject(
+      raw_wireInput,
+      '/wireInput',
+      violations,
+    );
+    if (map_wireInput != null) {
+      final decoded_wireInput = <String, Object?>{};
+      for (final entry in map_wireInput.entries) {
+        final path_wireInput =
+            '/wireInput' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+        if (map_wireInput[entry.key] == null) {
+          decoded_wireInput[entry.key] = null;
+        } else {
+          final element_wireInput = _boundaryAs<Object?>(
+            map_wireInput[entry.key],
+            path_wireInput,
+            violations,
+          );
+          if (element_wireInput != null) {
+            decoded_wireInput[entry.key] = element_wireInput;
+          }
+        }
+      }
+      _wireInput = decoded_wireInput;
+    }
+    final Object? raw_wireOutput = rawMap['wireOutput'];
+    Map<String, Object?>? _wireOutput;
+    if (raw_wireOutput != null) {
+      final map_wireOutput = _boundaryObject(
+        raw_wireOutput,
+        '/wireOutput',
+        violations,
+      );
+      if (map_wireOutput != null) {
+        final decoded_wireOutput = <String, Object?>{};
+        for (final entry in map_wireOutput.entries) {
+          final path_wireOutput =
+              '/wireOutput' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+          if (map_wireOutput[entry.key] == null) {
+            decoded_wireOutput[entry.key] = null;
+          } else {
+            final element_wireOutput = _boundaryAs<Object?>(
+              map_wireOutput[entry.key],
+              path_wireOutput,
+              violations,
+            );
+            if (element_wireOutput != null) {
+              decoded_wireOutput[entry.key] = element_wireOutput;
+            }
+          }
+        }
+        _wireOutput = decoded_wireOutput;
+      }
+    }
+    final Object? raw_traceId = rawMap['traceId'];
+    String? _traceId;
+    if (raw_traceId != null) {
+      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaTaskCheckpoint>(
@@ -135,9 +557,14 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
     return BoundaryOk<ZfaTaskCheckpoint>(
       ZfaTaskCheckpoint.fromTrusted(
         taskId: _taskId!,
-        sequence: _sequence!,
-        phase: _phase!,
-        data: _data,
+        taskName: _taskName!,
+        taskVersion: _taskVersion!,
+        phaseName: _phaseName!,
+        phaseIndex: _phaseIndex!,
+        status: _status!,
+        wireInput: _wireInput!,
+        wireOutput: _wireOutput,
+        traceId: _traceId,
       ),
     );
   }
@@ -150,11 +577,19 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
     }
     final map = <String, Object?>{};
     map['taskId'] = this.taskId;
-    map['sequence'] = this.sequence;
-    map['phase'] = this.phase;
-    final _data = this.data;
-    if (_data != null) {
-      map['data'] = _data;
+    map['taskName'] = this.taskName;
+    map['taskVersion'] = this.taskVersion;
+    map['phaseName'] = this.phaseName;
+    map['phaseIndex'] = this.phaseIndex;
+    map['status'] = this.status.name;
+    map['wireInput'] = this.wireInput;
+    final _wireOutput = this.wireOutput;
+    if (_wireOutput != null) {
+      map['wireOutput'] = _wireOutput;
+    }
+    final _traceId = this.traceId;
+    if (_traceId != null) {
+      map['traceId'] = _traceId;
     }
     return map;
   }
@@ -182,20 +617,48 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
         get: (root) => root.taskId,
         set: (root, value) => root.copyWith(taskId: value as String),
       ),
-      '/sequence' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
-        path: '/sequence',
-        get: (root) => root.sequence,
-        set: (root, value) => root.copyWith(sequence: value as int),
+      '/taskName' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/taskName',
+        get: (root) => root.taskName,
+        set: (root, value) => root.copyWith(taskName: value as String),
       ),
-      '/phase' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
-        path: '/phase',
-        get: (root) => root.phase,
-        set: (root, value) => root.copyWith(phase: value as String),
+      '/taskVersion' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/taskVersion',
+        get: (root) => root.taskVersion,
+        set: (root, value) => root.copyWith(taskVersion: value as int),
       ),
-      '/data' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
-        path: '/data',
-        get: (root) => root.data,
-        set: (root, value) => root.copyWith(data: value as String?),
+      '/phaseName' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/phaseName',
+        get: (root) => root.phaseName,
+        set: (root, value) => root.copyWith(phaseName: value as String),
+      ),
+      '/phaseIndex' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/phaseIndex',
+        get: (root) => root.phaseIndex,
+        set: (root, value) => root.copyWith(phaseIndex: value as int),
+      ),
+      '/status' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/status',
+        get: (root) => root.status,
+        set: (root, value) =>
+            root.copyWith(status: value as ZfaCheckpointStatus),
+      ),
+      '/wireInput' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/wireInput',
+        get: (root) => root.wireInput,
+        set: (root, value) =>
+            root.copyWith(wireInput: value as Map<String, Object?>),
+      ),
+      '/wireOutput' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/wireOutput',
+        get: (root) => root.wireOutput,
+        set: (root, value) =>
+            root.copyWith(wireOutput: value as Map<String, Object?>?),
+      ),
+      '/traceId' => ZorphyLens<ZfaTaskCheckpoint, Object?>(
+        path: '/traceId',
+        get: (root) => root.traceId,
+        set: (root, value) => root.copyWith(traceId: value as String?),
       ),
       _ => null,
     };
@@ -205,9 +668,14 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
 abstract interface class ZfaTaskCheckpointCopyWith {
   ZfaTaskCheckpoint call({
     String? taskId,
-    int? sequence,
-    String? phase,
-    String? data,
+    String? taskName,
+    int? taskVersion,
+    String? phaseName,
+    int? phaseIndex,
+    ZfaCheckpointStatus? status,
+    Map<String, Object?>? wireInput,
+    Map<String, Object?>? wireOutput,
+    String? traceId,
   });
 }
 
@@ -219,18 +687,34 @@ final class _ZfaTaskCheckpointCopyWith implements ZfaTaskCheckpointCopyWith {
   @override
   ZfaTaskCheckpoint call({
     Object? taskId,
-    Object? sequence,
-    Object? phase,
-    Object? data = _sentinel,
+    Object? taskName,
+    Object? taskVersion,
+    Object? phaseName,
+    Object? phaseIndex,
+    Object? status,
+    Object? wireInput,
+    Object? wireOutput = _sentinel,
+    Object? traceId = _sentinel,
   }) {
     _value;
     return ZfaTaskCheckpoint.fromTrusted(
       taskId: taskId == null ? _value.taskId : taskId as String,
-      sequence: sequence == null ? _value.sequence : sequence as int,
-      phase: phase == null ? _value.phase : phase as String,
-      data: _zorphyCopyWithIdentical(data, _sentinel)
-          ? _value.data
-          : data as String?,
+      taskName: taskName == null ? _value.taskName : taskName as String,
+      taskVersion: taskVersion == null
+          ? _value.taskVersion
+          : taskVersion as int,
+      phaseName: phaseName == null ? _value.phaseName : phaseName as String,
+      phaseIndex: phaseIndex == null ? _value.phaseIndex : phaseIndex as int,
+      status: status == null ? _value.status : status as ZfaCheckpointStatus,
+      wireInput: wireInput == null
+          ? _value.wireInput
+          : wireInput as Map<String, Object?>,
+      wireOutput: _zorphyCopyWithIdentical(wireOutput, _sentinel)
+          ? _value.wireOutput
+          : wireOutput as Map<String, Object?>?,
+      traceId: _zorphyCopyWithIdentical(traceId, _sentinel)
+          ? _value.traceId
+          : traceId as String?,
     );
   }
 }
@@ -241,9 +725,15 @@ class ZfaTaskCheckpointMockData {
   static ZfaTaskCheckpoint single({int seed = 0}) {
     return ZfaTaskCheckpoint.fromTrusted(
       taskId: 'taskid-${seed}',
-      sequence: seed % 97 + 337,
-      phase: 'phase-${seed}',
-      data: 'data-${seed}',
+      taskName: 'taskname-${seed}',
+      taskVersion: seed % 97 + 227,
+      phaseName: 'phasename-${seed}',
+      phaseIndex: seed % 97 + 743,
+      status:
+          ZfaCheckpointStatus.values[seed % ZfaCheckpointStatus.values.length],
+      wireInput: {},
+      wireOutput: {},
+      traceId: 'traceid-${seed}',
     );
   }
 
@@ -274,6 +764,93 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
   return null;
 }
 
+Map<String, Object?>? _boundaryObject(
+  Object? value,
+  String path,
+  List<FieldViolation> violations,
+) {
+  if (value is Map<String, Object?>) return value;
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Map<String, Object?>',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+/// Typed lenses over [ZfaTaskRecord] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `ZfaTaskRecord.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class ZfaTaskRecordLenses {
+  const ZfaTaskRecordLenses();
+
+  ZorphyLens<ZfaTaskRecord, String> get taskId =>
+      const ZorphyLens<ZfaTaskRecord, String>(
+        path: '/taskId',
+        get: _getTaskId,
+        set: _setTaskId,
+      );
+
+  static String _getTaskId(ZfaTaskRecord root) => root.taskId;
+
+  static ZfaTaskRecord _setTaskId(ZfaTaskRecord root, String value) =>
+      root.copyWith(taskId: value);
+
+  ZorphyLens<ZfaTaskRecord, String> get taskName =>
+      const ZorphyLens<ZfaTaskRecord, String>(
+        path: '/taskName',
+        get: _getTaskName,
+        set: _setTaskName,
+      );
+
+  static String _getTaskName(ZfaTaskRecord root) => root.taskName;
+
+  static ZfaTaskRecord _setTaskName(ZfaTaskRecord root, String value) =>
+      root.copyWith(taskName: value);
+
+  ZorphyLens<ZfaTaskRecord, int> get taskVersion =>
+      const ZorphyLens<ZfaTaskRecord, int>(
+        path: '/taskVersion',
+        get: _getTaskVersion,
+        set: _setTaskVersion,
+      );
+
+  static int _getTaskVersion(ZfaTaskRecord root) => root.taskVersion;
+
+  static ZfaTaskRecord _setTaskVersion(ZfaTaskRecord root, int value) =>
+      root.copyWith(taskVersion: value);
+
+  ZorphyLens<ZfaTaskRecord, ZfaTaskStatus> get status =>
+      const ZorphyLens<ZfaTaskRecord, ZfaTaskStatus>(
+        path: '/status',
+        get: _getStatus,
+        set: _setStatus,
+      );
+
+  static ZfaTaskStatus _getStatus(ZfaTaskRecord root) => root.status;
+
+  static ZfaTaskRecord _setStatus(ZfaTaskRecord root, ZfaTaskStatus value) =>
+      root.copyWith(status: value);
+
+  ZorphyLens<ZfaTaskRecord, Map<String, Object?>> get initialWireInput =>
+      const ZorphyLens<ZfaTaskRecord, Map<String, Object?>>(
+        path: '/initialWireInput',
+        get: _getInitialWireInput,
+        set: _setInitialWireInput,
+      );
+
+  static Map<String, Object?> _getInitialWireInput(ZfaTaskRecord root) =>
+      root.initialWireInput;
+
+  static ZfaTaskRecord _setInitialWireInput(
+    ZfaTaskRecord root,
+    Map<String, Object?> value,
+  ) => root.copyWith(initialWireInput: value);
+}
+
 /// Typed lenses over [ZfaTaskCheckpoint] — one per writable field.
 ///
 /// Compose with `then` to reach a nested value:
@@ -293,41 +870,202 @@ final class ZfaTaskCheckpointLenses {
   static ZfaTaskCheckpoint _setTaskId(ZfaTaskCheckpoint root, String value) =>
       root.copyWith(taskId: value);
 
-  ZorphyLens<ZfaTaskCheckpoint, int> get sequence =>
-      const ZorphyLens<ZfaTaskCheckpoint, int>(
-        path: '/sequence',
-        get: _getSequence,
-        set: _setSequence,
-      );
-
-  static int _getSequence(ZfaTaskCheckpoint root) => root.sequence;
-
-  static ZfaTaskCheckpoint _setSequence(ZfaTaskCheckpoint root, int value) =>
-      root.copyWith(sequence: value);
-
-  ZorphyLens<ZfaTaskCheckpoint, String> get phase =>
+  ZorphyLens<ZfaTaskCheckpoint, String> get taskName =>
       const ZorphyLens<ZfaTaskCheckpoint, String>(
-        path: '/phase',
-        get: _getPhase,
-        set: _setPhase,
+        path: '/taskName',
+        get: _getTaskName,
+        set: _setTaskName,
       );
 
-  static String _getPhase(ZfaTaskCheckpoint root) => root.phase;
+  static String _getTaskName(ZfaTaskCheckpoint root) => root.taskName;
 
-  static ZfaTaskCheckpoint _setPhase(ZfaTaskCheckpoint root, String value) =>
-      root.copyWith(phase: value);
+  static ZfaTaskCheckpoint _setTaskName(ZfaTaskCheckpoint root, String value) =>
+      root.copyWith(taskName: value);
 
-  ZorphyLens<ZfaTaskCheckpoint, String?> get data =>
+  ZorphyLens<ZfaTaskCheckpoint, int> get taskVersion =>
+      const ZorphyLens<ZfaTaskCheckpoint, int>(
+        path: '/taskVersion',
+        get: _getTaskVersion,
+        set: _setTaskVersion,
+      );
+
+  static int _getTaskVersion(ZfaTaskCheckpoint root) => root.taskVersion;
+
+  static ZfaTaskCheckpoint _setTaskVersion(ZfaTaskCheckpoint root, int value) =>
+      root.copyWith(taskVersion: value);
+
+  ZorphyLens<ZfaTaskCheckpoint, String> get phaseName =>
+      const ZorphyLens<ZfaTaskCheckpoint, String>(
+        path: '/phaseName',
+        get: _getPhaseName,
+        set: _setPhaseName,
+      );
+
+  static String _getPhaseName(ZfaTaskCheckpoint root) => root.phaseName;
+
+  static ZfaTaskCheckpoint _setPhaseName(
+    ZfaTaskCheckpoint root,
+    String value,
+  ) => root.copyWith(phaseName: value);
+
+  ZorphyLens<ZfaTaskCheckpoint, int> get phaseIndex =>
+      const ZorphyLens<ZfaTaskCheckpoint, int>(
+        path: '/phaseIndex',
+        get: _getPhaseIndex,
+        set: _setPhaseIndex,
+      );
+
+  static int _getPhaseIndex(ZfaTaskCheckpoint root) => root.phaseIndex;
+
+  static ZfaTaskCheckpoint _setPhaseIndex(ZfaTaskCheckpoint root, int value) =>
+      root.copyWith(phaseIndex: value);
+
+  ZorphyLens<ZfaTaskCheckpoint, ZfaCheckpointStatus> get status =>
+      const ZorphyLens<ZfaTaskCheckpoint, ZfaCheckpointStatus>(
+        path: '/status',
+        get: _getStatus,
+        set: _setStatus,
+      );
+
+  static ZfaCheckpointStatus _getStatus(ZfaTaskCheckpoint root) => root.status;
+
+  static ZfaTaskCheckpoint _setStatus(
+    ZfaTaskCheckpoint root,
+    ZfaCheckpointStatus value,
+  ) => root.copyWith(status: value);
+
+  ZorphyLens<ZfaTaskCheckpoint, Map<String, Object?>> get wireInput =>
+      const ZorphyLens<ZfaTaskCheckpoint, Map<String, Object?>>(
+        path: '/wireInput',
+        get: _getWireInput,
+        set: _setWireInput,
+      );
+
+  static Map<String, Object?> _getWireInput(ZfaTaskCheckpoint root) =>
+      root.wireInput;
+
+  static ZfaTaskCheckpoint _setWireInput(
+    ZfaTaskCheckpoint root,
+    Map<String, Object?> value,
+  ) => root.copyWith(wireInput: value);
+
+  ZorphyLens<ZfaTaskCheckpoint, Map<String, Object?>?> get wireOutput =>
+      const ZorphyLens<ZfaTaskCheckpoint, Map<String, Object?>?>(
+        path: '/wireOutput',
+        get: _getWireOutput,
+        set: _setWireOutput,
+      );
+
+  static Map<String, Object?>? _getWireOutput(ZfaTaskCheckpoint root) =>
+      root.wireOutput;
+
+  static ZfaTaskCheckpoint _setWireOutput(
+    ZfaTaskCheckpoint root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(wireOutput: value);
+
+  ZorphyLens<ZfaTaskCheckpoint, String?> get traceId =>
       const ZorphyLens<ZfaTaskCheckpoint, String?>(
-        path: '/data',
-        get: _getData,
-        set: _setData,
+        path: '/traceId',
+        get: _getTraceId,
+        set: _setTraceId,
       );
 
-  static String? _getData(ZfaTaskCheckpoint root) => root.data;
+  static String? _getTraceId(ZfaTaskCheckpoint root) => root.traceId;
 
-  static ZfaTaskCheckpoint _setData(ZfaTaskCheckpoint root, String? value) =>
-      root.copyWith(data: value);
+  static ZfaTaskCheckpoint _setTraceId(ZfaTaskCheckpoint root, String? value) =>
+      root.copyWith(traceId: value);
+}
+
+/// Typed field descriptors over [ZfaTaskRecord] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `ZfaTaskRecordFields.all`.
+abstract final class ZfaTaskRecordFields {
+  static const ZorphyField<ZfaTaskRecord, String> taskId =
+      ZorphyField<ZfaTaskRecord, String>(
+        name: 'taskId',
+        jsonKey: 'taskId',
+        pointer: '/taskId',
+        get: _getTaskId,
+        set: _setTaskId,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, String> taskName =
+      ZorphyField<ZfaTaskRecord, String>(
+        name: 'taskName',
+        jsonKey: 'taskName',
+        pointer: '/taskName',
+        get: _getTaskName,
+        set: _setTaskName,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, int> taskVersion =
+      ZorphyField<ZfaTaskRecord, int>(
+        name: 'taskVersion',
+        jsonKey: 'taskVersion',
+        pointer: '/taskVersion',
+        get: _getTaskVersion,
+        set: _setTaskVersion,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, ZfaTaskStatus> status =
+      ZorphyField<ZfaTaskRecord, ZfaTaskStatus>(
+        name: 'status',
+        jsonKey: 'status',
+        pointer: '/status',
+        get: _getStatus,
+        set: _setStatus,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, Map<String, Object?>>
+  initialWireInput = ZorphyField<ZfaTaskRecord, Map<String, Object?>>(
+    name: 'initialWireInput',
+    jsonKey: 'initialWireInput',
+    pointer: '/initialWireInput',
+    get: _getInitialWireInput,
+    set: _setInitialWireInput,
+  );
+
+  static final List<ZorphyField<ZfaTaskRecord, Object?>> all =
+      List.unmodifiable([
+        taskId.asObject,
+        taskName.asObject,
+        taskVersion.asObject,
+        status.asObject,
+        initialWireInput.asObject,
+      ]);
+
+  static String _getTaskId(ZfaTaskRecord root) => root.taskId;
+
+  static ZfaTaskRecord _setTaskId(ZfaTaskRecord root, String value) =>
+      root.copyWith(taskId: value);
+
+  static String _getTaskName(ZfaTaskRecord root) => root.taskName;
+
+  static ZfaTaskRecord _setTaskName(ZfaTaskRecord root, String value) =>
+      root.copyWith(taskName: value);
+
+  static int _getTaskVersion(ZfaTaskRecord root) => root.taskVersion;
+
+  static ZfaTaskRecord _setTaskVersion(ZfaTaskRecord root, int value) =>
+      root.copyWith(taskVersion: value);
+
+  static ZfaTaskStatus _getStatus(ZfaTaskRecord root) => root.status;
+
+  static ZfaTaskRecord _setStatus(ZfaTaskRecord root, ZfaTaskStatus value) =>
+      root.copyWith(status: value);
+
+  static Map<String, Object?> _getInitialWireInput(ZfaTaskRecord root) =>
+      root.initialWireInput;
+
+  static ZfaTaskRecord _setInitialWireInput(
+    ZfaTaskRecord root,
+    Map<String, Object?> value,
+  ) => root.copyWith(initialWireInput: value);
 }
 
 /// Typed field descriptors over [ZfaTaskCheckpoint] — one
@@ -347,39 +1085,89 @@ abstract final class ZfaTaskCheckpointFields {
         set: _setTaskId,
       );
 
-  static const ZorphyField<ZfaTaskCheckpoint, int> sequence =
-      ZorphyField<ZfaTaskCheckpoint, int>(
-        name: 'sequence',
-        jsonKey: 'sequence',
-        pointer: '/sequence',
-        get: _getSequence,
-        set: _setSequence,
-      );
-
-  static const ZorphyField<ZfaTaskCheckpoint, String> phase =
+  static const ZorphyField<ZfaTaskCheckpoint, String> taskName =
       ZorphyField<ZfaTaskCheckpoint, String>(
-        name: 'phase',
-        jsonKey: 'phase',
-        pointer: '/phase',
-        get: _getPhase,
-        set: _setPhase,
+        name: 'taskName',
+        jsonKey: 'taskName',
+        pointer: '/taskName',
+        get: _getTaskName,
+        set: _setTaskName,
       );
 
-  static const ZorphyField<ZfaTaskCheckpoint, String?> data =
+  static const ZorphyField<ZfaTaskCheckpoint, int> taskVersion =
+      ZorphyField<ZfaTaskCheckpoint, int>(
+        name: 'taskVersion',
+        jsonKey: 'taskVersion',
+        pointer: '/taskVersion',
+        get: _getTaskVersion,
+        set: _setTaskVersion,
+      );
+
+  static const ZorphyField<ZfaTaskCheckpoint, String> phaseName =
+      ZorphyField<ZfaTaskCheckpoint, String>(
+        name: 'phaseName',
+        jsonKey: 'phaseName',
+        pointer: '/phaseName',
+        get: _getPhaseName,
+        set: _setPhaseName,
+      );
+
+  static const ZorphyField<ZfaTaskCheckpoint, int> phaseIndex =
+      ZorphyField<ZfaTaskCheckpoint, int>(
+        name: 'phaseIndex',
+        jsonKey: 'phaseIndex',
+        pointer: '/phaseIndex',
+        get: _getPhaseIndex,
+        set: _setPhaseIndex,
+      );
+
+  static const ZorphyField<ZfaTaskCheckpoint, ZfaCheckpointStatus> status =
+      ZorphyField<ZfaTaskCheckpoint, ZfaCheckpointStatus>(
+        name: 'status',
+        jsonKey: 'status',
+        pointer: '/status',
+        get: _getStatus,
+        set: _setStatus,
+      );
+
+  static const ZorphyField<ZfaTaskCheckpoint, Map<String, Object?>> wireInput =
+      ZorphyField<ZfaTaskCheckpoint, Map<String, Object?>>(
+        name: 'wireInput',
+        jsonKey: 'wireInput',
+        pointer: '/wireInput',
+        get: _getWireInput,
+        set: _setWireInput,
+      );
+
+  static const ZorphyField<ZfaTaskCheckpoint, Map<String, Object?>?>
+  wireOutput = ZorphyField<ZfaTaskCheckpoint, Map<String, Object?>?>(
+    name: 'wireOutput',
+    jsonKey: 'wireOutput',
+    pointer: '/wireOutput',
+    get: _getWireOutput,
+    set: _setWireOutput,
+  );
+
+  static const ZorphyField<ZfaTaskCheckpoint, String?> traceId =
       ZorphyField<ZfaTaskCheckpoint, String?>(
-        name: 'data',
-        jsonKey: 'data',
-        pointer: '/data',
-        get: _getData,
-        set: _setData,
+        name: 'traceId',
+        jsonKey: 'traceId',
+        pointer: '/traceId',
+        get: _getTraceId,
+        set: _setTraceId,
       );
 
   static final List<ZorphyField<ZfaTaskCheckpoint, Object?>> all =
       List.unmodifiable([
         taskId.asObject,
-        sequence.asObject,
-        phase.asObject,
-        data.asObject,
+        taskName.asObject,
+        taskVersion.asObject,
+        phaseName.asObject,
+        phaseIndex.asObject,
+        status.asObject,
+        wireInput.asObject,
+        wireOutput.asObject,
+        traceId.asObject,
       ]);
 
   static String _getTaskId(ZfaTaskCheckpoint root) => root.taskId;
@@ -387,18 +1175,53 @@ abstract final class ZfaTaskCheckpointFields {
   static ZfaTaskCheckpoint _setTaskId(ZfaTaskCheckpoint root, String value) =>
       root.copyWith(taskId: value);
 
-  static int _getSequence(ZfaTaskCheckpoint root) => root.sequence;
+  static String _getTaskName(ZfaTaskCheckpoint root) => root.taskName;
 
-  static ZfaTaskCheckpoint _setSequence(ZfaTaskCheckpoint root, int value) =>
-      root.copyWith(sequence: value);
+  static ZfaTaskCheckpoint _setTaskName(ZfaTaskCheckpoint root, String value) =>
+      root.copyWith(taskName: value);
 
-  static String _getPhase(ZfaTaskCheckpoint root) => root.phase;
+  static int _getTaskVersion(ZfaTaskCheckpoint root) => root.taskVersion;
 
-  static ZfaTaskCheckpoint _setPhase(ZfaTaskCheckpoint root, String value) =>
-      root.copyWith(phase: value);
+  static ZfaTaskCheckpoint _setTaskVersion(ZfaTaskCheckpoint root, int value) =>
+      root.copyWith(taskVersion: value);
 
-  static String? _getData(ZfaTaskCheckpoint root) => root.data;
+  static String _getPhaseName(ZfaTaskCheckpoint root) => root.phaseName;
 
-  static ZfaTaskCheckpoint _setData(ZfaTaskCheckpoint root, String? value) =>
-      root.copyWith(data: value);
+  static ZfaTaskCheckpoint _setPhaseName(
+    ZfaTaskCheckpoint root,
+    String value,
+  ) => root.copyWith(phaseName: value);
+
+  static int _getPhaseIndex(ZfaTaskCheckpoint root) => root.phaseIndex;
+
+  static ZfaTaskCheckpoint _setPhaseIndex(ZfaTaskCheckpoint root, int value) =>
+      root.copyWith(phaseIndex: value);
+
+  static ZfaCheckpointStatus _getStatus(ZfaTaskCheckpoint root) => root.status;
+
+  static ZfaTaskCheckpoint _setStatus(
+    ZfaTaskCheckpoint root,
+    ZfaCheckpointStatus value,
+  ) => root.copyWith(status: value);
+
+  static Map<String, Object?> _getWireInput(ZfaTaskCheckpoint root) =>
+      root.wireInput;
+
+  static ZfaTaskCheckpoint _setWireInput(
+    ZfaTaskCheckpoint root,
+    Map<String, Object?> value,
+  ) => root.copyWith(wireInput: value);
+
+  static Map<String, Object?>? _getWireOutput(ZfaTaskCheckpoint root) =>
+      root.wireOutput;
+
+  static ZfaTaskCheckpoint _setWireOutput(
+    ZfaTaskCheckpoint root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(wireOutput: value);
+
+  static String? _getTraceId(ZfaTaskCheckpoint root) => root.traceId;
+
+  static ZfaTaskCheckpoint _setTraceId(ZfaTaskCheckpoint root, String? value) =>
+      root.copyWith(traceId: value);
 }

@@ -1,6 +1,8 @@
 /// Deterministic virtual time for the proof layer (ZFC-016).
 library;
 
+import 'zfa_clock.dart';
+
 /// A deterministic virtual clock for time-dependent kernel behaviour (ZFC-016).
 ///
 /// The kernel must be proven without ever reading the wall clock: a proof that
@@ -13,7 +15,7 @@ library;
 /// The clock is deliberately **not** `@immutable`: like a [Stopwatch] it is a
 /// mutable coordination primitive, and the value it coordinates is the current
 /// instant, observed through [now].
-final class ZfaVirtualClock {
+final class ZfaVirtualClock implements ZfaClock {
   /// A clock whose epoch is derived deterministically from [seed].
   ///
   /// The derivation is pure integer arithmetic — 2026-01-01T00:00:00Z plus one
@@ -40,7 +42,11 @@ final class ZfaVirtualClock {
   DateTime _now;
 
   /// The current simulated instant. Never reads the wall clock.
+  @override
   DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
 
   /// Simulated time elapsed since the [epoch].
   Duration get elapsed => _now.difference(epoch);

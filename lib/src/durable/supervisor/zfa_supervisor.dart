@@ -1,0 +1,197 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+import '../wal/zfa_wal_journal.dart';
+
+/// Journals intents in a WAL, runs them through registered use cases, and
+/// replays the survivors after a crash (ZFC-014, #79 ruling Q9 / Q25).
+///
+/// The supervisor owns no handler: every intent it can run or replay is
+/// registered by name through [registerUseCase], which binds a wire decoder
+/// (recovery rehydrates from the journal) and the [ZfaUseCase] that executes
+/// it. [dispatch] writes the pending record first, runs the registered use
+/// case, and commits on `Ok` — a failure leaves the record pending for
+/// `recover`.
+final class ZfaSupervisor {
+  /// Creates a supervisor over [storage] (or the given [journal]); [registry]
+  /// is the decoder set recovery rehydrates with.
+  ///
+  /// When [journal] is given it is used as-is and [registry] defaults to the
+  /// journal's own registry, so dispatch and recovery always share decoders;
+  /// otherwise a journal is built over [storage] and [registry].
+  ZfaSupervisor({
+    ZfaJournalStorage? storage,
+    ZfaIntentRegistry? registry,
+    ZfaWalJournal? journal,
+    int recoveryBound = 64,
+  }) : this._(
+         _Wiring.resolve(
+           storage: storage,
+           registry: registry,
+           journal: journal,
+         ),
+         recoveryBound,
+       );
+
+  ZfaSupervisor._(_Wiring wiring, int recoveryBound)
+    : journal = wiring.journal,
+      registry = wiring.registry,
+      _recoveryBound = recoveryBound;
+
+  final ZfaWalJournal journal;
+  final ZfaIntentRegistry registry;
+  final int _recoveryBound;
+
+  /// The most pending records one [recover] attempts.
+  int get recoveryBound => _recoveryBound;
+
+  final Map<String, _RegisteredUseCase> _useCases =
+      <String, _RegisteredUseCase>{};
+
+  /// Binds [useCase] to [intentName]: [decodeIntent] rehydrates the journaled
+  /// payload and [replaySafe] says whether a pending record may be replayed
+  /// after a crash (an unsafe one crash-fences instead).
+  void registerUseCase<I extends ZorphyIntentBase, O>({
+    required String intentName,
+    required I Function(Map<String, Object?> wire) decodeIntent,
+    required ZfaUseCase<I, O> useCase,
+    bool replaySafe = false,
+  }) {
+    registry.register<I>(intentName: intentName, decode: decodeIntent);
+    _useCases[intentName] = _RegisteredUseCase(
+      run: (intent, context) => useCase.call(intent as I, context),
+      replaySafe: replaySafe,
+    );
+  }
+
+  /// Journals [wirePayload] for [intentName], runs its registered use case,
+  /// and commits the record on `Ok`.
+  ///
+  /// The intent is decoded with the registered decoder — the same path
+  /// recovery takes — so what runs is exactly what the journal can replay.
+  Future<Result<Object?, AppFailure>> dispatch(
+    String intentName,
+    Map<String, Object?> wirePayload,
+    ZfaContext context,
+  ) async {
+    final registered = _useCases[intentName];
+    if (registered == null) {
+      return Result<Object?, AppFailure>.err(
+        NotFoundFailure.fromTrusted(
+          code: 'unregistered_wal_intent',
+          isRetryable: false,
+          message:
+              'No use case registered for "$intentName" --> fix: call '
+              'supervisor.registerUseCase(intentName: "$intentName", ...) '
+              'during bootstrap.',
+        ),
+      );
+    }
+    final record = await journal.appendWire(
+      intentName: intentName,
+      wirePayload: wirePayload,
+      replaySafe: registered.replaySafe,
+    );
+    final intentResult = registry.rehydrate(intentName, wirePayload);
+    if (intentResult.isErr) {
+      return Result<Object?, AppFailure>.err(intentResult.errorOrNull!);
+    }
+    final outcome = await registered.run(intentResult.valueOrNull!, context);
+    if (outcome.isOk) {
+      await journal.markCommitted(record.recordId);
+    }
+    return outcome;
+  }
+
+  /// Replays the pending journal records, oldest first, through their
+  /// registered use cases; returns the number committed.
+  ///
+  /// A `replaySafe=false` record stops the sweep with an [InterruptedFailure]
+  /// (the crash-fence) before anything after it runs; a failing replay leaves
+  /// its record pending and returns the failure. At most [recoveryBound]
+  /// records are attempted per call.
+  Future<Result<int, AppFailure>> recover(ZfaContext context) async {
+    final pending = List<ZfaWalRecord>.of(await journal.readUncommitted())
+      ..sort((a, b) => a.sequence.compareTo(b.sequence));
+    var replayed = 0;
+    for (final record in pending.take(recoveryBound)) {
+      if (!record.replaySafe) {
+        return Result<int, AppFailure>.err(
+          InterruptedFailure.fromTrusted(
+            code: 'wal_unsafe_intent_interrupted',
+            isRetryable: false,
+            requestId: record.recordId,
+            partialOutput: record.wirePayload,
+            message: 'WAL record "${record.recordId}" is replaySafe=false',
+          ),
+        );
+      }
+      final registered = _useCases[record.intentName];
+      if (registered == null) {
+        return Result<int, AppFailure>.err(
+          NotFoundFailure.fromTrusted(
+            code: 'unregistered_wal_intent',
+            isRetryable: false,
+            message:
+                'No use case registered for "${record.intentName}" --> fix: '
+                'call supervisor.registerUseCase(intentName: '
+                '"${record.intentName}", ...) during bootstrap.',
+          ),
+        );
+      }
+      final intentResult = journal.resolveIntent(record);
+      if (intentResult.isErr) {
+        return Result<int, AppFailure>.err(intentResult.errorOrNull!);
+      }
+      final outcome = await registered.run(intentResult.valueOrNull!, context);
+      if (outcome.isErr) {
+        return Result<int, AppFailure>.err(outcome.errorOrNull!);
+      }
+      await journal.markCommitted(record.recordId);
+      replayed++;
+    }
+    return Result<int, AppFailure>.ok(replayed);
+  }
+}
+
+/// One registered binding: how to run an intent and whether it may replay.
+final class _RegisteredUseCase {
+  const _RegisteredUseCase({required this.run, required this.replaySafe});
+
+  final Future<Result<Object?, AppFailure>> Function(
+    ZorphyIntentBase intent,
+    ZfaContext context,
+  )
+  run;
+  final bool replaySafe;
+}
+
+/// The one place the supervisor's journal and registry are bound together, so
+/// `dispatch` (which decodes through the registry) and `recover` (which
+/// rehydrates through the journal) can never see two different registries.
+final class _Wiring {
+  const _Wiring({required this.journal, required this.registry});
+
+  final ZfaWalJournal journal;
+  final ZfaIntentRegistry registry;
+
+  static _Wiring resolve({
+    ZfaJournalStorage? storage,
+    ZfaIntentRegistry? registry,
+    ZfaWalJournal? journal,
+  }) {
+    if (journal != null) {
+      return _Wiring(
+        journal: journal,
+        registry: journal.registry ?? registry ?? ZfaIntentRegistry(),
+      );
+    }
+    // One registry instance backs both the journal (recovery rehydrates
+    // through it) and the supervisor (registerUseCase fills it).
+    final resolvedRegistry = registry ?? ZfaIntentRegistry();
+    return _Wiring(
+      journal: ZfaWalJournal(storage, resolvedRegistry),
+      registry: resolvedRegistry,
+    );
+  }
+}

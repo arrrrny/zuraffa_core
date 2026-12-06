@@ -94,6 +94,25 @@ final RegExp _statementStartRe = RegExp(
   r'^\s*(return|await|throw|if|for|while|switch|case|final|var|const|else|do|try|assert|yield)\b',
 );
 
+/// Whether [line] DECLARES a `toWire()` method, as opposed to calling one.
+///
+/// A declaration puts a return type in front of the name (`Map<…> toWire(`);
+/// the shapes that are not declarations are a dotted call (`patch.toWire()`),
+/// a bare invocation of a value or a closure parameter (`wireOutput:
+/// toWire(value)`) and a call that opens a statement (`return toWire();`). The
+/// bare invocation is told apart by the named-argument `:` / assignment `=`
+/// that precedes it — a return type never carries one.
+bool _declaresToWire(String line) {
+  if (_toWireCallRe.hasMatch(line)) return false;
+  if (_statementStartRe.hasMatch(line)) return false;
+  for (final match in _toWireRe.allMatches(line)) {
+    final prefix = line.substring(0, match.start);
+    if (prefix.contains(':') || prefix.contains('=')) continue;
+    return true;
+  }
+  return false;
+}
+
 /// Scans every `.dart` file under [dir] (recursively) and returns the
 /// `path:line: message` violations, sorted by path. [allowlist] holds the
 /// package-relative paths exempt from the ZFA010 wire-codec scan.
@@ -198,9 +217,7 @@ List<String> checkWireCodecs({
       for (var k = i; k <= j && k < code.length; k++) {
         final body = code[k];
         if (_staticFromWireRe.hasMatch(body)) declaresFromWire = true;
-        if (_toWireRe.hasMatch(body) &&
-            !_toWireCallRe.hasMatch(body) &&
-            !_statementStartRe.hasMatch(body)) {
+        if (_declaresToWire(body)) {
           declaresToWire = true;
         }
       }

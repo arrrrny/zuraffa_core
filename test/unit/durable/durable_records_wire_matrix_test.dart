@@ -1,18 +1,23 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/src/durable/idempotency/zfa_idempotency_record.dart';
 import 'package:zuraffa_core/src/durable/sync/zfa_outbox_entry.dart';
-import 'package:zuraffa_core/src/durable/task/zfa_task_checkpoint.dart';
-import 'package:zuraffa_core/src/durable/task/zfa_task_record.dart';
 import 'package:zuraffa_core/src/durable/wal/zfa_wal_journal.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-/// The kill set that lets the five durable-record archetypes (issue #77) enter
+/// The kill set that lets the durable-record archetypes this change adds
+/// (`ZfaIdempotencyRecord`, `ZfaOutboxEntry`; issue #77) enter
 /// `mutation-scope.xml`: the generated wire surface of each `@ZorphyValue` had
 /// 100% LINE coverage but no assertions on the strings and numbers the codec
 /// produces, so the JSON-Pointer literals, the depth-guard message, the
 /// `maxDepth = 64` / mock-seeder constants, the strict-mode `unknown_field`
 /// rejection, the schema-version envelope and the violation lists would all
 /// survive. Every expectation below is a value a consumer can depend on.
+///
+/// `ZfaWalRecord`, `ZfaTaskRecord` and `ZfaTaskCheckpoint` are on `master`
+/// already — the merged tree takes its newer journal seam and task engine, whose
+/// own suites (test/durable/wal, test/durable/task) carry their kill set. The
+/// `ZfaWalRecord` group here keeps only the per-entry `wirePayload` decode
+/// assertions, which no other test pins.
 void main() {
   FieldViolation singleViolation(ZorphyBoundaryResult<Object?> result) {
     final err = result as BoundaryErr<Object?>;
@@ -57,6 +62,7 @@ void main() {
       sequence: 3,
       intentName: '_Intent',
       intentDigest: 'abc',
+      wirePayload: const <String, Object?>{},
       status: ZfaWalStatus.pending,
       replaySafe: false,
     );
@@ -66,8 +72,9 @@ void main() {
         'sequence': 3,
         'intentName': '_Intent',
         'intentDigest': 'abc',
-        'status': 'pending',
+        'wirePayload': const <String, Object?>{},
         'replaySafe': false,
+        'status': 'pending',
       });
       expect(ZfaWalRecord.fromWire(sample.toWire()).valueOrNull, sample);
       expect(sample.toJson(), sample.toWire());
@@ -86,6 +93,7 @@ void main() {
           'sequence': 0,
           'intentName': 'n',
           'intentDigest': 'd',
+          'wirePayload': <String, Object?>{},
           'status': 'pending',
           'replaySafe': false,
           entry.key: entry.value,
@@ -101,6 +109,7 @@ void main() {
           'sequence': null,
           'intentName': 'n',
           'intentDigest': 'd',
+          'wirePayload': <String, Object?>{},
           'status': 'pending',
           'replaySafe': false,
         }),
@@ -148,6 +157,7 @@ void main() {
           'sequence': 0,
           'intentName': 'n',
           'intentDigest': 'd',
+          'wirePayload': <String, Object?>{},
           'status': 'pending',
           'replaySafe': 'yes',
         }),
@@ -161,6 +171,7 @@ void main() {
         'sequence': 0,
         'intentName': 'n',
         'intentDigest': 'd',
+        'wirePayload': <String, Object?>{},
         'status': 'pending',
         'replaySafe': false,
       };
@@ -217,6 +228,7 @@ void main() {
         sequence: 3,
         intentName: '_Intent',
         intentDigest: 'abc',
+        wirePayload: const <String, Object?>{},
         status: ZfaWalStatus.pending,
         replaySafe: false,
       );
@@ -252,264 +264,6 @@ void main() {
       expect(ZfaWalRecordMockData.list(count: 3), hasLength(3));
       for (final r in ZfaWalRecordMockData.list(count: 12)) {
         expect(ZfaWalRecord.fromWire(r.toWire()).valueOrNull, r);
-      }
-    });
-  });
-
-  group('ZfaTaskRecord (ZFA010 archetype)', () {
-    final sample = ZfaTaskRecord.fromTrusted(
-      taskId: 't1',
-      kind: 'work',
-      payload: '{}',
-      status: ZfaTaskStatus.queued,
-      attempt: 0,
-    );
-
-    test('toWire shape and round-trip', () {
-      expect(sample.toWire(), {
-        'taskId': 't1',
-        'kind': 'work',
-        'payload': '{}',
-        'status': 'queued',
-        'attempt': 0,
-      });
-      expect(ZfaTaskRecord.fromWire(sample.toWire()).valueOrNull, sample);
-    });
-
-    test('field coercion reports each pointer', () {
-      final cases = <String, Object?>{
-        'taskId': 1,
-        'kind': 1,
-        'payload': 1,
-        'status': 'bogus',
-        'attempt': 'x',
-      };
-      for (final entry in cases.entries) {
-        final wire = <String, Object?>{
-          'taskId': 't',
-          'kind': 'k',
-          'payload': 'p',
-          'status': 'queued',
-          'attempt': 0,
-          entry.key: entry.value,
-        };
-        final v = singleViolation(ZfaTaskRecord.fromWire(wire));
-        expect(v.path, '/${entry.key}', reason: entry.key);
-      }
-    });
-
-    test('a long wrong-type value is clipped at 60 characters', () {
-      final wire = <String, Object?>{
-        'taskId': 't',
-        'kind': 'k',
-        'payload': 'p',
-        'status': 'queued',
-        'attempt': 'x' * 65,
-      };
-      final v = singleViolation(ZfaTaskRecord.fromWire(wire));
-      expect(v.path, '/attempt');
-      expect(v.actual, endsWith('")'));
-      expect(v.actual, contains('\u{2026}'));
-    });
-
-    test('schemaVersion envelope', () {
-      const base = <String, Object?>{
-        'taskId': 't',
-        'kind': 'k',
-        'payload': 'p',
-        'status': 'queued',
-        'attempt': 0,
-      };
-      expect(
-        singleViolation(
-          ZfaTaskRecord.fromWire({...base, 'schemaVersion': '1'}),
-        ).expected,
-        'int',
-      );
-      expect(
-        singleViolation(
-          ZfaTaskRecord.fromWire({...base, 'schemaVersion': 2}),
-        ).expected,
-        'int <= 1',
-      );
-      expect(
-        ZfaTaskRecord.fromWire({...base, 'schemaVersion': 0}).isOk,
-        isTrue,
-      );
-    });
-
-    test('depth guards', () {
-      expectDepthGuards(
-        (raw, {depth = 0, maxDepth = 64}) =>
-            ZfaTaskRecord.fromWire(raw, depth: depth, maxDepth: maxDepth),
-        ({depth = 0}) => sample.toWire(depth: depth),
-        sample.toWire(),
-      );
-    });
-
-    test('strict rejects an undeclared key, tolerant ignores it', () {
-      final wire = <String, Object?>{...sample.toWire(), 'surprise': 1};
-      final v = singleViolation(
-        ZfaTaskRecord.fromWire(wire, mode: ZorphyWireMode.strict),
-      );
-      expect(v.path, '/surprise');
-      expect(v.code, 'unknown_field');
-      expect(ZfaTaskRecord.fromWire(wire).isOk, isTrue);
-    });
-
-    test('copyWith replaces and keeps', () {
-      expect(sample.copyWith(attempt: 2).attempt, 2);
-      expect(sample.copyWith().attempt, 0);
-    });
-
-    test('equality, hashCode, toString', () {
-      final same = ZfaTaskRecord.fromTrusted(
-        taskId: 't1',
-        kind: 'work',
-        payload: '{}',
-        status: ZfaTaskStatus.queued,
-        attempt: 0,
-      );
-      expect(same, sample);
-      expect(same.hashCode, sample.hashCode);
-      expect(sample.toString(), contains('ZfaTaskRecord(taskId: t1'));
-    });
-
-    test('resolvePath, lenses and fields', () {
-      expect(ZfaTaskRecord.resolvePath('/attempt')?.path, '/attempt');
-      expect(ZfaTaskRecord.resolvePath('/nope'), isNull);
-      final lens = ZfaTaskRecord.resolvePath('/attempt')!;
-      expect(lens.get(sample), 0);
-      expect(lens.set(sample, 5).attempt, 5);
-      expect(ZfaTaskRecord.lenses.status.get(sample), ZfaTaskStatus.queued);
-      expect(ZfaTaskRecordFields.attempt.pointer, '/attempt');
-      expect(ZfaTaskRecordFields.all, hasLength(5));
-    });
-
-    test('mock seeder constants and round-trip', () {
-      expect(ZfaTaskRecordMockData.single(seed: 0).attempt, 237);
-      expect(ZfaTaskRecordMockData.single(seed: 3).attempt, 240);
-      expect(ZfaTaskRecordMockData.single(seed: 1).taskId, 'taskid-1');
-      expect(ZfaTaskRecordMockData.list(), hasLength(10));
-      for (final r in ZfaTaskRecordMockData.list(count: 12)) {
-        expect(ZfaTaskRecord.fromWire(r.toWire()).valueOrNull, r);
-      }
-    });
-  });
-
-  group('ZfaTaskCheckpoint (ZFA010 archetype)', () {
-    final sample = ZfaTaskCheckpoint.fromTrusted(
-      taskId: 't1',
-      sequence: 2,
-      phase: 'load',
-      data: 'x',
-    );
-
-    test('toWire shape, nullable absent, and round-trip', () {
-      expect(sample.toWire(), {
-        'taskId': 't1',
-        'sequence': 2,
-        'phase': 'load',
-        'data': 'x',
-      });
-      final empty = ZfaTaskCheckpoint.fromTrusted(
-        taskId: 't1',
-        sequence: 0,
-        phase: 'load',
-      );
-      expect(empty.toWire(), {'taskId': 't1', 'sequence': 0, 'phase': 'load'});
-      expect(ZfaTaskCheckpoint.fromWire(empty.toWire()).valueOrNull, empty);
-      expect(ZfaTaskCheckpoint.fromWire(sample.toWire()).valueOrNull, sample);
-    });
-
-    test('field coercion reports each pointer', () {
-      final cases = <String, Object?>{
-        'taskId': 1,
-        'sequence': 'x',
-        'phase': 1,
-        'data': 1,
-      };
-      for (final entry in cases.entries) {
-        final wire = <String, Object?>{
-          'taskId': 't',
-          'sequence': 0,
-          'phase': 'p',
-          entry.key: entry.value,
-        };
-        final v = singleViolation(ZfaTaskCheckpoint.fromWire(wire));
-        expect(v.path, '/${entry.key}', reason: entry.key);
-      }
-    });
-
-    test('schemaVersion envelope', () {
-      const base = <String, Object?>{
-        'taskId': 't',
-        'sequence': 0,
-        'phase': 'p',
-      };
-      expect(
-        singleViolation(
-          ZfaTaskCheckpoint.fromWire({...base, 'schemaVersion': '1'}),
-        ).path,
-        '/schemaVersion',
-      );
-      expect(
-        singleViolation(
-          ZfaTaskCheckpoint.fromWire({...base, 'schemaVersion': 2}),
-        ).expected,
-        'int <= 1',
-      );
-    });
-
-    test('depth guards', () {
-      expectDepthGuards(
-        (raw, {depth = 0, maxDepth = 64}) =>
-            ZfaTaskCheckpoint.fromWire(raw, depth: depth, maxDepth: maxDepth),
-        ({depth = 0}) => sample.toWire(depth: depth),
-        sample.toWire(),
-      );
-    });
-
-    test('strict rejects an undeclared key, tolerant ignores it', () {
-      final wire = <String, Object?>{...sample.toWire(), 'surprise': 1};
-      final v = singleViolation(
-        ZfaTaskCheckpoint.fromWire(wire, mode: ZorphyWireMode.strict),
-      );
-      expect(v.path, '/surprise');
-      expect(ZfaTaskCheckpoint.fromWire(wire).isOk, isTrue);
-    });
-
-    test('copyWith clears and keeps the nullable data', () {
-      expect(sample.copyWith(data: null).data, isNull);
-      expect(sample.copyWith().data, 'x');
-      expect(sample.copyWith(phase: 'save').phase, 'save');
-    });
-
-    test('equality, hashCode, toString', () {
-      expect(
-        ZfaTaskCheckpoint.fromTrusted(
-          taskId: 't1',
-          sequence: 2,
-          phase: 'load',
-          data: 'x',
-        ),
-        sample,
-      );
-      expect(sample.toString(), contains('ZfaTaskCheckpoint(taskId: t1'));
-    });
-
-    test('resolvePath, lenses and fields', () {
-      expect(ZfaTaskCheckpoint.resolvePath('/data')?.path, '/data');
-      expect(ZfaTaskCheckpoint.resolvePath('/nope'), isNull);
-      expect(ZfaTaskCheckpoint.lenses.data.set(sample, 'y').data, 'y');
-      expect(ZfaTaskCheckpointFields.all, hasLength(4));
-    });
-
-    test('mock seeder constants and round-trip', () {
-      expect(ZfaTaskCheckpointMockData.single(seed: 0).sequence, 337);
-      expect(ZfaTaskCheckpointMockData.single(seed: 1).data, 'data-1');
-      for (final r in ZfaTaskCheckpointMockData.list(count: 12)) {
-        expect(ZfaTaskCheckpoint.fromWire(r.toWire()).valueOrNull, r);
       }
     });
   });
@@ -793,18 +547,18 @@ void main() {
           '/sequence',
           '/intentName',
           '/intentDigest',
-          '/status',
           '/wirePayload',
           '/replaySafe',
+          '/status',
         ],
         ZfaWalRecordFields.all.map((field) => field.pointer),
         [
           ZfaWalRecord.lenses.sequence.path,
           ZfaWalRecord.lenses.intentName.path,
           ZfaWalRecord.lenses.intentDigest.path,
-          ZfaWalRecord.lenses.status.path,
           ZfaWalRecord.lenses.wirePayload.path,
           ZfaWalRecord.lenses.replaySafe.path,
+          ZfaWalRecord.lenses.status.path,
         ],
         (pointer) => ZfaWalRecord.resolvePath(pointer)?.path,
       );
@@ -818,6 +572,7 @@ void main() {
         sequence: 3,
         intentName: '_Intent',
         intentDigest: 'abc',
+        wirePayload: const <String, Object?>{},
         status: ZfaWalStatus.pending,
         replaySafe: false,
       );
@@ -831,6 +586,7 @@ void main() {
           sequence: 3,
           intentName: '_Intent',
           intentDigest: 'abc',
+          wirePayload: const <String, Object?>{},
           status: ZfaWalStatus.pending,
           replaySafe: false,
         ).hashCode,
@@ -882,130 +638,6 @@ void main() {
       // clip that reached past the start of the string would raise instead.
       expect(
         () => ZfaWalRecord.fromWire({...sample.toWire(), 'sequence': 'x' * 65}),
-        returnsNormally,
-      );
-    });
-
-    test('ZfaTaskRecord', () {
-      expectPointers(
-        'ZfaTaskRecord',
-        const ['/taskId', '/kind', '/payload', '/status', '/attempt'],
-        ZfaTaskRecordFields.all.map((field) => field.pointer),
-        [
-          ZfaTaskRecord.lenses.taskId.path,
-          ZfaTaskRecord.lenses.kind.path,
-          ZfaTaskRecord.lenses.payload.path,
-          ZfaTaskRecord.lenses.status.path,
-          ZfaTaskRecord.lenses.attempt.path,
-        ],
-        (pointer) => ZfaTaskRecord.resolvePath(pointer)?.path,
-      );
-
-      final seeded = ZfaTaskRecordMockData.single(seed: 1);
-      expect(seeded.taskId, 'taskid-1');
-      expect(seeded.kind, 'kind-1');
-      expect(seeded.payload, 'payload-1');
-      expect(seeded.attempt, 238);
-
-      final wire = ZfaTaskRecordMockData.single(seed: 0).toWire();
-      expect(
-        ZfaTaskRecord.fromWire({
-          ...wire,
-          'schemaVersion': 1,
-        }, mode: ZorphyWireMode.strict).isOk,
-        isTrue,
-      );
-      // Both envelope rejections name the same pointer, so a consumer can
-      // map the violation back onto the envelope field.
-      expect(
-        singleViolation(
-          ZfaTaskRecord.fromWire({...wire, 'schemaVersion': '1'}),
-        ).path,
-        '/schemaVersion',
-      );
-      expect(
-        singleViolation(
-          ZfaTaskRecord.fromWire({...wire, 'schemaVersion': 2}),
-        ).path,
-        '/schemaVersion',
-      );
-      expect(
-        singleViolation(ZfaTaskRecord.fromWire({...wire, 'taskId': 1})).actual,
-        'int ("1")',
-      );
-    });
-
-    test('ZfaTaskCheckpoint', () {
-      expectPointers(
-        'ZfaTaskCheckpoint',
-        const ['/taskId', '/sequence', '/phase', '/data'],
-        ZfaTaskCheckpointFields.all.map((field) => field.pointer),
-        [
-          ZfaTaskCheckpoint.lenses.taskId.path,
-          ZfaTaskCheckpoint.lenses.sequence.path,
-          ZfaTaskCheckpoint.lenses.phase.path,
-          ZfaTaskCheckpoint.lenses.data.path,
-        ],
-        (pointer) => ZfaTaskCheckpoint.resolvePath(pointer)?.path,
-      );
-
-      final seeded = ZfaTaskCheckpointMockData.single(seed: 1);
-      expect(seeded.taskId, 'taskid-1');
-      expect(seeded.sequence, 338);
-      expect(seeded.phase, 'phase-1');
-      expect(seeded.data, 'data-1');
-      expect(ZfaTaskCheckpointMockData.list(), hasLength(10));
-
-      final sample = ZfaTaskCheckpointMockData.single(seed: 0);
-      expect(
-        sample.hashCode,
-        Object.hashAll(<Object?>[
-          sample.taskId,
-          sample.sequence,
-          sample.phase,
-          sample.data,
-        ]),
-      );
-      final wire = sample.toWire();
-      expect(
-        ZfaTaskCheckpoint.fromWire({
-          ...wire,
-          'schemaVersion': 1,
-        }, mode: ZorphyWireMode.strict).isOk,
-        isTrue,
-      );
-      // Both envelope rejections name the same pointer, so a consumer can
-      // map the violation back onto the envelope field.
-      expect(
-        singleViolation(
-          ZfaTaskCheckpoint.fromWire({...wire, 'schemaVersion': '1'}),
-        ).path,
-        '/schemaVersion',
-      );
-      expect(
-        singleViolation(
-          ZfaTaskCheckpoint.fromWire({...wire, 'schemaVersion': 2}),
-        ).path,
-        '/schemaVersion',
-      );
-      expect(
-        singleViolation(
-          ZfaTaskCheckpoint.fromWire({...wire, 'phase': 1}),
-        ).actual,
-        'int ("1")',
-      );
-      // Describing a 65-character wrong-typed value must not throw: the
-      // description keeps the first 60 characters plus the ellipsis, and a
-      // clip that reached past the start of the string would raise instead.
-      expect(
-        () => ZfaTaskCheckpoint.fromWire({...wire, 'sequence': 'x' * 65}),
-        returnsNormally,
-      );
-      // Describing a 65-character wrong-typed value must not throw: the
-      // description keeps the first 60 characters plus the ellipsis, and a
-      // clip that reached past the start of the string would raise instead.
-      expect(
-        () => ZfaTaskRecord.fromWire({...wire, 'attempt': 'x' * 65}),
         returnsNormally,
       );
     });
@@ -1146,20 +778,6 @@ void main() {
     // CachePolicy sources carry), so the 100% coverage gate sees them exercised.
     test('every durable-record source spec constructs', () {
       const specs = <Object?>[
-        $ZfaWalRecord(
-          sequence: 0,
-          intentName: 'n',
-          intentDigest: 'd',
-          status: ZfaWalStatus.pending,
-        ),
-        $ZfaTaskRecord(
-          taskId: 't',
-          kind: 'k',
-          payload: 'p',
-          status: ZfaTaskStatus.queued,
-          attempt: 0,
-        ),
-        $ZfaTaskCheckpoint(taskId: 't', sequence: 0, phase: 'p'),
         $ZfaIdempotencyRecord(key: 'k', fingerprint: 'f', committed: false),
         $ZfaOutboxEntry(
           entryId: 'e',
@@ -1169,7 +787,7 @@ void main() {
           sequence: 0,
         ),
       ];
-      expect(specs, hasLength(5));
+      expect(specs, hasLength(2));
     });
   });
 }

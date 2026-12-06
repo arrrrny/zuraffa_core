@@ -602,4 +602,71 @@ void main() {
       );
     });
   });
+
+  group('abort and thrown-failure boundaries', () {
+    test(
+      'a ZfaContextAbortedException raised inside the onion becomes an Err',
+      () async {
+        final token = CancellationToken();
+        final context = ZfaContext.root(cancellation: token);
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[_GateOnCancellation()],
+        );
+
+        token.cancel('halted');
+        final result = await pipeline.run(
+          'a',
+          context,
+          handler: (input, _) async => Result<String, AppFailure>.ok(input),
+        );
+
+        expect(
+          result,
+          isA<Err<String, AppFailure>>().having(
+            (e) => e.failure,
+            'failure',
+            isA<CancelledFailure>().having(
+              (f) => f.message,
+              'message',
+              'halted',
+            ),
+          ),
+          reason: 'the pipeline boundary converts the abort into its failure',
+        );
+      },
+    );
+
+    test(
+      'a handler that throws an AppFailure unwinds as that Err on the bus',
+      () async {
+        final bus = ZfaReactionBus();
+        final failure = AppFailure.storage(message: 'disk');
+        final result = await bus.run(
+          1,
+          ZfaContext.root(),
+          handler: (_, _) async => throw failure,
+        );
+
+        expect(
+          _failureOf(result),
+          same(failure),
+          reason: 'the bus keeps the typed-failures-only contract',
+        );
+      },
+    );
+  });
+}
+
+/// A middleware that honours the context's cancellation before doing work,
+/// the way every generated use case does.
+final class _GateOnCancellation implements ZfaMiddleware<String, String> {
+  @override
+  Future<Result<String, AppFailure>> intercept(
+    String input,
+    ZfaContext ctx,
+    ZfaNext<String, String> next,
+  ) async {
+    ctx.throwIfCancelled();
+    return next(input, ctx);
+  }
 }
