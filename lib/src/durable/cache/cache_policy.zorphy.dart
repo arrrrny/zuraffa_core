@@ -94,7 +94,8 @@ sealed class CachePolicy implements ZorphyUnionBase {
       violations: <FieldViolation>[
         FieldViolation(
           path: '/kind',
-          expected: 'String (one of: no_cache_policy, cache_first_policy, network_first_policy, stale_while_revalidate_policy)',
+          expected:
+              'String (one of: no_cache_policy, cache_first_policy, network_first_policy, stale_while_revalidate_policy)',
           actual: _boundaryDescribe(tag),
         ),
       ],

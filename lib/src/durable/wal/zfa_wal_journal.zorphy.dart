@@ -522,16 +522,15 @@ abstract final class ZfaWalRecordFields {
         set: _setReplaySafe,
       );
 
-  static final List<ZorphyField<ZfaWalRecord, Object?>> all = List.unmodifiable(
-    [
-      sequence.asObject,
-      intentName.asObject,
-      intentDigest.asObject,
-      status.asObject,
-      wirePayload.asObject,
-      replaySafe.asObject,
-    ],
-  );
+  static final List<ZorphyField<ZfaWalRecord, Object?>> all =
+      List.unmodifiable([
+        sequence.asObject,
+        intentName.asObject,
+        intentDigest.asObject,
+        status.asObject,
+        wirePayload.asObject,
+        replaySafe.asObject,
+      ]);
 
   static int _getSequence(ZfaWalRecord root) => root.sequence;
 
