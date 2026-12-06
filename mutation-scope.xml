@@ -281,6 +281,40 @@
       test/unit/layer/zfa_layer_spec_wire_matrix_test.dart.
     -->
     <regex pattern="seed % 97"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the generated durable value types'
+      nested map-entry decode loops (zfa_idempotency_store.zorphy.dart,
+      zfa_task_checkpoint.zorphy.dart, zfa_sync_outbox.zorphy.dart): the
+      per-entry JSON-Pointer
+        final path_X = '/field' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+      is consumed ONLY by `_boundaryAs<Object?>(map_X[entry.key], path_X,
+      violations)`. `Object?` accepts EVERY value, so `_boundaryAs<Object?>`
+      returns the value and never appends a violation — the path string is
+      computed but never observed by any input. The `arith.div` mutator is not
+      string-aware (it rewrites a `/` inside the `'/'` and `'/field'`
+      literals) and the `arith.add` mutator rewrites the `+`, but every such
+      mutant yields a different inert string, observationally identical to the
+      original. Measured, not assumed: a non-null nested value is stored and a
+      null one is stored as null regardless of `path_X`. The pattern is
+      anchored on the full `'/field' + '/' + …pointerToken(entry.key)`
+      construction, so the OBSERVABLE `_boundaryObject` path args
+      (`'/partialOutput',` etc.) and every lens/field/pointer literal stay
+      fully mutable and are killed by the wire-matrix tests.
+    -->
+    <regex pattern="'/[A-Za-z]+' \+ '/' \+ ZorphyPatchWire\.pointerToken\(entry\.key\)"/>
+    <!--
+      Equivalent mutants (ZFC-017) on the generated value types' field-equality
+      `ZorphyCollections.equals(this.<f>, other.<f>)` calls: the
+      `function.arg2` mutator swaps the two arguments, but
+      zorphyCollectionEquals is symmetric — `identical`, the List/Map
+      structural recursions and the terminal `a == b` are all symmetric in
+      their two operands — so no input distinguishes the swapped call. Extends
+      the existing staleData/violations row to every Map-typed field of the
+      three durable value types. Excluded with this proof rather than left as
+      permanent survivors; each field's equality is still pinned by the
+      field-complete equality tests and the wire-matrix round-trips.
+    -->
+    <regex pattern="\sZorphyCollections\.equals\(this\.(?:staleData|violations|wireOutput|partialOutput|entityKeyWire|patchWire|wireInput|initialWireInput), other\.(?:staleData|violations|wireOutput|partialOutput|entityKeyWire|patchWire|wireInput|initialWireInput)\)"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
