@@ -233,6 +233,31 @@
       test/unit/layer/zfa_layer_spec_wire_matrix_test.dart.
     -->
     <regex pattern="seed % 97"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the generated
+      zfa_wal_journal.zorphy.dart per-entry wirePayload decode:
+        final path_wirePayload =
+            '/wirePayload' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+      Two `builtin.arith.div` mutations live on that expression —
+      `'/'` -> `'*'` (the separator) and `'/wirePayload'` -> `'*wirePayload'`
+      (the base) — and BOTH are inert by construction. `path_wirePayload` is
+      read in exactly one place: the `path:` argument of
+      `_boundaryAs<Object?>(map_wirePayload[entry.key], path_wirePayload, ...)`,
+      reached only in the `else` branch where `map_wirePayload[entry.key]` is
+      non-null. `_boundaryAs<T>` is `if (value is T) return value;` before it
+      ever touches `path`, and for `T == Object?` that guard is true for EVERY
+      value — so the `violations.add(FieldViolation(path: path, ...))` that
+      reads `path_wirePayload` is unreachable and the string is never observed.
+      No test can distinguish either mutation from the original. The pattern is
+      anchored on the full `'/wirePayload' + '/' + …pointerToken(entry.key)`
+      concatenation (the only site with that shape), so the '/wirePayload'
+      literals that ARE observable — the strict-mode allowlist entry and the
+      `_boundaryObject(raw_wirePayload, '/wirePayload', …)` violation pointer,
+      both killed by the non-map-wirePayload test in
+      test/unit/durable/durable_records_wire_matrix_test.dart — stay fully
+      mutable.
+    -->
+    <regex pattern="'/wirePayload' \+ '/' \+ ZorphyPatchWire\.pointerToken\(entry\.key\)"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>

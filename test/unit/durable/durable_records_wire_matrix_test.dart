@@ -207,6 +207,41 @@ void main() {
         expect(ZfaWalRecord.fromWire(r.toWire()).valueOrNull, r);
       }
     });
+
+    test('a non-map wirePayload is reported at /wirePayload', () {
+      // _boundaryObject records the violation and returns null; the decode
+      // path's '/wirePayload' literal is only observable through that
+      // violation's pointer.
+      final v = singleViolation(
+        ZfaWalRecord.fromWire({...sample.toWire(), 'wirePayload': 'nope'}),
+      );
+      expect(v.path, '/wirePayload');
+      expect(v.expected, 'Map<String, Object?>');
+    });
+
+    test('a non-bool replaySafe is reported at /replaySafe', () {
+      final v = singleViolation(
+        ZfaWalRecord.fromWire({...sample.toWire(), 'replaySafe': 1}),
+      );
+      expect(v.path, '/replaySafe');
+    });
+
+    test('a nested wirePayload round-trips null and non-null entries', () {
+      // Exercises the per-entry decode loop: the null branch keeps a null
+      // value, the non-null branch recurses and assigns the element, and the
+      // child pointer is '/wirePayload/<key>'.
+      final nested = ZfaWalRecord.fromTrusted(
+        sequence: 1,
+        intentName: 'n',
+        intentDigest: 'd',
+        status: ZfaWalStatus.pending,
+        wirePayload: <String, Object?>{'a': null, 'b': 2},
+        replaySafe: true,
+      );
+      final decoded = ZfaWalRecord.fromWire(nested.toWire()).valueOrNull;
+      expect(decoded, nested);
+      expect(decoded!.wirePayload, {'a': null, 'b': 2});
+    });
   });
 
   group('ZfaTaskRecord (ZFA010 archetype)', () {
