@@ -97,9 +97,8 @@ void main() {
       expect(ZfaOutboxEntry.fromWire(validWire(), depth: 64).isOk, isTrue);
       expect(ZfaOutboxEntry.fromWire(validWire(), depth: 65).isOk, isFalse);
       expect(
-        ZfaOutboxEntry.fromWire(
-          validWire(),
-        ).fold((_) => 'default-ok', (_) => 'default-err'),
+        ZfaOutboxEntry.fromWire(validWire())
+            .fold((_) => 'default-ok', (_) => 'default-err'),
         'default-ok',
       );
     });

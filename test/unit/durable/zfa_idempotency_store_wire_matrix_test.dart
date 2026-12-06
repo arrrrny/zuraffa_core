@@ -118,9 +118,8 @@ void main() {
         isFalse,
       );
       expect(
-        ZfaIdempotencyRecord.fromWire(
-          validWire(),
-        ).fold((_) => 'default-ok', (_) => 'default-err'),
+        ZfaIdempotencyRecord.fromWire(validWire())
+            .fold((_) => 'default-ok', (_) => 'default-err'),
         'default-ok',
       );
     });
