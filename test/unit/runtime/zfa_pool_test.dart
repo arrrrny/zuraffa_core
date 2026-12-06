@@ -134,7 +134,18 @@ void main() {
         return 3;
       });
 
-      expect(pool.stats.queued, 1);
+      // Mid-flight: both slots are held and the third call is queued, so the
+      // `available == maxAllocated - allocated` invariant holds under load,
+      // not just at rest.
+      expect(
+        pool.stats,
+        const ZfaPoolStats(
+          allocated: 2,
+          available: 0,
+          queued: 1,
+          maxAllocated: 2,
+        ),
+      );
       expect(await Future.wait<int>([first, second, third]), <int>[1, 2, 3]);
       expect(peak, 2);
       expect(
@@ -230,6 +241,13 @@ void main() {
       },
     );
 
+    test('completes with an empty list for an empty iterable', () async {
+      final pool = ZfaPool(2);
+      final results = await pool.withResources<int>(const []);
+      expect(results, <int>[]);
+      await pool.close();
+    });
+
     test('fails when any callback errors', () async {
       final pool = ZfaPool(2);
       await expectLater(
@@ -270,6 +288,37 @@ void main() {
       await work;
       await closing;
       expect(finished, isTrue);
+      expect(
+        pool.stats,
+        const ZfaPoolStats(
+          allocated: 0,
+          available: 1,
+          queued: 0,
+          maxAllocated: 1,
+        ),
+      );
+    });
+
+    test('close drains queued waiters via handoff', () async {
+      final pool = ZfaPool(1);
+      final gate = Completer<void>();
+      final ran = <String>[];
+
+      final holder = pool.withResource<void>(() => gate.future);
+      await Future<void>.delayed(Duration.zero);
+
+      final a = pool.withResource<void>(() async {
+        ran.add('A');
+      });
+      final b = pool.withResource<void>(() async {
+        ran.add('B');
+      });
+      final closing = pool.close();
+
+      gate.complete();
+      await Future.wait<void>([holder, a, b]);
+      await closing; // completes only after A and B drain
+      expect(ran, <String>['A', 'B']);
       expect(
         pool.stats,
         const ZfaPoolStats(
