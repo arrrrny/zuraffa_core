@@ -23,8 +23,6 @@
     <file>lib/src/durable/cache/cache_policy.dart</file>
     <file>lib/src/durable/cache/cache_policy.zorphy.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
-    <file>lib/src/durable/idempotency/zfa_idempotency_record.dart</file>
-    <file>lib/src/durable/idempotency/zfa_idempotency_record.zorphy.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.zorphy.dart</file>
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
@@ -35,8 +33,6 @@
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
-    <file>lib/src/durable/sync/zfa_outbox_entry.dart</file>
-    <file>lib/src/durable/sync/zfa_outbox_entry.zorphy.dart</file>
     <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
     <file>lib/src/durable/sync/zfa_sync_outbox.zorphy.dart</file>
     <file>lib/src/durable/task/zfa_memo.dart</file>
