@@ -142,14 +142,19 @@ void runIdempotencyStorageConformanceSuite<S>({
 
     harness.test('a written entry reads back with every field intact', () {
       final storage = openHandle();
-      storage.write(_idempotencyEntry('req-1'));
+      storage.write(
+        _idempotencyEntry(
+          'req-1',
+          leaseExpiresAt: DateTime.utc(2026, 1, 2, 12),
+        ),
+      );
       final loaded = storage.read('req-1');
       harness.expectNotNull(loaded);
       harness.expectEqual(loaded!.key, 'req-1');
       harness.expectEqual(loaded.state, ZfaIdempotencyState.inFlight);
       harness.expectTrue(loaded.replaySafe);
       harness.expectEqual(loaded.owner, 'worker-1');
-      harness.expectEqual(loaded.leaseExpiresAt, DateTime.utc(2026, 1, 1, 12));
+      harness.expectEqual(loaded.leaseExpiresAt, DateTime.utc(2026, 1, 2, 12));
       harness.expectEqual(loaded.envelope, null);
     });
 

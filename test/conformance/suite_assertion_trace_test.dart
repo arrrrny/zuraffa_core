@@ -107,7 +107,7 @@ void main() {
         'equal(ZfaIdempotencyState.inFlight | ZfaIdempotencyState.inFlight)',
         'equal(true | true)',
         'equal(\'worker-1\' | \'worker-1\')',
-        'equal(dt(1767268800000) | dt(1767268800000))',
+        'equal(dt(1767355200000) | dt(1767355200000))',
         'equal(null | null)',
         'equal(true | true)',
         'equal(ZfaIdempotencyState.committed | ZfaIdempotencyState.committed)',
