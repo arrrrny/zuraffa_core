@@ -114,12 +114,21 @@
           is symmetric: identical / List / Map / `a == b` all symmetric).
       The combined `equals` pattern below also covers the identical shape in
       app_failure.zorphy.dart (`this.violations, other.violations`), so a
-      future asymmetric field name is NOT silently excluded — only the two
-      proven-symmetric argument swaps are.
+      future asymmetric field name is NOT silently excluded — only the
+      proven-symmetric argument swaps are. Since zuraffa_core#114 the same
+      proof covers the durable descriptors' MAP fields (`wirePayload` /
+      `wireInput` / `wireOutput` / `partialOutput` / `initialWireInput` /
+      `entityKeyWire` / `patchWire`): each is a `Map<String, Object?>`, and
+      `zorphyCollectionEquals` compares two maps by length plus bidirectional
+      membership, so both argument orders answer identically for every pair of
+      maps. The mutant is only reachable at statement position (the
+      `function.arg2` mutator matches a 2-argument call that ENDS a statement),
+      which is why exactly one of them — `ZfaTaskRecord`'s `initialWireInput` —
+      surfaced as a survivor while its siblings never became reachable.
       Excluded with this proof rather than left as permanent survivors.
     -->
     <regex pattern="return identical\(a, b\);"/>
-    <regex pattern="\sZorphyCollections\.equals\(this\.(?:staleData|violations), other\.(?:staleData|violations)\)"/>
+    <regex pattern="\sZorphyCollections\.equals\(this\.(?:staleData|violations|wirePayload|wireInput|wireOutput|partialOutput|initialWireInput|entityKeyWire|patchWire), other\.(?:staleData|violations|wirePayload|wireInput|wireOutput|partialOutput|initialWireInput|entityKeyWire|patchWire)\)"/>
     <!--
       Equivalent mutant (ZFC-017) in ZfaWorldDifferentialGate.run: the
       `function.arg2` mutator swaps the two arguments of the payload comparison
@@ -281,6 +290,49 @@
       test/unit/layer/zfa_layer_spec_wire_matrix_test.dart.
     -->
     <regex pattern="seed % 97"/>
+    <!--
+      Equivalent mutant (ZFC-017) on EVERY generated map field whose VALUE type
+      is `Object?` — the durable descriptors' `wirePayload` / `wireInput` /
+      `wireOutput` / `partialOutput` / `initialWireInput` / `entityKeyWire` /
+      `patchWire`:
+
+        final path_<field> = '/<field>' + '/' +
+            ZorphyPatchWire.pointerToken(entry.key);
+        final element_<field> =
+            _boundaryAs<Object?>(map_<field>[entry.key], path_<field>, violations);
+
+      `value is Object?` holds for every value INCLUDING null, so that
+      `_boundaryAs` never appends a violation and the element path is never
+      read: the four mutants inside each literal — two `builtin.arith.div` on
+      the `/` characters (`'/<field>'` -> `'*<field>'`, `'/'` -> `'*'`) and two
+      `builtin.arith.add` on the `+` operators — are unreachable. Measured, not
+      assumed: the narrowed sweeps that drove zuraffa_core#114
+      (`test/durable/{wal,sync,idempotency,task}/*_wire_matrix_test.dart`)
+      leave exactly these mutants as the only survivors of their files, and a
+      hand-flipped `path_partialOutput` in `app_failure.zorphy.dart` leaves that
+      file's 303-test kill set green. Every REACHABLE pointer of the same
+      codecs (each field pointer, the schemaVersion ladder, the depth guard and
+      the strict-mode pointer) is pinned by those tests. The pattern names only
+      the `Object?` decode shape: a future map field with a value type that can
+      violate (say `Map<String, String>`) still emits `_boundaryAs<String>`,
+      reports a violation at that very path, and is NOT masked here.
+    -->
+    <regex pattern="final path_(?:wirePayload|wireInput|wireOutput|partialOutput|initialWireInput|entityKeyWire|patchWire) =\s*'/\w+' \+ '/' \+\s*ZorphyPatchWire\.pointerToken\(entry\.key\);" dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) in InMemoryOutboxStorage.markDelivered:
+      `_delivered.add(entryId);` deleted by
+      `builtin.function.removeVoidCall1`. The tombstones the in-memory storage
+      takes are WRITE-ONLY: `markDelivered` also drops the entry from
+      `_pending` (which is what every read observes — `readPending` is the only
+      reader and never consults the set), and `compactDelivered` only clears
+      it. So no test can distinguish the deleted statement from the original.
+      Excluded with this proof rather than left as a permanent survivor; the
+      observable half of `markDelivered` stays fully mutable and is pinned by
+      `test/durable/sync/zfa_sync_outbox_test.dart` ("markDelivered retires the
+      pending entry ..."). Retiring the vestigial set itself is a follow-up
+      cleanup, not a behaviour change this row can make.
+    -->
+    <regex pattern="async \{\n    _delivered\.add\(entryId\)" dotAll="true"/>/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>

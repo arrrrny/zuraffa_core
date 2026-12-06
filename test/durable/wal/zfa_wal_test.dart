@@ -143,6 +143,52 @@ void main() {
       );
     });
 
+    test('computeIntentDigest zero-pads a short hex digest to 16 digits', () {
+      // FNV-1a over `{"i":110}` lands on 0x057d1e3601d516fe — fifteen
+      // significant hex digits — so the padded width is the one place the
+      // canonical digest's fixed length is observable. The digest is persisted
+      // into recordId (#114), so the padded form is a contract.
+      final digest = ZfaWalJournal.computeIntentDigest(<String, Object?>{
+        'i': 110,
+      });
+      expect(digest, '057d1e3601d516fe');
+      expect(digest, hasLength(16));
+    });
+
+    test('recordId names the sequence and the intent digest', () {
+      final record = ZfaWalRecord.fromTrusted(
+        sequence: 7,
+        intentName: _intentName,
+        intentDigest: 'deadbeefdeadbeef',
+        wirePayload: _encode(const _Intent('a')),
+        replaySafe: true,
+        status: ZfaWalStatus.pending,
+      );
+      // Both dashes are load-bearing: the key is `wal-<sequence>-<digest>`.
+      expect(record.recordId, 'wal-7-deadbeefdeadbeef');
+    });
+
+    test('a duplicate intent registration is rejected with a typed reason', () {
+      final registry = ZfaIntentRegistry()
+        ..register<_Intent>(intentName: _intentName, decode: _decode);
+      expect(
+        () => registry.register<_Intent>(
+          intentName: _intentName,
+          decode: _decode,
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.invalidValue, 'invalidValue', _intentName)
+              .having((e) => e.name, 'name', 'intentName')
+              .having(
+                (e) => e.message,
+                'message',
+                'already registered in ZfaIntentRegistry',
+              ),
+        ),
+      );
+    });
+
     test('a nil registry rehydrate fails with unregistered_wal_intent', () {
       final registry = ZfaIntentRegistry();
       final outcome = registry.rehydrate(
@@ -223,6 +269,39 @@ void main() {
     );
 
     test(
+      'storage append replaces a record that is not the first entry',
+      () async {
+        // The replace branch matches by recordId, not by position: an append that
+        // only recognises the head would duplicate every later record.
+        final storage = InMemoryJournalStorage();
+        final first = ZfaWalRecord.fromTrusted(
+          sequence: 1,
+          intentName: _intentName,
+          intentDigest: 'd1',
+          wirePayload: _encode(const _Intent('a')),
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        );
+        final second = ZfaWalRecord.fromTrusted(
+          sequence: 2,
+          intentName: _intentName,
+          intentDigest: 'd2',
+          wirePayload: _encode(const _Intent('b')),
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        );
+        await storage.append(first);
+        await storage.append(second);
+        await storage.append(second.copyWith(status: ZfaWalStatus.committed));
+        final all = await storage.readAll();
+        expect(all, hasLength(2));
+        expect(all.first.status, ZfaWalStatus.pending);
+        expect(all.last.recordId, second.recordId);
+        expect(all.last.status, ZfaWalStatus.committed);
+      },
+    );
+
+    test(
       'a no-arg journal defaults to an in-memory storage and compacts through',
       () async {
         final journal = ZfaWalJournal();
@@ -237,6 +316,14 @@ void main() {
         );
         await journal.compactThrough(1);
         expect((await journal.readAll()).map((r) => r.sequence), <int>[2]);
+        // Compaction drops everything at or below the matrix, not just the
+        // exact sequence it names.
+        await journal.appendWire(
+          intentName: _intentName,
+          wirePayload: _encode(const _Intent('c')),
+        );
+        await journal.compactThrough(2);
+        expect((await journal.readAll()).map((r) => r.sequence), <int>[3]);
       },
     );
 

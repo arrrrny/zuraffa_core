@@ -38,7 +38,11 @@ class $ZfaWalRecord {
 /// be generated as a persisted, wire-encoded field).
 extension ZfaWalRecordKey on ZfaWalRecord {
   /// The storage key every commit / compaction names.
-  String get recordId => 'wal-$sequence-$intentDigest';
+  ///
+  /// The digest is named through `this.` on purpose: the runtime barrel also
+  /// exports the top-level `intentDigest(Object?)` helper, which would
+  /// otherwise win the unqualified lookup and key every record on a closure.
+  String get recordId => 'wal-$sequence-${this.intentDigest}';
 }
 
 /// Persistence contract for the write-ahead log.

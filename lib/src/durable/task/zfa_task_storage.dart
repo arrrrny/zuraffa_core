@@ -76,13 +76,20 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
   @override
   Future<void> compactCompletedBefore(int maxRetainedCompleted) async {
     final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
-    if (_terminalOrder.length <= keepCount) return;
-    final evictCount = _terminalOrder.length - keepCount;
-    final toEvict = _terminalOrder.sublist(0, evictCount);
-    for (final taskId in toEvict) {
-      _tasks.remove(taskId);
-      _checkpoints.remove(taskId);
+    // A POSITIVE guard on `keepCount + 1`, not an early return at
+    // `length <= keepCount`: at that boundary the `<` mutant of the early return
+    // is observationally identical (a zero-width eviction is a no-op), so no
+    // test could ever kill it (ZFC-017). Here every mutant has an input that
+    // shows it — `>` skips a single-record eviction, `==` skips a multi-record
+    // one, and `keepCount - 1` throws on a sublist of negative width.
+    if (_terminalOrder.length >= keepCount + 1) {
+      final evictCount = _terminalOrder.length - keepCount;
+      final toEvict = _terminalOrder.sublist(0, evictCount);
+      for (final taskId in toEvict) {
+        _tasks.remove(taskId);
+        _checkpoints.remove(taskId);
+      }
+      _terminalOrder.removeRange(0, evictCount);
     }
-    _terminalOrder.removeRange(0, evictCount);
   }
 }
