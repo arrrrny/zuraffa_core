@@ -1,6 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../../state/async_slice.dart';
+import '../state/async_slice.dart';
 import 'app_failure.dart';
 
 /// A closed, typed result: either an [Ok] carrying a value, or an [Err]

@@ -19,7 +19,6 @@ export 'src/runtime/controller/zfa_controller.dart';
 export 'src/runtime/failure/app_failure.dart';
 export 'src/runtime/failure/app_failure_extensions.dart';
 export 'src/runtime/failure/result.dart';
-export 'src/runtime/layer/zfa_layer_spec.dart';
 export 'src/runtime/link/zfa_link.dart';
 export 'src/runtime/pipeline/zfa_middleware.dart';
 export 'src/runtime/pipeline/zfa_middlewares.dart';
