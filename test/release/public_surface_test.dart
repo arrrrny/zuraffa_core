@@ -322,7 +322,7 @@ void main() {
     () {
       const spec = ZfaLayerSpec(
         publicExports: <String>['ZfaLayerSpec'],
-        persistence: ZfaPersistenceDescriptor.inMemory,
+        persistence: ZfaPersistenceDescriptor.inMemory(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.inProcess,
         diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
@@ -330,10 +330,20 @@ void main() {
         flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
       );
       expect(spec, isA<ZfaLayerSpec>());
-      expect(spec.persistence, ZfaPersistenceDescriptor.inMemory);
+      expect(spec.persistence, isA<InMemoryPersistenceDescriptor>());
       expect(spec.capabilities, ZfaCapabilityDescriptor.clock);
       expect(spec.links, ZfaLinkDescriptor.inProcess);
-      expect(ZfaPersistenceDescriptor.values, hasLength(4));
+      // ZfaPersistenceDescriptor is a sealed Zorphy union (#76 row 6), not an
+      // enum: the four targets are its leaves, not `.values`.
+      expect(
+        <ZfaPersistenceDescriptor>[
+          const ZfaPersistenceDescriptor.inMemory(),
+          const ZfaPersistenceDescriptor.hiveCe(boxName: 'b'),
+          ZfaPersistenceDescriptor.sqlite(),
+          ZfaPersistenceDescriptor.fileWal(directoryPath: '/w'),
+        ].map((d) => d.runtimeType).toSet(),
+        hasLength(4),
+      );
       expect(ZfaCapabilityDescriptor.values, hasLength(5));
       expect(ZfaLinkDescriptor.values, hasLength(3));
       // Service contracts are interfaces; the type literals resolve.

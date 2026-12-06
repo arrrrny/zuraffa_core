@@ -1,3 +1,4 @@
+// dart format width=80
 part of 'zfa_outbox_entry.dart';
 
 // ignore_for_file: UNNECESSARY_CAST

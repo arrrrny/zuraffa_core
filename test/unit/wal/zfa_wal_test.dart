@@ -169,6 +169,7 @@ void main() {
         intentName: record.intentName,
         intentDigest: record.intentDigest,
         status: record.status,
+        replaySafe: record.replaySafe,
       );
       expect(copy, record);
       expect(copy.hashCode, record.hashCode);

@@ -1,5 +1,19 @@
-## Unreleased
+## 8.0.0-dev.6
 
+- **100% coverage gate restored on the durable substrate** (#94). The coverage
+  gate now exempts generator-input `$`-archetype declaration lines — the zorphy
+  3.0.3 emitter's input, never executed at runtime — narrowly and loudly, via
+  `tool/exempt_generator_input.dart`: only `$`-prefixed declarations qualify,
+  every exempted line is printed, and any other uncovered line still fails. The
+  braceless-`$` fail-open and byte-idempotency gaps in the exemptor are closed.
+- **Exactly-once idempotency + persistent journal/outbox** (#80, ZFC-023): the
+  durable substrate gains a persistent WAL journal + supervisor and a sync
+  outbox, with an idempotency entry/decision model covered end to end.
+- **Effect-domain split of `lib/src/`** (#81, ZFC-024): `lib/src/` is split into
+  `durable/` (persistent substrate) and `runtime/` (ephemeral execution tier),
+  re-exported through `lib/durable.dart` / `lib/runtime.dart` and enforced by four
+  fail-closed release gates (`durable_runtime_boundary_test`,
+  `no_domain_nouns_test`, `dart_io_boundary_test`, `single_layer_spec_test`).
 - **`ZfaUseCase.call` returns a `Result` and never throws the typed abort**
   (#73). A cancelled, expired or over-budget context — and any typed
   `AppFailure` raised inside `execute` — surface as an `Err`, so every caller

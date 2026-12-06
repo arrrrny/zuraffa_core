@@ -58,6 +58,7 @@ void main() {
       intentName: '_Intent',
       intentDigest: 'abc',
       status: ZfaWalStatus.pending,
+      replaySafe: false,
     );
 
     test('toWire shape and round-trip', () {
@@ -66,6 +67,7 @@ void main() {
         'intentName': '_Intent',
         'intentDigest': 'abc',
         'status': 'pending',
+        'replaySafe': false,
       });
       expect(ZfaWalRecord.fromWire(sample.toWire()).valueOrNull, sample);
       expect(sample.toJson(), sample.toWire());
@@ -85,6 +87,7 @@ void main() {
           'intentName': 'n',
           'intentDigest': 'd',
           'status': 'pending',
+          'replaySafe': false,
           entry.key: entry.value,
         };
         final v = singleViolation(ZfaWalRecord.fromWire(wire));
@@ -99,6 +102,7 @@ void main() {
           'intentName': 'n',
           'intentDigest': 'd',
           'status': 'pending',
+          'replaySafe': false,
         }),
       );
       expect(v.path, '/sequence');
@@ -111,6 +115,7 @@ void main() {
         'intentName': 'n',
         'intentDigest': 'd',
         'status': 'pending',
+        'replaySafe': false,
       };
       expect(
         singleViolation(
@@ -166,6 +171,7 @@ void main() {
         intentName: '_Intent',
         intentDigest: 'abc',
         status: ZfaWalStatus.pending,
+        replaySafe: false,
       );
       expect(same, sample);
       expect(same.hashCode, sample.hashCode);
@@ -188,7 +194,7 @@ void main() {
       expect(ZfaWalRecordFields.sequence.name, 'sequence');
       expect(ZfaWalRecordFields.sequence.jsonKey, 'sequence');
       expect(ZfaWalRecordFields.sequence.pointer, '/sequence');
-      expect(ZfaWalRecordFields.all, hasLength(4));
+      expect(ZfaWalRecordFields.all, hasLength(6));
     });
 
     test('mock seeder constants and round-trip', () {
@@ -736,13 +742,22 @@ void main() {
     test('ZfaWalRecord', () {
       expectPointers(
         'ZfaWalRecord',
-        const ['/sequence', '/intentName', '/intentDigest', '/status'],
+        const [
+          '/sequence',
+          '/intentName',
+          '/intentDigest',
+          '/status',
+          '/wirePayload',
+          '/replaySafe',
+        ],
         ZfaWalRecordFields.all.map((field) => field.pointer),
         [
           ZfaWalRecord.lenses.sequence.path,
           ZfaWalRecord.lenses.intentName.path,
           ZfaWalRecord.lenses.intentDigest.path,
           ZfaWalRecord.lenses.status.path,
+          ZfaWalRecord.lenses.wirePayload.path,
+          ZfaWalRecord.lenses.replaySafe.path,
         ],
         (pointer) => ZfaWalRecord.resolvePath(pointer)?.path,
       );
@@ -757,11 +772,33 @@ void main() {
         intentName: '_Intent',
         intentDigest: 'abc',
         status: ZfaWalStatus.pending,
+        replaySafe: false,
       );
+      // hashCode must cover EVERY field: changing any one of the six changes
+      // the hash, and two records with identical fields hash identically.
+      // The formula itself is zorphy's (it hashes wirePayload through an
+      // internal helper), so pinning it here would re-break on any zorphy
+      // release that touches its hashing scheme. Pin the contract instead.
       expect(
+        ZfaWalRecord.fromTrusted(
+          sequence: 3,
+          intentName: '_Intent',
+          intentDigest: 'abc',
+          status: ZfaWalStatus.pending,
+          replaySafe: false,
+        ).hashCode,
         sample.hashCode,
-        Object.hashAll(<Object?>[3, '_Intent', 'abc', ZfaWalStatus.pending]),
       );
+      final variants = <ZfaWalRecord>[
+        sample.copyWith(sequence: 4),
+        sample.copyWith(intentName: '_Other'),
+        sample.copyWith(intentDigest: 'abd'),
+        sample.copyWith(status: ZfaWalStatus.committed),
+        sample.copyWith(wirePayload: const {'k': 1}),
+        sample.copyWith(replaySafe: true),
+      ];
+      expect(variants.map((v) => v.hashCode).toSet(), hasLength(6));
+      expect(variants.where((v) => v == sample), isEmpty);
       // The envelope is stripped BEFORE the strict unknown-key check, so a
       // present schemaVersion must not read as an undeclared field.
       expect(
