@@ -56,7 +56,9 @@ abstract class \$Example {
       expect(violations, isEmpty);
     });
 
-    test('a library with a part .zorphy.dart directive is exempt', () {
+    test('a part directive does NOT exempt a second concrete codec', () {
+      // The generated sibling covers the `$<Name>` spec only: a concrete class
+      // that hand-rolls its own codec in the same library is still drift.
       final violations = checkWireCodecs(
         path: 'lib/src/example.dart',
         content: '''
@@ -67,8 +69,53 @@ class Example {
 }
 ''',
         allowlist: const <String>{},
+        classAllowlist: const {},
       );
-      expect(violations, isEmpty);
+      expect(violations, isNotEmpty);
+      expect(violations.single, contains('Example'));
+    });
+
+    test(
+      'an allowlisted (path, className) pair is exempt, its sibling is not',
+      () {
+        const entries =
+            <({String path, String className}), ({int issue, String date})>{
+              (path: 'lib/src/example.dart', className: 'Legacy'): (
+                issue: 77,
+                date: '2026-12-06',
+              ),
+            };
+        final violations = checkWireCodecs(
+          path: 'lib/src/example.dart',
+          content: '''
+class Legacy {
+  Map<String, Object?> toWire() => <String, Object?>{};
+}
+
+class Fresh {
+  Map<String, Object?> toWire() => <String, Object?>{};
+}
+''',
+          allowlist: const <String>{},
+          classAllowlist: entries,
+        );
+        expect(violations.single, contains('Fresh'));
+        expect(violations.single, isNot(contains('Legacy')));
+      },
+    );
+
+    test('a factory fromWire(...) is a concrete wire entrypoint', () {
+      final violations = checkWireCodecs(
+        path: 'lib/src/example.dart',
+        content: '''
+class Example {
+  factory Example.fromWire(Object? raw) => Example();
+}
+''',
+        allowlist: const <String>{},
+        classAllowlist: const {},
+      );
+      expect(violations.single, contains('Example'));
     });
 
     test('a call to .toWire() is not a declaration', () {
