@@ -187,6 +187,27 @@ void main() {
       expect(registry.isRegistered('Other'), isFalse);
     });
 
+    test('a duplicate registration throws ArgumentError.value', () {
+      final registry = ZfaIntentRegistry()
+        ..register<_Intent>(intentName: _intentName, decode: _decode);
+      expect(
+        () => registry.register<_Intent>(
+          intentName: _intentName,
+          decode: _decode,
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.invalidValue, 'invalidValue', _intentName)
+              .having((e) => e.name, 'name', 'intentName')
+              .having(
+                (e) => e.message,
+                'message',
+                'already registered in ZfaIntentRegistry',
+              ),
+        ),
+      );
+    });
+
     test('registry rehydrate surfaces an AppFailure thrown by the decoder', () {
       final registry = ZfaIntentRegistry()
         ..register<_Intent>(

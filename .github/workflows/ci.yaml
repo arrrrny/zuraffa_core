@@ -48,10 +48,10 @@ jobs:
   # the gate against the real PR diff. Fails closed below 100%.
   # 100% mutation merge gate (ZFC-017, mutants_gate; sharded per the unified
   # specs/440 pattern). A PR touching lib/ MUST kill 100% of the scoped
-  # mutants. The sweep is split into 6 parallel shards —
-  # `scripts/mutation_gate.sh --emit-shard-config i/6` partitions
-  # `mutation-scope.xml` deterministically (sorted files, entry k -> shard k % 6)
-  # and the same script gates each shard with `--shard i/6`, so sweep and gate
+  # mutants. The sweep is split into 12 parallel shards —
+  # `scripts/mutation_gate.sh --emit-shard-config i/12` partitions
+  # `mutation-scope.xml` deterministically (sorted files, entry k -> shard k % 12)
+  # and the same script gates each shard with `--shard i/12`, so sweep and gate
   # agree by construction. The `mutation_gate` job below aggregates the shard
   # evidence (union == scope, per-shard report freshness) and keeps the historic
   # check name. The gate's own behaviour is covered by
@@ -63,9 +63,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     env:
-      SHARD_COUNT: 6
+      SHARD_COUNT: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,7 +152,7 @@ jobs:
     env:
       # Single source of the shard count — mirrors mutation_gate_shards'
       # SHARD_COUNT so the aggregate's completeness check cannot drift.
-      SHARD_COUNT: 6
+      SHARD_COUNT: 12
     steps:
       - uses: actions/checkout@v4
         with:

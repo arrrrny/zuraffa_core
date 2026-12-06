@@ -126,6 +126,31 @@ void main() {
       expect(await get(1), 1);
       expect(await get(2), 2);
     });
+
+    test('memo checkpoints land on distinct negative phase indices', () async {
+      final storage = InMemoryTaskStorage();
+      final memo = ZfaMemo(storage);
+      Future<int> get(int version) => memo.getOrCompute<int>(
+        taskId: 'task',
+        taskName: 'thing',
+        taskVersion: version,
+        memoKey: 'answer',
+        toWire: (v) => <String, Object?>{'v': v},
+        fromWire: (w) => w['v']! as int,
+        compute: () async => version,
+      );
+      await get(1);
+      await get(2);
+      final checkpoints = await storage.loadCheckpoints('task');
+      expect(checkpoints.map((cp) => cp.phaseName), <String>[
+        '__memo:v1:answer',
+        '__memo:v2:answer',
+      ]);
+      // A memo row is a phase-indexed checkpoint, so it must stay out of the
+      // non-negative range real phases occupy, and each memo must take its own
+      // slot rather than reusing -1.
+      expect(checkpoints.map((cp) => cp.phaseIndex), <int>[-1, -2]);
+    });
   });
 
   group('ZfaTaskRunner', () {

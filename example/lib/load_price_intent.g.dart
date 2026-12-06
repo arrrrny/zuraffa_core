@@ -1,3 +1,4 @@
+// dart format width=80
 part of 'load_price_intent.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
