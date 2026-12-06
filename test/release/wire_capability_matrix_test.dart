@@ -330,7 +330,9 @@ const _matrix = <WireRow>[
     patch: Omitted(
       reason: 'a patch-typed field is not a patch-envelope field kind',
     ),
-    seed: Omitted(reason: 'MockData does not construct a patch; no seed branch'),
+    seed: Omitted(
+      reason: 'MockData does not construct a patch; no seed branch',
+    ),
   ),
   WireRow(
     kind: 'generic type param (T)',
@@ -752,7 +754,9 @@ ZfaCodec<Object?> _boundaryCodec(String kind) {
         decode: (raw) => switch (ZfaWireDraftPatch.fromWire(
           (raw as Map<Object?, Object?>).cast<String, Object?>(),
         )) {
-          final BoundaryOk<ZfaWireDraftPatch> ok => BoundaryOk<Object?>(ok.value),
+          final BoundaryOk<ZfaWireDraftPatch> ok => BoundaryOk<Object?>(
+            ok.value,
+          ),
           final BoundaryErr<ZfaWireDraftPatch> err => BoundaryErr<Object?>(
             targetType: err.targetType,
             violations: err.violations,
