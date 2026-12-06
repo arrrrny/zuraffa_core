@@ -215,23 +215,30 @@ Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
 ///   later flush retries the whole batch.
 ///
 /// [T] is the entity type the queued patches apply to; [K] is that entity's
-/// principal-key type, so the queue cannot mix keys of different types.
+/// principal-key type, so the queue cannot mix keys of different types. Each
+/// entry persists the entity's type name (via [ZfaSyncOutbox]'s `entityTypeName`
+/// resolver) so entries for different entity types stay discriminable.
 final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
-  /// Creates an outbox over [storage] bridged by [codec].
+  /// Creates an outbox over [storage] bridged by [codec]. [entityTypeName]
+  /// resolves `T` to the persisted `entityType` discriminator (defaults to
+  /// `T.toString()`).
   ZfaSyncOutbox({
     required ZfaOutboxStorage storage,
     required ZfaOutboxCodec<T, K> codec,
     ZfaConflictStrategy conflictStrategy = ZfaConflictStrategy.failOnConflict,
     int Function()? createdAtMillis,
+    String Function(Type entityType)? entityTypeName,
   }) : _storage = storage,
        _codec = codec,
        _conflictStrategy = conflictStrategy,
-       _nowMillis = createdAtMillis ?? _systemNowMillis;
+       _nowMillis = createdAtMillis ?? _systemNowMillis,
+       _entityTypeName = entityTypeName ?? _defaultEntityTypeName;
 
   final ZfaOutboxStorage _storage;
   final ZfaOutboxCodec<T, K> _codec;
   final ZfaConflictStrategy _conflictStrategy;
   final int Function() _nowMillis;
+  final String Function(Type entityType) _entityTypeName;
 
   static int _systemNowMillis() => DateTime.now().millisecondsSinceEpoch;
 
@@ -300,7 +307,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     await _storage.enqueue(
       ZfaOutboxEntry.fromTrusted(
         entryId: _entryIdFor(requestId, keyWire),
-        entityType: _entityTypeName,
+        entityType: _entityTypeName(T),
         entityKeyWire: keyWire,
         requestId: requestId,
         patchWire: _codec.encodePatch(patch),
@@ -406,7 +413,13 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     }
   }
 
-  static String get _entityTypeName => 'ZorphyEntity';
+  /// Resolves the persisted `entityType` discriminator for the queued entity
+  /// type. [entityTypeName] maps `T` to its stable type name (Dart has no
+  /// const-time `runtimeType`, so the caller supplies the resolver); it defaults
+  /// to `T.toString()`. The value is persisted per entry so entries for
+  /// different entity types are discriminable, not all the same constant.
+  static String _defaultEntityTypeName(Type entityType) =>
+      entityType.toString();
 
   static String _entryIdFor(String requestId, Map<String, Object?> keyWire) {
     final keys = keyWire.keys.toList()..sort();

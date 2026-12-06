@@ -243,9 +243,28 @@ final class ZfaWalJournal {
     return activeRegistry.rehydrate(record.intentName, record.wirePayload);
   }
 
-  /// A canonical, order-independent digest of a wire payload.
-  static String computeIntentDigest(Map<String, Object?> wire) =>
-      _canonicalJson(wire).hashCode.toString();
+  /// A canonical, order-independent, *stable* digest of a wire payload.
+  ///
+  /// The digest is persisted into [ZfaWalRecordKey.recordId] and documented as
+  /// canonical, so it MUST be reproducible across the process restarts the WAL
+  /// exists to survive. `String.hashCode` is per-isolate randomized in Dart and
+  /// is therefore unusable here; this is a pure-Dart FNV-1a (64-bit) over the
+  /// canonical JSON — no `crypto` dependency (which the Layer 1 dependency
+  /// floor forbids), deterministic for the same input on every isolate/run.
+  static String computeIntentDigest(Map<String, Object?> wire) {
+    final canonical = _canonicalJson(wire);
+    var hash = 0xcbf29ce484222325; // FNV offset basis (64-bit).
+    const prime = 0x100000001b3; // FNV prime (64-bit).
+    const mask = 0xFFFFFFFFFFFFFFFF; // 64-bit wrap.
+    for (final unit in canonical.codeUnits) {
+      hash ^= unit;
+      // Multiply mod 2^64: the intermediate product exceeds 64 bits, so mask
+      // back to 64 bits each step (Dart promotes the overflow to a BigInt
+      // transparently; the masked result is always < 2^64).
+      hash = (hash * prime) & mask;
+    }
+    return hash.toRadixString(16).padLeft(16, '0');
+  }
 
   static String _canonicalJson(Object? value) {
     if (value is Map) {

@@ -213,6 +213,40 @@ void main() {
     });
 
     test(
+      'persists the entity type discriminator (T name), not a constant',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final outbox = newOutbox(storage: storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        );
+        // The queued entry carries Doc's runtime type name, so entries for
+        // different entity types are discriminable (not all 'ZorphyEntity').
+        expect((await storage.readPending()).single.entityType, 'Doc');
+      },
+    );
+
+    test(
+      'an injected entityTypeName resolver overrides the discriminator',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final outbox = ZfaSyncOutbox<Doc, String>(
+          storage: storage,
+          codec: const DocOutboxCodec(),
+          entityTypeName: (_) => 'custom.Doc',
+        );
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        );
+        expect((await storage.readPending()).single.entityType, 'custom.Doc');
+      },
+    );
+
+    test(
       'coalesces repeated edits to one key into one cumulative entry',
       () async {
         final storage = InMemoryOutboxStorage();

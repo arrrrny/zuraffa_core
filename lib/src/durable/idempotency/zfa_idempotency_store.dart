@@ -62,6 +62,17 @@ abstract interface class ZfaIdempotencyStorage {
 
   /// Seals [record] as [ZfaIdempotencyStatus.committed] with its terminal
   /// serialized outcome.
+  ///
+  /// **Last-writer-wins, by explicit design.** Unlike [renew]/[release], the
+  /// commit is NOT owner-fenced: a worker whose [ZfaReplayPolicy.safe] lease
+  /// expired mid-action can be superseded by a new owner, and the stale worker's
+  /// later commit overwrites the newer owner's record. This is accepted for
+  /// `safe` because its side effects are idempotent or externally deduplicated,
+  /// so the replayed cached outcome is equivalent regardless of which owner
+  /// sealed it; the record is a performance cache, not the source of truth for
+  /// the side effect. `unsafe` operations never reach a superseded commit: an
+  /// expired `unsafe` record is permanently crash-fenced, so no second owner is
+  /// ever acquired to race the commit.
   Future<void> commit(ZfaIdempotencyRecord record);
 
   /// Deletes an `inFlight` record iff owned by [ownerId]. Never removes

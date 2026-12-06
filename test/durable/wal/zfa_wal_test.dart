@@ -132,6 +132,15 @@ void main() {
       });
       expect(a, b);
       expect(a, isNot(c));
+      // Stable across repeated calls (no per-isolate randomization): the digest
+      // is persisted into recordId and must be reproducible after a restart.
+      expect(
+        ZfaWalJournal.computeIntentDigest(<String, Object?>{
+          'x': 1,
+          'y': <String, Object?>{'b': 2, 'a': 3},
+        }),
+        a,
+      );
     });
 
     test('a nil registry rehydrate fails with unregistered_wal_intent', () {
