@@ -1275,14 +1275,17 @@ void _layerSpec() {
 
   const spec = ZfaLayerSpec(
     publicExports: <String>['zuraffa_core'],
-    persistence: ZfaPersistenceDescriptor.inMemory,
+    persistence: ZfaPersistenceDescriptor.inMemory(),
     capabilities: ZfaCapabilityDescriptor.clock,
     links: ZfaLinkDescriptor.inProcess,
     diContract: ZfaDiBootstrapDescriptor(entrypoint: 'buildHost'),
     testingContract: ZfaTestingContract(),
     flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: '/host'),
   );
-  _check(spec.persistence == ZfaPersistenceDescriptor.inMemory, 'persistence');
+  _check(
+    spec.persistence == ZfaPersistenceDescriptor.inMemory(),
+    'persistence',
+  );
   _check(spec.capabilities == ZfaCapabilityDescriptor.clock, 'capabilities');
   _check(spec.links == ZfaLinkDescriptor.inProcess, 'links');
   _check(spec.diContract.entrypoint == 'buildHost', 'di entrypoint');
