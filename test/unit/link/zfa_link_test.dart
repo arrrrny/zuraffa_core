@@ -324,9 +324,8 @@ void main() {
       // the structured failure log. Capture that record so the stack trace
       // argument is pinned (a dropped StackTrace.current must fail here).
       final logged = Completer<LogRecord>();
-      final sub = Logger(
-        'zuraffa_core.failure',
-      ).onRecord.listen(logged.complete);
+      final sub = Logger('zuraffa_core.failure').onRecord
+          .listen(logged.complete);
 
       // A frame with no newline larger than the 1 MiB reassembly bound.
       client.add(List<int>.filled(1024 * 1024 + 16, 0x41));
@@ -421,24 +420,21 @@ void main() {
   });
 
   group('external ZfaLink implementation', () {
-    test(
-      'a host outside this library can implement the link contract',
-      () async {
-        // The Layer 3 link factory (zuraffa_codegen#105) emits transports that
-        // `implements ZfaLink` from a DIFFERENT library. That is only legal when
-        // ZfaLink is an interface, not a `sealed` type — this test is the seam.
-        final link = _ExternalZfaLink<Product>(_decodeProduct);
-        expect(link, isA<ZfaLink<Product>>());
+    test('a host outside this library can implement the link contract', () async {
+      // The Layer 3 link factory (zuraffa_codegen#105) emits transports that
+      // `implements ZfaLink` from a DIFFERENT library. That is only legal when
+      // ZfaLink is an interface, not a `sealed` type — this test is the seam.
+      final link = _ExternalZfaLink<Product>(_decodeProduct);
+      expect(link, isA<ZfaLink<Product>>());
 
-        final received = <Map<String, Object?>>[];
-        final done = Completer<void>();
-        _collect(link, 1, received, done);
-        await link.send(_patch('ext', 1));
-        await done.future.timeout(Duration(seconds: 5));
-        expect(received, <Map<String, Object?>>[_wire('ext', 1)]);
-        await link.close();
-      },
-    );
+      final received = <Map<String, Object?>>[];
+      final done = Completer<void>();
+      _collect(link, 1, received, done);
+      await link.send(_patch('ext', 1));
+      await done.future.timeout(Duration(seconds: 5));
+      expect(received, <Map<String, Object?>>[_wire('ext', 1)]);
+      await link.close();
+    });
   });
 }
 

@@ -1,3 +1,27 @@
+## Unreleased
+
+- **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision
+  is Dart 3.13, so the declared floor now matches it. This drops the
+  `3.8.0`–`3.12.x` range — the published `8.0.0-dev.N` line will no longer
+  resolve on those SDKs. The cost is contained: this package publishes only on
+  the prerelease `8.0.0-dev.N` line, version-locked with `zuraffa` /
+  `zuraffa_codegen`, and the fleet pins Dart 3.14.0. No runtime behavior
+  changes.
+
+## 8.0.0-dev.8
+
+- **Release hygiene since `8.0.0-dev.7`**: the post-bump review fixes from the
+  dev.7 release PR (#104) — merge-artifact resolution (layer-spec factory
+  conflict, duplicate virtual clock, orphaned surface-test blocks), the example
+  rewritten against the #79 async API, and branch-side gate alignment with the
+  #81 effect-domain contract — plus the `ZfaIdempotencyRecord` equality matrix
+  test (#111, shard-0 mutation gate). No new runtime behavior.
+- **Re-affirms the durable-substrate contract deltas** (#76, PR #96 — `Result`
+  helpers, the `ZfaWalRecord` codec, `ZfaOutboxEntry`, the sealed-union
+  variants, and the row-6 `ZfaPersistenceDescriptor` union). These have shipped
+  since `8.0.0-dev.7`; this release exists so consumers awaiting a fresh core
+  release can proceed.
+
 ## 8.0.0-dev.7
 
 - **The durable task engine ships** (#79, re-landing the content orphaned by

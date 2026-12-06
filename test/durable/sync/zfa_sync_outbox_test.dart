@@ -485,9 +485,8 @@ void main() {
           ),
         );
         final outbox = newOutbox(storage: storage);
-        final merged = (await outbox.flush(
-          const <String, ZorphyPatch<Doc>>{},
-        )).fold((m) => m, (f) => fail('expected Ok, got $f'));
+        final merged = (await outbox.flush(const <String, ZorphyPatch<Doc>>{}))
+            .fold((m) => m, (f) => fail('expected Ok, got $f'));
         // One key, carrying both changes (the second composed onto the first).
         expect(merged.keys, <String>['d1']);
         final patch = merged['d1']! as DocPatch;

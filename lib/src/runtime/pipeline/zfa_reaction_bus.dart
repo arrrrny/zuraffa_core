@@ -9,11 +9,10 @@ import 'package:zuraffa_core/runtime.dart';
 /// The bus is decoupled from concrete use cases: the caller supplies a runner
 /// that dispatches any intent to the use case that handles it. One runner call
 /// is one reaction hop.
-typedef ZfaReactionRunner =
-    Future<Result<Object?, AppFailure>> Function(
-      Object? intent,
-      ZfaContext context,
-    );
+typedef ZfaReactionRunner = Future<Result<Object?, AppFailure>> Function(
+  Object? intent,
+  ZfaContext context,
+);
 
 /// A typed reaction: when a hop consumes an [I] and produces an [O], map the
 /// pair to the next intent (ZFC-005).

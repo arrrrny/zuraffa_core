@@ -173,345 +173,321 @@ String? _resolveLibraryUriToPath({
 
 void main() {
   group('zuraffa_core public API surface contract (#73, #76, ZFC-024)', () {
-    test(
-      'AppFailure sealed union contains the exact 11 canonical variants across runtime and umbrella barrels',
-      () {
-        final samples = <runtime.AppFailure>[
-          runtime.NetworkFailure.fromTrusted(message: 'net', isRetryable: true),
-          runtime.TimeoutFailure.fromTrusted(
-            message: 'timeout',
-            isRetryable: true,
-          ),
-          runtime.BoundaryViolationFailure.fromTrusted(
-            message: 'boundary',
-            isRetryable: false,
-            violations: const <FieldViolation>[],
-          ),
-          runtime.CancelledFailure.fromTrusted(
-            message: 'cancelled',
-            isRetryable: false,
-          ),
-          runtime.InterruptedFailure.fromTrusted(
-            message: 'interrupted',
-            isRetryable: true,
-            requestId: 'req-1',
-            partialOutput: <String, Object?>{'step': 1},
-          ),
-          runtime.ConflictFailure.fromTrusted(
-            message: 'conflict',
-            isRetryable: true,
-          ),
-          runtime.NotFoundFailure.fromTrusted(
-            message: 'not_found',
-            isRetryable: false,
-          ),
-          runtime.PolicyDeniedFailure.fromTrusted(
-            message: 'policy',
-            isRetryable: false,
-          ),
-          runtime.StorageFailure.fromTrusted(
-            message: 'storage',
-            isRetryable: true,
-          ),
-          runtime.UnexpectedFailure.fromTrusted(
-            message: 'unexpected',
-            isRetryable: false,
-          ),
-          runtime.CompositeAbortFailure.fromTrusted(
-            message: 'abort',
-            isRetryable: false,
-            failures: <runtime.AppFailure>[],
-            attemptedCompensations: 0,
-          ),
-        ];
+    test('AppFailure sealed union contains the exact 11 canonical variants across runtime and umbrella barrels', () {
+      final samples = <runtime.AppFailure>[
+        runtime.NetworkFailure.fromTrusted(message: 'net', isRetryable: true),
+        runtime.TimeoutFailure.fromTrusted(
+          message: 'timeout',
+          isRetryable: true,
+        ),
+        runtime.BoundaryViolationFailure.fromTrusted(
+          message: 'boundary',
+          isRetryable: false,
+          violations: const <FieldViolation>[],
+        ),
+        runtime.CancelledFailure.fromTrusted(
+          message: 'cancelled',
+          isRetryable: false,
+        ),
+        runtime.InterruptedFailure.fromTrusted(
+          message: 'interrupted',
+          isRetryable: true,
+          requestId: 'req-1',
+          partialOutput: <String, Object?>{'step': 1},
+        ),
+        runtime.ConflictFailure.fromTrusted(
+          message: 'conflict',
+          isRetryable: true,
+        ),
+        runtime.NotFoundFailure.fromTrusted(
+          message: 'not_found',
+          isRetryable: false,
+        ),
+        runtime.PolicyDeniedFailure.fromTrusted(
+          message: 'policy',
+          isRetryable: false,
+        ),
+        runtime.StorageFailure.fromTrusted(
+          message: 'storage',
+          isRetryable: true,
+        ),
+        runtime.UnexpectedFailure.fromTrusted(
+          message: 'unexpected',
+          isRetryable: false,
+        ),
+        runtime.CompositeAbortFailure.fromTrusted(
+          message: 'abort',
+          isRetryable: false,
+          failures: <runtime.AppFailure>[],
+          attemptedCompensations: 0,
+        ),
+      ];
 
-        final tags = <String>[
-          for (final core.AppFailure f in samples)
-            switch (f) {
-              core.NetworkFailure() => 'NetworkFailure',
-              core.TimeoutFailure() => 'TimeoutFailure',
-              core.BoundaryViolationFailure() => 'BoundaryViolationFailure',
-              core.CancelledFailure() => 'CancelledFailure',
-              core.InterruptedFailure() => 'InterruptedFailure',
-              core.ConflictFailure() => 'ConflictFailure',
-              core.NotFoundFailure() => 'NotFoundFailure',
-              core.PolicyDeniedFailure() => 'PolicyDeniedFailure',
-              core.StorageFailure() => 'StorageFailure',
-              core.UnexpectedFailure() => 'UnexpectedFailure',
-              core.CompositeAbortFailure() => 'CompositeAbortFailure',
-            },
-        ];
+      final tags = <String>[
+        for (final core.AppFailure f in samples)
+          switch (f) {
+            core.NetworkFailure() => 'NetworkFailure',
+            core.TimeoutFailure() => 'TimeoutFailure',
+            core.BoundaryViolationFailure() => 'BoundaryViolationFailure',
+            core.CancelledFailure() => 'CancelledFailure',
+            core.InterruptedFailure() => 'InterruptedFailure',
+            core.ConflictFailure() => 'ConflictFailure',
+            core.NotFoundFailure() => 'NotFoundFailure',
+            core.PolicyDeniedFailure() => 'PolicyDeniedFailure',
+            core.StorageFailure() => 'StorageFailure',
+            core.UnexpectedFailure() => 'UnexpectedFailure',
+            core.CompositeAbortFailure() => 'CompositeAbortFailure',
+          },
+      ];
 
-        expect(tags, hasLength(11));
-        expect(tags.toSet(), hasLength(11));
-      },
-    );
+      expect(tags, hasLength(11));
+      expect(tags.toSet(), hasLength(11));
+    });
 
-    test(
-      'ZfaPersistenceDescriptor is a sealed class with 4 concrete metadata descriptors',
-      () {
-        final descriptors = <runtime.ZfaPersistenceDescriptor>[
-          const runtime.ZfaPersistenceDescriptor.inMemory(),
-          const runtime.ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box'),
-          runtime.ZfaPersistenceDescriptor.sqlite(),
-          runtime.ZfaPersistenceDescriptor.fileWal(directoryPath: '/tmp/zfa'),
-        ];
+    test('ZfaPersistenceDescriptor is a sealed class with 4 concrete metadata descriptors', () {
+      final descriptors = <runtime.ZfaPersistenceDescriptor>[
+        const runtime.ZfaPersistenceDescriptor.inMemory(),
+        const runtime.ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box'),
+        runtime.ZfaPersistenceDescriptor.sqlite(),
+        runtime.ZfaPersistenceDescriptor.fileWal(directoryPath: '/tmp/zfa'),
+      ];
 
-        final kinds = <String>[
-          for (final core.ZfaPersistenceDescriptor d in descriptors)
-            switch (d) {
-              core.InMemoryPersistenceDescriptor() => 'inMemory',
-              core.HiveCePersistenceDescriptor(:final boxName) =>
-                'hiveCe:$boxName',
-              core.SqlitePersistenceDescriptor(:final tasksTable) =>
-                'sqlite:$tasksTable',
-              core.FileWalPersistenceDescriptor(:final schemaVersion) =>
-                'fileWal:v$schemaVersion',
-            },
-        ];
+      final kinds = <String>[
+        for (final core.ZfaPersistenceDescriptor d in descriptors)
+          switch (d) {
+            core.InMemoryPersistenceDescriptor() => 'inMemory',
+            core.HiveCePersistenceDescriptor(:final boxName) =>
+              'hiveCe:$boxName',
+            core.SqlitePersistenceDescriptor(:final tasksTable) =>
+              'sqlite:$tasksTable',
+            core.FileWalPersistenceDescriptor(:final schemaVersion) =>
+              'fileWal:v$schemaVersion',
+          },
+      ];
 
-        expect(kinds, <String>[
-          'inMemory',
-          'hiveCe:zfa_box',
-          'sqlite:zfa_tasks',
-          'fileWal:v1',
-        ]);
-      },
-    );
+      expect(kinds, <String>[
+        'inMemory',
+        'hiveCe:zfa_box',
+        'sqlite:zfa_tasks',
+        'fileWal:v1',
+      ]);
+    });
 
-    test(
-      'lib/runtime.dart exports the stateless execution kernel and excludes durable, link, and store APIs',
-      () {
-        final runtimeSymbols = _resolveExportedPublicSymbols(
-          'lib/runtime.dart',
-        );
+    test('lib/runtime.dart exports the stateless execution kernel and excludes durable, link, and store APIs', () {
+      final runtimeSymbols = _resolveExportedPublicSymbols('lib/runtime.dart');
 
-        expect(
-          runtimeSymbols,
-          containsAll(<String>[
-            'ZfaUseCase',
-            'ZfaContext',
-            'ZfaClock',
-            'ZfaSystemClock',
-            'ZfaVirtualClock',
-            'ZfaContextAbortedException',
-            'CancellationToken',
-            'CostBudget',
-            'Result',
-            'Ok',
-            'Err',
-            'AppFailure',
-            'CompositeAbortFailure',
-            'InterruptedFailure',
-            'ZfaLayerSpec',
-            'ZfaPersistenceDescriptor',
-            'InMemoryPersistenceDescriptor',
-            'HiveCePersistenceDescriptor',
-            'SqlitePersistenceDescriptor',
-            'FileWalPersistenceDescriptor',
-          ]),
-        );
+      expect(
+        runtimeSymbols,
+        containsAll(<String>[
+          'ZfaUseCase',
+          'ZfaContext',
+          'ZfaClock',
+          'ZfaSystemClock',
+          'ZfaVirtualClock',
+          'ZfaContextAbortedException',
+          'CancellationToken',
+          'CostBudget',
+          'Result',
+          'Ok',
+          'Err',
+          'AppFailure',
+          'CompositeAbortFailure',
+          'InterruptedFailure',
+          'ZfaLayerSpec',
+          'ZfaPersistenceDescriptor',
+          'InMemoryPersistenceDescriptor',
+          'HiveCePersistenceDescriptor',
+          'SqlitePersistenceDescriptor',
+          'FileWalPersistenceDescriptor',
+        ]),
+      );
 
-        // Guard against false positives: runtime.dart must never leak durable, link, or store types.
-        expect(
-          runtimeSymbols.intersection(<String>{
-            'ZfaTask',
-            'ZfaTaskPhase',
-            'ZfaTaskRunner',
-            'ZfaTaskRegistry',
-            'ZfaTaskStorage',
-            'ZfaMemo',
-            'ZfaDurableUseCase',
-            'ZfaIdempotencyStore',
-            'ZfaIdempotencyStorage',
-            'ZfaWalJournal',
-            'ZfaJournalStorage',
-            'ZfaIntentRegistry',
-            'ZfaSyncOutbox',
-            'ZfaOutboxStorage',
-            'ZfaOutboxCodec',
-            'ZfaOutboxEntry',
-            'ZfaSupervisor',
-            'InMemoryZfaStore',
-          }),
-          isEmpty,
-        );
-        // The #81 effect-domain split kept the link tier inside runtime:
-        // ZfaLink/SocketZfaLink are runtime surface, deliberately absent from
-        // the exclusion list above.
-      },
-    );
+      // Guard against false positives: runtime.dart must never leak durable, link, or store types.
+      expect(
+        runtimeSymbols.intersection(<String>{
+          'ZfaTask',
+          'ZfaTaskPhase',
+          'ZfaTaskRunner',
+          'ZfaTaskRegistry',
+          'ZfaTaskStorage',
+          'ZfaMemo',
+          'ZfaDurableUseCase',
+          'ZfaIdempotencyStore',
+          'ZfaIdempotencyStorage',
+          'ZfaWalJournal',
+          'ZfaJournalStorage',
+          'ZfaIntentRegistry',
+          'ZfaSyncOutbox',
+          'ZfaOutboxStorage',
+          'ZfaOutboxCodec',
+          'ZfaOutboxEntry',
+          'ZfaSupervisor',
+          'InMemoryZfaStore',
+        }),
+        isEmpty,
+      );
+      // The #81 effect-domain split kept the link tier inside runtime:
+      // ZfaLink/SocketZfaLink are runtime surface, deliberately absent from
+      // the exclusion list above.
+    });
 
-    test(
-      'lib/durable.dart exports crash-recovery, task, idempotency, WAL, and outbox APIs without leaking runtime/link/store types',
-      () {
-        final durableSymbols = _resolveExportedPublicSymbols(
-          'lib/durable.dart',
-        );
+    test('lib/durable.dart exports crash-recovery, task, idempotency, WAL, and outbox APIs without leaking runtime/link/store types', () {
+      final durableSymbols = _resolveExportedPublicSymbols('lib/durable.dart');
 
-        expect(
-          durableSymbols,
-          containsAll(<String>[
-            'ZfaTask',
-            'ZfaTaskPhase',
-            'ZfaTaskRunner',
-            'ZfaTaskRegistry',
-            'ZfaTaskStorage',
-            'InMemoryTaskStorage',
-            'ZfaTaskRecord',
-            'ZfaTaskCheckpoint',
-            'ZfaTaskStatus',
-            'ZfaCheckpointStatus',
-            'ZfaMemo',
-            'ZfaDurableUseCase',
-            'ZfaPhaseRuntime',
-            'ZfaIdempotencyStore',
-            'ZfaIdempotencyStorage',
-            'InMemoryIdempotencyStorage',
-            'ZfaIdempotencyRecord',
-            'ZfaIdempotencyStatus',
-            'ZfaReplayPolicy',
-            'ZfaWalJournal',
-            'ZfaJournalStorage',
-            'InMemoryJournalStorage',
-            'ZfaWalRecord',
-            'ZfaWalStatus',
-            'ZfaIntentRegistry',
-            'ZfaSyncOutbox',
-            'ZfaOutboxStorage',
-            'InMemoryOutboxStorage',
-            'ZfaOutboxCodec',
-            'ZfaOutboxEntry',
-            'ZfaDecodedOutboxMutation',
-            'ZfaConflictStrategy',
-            'ZfaSupervisor',
-          ]),
-        );
+      expect(
+        durableSymbols,
+        containsAll(<String>[
+          'ZfaTask',
+          'ZfaTaskPhase',
+          'ZfaTaskRunner',
+          'ZfaTaskRegistry',
+          'ZfaTaskStorage',
+          'InMemoryTaskStorage',
+          'ZfaTaskRecord',
+          'ZfaTaskCheckpoint',
+          'ZfaTaskStatus',
+          'ZfaCheckpointStatus',
+          'ZfaMemo',
+          'ZfaDurableUseCase',
+          'ZfaPhaseRuntime',
+          'ZfaIdempotencyStore',
+          'ZfaIdempotencyStorage',
+          'InMemoryIdempotencyStorage',
+          'ZfaIdempotencyRecord',
+          'ZfaIdempotencyStatus',
+          'ZfaReplayPolicy',
+          'ZfaWalJournal',
+          'ZfaJournalStorage',
+          'InMemoryJournalStorage',
+          'ZfaWalRecord',
+          'ZfaWalStatus',
+          'ZfaIntentRegistry',
+          'ZfaSyncOutbox',
+          'ZfaOutboxStorage',
+          'InMemoryOutboxStorage',
+          'ZfaOutboxCodec',
+          'ZfaOutboxEntry',
+          'ZfaDecodedOutboxMutation',
+          'ZfaConflictStrategy',
+          'ZfaSupervisor',
+        ]),
+      );
 
-        // Guard against false positives: durable.dart does not re-export runtime or link types.
-        expect(
-          durableSymbols.intersection(<String>{
-            'ZfaUseCase',
-            'ZfaContext',
-            'Result',
-            'AppFailure',
-            'ZfaPersistenceDescriptor',
-            'ZfaLink',
-            'SocketZfaLink',
-          }),
-          isEmpty,
-        );
-      },
-    );
+      // Guard against false positives: durable.dart does not re-export runtime or link types.
+      expect(
+        durableSymbols.intersection(<String>{
+          'ZfaUseCase',
+          'ZfaContext',
+          'Result',
+          'AppFailure',
+          'ZfaPersistenceDescriptor',
+          'ZfaLink',
+          'SocketZfaLink',
+        }),
+        isEmpty,
+      );
+    });
 
-    test(
-      'lib/testing.dart exports exactly the shared storage conformance suites and nothing from the runtime, durable, link, or store barrels',
-      () {
-        final testingSymbols = _resolveExportedPublicSymbols(
-          'lib/testing.dart',
-        );
+    test('lib/testing.dart exports exactly the shared storage conformance suites and nothing from the runtime, durable, link, or store barrels', () {
+      final testingSymbols = _resolveExportedPublicSymbols('lib/testing.dart');
 
-        // An exact-set pin: the barrel is a complete `show` list, so any new
-        // export is a deliberate act that updates this test in the same PR.
-        expect(testingSymbols, <String>{
-          'ZfaConformanceExpectEqualFn',
-          'ZfaConformanceFailFn',
-          'ZfaConformanceGroupFn',
-          'ZfaConformanceHarness',
-          'ZfaConformanceTearDownFn',
-          'ZfaConformanceTestFn',
-          'runIdempotencyStorageConformanceSuite',
-          'runJournalStorageConformanceSuite',
-          'runOutboxStorageConformanceSuite',
-          'runTaskStorageConformanceSuite',
-        });
+      // An exact-set pin: the barrel is a complete `show` list, so any new
+      // export is a deliberate act that updates this test in the same PR.
+      expect(testingSymbols, <String>{
+        'ZfaConformanceExpectEqualFn',
+        'ZfaConformanceFailFn',
+        'ZfaConformanceGroupFn',
+        'ZfaConformanceHarness',
+        'ZfaConformanceTearDownFn',
+        'ZfaConformanceTestFn',
+        'runIdempotencyStorageConformanceSuite',
+        'runJournalStorageConformanceSuite',
+        'runOutboxStorageConformanceSuite',
+        'runTaskStorageConformanceSuite',
+      });
 
-        // Compile-time verification that the suite entrypoints resolve through
-        // the testing barrel without a runner dependency.
-        expect(testing.ZfaConformanceHarness, isNotNull);
-        expect(testing.runTaskStorageConformanceSuite, isNotNull);
-        expect(testing.runIdempotencyStorageConformanceSuite, isNotNull);
-        expect(testing.runJournalStorageConformanceSuite, isNotNull);
-        expect(testing.runOutboxStorageConformanceSuite, isNotNull);
+      // Compile-time verification that the suite entrypoints resolve through
+      // the testing barrel without a runner dependency.
+      expect(testing.ZfaConformanceHarness, isNotNull);
+      expect(testing.runTaskStorageConformanceSuite, isNotNull);
+      expect(testing.runIdempotencyStorageConformanceSuite, isNotNull);
+      expect(testing.runJournalStorageConformanceSuite, isNotNull);
+      expect(testing.runOutboxStorageConformanceSuite, isNotNull);
 
-        // The suite library must stay free of runner coupling and of every
-        // runtime type: the backends it exercises are supplied by the caller.
-        expect(
-          testingSymbols.intersection(<String>{
-            'ZfaUseCase',
-            'ZfaContext',
-            'Result',
-            'AppFailure',
-            'ZfaPersistenceDescriptor',
-            'ZfaTask',
-            'ZfaTaskStorage',
-            'ZfaIdempotencyStorage',
-            'ZfaJournalStorage',
-            'ZfaOutboxStorage',
-            'ZfaLink',
-            'InMemoryZfaStore',
-          }),
-          isEmpty,
-        );
-      },
-    );
+      // The suite library must stay free of runner coupling and of every
+      // runtime type: the backends it exercises are supplied by the caller.
+      expect(
+        testingSymbols.intersection(<String>{
+          'ZfaUseCase',
+          'ZfaContext',
+          'Result',
+          'AppFailure',
+          'ZfaPersistenceDescriptor',
+          'ZfaTask',
+          'ZfaTaskStorage',
+          'ZfaIdempotencyStorage',
+          'ZfaJournalStorage',
+          'ZfaOutboxStorage',
+          'ZfaLink',
+          'InMemoryZfaStore',
+        }),
+        isEmpty,
+      );
+    });
 
-    test(
-      'lib/zuraffa_core.dart umbrella barrel exports runtime, durable, link, and store surfaces cleanly',
-      () {
-        final coreSymbols = _resolveExportedPublicSymbols(
-          'lib/zuraffa_core.dart',
-        );
+    test('lib/zuraffa_core.dart umbrella barrel exports runtime, durable, link, and store surfaces cleanly', () {
+      final coreSymbols = _resolveExportedPublicSymbols(
+        'lib/zuraffa_core.dart',
+      );
 
-        expect(
-          coreSymbols,
-          containsAll(<String>[
-            // Runtime kernel
-            'ZfaUseCase',
-            'ZfaContext',
-            'ZfaClock',
-            'ZfaSystemClock',
-            'ZfaVirtualClock',
-            'ZfaContextAbortedException',
-            'Result',
-            'AppFailure',
-            'CompositeAbortFailure',
-            'ZfaPersistenceDescriptor',
-            // Durable engine
-            'ZfaTask',
-            'ZfaTaskRunner',
-            'ZfaTaskRegistry',
-            'ZfaTaskStorage',
-            'ZfaMemo',
-            'ZfaDurableUseCase',
-            'ZfaIdempotencyStore',
-            'ZfaIdempotencyStorage',
-            'ZfaWalJournal',
-            'ZfaJournalStorage',
-            'ZfaIntentRegistry',
-            'ZfaSyncOutbox',
-            'ZfaOutboxStorage',
-            'ZfaOutboxCodec',
-            'ZfaOutboxEntry',
-            'ZfaSupervisor',
-            // Existing link & store modules
-            'ZfaLink',
-            'SocketZfaLink',
-            'InMemoryZfaLink',
-            'ZfaStoreAdapter',
-            'InMemoryZfaStore',
-          ]),
-        );
+      expect(
+        coreSymbols,
+        containsAll(<String>[
+          // Runtime kernel
+          'ZfaUseCase',
+          'ZfaContext',
+          'ZfaClock',
+          'ZfaSystemClock',
+          'ZfaVirtualClock',
+          'ZfaContextAbortedException',
+          'Result',
+          'AppFailure',
+          'CompositeAbortFailure',
+          'ZfaPersistenceDescriptor',
+          // Durable engine
+          'ZfaTask',
+          'ZfaTaskRunner',
+          'ZfaTaskRegistry',
+          'ZfaTaskStorage',
+          'ZfaMemo',
+          'ZfaDurableUseCase',
+          'ZfaIdempotencyStore',
+          'ZfaIdempotencyStorage',
+          'ZfaWalJournal',
+          'ZfaJournalStorage',
+          'ZfaIntentRegistry',
+          'ZfaSyncOutbox',
+          'ZfaOutboxStorage',
+          'ZfaOutboxCodec',
+          'ZfaOutboxEntry',
+          'ZfaSupervisor',
+          // Existing link & store modules
+          'ZfaLink',
+          'SocketZfaLink',
+          'InMemoryZfaLink',
+          'ZfaStoreAdapter',
+          'InMemoryZfaStore',
+        ]),
+      );
 
-        // Compile-time verification that link, store, runtime, and durable symbols
-        // resolve through the public entrypoints without ambiguity.
-        expect(core.InMemoryZfaLink<String>, isNotNull);
-        expect(core.SocketZfaLink<String>, isNotNull);
-        expect(core.InMemoryZfaStore, isNotNull);
-        expect(durable.ZfaTaskRunner, isNotNull);
-        expect(runtime.ZfaContext.root, isNotNull);
-      },
-    );
+      // Compile-time verification that link, store, runtime, and durable symbols
+      // resolve through the public entrypoints without ambiguity.
+      expect(core.InMemoryZfaLink<String>, isNotNull);
+      expect(core.SocketZfaLink<String>, isNotNull);
+      expect(core.InMemoryZfaStore, isNotNull);
+      expect(durable.ZfaTaskRunner, isNotNull);
+      expect(runtime.ZfaContext.root, isNotNull);
+    });
   });
 
   group('the surface stays usable (compile-time probes)', () {

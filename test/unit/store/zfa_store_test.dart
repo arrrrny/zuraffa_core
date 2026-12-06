@@ -166,58 +166,49 @@ void main() {
       expect(store.registry.contains('Product'), isTrue);
     });
 
-    test(
-      'two descriptors sharing a typeName but keying on different fields do not collide',
-      () {
-        final store = ZfaStore(
-          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
-            ProductDescriptor.instance,
-            ProductByNameDescriptor.instance,
-          ]),
-        );
-        // Same typeName ('Product'); ProductDescriptor keys on `id`,
-        // ProductByNameDescriptor keys on `name`. The `id` of one equals the
-        // `name` of the other, so a typeName-only bucket would collide.
-        store.upsert<Product>(
+    test('two descriptors sharing a typeName but keying on different fields do not collide', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
           ProductDescriptor.instance,
-          const Product(id: 'shared', name: 'A', price: 1),
-        );
-        store.upsert<Product>(
           ProductByNameDescriptor.instance,
-          const Product(id: 'B', name: 'shared', price: 2),
-        );
+        ]),
+      );
+      // Same typeName ('Product'); ProductDescriptor keys on `id`,
+      // ProductByNameDescriptor keys on `name`. The `id` of one equals the
+      // `name` of the other, so a typeName-only bucket would collide.
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'shared', name: 'A', price: 1),
+      );
+      store.upsert<Product>(
+        ProductByNameDescriptor.instance,
+        const Product(id: 'B', name: 'shared', price: 2),
+      );
 
-        // Each descriptor resolves its own entity under the shared key.
-        expect(
-          store.read<Product>(ProductDescriptor.instance, 'shared'),
-          const Product(id: 'shared', name: 'A', price: 1),
-        );
-        expect(
-          store.read<Product>(ProductByNameDescriptor.instance, 'shared'),
-          const Product(id: 'B', name: 'shared', price: 2),
-        );
+      // Each descriptor resolves its own entity under the shared key.
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'shared'),
+        const Product(id: 'shared', name: 'A', price: 1),
+      );
+      expect(
+        store.read<Product>(ProductByNameDescriptor.instance, 'shared'),
+        const Product(id: 'B', name: 'shared', price: 2),
+      );
 
-        // readAll aggregates every bucket of the shared typeName.
-        expect(
-          store.readAll<Product>(ProductDescriptor.instance),
-          hasLength(2),
-        );
+      // readAll aggregates every bucket of the shared typeName.
+      expect(store.readAll<Product>(ProductDescriptor.instance), hasLength(2));
 
-        // delete only removes from the addressed descriptor's bucket.
-        expect(
-          store.delete<Product>(ProductDescriptor.instance, 'shared'),
-          isTrue,
-        );
-        expect(
-          store.read<Product>(ProductDescriptor.instance, 'shared'),
-          isNull,
-        );
-        expect(
-          store.read<Product>(ProductByNameDescriptor.instance, 'shared'),
-          const Product(id: 'B', name: 'shared', price: 2),
-        );
-      },
-    );
+      // delete only removes from the addressed descriptor's bucket.
+      expect(
+        store.delete<Product>(ProductDescriptor.instance, 'shared'),
+        isTrue,
+      );
+      expect(store.read<Product>(ProductDescriptor.instance, 'shared'), isNull);
+      expect(
+        store.read<Product>(ProductByNameDescriptor.instance, 'shared'),
+        const Product(id: 'B', name: 'shared', price: 2),
+      );
+    });
 
     test(
       'readAll aggregates every bucket of the type and skips other types',

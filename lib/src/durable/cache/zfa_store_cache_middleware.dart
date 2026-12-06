@@ -12,11 +12,10 @@ import 'cache_policy.dart';
 /// A generated union's `fromWire` has exactly this shape (the named `mode`
 /// parameter), so `CachePolicy.fromWire` — or any entity codec — can be passed
 /// directly as a middleware's [ZfaStoreCacheMiddleware.decode].
-typedef ZfaCacheDecoder<I> =
-    ZorphyBoundaryResult<I> Function(
-      Map<String, Object?> raw,
-      ZorphyWireMode mode,
-    );
+typedef ZfaCacheDecoder<I> = ZorphyBoundaryResult<I> Function(
+  Map<String, Object?> raw,
+  ZorphyWireMode mode,
+);
 
 /// A read-through cache layer for a [ZfaStore] pipeline (ZFC-009).
 ///

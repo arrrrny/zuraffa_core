@@ -197,9 +197,8 @@ void main() {
         final first = await runner.runOrResume(task(), context);
         expect(first.isOk, isTrue);
         expect(calls, 1);
-        final resumed = await ZfaTaskRunner(
-          storage: storage,
-        ).runOrResume(task(), context);
+        final resumed = await ZfaTaskRunner(storage: storage)
+            .runOrResume(task(), context);
         expect(resumed.isOk, isTrue);
         expect(resumed.valueOrNull, 7);
         expect(calls, 1);

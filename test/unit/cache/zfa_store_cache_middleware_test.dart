@@ -138,43 +138,33 @@ void main() {
       expect(calls, 2, reason: 'the TTL expired, so the entry reloaded');
     });
 
-    test(
-      'cacheFirst treats an entry exactly at its TTL as still fresh',
-      () async {
-        final clock = _Clock(DateTime(2026));
-        var calls = 0;
-        final pipeline = ZfaPipeline<String, String>(
-          middlewares: <ZfaMiddleware<String, String>>[
-            ZfaStoreCacheMiddleware<String, String>(
-              policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
-              decode: _okDecoder,
-              clock: clock.now,
-            ),
-          ],
-        );
+    test('cacheFirst treats an entry exactly at its TTL as still fresh', () async {
+      final clock = _Clock(DateTime(2026));
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
 
-        Future<Result<String, AppFailure>> handler(
-          String input,
-          ZfaContext ctx,
-        ) {
-          calls++;
-          return _handler('v')(input, ctx);
-        }
+      Future<Result<String, AppFailure>> handler(String input, ZfaContext ctx) {
+        calls++;
+        return _handler('v')(input, ctx);
+      }
 
-        await pipeline.run('a', ZfaContext.root(), handler: handler);
-        // Advance by EXACTLY the TTL: age == window is still within (<=), so the
-        // cached value is served and the handler does not run again.
-        clock.advance(const Duration(seconds: 10));
-        final hit = await pipeline.run(
-          'a',
-          ZfaContext.root(),
-          handler: handler,
-        );
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      // Advance by EXACTLY the TTL: age == window is still within (<=), so the
+      // cached value is served and the handler does not run again.
+      clock.advance(const Duration(seconds: 10));
+      final hit = await pipeline.run('a', ZfaContext.root(), handler: handler);
 
-        expect(hit, Ok<String, AppFailure>('v:a'));
-        expect(calls, 1, reason: 'age == ttl is a fresh hit, not an expiry');
-      },
-    );
+      expect(hit, Ok<String, AppFailure>('v:a'));
+      expect(calls, 1, reason: 'age == ttl is a fresh hit, not an expiry');
+    });
 
     test('cacheFirst does not cache a failed load', () async {
       final clock = _Clock(DateTime(2026));

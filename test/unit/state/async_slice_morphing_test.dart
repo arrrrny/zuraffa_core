@@ -42,9 +42,10 @@ void main() {
     });
 
     test('ready morphs to idle / loading / failed', () {
-      final ready =
-          AsyncSlice<int>.ready(data: 5, isRefreshing: false)
-              as AsyncSliceReady<int>;
+      final ready = AsyncSlice<int>.ready(
+        data: 5,
+        isRefreshing: false,
+      ) as AsyncSliceReady<int>;
 
       expect(ready.changeToAsyncSliceIdle(), isA<AsyncSliceIdle<int>>());
       expect(ready.changeToAsyncSliceLoading(), isA<AsyncSliceLoading<int>>());
@@ -59,12 +60,10 @@ void main() {
     });
 
     test('failed morphs to idle / loading / ready', () {
-      final failed =
-          AsyncSlice<int>.failed(
-                failure: AppFailure.conflict(message: 'c'),
-                staleData: 6,
-              )
-              as AsyncSliceFailed<int>;
+      final failed = AsyncSlice<int>.failed(
+        failure: AppFailure.conflict(message: 'c'),
+        staleData: 6,
+      ) as AsyncSliceFailed<int>;
 
       expect(failed.changeToAsyncSliceIdle(), isA<AsyncSliceIdle<int>>());
       expect(failed.changeToAsyncSliceLoading(), isA<AsyncSliceLoading<int>>());
@@ -88,9 +87,10 @@ void main() {
     });
 
     test('ready copyWith replaces / preserves fields', () {
-      final ready =
-          AsyncSlice<int>.ready(data: 1, isRefreshing: false)
-              as AsyncSliceReady<int>;
+      final ready = AsyncSlice<int>.ready(
+        data: 1,
+        isRefreshing: false,
+      ) as AsyncSliceReady<int>;
 
       final same = ready.copyWith();
       expect(same.data, 1);
@@ -102,12 +102,10 @@ void main() {
     });
 
     test('failed copyWith replaces failure and clears / sets staleData', () {
-      final failed =
-          AsyncSlice<int>.failed(
-                failure: AppFailure.network(message: 'x'),
-                staleData: 5,
-              )
-              as AsyncSliceFailed<int>;
+      final failed = AsyncSlice<int>.failed(
+        failure: AppFailure.network(message: 'x'),
+        staleData: 5,
+      ) as AsyncSliceFailed<int>;
 
       final preserved = failed.copyWith();
       expect(preserved.staleData, 5);
