@@ -237,7 +237,13 @@ void main() {
       ctx.cancellation.cancel();
       expect(
         () => const _CountSyncUseCase().call(const _AddIntent(4, 5), ctx),
-        throwsA(isA<AppFailure>()),
+        throwsA(
+          isA<ZfaContextAbortedException>().having(
+            (e) => e.failure,
+            'failure',
+            isA<CancelledFailure>(),
+          ),
+        ),
       );
     });
   });
@@ -260,7 +266,13 @@ void main() {
       ctx.cancellation.cancel();
       expect(
         () => const _DigitsStreamUseCase().call(const _AddIntent(7, 8), ctx),
-        throwsA(isA<AppFailure>()),
+        throwsA(
+          isA<ZfaContextAbortedException>().having(
+            (e) => e.failure,
+            'failure',
+            isA<CancelledFailure>(),
+          ),
+        ),
       );
     });
 
@@ -273,7 +285,16 @@ void main() {
       // The first emission (7) passes the per-emission checkpoint; execute then
       // cancels the context, so the second emission (8) unwinds with the typed
       // failure instead of being delivered.
-      await expectLater(stream.toList(), throwsA(isA<AppFailure>()));
+      await expectLater(
+        stream.toList(),
+        throwsA(
+          isA<ZfaContextAbortedException>().having(
+            (e) => e.failure,
+            'failure',
+            isA<CancelledFailure>(),
+          ),
+        ),
+      );
     });
   });
 
@@ -291,7 +312,13 @@ void main() {
       final useCase = _RecordBackgroundUseCase();
       await expectLater(
         useCase.call(const _AddIntent(10, 20), ctx),
-        throwsA(isA<AppFailure>()),
+        throwsA(
+          isA<ZfaContextAbortedException>().having(
+            (e) => e.failure,
+            'failure',
+            isA<CancelledFailure>(),
+          ),
+        ),
       );
       expect(useCase.executed, 0);
     });

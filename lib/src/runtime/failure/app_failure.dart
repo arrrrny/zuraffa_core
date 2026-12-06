@@ -78,7 +78,18 @@ abstract class $AppFailure {
     required String message,
     String? traceId,
     String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
   }) = $InterruptedFailure;
+
+  /// A cleanup/compensation sweep that produced multiple failures.
+  factory $AppFailure.compositeAbort({
+    required String message,
+    String? traceId,
+    String? code,
+    required List<AppFailure> failures,
+    required int attemptedCompensations,
+  }) = $CompositeAbortFailure;
 
   /// A state conflict (optimistic-concurrency / duplicate resource).
   factory $AppFailure.conflict({
@@ -243,6 +254,39 @@ class $InterruptedFailure implements $AppFailure {
     this.traceId,
     this.isRetryable = true,
     this.code,
+    this.requestId,
+    this.partialOutput,
+  });
+
+  /// Stable replay identity for an interrupted durable task, if one exists.
+  final String? requestId;
+
+  /// Partial wire output retained before the interruption became unsafe.
+  final Map<String, Object?>? partialOutput;
+}
+
+@ZorphyValue()
+@immutable
+class $CompositeAbortFailure implements $AppFailure {
+  @override
+  final String message;
+  @override
+  final String? traceId;
+  @override
+  final bool isRetryable;
+  @override
+  final String? code;
+
+  final List<AppFailure> failures;
+  final int attemptedCompensations;
+
+  const $CompositeAbortFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+    required this.failures,
+    required this.attemptedCompensations,
   });
 }
 

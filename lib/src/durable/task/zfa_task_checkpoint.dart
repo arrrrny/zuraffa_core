@@ -2,36 +2,50 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'zfa_task_checkpoint.zorphy.dart';
 
-/// One durable checkpoint of a running task (ZFC-014, issue #77).
-///
-/// A long-running task journals a checkpoint per completed [sequence] step so a
-/// restart resumes from the last durable [phase] rather than replaying the
-/// whole task. [data] is the checkpoint's optional JSON-encoded state.
-///
-/// This is a zorphy archetype (ZFA010): the `$ZfaTaskCheckpoint` spec carries
-/// the fields and zorphy generates the concrete `ZfaTaskCheckpoint` with its
-/// wire codec, `copyWith`, value equality and boundary validation.
+enum ZfaTaskStatus { running, aborting, completed, failed, aborted }
+
+enum ZfaCheckpointStatus { pending, committed }
+
+@ZorphyValue()
+@immutable
+class $ZfaTaskRecord {
+  final String taskId;
+  final String taskName;
+  final int taskVersion;
+  final ZfaTaskStatus status;
+  final Map<String, Object?> initialWireInput;
+
+  const $ZfaTaskRecord({
+    required this.taskId,
+    required this.taskName,
+    required this.taskVersion,
+    required this.status,
+    required this.initialWireInput,
+  });
+}
+
 @ZorphyValue()
 @immutable
 class $ZfaTaskCheckpoint {
-  /// The id of the task this checkpoint belongs to.
   final String taskId;
+  final String taskName;
+  final int taskVersion;
+  final String phaseName;
+  final int phaseIndex;
+  final ZfaCheckpointStatus status;
+  final Map<String, Object?> wireInput;
+  final Map<String, Object?>? wireOutput;
+  final String? traceId;
 
-  /// The monotonically increasing step position this checkpoint records.
-  final int sequence;
-
-  /// The name of the phase that completed at this checkpoint.
-  final String phase;
-
-  /// The checkpoint's optional JSON-encoded state.
-  final String? data;
-
-  /// Creates a checkpoint for [taskId] at [sequence] completing [phase] with
-  /// optional [data].
   const $ZfaTaskCheckpoint({
     required this.taskId,
-    required this.sequence,
-    required this.phase,
-    this.data,
+    required this.taskName,
+    required this.taskVersion,
+    required this.phaseName,
+    required this.phaseIndex,
+    required this.status,
+    required this.wireInput,
+    this.wireOutput,
+    this.traceId,
   });
 }

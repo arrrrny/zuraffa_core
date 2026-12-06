@@ -86,6 +86,24 @@ class Example {
       expect(violations, isEmpty);
     });
 
+    test('a bare toWire(...) invocation is not a declaration', () {
+      // A closure parameter is called exactly like a method, so the scan must
+      // not read `wireOutput: toWire(value)` as a hand-rolled codec: the
+      // named-argument `:` in front of it is what disqualifies the match.
+      final violations = checkWireCodecs(
+        path: 'lib/src/example.dart',
+        content: '''
+class Example {
+  void send(Object value, Object Function(Object) toWire) {
+    store(wireOutput: toWire(value));
+  }
+}
+''',
+        allowlist: const <String>{},
+      );
+      expect(violations, isEmpty);
+    });
+
     test('an allowlisted path is exempt', () {
       final violations = checkWireCodecs(
         path: 'lib/src/grandfathered.dart',

@@ -136,6 +136,105 @@ void main() {
       expect(fileWal.directoryPath, '/tmp/wal');
       expect(fileWal.schemaVersion, 1);
     });
+
+    test('hiveCe carries its box name', () {
+      const d = ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box');
+      expect(d, isA<HiveCePersistenceDescriptor>());
+      expect((d as HiveCePersistenceDescriptor).boxName, 'zfa_box');
+      expect(
+        d,
+        equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box')),
+      );
+      expect(
+        d,
+        isNot(equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'other'))),
+      );
+    });
+
+    test('sqlite carries its table names with the kernel defaults', () {
+      final d = ZfaPersistenceDescriptor.sqlite();
+      final s = d as SqlitePersistenceDescriptor;
+      expect(s.tasksTable, 'zfa_tasks');
+      expect(s.checkpointsTable, 'zfa_task_checkpoints');
+      expect(s.idempotencyTable, 'zfa_idempotency');
+      expect(s.journalTable, 'zfa_wal_journal');
+      expect(s.outboxTable, 'zfa_sync_outbox');
+      expect(
+        d,
+        equals(
+          ZfaPersistenceDescriptor.sqlite(
+            tasksTable: 'zfa_tasks',
+            checkpointsTable: 'zfa_task_checkpoints',
+            idempotencyTable: 'zfa_idempotency',
+            journalTable: 'zfa_wal_journal',
+            outboxTable: 'zfa_sync_outbox',
+          ),
+        ),
+      );
+    });
+
+    test('sqlite lets a host override every table name', () {
+      final d = ZfaPersistenceDescriptor.sqlite(
+        tasksTable: 't1',
+        checkpointsTable: 't2',
+        idempotencyTable: 't3',
+        journalTable: 't4',
+        outboxTable: 't5',
+      );
+      final s = d as SqlitePersistenceDescriptor;
+      expect(s.tasksTable, 't1');
+      expect(s.outboxTable, 't5');
+      expect(d, isNot(equals(ZfaPersistenceDescriptor.sqlite())));
+    });
+
+    test('fileWal carries its directory and defaults schemaVersion to 1', () {
+      final d = ZfaPersistenceDescriptor.fileWal(directoryPath: '/tmp/wal');
+      final f = d as FileWalPersistenceDescriptor;
+      expect(f.directoryPath, '/tmp/wal');
+      expect(f.schemaVersion, 1);
+      expect(
+        d,
+        isNot(
+          equals(
+            ZfaPersistenceDescriptor.fileWal(
+              directoryPath: '/tmp/wal',
+              schemaVersion: 2,
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('a switch over the union is exhaustive over the four targets', () {
+      // Compiles only because the union is sealed and all four leaves are
+      // covered — a fifth target added without a leaf fails HERE.
+      String describe(ZfaPersistenceDescriptor d) => switch (d) {
+        InMemoryPersistenceDescriptor() => 'inMemory',
+        HiveCePersistenceDescriptor(:final boxName) => 'hiveCe:$boxName',
+        SqlitePersistenceDescriptor(:final tasksTable) => 'sqlite:$tasksTable',
+        FileWalPersistenceDescriptor(:final directoryPath) =>
+          'fileWal:$directoryPath',
+      };
+      expect(describe(const ZfaPersistenceDescriptor.inMemory()), 'inMemory');
+      expect(
+        describe(const ZfaPersistenceDescriptor.hiveCe(boxName: 'b')),
+        'hiveCe:b',
+      );
+      expect(describe(ZfaPersistenceDescriptor.sqlite()), 'sqlite:zfa_tasks');
+      expect(
+        describe(ZfaPersistenceDescriptor.fileWal(directoryPath: '/w')),
+        'fileWal:/w',
+      );
+    });
+
+    test(
+      'the union is closed: no value is a bare ZfaPersistenceDescriptor',
+      () {
+        const d = ZfaPersistenceDescriptor.inMemory();
+        expect(d.runtimeType, isNot(ZfaPersistenceDescriptor));
+        expect(d.runtimeType, InMemoryPersistenceDescriptor);
+      },
+    );
   });
 
   group('ZfaCapabilityDescriptor', () {

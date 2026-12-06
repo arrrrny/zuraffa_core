@@ -10,7 +10,7 @@ void main() {
       expect(ctx.deadline, isNull);
       expect(ctx.metadata, isEmpty);
       expect(ctx.isDone, isFalse);
-      expect(ctx.throwIfDone, returnsNormally);
+      expect(ctx.throwIfCancelled, returnsNormally);
     });
 
     test('child shares the trace id and derives a fresh span id', () {
@@ -41,13 +41,15 @@ void main() {
       root.cancellation.cancel('root-cancel');
       expect(child.isDone, isTrue);
       expect(
-        child.throwIfDone,
+        child.throwIfCancelled,
         throwsA(
-          isA<AppFailure>().having(
-            (f) => f.message,
-            'm',
-            contains('root-cancel'),
-          ),
+          isA<ZfaContextAbortedException>()
+              .having((e) => e.failure, 'failure', isA<CancelledFailure>())
+              .having(
+                (e) => e.failure.message,
+                'failure.message',
+                contains('root-cancel'),
+              ),
         ),
       );
     });
@@ -59,9 +61,15 @@ void main() {
       expect(ctx.isExpired(), isTrue);
       expect(ctx.isDone, isTrue);
       expect(
-        ctx.throwIfDone,
+        ctx.throwIfCancelled,
         throwsA(
-          isA<AppFailure>().having((f) => f.message, 'm', contains('Deadline')),
+          isA<ZfaContextAbortedException>()
+              .having((e) => e.failure, 'failure', isA<TimeoutFailure>())
+              .having(
+                (e) => e.failure.message,
+                'failure.message',
+                contains('Deadline'),
+              ),
         ),
       );
     });
@@ -71,7 +79,7 @@ void main() {
         deadline: DateTime.now().add(const Duration(hours: 1)),
       );
       expect(ctx.isExpired(), isFalse);
-      expect(ctx.throwIfDone, returnsNormally);
+      expect(ctx.throwIfCancelled, returnsNormally);
     });
 
     test('isExpired honours an explicit now', () {
@@ -93,7 +101,10 @@ void main() {
         budget: root.budget.add(tokens: 5),
       );
       expect(spent.isDone, isTrue);
-      expect(spent.throwIfDone, throwsA(isA<AppFailure>()));
+      expect(
+        spent.throwIfCancelled,
+        throwsA(isA<ZfaContextAbortedException>()),
+      );
     });
 
     test('child inherits the parent deadline and budget', () {
@@ -249,18 +260,32 @@ void main() {
   // zuraffa_core#73 — the one-line abort guard every generated use-case body
   // emits first. The CHECK ORDER is the contract: cancellation, then deadline,
   // then budget. It is deterministic on purpose, so a context that is done in
-  // more than one dimension always reports the same, most-specific abort.
+  // zuraffa_core#73 / #79 — the one-line abort guard every generated use-case
+  // body emits first. The CHECK ORDER is the contract: cancellation, then
+  // deadline, then budget. It is deterministic on purpose, so a context that
+  // is done in more than one dimension always reports the same, most-specific
+  // abort. Since #79 (ruling Q3) the abort is ALWAYS the ZfaContextAbortedException
+  // wrapper carrying the typed AppFailure — never a bare AppFailure — so the
+  // runner catches the wrapper uniformly and passes `.failure` on.
   group('ZfaContext.throwIfCancelled', () {
+    Matcher aborts(Matcher isVariant) => throwsA(
+      isA<ZfaContextAbortedException>().having(
+        (e) => e.failure,
+        'failure',
+        isVariant,
+      ),
+    );
+
     test('returns normally on a live context', () {
       expect(ZfaContext.root().throwIfCancelled, returnsNormally);
     });
 
-    test('throws CancelledFailure when the token is cancelled', () {
+    test('throws a wrapped CancelledFailure when the token is cancelled', () {
       final ctx = ZfaContext.root();
       ctx.cancellation.cancel('stop');
       expect(
         ctx.throwIfCancelled,
-        throwsA(
+        aborts(
           isA<CancelledFailure>()
               .having((f) => f.message, 'message', contains('stop'))
               .having((f) => f.isRetryable, 'isRetryable', isFalse),
@@ -268,13 +293,13 @@ void main() {
       );
     });
 
-    test('throws TimeoutFailure when the deadline has passed', () {
+    test('throws a wrapped TimeoutFailure when the deadline has passed', () {
       final ctx = ZfaContext.root(
         deadline: DateTime.now().subtract(const Duration(seconds: 1)),
       );
       expect(
         ctx.throwIfCancelled,
-        throwsA(
+        aborts(
           isA<TimeoutFailure>()
               .having((f) => f.message, 'message', contains('Deadline'))
               .having((f) => f.isRetryable, 'isRetryable', isTrue),
@@ -282,22 +307,25 @@ void main() {
       );
     });
 
-    test('throws PolicyDeniedFailure when the budget is exhausted', () {
-      final exhausted = const CostBudget(
-        maxTokens: 10,
-        maxUsd: 0,
-        maxRequests: 0,
-      ).add(tokens: 10);
-      final ctx = ZfaContext.root(budget: exhausted);
-      expect(
-        ctx.throwIfCancelled,
-        throwsA(
-          isA<PolicyDeniedFailure>()
-              .having((f) => f.message, 'message', contains('CostBudget'))
-              .having((f) => f.isRetryable, 'isRetryable', isFalse),
-        ),
-      );
-    });
+    test(
+      'throws a wrapped PolicyDeniedFailure when the budget is exhausted',
+      () {
+        final exhausted = const CostBudget(
+          maxTokens: 10,
+          maxUsd: 0,
+          maxRequests: 0,
+        ).add(tokens: 10);
+        final ctx = ZfaContext.root(budget: exhausted);
+        expect(
+          ctx.throwIfCancelled,
+          aborts(
+            isA<PolicyDeniedFailure>()
+                .having((f) => f.message, 'message', contains('CostBudget'))
+                .having((f) => f.isRetryable, 'isRetryable', isFalse),
+          ),
+        );
+      },
+    );
 
     test(
       'checks cancellation BEFORE the deadline (order is deterministic)',
@@ -307,7 +335,7 @@ void main() {
           deadline: DateTime.now().subtract(const Duration(seconds: 1)),
         );
         ctx.cancellation.cancel('wins');
-        expect(ctx.throwIfCancelled, throwsA(isA<CancelledFailure>()));
+        expect(ctx.throwIfCancelled, aborts(isA<CancelledFailure>()));
       },
     );
 
@@ -322,16 +350,102 @@ void main() {
         deadline: DateTime.now().subtract(const Duration(seconds: 1)),
         budget: exhausted,
       );
-      expect(ctx.throwIfCancelled, throwsA(isA<TimeoutFailure>()));
+      expect(ctx.throwIfCancelled, aborts(isA<TimeoutFailure>()));
     });
 
-    test('is the same guard as throwIfDone (the retired spelling)', () {
-      // `throwIfDone` stays as the deprecated alias; both must abort with the
-      // identical variant for the same context so no caller observes a drift.
+    test('never throws a bare AppFailure (#79 ruling Q3)', () {
+      // `on AppFailure` must NOT catch the abort, so a caller that only
+      // handles failures cannot accidentally swallow a cooperative abort.
       final cancelled = ZfaContext.root();
-      cancelled.cancellation.cancel('alias');
-      expect(cancelled.throwIfDone, throwsA(isA<CancelledFailure>()));
-      expect(cancelled.throwIfCancelled, throwsA(isA<CancelledFailure>()));
+      cancelled.cancellation.cancel('wrapped');
+      Object? caught;
+      try {
+        cancelled.throwIfCancelled();
+      } on AppFailure catch (failure) {
+        caught = failure;
+      } on ZfaContextAbortedException catch (e) {
+        caught = e;
+      }
+      expect(caught, isA<ZfaContextAbortedException>());
     });
+
+    test(
+      'ZfaContextAbortedException exposes the typed failure and a readable toString',
+      () {
+        final cancelled = ZfaContext.root();
+        cancelled.cancellation.cancel('boom');
+        try {
+          cancelled.throwIfCancelled();
+          fail('expected ZfaContextAbortedException');
+        } on ZfaContextAbortedException catch (e) {
+          expect(e.failure, isA<CancelledFailure>());
+          expect(e.message, contains('boom'));
+          expect(e.toString(), contains('ZfaContextAbortedException'));
+          expect(e.toString(), contains('boom'));
+        }
+      },
+    );
+
+    test('root accepts explicit traceId, cancellation and clock overrides', () {
+      final token = CancellationToken()..cancel('preset');
+      final clock = ZfaVirtualClock(7);
+      final ctx = ZfaContext.root(
+        traceId: 'trace-explicit',
+        cancellation: token,
+        clock: clock,
+      );
+      expect(ctx.traceId, 'trace-explicit');
+      expect(ctx.spanId, 'trace-explicit'); // span defaults to the trace id
+      expect(ctx.cancellation, same(token));
+      expect(ctx.clock, same(clock));
+      expect(
+        ctx.throwIfCancelled,
+        aborts(
+          isA<CancelledFailure>().having(
+            (f) => f.message,
+            'm',
+            contains('preset'),
+          ),
+        ),
+      );
+    });
+
+    test('root still mints a fresh identity when no overrides are given', () {
+      final a = ZfaContext.root();
+      final b = ZfaContext.root();
+      expect(a.traceId, isNot(b.traceId));
+      expect(a.clock, isA<ZfaSystemClock>());
+      expect(a.cancellation.isCancelled, isFalse);
+    });
+
+    test('every ZfaClock exposes nowMillis in epoch milliseconds', () {
+      final virtual = ZfaVirtualClock.atEpoch(
+        DateTime.fromMillisecondsSinceEpoch(1767225600000, isUtc: true),
+      );
+      expect(virtual.nowMillis, 1767225600000);
+      virtual.advance(const Duration(milliseconds: 1500));
+      expect(virtual.nowMillis, 1767225601500);
+      final system = const ZfaSystemClock();
+      expect(
+        system.nowMillis,
+        closeTo(DateTime.now().millisecondsSinceEpoch, 60000),
+      );
+    });
+
+    test(
+      'abortFailure is the typed probe of cancellation without throwing',
+      () {
+        final live = ZfaContext.root();
+        expect(live.abortFailure, isNull);
+
+        final token = CancellationToken();
+        final context = ZfaContext.root(cancellation: token);
+        expect(context.abortFailure, isNull);
+        token.cancel('halt');
+        final failure = context.abortFailure;
+        expect(failure, isA<CancelledFailure>());
+        expect(failure!.message, contains('halt'));
+      },
+    );
   });
 }
