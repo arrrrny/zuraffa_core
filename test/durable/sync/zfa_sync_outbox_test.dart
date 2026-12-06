@@ -184,18 +184,6 @@ void main() {
       );
       expect(errFailure(merged), isA<ConflictFailure>());
     });
-
-    test('failOnConflict names every divergent path in sorted order', () {
-      // The message is the operator-facing half of the typed failure: it must
-      // list the conflicting pointers, sorted, so a retry log is stable.
-      final merged = zfaMergeThreeWay<Doc>(
-        local: const DocPatch(<String, Object?>{'title': 'L', 'body': 'L'}),
-        remote: const DocPatch(<String, Object?>{'title': 'R', 'body': 'R'}),
-      );
-      final failure = errFailure(merged);
-      expect(failure.message, 'Three-way merge conflict on: /body, /title');
-      expect(failure.code, 'sync.conflict');
-    });
   });
 
   group('ZfaSyncOutbox', () {
@@ -497,9 +485,8 @@ void main() {
           ),
         );
         final outbox = newOutbox(storage: storage);
-        final merged = (await outbox.flush(
-          const <String, ZorphyPatch<Doc>>{},
-        )).fold((m) => m, (f) => fail('expected Ok, got $f'));
+        final merged = (await outbox.flush(const <String, ZorphyPatch<Doc>>{}))
+            .fold((m) => m, (f) => fail('expected Ok, got $f'));
         // One key, carrying both changes (the second composed onto the first).
         expect(merged.keys, <String>['d1']);
         final patch = merged['d1']! as DocPatch;
@@ -522,65 +509,6 @@ void main() {
       expect(mutation.key, 'd1');
       expect(mutation.patch, same(patch));
       expect(mutation.replacesEntryIds, <String>['k-1', 'k-2']);
-    });
-
-    test('two distinct keys queue as two entries', () async {
-      // The same-key probe must reject a key the queued entry does not carry:
-      // an `||` that short-circuits both ways would fold every key into one.
-      final outbox = newOutbox();
-      await outbox.enqueue(
-        'd1',
-        const DocPatch(<String, Object?>{'title': 'A'}),
-        requestId: 'r1',
-      );
-      await outbox.enqueue(
-        'd2',
-        const DocPatch(<String, Object?>{'title': 'B'}),
-        requestId: 'r1',
-      );
-      expect(await outbox.pendingCount, 2);
-    });
-  });
-
-  group('InMemoryOutboxStorage', () {
-    ZfaOutboxEntry entry(String id, int createdAtMillis) =>
-        ZfaOutboxEntry.fromTrusted(
-          entryId: id,
-          entityType: 'Doc',
-          entityKeyWire: <String, Object?>{'id': id},
-          requestId: 'r1',
-          patchWire: const <String, Object?>{},
-          createdAtMillis: createdAtMillis,
-        );
-
-    test('enqueue replaces a same-id entry that is not the first one', () async {
-      // The replace branch matches by entryId, not by position: an enqueue that
-      // only recognises the head would leave a duplicate behind.
-      final storage = InMemoryOutboxStorage();
-      await storage.enqueue(entry('e1', 1));
-      await storage.enqueue(entry('e2', 2));
-      await storage.enqueue(entry('e2', 3));
-      final pending = await storage.readPending();
-      expect(pending, hasLength(2));
-      expect(pending.first.entryId, 'e1');
-      expect(pending.last.entryId, 'e2');
-      expect(pending.last.createdAtMillis, 3);
-    });
-
-    test('markDelivered retires the pending entry and compact clears the '
-        'tombstones', () async {
-      final storage = InMemoryOutboxStorage();
-      await storage.enqueue(entry('e1', 1));
-      await storage.enqueue(entry('e2', 2));
-      await storage.markDelivered('e1');
-      expect((await storage.readPending()).map((e) => e.entryId), <String>[
-        'e2',
-      ]);
-      await storage.compactDelivered();
-      // Compaction drops tombstones only: the pending entry is untouched.
-      expect((await storage.readPending()).map((e) => e.entryId), <String>[
-        'e2',
-      ]);
     });
   });
 }

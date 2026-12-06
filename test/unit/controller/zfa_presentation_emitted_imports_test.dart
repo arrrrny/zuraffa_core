@@ -21,9 +21,8 @@ void main() {
   test(
     'an emitted presentation file imports only zuraffa_core + the entity',
     () {
-      final packageConfig = File(
-        '.dart_tool/package_config.json',
-      ).absolute.resolveSymbolicLinksSync();
+      final packageConfig = File('.dart_tool/package_config.json').absolute
+          .resolveSymbolicLinksSync();
 
       final dir = Directory.systemTemp.createTempSync(
         'issue-75-presentation-4cc815d5-',

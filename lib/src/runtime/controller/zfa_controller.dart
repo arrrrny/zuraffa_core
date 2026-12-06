@@ -88,14 +88,13 @@ final class ZfaDefaultController<
 >
     extends ZfaController<ZfaFeatureState<D>, ZorphyIntentBase, D> {
   /// Creates a controller over a fresh [ZfaFeatureState] keyed through
-  /// [descriptor], driving transitions through [useCase] and publishing them on
+  /// [descriptor], driving transitions through [_useCase] and publishing them on
   /// a [ZfaSignal] scoped to [owner].
   ZfaDefaultController({
     required ZorphyEntityDescriptor<D> descriptor,
-    required U useCase,
+    required this._useCase,
     required Object owner,
-  }) : _state = ZfaFeatureState<D>(descriptor: descriptor),
-       _useCase = useCase {
+  }) : _state = ZfaFeatureState<D>(descriptor: descriptor) {
     _stateSignal = ZfaSignal<ZfaFeatureState<D>>(owner, _state.copy());
     _status = ZfaSignal<AsyncSlice<D>>(owner, AsyncSlice<D>.idle());
   }

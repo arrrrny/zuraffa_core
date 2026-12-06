@@ -49,6 +49,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy/zorphy.dart';
 
+import 'fixtures/zfa_wire_patch_fixture.dart';
+
 // ── The contract table ────────────────────────────────────────────────
 
 /// One cell of the matrix: an enforced expectation or a documented omission.
@@ -304,6 +306,32 @@ const _matrix = <WireRow>[
       reason:
           'MockData does not construct a nested entity; only scalars and '
           'collections of seedable elements are seeded',
+    ),
+  ),
+  WireRow(
+    kind: 'ZorphyPatch<T>',
+    responsible: 'ZfaCodec boundary / ZfaPatchDecoder<T> (zorphy #600)',
+    // A `ZorphyPatch<T>` field is reachable only from an `@ZorphyIntent`
+    // payload (an entity carries values, never a patch), and zuraffa_core
+    // never inspects a patch's fields: it encodes through the patch's own
+    // `toWire()` and decodes through the `ZfaPatchDecoder<T>` the app supplies
+    // (`ZfaLink.send` / `Stream<ZorphyPatch<T>>`). The boundary cell therefore
+    // runs the GENERATED `ZfaWireDraftPatch` from
+    // `fixtures/zfa_wire_patch_fixture.dart` — a real `@ZorphyEntity` sibling
+    // whose `toEnvelope()` / `fromWire()` zorphy emitted — not a hand-written
+    // `implements ZorphyPatch`. The row proves the generated code satisfies the
+    // boundary zuraffa_core delegates to, which is exactly what zorphy #600
+    // changed.
+    boundary: Enforced(
+      encode: 'nested toWire()',
+      jsonSurvives: true,
+      decode: 'recursive fromWire (re-pathed violations)',
+    ),
+    patch: Omitted(
+      reason: 'a patch-typed field is not a patch-envelope field kind',
+    ),
+    seed: Omitted(
+      reason: 'MockData does not construct a patch; no seed branch',
     ),
   ),
   WireRow(
@@ -716,6 +744,25 @@ ZfaCodec<Object?> _boundaryCodec(String kind) {
           return _okOrErr(value, 'Map<String, AccountTier>', violations);
         },
       );
+    case 'ZorphyPatch<T>':
+      // The GENERATED patch (zorphy emits `ZfaWireDraftPatch` beside the
+      // `$ZfaWireDraft` spec): encode through its own `toEnvelope()`, decode
+      // through its own `fromWire()`, and carry ITS violations out — including
+      // the re-pathed pointers it derives from the ops envelope.
+      return ZfaCodec<Object?>(
+        encode: (value) => (value as ZfaWireDraftPatch).toEnvelope(),
+        decode: (raw) => switch (ZfaWireDraftPatch.fromWire(
+          (raw as Map<Object?, Object?>).cast<String, Object?>(),
+        )) {
+          final BoundaryOk<ZfaWireDraftPatch> ok => BoundaryOk<Object?>(
+            ok.value,
+          ),
+          final BoundaryErr<ZfaWireDraftPatch> err => BoundaryErr<Object?>(
+            targetType: err.targetType,
+            violations: err.violations,
+          ),
+        },
+      );
     default:
       throw StateError('no boundary codec for enforced kind $kind');
   }
@@ -738,6 +785,12 @@ Object? _boundarySample(String kind) {
       return AccountTier.pro;
     case 'nested entity':
       return const Child(sku: 'sku-1', price: 9.5);
+    case 'ZorphyPatch<T>':
+      return ZfaWireDraftPatch(
+        id: const PatchValue<String>.set('draft-1'),
+        name: const PatchValue<String>.set('drafted'),
+        revision: const PatchValue<int>.set(2),
+      );
     case 'generic type param (T)':
       return 41;
     case 'List<T>':
@@ -834,41 +887,38 @@ void main() {
       );
     });
 
-    test(
-      'every Enforced decode contract is recognized and claims JSON transport',
-      () {
-        // Encode contracts need no parallel guard here: every Enforced encode is
-        // exercised at runtime by `_expectWireForm` in its path's probe (an
-        // unrecognized encode throws there). The decode label is metadata the
-        // probes never consult, so it gets its own EXECUTED membership check —
-        // a typo'd decode string fails here instead of being inert documentation.
-        for (final row in _matrix) {
-          for (final entry in <(String, Cell)>[
-            ('boundary', row.boundary),
-            ('patch', row.patch),
-            ('seed', row.seed),
-          ]) {
-            final (path, cell) = entry;
-            if (cell is! Enforced) continue;
-            expect(
-              () => _checkDecodeContract(cell.decode, '$path/${row.kind}'),
-              returnsNormally,
-              reason: '$path/${row.kind}: unsupported decode contract',
-            );
-            // An Enforced cell runs the real runtime end-to-end, transport hop
-            // included, so it MUST claim the JSON transport survives — a real
-            // invariant, not a vacuous `isA<bool>()`.
-            expect(
-              cell.jsonSurvives,
-              isTrue,
-              reason:
-                  '$path/${row.kind}: an Enforced cell must survive a '
-                  'jsonEncode/jsonDecode transport hop',
-            );
-          }
+    test('every Enforced decode contract is recognized and claims JSON transport', () {
+      // Encode contracts need no parallel guard here: every Enforced encode is
+      // exercised at runtime by `_expectWireForm` in its path's probe (an
+      // unrecognized encode throws there). The decode label is metadata the
+      // probes never consult, so it gets its own EXECUTED membership check —
+      // a typo'd decode string fails here instead of being inert documentation.
+      for (final row in _matrix) {
+        for (final entry in <(String, Cell)>[
+          ('boundary', row.boundary),
+          ('patch', row.patch),
+          ('seed', row.seed),
+        ]) {
+          final (path, cell) = entry;
+          if (cell is! Enforced) continue;
+          expect(
+            () => _checkDecodeContract(cell.decode, '$path/${row.kind}'),
+            returnsNormally,
+            reason: '$path/${row.kind}: unsupported decode contract',
+          );
+          // An Enforced cell runs the real runtime end-to-end, transport hop
+          // included, so it MUST claim the JSON transport survives — a real
+          // invariant, not a vacuous `isA<bool>()`.
+          expect(
+            cell.jsonSurvives,
+            isTrue,
+            reason:
+                '$path/${row.kind}: an Enforced cell must survive a '
+                'jsonEncode/jsonDecode transport hop',
+          );
         }
-      },
-    );
+      }
+    });
 
     test('every row names the emitter responsible', () {
       for (final row in _matrix) {
@@ -1031,35 +1081,32 @@ void main() {
   });
 
   group('mock seeder honors the matrix', () {
-    test(
-      'every Enforced seed kind has a representative non-null sample of its runtime type',
-      () {
-        // The seed column is a representative-sample contract (see the file
-        // header): zorphy's `MockFixtureEmitter` is an unexported source
-        // emitter with no runtime entry point, so this asserts the SHAPE a
-        // generated fixture's seed value takes. The seeder's kind coverage is
-        // pinned by the drift gate, derived from `seedClassifiedKinds`.
-        final covered = StringBuffer();
-        void coverage(String kind) => covered.writeln('COVERAGE:seed:$kind');
+    test('every Enforced seed kind has a representative non-null sample of its runtime type', () {
+      // The seed column is a representative-sample contract (see the file
+      // header): zorphy's `MockFixtureEmitter` is an unexported source
+      // emitter with no runtime entry point, so this asserts the SHAPE a
+      // generated fixture's seed value takes. The seeder's kind coverage is
+      // pinned by the drift gate, derived from `seedClassifiedKinds`.
+      final covered = StringBuffer();
+      void coverage(String kind) => covered.writeln('COVERAGE:seed:$kind');
 
-        for (final row in _matrix) {
-          final cell = row.seed;
-          if (cell is! Enforced) continue;
-          final kind = row.kind;
-          final seed = _seedSample(kind);
-          _expectWireForm(cell, seed, 'seed/$kind');
-          coverage(kind);
-        }
+      for (final row in _matrix) {
+        final cell = row.seed;
+        if (cell is! Enforced) continue;
+        final kind = row.kind;
+        final seed = _seedSample(kind);
+        _expectWireForm(cell, seed, 'seed/$kind');
+        coverage(kind);
+      }
 
-        expect(
-          _coverage(covered.toString(), 'seed'),
-          _enforcedKinds((r) => r.seed),
-          reason:
-              'the seed probe did not exercise exactly the Enforced seed '
-              'kinds in the matrix',
-        );
-      },
-    );
+      expect(
+        _coverage(covered.toString(), 'seed'),
+        _enforcedKinds((r) => r.seed),
+        reason:
+            'the seed probe did not exercise exactly the Enforced seed '
+            'kinds in the matrix',
+      );
+    });
 
     test(
       'every Enforced seed sample is an instance of the kind it claims to seed',

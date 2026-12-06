@@ -130,9 +130,8 @@ void main() {
         isTrue,
       );
       expect(
-        NetworkFirstPolicy.fromWire(const {
-          'kind': 'network_first_policy',
-        }).isOk,
+        NetworkFirstPolicy.fromWire(const {'kind': 'network_first_policy'})
+            .isOk,
         isTrue,
       );
       expect(
@@ -233,9 +232,8 @@ void main() {
       expect(NoCachePolicy.fromWire(wire, depth: 64).isOk, isTrue);
       expect(NoCachePolicy.fromWire(wire, depth: 65).isOk, isFalse);
       expect(
-        NoCachePolicy.fromWire(
-          wire,
-        ).fold((_) => 'default-ok', (_) => 'default-err'),
+        NoCachePolicy.fromWire(wire)
+            .fold((_) => 'default-ok', (_) => 'default-err'),
         'default-ok',
       );
     });
@@ -268,10 +266,8 @@ void main() {
   group('strict mode rejects undeclared keys', () {
     test('tolerant mode ignores them', () {
       expect(
-        NoCachePolicy.fromWire(const {
-          'kind': 'no_cache_policy',
-          'surprise': 1,
-        }).isOk,
+        NoCachePolicy.fromWire(const {'kind': 'no_cache_policy', 'surprise': 1})
+            .isOk,
         isTrue,
       );
       expect(
@@ -425,9 +421,8 @@ void main() {
 
     test('maxAge is always written for stale-while-revalidate', () {
       expect(
-        StaleWhileRevalidatePolicy.fromTrusted(
-          maxAge: const Duration(days: 7),
-        ).toWire(),
+        StaleWhileRevalidatePolicy.fromTrusted(maxAge: const Duration(days: 7))
+            .toWire(),
         {
           'kind': 'stale_while_revalidate_policy',
           'maxAge': const Duration(days: 7),

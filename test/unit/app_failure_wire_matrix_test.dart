@@ -1062,9 +1062,9 @@ void main() {
     });
 
     test('the union mock rotates through all eleven variants', () {
-      final kinds = AppFailureMockData.list(
-        count: 22,
-      ).map((f) => f.runtimeType).toList();
+      final kinds = AppFailureMockData.list(count: 22)
+          .map((f) => f.runtimeType)
+          .toList();
       expect(kinds.take(11).toSet(), hasLength(11));
       expect(kinds.sublist(0, 11), kinds.sublist(11, 22));
     });

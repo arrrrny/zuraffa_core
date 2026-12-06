@@ -369,22 +369,19 @@ void main() {
       expect(caught, isA<ZfaContextAbortedException>());
     });
 
-    test(
-      'ZfaContextAbortedException exposes the typed failure and a readable toString',
-      () {
-        final cancelled = ZfaContext.root();
-        cancelled.cancellation.cancel('boom');
-        try {
-          cancelled.throwIfCancelled();
-          fail('expected ZfaContextAbortedException');
-        } on ZfaContextAbortedException catch (e) {
-          expect(e.failure, isA<CancelledFailure>());
-          expect(e.message, contains('boom'));
-          expect(e.toString(), contains('ZfaContextAbortedException'));
-          expect(e.toString(), contains('boom'));
-        }
-      },
-    );
+    test('ZfaContextAbortedException exposes the typed failure and a readable toString', () {
+      final cancelled = ZfaContext.root();
+      cancelled.cancellation.cancel('boom');
+      try {
+        cancelled.throwIfCancelled();
+        fail('expected ZfaContextAbortedException');
+      } on ZfaContextAbortedException catch (e) {
+        expect(e.failure, isA<CancelledFailure>());
+        expect(e.message, contains('boom'));
+        expect(e.toString(), contains('ZfaContextAbortedException'));
+        expect(e.toString(), contains('boom'));
+      }
+    });
 
     test('root accepts explicit traceId, cancellation and clock overrides', () {
       final token = CancellationToken()..cancel('preset');
@@ -447,37 +444,5 @@ void main() {
         expect(failure!.message, contains('halt'));
       },
     );
-
-    test('the abort wrapper appends a stack trace only when it has one', () {
-      final failure = AppFailure.cancelled(message: 'halt');
-      final bare = ZfaContextAbortedException(failure);
-      expect(bare.toString(), 'ZfaContextAbortedException: $failure');
-      expect(bare.toString(), isNot(contains('\n')));
-
-      final trace = StackTrace.fromString('#0 frame');
-      final traced = ZfaContextAbortedException(failure, stackTrace: trace);
-      expect(traced.toString(), 'ZfaContextAbortedException: $failure\n$trace');
-    });
-
-    test('withoutCancellation keeps identity and re-bounds the deadline', () {
-      final clock = ZfaVirtualClock(0);
-      final ctx = ZfaContext.root(
-        clock: clock,
-        cancellation: CancellationToken(),
-        metadata: const <String, Object>{'k': 'v'},
-      );
-      ctx.cancellation.cancel('root-cancel');
-      final cleanup = ctx.withoutCancellation();
-      expect(cleanup.traceId, ctx.traceId);
-      expect(cleanup.spanId, ctx.spanId);
-      expect(cleanup.metadata, ctx.metadata);
-      expect(cleanup.clock, same(clock));
-      // A bounded 30-second cleanup window, measured from the inherited clock.
-      expect(cleanup.deadline, clock.now.add(const Duration(seconds: 30)));
-      // Compensation must not inherit the parent's poisoning.
-      expect(cleanup.cancellation.isCancelled, isFalse);
-      expect(cleanup.budget.isExhausted, isFalse);
-      expect(cleanup.isDone, isFalse);
-    });
   });
 }

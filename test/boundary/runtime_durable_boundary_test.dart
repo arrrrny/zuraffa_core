@@ -40,32 +40,29 @@ Set<String> _shownSymbols(File barrelFile) {
 
 void main() {
   group('ZFC-024 runtime vs durable architectural boundary', () {
-    test(
-      'lib/src/runtime and lib/runtime.dart never import or export durable modules',
-      () {
-        final runtimeFiles = <File>[
-          File('lib/runtime.dart'),
-          ..._dartFilesIn(Directory('lib/src/runtime')),
-        ];
+    test('lib/src/runtime and lib/runtime.dart never import or export durable modules', () {
+      final runtimeFiles = <File>[
+        File('lib/runtime.dart'),
+        ..._dartFilesIn(Directory('lib/src/runtime')),
+      ];
 
-        final bannedPatterns = <RegExp>[
-          RegExp(r'^package:zuraffa_core/durable\.dart$'),
-          RegExp(r'(^|/)durable(/|$)'),
-          RegExp(r'(^|/)(wal|sync|idempotency|task|supervisor)(/|$)'),
-        ];
+      final bannedPatterns = <RegExp>[
+        RegExp(r'^package:zuraffa_core/durable\.dart$'),
+        RegExp(r'(^|/)durable(/|$)'),
+        RegExp(r'(^|/)(wal|sync|idempotency|task|supervisor)(/|$)'),
+      ];
 
-        final violations = <String>[];
-        for (final file in runtimeFiles) {
-          for (final uri in _directiveUris(file)) {
-            if (bannedPatterns.any((pattern) => pattern.hasMatch(uri))) {
-              violations.add('${file.path} -> "$uri"');
-            }
+      final violations = <String>[];
+      for (final file in runtimeFiles) {
+        for (final uri in _directiveUris(file)) {
+          if (bannedPatterns.any((pattern) => pattern.hasMatch(uri))) {
+            violations.add('${file.path} -> "$uri"');
           }
         }
+      }
 
-        expect(violations, isEmpty);
-      },
-    );
+      expect(violations, isEmpty);
+    });
 
     test('lib/src/durable never imports the umbrella barrel', () {
       final durableFiles = _dartFilesIn(Directory('lib/src/durable'));
@@ -188,8 +185,7 @@ void main() {
       expect(
         driverViolations,
         isEmpty,
-        reason:
-            'zuraffa_core must remain pure Dart without DB or Flutter SDK drivers',
+        reason: 'zuraffa_core must remain pure Dart without DB or Flutter SDK drivers',
       );
     });
   });

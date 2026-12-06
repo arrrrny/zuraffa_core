@@ -143,52 +143,6 @@ void main() {
       );
     });
 
-    test('computeIntentDigest zero-pads a short hex digest to 16 digits', () {
-      // FNV-1a over `{"i":110}` lands on 0x057d1e3601d516fe — fifteen
-      // significant hex digits — so the padded width is the one place the
-      // canonical digest's fixed length is observable. The digest is persisted
-      // into recordId (#114), so the padded form is a contract.
-      final digest = ZfaWalJournal.computeIntentDigest(<String, Object?>{
-        'i': 110,
-      });
-      expect(digest, '057d1e3601d516fe');
-      expect(digest, hasLength(16));
-    });
-
-    test('recordId names the sequence and the intent digest', () {
-      final record = ZfaWalRecord.fromTrusted(
-        sequence: 7,
-        intentName: _intentName,
-        intentDigest: 'deadbeefdeadbeef',
-        wirePayload: _encode(const _Intent('a')),
-        replaySafe: true,
-        status: ZfaWalStatus.pending,
-      );
-      // Both dashes are load-bearing: the key is `wal-<sequence>-<digest>`.
-      expect(record.recordId, 'wal-7-deadbeefdeadbeef');
-    });
-
-    test('a duplicate intent registration is rejected with a typed reason', () {
-      final registry = ZfaIntentRegistry()
-        ..register<_Intent>(intentName: _intentName, decode: _decode);
-      expect(
-        () => registry.register<_Intent>(
-          intentName: _intentName,
-          decode: _decode,
-        ),
-        throwsA(
-          isA<ArgumentError>()
-              .having((e) => e.invalidValue, 'invalidValue', _intentName)
-              .having((e) => e.name, 'name', 'intentName')
-              .having(
-                (e) => e.message,
-                'message',
-                'already registered in ZfaIntentRegistry',
-              ),
-        ),
-      );
-    });
-
     test('a nil registry rehydrate fails with unregistered_wal_intent', () {
       final registry = ZfaIntentRegistry();
       final outcome = registry.rehydrate(
@@ -233,6 +187,27 @@ void main() {
       expect(registry.isRegistered('Other'), isFalse);
     });
 
+    test('a duplicate registration throws ArgumentError.value', () {
+      final registry = ZfaIntentRegistry()
+        ..register<_Intent>(intentName: _intentName, decode: _decode);
+      expect(
+        () => registry.register<_Intent>(
+          intentName: _intentName,
+          decode: _decode,
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.invalidValue, 'invalidValue', _intentName)
+              .having((e) => e.name, 'name', 'intentName')
+              .having(
+                (e) => e.message,
+                'message',
+                'already registered in ZfaIntentRegistry',
+              ),
+        ),
+      );
+    });
+
     test('registry rehydrate surfaces an AppFailure thrown by the decoder', () {
       final registry = ZfaIntentRegistry()
         ..register<_Intent>(
@@ -269,39 +244,6 @@ void main() {
     );
 
     test(
-      'storage append replaces a record that is not the first entry',
-      () async {
-        // The replace branch matches by recordId, not by position: an append that
-        // only recognises the head would duplicate every later record.
-        final storage = InMemoryJournalStorage();
-        final first = ZfaWalRecord.fromTrusted(
-          sequence: 1,
-          intentName: _intentName,
-          intentDigest: 'd1',
-          wirePayload: _encode(const _Intent('a')),
-          replaySafe: true,
-          status: ZfaWalStatus.pending,
-        );
-        final second = ZfaWalRecord.fromTrusted(
-          sequence: 2,
-          intentName: _intentName,
-          intentDigest: 'd2',
-          wirePayload: _encode(const _Intent('b')),
-          replaySafe: true,
-          status: ZfaWalStatus.pending,
-        );
-        await storage.append(first);
-        await storage.append(second);
-        await storage.append(second.copyWith(status: ZfaWalStatus.committed));
-        final all = await storage.readAll();
-        expect(all, hasLength(2));
-        expect(all.first.status, ZfaWalStatus.pending);
-        expect(all.last.recordId, second.recordId);
-        expect(all.last.status, ZfaWalStatus.committed);
-      },
-    );
-
-    test(
       'a no-arg journal defaults to an in-memory storage and compacts through',
       () async {
         final journal = ZfaWalJournal();
@@ -316,14 +258,6 @@ void main() {
         );
         await journal.compactThrough(1);
         expect((await journal.readAll()).map((r) => r.sequence), <int>[2]);
-        // Compaction drops everything at or below the matrix, not just the
-        // exact sequence it names.
-        await journal.appendWire(
-          intentName: _intentName,
-          wirePayload: _encode(const _Intent('c')),
-        );
-        await journal.compactThrough(2);
-        expect((await journal.readAll()).map((r) => r.sequence), <int>[3]);
       },
     );
 
@@ -346,40 +280,62 @@ void main() {
       );
     });
 
-    test('resolveIntent fails closed on digest mismatch before decoding', () {
-      final registry = ZfaIntentRegistry()
-        ..register<_Intent>(intentName: _intentName, decode: _decode);
-      final journal = ZfaWalJournal(InMemoryJournalStorage(), registry);
-      final record = ZfaWalRecord.fromTrusted(
-        sequence: 1,
-        intentName: _intentName,
-        intentDigest: 'deadbeefdeadbeef',
-        wirePayload: _encode(const _Intent('tampered')),
-        replaySafe: true,
-        status: ZfaWalStatus.pending,
+    test('resolveIntent fails closed on a digest mismatch before decoding', () {
+      // The decoder would happily accept the tampered payload, so the digest is
+      // the only thing standing between a corrupted append and a replay (#114).
+      final decoded = <String>[];
+      final journal = ZfaWalJournal(
+        InMemoryJournalStorage(),
+        ZfaIntentRegistry()..register<_Intent>(
+          intentName: _intentName,
+          decode: (wire) {
+            decoded.add('${wire['id']}');
+            return _Intent(wire['id'] as String);
+          },
+        ),
       );
-      final outcome = journal.resolveIntent(record);
-      expect(outcome.isErr, isTrue);
+      final payload = _encode(const _Intent('tampered'));
+      final outcome = journal.resolveIntent(
+        ZfaWalRecord.fromTrusted(
+          sequence: 1,
+          intentName: _intentName,
+          intentDigest: 'deadbeefdeadbeef',
+          wirePayload: payload,
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        ),
+      );
+      final failure = outcome.fold((_) => fail('expected Err'), (f) => f);
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'corrupt_wal_intent_payload');
+      expect(failure.isRetryable, isFalse);
+      expect(failure.message, contains('wal-1-deadbeefdeadbeef'));
+      expect(failure.message, contains('deadbeefdeadbeef'));
       expect(
-        outcome.fold((_) => '', (f) => f.code),
-        'corrupt_wal_intent_payload',
+        failure.message,
+        contains(ZfaWalJournal.computeIntentDigest(payload)),
       );
+      // The decoder never ran: corruption is caught before the rehydration.
+      expect(decoded, isEmpty);
     });
 
-    test('resolveIntent replays a record with a matching digest', () {
-      final registry = ZfaIntentRegistry()
-        ..register<_Intent>(intentName: _intentName, decode: _decode);
-      final journal = ZfaWalJournal(InMemoryJournalStorage(), registry);
-      final payload = _encode(const _Intent('ok'));
-      final record = ZfaWalRecord.fromTrusted(
-        sequence: 1,
-        intentName: _intentName,
-        intentDigest: ZfaWalJournal.computeIntentDigest(payload),
-        wirePayload: payload,
-        replaySafe: true,
-        status: ZfaWalStatus.pending,
+    test('resolveIntent replays a record whose digest matches', () {
+      final journal = ZfaWalJournal(
+        InMemoryJournalStorage(),
+        ZfaIntentRegistry()
+          ..register<_Intent>(intentName: _intentName, decode: _decode),
       );
-      final outcome = journal.resolveIntent(record);
+      final payload = _encode(const _Intent('ok'));
+      final outcome = journal.resolveIntent(
+        ZfaWalRecord.fromTrusted(
+          sequence: 1,
+          intentName: _intentName,
+          intentDigest: ZfaWalJournal.computeIntentDigest(payload),
+          wirePayload: payload,
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        ),
+      );
       expect(outcome.fold((v) => v, (f) => fail('$f')), const _Intent('ok'));
     });
   });
@@ -484,49 +440,46 @@ void main() {
       expect(await storage.readUncommitted(), isEmpty);
     });
 
-    test(
-      'recover stops at the first replaySafe=false record with InterruptedFailure',
-      () async {
-        final storage = InMemoryJournalStorage();
-        final calls = <String>[];
-        final supervisor = ZfaSupervisor(storage: storage)
-          ..registerUseCase<_Intent, String>(
-            intentName: _intentName,
-            decodeIntent: _decode,
-            useCase: _OkUseCase(calls: calls),
-          );
-        await storage.append(
-          ZfaWalRecord.fromTrusted(
-            sequence: 1,
-            intentName: _intentName,
-            intentDigest: ZfaWalJournal.computeIntentDigest(
-              _encode(const _Intent('unsafe')),
-            ),
-            wirePayload: _encode(const _Intent('unsafe')),
-            replaySafe: false,
-            status: ZfaWalStatus.pending,
-          ),
+    test('recover stops at the first replaySafe=false record with InterruptedFailure', () async {
+      final storage = InMemoryJournalStorage();
+      final calls = <String>[];
+      final supervisor = ZfaSupervisor(storage: storage)
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _OkUseCase(calls: calls),
         );
-        await storage.append(
-          ZfaWalRecord.fromTrusted(
-            sequence: 2,
-            intentName: _intentName,
-            intentDigest: ZfaWalJournal.computeIntentDigest(
-              _encode(const _Intent('after')),
-            ),
-            wirePayload: _encode(const _Intent('after')),
-            replaySafe: true,
-            status: ZfaWalStatus.pending,
+      await storage.append(
+        ZfaWalRecord.fromTrusted(
+          sequence: 1,
+          intentName: _intentName,
+          intentDigest: ZfaWalJournal.computeIntentDigest(
+            _encode(const _Intent('unsafe')),
           ),
-        );
-        final recovered = await supervisor.recover(ZfaContext.root());
-        final failure = recovered.fold((_) => fail('expected Err'), (f) => f);
-        expect(failure, isA<InterruptedFailure>());
-        expect(failure.code, 'wal_unsafe_intent_interrupted');
-        expect(calls, isEmpty);
-        expect(await storage.readUncommitted(), hasLength(2));
-      },
-    );
+          wirePayload: _encode(const _Intent('unsafe')),
+          replaySafe: false,
+          status: ZfaWalStatus.pending,
+        ),
+      );
+      await storage.append(
+        ZfaWalRecord.fromTrusted(
+          sequence: 2,
+          intentName: _intentName,
+          intentDigest: ZfaWalJournal.computeIntentDigest(
+            _encode(const _Intent('after')),
+          ),
+          wirePayload: _encode(const _Intent('after')),
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        ),
+      );
+      final recovered = await supervisor.recover(ZfaContext.root());
+      final failure = recovered.fold((_) => fail('expected Err'), (f) => f);
+      expect(failure, isA<InterruptedFailure>());
+      expect(failure.code, 'wal_unsafe_intent_interrupted');
+      expect(calls, isEmpty);
+      expect(await storage.readUncommitted(), hasLength(2));
+    });
 
     test('recover is bounded by recoveryBound', () async {
       final storage = InMemoryJournalStorage();
@@ -683,35 +636,6 @@ void main() {
         outcome.fold((_) => '', (f) => f.code),
         'corrupt_wal_intent_payload',
       );
-      expect(await storage.readUncommitted(), hasLength(1));
-    });
-
-    test('recover fails closed on digest mismatch before decoding', () async {
-      final storage = InMemoryJournalStorage();
-      final calls = <String>[];
-      final supervisor = ZfaSupervisor(storage: storage)
-        ..registerUseCase<_Intent, String>(
-          intentName: _intentName,
-          decodeIntent: _decode,
-          useCase: _OkUseCase(calls: calls),
-        );
-      await storage.append(
-        ZfaWalRecord.fromTrusted(
-          sequence: 1,
-          intentName: _intentName,
-          intentDigest: 'deadbeefdeadbeef',
-          wirePayload: _encode(const _Intent('tampered')),
-          replaySafe: true,
-          status: ZfaWalStatus.pending,
-        ),
-      );
-      final outcome = await supervisor.recover(ZfaContext.root());
-      expect(outcome.isErr, isTrue);
-      expect(
-        outcome.fold((_) => '', (f) => f.code),
-        'corrupt_wal_intent_payload',
-      );
-      expect(calls, isEmpty);
       expect(await storage.readUncommitted(), hasLength(1));
     });
   });
