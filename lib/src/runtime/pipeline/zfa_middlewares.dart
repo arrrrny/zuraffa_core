@@ -1,7 +1,6 @@
 import 'package:meta/meta.dart';
 
 import 'package:zuraffa_core/runtime.dart';
-import 'zfa_middleware.dart';
 
 /// A deterministic, value-based digest of [intent] (ZFC-007).
 ///

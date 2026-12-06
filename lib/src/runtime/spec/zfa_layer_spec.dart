@@ -84,25 +84,6 @@ abstract class $ZfaPersistenceDescriptor {
       $HiveCePersistenceDescriptor;
 
   /// A SQLite database, with the kernel's default table names unless overridden.
-<<<<<<<< HEAD:lib/src/runtime/layer/zfa_layer_spec.dart
-  const factory $ZfaPersistenceDescriptor.sqlite({
-    String tasksTable,
-    String checkpointsTable,
-    String idempotencyTable,
-    String journalTable,
-    String outboxTable,
-  }) = $SqlitePersistenceDescriptor;
-
-  /// An append-only file-backed write-ahead log under [directoryPath].
-  ///
-  /// [schemaVersion] defaults to `1` on the leaf; the factory declares it
-  /// default-less because Dart forbids a default on a redirecting factory,
-  /// and the generated factory carries the leaf's default (zorphy#607).
-  const factory $ZfaPersistenceDescriptor.fileWal({
-    required String directoryPath,
-    int schemaVersion,
-  }) = $FileWalPersistenceDescriptor;
-========
   ///
   /// A body factory rather than a redirect: Dart forbids a default on a
   /// redirecting factory, and a default-less redirect to the leaf's
@@ -134,7 +115,6 @@ abstract class $ZfaPersistenceDescriptor {
     directoryPath: directoryPath,
     schemaVersion: schemaVersion,
   );
->>>>>>>> origin/feat/issue-79:lib/src/runtime/spec/zfa_layer_spec.dart
 }
 
 /// The [ZfaPersistenceDescriptor] leaf for ephemeral, process-local storage.

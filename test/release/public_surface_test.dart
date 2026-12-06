@@ -549,77 +549,65 @@ void main() {
       expect(context.child(), isA<ZfaContext>());
     });
 
-  test('ZFC-015 controller surface is exported', () {
-    final controller = ZfaDefaultController<Product, _ProductUseCase>(
-      descriptor: ProductDescriptor.instance,
-      useCase: const _ProductUseCase(),
-      owner: Object(),
-    );
-    expect(controller, isA<ZfaDefaultController<Product, _ProductUseCase>>());
-    expect(controller.featureState, isA<ZfaFeatureState<Product>>());
-    expect(controller.status, isA<ZfaSignal<AsyncSlice<Product>>>());
-  });
-
-  test('ZFC-021 presentation-tier contract surface is exported', () {
-    const presenter = _CountPresenter();
-    final state = ZfaFeatureState<Product>(
-      descriptor: ProductDescriptor.instance,
-    );
-    expect(presenter.present(state), 0);
-    final ZfaController<ZfaFeatureState<Product>, ZorphyIntentBase, Product>
-    controller = ZfaDefaultController<Product, _ProductUseCase>(
-      descriptor: ProductDescriptor.instance,
-      useCase: const _ProductUseCase(),
-      owner: Object(),
-    );
-    expect(controller.state, isA<ZfaSignal<ZfaFeatureState<Product>>>());
-  });
-
-  test('ZFC-007 middleware surface is exported', () {
-    final policy = PolicyMiddleware<_TestIntent, int>(decide: (_, _) => null);
-    final retry = RetryMiddleware<_TestIntent, int>();
-    final telemetry = const TelemetryMiddleware<_TestIntent, int>();
-    final dedupe = DedupeMiddleware<_TestIntent, int>();
-    expect(policy, isA<ZfaMiddleware<_TestIntent, int>>());
-    expect(retry, isA<ZfaMiddleware<_TestIntent, int>>());
-    expect(telemetry, isA<ZfaMiddleware<_TestIntent, int>>());
-    expect(dedupe, isA<ZfaMiddleware<_TestIntent, int>>());
-    expect(intentDigest(const _TestIntent()), isA<String>());
-  });
-
-  test('ZFC-004 signals surface is exported', () {
-    final owner = Object();
-    final signal = ZfaSignal<int>(owner, 1);
-    final computed = ZfaComputed<int>(owner, () => signal.value + 1);
-    expect(signal, isA<ZfaSignal<int>>());
-    expect(computed, isA<ZfaComputed<int>>());
-    expect(computed.value, 2);
-    final effect = ZfaEffect(owner, () => computed.value);
-    expect(effect, isA<ZfaEffect>());
-    expect(zfaBatch, isA<void Function(void Function())>());
-  });
-
-  test('ZFC-006 use case surface is exported', () {
-    final async_ = _TestUseCase();
-    final sync = _TestSyncUseCase();
-    final stream = _TestStreamUseCase();
-    final background = _TestBackgroundUseCase();
-    expect(async_, isA<ZfaUseCase<_TestIntent, int>>());
-    expect(sync, isA<ZfaSyncUseCase<_TestIntent, int>>());
-    expect(stream, isA<ZfaStreamUseCase<_TestIntent, int>>());
-    expect(background, isA<ZfaBackgroundUseCase<_TestIntent, int>>());
-  });
-
-
     test('ZFC-015 controller surface is exported', () {
-      final controller = ZfaController<Product, _ProductUseCase>(
+      final controller = ZfaDefaultController<Product, _ProductUseCase>(
         descriptor: ProductDescriptor.instance,
         useCase: const _ProductUseCase(),
         owner: Object(),
       );
-      expect(controller, isA<ZfaController<Product, _ProductUseCase>>());
-      expect(controller.state, isA<ZfaFeatureState<Product>>());
+      expect(controller, isA<ZfaDefaultController<Product, _ProductUseCase>>());
+      expect(controller.featureState, isA<ZfaFeatureState<Product>>());
       expect(controller.status, isA<ZfaSignal<AsyncSlice<Product>>>());
+    });
+
+    test('ZFC-021 presentation-tier contract surface is exported', () {
+      const presenter = _CountPresenter();
+      final state = ZfaFeatureState<Product>(
+        descriptor: ProductDescriptor.instance,
+      );
+      expect(presenter.present(state), 0);
+      final ZfaController<ZfaFeatureState<Product>, ZorphyIntentBase, Product>
+      controller = ZfaDefaultController<Product, _ProductUseCase>(
+        descriptor: ProductDescriptor.instance,
+        useCase: const _ProductUseCase(),
+        owner: Object(),
+      );
+      expect(controller.state, isA<ZfaSignal<ZfaFeatureState<Product>>>());
+    });
+
+    test('ZFC-007 middleware surface is exported', () {
+      final policy = PolicyMiddleware<_TestIntent, int>(decide: (_, _) => null);
+      final retry = RetryMiddleware<_TestIntent, int>();
+      final telemetry = const TelemetryMiddleware<_TestIntent, int>();
+      final dedupe = DedupeMiddleware<_TestIntent, int>();
+      expect(policy, isA<ZfaMiddleware<_TestIntent, int>>());
+      expect(retry, isA<ZfaMiddleware<_TestIntent, int>>());
+      expect(telemetry, isA<ZfaMiddleware<_TestIntent, int>>());
+      expect(dedupe, isA<ZfaMiddleware<_TestIntent, int>>());
+      expect(intentDigest(const _TestIntent()), isA<String>());
+    });
+
+    test('ZFC-004 signals surface is exported', () {
+      final owner = Object();
+      final signal = ZfaSignal<int>(owner, 1);
+      final computed = ZfaComputed<int>(owner, () => signal.value + 1);
+      expect(signal, isA<ZfaSignal<int>>());
+      expect(computed, isA<ZfaComputed<int>>());
+      expect(computed.value, 2);
+      final effect = ZfaEffect(owner, () => computed.value);
+      expect(effect, isA<ZfaEffect>());
+      expect(zfaBatch, isA<void Function(void Function())>());
+    });
+
+    test('ZFC-006 use case surface is exported', () {
+      final async_ = _TestUseCase();
+      final sync = _TestSyncUseCase();
+      final stream = _TestStreamUseCase();
+      final background = _TestBackgroundUseCase();
+      expect(async_, isA<ZfaUseCase<_TestIntent, int>>());
+      expect(sync, isA<ZfaSyncUseCase<_TestIntent, int>>());
+      expect(stream, isA<ZfaStreamUseCase<_TestIntent, int>>());
+      expect(background, isA<ZfaBackgroundUseCase<_TestIntent, int>>());
     });
 
     test('ZFC-007 middleware surface is exported', () {
@@ -726,94 +714,100 @@ void main() {
       await loopback.close();
     });
 
-    final detector = ZfaSignalLeakDetector()..watch(Object());
-    final leakReport = await detector.verify(() async {});
-    expect(leakReport.watchedCount, 1);
-    expect(detector.watchedCount, 1);
+    test('ZFC-016 proof surface is exported', () async {
+      final clock = ZfaVirtualClock(1);
+      expect(clock.now, clock.epoch);
+      expect(clock.advance(const Duration(seconds: 1)), isNot(clock.epoch));
 
-    final harness = ZfaProofHarness(mutants: const <ZfaSeededMutant>[]).run();
-    expect(harness.mutants, isEmpty);
-    expect(harness.certified, isFalse);
+      final detector = ZfaSignalLeakDetector()..watch(Object());
+      final leakReport = await detector.verify(() async {});
+      expect(leakReport.watchedCount, 1);
+      expect(detector.watchedCount, 1);
 
-    final suiteReport = ZfaProofSuite(
-      flows: <ZfaProofFlow>[const ZfaWireBoundaryProof().flow()],
-    ).certifyAll();
-    expect(suiteReport.flows, <String>['wire-boundary']);
-    expect(suiteReport.certified, isTrue);
+      final harness = ZfaProofHarness(mutants: const <ZfaSeededMutant>[]).run();
+      expect(harness.mutants, isEmpty);
+      expect(harness.certified, isFalse);
 
-    const gate = ZfaWorldDifferentialGate();
-    final diff = gate.run(const <ZfaDifferentialBehavior>[]);
-    expect(diff.verdict, ZfaDiffVerdict.pass);
-    expect(diff.provesBehaviors, isFalse);
+      final suiteReport = ZfaProofSuite(
+        flows: <ZfaProofFlow>[const ZfaWireBoundaryProof().flow()],
+      ).certifyAll();
+      expect(suiteReport.flows, <String>['wire-boundary']);
+      expect(suiteReport.certified, isTrue);
 
-    final fuzz = ZfaBoundaryFuzzRunner<Product>(
-      descriptor: ProductDescriptor.instance,
-      corpus: <Map<String, Object?>>[
-        <String, Object?>{'id': 'p1', 'name': 'Widget', 'price': 1.0},
-      ],
-    ).run();
-    expect(fuzz.passed, isTrue);
-    expect(fuzz.rows, isNotEmpty);
+      const gate = ZfaWorldDifferentialGate();
+      final diff = gate.run(const <ZfaDifferentialBehavior>[]);
+      expect(diff.verdict, ZfaDiffVerdict.pass);
+      expect(diff.provesBehaviors, isFalse);
 
-    expect(ZfaMutantVariant.values, hasLength(2));
-    expect(ZfaDiffClass.values, hasLength(3));
-  });
+      final fuzz = ZfaBoundaryFuzzRunner<Product>(
+        descriptor: ProductDescriptor.instance,
+        corpus: <Map<String, Object?>>[
+          <String, Object?>{'id': 'p1', 'name': 'Widget', 'price': 1.0},
+        ],
+      ).run();
+      expect(fuzz.passed, isTrue);
+      expect(fuzz.rows, isNotEmpty);
 
-  test('ZFC-019 plugin contract surface is exported and version-pinned', () {
-    const contract = ZfaPluginContract();
-    expect(contract, isA<ZfaPluginContract>());
-    expect(ZfaPluginContract.pluginApiVersion, 1);
-    expect(contract.toWire()['pluginApiVersion'], 1);
-  });
-
-  test('#74 ZfaRoute architectural decorator is exported (L1 owns it)', () {
-    // Layer 1 owns architectural decorators; @ZfaRoute is the only one that
-    // ships now, with the RoutePlugin emitter that consumes it (L2-005).
-    const route = ZfaRoute('/products');
-    expect(route, isA<ZfaRoute>());
-    expect(route.path, '/products');
-    // The L0 data decorators stay in zorphy_annotation; L1 ships no @ZfaEntity.
-    expect(ZfaRoute, isNotNull);
-  });
-
-  test(
-    'ZFC-020 Layer 3 self-host descriptor + service vocabulary is exported',
-    () {
-      const spec = ZfaLayerSpec(
-        publicExports: <String>['ZfaLayerSpec'],
-        persistence: ZfaPersistenceDescriptor.inMemory(),
-        capabilities: ZfaCapabilityDescriptor.clock,
-        links: ZfaLinkDescriptor.inProcess,
-        diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-        testingContract: ZfaTestingContract(),
-        flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
-      );
-      expect(spec, isA<ZfaLayerSpec>());
-      expect(spec.persistence, isA<InMemoryPersistenceDescriptor>());
-      expect(spec.capabilities, ZfaCapabilityDescriptor.clock);
-      expect(spec.links, ZfaLinkDescriptor.inProcess);
-      // ZfaPersistenceDescriptor is a sealed Zorphy union (#76 row 6), not an
-      // enum: the four targets are its leaves, not `.values`.
-      expect(
-        <ZfaPersistenceDescriptor>[
-          const ZfaPersistenceDescriptor.inMemory(),
-          const ZfaPersistenceDescriptor.hiveCe(boxName: 'b'),
-          ZfaPersistenceDescriptor.sqlite(),
-          ZfaPersistenceDescriptor.fileWal(directoryPath: '/w'),
-        ].map((d) => d.runtimeType).toSet(),
-        hasLength(4),
-      );
-      expect(ZfaCapabilityDescriptor.values, hasLength(5));
-      expect(ZfaLinkDescriptor.values, hasLength(3));
-      expect(ClockService, isNotNull);
-      expect(RandomIdService, isNotNull);
-      expect(CryptoHashService, isNotNull);
-      expect(I18nService, isNotNull);
-      expect(SessionService, isNotNull);
-      const misuse = ZfaMisuseError('m', fixHint: 'f');
-      expect(misuse, isA<Exception>());
-      expect(misuse.fixHint, 'f');
+      expect(ZfaMutantVariant.values, hasLength(2));
+      expect(ZfaDiffClass.values, hasLength(3));
     });
+
+    test('ZFC-019 plugin contract surface is exported and version-pinned', () {
+      const contract = ZfaPluginContract();
+      expect(contract, isA<ZfaPluginContract>());
+      expect(ZfaPluginContract.pluginApiVersion, 1);
+      expect(contract.toWire()['pluginApiVersion'], 1);
+    });
+
+    test('#74 ZfaRoute architectural decorator is exported (L1 owns it)', () {
+      // Layer 1 owns architectural decorators; @ZfaRoute is the only one that
+      // ships now, with the RoutePlugin emitter that consumes it (L2-005).
+      const route = ZfaRoute('/products');
+      expect(route, isA<ZfaRoute>());
+      expect(route.path, '/products');
+      // The L0 data decorators stay in zorphy_annotation; L1 ships no @ZfaEntity.
+      expect(ZfaRoute, isNotNull);
+    });
+
+    test(
+      'ZFC-020 Layer 3 self-host descriptor + service vocabulary is exported',
+      () {
+        const spec = ZfaLayerSpec(
+          publicExports: <String>['ZfaLayerSpec'],
+          persistence: ZfaPersistenceDescriptor.inMemory(),
+          capabilities: ZfaCapabilityDescriptor.clock,
+          links: ZfaLinkDescriptor.inProcess,
+          diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
+          testingContract: ZfaTestingContract(),
+          flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+        );
+        expect(spec, isA<ZfaLayerSpec>());
+        expect(spec.persistence, isA<InMemoryPersistenceDescriptor>());
+        expect(spec.capabilities, ZfaCapabilityDescriptor.clock);
+        expect(spec.links, ZfaLinkDescriptor.inProcess);
+        // ZfaPersistenceDescriptor is a sealed Zorphy union (#76 row 6), not an
+        // enum: the four targets are its leaves, not `.values`.
+        expect(
+          <ZfaPersistenceDescriptor>[
+            const ZfaPersistenceDescriptor.inMemory(),
+            const ZfaPersistenceDescriptor.hiveCe(boxName: 'b'),
+            ZfaPersistenceDescriptor.sqlite(),
+            ZfaPersistenceDescriptor.fileWal(directoryPath: '/w'),
+          ].map((d) => d.runtimeType).toSet(),
+          hasLength(4),
+        );
+        expect(ZfaCapabilityDescriptor.values, hasLength(5));
+        expect(ZfaLinkDescriptor.values, hasLength(3));
+        expect(ClockService, isNotNull);
+        expect(RandomIdService, isNotNull);
+        expect(CryptoHashService, isNotNull);
+        expect(I18nService, isNotNull);
+        expect(SessionService, isNotNull);
+        const misuse = ZfaMisuseError('m', fixHint: 'f');
+        expect(misuse, isA<Exception>());
+        expect(misuse.fixHint, 'f');
+      },
+    );
 
     test('ZFC-014 WAL journal + supervisor surface is exported', () async {
       final journal = durable.ZfaWalJournal(durable.InMemoryJournalStorage());
