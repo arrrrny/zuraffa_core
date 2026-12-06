@@ -84,6 +84,7 @@ abstract class $ZfaPersistenceDescriptor {
       $HiveCePersistenceDescriptor;
 
   /// A SQLite database, with the kernel's default table names unless overridden.
+<<<<<<<< HEAD:lib/src/runtime/layer/zfa_layer_spec.dart
   const factory $ZfaPersistenceDescriptor.sqlite({
     String tasksTable,
     String checkpointsTable,
@@ -101,6 +102,39 @@ abstract class $ZfaPersistenceDescriptor {
     required String directoryPath,
     int schemaVersion,
   }) = $FileWalPersistenceDescriptor;
+========
+  ///
+  /// A body factory rather than a redirect: Dart forbids a default on a
+  /// redirecting factory, and a default-less redirect to the leaf's
+  /// all-required `fromTrusted` does not compile once generated (the zorphy
+  /// 3.0.3 emitter only routes DECLARED defaults to a body factory). The leaf
+  /// constructors carry the kernel defaults; the factory forwards verbatim.
+  factory $ZfaPersistenceDescriptor.sqlite({
+    String tasksTable = 'zfa_tasks',
+    String checkpointsTable = 'zfa_task_checkpoints',
+    String idempotencyTable = 'zfa_idempotency',
+    String journalTable = 'zfa_wal_journal',
+    String outboxTable = 'zfa_sync_outbox',
+  }) => $SqlitePersistenceDescriptor(
+    tasksTable: tasksTable,
+    checkpointsTable: checkpointsTable,
+    idempotencyTable: idempotencyTable,
+    journalTable: journalTable,
+    outboxTable: outboxTable,
+  );
+
+  /// An append-only file-backed write-ahead log under [directoryPath].
+  ///
+  /// [schemaVersion] defaults to `1`. A body factory for the same reason as
+  /// [ZfaPersistenceDescriptor.sqlite].
+  factory $ZfaPersistenceDescriptor.fileWal({
+    required String directoryPath,
+    int schemaVersion = 1,
+  }) => $FileWalPersistenceDescriptor(
+    directoryPath: directoryPath,
+    schemaVersion: schemaVersion,
+  );
+>>>>>>>> origin/feat/issue-79:lib/src/runtime/spec/zfa_layer_spec.dart
 }
 
 /// The [ZfaPersistenceDescriptor] leaf for ephemeral, process-local storage.

@@ -24,6 +24,7 @@
     <file>lib/src/durable/cache/cache_policy.zorphy.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
+    <file>lib/src/durable/idempotency/zfa_idempotency_store.zorphy.dart</file>
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_document.dart</file>
@@ -31,19 +32,27 @@
     <file>lib/src/durable/store/zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
+    <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
     <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
-    <file>lib/src/durable/wal/zfa_supervisor.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_outbox.zorphy.dart</file>
+    <file>lib/src/durable/task/zfa_memo.dart</file>
+    <file>lib/src/durable/task/zfa_task_checkpoint.dart</file>
+    <file>lib/src/durable/task/zfa_task_checkpoint.zorphy.dart</file>
+    <file>lib/src/durable/task/zfa_task_runner.dart</file>
+    <file>lib/src/durable/task/zfa_task_storage.dart</file>
     <file>lib/src/durable/wal/zfa_wal_journal.dart</file>
+    <file>lib/src/durable/wal/zfa_wal_journal.zorphy.dart</file>
     <file>lib/src/runtime/annotation/zfa_route.dart</file>
     <file>lib/src/runtime/context/cancellation_token.dart</file>
     <file>lib/src/runtime/context/cost_budget.dart</file>
+    <file>lib/src/runtime/context/zfa_clock.dart</file>
     <file>lib/src/runtime/context/zfa_context.dart</file>
+    <file>lib/src/runtime/context/zfa_virtual_clock.dart</file>
     <file>lib/src/runtime/controller/zfa_controller.dart</file>
     <file>lib/src/runtime/failure/app_failure.dart</file>
     <file>lib/src/runtime/failure/app_failure.zorphy.dart</file>
+    <file>lib/src/runtime/failure/app_failure_extensions.dart</file>
     <file>lib/src/runtime/failure/result.dart</file>
-    <file>lib/src/runtime/layer/zfa_layer_spec.dart</file>
-    <file>lib/src/runtime/layer/zfa_layer_spec.zorphy.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
@@ -60,10 +69,14 @@
     <file>lib/src/runtime/proof/zfa_world_differential_gate.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
+    <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
+    <file>lib/src/runtime/spec/zfa_layer_spec.zorphy.dart</file>
     <file>lib/src/runtime/state/async_slice.dart</file>
     <file>lib/src/runtime/state/async_slice.zorphy.dart</file>
     <file>lib/src/runtime/state/zfa_feature_state.dart</file>
     <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
+    <file>lib/src/testing/storage_conformance_suites.dart</file>
+    <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
   </files>
   <exclude>
@@ -122,57 +135,114 @@
     -->
     <regex pattern="\szfaDeepEquals\(\s*(world\.payload,\s*real\.payload|real\.payload,\s*world\.payload)\s*\)"/>
     <!--
-      Unreachable code (ZFC-017 ledger row 4): the union root's `toWire` is
-      emitted by zorphy's shared_part_builder, but every variant leaf declares
-      its OWN `toWire`, and the union is sealed — so dynamic dispatch always
-      picks a leaf implementation and the root body can never run. Its
-      `maxDepth = 64` default is therefore unreadable, and `64` -> `-64`
-      (`builtin.number.negative` at cache_policy.zorphy.dart:104) survives every
-      possible test. Proven empirically on this commit, not assumed: inserting
-      `throw StateError('ROOT-TOCODE-WIRE-REACHED')` as the first statement of
-      that body leaves `dart test -j 2 test/unit/cache` at 59/59 green.
-      The pattern is anchored on the body's UNIQUE first line
-      (`final value = this;`), which only the generated union root emits — the
-      five identical `toWire({int depth = 0, int maxDepth = 64})` signatures in
-      this file (root + four leaves) stay fully mutable, and the four leaf
-      defaults are killed by the leaf entry-point tests in
-      test/unit/cache/cache_policy_wire_matrix_test.dart. The same anchor also
-      covers app_failure.zorphy.dart's root, which is the identical shape.
-      Fixing this properly belongs to the codegen (the root method should not be
-      emitted when every leaf overrides it); until then it is excluded with this
-      proof rather than left as a permanent unkillable survivor.
-    -->
-    <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\) \{\n    final value = this;" dotAll="true"/>
-    <!--
-      Equivalent mutants (ZFC-017) in the app_failure.zorphy.dart mock seeders:
-      the `seed + 248` offset is mutated two ways — `builtin.arith.add`
-      (`seed - 248`) and `builtin.number.negative` (the constant becomes
-      `-248`) — across the ten leaves, and neither is observable, because 248 is
-      even, so `(seed + 248) % 2 == 0` only ever reads the PARITY of `seed`:
-      `(s + 248) % 2 == (s - 248) % 2 == (s + -248) % 2 == s % 2` for every int.
-      Measured, not assumed: an exhaustive sweep over s in [-500, 500] finds 0
-      mismatches. The pattern is anchored on the FULL parity context
-      `(seed + 248) % 2`, so a future `(seed + 248)` used outside a `% 2`
-      (e.g. an `int` or `List`-length seed field) is NOT excluded and stays
-      live; the `==` in the same expression is likewise NOT excluded — that
-      polarity is a real mutant, killed by the `seed: 3` (odd, not retryable) /
-      `seed: 4` (even, retryable) assertions in
-      test/unit/app_failure_wire_matrix_test.dart.
-    -->
-    <regex pattern="\(seed \+ 248\) % 2"/>
-    <!--
       Equivalent mutant (ZFC-017) in AppFailureMockData.single:
-      `switch (seed % 10)` -> `switch (seed % -10)`
+      `switch (seed % 11)` -> `switch (seed % -11)`
       (`builtin.number.negative`). Dart's `%` is
       the Euclidean modulo — `a % b` answers `a % b.abs()` for every int, so 3
-      stays 3 and -17 stays 3 — which makes the mutated rotation select the
+      stays 3 and -17 stays 6 — which makes the mutated rotation select the
       identical variant for every seed, negative or not (verified exhaustively
       over s in [-500, 500]: 0 mismatches). Excluded with this proof; the
-      rotation itself is still pinned by the ten-variant spread test and by
+      rotation itself is still pinned by the eleven-variant spread test and by
       `single(seed: 3)` / `single(seed: 4)` in
       test/unit/app_failure_wire_matrix_test.dart.
+      Scoped to the rotation ALONE: the `10` case label and the `list({int
+      count = 10})` default on the neighbouring lines are real, killed mutants
+      (a `-10` label is never matched, so UnexpectedFailure leaves the
+      rotation) — confirmed by a narrowed sweep of lines 3407-3426: 3 mutants,
+      2 killed, this one the only survivor.
     -->
-    <regex pattern="switch \(seed % 10\)"/>
+    <regex pattern="switch \(seed % 11\)"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the idempotency conformance suite's renew
+      test (lib/src/testing/storage_conformance_suites.dart): the takeover probe
+      `storage.tryAcquire(challenger, nowMillis: 5000)` against a record whose
+      lease was renewed to 12000. The contract defines a safe in-flight
+      takeover as exactly `existing.leaseExpiresAtMillis <= nowMillis`, so with
+      the lease at 12000 BOTH signs of the probe are refused: `12000 <= 5000`
+      and `12000 <= -5000` are both false, and a refusal writes nothing. No
+      conforming backend can tell the two apart — this is a proof from the
+      contract's own predicate, not an observation about the in-memory store.
+      The probe still earns its place (it shows the renewal took effect past the
+      ORIGINAL expiry), but its magnitude is inert by construction. Anchored on
+      the full call with `challenger`, so the same-shaped probe on
+      `earlyCandidate` in the expiry test — whose lease IS 5000 and whose sign
+      is a real, killed mutant — stays fully mutable.
+    -->
+    <regex pattern="tryAcquire\(challenger, nowMillis: 5000\)"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the idempotency conformance suite's reopen
+      test: the fence probe `h2.tryAcquire(... requestId: 'reopenfenced' ...
+      nowMillis: 500000)` against an in-flight UNSAFE record. The contract
+      grants a takeover only when no record exists, or the existing record is
+      inFlight AND safe AND expired; an unsafe incumbent fails the `safe` clause
+      for EVERY `nowMillis`, so the probe is refused at 500000 and at -500000
+      alike, and a refusal writes nothing. `nowMillis` is never consulted on
+      this path — no conforming backend can tell the signs apart. The probe
+      still earns its place (it proves the crash fence survived the reopen),
+      but its magnitude is inert by construction. Anchored from the unique
+      `reopenfenced` id through the instant (dotAll), so the same-shaped fence
+      probe on `requnsafe` — and every other `nowMillis` literal, including the
+      sign-live ones in the acquire and expiry tests — stays fully mutable.
+    -->
+    <regex pattern="requestId: 'reopenfenced',\n\s+ownerId: 'w2',[\s\S]*?nowMillis: 500000" dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the idempotency conformance suite's fence
+      test: the post-renewal fence probe
+      `storage.tryAcquire(renewedCrashed!.copyWith(ownerId: 'workerrecovery'),
+      nowMillis: 8000)` against an in-flight UNSAFE record. The contract grants
+      a takeover only when no record exists, or the existing record is inFlight
+      AND safe AND expired; an unsafe incumbent fails the `safe` clause for
+      EVERY `nowMillis`, so the probe is refused at 8000 and at -8000 alike, and
+      a refusal writes nothing. `nowMillis` is never consulted on this path — no
+      conforming backend can tell the signs apart. The probe still earns its
+      place (it proves the fence holds past the ORIGINAL expiry and before the
+      renewed one, after the record was renewed), but its magnitude is inert by
+      construction. Anchored from the unique `workerrecovery` owner through the
+      instant (dotAll), so the sign-live probes in the acquire, expiry and
+      release tests stay fully mutable.
+    -->
+    <regex pattern="ownerId: 'workerrecovery'\),\n\s+nowMillis: 8000" dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the idempotency conformance suite's
+      compact-expiry test: the committed seed records' `leaseExpiresAtMillis:
+      5000`. `compactExpired` consults only `status == committed` and
+      `completedAtMillis`; neither seed is ever offered to a takeover or a
+      renewal in this test (the boundary id is re-acquired only AFTER its
+      eviction, when no record exists), so the lease of a committed seed is
+      never read — no conforming backend can tell 5000 from -5000. Anchored
+      from each unique seed id through the literal, so every lease literal in
+      the acquire, expiry, renew, release and reopen tests stays fully mutable
+      (the in-flight lease 500 in this very test is a real, killed mutant).
+    -->
+    <regex pattern="requestId: 'oldcommitted',\n\s+ownerId: 'w1',\n\s+leaseExpiresAtMillis: 5000" dotAll="true"/>
+    <regex pattern="requestId: 'boundarycommitted',\n\s+ownerId: 'w1',\n\s+leaseExpiresAtMillis: 5000" dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the idempotency conformance suite's
+      compact-expiry test: the lease of `freshAfterEviction`, the candidate
+      offered to the boundary id AFTER the cutoff that must have evicted its
+      seal. No record exists, so `tryAcquire` GRANTS at every instant and
+      stores the candidate; nothing reads the stored lease afterwards, so the
+      candidate's lease magnitude is inert. (The instant 9000 on this very
+      acquire is the same no-incumbent proof: granted at 9000 and at -9000
+      alike.) Anchored on the unique `freshAfterEviction` declaration and on
+      the unique `nowMillis: 9000` acquire, so the 9999 lease of the reopen
+      test's refused candidate is proven separately below and every other
+      lease literal stays live.
+    -->
+    <regex pattern="final freshAfterEviction = ZfaIdempotencyRecord\.fromTrusted\(\n\s+requestId: 'boundarycommitted',\n\s+ownerId: 'w2',\n\s+leaseExpiresAtMillis: 9999" dotAll="true"/>
+    <regex pattern="await storage\.tryAcquire\(freshAfterEviction, nowMillis: 9000\)"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the idempotency conformance suite's reopen
+      test: the fresh candidate offered to the fenced id BEFORE the close
+      (`ownerId: 'w9'`, lease 9999, `nowMillis: 1`). The incumbent is in-flight
+      UNSAFE, so the takeover is REFUSED for every instant — that is precisely
+      what the assertion proves — and a refusal never consults the candidate's
+      lease; both magnitudes are inert by the contract's own predicate. Anchored
+      from the unique `ownerId: 'w9'` through each literal, so every other
+      9999 lease and every sign-live instant stay fully mutable.
+    -->
+    <regex pattern="ownerId: 'w9',\n\s+leaseExpiresAtMillis: 9999" dotAll="true"/>
+    <regex pattern="ownerId: 'w9',[\s\S]*?nowMillis: 1," dotAll="true"/>
     <!--
       Equivalent mutant (ZFC-017) in the generated union roots' schema-version
       guard: `} else if (persistedVersion < 1) { rawMap = rawMap; }`. The
@@ -192,11 +262,11 @@
       sealed union root: `Map<String, Object?> toWire({int depth = 0, int
       maxDepth = 64});`. The `builtin.number.negative_0` mutation turns
       `depth = 0` into `depth = -0`, and `-0 == 0` in Dart (IEEE 754), so the
-      default is identical. The declaration is abstract (no body), so the
-      concrete-root exclude above (anchored on `final value = this;`) does not
-      cover it. The pattern is anchored on the abstract signature (trailing
-      `;`), so the four concrete leaf `toWire` bodies with the same default
-      stay fully mutable.
+      default is identical. The declaration is abstract (no body); the union
+      root emits no concrete `toWire` any more (the codegen fix landed), so
+      this signature is the only root-level shape left. The pattern is anchored
+      on the abstract signature (trailing `;`), so the concrete leaf `toWire`
+      bodies with the same default stay fully mutable.
     -->
     <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
     <!--

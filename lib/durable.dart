@@ -1,21 +1,59 @@
-/// zuraffa_core durable substrate — the persistent effect domain.
+/// The durable recovery engine (ZFC-024): the task runner, idempotency
+/// leases, the write-ahead journal and supervisor, and the sync outbox.
 ///
-/// Storage seams, the write-ahead journal, the sync outbox, the cache seam and
-/// the type-registry descriptors. The durable domain MAY import the runtime
-/// domain; the reverse is forbidden (`test/release/durable_runtime_boundary_test.dart`).
-/// Re-exported in full by `lib/zuraffa_core.dart`.
+/// Strictly isolated from `runtime.dart`, `link` and `store`: this library
+/// imports the runtime kernel and nothing else of the package. Every storage
+/// seam is an interface; the in-memory implementations live beside them for
+/// proofs and tests, and the disk/DB backends are generated infrastructure.
 library;
 
 export 'src/durable/cache/cache_policy.dart';
 export 'src/durable/cache/zfa_store_cache_middleware.dart';
+export 'src/durable/idempotency/zfa_idempotency_store.dart'
+    show
+        InMemoryIdempotencyStorage,
+        ZfaIdempotencyRecord,
+        ZfaIdempotencyStatus,
+        ZfaIdempotencyStorage,
+        ZfaIdempotencyStore,
+        ZfaReplayPolicy;
+export 'src/durable/store/fault_injecting_store_adapter.dart';
+export 'src/durable/store/in_memory_zfa_store.dart';
 export 'src/durable/store/zfa_document.dart';
 export 'src/durable/store/zfa_query.dart';
 export 'src/durable/store/zfa_store.dart';
 export 'src/durable/store/zfa_store_adapter.dart';
 export 'src/durable/store/zfa_type_registry.dart';
-export 'src/durable/store/in_memory_zfa_store.dart';
-export 'src/durable/store/fault_injecting_store_adapter.dart';
-export 'src/durable/idempotency/zfa_idempotency_store.dart';
-export 'src/durable/sync/zfa_sync_outbox.dart';
-export 'src/durable/wal/zfa_supervisor.dart';
-export 'src/durable/wal/zfa_wal_journal.dart';
+export 'src/durable/supervisor/zfa_supervisor.dart' show ZfaSupervisor;
+export 'src/durable/sync/zfa_sync_outbox.dart'
+    show
+        InMemoryOutboxStorage,
+        ZfaConflictStrategy,
+        ZfaDecodedOutboxMutation,
+        ZfaOutboxCodec,
+        ZfaOutboxEntry,
+        ZfaOutboxStorage,
+        ZfaSyncOutbox,
+        zfaMergeThreeWay;
+export 'src/durable/task/zfa_memo.dart' show ZfaMemo;
+export 'src/durable/task/zfa_task_checkpoint.dart'
+    show ZfaCheckpointStatus, ZfaTaskCheckpoint, ZfaTaskRecord, ZfaTaskStatus;
+export 'src/durable/task/zfa_task_runner.dart'
+    show
+        ZfaDurableUseCase,
+        ZfaPhaseRuntime,
+        ZfaTask,
+        ZfaTaskPhase,
+        ZfaTaskRegistry,
+        ZfaTaskRunner;
+export 'src/durable/task/zfa_task_storage.dart'
+    show InMemoryTaskStorage, ZfaTaskStorage;
+export 'src/durable/wal/zfa_wal_journal.dart'
+    show
+        InMemoryJournalStorage,
+        ZfaIntentRegistry,
+        ZfaJournalStorage,
+        ZfaWalJournal,
+        ZfaWalRecord,
+        ZfaWalRecordKey,
+        ZfaWalStatus;

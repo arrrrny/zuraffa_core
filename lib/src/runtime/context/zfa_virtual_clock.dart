@@ -1,0 +1,64 @@
+/// Deterministic virtual time for the proof layer (ZFC-016).
+library;
+
+import 'zfa_clock.dart';
+
+/// A deterministic virtual clock for time-dependent kernel behaviour (ZFC-016).
+///
+/// The kernel must be proven without ever reading the wall clock: a proof that
+/// depends on [DateTime.now] cannot replay, and one that sleeps burns real
+/// time. A [ZfaVirtualClock] is the single time source a proof binds instead:
+/// its epoch is derived from a seed (or pinned explicitly), [advance] moves
+/// simulated time forward, and neither `DateTime.now` nor any timer is ever
+/// consulted.
+///
+/// The clock is deliberately **not** `@immutable`: like a [Stopwatch] it is a
+/// mutable coordination primitive, and the value it coordinates is the current
+/// instant, observed through [now].
+final class ZfaVirtualClock implements ZfaClock {
+  /// A clock whose epoch is derived deterministically from [seed].
+  ///
+  /// The derivation is pure integer arithmetic — 2026-01-01T00:00:00Z plus one
+  /// second per seed unit — so it is stable across platforms, processes and
+  /// runs. A negative seed is folded into the same band with a 31-bit mask, so
+  /// `-1` and `0x7fffffff` share an epoch.
+  ZfaVirtualClock(int seed) : this.atEpoch(_epochOf(seed));
+
+  /// A clock pinned to [epoch]; simulated time starts exactly there.
+  ZfaVirtualClock.atEpoch(DateTime epoch)
+    : epoch = epoch.toUtc(),
+      _now = epoch.toUtc();
+
+  static const int _baseMs = 1767225600000; // 2026-01-01T00:00:00Z
+
+  static DateTime _epochOf(int seed) => DateTime.fromMillisecondsSinceEpoch(
+    _baseMs + (seed & 0x7fffffff) * 1000,
+    isUtc: true,
+  );
+
+  /// The instant simulated time starts at.
+  final DateTime epoch;
+
+  DateTime _now;
+
+  /// The current simulated instant. Never reads the wall clock.
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  /// Simulated time elapsed since the [epoch].
+  Duration get elapsed => _now.difference(epoch);
+
+  /// Moves simulated time forward by [by] and returns the new instant.
+  ///
+  /// A non-positive [by] is clamped to zero movement: virtual time never runs
+  /// backward, so a mis-signed advance can never rewind a proof.
+  DateTime advance(Duration by) {
+    if (by > Duration.zero) {
+      _now = _now.add(by);
+    }
+    return _now;
+  }
+}

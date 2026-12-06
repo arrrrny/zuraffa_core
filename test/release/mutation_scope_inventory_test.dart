@@ -32,6 +32,110 @@ Set<String> ghostTargets({
   required bool Function(String path) exists,
 }) => scoped.where((path) => path.startsWith('lib/') && !exists(path)).toSet();
 
+/// The builtin rules `mutation_test` 1.8.1 applies to every scoped file.
+///
+/// Only the patterns matter here: an exclude is live when it strictly covers
+/// the start or the end of at least one rule match, and that test is the same
+/// whatever the rule would rewrite the match into.
+const List<({String pattern, bool dotAll})> builtinRulePatterns = [
+  (pattern: r'>=', dotAll: false),
+  (pattern: r'<=', dotAll: false),
+  (pattern: r'>', dotAll: false),
+  (pattern: r'<', dotAll: false),
+  (pattern: r'==', dotAll: false),
+  (pattern: r'!=', dotAll: false),
+  (pattern: r'[\s]if[\s]*\((.*?)\)[\s]*{', dotAll: true),
+  (pattern: r'&&([^&()]+?)&&', dotAll: true),
+  (pattern: r'\|([^|()]+?)\|', dotAll: true),
+  (pattern: r'\(([^$(]*?)&&([^$()]*?)\)', dotAll: false),
+  (pattern: r'\(([^|(]*?)\|\|([^()|]*?)\)', dotAll: false),
+  (pattern: r'if\s*\(([^|&\)]*?)([|&][|&])', dotAll: false),
+  (pattern: r'([|&][|&])([^|&]*?)\)', dotAll: false),
+  (pattern: r'([|&][|&])[\s]*?\(', dotAll: true),
+  (pattern: r'([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9])', dotAll: false),
+  (
+    pattern:
+        r'([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*;',
+    dotAll: false,
+  ),
+  (
+    pattern:
+        r'([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*;',
+    dotAll: false,
+  ),
+  (
+    pattern:
+        r'([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*;',
+    dotAll: false,
+  ),
+  (pattern: r'\+([^=])', dotAll: false),
+  (pattern: r'-([^=])', dotAll: false),
+  (pattern: r'\*([^=])', dotAll: false),
+  (pattern: r'/([^=])', dotAll: false),
+  (pattern: r'([=:>]\s*)\[([^\],]+),([^\]]+)\]', dotAll: false),
+  (pattern: r'([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;)', dotAll: false),
+  (pattern: r'([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;)', dotAll: false),
+];
+
+/// `<exclude><regex>` patterns in [manifestXml] that mask no mutant in any of
+/// [scopedSources].
+///
+/// A mutant is masked only when the START or the END of a rule match falls
+/// strictly inside the exclude's match (`start <= position < end`), which is
+/// `MutationIterator._isPositionOk` in mutation_test 1.8.1. A regex that
+/// matches nothing — or whose matches never strictly contain a rule-match
+/// endpoint — is inert: it documents a proof the gate does not evaluate.
+Set<String> inertExcludePatterns({
+  required String manifestXml,
+  required Map<String, String> scopedSources,
+}) {
+  final excludes = RegExp(
+    r'<regex pattern="([^"]*)"(?:\s+dotAll="true")?\s*/>',
+  ).allMatches(manifestXml).toList();
+  final patterns = <String, RegExp>{};
+  for (final m in excludes) {
+    final xml = m.group(1)!;
+    final pattern = xml
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&apos;', "'");
+    patterns[pattern] = RegExp(
+      pattern,
+      multiLine: true,
+      dotAll: m.group(0)!.contains('dotAll="true"'),
+    );
+  }
+  final live = <String>{};
+  for (final source in scopedSources.values) {
+    final ruleMatches = <(int, int)>[
+      for (final rule in builtinRulePatterns)
+        for (final m in RegExp(
+          rule.pattern,
+          multiLine: true,
+          dotAll: rule.dotAll,
+        ).allMatches(source))
+          (m.start, m.end),
+    ];
+    for (final entry in patterns.entries) {
+      if (live.contains(entry.key)) continue;
+      for (final ex in entry.value.allMatches(source)) {
+        final masked = ruleMatches.any(
+          (m) =>
+              (ex.start <= m.$1 && m.$1 < ex.end) ||
+              (ex.start <= m.$2 && m.$2 < ex.end),
+        );
+        if (masked) {
+          live.add(entry.key);
+          break;
+        }
+      }
+    }
+  }
+  return patterns.keys.where((p) => !live.contains(p)).toSet();
+}
+
 void main() {
   group('mutation scope inventory (AGENTS.md, ZFC-017)', () {
     test('every lib/**/*.dart source is a mutation-scope member', () {
@@ -65,6 +169,26 @@ void main() {
         reason:
             'A target that no longer exists makes the gate pass over nothing. '
             'Delete the entry, do not leave it to rot in the manifest.',
+      );
+    });
+
+    test('no <exclude><regex> is inert', () {
+      final manifestXml = File('mutation-scope.xml').readAsStringSync();
+      final inert = inertExcludePatterns(
+        manifestXml: manifestXml,
+        scopedSources: {
+          for (final path in scopedTargets(manifestXml))
+            if (File(path).existsSync()) path: File(path).readAsStringSync(),
+        },
+      );
+      expect(
+        inert,
+        isEmpty,
+        reason:
+            'An <exclude><regex> that masks no mutant is a proof the gate '
+            'never evaluates (the code it described changed shape). Re-prove '
+            'it against the current source or delete it: '
+            '${inert.join(' | ')}',
       );
     });
 
@@ -108,6 +232,76 @@ void main() {
           ghostTargets(
             scoped: {'../other_pkg/lib/src/x.dart'},
             exists: (path) => false,
+          ),
+          isEmpty,
+        );
+      });
+
+      test('an exclude whose text no longer exists is flagged as inert', () {
+        // The exact shape of the rot this guard exists for: the seeder was
+        // renumbered, the proof still names the old rotation.
+        expect(
+          inertExcludePatterns(
+            manifestXml:
+                '<mutations><exclude>'
+                '<regex pattern="switch \\(seed % 10\\)"/>'
+                '</exclude></mutations>',
+            scopedSources: {
+              'lib/a.dart':
+                  'static A single({int seed = 0}) {\n'
+                  '  return switch (seed % 11) { 0 => a, _ => b };\n'
+                  '}\n',
+            },
+          ),
+          {'switch \\(seed % 10\\)'},
+        );
+      });
+
+      test(
+        'an exclude that strictly contains a rule-match endpoint is live',
+        () {
+          const source =
+              'static A single({int seed = 0}) {\n'
+              '  return switch (seed % 11) { 0 => a, _ => b };\n'
+              '}\n';
+          expect(
+            inertExcludePatterns(
+              manifestXml:
+                  '<mutations><exclude>'
+                  '<regex pattern="switch \\(seed % 11\\)"/>'
+                  '</exclude></mutations>',
+              scopedSources: {'lib/a.dart': source},
+            ),
+            isEmpty,
+          );
+        },
+      );
+
+      test('an exclude ending exactly where the mutant ends is inert', () {
+        // mutation_test masks a mutant only when its match START or END falls
+        // strictly inside the exclude (start <= position < end). The void-call
+        // rule ends exactly at the statement's ';', so a regex that stops at
+        // that same ';' covers neither endpoint and masks nothing.
+        const source = '{\n  harness.expectNotNull(loaded);\n}\n';
+        expect(
+          inertExcludePatterns(
+            manifestXml:
+                '<mutations><exclude>'
+                '<regex pattern="harness\\.expectNotNull\\(loaded\\);"/>'
+                '</exclude></mutations>',
+            scopedSources: {'lib/a.dart': source},
+          ),
+          {'harness\\.expectNotNull\\(loaded\\);'},
+        );
+        // One character past the terminator puts the mutant's END strictly
+        // inside, and the same statement is masked.
+        expect(
+          inertExcludePatterns(
+            manifestXml:
+                '<mutations><exclude>'
+                '<regex pattern="harness\\.expectNotNull\\(loaded\\);\\n"/>'
+                '</exclude></mutations>',
+            scopedSources: {'lib/a.dart': source},
           ),
           isEmpty,
         );

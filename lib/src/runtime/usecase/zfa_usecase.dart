@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../context/zfa_context.dart';
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
+import 'package:zuraffa_core/runtime.dart';
 
 /// The async request/response use case (ZFC-006).
 ///
@@ -40,6 +38,8 @@ abstract base class ZfaUseCase<I extends ZorphyIntentBase, O> {
     try {
       ctx.throwIfCancelled();
       return Result<O, AppFailure>.ok(await execute(intent, ctx));
+    } on ZfaContextAbortedException catch (aborted) {
+      return Result<O, AppFailure>.err(aborted.failure);
     } on AppFailure catch (failure) {
       return Result<O, AppFailure>.err(failure);
     }
@@ -57,8 +57,9 @@ abstract base class ZfaUseCase<I extends ZorphyIntentBase, O> {
 abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
   const ZfaSyncUseCase();
 
-  /// Runs [execute] against a live context, or throws the typed failure when
-  /// the context is already done.
+  /// Runs [execute] against a live context, or throws the typed abort
+  /// ([ZfaContextAbortedException], wrapping the failure) when the context is
+  /// already done.
   ///
   /// The sync sibling keeps the throwing contract (zuraffa_core#73): there is
   /// no `Future` to carry an `Err`, so a [Result] here would force every sync
@@ -91,7 +92,8 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
   const ZfaStreamUseCase();
 
   /// Runs [execute] against a live context, re-checking the context before each
-  /// emission, or throws the typed failure when the context is already done.
+  /// emission, or throws the typed abort ([ZfaContextAbortedException]) when
+  /// the context is done.
   ///
   /// [backpressure], when given, bounds the emissions buffered while the
   /// consumer is paused; the per-emission cancellation checkpoint still runs
@@ -130,7 +132,8 @@ abstract base class ZfaBackgroundUseCase<I extends ZorphyIntentBase, O> {
   const ZfaBackgroundUseCase();
 
   /// Runs [execute] against a live context to completion, discarding its
-  /// value, or throws the typed failure when the context is already done.
+  /// value, or throws the typed abort ([ZfaContextAbortedException]) when the
+  /// context is already done.
   Future<void> call(I intent, ZfaContext ctx) async {
     ctx.throwIfCancelled();
     await execute(intent, ctx);

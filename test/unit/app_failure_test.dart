@@ -18,6 +18,7 @@ String _describe(AppFailure failure) => switch (failure) {
   PolicyDeniedFailure(:final message) => 'policy:$message',
   StorageFailure(:final message) => 'storage:$message',
   UnexpectedFailure(:final message) => 'unexpected:$message',
+  CompositeAbortFailure(:final message) => 'composite:$message',
 };
 
 void main() {
@@ -227,6 +228,34 @@ void main() {
       });
     },
   );
+
+  group('AppFailure.kind and isTerminal', () {
+    test('kind names every variant, including the three durable additions', () {
+      final cases = <AppFailure, String>{
+        AppFailure.storage(message: 's'): 'storage',
+        AppFailure.unexpected(message: 'u'): 'unexpected',
+        AppFailure.compositeAbort(
+          message: 'c',
+          failures: <AppFailure>[AppFailure.timeout(message: 't')],
+          attemptedCompensations: 1,
+        ): 'composite_abort',
+        AppFailure.timeout(message: 't'): 'timeout',
+      };
+      for (final entry in cases.entries) {
+        expect(entry.key.kind, entry.value, reason: '${entry.key.runtimeType}');
+      }
+    });
+
+    test('isTerminal is exactly !isRetryable', () {
+      // Retryability is fixed per variant, not a factory argument.
+      final retryable = AppFailure.timeout(message: 't');
+      final terminal = AppFailure.policyDenied(message: 'p');
+      expect(retryable.isRetryable, isTrue);
+      expect(retryable.isTerminal, isFalse);
+      expect(terminal.isRetryable, isFalse);
+      expect(terminal.isTerminal, isTrue);
+    });
+  });
 
   group('exhaustive switch compiles with zero default arms', () {
     test('every variant maps to a distinct description', () {
