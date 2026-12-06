@@ -282,27 +282,36 @@
     -->
     <regex pattern="seed % 97"/>
     <!--
-      Equivalent mutants (ZFC-017) in the generated zfa_wal_journal.zorphy.dart
-      map-entry decode: `builtin.arith.div` is a text mutator (`/([^=])` ->
-      `*$1`), so it also rewrites the '/' character inside the two JSON-Pointer
-      literals that build `path_wirePayload` (`'/wirePayload'` and `'/'`). That
-      string is dead: its only use is the `path` argument of the
-      `_boundaryAs<Object?>` call below, and `value is Object?` holds for every
-      value including null, so the helper returns before it can record a
-      violation and the pointer never reaches a FieldViolation. No input can
-      distinguish either mutant, so both are excluded with this proof rather
-      than left as permanent survivors. The pointers that ARE observable stay
-      live and are killed by
-      test/unit/durable/durable_records_wire_matrix_test.dart:
-      `_boundaryObject`'s non-map rejection ('/wirePayload') and
-      `_boundaryAs<bool>`'s type rejection ('/replaySafe'). Both patterns are
-      anchored so nothing else is excluded: the first reaches only the
-      `path_wirePayload` assignment, and the second covers the bare `'/'`
-      separator alone (the `+` operators beside it stay mutated — the
-      substitution does not compile, so they stay killed).
+      Equivalent mutants (ZFC-017) in the generated parts' map-entry decode
+      (zfa_wal_journal, zfa_idempotency_store, zfa_task_checkpoint,
+      zfa_sync_outbox): `builtin.arith.div` is a text mutator (`/([^=])` ->
+      `*$1`), so it also rewrites the '/' characters inside the two JSON-Pointer
+      literals that build `path_<field>` (`'/<field>'` and `'/'`). That string is
+      dead: its only use is the `path` argument of the `_boundaryAs<Object?>`
+      call below it, and `value is Object?` holds for every value including
+      null, so the helper returns before it can record a violation and the
+      pointer never reaches a FieldViolation. No input can distinguish those
+      mutants, so they are excluded with this proof rather than left as
+      permanent survivors. The pointers that ARE observable stay live and are
+      killed by test/unit/durable/durable_archetype_surface_test.dart:
+      `_boundaryObject`'s non-map rejection and `_boundaryAs<T>`'s type
+      rejection report every field's own pointer. Both patterns are anchored so
+      nothing else is excluded: the first reaches only the `path_<field>`
+      assignment, and the second covers the bare `'/'` separator alone (the `+`
+      operators beside it stay mutated — the substitution does not compile, so
+      they stay killed).
+
+      Equivalent mutant (ZFC-017) in the generated zfa_task_checkpoint.zorphy.dart
+      `operator ==`: the `builtin.function.arg2` mutator swaps the two arguments
+      of `ZorphyCollections.equals(this.initialWireInput, other.initialWireInput)`,
+      and the helper is symmetric — `equals(a, b) == equals(b, a)` for every pair
+      — so the swapped call answers identically and no input can distinguish it.
+      The negation and the field selection of the same expression stay live and
+      are killed by the equality assertions in the surface matrix.
     -->
-    <regex pattern="path_wirePayload =\s*'/w"/>
+    <regex pattern="path_[a-zA-Z]+ =\s*'/[A-Za-z]"/>
     <regex pattern="/'\s"/>
+    <regex pattern="\sZorphyCollections\.equals\(this\.initialWireInput, other\.initialWireInput\);"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
