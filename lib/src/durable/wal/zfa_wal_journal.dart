@@ -240,6 +240,18 @@ final class ZfaWalJournal {
         ),
       );
     }
+    final actualDigest = computeIntentDigest(record.wirePayload);
+    if (actualDigest != record.intentDigest) {
+      return Result<ZorphyIntentBase, AppFailure>.err(
+        StorageFailure.fromTrusted(
+          code: 'corrupt_wal_intent_payload',
+          isRetryable: false,
+          message:
+              'WAL record "${record.recordId}" intentDigest mismatch: '
+              'stored "$record.intentDigest" but payload hashes to "$actualDigest"',
+        ),
+      );
+    }
     return activeRegistry.rehydrate(record.intentName, record.wirePayload);
   }
 

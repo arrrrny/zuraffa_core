@@ -258,6 +258,43 @@ void main() {
         'missing_wal_intent_registry',
       );
     });
+
+    test('resolveIntent fails closed on digest mismatch before decoding', () {
+      final registry = ZfaIntentRegistry()
+        ..register<_Intent>(intentName: _intentName, decode: _decode);
+      final journal = ZfaWalJournal(InMemoryJournalStorage(), registry);
+      final record = ZfaWalRecord.fromTrusted(
+        sequence: 1,
+        intentName: _intentName,
+        intentDigest: 'deadbeefdeadbeef',
+        wirePayload: _encode(const _Intent('tampered')),
+        replaySafe: true,
+        status: ZfaWalStatus.pending,
+      );
+      final outcome = journal.resolveIntent(record);
+      expect(outcome.isErr, isTrue);
+      expect(
+        outcome.fold((_) => '', (f) => f.code),
+        'corrupt_wal_intent_payload',
+      );
+    });
+
+    test('resolveIntent replays a record with a matching digest', () {
+      final registry = ZfaIntentRegistry()
+        ..register<_Intent>(intentName: _intentName, decode: _decode);
+      final journal = ZfaWalJournal(InMemoryJournalStorage(), registry);
+      final payload = _encode(const _Intent('ok'));
+      final record = ZfaWalRecord.fromTrusted(
+        sequence: 1,
+        intentName: _intentName,
+        intentDigest: ZfaWalJournal.computeIntentDigest(payload),
+        wirePayload: payload,
+        replaySafe: true,
+        status: ZfaWalStatus.pending,
+      );
+      final outcome = journal.resolveIntent(record);
+      expect(outcome.fold((v) => v, (f) => fail('$f')), const _Intent('ok'));
+    });
   });
 
   group('ZfaSupervisor', () {
@@ -334,7 +371,9 @@ void main() {
         ZfaWalRecord.fromTrusted(
           sequence: 1,
           intentName: _intentName,
-          intentDigest: 'd1',
+          intentDigest: ZfaWalJournal.computeIntentDigest(
+            _encode(const _Intent('c')),
+          ),
           wirePayload: _encode(const _Intent('c')),
           replaySafe: true,
           status: ZfaWalStatus.pending,
@@ -344,7 +383,9 @@ void main() {
         ZfaWalRecord.fromTrusted(
           sequence: 2,
           intentName: _intentName,
-          intentDigest: 'd2',
+          intentDigest: ZfaWalJournal.computeIntentDigest(
+            _encode(const _Intent('d')),
+          ),
           wirePayload: _encode(const _Intent('d')),
           replaySafe: true,
           status: ZfaWalStatus.pending,
@@ -371,7 +412,9 @@ void main() {
           ZfaWalRecord.fromTrusted(
             sequence: 1,
             intentName: _intentName,
-            intentDigest: 'd1',
+            intentDigest: ZfaWalJournal.computeIntentDigest(
+              _encode(const _Intent('unsafe')),
+            ),
             wirePayload: _encode(const _Intent('unsafe')),
             replaySafe: false,
             status: ZfaWalStatus.pending,
@@ -381,7 +424,9 @@ void main() {
           ZfaWalRecord.fromTrusted(
             sequence: 2,
             intentName: _intentName,
-            intentDigest: 'd2',
+            intentDigest: ZfaWalJournal.computeIntentDigest(
+              _encode(const _Intent('after')),
+            ),
             wirePayload: _encode(const _Intent('after')),
             replaySafe: true,
             status: ZfaWalStatus.pending,
@@ -412,7 +457,9 @@ void main() {
           ZfaWalRecord.fromTrusted(
             sequence: sequence,
             intentName: _intentName,
-            intentDigest: 'd-$id',
+            intentDigest: ZfaWalJournal.computeIntentDigest(
+              _encode(_Intent(id)),
+            ),
             wirePayload: _encode(_Intent(id)),
             replaySafe: true,
             status: ZfaWalStatus.pending,
@@ -437,7 +484,9 @@ void main() {
         ZfaWalRecord.fromTrusted(
           sequence: 1,
           intentName: _intentName,
-          intentDigest: 'd1',
+          intentDigest: ZfaWalJournal.computeIntentDigest(
+            _encode(const _Intent('a')),
+          ),
           wirePayload: _encode(const _Intent('a')),
           replaySafe: true,
           status: ZfaWalStatus.pending,
@@ -533,7 +582,9 @@ void main() {
         ZfaWalRecord.fromTrusted(
           sequence: 1,
           intentName: _intentName,
-          intentDigest: 'd',
+          intentDigest: ZfaWalJournal.computeIntentDigest(
+            _encode(const _Intent('c')),
+          ),
           wirePayload: _encode(const _Intent('c')),
           replaySafe: true,
           status: ZfaWalStatus.pending,
@@ -545,6 +596,35 @@ void main() {
         outcome.fold((_) => '', (f) => f.code),
         'corrupt_wal_intent_payload',
       );
+      expect(await storage.readUncommitted(), hasLength(1));
+    });
+
+    test('recover fails closed on digest mismatch before decoding', () async {
+      final storage = InMemoryJournalStorage();
+      final calls = <String>[];
+      final supervisor = ZfaSupervisor(storage: storage)
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _OkUseCase(calls: calls),
+        );
+      await storage.append(
+        ZfaWalRecord.fromTrusted(
+          sequence: 1,
+          intentName: _intentName,
+          intentDigest: 'deadbeefdeadbeef',
+          wirePayload: _encode(const _Intent('tampered')),
+          replaySafe: true,
+          status: ZfaWalStatus.pending,
+        ),
+      );
+      final outcome = await supervisor.recover(ZfaContext.root());
+      expect(outcome.isErr, isTrue);
+      expect(
+        outcome.fold((_) => '', (f) => f.code),
+        'corrupt_wal_intent_payload',
+      );
+      expect(calls, isEmpty);
       expect(await storage.readUncommitted(), hasLength(1));
     });
   });
