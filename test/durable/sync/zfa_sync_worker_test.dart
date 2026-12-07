@@ -189,18 +189,23 @@ void main() {
     });
 
     test('is a value: equality, hashCode and toString follow the fields', () {
-      const a = ZfaSyncDrainPolicy.interval(
+      // Built at run time (not `const`) so the two instances are distinct
+      // objects: a canonicalized pair would short-circuit `identical` and leave
+      // the field-by-field comparison unexecuted.
+      final a = ZfaSyncDrainPolicy.interval(
         Duration(seconds: 5),
-        retryBackoff: Duration(seconds: 2),
+        retryBackoff: Duration(milliseconds: 2000),
       );
-      const b = ZfaSyncDrainPolicy.interval(
+      final b = ZfaSyncDrainPolicy.interval(
         Duration(seconds: 5),
-        retryBackoff: Duration(seconds: 2),
+        retryBackoff: Duration(milliseconds: 2000),
       );
-      const other = ZfaSyncDrainPolicy.interval(Duration(seconds: 6));
-      expect(a, b);
+      final other = ZfaSyncDrainPolicy.interval(Duration(seconds: 5));
+      expect(identical(a, b), isFalse);
+      expect(a == b, isTrue);
       expect(a.hashCode, b.hashCode);
-      expect(a, isNot(other));
+      // Same interval, different backoff: the last comparison decides.
+      expect(a == other, isFalse);
       expect(
         ZfaSyncDrainPolicy.manual(),
         isNot(ZfaSyncDrainPolicy.onEnqueue()),
@@ -325,6 +330,7 @@ void main() {
         requestId: 'r1',
       );
 
+      expect(worker.policy.tickDelay, const Duration(seconds: 5));
       expect((await worker.tick()).isErr, isTrue);
       final afterFailure = (await storage.readPending()).single;
       expect(afterFailure.attemptCount, 1);
