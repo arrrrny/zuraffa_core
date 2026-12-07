@@ -1,6 +1,8 @@
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_deep_equals.dart';
+
+part 'zfa_proof_harness.zorphy.dart';
 
 /// Which of a mutant's two executions is running (ZFC-016).
 enum ZfaMutantVariant {
@@ -37,10 +39,14 @@ abstract interface class ZfaSeededMutant {
 }
 
 /// One mutant's verdict in a harness run (ZFC-016).
+///
+/// A Zorphy value archetype — three fields and nothing else, so equality, the
+/// lenses and the wire codec are generated rather than hand-written.
+@ZorphyValue()
 @immutable
-final class ZfaMutantRow {
+class $ZfaMutantRow {
   /// Creates a verdict row.
-  const ZfaMutantRow({
+  const $ZfaMutantRow({
     required this.id,
     required this.description,
     required this.killed,
@@ -57,14 +63,27 @@ final class ZfaMutantRow {
 }
 
 /// The proof harness's run report (ZFC-016).
+///
+/// A Zorphy value archetype: the mutant table is the whole state, so equality
+/// and the wire codec are generated. The derived counters are behavior, not
+/// state, so they live in [ZfaProofReportDerived] beside the archetype.
+@ZorphyValue()
 @immutable
-final class ZfaProofReport {
+class $ZfaProofReport {
   /// Creates a proof report.
-  const ZfaProofReport({required this.mutants});
+  const $ZfaProofReport({required this.mutants});
 
   /// Every mutant's verdict, in table order.
   final List<ZfaMutantRow> mutants;
+}
 
+/// The kill arithmetic over a [ZfaProofReport]'s mutant table.
+///
+/// Behavior, not state: the generator emits exactly the fields an archetype
+/// declares, so a derived getter declared inside the archetype would become a
+/// constructor argument and an equality member. It is an extension here so the
+/// call site stays `report.killedCount`.
+extension ZfaProofReportDerived on ZfaProofReport {
   /// The number of killed mutants.
   int get killedCount => mutants.where((row) => row.killed).length;
 
@@ -126,13 +145,15 @@ final class ZfaProofHarness {
       final original = mutant.observe(ZfaMutantVariant.original);
       final mutated = mutant.observe(ZfaMutantVariant.mutant);
       rows.add(
-        ZfaMutantRow(
+        ZfaMutantRow.fromTrusted(
           id: mutant.id,
           description: mutant.description,
           killed: !zfaDeepEquals(original, mutated),
         ),
       );
     }
-    return ZfaProofReport(mutants: List<ZfaMutantRow>.unmodifiable(rows));
+    return ZfaProofReport.fromTrusted(
+      mutants: List<ZfaMutantRow>.unmodifiable(rows),
+    );
   }
 }

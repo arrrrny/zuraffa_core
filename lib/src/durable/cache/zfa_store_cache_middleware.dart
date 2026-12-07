@@ -150,6 +150,13 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
 }
 
 /// A cached value paired with the instant it was stored.
+///
+/// Hand-written rather than a Zorphy value archetype because its payload is an
+/// unconstrained type parameter [O], which the archetype surface cannot declare
+/// as a field type, and because the emitted contract suite for a part is a
+/// SEPARATE library that cannot address a library-private class. The entry is
+/// also a transient carrier the middleware never compares, so there is no
+/// hand-written equality to hand over to the generator.
 @immutable
 final class _CacheEntry<O> {
   const _CacheEntry(this.value, this.storedAt);

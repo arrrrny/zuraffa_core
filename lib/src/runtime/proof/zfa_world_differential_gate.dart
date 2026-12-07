@@ -1,6 +1,8 @@
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_deep_equals.dart';
+
+part 'zfa_world_differential_gate.zorphy.dart';
 
 /// The verdict of a [ZfaWorldDifferentialGate] run (ZFC-016).
 enum ZfaDiffVerdict {
@@ -26,6 +28,9 @@ enum ZfaDiffClass {
 }
 
 /// One behavior the differential gate executes in both bindings (ZFC-016).
+///
+/// Hand-written because [world] and [real] are closures — behavior a wire codec
+/// cannot encode — so this is not plain data despite being immutable.
 @immutable
 final class ZfaDifferentialBehavior {
   /// Creates a behavior named [name] whose world binding is [world] and whose
@@ -56,10 +61,14 @@ final class ZfaDifferentialBehavior {
 }
 
 /// One behavior's differential comparison row (ZFC-016).
+///
+/// A Zorphy value archetype — five scalar fields, so equality and the wire
+/// codec are generated rather than hand-written.
+@ZorphyValue()
 @immutable
-final class ZfaDiffRow {
+class $ZfaDiffRow {
   /// Creates a comparison row.
-  const ZfaDiffRow({
+  const $ZfaDiffRow({
     required this.behavior,
     required this.outcome,
     required this.worldPassed,
@@ -85,10 +94,16 @@ final class ZfaDiffRow {
 }
 
 /// The differential run's result (ZFC-016).
+///
+/// A Zorphy value archetype: the row list, the unrehearsed storm names and the
+/// verdict are the whole state, so equality and the wire codec are generated.
+/// The derived counters and predicates are behavior, not state, so they live in
+/// [ZfaDiffReportDerived] beside the archetype.
+@ZorphyValue()
 @immutable
-final class ZfaDiffReport {
+class $ZfaDiffReport {
   /// Creates a report from its rows, unrehearsed storms and verdict.
-  const ZfaDiffReport({
+  const $ZfaDiffReport({
     required this.rows,
     required this.unrehearsedStorms,
     required this.verdict,
@@ -103,7 +118,15 @@ final class ZfaDiffReport {
 
   /// The gate's verdict.
   final ZfaDiffVerdict verdict;
+}
 
+/// The classification arithmetic over a [ZfaDiffReport]'s rows.
+///
+/// Behavior, not state: the generator emits exactly the fields an archetype
+/// declares, so a derived getter declared inside the archetype would become a
+/// constructor argument and an equality member. It is an extension here so the
+/// call site stays `report.parity`.
+extension ZfaDiffReportDerived on ZfaDiffReport {
   /// The number of parity rows.
   int get parity => rows.where((r) => r.outcome == ZfaDiffClass.parity).length;
 
@@ -130,6 +153,13 @@ final class ZfaDiffReport {
 /// The gate compares outcomes, never raw exceptions: a binding that throws is
 /// a red lane, and the thrown object becomes the payload for reporting. This
 /// keeps the gate total — no behavior can crash the gate itself.
+///
+/// Hand-written because [payload] is the object a binding THREW — an arbitrary
+/// throwable the wire codec cannot decode back — and because its only
+/// constructor is the private `_` funnelled through the [ZfaDiffOutcome.of]
+/// factory that runs the closure. A generated `fromTrusted` could not keep that
+/// containment, so this stays a hand-written wrapper rather than a value
+/// archetype.
 @immutable
 final class ZfaDiffOutcome {
   const ZfaDiffOutcome._(this.passed, this.payload);
@@ -198,7 +228,7 @@ final class ZfaWorldDifferentialGate {
         unrehearsed.add(behavior.name);
       }
       rows.add(
-        ZfaDiffRow(
+        ZfaDiffRow.fromTrusted(
           behavior: behavior.name,
           outcome: outcome,
           worldPassed: world.passed,
@@ -208,7 +238,7 @@ final class ZfaWorldDifferentialGate {
       );
     }
     final drifted = rows.any((r) => r.outcome == ZfaDiffClass.drift);
-    return ZfaDiffReport(
+    return ZfaDiffReport.fromTrusted(
       rows: List<ZfaDiffRow>.unmodifiable(rows),
       unrehearsedStorms: List<String>.unmodifiable(unrehearsed),
       verdict: drifted || unrehearsed.isNotEmpty

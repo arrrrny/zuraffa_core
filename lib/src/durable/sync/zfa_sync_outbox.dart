@@ -129,6 +129,10 @@ abstract interface class ZfaOutboxCodec<T extends ZorphyEntityBase<K>, K> {
 /// One mutation the flush produced: the key it targets, the merged patch to
 /// send, and the outbox entry ids it replaces (so a coalesced key can retire
 /// several queued entries at once).
+///
+/// Hand-written because [patch] is a `ZorphyPatch` — a behavior object with
+/// `apply`/`compose`/`invert` — which the wire codec cannot encode, so this is
+/// not plain data and stays a hand-written value object.
 final class ZfaDecodedOutboxMutation {
   final String key;
   final ZorphyPatch<Object?> patch;

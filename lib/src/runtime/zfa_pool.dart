@@ -10,6 +10,9 @@ part 'zfa_pool.zorphy.dart';
 ///
 /// Sealed by default (AGENTS.md rule 3): the two concrete leaves are the only
 /// ways a pool rejects work, so a caller can switch on the exact reason.
+///
+/// Hand-written because it is a throwable that `implements Exception`, which is
+/// not a value archetype: it is thrown and caught, never wire-encoded.
 sealed class ZfaPoolFailure implements Exception {
   final String message;
 
