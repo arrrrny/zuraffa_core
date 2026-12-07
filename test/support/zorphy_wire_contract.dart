@@ -21,7 +21,12 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 ///    shallow `==` (reference comparison on a `Map` field) fails here;
 ///  * [toWire]/[fromWire] — the record's own codec, passed by tear-off;
 ///  * [fieldMutations] — field-name to a value differing in only that field;
-///  * [nullableWireKeys] — wire keys whose absence must decode, not violate.
+///  * [nullableWireKeys] — wire keys whose absence must decode, not violate;
+///  * [resolvePath]/[pointerPaths] — the record's `resolvePath` tear-off and the
+///    JSON pointers it must resolve, so the `arith.div` (`/` -> `\*`) rewrite of
+///    a pointer key is observed rather than left as a survivor.
+
+/// Assert every declared pointer resolves back to itself.
 void expectZorphyWireContract<T extends Object>({
   required String debugName,
   required T sample,
@@ -30,6 +35,8 @@ void expectZorphyWireContract<T extends Object>({
   required ZorphyBoundaryResult<T> Function(Map<String, Object?> wire) fromWire,
   required Map<String, T> fieldMutations,
   Set<String> nullableWireKeys = const <String>{},
+  ZorphyLens<Object?, Object?>? Function(String pointer)? resolvePath,
+  List<String> pointerPaths = const <String>[],
 }) {
   final wire = toWire(sample);
 
@@ -95,6 +102,30 @@ void expectZorphyWireContract<T extends Object>({
         entry.value.hashCode,
         isNot(equals(sample.hashCode)),
         reason: '"${entry.key}" is ignored by hashCode',
+      );
+    });
+  }
+
+  if (resolvePath != null && pointerPaths.isNotEmpty) {
+    test('$debugName resolves every declared JSON pointer', () {
+      for (final pointer in pointerPaths) {
+        final lens = resolvePath(pointer);
+        expect(
+          lens,
+          isNotNull,
+          reason:
+              'resolvePath("$pointer") returned null — its wire key drifted',
+        );
+        expect(
+          lens!.path,
+          pointer,
+          reason: 'the lens must report the pointer it resolves by',
+        );
+      }
+      expect(
+        resolvePath('/notAField'),
+        isNull,
+        reason: 'an undeclared pointer must not resolve',
       );
     });
   }
