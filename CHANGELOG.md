@@ -9,6 +9,24 @@
   `zuraffa_codegen`, and the fleet pins Dart 3.14.0. No runtime behavior
   changes.
 
+## 8.0.0-dev.12
+
+
+- **`ZfaRoute` accepts the call shape every generated route makes.** The kernel
+  decorator took one positional argument and had no `name` field, while
+  `RoutePlugin` emits `ZfaRoute(path: path, name: name, middleware: [...])` — so
+  every generated `<View>Route` definition in the fleet was uncompilable
+  (arrrrny/zuraffa_codegen#184). The decorator now takes `path` named, an
+  optional `name`, and `middleware` as the guard *types* the generated router
+  constructs. `zuraffa_codegen` gained a compiles-clean gate that emits the route
+  surface into a real package, analyzes it, and probes the kernel annotation
+  with that exact call, so the two cannot drift again.
+- **A decorator cannot be a `@ZorphyValue`.** A Dart annotation must be a
+  const-constructible invocation, and every zorphy-generated concrete class ships
+  a non-const constructor because it normalizes its collection fields. That
+  const-ness is why `ZfaRoute` stays hand-written in Layer 1 (a single owner: the
+  pre-v8 duplicate in `zuraffa` predates the carve-out).
+
 ## 8.0.0-dev.11
 
 
