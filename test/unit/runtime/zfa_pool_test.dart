@@ -48,6 +48,18 @@ void main() {
       );
       expect(a, b);
       expect(a.hashCode, b.hashCode);
+      // The counter order is only observable against an explicitly built
+      // combination: `Object.hash` is order-sensitive, so a permuted argument
+      // list changes this value while an equality assertion moves both sides.
+      // Four DISTINCT counters — with duplicates, two permutations of the
+      // argument list can collide and the pin would prove nothing.
+      const distinct = ZfaPoolStats(
+        allocated: 1,
+        available: 3,
+        queued: 5,
+        maxAllocated: 7,
+      );
+      expect(distinct.hashCode, Object.hash(1, 3, 5, 7));
       expect(a.toString(), contains('ZfaPoolStats('));
     });
 
@@ -284,10 +296,23 @@ void main() {
       final closing = pool.close();
       expect(finished, isFalse);
 
+      // `close` waits for the in-flight slot to be RELEASED, not merely for the
+      // queue to be empty: a single held slot with nothing queued is still
+      // outstanding work, so the completion must not fire yet.
+      var closedEarly = false;
+      unawaited(closing.then((_) => closedEarly = true));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        closedEarly,
+        isFalse,
+        reason: 'close completed while a slot was still held',
+      );
+
       gate.complete();
       await work;
       await closing;
       expect(finished, isTrue);
+      expect(closedEarly, isTrue);
       expect(
         pool.stats,
         const ZfaPoolStats(
