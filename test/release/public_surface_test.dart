@@ -287,6 +287,7 @@ void main() {
           'ZfaContextAbortedException',
           'CancellationToken',
           'CostBudget',
+          'ZfaCostLedger',
           'Result',
           'Ok',
           'Err',
@@ -455,6 +456,7 @@ void main() {
           'ZfaSystemClock',
           'ZfaVirtualClock',
           'ZfaContextAbortedException',
+          'ZfaCostLedger',
           'Result',
           'AppFailure',
           'CompositeAbortFailure',
@@ -492,6 +494,7 @@ void main() {
       expect(core.InMemoryZfaStore, isNotNull);
       expect(durable.ZfaTaskRunner, isNotNull);
       expect(runtime.ZfaContext.root, isNotNull);
+      expect(runtime.ZfaCostLedger, isNotNull);
     });
   });
 

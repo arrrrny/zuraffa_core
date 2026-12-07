@@ -92,10 +92,36 @@ void main() {
               (f) => f.message,
               'message',
               allOf(
-                contains('tokens=5/5'),
-                contains('usd=1.0/1.0'),
-                contains('requests=3/3'),
+                contains('tokens: 5/5'),
+                contains('usd: 1.0/1.0'),
+                contains('requests: 3/3'),
               ),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'exhaustedFailure is the one formatter for the exhaustion message',
+      () {
+        const budget = CostBudget(maxTokens: 5, maxUsd: 1.0, maxRequests: 3);
+        final spent = budget.add(tokens: 5, usd: 1.0, requests: 3);
+
+        final failure = spent.exhaustedFailure();
+
+        expect(
+          failure.message,
+          'CostBudget exhausted: tokens: 5/5, usd: 1.0/1.0, requests: 3/3',
+        );
+        expect(failure.isRetryable, isFalse);
+        expect(
+          spent.throwIfExhausted,
+          throwsA(
+            isA<AppFailure>().having(
+              (f) => f.message,
+              'message',
+              failure.message,
             ),
           ),
         );

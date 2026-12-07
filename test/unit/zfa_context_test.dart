@@ -479,4 +479,117 @@ void main() {
       expect(cleanup.isDone, isFalse);
     });
   });
+
+  // Issue #109 — `CostBudget` had no meter, so `isDone`'s exhaustion branch was
+  // unreachable from inside the kernel. These tests reach it THROUGH the
+  // ledger: they record spend and assert the context observes it.
+  group('ZfaContext × ZfaCostLedger', () {
+    const limits = CostBudget(maxTokens: 4, maxUsd: 1.0, maxRequests: 2);
+
+    test('root adopts the ledger ceilings and reads its live spend', () {
+      final ledger = ZfaCostLedger(limits: limits);
+
+      final ctx = ZfaContext.root(costLedger: ledger);
+
+      expect(ctx.budget.maxTokens, 4);
+      expect(ctx.budget.spentTokens, 0);
+      expect(ctx.isDone, isFalse);
+      expect(ctx.abortFailure, isNull);
+    });
+
+    test('driving the ledger to exhaustion makes isDone true (#109)', () {
+      final ledger = ZfaCostLedger(limits: limits);
+      final ctx = ZfaContext.root(costLedger: ledger);
+
+      ledger.recordCost(tokens: 2);
+      expect(ctx.isDone, isFalse);
+
+      final exhausted = ledger.recordCost(tokens: 2);
+
+      expect(exhausted.isErr, isTrue);
+      expect(ctx.budget.isExhausted, isTrue);
+      expect(ctx.isDone, isTrue);
+      expect(ctx.abortFailure, isA<PolicyDeniedFailure>());
+      expect(
+        ctx.throwIfCancelled,
+        throwsA(
+          isA<ZfaContextAbortedException>()
+              .having((e) => e.failure, 'failure', isA<PolicyDeniedFailure>())
+              .having(
+                (e) => e.failure.message,
+                'message',
+                contains('CostBudget'),
+              ),
+        ),
+      );
+    });
+
+    test('a child context observes the same ledger', () {
+      final ledger = ZfaCostLedger(limits: limits);
+      final child = ZfaContext.root(costLedger: ledger).child();
+
+      ledger.recordCost(tokens: 4);
+
+      expect(child.isDone, isTrue);
+      expect(child.budget.isExhausted, isTrue);
+    });
+
+    test('a pinned budget is superseded by the ledger it is read through', () {
+      // Both supplied: the ledger owns the meter, so its ceilings and spend
+      // are what `budget` reports.
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 2, maxUsd: 1.0, maxRequests: 2),
+      );
+      final ctx = ZfaContext.root(
+        budget: const CostBudget.unlimited(),
+        costLedger: ledger,
+      );
+
+      ledger.recordCost(tokens: 2);
+
+      expect(ctx.budget.maxTokens, 2);
+      expect(ctx.isDone, isTrue);
+    });
+
+    test('a child keeps the fixed budget it was built with, not the spend at '
+        'spawn time', () {
+      // `_fixedBudget` is "the budget the context was built with" and is what
+      // equality compares; it must not become the parent's live snapshot.
+      const pinned = CostBudget.unlimited();
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 10, maxUsd: 1.0, maxRequests: 5),
+      );
+      final parent = ZfaContext.root(budget: pinned, costLedger: ledger);
+      ledger.recordCost(tokens: 4);
+
+      final child = parent.child();
+
+      expect(child.budget.spentTokens, 4, reason: 'the ledger owns the getter');
+      final rebuilt = ZfaContext(
+        traceId: parent.traceId,
+        spanId: child.spanId,
+        deadline: parent.deadline,
+        cancellation: child.cancellation,
+        budget: pinned,
+        costLedger: ledger,
+        metadata: child.metadata,
+        clock: parent.clock,
+      );
+      expect(child, rebuilt);
+      expect(child.hashCode, rebuilt.hashCode);
+    });
+
+    test('withoutCancellation drops the ledger so cleanup is not poisoned', () {
+      final ledger = ZfaCostLedger(limits: limits);
+      final ctx = ZfaContext.root(costLedger: ledger);
+      ledger.recordCost(tokens: 4);
+      expect(ctx.isDone, isTrue);
+
+      final cleanup = ctx.withoutCancellation();
+
+      expect(cleanup.isDone, isFalse);
+      expect(cleanup.budget.isExhausted, isFalse);
+      expect(cleanup.budget.maxTokens, 0);
+    });
+  });
 }
