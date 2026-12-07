@@ -149,8 +149,9 @@ void main() {
     test('a missing scope manifest fails', () {
       setUpRepo(mode: 'green', manifest: false);
       final (code, out) = gate(['--base', 'HEAD~1', '--head', 'HEAD']);
-      expect(code, 1, reason: out);
-      expect(out, contains('mutation scope manifest is missing'));
+      // A missing manifest is a configuration error, not a graded failure.
+      expect(code, 2, reason: out);
+      expect(out, contains('no scope manifest at'));
     });
 
     test('a survivor fails and reports the count', () {
@@ -158,7 +159,7 @@ void main() {
       final (code, out) = gate(['--base', 'HEAD~1', '--head', 'HEAD']);
       expect(code, 1, reason: out);
       expect(out, contains('1 mutant(s) of 4 NOT killed'));
-      expect(out, contains('1 undetected survivor(s) + 0 blocked/timeout(s)'));
+      expect(out, contains('1 undetected, 0 blocked/timeout'));
     });
 
     test('a BLOCKED mutant fails too — timeouts are not kills', () {
@@ -166,7 +167,7 @@ void main() {
       final (code, out) = gate(['--base', 'HEAD~1', '--head', 'HEAD']);
       expect(code, 1, reason: out);
       expect(out, contains('1 mutant(s) of 4 NOT killed'));
-      expect(out, contains('0 undetected survivor(s) + 1 blocked/timeout(s)'));
+      expect(out, contains('0 undetected, 1 blocked/timeout'));
     });
 
     test('a scoped file missing from the report fails', () {
@@ -190,7 +191,7 @@ void main() {
       setUpRepo(mode: 'test-only', writeReport: false);
       final (code, out) = gate(['--base', 'HEAD~1', '--head', 'HEAD']);
       expect(code, 0, reason: out);
-      expect(out, contains('no lib/ change in HEAD~1..HEAD — pass'));
+      expect(out, contains('touches no file in the mutation scope'));
     });
 
     test('--require-report removes the exemption', () {
@@ -219,7 +220,12 @@ void main() {
       setUpRepo(mode: 'zero');
       final (code, out) = gate(['--base', 'HEAD~1', '--head', 'HEAD']);
       expect(code, 0, reason: out);
-      expect(out, contains('VACUOUS PASS — 0 mutants in the mutation scope'));
+      expect(
+        out,
+        contains(
+          'the scope owns only zero-mutant files, with completeness evidence',
+        ),
+      );
     });
 
     test('a scoped source with no mutable construct is accepted via 0 / 0', () {
@@ -287,7 +293,7 @@ void main() {
       setUpRepo(mode: 'all-killed');
       final (code, out) = gate(['--shard', 'x/2']);
       expect(code, 2, reason: out);
-      expect(out, contains('malformed shard spec'));
+      expect(out, contains('is not a valid'));
     });
   });
 
