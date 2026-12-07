@@ -1267,14 +1267,23 @@ void _services() {
 void _layerSpec() {
   print('== Layer spec ==');
 
-  const spec = ZfaLayerSpec(
+  final spec = ZfaLayerSpec.fromTrusted(
     publicExports: <String>['zuraffa_core'],
     persistence: ZfaPersistenceDescriptor.inMemory(),
     capabilities: ZfaCapabilityDescriptor.clock,
     links: ZfaLinkDescriptor.inProcess,
-    diContract: ZfaDiBootstrapDescriptor(entrypoint: 'buildHost'),
-    testingContract: ZfaTestingContract(),
-    flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: '/host'),
+    diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+      entrypoint: 'buildHost',
+      eagerSingletons: true,
+    ),
+    testingContract: ZfaTestingContract.fromTrusted(
+      injectFakes: true,
+      deterministicClock: true,
+    ),
+    flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+      mountPoint: '/host',
+      hotReload: true,
+    ),
   );
   _check(
     spec.persistence == ZfaPersistenceDescriptor.inMemory(),
