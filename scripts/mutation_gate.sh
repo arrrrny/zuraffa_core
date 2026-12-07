@@ -20,6 +20,11 @@
 #                            [--scope <xml>] [--require-report]
 #                            [--shard <i>/<n>]
 #                            [--emit-shard-config <i>/<n> <out>]
+#   scripts/mutation_gate.sh --measure-weights <table> --out <dir>
+#     Census: sweep with a no-op test command and write each file's mutant
+#     count. The table is the CI artifact the shards partition by.
+#   scripts/mutation_gate.sh --weights <table> --emit-shard-plan <i>/<n>
+#     Print shard `i` of `n` by measured mass (files + total).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,7 +50,7 @@ report=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --base|--head|--weights|--measure-weights|--emit-shard-plan)
+        --base|--head|--weights|--measure-weights|--emit-shard-plan|--out)
             args+=("$1" "$2"); shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
