@@ -96,11 +96,11 @@ scope_file_targets() {
 #
 # With --weights <table>: longest-processing-time scheduling over the EXACT
 # mutant mass. The table is `<count> <path>` per line, one line per scoped file,
-# produced by `dart run tool/mutation_weights.dart` (a counting sweep — the same
-# rules and exclusions, with a no-op test command, so it costs ~1 s per 100
-# mutants instead of minutes). Heaviest file first onto the least-loaded shard,
-# ties broken by path then shard index: deterministic, and no shard can receive
-# more mass than the largest single file plus one file's worth of rounding.
+# produced by `dart run tool/mutation_weights.dart` (a counting sweep —
+# `mutation_test -d`, so it costs ~1 s per 100 mutants instead of minutes).
+# Heaviest file first onto the least-loaded shard, ties broken by path then
+# shard index: deterministic, and no shard can receive more mass than the
+# largest single file plus one file's worth of rounding.
 #
 # Either way, the CI sweep (`--emit-shard-config`) and the gate (`--shard`)
 # resolve the partition through THIS function, so they agree by construction.
@@ -110,14 +110,31 @@ shard_targets() {
             | awk -v i="$SHARD_I" -v n="$SHARD_N" '{ if ((NR - 1) % n == i) print }'
         return 0
     fi
-    # Fail closed on an incomplete or malformed table: a silently unweighted
-    # file would land on no shard at all, and the union check downstream would
-    # then report a gap that looks like a harness bug instead of a weight bug.
+    # The table the tool writes opens with `#` comment lines, and a row whose
+    # count is not a number is not a row. Neither may reach the scheduler:
+    # `$1 + 0` would silently weigh a phantom header line or a garbage cell as
+    # zero, which schedules files as if they carried no mutants and paints a
+    # confidently wrong plan. Fail closed on both — the union check downstream
+    # would otherwise report a gap that looks like a harness bug instead of a
+    # weight bug.
+    local malformed
+    malformed="$(
+        awk '/^#/ || NF < 2 { next }
+             $1 !~ /^[0-9]+$/ { printf "%d: %s\n", NR, $0 }' "$WEIGHTS_FILE"
+    )"
+    if [ -n "$malformed" ]; then
+        echo "mutation_gate: FAIL — $WEIGHTS_FILE has a malformed mutant count:" >&2
+        printf '%s\n' "$malformed" | sed 's/^/    /' >&2
+        echo "  Each row must be '<count> <path>'. Regenerate it with:" >&2
+        echo "    dart run tool/mutation_weights.dart --out $WEIGHTS_FILE" >&2
+        exit 1
+    fi
     local missing
     missing="$(
         awk '
             NR == FNR { want[$0] = 1; next }
-            $2 != ""  { got[$2] = 1 }
+            /^#/ || NF < 2 { next }
+            { got[$2] = 1 }
             END { for (p in want) if (!(p in got)) print p }
         ' <(scope_file_targets) "$WEIGHTS_FILE" | LC_ALL=C sort
     )"
@@ -128,12 +145,13 @@ shard_targets() {
         exit 1
     fi
     awk '
-        { count[NR] = $1 + 0; path[NR] = $2; order[NR] = NR }
+        /^#/ || NF < 2 { next }
+        { rows++; count[rows] = $1 + 0; path[rows] = $2; order[rows] = rows }
         END {
             # Insertion sort: count DESC, path ASC. N is ~60 files (the scope),
             # so an O(N^2) sort keeps this dependency-free and obvious.
-            for (a = 1; a <= NR; a++) {
-                for (b = a + 1; b <= NR; b++) {
+            for (a = 1; a <= rows; a++) {
+                for (b = a + 1; b <= rows; b++) {
                     if (count[order[b]] > count[order[a]] ||
                         (count[order[b]] == count[order[a]] &&
                          path[order[b]] < path[order[a]])) {
@@ -142,7 +160,7 @@ shard_targets() {
                 }
             }
             for (k = 0; k < n; k++) load[k] = 0
-            for (a = 1; a <= NR; a++) {
+            for (a = 1; a <= rows; a++) {
                 best = 0
                 for (k = 1; k < n; k++) if (load[k] < load[best]) best = k
                 if (best == i) print path[order[a]]
@@ -188,9 +206,11 @@ if [ "$EMIT_PLAN" -eq 1 ]; then
     files="$(printf '%s\n' "$owned" | grep -c . || true)"
     if [ -n "$WEIGHTS_FILE" ]; then
         rows="$(awk 'NR == FNR { keep[$0] = 1; next }
+                     /^#/ || NF < 2 { next }
                      ($2 in keep) { printf "    %5d %s\n", $1, $2 }
                      END { }' <(printf '%s\n' "$owned") "$WEIGHTS_FILE")"
         mass="$(awk 'NR == FNR { keep[$0] = 1; next }
+                     /^#/ || NF < 2 { next }
                      ($2 in keep) { total += $1 }
                      END { print total + 0 }' <(printf '%s\n' "$owned") "$WEIGHTS_FILE")"
         printf '%s\n' "$rows"
@@ -234,7 +254,7 @@ if [ -n "$EMIT_SHARD" ]; then
         { print }
     ' "$SCOPE_FILE" > "$EMIT_OUT"
     if [ -n "$WEIGHTS_FILE" ]; then
-        mass="$(awk 'NR == FNR { keep[$0] = 1; next } ($2 in keep) { total += $1 } END { print total + 0 }' \
+        mass="$(awk 'NR == FNR { keep[$0] = 1; next } /^#/ || NF < 2 { next } ($2 in keep) { total += $1 } END { print total + 0 }' \
             <(printf '%s\n' "$owned") "$WEIGHTS_FILE")"
         echo "mutation_gate: shard $SHARD_I/$SHARD_N config written to $EMIT_OUT ($(printf '%s\n' "$owned" | grep -c . || true) files, $mass mutants)"
     else

@@ -8,10 +8,15 @@ import 'dart:io';
 /// a whole shard to its own runtime while eleven others finished in minutes, so
 /// the wall clock was set by whichever shard happened to inherit the whale.
 ///
-/// This tool measures the mass exactly and cheaply. A **counting sweep** runs
-/// the same mutation rules and the same exclusions as the real sweep, but with a
-/// no-op test command (`true`): every mutant is counted and none is executed, so
-/// the scope costs ~1 s per 100 mutants instead of minutes. The result is the
+/// This tool measures the mass exactly and cheaply. `mutation_test` ships the
+/// counting sweep natively — `-d/--dry` "loads the configuration and counts the
+/// possible mutations in all files, but runs no tests" — so the scope manifest
+/// is fed to it unchanged: the same rules and the same exclusions apply verbatim
+/// because nothing is rewritten. `checkTests` returns before the test command
+/// runs, and `_runTest` records the mutant and returns before any mutated source
+/// reaches disk, so counting costs no test process per mutant and no in-place
+/// rewrite of the scoped sources. `createReport` still runs, so `-f xunit`
+/// yields the per-file report this tool reads. The result is the
 /// `<count> <path>` table `scripts/mutation_gate.sh --weights` schedules over.
 ///
 /// Usage:
@@ -32,21 +37,18 @@ void main(List<String> args) {
     _fail('${options.scope} lists no <file> targets');
   }
 
-  final counting = _countingManifest(scope);
-  final tempDir = Directory.systemTemp.createTempSync('zfc_weights_');
+  final reportDir = Directory.systemTemp.createTempSync('zfc_weights_');
   try {
-    final manifest = File('${tempDir.path}/mutation-weights.xml')
-      ..writeAsStringSync(counting);
-    final reportDir = Directory('${tempDir.path}/report')..createSync();
     final result = Process.runSync('dart', <String>[
       'run',
       'mutation_test',
       '-q',
+      '-d',
       '-f',
       'xunit',
       '-o',
       reportDir.path,
-      manifest.path,
+      options.scope,
     ], runInShell: false);
     final report = File('${reportDir.path}/mutation-test.xunit.xml');
     if (!report.existsSync()) {
@@ -55,8 +57,8 @@ void main(List<String> args) {
         '${result.stdout}\n${result.stderr}',
       );
     }
-    // mutation_test exits non-zero when mutants go undetected, which is the
-    // expected outcome here (a no-op command kills nothing). The report is the
+    // mutation_test records every mutant as undetected under -d, which is the
+    // expected outcome here (a counting run kills nothing). The report is the
     // only evidence that matters, so a non-zero exit is not an error.
     final weights = _countByFile(report.readAsStringSync());
     final table = StringBuffer()
@@ -80,7 +82,7 @@ void main(List<String> args) {
       _printPlan(targets, weights, options.shardCount);
     }
   } finally {
-    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    if (reportDir.existsSync()) reportDir.deleteSync(recursive: true);
   }
 }
 
@@ -93,30 +95,6 @@ List<String> _fileTargets(String scope) {
     if (path.isNotEmpty) targets.add(path);
   }
   return targets;
-}
-
-/// The scope rewritten for counting: same files, same exclusions, and a no-op
-/// test command. Dropping the exclusions would over-count (the excluded mutants
-/// are never generated in the real sweep), so the block is carried verbatim.
-String _countingManifest(String scope) {
-  final files = StringBuffer();
-  for (final match in RegExp(r'<file>[^<]+</file>').allMatches(scope)) {
-    files.writeln('    ${match.group(0)}');
-  }
-  final excludes = RegExp(r'<exclude>[\s\S]*?</exclude>')
-      .firstMatch(scope)
-      ?.group(0);
-  return '<?xml version="1.0" encoding="UTF-8"?>\n'
-      '<mutations version="1.2">\n'
-      '  <files>\n'
-      '${files.toString()}'
-      '  </files>\n'
-      '${excludes == null ? '' : '  $excludes\n'}'
-      '  <commands>\n'
-      '    <command group="count" expected-return="0" '
-      'working-directory=".">true</command>\n'
-      '  </commands>\n'
-      '</mutations>\n';
 }
 
 /// Mutant count per source file, read from the counting sweep's xunit report
@@ -186,11 +164,18 @@ final class _Options {
     for (var i = 0; i < args.length; i++) {
       switch (args[i]) {
         case '--out':
+          if (i + 1 >= args.length) _fail('--out needs a value');
           out = args[++i];
         case '--scope':
+          if (i + 1 >= args.length) _fail('--scope needs a value');
           scope = args[++i];
         case '--shard-count':
-          shardCount = int.parse(args[++i]);
+          if (i + 1 >= args.length) _fail('--shard-count needs a value');
+          final parsed = int.tryParse(args[++i]);
+          if (parsed == null) {
+            _fail('--shard-count needs an integer, got ${args[i]}');
+          }
+          shardCount = parsed;
         case '--print-plan':
           printPlan = true;
         default:

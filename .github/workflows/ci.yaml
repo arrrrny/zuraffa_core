@@ -67,6 +67,12 @@ jobs:
   # construction; the aggregate job still proves the union == the scope.
   mutation_shard_plan:
     runs-on: ubuntu-latest
+    env:
+      # The plan job consumes the shard count too: `--print-plan` describes the
+      # partition over THIS many shards, so it must be the same number the
+      # matrix and the aggregate carry — otherwise the balance it logs
+      # describes a shard count nobody runs.
+      SHARD_COUNT: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,7 +97,8 @@ jobs:
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
           dart run tool/mutation_weights.dart \
-            --out mutation-shard-weights.txt --print-plan
+            --out mutation-shard-weights.txt --shard-count "$SHARD_COUNT" \
+            --print-plan
       - uses: actions/upload-artifact@v4
         if: steps.mutation_scope.outputs.required == 'true'
         with:
@@ -209,7 +216,7 @@ jobs:
           base="origin/${{ github.base_ref }}"
           changed="$(git diff --name-only "$base"...HEAD)"
           if printf '%s\n' "$changed" | grep -Eq \
-              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$|tool/mutation_weights\.dart$)'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
