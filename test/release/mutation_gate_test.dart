@@ -253,11 +253,19 @@ void main() {
       expect(s1, isNot(contains('<file>lib/a.dart</file>')));
     });
 
-    test('--shard gates only its own slice (a survivor in the other shard is ignored)', () {
-      // Sorted [lib/a.dart, lib/b.dart]: shard 1 of 2 owns lib/b.dart (clean);
-      // the survivor lives in lib/a.dart (shard 0), so shard 1 must pass. A
-      // real shard report contains only the shard's own file.
+    test('a shard grades the config it swept, so the other shard\'s survivor is ignored', () {
+      // The supported shape after zuraffa_mutation_gate 0.6.0: the sweep writes
+      // a config, the gate reads THAT config. Sorted [lib/a.dart, lib/b.dart],
+      // shard 1 of 2 owns lib/b.dart (clean) while the survivor lives in
+      // lib/a.dart — so grading shard 1's config must pass.
       setUpRepo(mode: 'shard-b');
+      final (emitExit, emitOut) = gate([
+        '--emit-shard-config',
+        '1/2',
+        'shard-config.xml',
+      ]);
+      expect(emitExit, 0, reason: emitOut);
+
       final (code, out) = gate([
         '--base',
         'HEAD~1',
@@ -265,16 +273,42 @@ void main() {
         'HEAD',
         '--report',
         'mutation-out/mutation-test.xunit.xml',
-        '--shard',
-        '1/2',
+        '--scope',
+        'shard-config.xml',
       ]);
       expect(code, 0, reason: out);
       expect(out, contains('pass — 100% of 1 mutants killed'));
     });
 
-    test('--shard fails on a survivor in its own slice', () {
+    test('a shard fails on a survivor in the config it swept', () {
       // Shard 0 of 2 owns lib/a.dart, which carries the survivor.
       setUpRepo(mode: 'shard-a');
+      final (emitExit, emitOut) = gate([
+        '--emit-shard-config',
+        '0/2',
+        'shard-config.xml',
+      ]);
+      expect(emitExit, 0, reason: emitOut);
+
+      final (code, out) = gate([
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--report',
+        'mutation-out/mutation-test.xunit.xml',
+        '--scope',
+        'shard-config.xml',
+      ]);
+      expect(code, 1, reason: out);
+      expect(out, contains('1 mutant(s) of 3 NOT killed'));
+    });
+
+    test('grading a --shard is refused: two partitions of one scope', () {
+      // The outage shape: a sweep that partitioned by measured mass and a gate
+      // that re-derived a round-robin slice. The package now refuses the
+      // pairing instead of grading a slice nobody swept.
+      setUpRepo(mode: 'all-killed');
       final (code, out) = gate([
         '--base',
         'HEAD~1',
@@ -285,8 +319,8 @@ void main() {
         '--shard',
         '0/2',
       ]);
-      expect(code, 1, reason: out);
-      expect(out, contains('1 mutant(s) of 3 NOT killed'));
+      expect(code, 2, reason: out);
+      expect(out, contains('--scope <shard-config.xml>'));
     });
 
     test('a malformed shard spec is a hard error', () {
