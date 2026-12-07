@@ -79,25 +79,34 @@ class CostBudget {
 
   /// Whether any bounded dimension has reached or passed its ceiling.
   bool get isExhausted =>
-      _exceeds(_spentTokens, maxTokens) ||
-      _exceeds(_spentUsd, maxUsd) ||
-      _exceeds(_spentRequests, maxRequests);
+      exceeds(_spentTokens, maxTokens) ||
+      exceeds(_spentUsd, maxUsd) ||
+      exceeds(_spentRequests, maxRequests);
 
-  static bool _exceeds(num spent, num max) => max > 0 && spent >= max;
+  /// Whether [spent] has reached the ceiling [max] for one dimension.
+  ///
+  /// The single encoding of "this dimension is spent": [isExhausted] applies it
+  /// to this budget's totals, and a meter holding the same ceilings separately
+  /// ([ZfaCostLedger]) applies it to its own, so the two cannot drift.
+  static bool exceeds(num spent, num max) => max > 0 && spent >= max;
 
-  /// Throws a typed [AppFailure] when the budget is exhausted; otherwise
-  /// returns. The failure is a non-retryable [AppFailure.policyDenied]
-  /// describing which dimension was spent, so callers can branch on the typed
-  /// failure without misclassifying exhaustion as a transient error.
+  /// The typed failure that reports this budget as exhausted.
+  ///
+  /// The one formatter for the message every exhaustion site reports —
+  /// [throwIfExhausted], `ZfaContext.abortFailure` and
+  /// `ZfaCostLedger.recordCost` — so a caller that branches on or greps the
+  /// text sees a single dialect. It is a non-retryable
+  /// [AppFailure.policyDenied] describing which dimension was spent, so callers
+  /// can branch on the typed failure without misclassifying exhaustion as a
+  /// transient error.
+  AppFailure exhaustedFailure() =>
+      AppFailure.policyDenied(message: 'CostBudget exhausted: $_spendSummary');
+
+  /// Throws the typed [AppFailure] ([exhaustedFailure]) when the budget is
+  /// exhausted; otherwise returns.
   void throwIfExhausted() {
     if (!isExhausted) return;
-    throw AppFailure.policyDenied(
-      message:
-          'CostBudget exhausted: '
-          'tokens=$_spentTokens/$maxTokens, '
-          'usd=$_spentUsd/$maxUsd, '
-          'requests=$_spentRequests/$maxRequests',
-    );
+    throw exhaustedFailure();
   }
 
   @override
@@ -121,9 +130,12 @@ class CostBudget {
     _spentRequests,
   );
 
-  @override
-  String toString() =>
-      'CostBudget(tokens: $_spentTokens/$maxTokens, '
+  /// This budget's spend over its ceilings, dimension by dimension.
+  String get _spendSummary =>
+      'tokens: $_spentTokens/$maxTokens, '
       'usd: $_spentUsd/$maxUsd, '
-      'requests: $_spentRequests/$maxRequests)';
+      'requests: $_spentRequests/$maxRequests';
+
+  @override
+  String toString() => 'CostBudget($_spendSummary)';
 }

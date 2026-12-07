@@ -36,21 +36,103 @@ void main() {
       expect(second.errorOrNull, isNull);
     });
 
-    test('recordCost returns a typed policy-denied failure on exhaustion', () {
+    // A meter's contract is tokens × usd × requests, so every ceiling-reaching
+    // case is pinned once per dimension: a refactor that dropped `usd:` from
+    // `costSnapshot`'s `limits.add(...)` would otherwise be caught only
+    // incidentally, by the accumulation assertions.
+    final rows =
+        <
+          (
+            String,
+            CostBudget,
+            Result<CostBudget, AppFailure> Function(ZfaCostLedger),
+          )
+        >[
+          (
+            'tokens',
+            const CostBudget(maxTokens: 10, maxUsd: 1.0, maxRequests: 5),
+            (ledger) => ledger.recordCost(tokens: 10),
+          ),
+          (
+            'usd',
+            const CostBudget(maxTokens: 100, maxUsd: 0.5, maxRequests: 5),
+            (ledger) => ledger.recordCost(usd: 0.5),
+          ),
+          (
+            'requests',
+            const CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 1),
+            (ledger) => ledger.recordCost(requests: 1),
+          ),
+        ];
+
+    for (final (name, rowLimits, spend) in rows) {
+      test('the $name ceiling alone exhausts the ledger', () {
+        final ledger = ZfaCostLedger(limits: rowLimits);
+
+        final result = spend(ledger);
+
+        expect(result.isErr, isTrue);
+        expect(result.valueOrNull, isNull);
+        expect(
+          result.errorOrNull,
+          isA<PolicyDeniedFailure>()
+              .having((f) => f.isRetryable, 'isRetryable', isFalse)
+              .having((f) => f.message, 'message', contains('CostBudget')),
+        );
+        expect(ledger.isExhausted, isTrue);
+        expect(ledger.costSnapshot.isExhausted, isTrue);
+      });
+    }
+
+    test('isExhausted is false for a meter no dimension has reached', () {
       final ledger = ZfaCostLedger(
         limits: const CostBudget(maxTokens: 10, maxUsd: 1.0, maxRequests: 5),
       );
 
-      final result = ledger.recordCost(tokens: 10);
+      ledger.recordCost(tokens: 1, usd: 0.5, requests: 1);
 
-      expect(result.isErr, isTrue);
-      expect(result.valueOrNull, isNull);
+      expect(ledger.isExhausted, isFalse);
+      expect(ledger.costSnapshot.isExhausted, isFalse);
+    });
+
+    test('negative spend is rejected and never rewinds the meter', () {
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 10, maxUsd: 1.0, maxRequests: 5),
+      );
+      final spent = ledger.recordCost(tokens: 10);
+      expect(spent.isErr, isTrue);
+
+      final rewind = ledger.recordCost(tokens: -10);
+
+      expect(rewind.isErr, isTrue);
+      expect(rewind.valueOrNull, isNull);
       expect(
-        result.errorOrNull,
+        rewind.errorOrNull,
         isA<PolicyDeniedFailure>()
             .having((f) => f.isRetryable, 'isRetryable', isFalse)
-            .having((f) => f.message, 'message', contains('CostBudget')),
+            .having((f) => f.message, 'message', contains('negative spend'))
+            .having((f) => f.message, 'message', contains('tokens=-10')),
       );
+      expect(ledger.costSnapshot.spentTokens, 10);
+      expect(ledger.costSnapshot.isExhausted, isTrue);
+      expect(ledger.isExhausted, isTrue);
+    });
+
+    test('each negative argument alone is rejected, nothing is recorded', () {
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 10, maxUsd: 1.0, maxRequests: 5),
+      );
+
+      final usd = ledger.recordCost(usd: -0.5);
+      final requests = ledger.recordCost(requests: -1);
+
+      expect(usd.isErr, isTrue);
+      expect(usd.errorOrNull?.message, contains('usd=-0.5'));
+      expect(requests.isErr, isTrue);
+      expect(requests.errorOrNull?.message, contains('requests=-1'));
+      expect(ledger.costSnapshot.spentTokens, 0);
+      expect(ledger.costSnapshot.spentUsd, 0.0);
+      expect(ledger.costSnapshot.spentRequests, 0);
     });
 
     test('the spend that exhausted the budget is still recorded', () {

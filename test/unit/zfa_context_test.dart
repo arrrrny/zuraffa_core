@@ -551,6 +551,34 @@ void main() {
       expect(ctx.isDone, isTrue);
     });
 
+    test('a child keeps the fixed budget it was built with, not the spend at '
+        'spawn time', () {
+      // `_fixedBudget` is "the budget the context was built with" and is what
+      // equality compares; it must not become the parent's live snapshot.
+      const pinned = CostBudget.unlimited();
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 10, maxUsd: 1.0, maxRequests: 5),
+      );
+      final parent = ZfaContext.root(budget: pinned, costLedger: ledger);
+      ledger.recordCost(tokens: 4);
+
+      final child = parent.child();
+
+      expect(child.budget.spentTokens, 4, reason: 'the ledger owns the getter');
+      final rebuilt = ZfaContext(
+        traceId: parent.traceId,
+        spanId: child.spanId,
+        deadline: parent.deadline,
+        cancellation: child.cancellation,
+        budget: pinned,
+        costLedger: ledger,
+        metadata: child.metadata,
+        clock: parent.clock,
+      );
+      expect(child, rebuilt);
+      expect(child.hashCode, rebuilt.hashCode);
+    });
+
     test('withoutCancellation drops the ledger so cleanup is not poisoned', () {
       final ledger = ZfaCostLedger(limits: limits);
       final ctx = ZfaContext.root(costLedger: ledger);

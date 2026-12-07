@@ -39,6 +39,17 @@ final class ZfaCostLedger {
     requests: _spentRequests,
   );
 
+  /// Whether any bounded dimension of [limits] has been reached.
+  ///
+  /// The same predicate [CostBudget.isExhausted] applies to [costSnapshot], read
+  /// through the one helper that encodes it ([CostBudget.exceeds]) instead of
+  /// building the snapshot. [ZfaContext.isDone] and its abort probe sit on every
+  /// cooperative checkpoint in the kernel, so the meter must not allocate there.
+  bool get isExhausted =>
+      CostBudget.exceeds(_spentTokens, limits.maxTokens) ||
+      CostBudget.exceeds(_spentUsd, limits.maxUsd) ||
+      CostBudget.exceeds(_spentRequests, limits.maxRequests);
+
   /// Records [tokens], [usd] and [requests] of spend and reports the totals.
   ///
   /// The spend is always recorded first — a meter that dropped the overrun
@@ -48,19 +59,32 @@ final class ZfaCostLedger {
   /// [AppFailure.policyDenied] the moment it is exhausted. Callers branch on
   /// the typed failure instead of catching (AGENTS.md rule 4); the totals
   /// travel on [costSnapshot] either way.
+  ///
+  /// Spend is never negative: a negative argument is rejected before anything
+  /// is recorded, so a caller's sign error — or a "refund the failed call"
+  /// path — cannot rewind the meter and un-exhaust a budget the kernel already
+  /// aborted. [CostBudget] states consumption as monotonic, and this is where
+  /// that is enforced.
   Result<CostBudget, AppFailure> recordCost({
     int tokens = 0,
     double usd = 0.0,
     int requests = 0,
   }) {
+    if (tokens < 0 || usd < 0 || requests < 0) {
+      return Result.err(
+        AppFailure.policyDenied(
+          message:
+              'CostBudget rejects negative spend: '
+              'tokens=$tokens, usd=$usd, requests=$requests',
+        ),
+      );
+    }
     _spentTokens += tokens;
     _spentUsd += usd;
     _spentRequests += requests;
     final budget = costSnapshot;
     if (budget.isExhausted) {
-      return Result.err(
-        AppFailure.policyDenied(message: 'CostBudget exhausted: $budget'),
-      );
+      return Result.err(budget.exhaustedFailure());
     }
     return Result.ok(budget);
   }

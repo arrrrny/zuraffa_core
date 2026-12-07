@@ -35,15 +35,17 @@ final class ZfaContextAbortedException implements Exception {
 ///
 /// A [ZfaContext] bundles the four cross-cutting concerns every async boundary
 /// in the kernel observes: distributed-tracing identity ([traceId] / [spanId]),
-/// a [deadline], a cooperative [CancellationToken] tree, and a [CostBudget].
-/// It also carries free-form [metadata] for correlation and the [clock] every
+/// a [deadline], a cooperative [CancellationToken] tree, and a [CostBudget]. A
+/// [costLedger] attaches the meter the work spends through, and then `budget` is
+/// read through that ledger, so recorded spend is what [isDone] enforces. It
+/// also carries free-form [metadata] for correlation and the [clock] every
 /// kernel time read goes through.
 ///
 /// Contexts are immutable and hierarchical: [child] derives a new context with
 /// a fresh span id, the same trace id, an inherited (never extended) deadline,
-/// a child cancellation token, and the same budget. This is the value that
-/// flows through the runtime so cancellation, deadlines and budget are enforced
-/// at async boundaries.
+/// a child cancellation token, and the same budget (through the same ledger).
+/// This is the value that flows through the runtime so cancellation, deadlines
+/// and budget are enforced at async boundaries.
 @immutable
 class ZfaContext {
   /// A root context with the given identity, deadline, cancellation and budget.
@@ -63,11 +65,12 @@ class ZfaContext {
   /// Every dimension is optional: [traceId] pins the trace identity (the span
   /// id defaults to it), [cancellation] supplies a pre-built token tree,
   /// [clock] pins the time source (proofs pass a [ZfaVirtualClock]), and
-  /// [deadline] / [budget] bound the work, and [costLedger] supplies a meter
-  /// whose ceilings become the budget when [budget] is omitted. Omitted
-  /// dimensions are minted fresh: new trace/span ids, no deadline, a fresh
-  /// root cancellation token, an unlimited budget, the system clock and empty
-  /// metadata.
+  /// [deadline] / [budget] bound the work. [costLedger] supplies the meter the
+  /// work spends through: when given, it owns [budget] — a [budget] passed
+  /// beside it is only the fixed value this context compares by, not the limit
+  /// enforced. Omitted dimensions are minted fresh: new trace/span ids, no
+  /// deadline, a fresh root cancellation token, an unlimited budget, the system
+  /// clock and empty metadata.
   factory ZfaContext.root({
     String? traceId,
     DateTime? deadline,
@@ -120,14 +123,15 @@ class ZfaContext {
 
   /// Derives a child context: a fresh [spanId] under the same [traceId], the
   /// same (never extended) [deadline], a child of [cancellation], the same
-  /// [budget], [metadata] merged over the parent's, and the same [clock].
+  /// [costLedger] — and therefore the same [budget] — [metadata] merged over the
+  /// parent's, and the same [clock].
   ZfaContext child({Map<String, Object>? metadata}) {
     return ZfaContext(
       traceId: traceId,
       spanId: _newId(clock.now, 2),
       deadline: deadline,
       cancellation: cancellation.newChild(),
-      budget: budget,
+      budget: _fixedBudget,
       costLedger: costLedger,
       metadata: <String, Object>{...this.metadata, ...?metadata},
       clock: clock,
@@ -143,7 +147,15 @@ class ZfaContext {
   /// Whether this context is cancelled, its deadline has passed, or its budget
   /// is exhausted.
   bool get isDone =>
-      cancellation.isCancelled || isExpired() || budget.isExhausted;
+      cancellation.isCancelled || isExpired() || _isBudgetExhausted;
+
+  /// Whether the enforced budget is spent, read without building a snapshot.
+  ///
+  /// [CostBudget.isExhausted] on the fixed budget, or
+  /// [ZfaCostLedger.isExhausted] when a meter owns it — [isDone] is probed at
+  /// every cooperative checkpoint, so this path must not allocate.
+  bool get _isBudgetExhausted =>
+      costLedger?.isExhausted ?? _fixedBudget.isExhausted;
 
   /// The cooperative checkpoint for an async boundary (ZFC-003).
   ///
@@ -178,8 +190,8 @@ class ZfaContext {
     if (isExpired()) {
       return AppFailure.timeout(message: 'Deadline exceeded');
     }
-    if (budget.isExhausted) {
-      return AppFailure.policyDenied(message: 'CostBudget exhausted: $budget');
+    if (_isBudgetExhausted) {
+      return budget.exhaustedFailure();
     }
     return null;
   }
