@@ -68,6 +68,28 @@ void main() {
       final rendered = baseline.toString();
       expect(rendered, contains('NoCachePolicy'));
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NoCachePolicyMockData.single(seed: 3);
+      expect(seededOnce, equals(NoCachePolicyMockData.single(seed: 3)));
+      final seededList = NoCachePolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NoCachePolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NoCachePolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NoCachePolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NoCachePolicyMockData.single(seed: 3)),
+      );
+    });
   });
   group('CacheFirstPolicy generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -136,6 +158,28 @@ void main() {
       final nullNullable_0 = CacheFirstPolicy.fromWire(nullNullable_0Wire);
       expect(nullNullable_0.isOk, isTrue);
       expect(nullNullable_0.valueOrNull?.ttl, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = CacheFirstPolicyMockData.single(seed: 3);
+      expect(seededOnce, equals(CacheFirstPolicyMockData.single(seed: 3)));
+      final seededList = CacheFirstPolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(CacheFirstPolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(CacheFirstPolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(CacheFirstPolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(CacheFirstPolicyMockData.single(seed: 3)),
+      );
     });
   });
   group('NetworkFirstPolicy generated contract', () {
@@ -208,6 +252,28 @@ void main() {
       expect(nullNullable_0.isOk, isTrue);
       expect(nullNullable_0.valueOrNull?.ttl, isNull);
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NetworkFirstPolicyMockData.single(seed: 3);
+      expect(seededOnce, equals(NetworkFirstPolicyMockData.single(seed: 3)));
+      final seededList = NetworkFirstPolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NetworkFirstPolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NetworkFirstPolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NetworkFirstPolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NetworkFirstPolicyMockData.single(seed: 3)),
+      );
+    });
   });
   group('StaleWhileRevalidatePolicy generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -274,6 +340,31 @@ void main() {
         isTrue,
       );
       expect(() => bad0.getOrThrow(), throwsStateError);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = StaleWhileRevalidatePolicyMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 3)),
+      );
+      final seededList = StaleWhileRevalidatePolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 3)),
+      );
     });
   });
   group('NoCachePolicy generated contract', () {
@@ -295,6 +386,28 @@ void main() {
       final rendered = baseline.toString();
       expect(rendered, contains('NoCachePolicy'));
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NoCachePolicyMockData.single(seed: 3);
+      expect(seededOnce, equals(NoCachePolicyMockData.single(seed: 3)));
+      final seededList = NoCachePolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NoCachePolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NoCachePolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NoCachePolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NoCachePolicyMockData.single(seed: 3)),
+      );
+    });
   });
   group('CacheFirstPolicy generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -363,6 +476,39 @@ void main() {
       final nullNullable_0 = CacheFirstPolicy.fromWire(nullNullable_0Wire);
       expect(nullNullable_0.isOk, isTrue);
       expect(nullNullable_0.valueOrNull?.ttl, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(CacheFirstPolicyFields.ttl.name, equals('ttl'));
+      expect(CacheFirstPolicyFields.ttl.jsonKey, equals('ttl'));
+      expect(CacheFirstPolicyFields.ttl.pointer, equals('/ttl'));
+      expect(CacheFirstPolicyFields.all.length, 1);
+      expect(CacheFirstPolicyFields.all.first.name, equals('ttl'));
+      expect(
+        CacheFirstPolicyFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'ttl'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = CacheFirstPolicyMockData.single(seed: 3);
+      expect(seededOnce, equals(CacheFirstPolicyMockData.single(seed: 3)));
+      final seededList = CacheFirstPolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(CacheFirstPolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(CacheFirstPolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(CacheFirstPolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(CacheFirstPolicyMockData.single(seed: 3)),
+      );
     });
   });
   group('NetworkFirstPolicy generated contract', () {
@@ -435,6 +581,39 @@ void main() {
       expect(nullNullable_0.isOk, isTrue);
       expect(nullNullable_0.valueOrNull?.ttl, isNull);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(NetworkFirstPolicyFields.ttl.name, equals('ttl'));
+      expect(NetworkFirstPolicyFields.ttl.jsonKey, equals('ttl'));
+      expect(NetworkFirstPolicyFields.ttl.pointer, equals('/ttl'));
+      expect(NetworkFirstPolicyFields.all.length, 1);
+      expect(NetworkFirstPolicyFields.all.first.name, equals('ttl'));
+      expect(
+        NetworkFirstPolicyFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'ttl'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NetworkFirstPolicyMockData.single(seed: 3);
+      expect(seededOnce, equals(NetworkFirstPolicyMockData.single(seed: 3)));
+      final seededList = NetworkFirstPolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NetworkFirstPolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NetworkFirstPolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NetworkFirstPolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NetworkFirstPolicyMockData.single(seed: 3)),
+      );
+    });
   });
   group('StaleWhileRevalidatePolicy generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -501,6 +680,45 @@ void main() {
         isTrue,
       );
       expect(() => bad0.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(StaleWhileRevalidatePolicyFields.maxAge.name, equals('maxAge'));
+      expect(StaleWhileRevalidatePolicyFields.maxAge.jsonKey, equals('maxAge'));
+      expect(
+        StaleWhileRevalidatePolicyFields.maxAge.pointer,
+        equals('/maxAge'),
+      );
+      expect(StaleWhileRevalidatePolicyFields.all.length, 1);
+      expect(StaleWhileRevalidatePolicyFields.all.first.name, equals('maxAge'));
+      expect(
+        StaleWhileRevalidatePolicyFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'maxAge'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = StaleWhileRevalidatePolicyMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 3)),
+      );
+      final seededList = StaleWhileRevalidatePolicyMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(StaleWhileRevalidatePolicyMockData.single(seed: 3)),
+      );
     });
   });
 }

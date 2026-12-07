@@ -79,6 +79,31 @@ void main() {
       final rendered = baseline.toString();
       expect(rendered, contains('InMemoryPersistenceDescriptor'));
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = InMemoryPersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = InMemoryPersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 3)),
+      );
+    });
   });
   group('HiveCePersistenceDescriptor generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -145,6 +170,35 @@ void main() {
         isTrue,
       );
       expect(() => bad0.getOrThrow(), throwsStateError);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = HiveCePersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = HiveCePersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        HiveCePersistenceDescriptorMockData.single(seed: 3),
+        isNot(equals(HiveCePersistenceDescriptorMockData.single(seed: 9))),
+      );
     });
   });
   group('SqlitePersistenceDescriptor generated contract', () {
@@ -351,6 +405,35 @@ void main() {
       );
       expect(() => bad4.getOrThrow(), throwsStateError);
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = SqlitePersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = SqlitePersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        SqlitePersistenceDescriptorMockData.single(seed: 3),
+        isNot(equals(SqlitePersistenceDescriptorMockData.single(seed: 9))),
+      );
+    });
   });
   group('FileWalPersistenceDescriptor generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -452,6 +535,35 @@ void main() {
         isTrue,
       );
       expect(() => bad1.getOrThrow(), throwsStateError);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = FileWalPersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = FileWalPersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        FileWalPersistenceDescriptorMockData.single(seed: 3),
+        isNot(equals(FileWalPersistenceDescriptorMockData.single(seed: 9))),
+      );
     });
   });
   group('InMemoryPersistenceDescriptor generated contract', () {
@@ -475,6 +587,31 @@ void main() {
       final rendered = baseline.toString();
       expect(rendered, contains('InMemoryPersistenceDescriptor'));
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = InMemoryPersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = InMemoryPersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(InMemoryPersistenceDescriptorMockData.single(seed: 3)),
+      );
+    });
   });
   group('HiveCePersistenceDescriptor generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -541,6 +678,55 @@ void main() {
         isTrue,
       );
       expect(() => bad0.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(HiveCePersistenceDescriptorFields.boxName.name, equals('boxName'));
+      expect(
+        HiveCePersistenceDescriptorFields.boxName.jsonKey,
+        equals('boxName'),
+      );
+      expect(
+        HiveCePersistenceDescriptorFields.boxName.pointer,
+        equals('/boxName'),
+      );
+      expect(HiveCePersistenceDescriptorFields.all.length, 1);
+      expect(
+        HiveCePersistenceDescriptorFields.all.first.name,
+        equals('boxName'),
+      );
+      expect(
+        HiveCePersistenceDescriptorFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'boxName'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = HiveCePersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = HiveCePersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        HiveCePersistenceDescriptorMockData.single(seed: 3),
+        isNot(equals(HiveCePersistenceDescriptorMockData.single(seed: 9))),
+      );
     });
   });
   group('SqlitePersistenceDescriptor generated contract', () {
@@ -747,6 +933,112 @@ void main() {
       );
       expect(() => bad4.getOrThrow(), throwsStateError);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(
+        SqlitePersistenceDescriptorFields.tasksTable.name,
+        equals('tasksTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.tasksTable.jsonKey,
+        equals('tasksTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.tasksTable.pointer,
+        equals('/tasksTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.checkpointsTable.name,
+        equals('checkpointsTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.checkpointsTable.jsonKey,
+        equals('checkpointsTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.checkpointsTable.pointer,
+        equals('/checkpointsTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.idempotencyTable.name,
+        equals('idempotencyTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.idempotencyTable.jsonKey,
+        equals('idempotencyTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.idempotencyTable.pointer,
+        equals('/idempotencyTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.journalTable.name,
+        equals('journalTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.journalTable.jsonKey,
+        equals('journalTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.journalTable.pointer,
+        equals('/journalTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.outboxTable.name,
+        equals('outboxTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.outboxTable.jsonKey,
+        equals('outboxTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.outboxTable.pointer,
+        equals('/outboxTable'),
+      );
+      expect(SqlitePersistenceDescriptorFields.all.length, 5);
+      expect(
+        SqlitePersistenceDescriptorFields.all.first.name,
+        equals('tasksTable'),
+      );
+      expect(
+        SqlitePersistenceDescriptorFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'tasksTable',
+          'checkpointsTable',
+          'idempotencyTable',
+          'journalTable',
+          'outboxTable',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = SqlitePersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = SqlitePersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(SqlitePersistenceDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        SqlitePersistenceDescriptorMockData.single(seed: 3),
+        isNot(equals(SqlitePersistenceDescriptorMockData.single(seed: 9))),
+      );
+    });
   });
   group('FileWalPersistenceDescriptor generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -848,6 +1140,70 @@ void main() {
         isTrue,
       );
       expect(() => bad1.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(
+        FileWalPersistenceDescriptorFields.directoryPath.name,
+        equals('directoryPath'),
+      );
+      expect(
+        FileWalPersistenceDescriptorFields.directoryPath.jsonKey,
+        equals('directoryPath'),
+      );
+      expect(
+        FileWalPersistenceDescriptorFields.directoryPath.pointer,
+        equals('/directoryPath'),
+      );
+      expect(
+        FileWalPersistenceDescriptorFields.schemaVersion.name,
+        equals('schemaVersion'),
+      );
+      expect(
+        FileWalPersistenceDescriptorFields.schemaVersion.jsonKey,
+        equals('schemaVersion'),
+      );
+      expect(
+        FileWalPersistenceDescriptorFields.schemaVersion.pointer,
+        equals('/schemaVersion'),
+      );
+      expect(FileWalPersistenceDescriptorFields.all.length, 2);
+      expect(
+        FileWalPersistenceDescriptorFields.all.first.name,
+        equals('directoryPath'),
+      );
+      expect(
+        FileWalPersistenceDescriptorFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'directoryPath', 'schemaVersion'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = FileWalPersistenceDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = FileWalPersistenceDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(FileWalPersistenceDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        FileWalPersistenceDescriptorMockData.single(seed: 3),
+        isNot(equals(FileWalPersistenceDescriptorMockData.single(seed: 9))),
+      );
     });
   });
 }

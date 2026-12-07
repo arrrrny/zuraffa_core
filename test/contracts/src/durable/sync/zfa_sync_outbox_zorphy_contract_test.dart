@@ -265,5 +265,79 @@ void main() {
       );
       expect(() => bad5.getOrThrow(), throwsStateError);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaOutboxEntryFields.entryId.name, equals('entryId'));
+      expect(ZfaOutboxEntryFields.entryId.jsonKey, equals('entryId'));
+      expect(ZfaOutboxEntryFields.entryId.pointer, equals('/entryId'));
+      expect(ZfaOutboxEntryFields.entityType.name, equals('entityType'));
+      expect(ZfaOutboxEntryFields.entityType.jsonKey, equals('entityType'));
+      expect(ZfaOutboxEntryFields.entityType.pointer, equals('/entityType'));
+      expect(ZfaOutboxEntryFields.entityKeyWire.name, equals('entityKeyWire'));
+      expect(
+        ZfaOutboxEntryFields.entityKeyWire.jsonKey,
+        equals('entityKeyWire'),
+      );
+      expect(
+        ZfaOutboxEntryFields.entityKeyWire.pointer,
+        equals('/entityKeyWire'),
+      );
+      expect(ZfaOutboxEntryFields.requestId.name, equals('requestId'));
+      expect(ZfaOutboxEntryFields.requestId.jsonKey, equals('requestId'));
+      expect(ZfaOutboxEntryFields.requestId.pointer, equals('/requestId'));
+      expect(ZfaOutboxEntryFields.patchWire.name, equals('patchWire'));
+      expect(ZfaOutboxEntryFields.patchWire.jsonKey, equals('patchWire'));
+      expect(ZfaOutboxEntryFields.patchWire.pointer, equals('/patchWire'));
+      expect(
+        ZfaOutboxEntryFields.createdAtMillis.name,
+        equals('createdAtMillis'),
+      );
+      expect(
+        ZfaOutboxEntryFields.createdAtMillis.jsonKey,
+        equals('createdAtMillis'),
+      );
+      expect(
+        ZfaOutboxEntryFields.createdAtMillis.pointer,
+        equals('/createdAtMillis'),
+      );
+      expect(ZfaOutboxEntryFields.all.length, 6);
+      expect(ZfaOutboxEntryFields.all.first.name, equals('entryId'));
+      expect(
+        ZfaOutboxEntryFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'entryId',
+          'entityType',
+          'entityKeyWire',
+          'requestId',
+          'patchWire',
+          'createdAtMillis',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaOutboxEntryMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaOutboxEntryMockData.single(seed: 3)));
+      final seededList = ZfaOutboxEntryMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaOutboxEntryMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaOutboxEntryMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaOutboxEntryMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaOutboxEntryMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaOutboxEntryMockData.single(seed: 3),
+        isNot(equals(ZfaOutboxEntryMockData.single(seed: 9))),
+      );
+    });
   });
 }

@@ -350,5 +350,117 @@ void main() {
       expect(nullNullable_7.isOk, isTrue);
       expect(nullNullable_7.valueOrNull?.completedAtMillis, isNull);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaIdempotencyRecordFields.requestId.name, equals('requestId'));
+      expect(ZfaIdempotencyRecordFields.requestId.jsonKey, equals('requestId'));
+      expect(
+        ZfaIdempotencyRecordFields.requestId.pointer,
+        equals('/requestId'),
+      );
+      expect(ZfaIdempotencyRecordFields.ownerId.name, equals('ownerId'));
+      expect(ZfaIdempotencyRecordFields.ownerId.jsonKey, equals('ownerId'));
+      expect(ZfaIdempotencyRecordFields.ownerId.pointer, equals('/ownerId'));
+      expect(
+        ZfaIdempotencyRecordFields.leaseExpiresAtMillis.name,
+        equals('leaseExpiresAtMillis'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.leaseExpiresAtMillis.jsonKey,
+        equals('leaseExpiresAtMillis'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.leaseExpiresAtMillis.pointer,
+        equals('/leaseExpiresAtMillis'),
+      );
+      expect(ZfaIdempotencyRecordFields.status.name, equals('status'));
+      expect(ZfaIdempotencyRecordFields.status.jsonKey, equals('status'));
+      expect(ZfaIdempotencyRecordFields.status.pointer, equals('/status'));
+      expect(
+        ZfaIdempotencyRecordFields.replayPolicy.name,
+        equals('replayPolicy'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.replayPolicy.jsonKey,
+        equals('replayPolicy'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.replayPolicy.pointer,
+        equals('/replayPolicy'),
+      );
+      expect(ZfaIdempotencyRecordFields.wireOutput.name, equals('wireOutput'));
+      expect(
+        ZfaIdempotencyRecordFields.wireOutput.jsonKey,
+        equals('wireOutput'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.wireOutput.pointer,
+        equals('/wireOutput'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.partialOutput.name,
+        equals('partialOutput'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.partialOutput.jsonKey,
+        equals('partialOutput'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.partialOutput.pointer,
+        equals('/partialOutput'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.completedAtMillis.name,
+        equals('completedAtMillis'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.completedAtMillis.jsonKey,
+        equals('completedAtMillis'),
+      );
+      expect(
+        ZfaIdempotencyRecordFields.completedAtMillis.pointer,
+        equals('/completedAtMillis'),
+      );
+      expect(ZfaIdempotencyRecordFields.all.length, 8);
+      expect(ZfaIdempotencyRecordFields.all.first.name, equals('requestId'));
+      expect(
+        ZfaIdempotencyRecordFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'requestId',
+          'ownerId',
+          'leaseExpiresAtMillis',
+          'status',
+          'replayPolicy',
+          'wireOutput',
+          'partialOutput',
+          'completedAtMillis',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaIdempotencyRecordMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaIdempotencyRecordMockData.single(seed: 3)));
+      final seededList = ZfaIdempotencyRecordMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaIdempotencyRecordMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaIdempotencyRecordMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaIdempotencyRecordMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaIdempotencyRecordMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaIdempotencyRecordMockData.single(seed: 3),
+        isNot(equals(ZfaIdempotencyRecordMockData.single(seed: 9))),
+      );
+    });
   });
 }

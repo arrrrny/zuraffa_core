@@ -244,5 +244,64 @@ void main() {
       );
       expect(() => bad5.getOrThrow(), throwsStateError);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaWalRecordFields.sequence.name, equals('sequence'));
+      expect(ZfaWalRecordFields.sequence.jsonKey, equals('sequence'));
+      expect(ZfaWalRecordFields.sequence.pointer, equals('/sequence'));
+      expect(ZfaWalRecordFields.intentName.name, equals('intentName'));
+      expect(ZfaWalRecordFields.intentName.jsonKey, equals('intentName'));
+      expect(ZfaWalRecordFields.intentName.pointer, equals('/intentName'));
+      expect(ZfaWalRecordFields.intentDigest.name, equals('intentDigest'));
+      expect(ZfaWalRecordFields.intentDigest.jsonKey, equals('intentDigest'));
+      expect(ZfaWalRecordFields.intentDigest.pointer, equals('/intentDigest'));
+      expect(ZfaWalRecordFields.wirePayload.name, equals('wirePayload'));
+      expect(ZfaWalRecordFields.wirePayload.jsonKey, equals('wirePayload'));
+      expect(ZfaWalRecordFields.wirePayload.pointer, equals('/wirePayload'));
+      expect(ZfaWalRecordFields.replaySafe.name, equals('replaySafe'));
+      expect(ZfaWalRecordFields.replaySafe.jsonKey, equals('replaySafe'));
+      expect(ZfaWalRecordFields.replaySafe.pointer, equals('/replaySafe'));
+      expect(ZfaWalRecordFields.status.name, equals('status'));
+      expect(ZfaWalRecordFields.status.jsonKey, equals('status'));
+      expect(ZfaWalRecordFields.status.pointer, equals('/status'));
+      expect(ZfaWalRecordFields.all.length, 6);
+      expect(ZfaWalRecordFields.all.first.name, equals('sequence'));
+      expect(
+        ZfaWalRecordFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'sequence',
+          'intentName',
+          'intentDigest',
+          'wirePayload',
+          'replaySafe',
+          'status',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaWalRecordMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaWalRecordMockData.single(seed: 3)));
+      final seededList = ZfaWalRecordMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaWalRecordMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaWalRecordMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaWalRecordMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaWalRecordMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaWalRecordMockData.single(seed: 3),
+        isNot(equals(ZfaWalRecordMockData.single(seed: 9))),
+      );
+    });
   });
 }

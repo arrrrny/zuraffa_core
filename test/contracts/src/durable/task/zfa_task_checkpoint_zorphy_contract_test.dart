@@ -215,6 +215,70 @@ void main() {
       );
       expect(() => bad4.getOrThrow(), throwsStateError);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaTaskRecordFields.taskId.name, equals('taskId'));
+      expect(ZfaTaskRecordFields.taskId.jsonKey, equals('taskId'));
+      expect(ZfaTaskRecordFields.taskId.pointer, equals('/taskId'));
+      expect(ZfaTaskRecordFields.taskName.name, equals('taskName'));
+      expect(ZfaTaskRecordFields.taskName.jsonKey, equals('taskName'));
+      expect(ZfaTaskRecordFields.taskName.pointer, equals('/taskName'));
+      expect(ZfaTaskRecordFields.taskVersion.name, equals('taskVersion'));
+      expect(ZfaTaskRecordFields.taskVersion.jsonKey, equals('taskVersion'));
+      expect(ZfaTaskRecordFields.taskVersion.pointer, equals('/taskVersion'));
+      expect(ZfaTaskRecordFields.status.name, equals('status'));
+      expect(ZfaTaskRecordFields.status.jsonKey, equals('status'));
+      expect(ZfaTaskRecordFields.status.pointer, equals('/status'));
+      expect(
+        ZfaTaskRecordFields.initialWireInput.name,
+        equals('initialWireInput'),
+      );
+      expect(
+        ZfaTaskRecordFields.initialWireInput.jsonKey,
+        equals('initialWireInput'),
+      );
+      expect(
+        ZfaTaskRecordFields.initialWireInput.pointer,
+        equals('/initialWireInput'),
+      );
+      expect(ZfaTaskRecordFields.all.length, 5);
+      expect(ZfaTaskRecordFields.all.first.name, equals('taskId'));
+      expect(
+        ZfaTaskRecordFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'taskId',
+          'taskName',
+          'taskVersion',
+          'status',
+          'initialWireInput',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaTaskRecordMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaTaskRecordMockData.single(seed: 3)));
+      final seededList = ZfaTaskRecordMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaTaskRecordMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaTaskRecordMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaTaskRecordMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaTaskRecordMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaTaskRecordMockData.single(seed: 3),
+        isNot(equals(ZfaTaskRecordMockData.single(seed: 9))),
+      );
+    });
   });
   group('ZfaTaskCheckpoint generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -577,6 +641,83 @@ void main() {
       final nullNullable_8 = ZfaTaskCheckpoint.fromWire(nullNullable_8Wire);
       expect(nullNullable_8.isOk, isTrue);
       expect(nullNullable_8.valueOrNull?.traceId, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaTaskCheckpointFields.taskId.name, equals('taskId'));
+      expect(ZfaTaskCheckpointFields.taskId.jsonKey, equals('taskId'));
+      expect(ZfaTaskCheckpointFields.taskId.pointer, equals('/taskId'));
+      expect(ZfaTaskCheckpointFields.taskName.name, equals('taskName'));
+      expect(ZfaTaskCheckpointFields.taskName.jsonKey, equals('taskName'));
+      expect(ZfaTaskCheckpointFields.taskName.pointer, equals('/taskName'));
+      expect(ZfaTaskCheckpointFields.taskVersion.name, equals('taskVersion'));
+      expect(
+        ZfaTaskCheckpointFields.taskVersion.jsonKey,
+        equals('taskVersion'),
+      );
+      expect(
+        ZfaTaskCheckpointFields.taskVersion.pointer,
+        equals('/taskVersion'),
+      );
+      expect(ZfaTaskCheckpointFields.phaseName.name, equals('phaseName'));
+      expect(ZfaTaskCheckpointFields.phaseName.jsonKey, equals('phaseName'));
+      expect(ZfaTaskCheckpointFields.phaseName.pointer, equals('/phaseName'));
+      expect(ZfaTaskCheckpointFields.phaseIndex.name, equals('phaseIndex'));
+      expect(ZfaTaskCheckpointFields.phaseIndex.jsonKey, equals('phaseIndex'));
+      expect(ZfaTaskCheckpointFields.phaseIndex.pointer, equals('/phaseIndex'));
+      expect(ZfaTaskCheckpointFields.status.name, equals('status'));
+      expect(ZfaTaskCheckpointFields.status.jsonKey, equals('status'));
+      expect(ZfaTaskCheckpointFields.status.pointer, equals('/status'));
+      expect(ZfaTaskCheckpointFields.wireInput.name, equals('wireInput'));
+      expect(ZfaTaskCheckpointFields.wireInput.jsonKey, equals('wireInput'));
+      expect(ZfaTaskCheckpointFields.wireInput.pointer, equals('/wireInput'));
+      expect(ZfaTaskCheckpointFields.wireOutput.name, equals('wireOutput'));
+      expect(ZfaTaskCheckpointFields.wireOutput.jsonKey, equals('wireOutput'));
+      expect(ZfaTaskCheckpointFields.wireOutput.pointer, equals('/wireOutput'));
+      expect(ZfaTaskCheckpointFields.traceId.name, equals('traceId'));
+      expect(ZfaTaskCheckpointFields.traceId.jsonKey, equals('traceId'));
+      expect(ZfaTaskCheckpointFields.traceId.pointer, equals('/traceId'));
+      expect(ZfaTaskCheckpointFields.all.length, 9);
+      expect(ZfaTaskCheckpointFields.all.first.name, equals('taskId'));
+      expect(
+        ZfaTaskCheckpointFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'taskId',
+          'taskName',
+          'taskVersion',
+          'phaseName',
+          'phaseIndex',
+          'status',
+          'wireInput',
+          'wireOutput',
+          'traceId',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaTaskCheckpointMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaTaskCheckpointMockData.single(seed: 3)));
+      final seededList = ZfaTaskCheckpointMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaTaskCheckpointMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaTaskCheckpointMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaTaskCheckpointMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaTaskCheckpointMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaTaskCheckpointMockData.single(seed: 3),
+        isNot(equals(ZfaTaskCheckpointMockData.single(seed: 9))),
+      );
     });
   });
 }

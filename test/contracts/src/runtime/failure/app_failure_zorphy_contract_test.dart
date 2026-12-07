@@ -306,6 +306,32 @@ void main() {
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NetworkFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(NetworkFailureMockData.single(seed: 3)));
+      final seededList = NetworkFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NetworkFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NetworkFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NetworkFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NetworkFailureMockData.single(seed: 3)),
+      );
+      expect(
+        NetworkFailureMockData.single(seed: 3),
+        isNot(equals(NetworkFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('TimeoutFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -479,6 +505,32 @@ void main() {
       final nullNullable_3 = TimeoutFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = TimeoutFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(TimeoutFailureMockData.single(seed: 3)));
+      final seededList = TimeoutFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(TimeoutFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(TimeoutFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(TimeoutFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(TimeoutFailureMockData.single(seed: 3)),
+      );
+      expect(
+        TimeoutFailureMockData.single(seed: 3),
+        isNot(equals(TimeoutFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('BoundaryViolationFailure generated contract', () {
@@ -697,6 +749,32 @@ void main() {
       final nullNullable_3 = CancelledFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = CancelledFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(CancelledFailureMockData.single(seed: 3)));
+      final seededList = CancelledFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(CancelledFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(CancelledFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(CancelledFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(CancelledFailureMockData.single(seed: 3)),
+      );
+      expect(
+        CancelledFailureMockData.single(seed: 3),
+        isNot(equals(CancelledFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('InterruptedFailure generated contract', () {
@@ -972,6 +1050,32 @@ void main() {
       final nullNullable_5 = InterruptedFailure.fromWire(nullNullable_5Wire);
       expect(nullNullable_5.isOk, isTrue);
       expect(nullNullable_5.valueOrNull?.partialOutput, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = InterruptedFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(InterruptedFailureMockData.single(seed: 3)));
+      final seededList = InterruptedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(InterruptedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(InterruptedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(InterruptedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(InterruptedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        InterruptedFailureMockData.single(seed: 3),
+        isNot(equals(InterruptedFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('CompositeAbortFailure generated contract', () {
@@ -1268,6 +1372,32 @@ void main() {
       );
       expect(() => bad5.getOrThrow(), throwsStateError);
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = CompositeAbortFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(CompositeAbortFailureMockData.single(seed: 3)));
+      final seededList = CompositeAbortFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(CompositeAbortFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(CompositeAbortFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(CompositeAbortFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(CompositeAbortFailureMockData.single(seed: 3)),
+      );
+      expect(
+        CompositeAbortFailureMockData.single(seed: 3),
+        isNot(equals(CompositeAbortFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('ConflictFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -1442,6 +1572,32 @@ void main() {
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ConflictFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(ConflictFailureMockData.single(seed: 3)));
+      final seededList = ConflictFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ConflictFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ConflictFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ConflictFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ConflictFailureMockData.single(seed: 3)),
+      );
+      expect(
+        ConflictFailureMockData.single(seed: 3),
+        isNot(equals(ConflictFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('NotFoundFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -1615,6 +1771,32 @@ void main() {
       final nullNullable_3 = NotFoundFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NotFoundFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(NotFoundFailureMockData.single(seed: 3)));
+      final seededList = NotFoundFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NotFoundFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NotFoundFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NotFoundFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NotFoundFailureMockData.single(seed: 3)),
+      );
+      expect(
+        NotFoundFailureMockData.single(seed: 3),
+        isNot(equals(NotFoundFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('PolicyDeniedFailure generated contract', () {
@@ -1796,6 +1978,32 @@ void main() {
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
     });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = PolicyDeniedFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(PolicyDeniedFailureMockData.single(seed: 3)));
+      final seededList = PolicyDeniedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(PolicyDeniedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(PolicyDeniedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(PolicyDeniedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(PolicyDeniedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        PolicyDeniedFailureMockData.single(seed: 3),
+        isNot(equals(PolicyDeniedFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('StorageFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -1969,6 +2177,32 @@ void main() {
       final nullNullable_3 = StorageFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = StorageFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(StorageFailureMockData.single(seed: 3)));
+      final seededList = StorageFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(StorageFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(StorageFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(StorageFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(StorageFailureMockData.single(seed: 3)),
+      );
+      expect(
+        StorageFailureMockData.single(seed: 3),
+        isNot(equals(StorageFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('UnexpectedFailure generated contract', () {
@@ -2147,6 +2381,32 @@ void main() {
       final nullNullable_3 = UnexpectedFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = UnexpectedFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(UnexpectedFailureMockData.single(seed: 3)));
+      final seededList = UnexpectedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(UnexpectedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(UnexpectedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(UnexpectedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(UnexpectedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        UnexpectedFailureMockData.single(seed: 3),
+        isNot(equals(UnexpectedFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('NetworkFailure generated contract', () {
@@ -2322,6 +2582,52 @@ void main() {
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(NetworkFailureFields.message.name, equals('message'));
+      expect(NetworkFailureFields.message.jsonKey, equals('message'));
+      expect(NetworkFailureFields.message.pointer, equals('/message'));
+      expect(NetworkFailureFields.traceId.name, equals('traceId'));
+      expect(NetworkFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(NetworkFailureFields.traceId.pointer, equals('/traceId'));
+      expect(NetworkFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(NetworkFailureFields.isRetryable.jsonKey, equals('isRetryable'));
+      expect(NetworkFailureFields.isRetryable.pointer, equals('/isRetryable'));
+      expect(NetworkFailureFields.code.name, equals('code'));
+      expect(NetworkFailureFields.code.jsonKey, equals('code'));
+      expect(NetworkFailureFields.code.pointer, equals('/code'));
+      expect(NetworkFailureFields.all.length, 4);
+      expect(NetworkFailureFields.all.first.name, equals('message'));
+      expect(
+        NetworkFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NetworkFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(NetworkFailureMockData.single(seed: 3)));
+      final seededList = NetworkFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NetworkFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NetworkFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NetworkFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NetworkFailureMockData.single(seed: 3)),
+      );
+      expect(
+        NetworkFailureMockData.single(seed: 3),
+        isNot(equals(NetworkFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('TimeoutFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -2495,6 +2801,52 @@ void main() {
       final nullNullable_3 = TimeoutFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(TimeoutFailureFields.message.name, equals('message'));
+      expect(TimeoutFailureFields.message.jsonKey, equals('message'));
+      expect(TimeoutFailureFields.message.pointer, equals('/message'));
+      expect(TimeoutFailureFields.traceId.name, equals('traceId'));
+      expect(TimeoutFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(TimeoutFailureFields.traceId.pointer, equals('/traceId'));
+      expect(TimeoutFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(TimeoutFailureFields.isRetryable.jsonKey, equals('isRetryable'));
+      expect(TimeoutFailureFields.isRetryable.pointer, equals('/isRetryable'));
+      expect(TimeoutFailureFields.code.name, equals('code'));
+      expect(TimeoutFailureFields.code.jsonKey, equals('code'));
+      expect(TimeoutFailureFields.code.pointer, equals('/code'));
+      expect(TimeoutFailureFields.all.length, 4);
+      expect(TimeoutFailureFields.all.first.name, equals('message'));
+      expect(
+        TimeoutFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = TimeoutFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(TimeoutFailureMockData.single(seed: 3)));
+      final seededList = TimeoutFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(TimeoutFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(TimeoutFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(TimeoutFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(TimeoutFailureMockData.single(seed: 3)),
+      );
+      expect(
+        TimeoutFailureMockData.single(seed: 3),
+        isNot(equals(TimeoutFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('BoundaryViolationFailure generated contract', () {
@@ -2713,6 +3065,55 @@ void main() {
       final nullNullable_3 = CancelledFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(CancelledFailureFields.message.name, equals('message'));
+      expect(CancelledFailureFields.message.jsonKey, equals('message'));
+      expect(CancelledFailureFields.message.pointer, equals('/message'));
+      expect(CancelledFailureFields.traceId.name, equals('traceId'));
+      expect(CancelledFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(CancelledFailureFields.traceId.pointer, equals('/traceId'));
+      expect(CancelledFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(CancelledFailureFields.isRetryable.jsonKey, equals('isRetryable'));
+      expect(
+        CancelledFailureFields.isRetryable.pointer,
+        equals('/isRetryable'),
+      );
+      expect(CancelledFailureFields.code.name, equals('code'));
+      expect(CancelledFailureFields.code.jsonKey, equals('code'));
+      expect(CancelledFailureFields.code.pointer, equals('/code'));
+      expect(CancelledFailureFields.all.length, 4);
+      expect(CancelledFailureFields.all.first.name, equals('message'));
+      expect(
+        CancelledFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = CancelledFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(CancelledFailureMockData.single(seed: 3)));
+      final seededList = CancelledFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(CancelledFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(CancelledFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(CancelledFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(CancelledFailureMockData.single(seed: 3)),
+      );
+      expect(
+        CancelledFailureMockData.single(seed: 3),
+        isNot(equals(CancelledFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('InterruptedFailure generated contract', () {
@@ -2988,6 +3389,80 @@ void main() {
       final nullNullable_5 = InterruptedFailure.fromWire(nullNullable_5Wire);
       expect(nullNullable_5.isOk, isTrue);
       expect(nullNullable_5.valueOrNull?.partialOutput, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(InterruptedFailureFields.message.name, equals('message'));
+      expect(InterruptedFailureFields.message.jsonKey, equals('message'));
+      expect(InterruptedFailureFields.message.pointer, equals('/message'));
+      expect(InterruptedFailureFields.traceId.name, equals('traceId'));
+      expect(InterruptedFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(InterruptedFailureFields.traceId.pointer, equals('/traceId'));
+      expect(InterruptedFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(
+        InterruptedFailureFields.isRetryable.jsonKey,
+        equals('isRetryable'),
+      );
+      expect(
+        InterruptedFailureFields.isRetryable.pointer,
+        equals('/isRetryable'),
+      );
+      expect(InterruptedFailureFields.code.name, equals('code'));
+      expect(InterruptedFailureFields.code.jsonKey, equals('code'));
+      expect(InterruptedFailureFields.code.pointer, equals('/code'));
+      expect(InterruptedFailureFields.requestId.name, equals('requestId'));
+      expect(InterruptedFailureFields.requestId.jsonKey, equals('requestId'));
+      expect(InterruptedFailureFields.requestId.pointer, equals('/requestId'));
+      expect(
+        InterruptedFailureFields.partialOutput.name,
+        equals('partialOutput'),
+      );
+      expect(
+        InterruptedFailureFields.partialOutput.jsonKey,
+        equals('partialOutput'),
+      );
+      expect(
+        InterruptedFailureFields.partialOutput.pointer,
+        equals('/partialOutput'),
+      );
+      expect(InterruptedFailureFields.all.length, 6);
+      expect(InterruptedFailureFields.all.first.name, equals('message'));
+      expect(
+        InterruptedFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'requestId',
+          'partialOutput',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = InterruptedFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(InterruptedFailureMockData.single(seed: 3)));
+      final seededList = InterruptedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(InterruptedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(InterruptedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(InterruptedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(InterruptedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        InterruptedFailureMockData.single(seed: 3),
+        isNot(equals(InterruptedFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('CompositeAbortFailure generated contract', () {
@@ -3284,6 +3759,83 @@ void main() {
       );
       expect(() => bad5.getOrThrow(), throwsStateError);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(CompositeAbortFailureFields.message.name, equals('message'));
+      expect(CompositeAbortFailureFields.message.jsonKey, equals('message'));
+      expect(CompositeAbortFailureFields.message.pointer, equals('/message'));
+      expect(CompositeAbortFailureFields.traceId.name, equals('traceId'));
+      expect(CompositeAbortFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(CompositeAbortFailureFields.traceId.pointer, equals('/traceId'));
+      expect(
+        CompositeAbortFailureFields.isRetryable.name,
+        equals('isRetryable'),
+      );
+      expect(
+        CompositeAbortFailureFields.isRetryable.jsonKey,
+        equals('isRetryable'),
+      );
+      expect(
+        CompositeAbortFailureFields.isRetryable.pointer,
+        equals('/isRetryable'),
+      );
+      expect(CompositeAbortFailureFields.code.name, equals('code'));
+      expect(CompositeAbortFailureFields.code.jsonKey, equals('code'));
+      expect(CompositeAbortFailureFields.code.pointer, equals('/code'));
+      expect(CompositeAbortFailureFields.failures.name, equals('failures'));
+      expect(CompositeAbortFailureFields.failures.jsonKey, equals('failures'));
+      expect(CompositeAbortFailureFields.failures.pointer, equals('/failures'));
+      expect(
+        CompositeAbortFailureFields.attemptedCompensations.name,
+        equals('attemptedCompensations'),
+      );
+      expect(
+        CompositeAbortFailureFields.attemptedCompensations.jsonKey,
+        equals('attemptedCompensations'),
+      );
+      expect(
+        CompositeAbortFailureFields.attemptedCompensations.pointer,
+        equals('/attemptedCompensations'),
+      );
+      expect(CompositeAbortFailureFields.all.length, 6);
+      expect(CompositeAbortFailureFields.all.first.name, equals('message'));
+      expect(
+        CompositeAbortFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'failures',
+          'attemptedCompensations',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = CompositeAbortFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(CompositeAbortFailureMockData.single(seed: 3)));
+      final seededList = CompositeAbortFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(CompositeAbortFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(CompositeAbortFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(CompositeAbortFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(CompositeAbortFailureMockData.single(seed: 3)),
+      );
+      expect(
+        CompositeAbortFailureMockData.single(seed: 3),
+        isNot(equals(CompositeAbortFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('ConflictFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -3458,6 +4010,52 @@ void main() {
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ConflictFailureFields.message.name, equals('message'));
+      expect(ConflictFailureFields.message.jsonKey, equals('message'));
+      expect(ConflictFailureFields.message.pointer, equals('/message'));
+      expect(ConflictFailureFields.traceId.name, equals('traceId'));
+      expect(ConflictFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(ConflictFailureFields.traceId.pointer, equals('/traceId'));
+      expect(ConflictFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(ConflictFailureFields.isRetryable.jsonKey, equals('isRetryable'));
+      expect(ConflictFailureFields.isRetryable.pointer, equals('/isRetryable'));
+      expect(ConflictFailureFields.code.name, equals('code'));
+      expect(ConflictFailureFields.code.jsonKey, equals('code'));
+      expect(ConflictFailureFields.code.pointer, equals('/code'));
+      expect(ConflictFailureFields.all.length, 4);
+      expect(ConflictFailureFields.all.first.name, equals('message'));
+      expect(
+        ConflictFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ConflictFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(ConflictFailureMockData.single(seed: 3)));
+      final seededList = ConflictFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ConflictFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ConflictFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ConflictFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ConflictFailureMockData.single(seed: 3)),
+      );
+      expect(
+        ConflictFailureMockData.single(seed: 3),
+        isNot(equals(ConflictFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('NotFoundFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -3631,6 +4229,52 @@ void main() {
       final nullNullable_3 = NotFoundFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(NotFoundFailureFields.message.name, equals('message'));
+      expect(NotFoundFailureFields.message.jsonKey, equals('message'));
+      expect(NotFoundFailureFields.message.pointer, equals('/message'));
+      expect(NotFoundFailureFields.traceId.name, equals('traceId'));
+      expect(NotFoundFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(NotFoundFailureFields.traceId.pointer, equals('/traceId'));
+      expect(NotFoundFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(NotFoundFailureFields.isRetryable.jsonKey, equals('isRetryable'));
+      expect(NotFoundFailureFields.isRetryable.pointer, equals('/isRetryable'));
+      expect(NotFoundFailureFields.code.name, equals('code'));
+      expect(NotFoundFailureFields.code.jsonKey, equals('code'));
+      expect(NotFoundFailureFields.code.pointer, equals('/code'));
+      expect(NotFoundFailureFields.all.length, 4);
+      expect(NotFoundFailureFields.all.first.name, equals('message'));
+      expect(
+        NotFoundFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = NotFoundFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(NotFoundFailureMockData.single(seed: 3)));
+      final seededList = NotFoundFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(NotFoundFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(NotFoundFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(NotFoundFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(NotFoundFailureMockData.single(seed: 3)),
+      );
+      expect(
+        NotFoundFailureMockData.single(seed: 3),
+        isNot(equals(NotFoundFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('PolicyDeniedFailure generated contract', () {
@@ -3812,6 +4456,58 @@ void main() {
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
     });
+    test('describes every field with its own wire key and pointer', () {
+      expect(PolicyDeniedFailureFields.message.name, equals('message'));
+      expect(PolicyDeniedFailureFields.message.jsonKey, equals('message'));
+      expect(PolicyDeniedFailureFields.message.pointer, equals('/message'));
+      expect(PolicyDeniedFailureFields.traceId.name, equals('traceId'));
+      expect(PolicyDeniedFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(PolicyDeniedFailureFields.traceId.pointer, equals('/traceId'));
+      expect(PolicyDeniedFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(
+        PolicyDeniedFailureFields.isRetryable.jsonKey,
+        equals('isRetryable'),
+      );
+      expect(
+        PolicyDeniedFailureFields.isRetryable.pointer,
+        equals('/isRetryable'),
+      );
+      expect(PolicyDeniedFailureFields.code.name, equals('code'));
+      expect(PolicyDeniedFailureFields.code.jsonKey, equals('code'));
+      expect(PolicyDeniedFailureFields.code.pointer, equals('/code'));
+      expect(PolicyDeniedFailureFields.all.length, 4);
+      expect(PolicyDeniedFailureFields.all.first.name, equals('message'));
+      expect(
+        PolicyDeniedFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = PolicyDeniedFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(PolicyDeniedFailureMockData.single(seed: 3)));
+      final seededList = PolicyDeniedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(PolicyDeniedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(PolicyDeniedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(PolicyDeniedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(PolicyDeniedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        PolicyDeniedFailureMockData.single(seed: 3),
+        isNot(equals(PolicyDeniedFailureMockData.single(seed: 9))),
+      );
+    });
   });
   group('StorageFailure generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
@@ -3985,6 +4681,52 @@ void main() {
       final nullNullable_3 = StorageFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(StorageFailureFields.message.name, equals('message'));
+      expect(StorageFailureFields.message.jsonKey, equals('message'));
+      expect(StorageFailureFields.message.pointer, equals('/message'));
+      expect(StorageFailureFields.traceId.name, equals('traceId'));
+      expect(StorageFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(StorageFailureFields.traceId.pointer, equals('/traceId'));
+      expect(StorageFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(StorageFailureFields.isRetryable.jsonKey, equals('isRetryable'));
+      expect(StorageFailureFields.isRetryable.pointer, equals('/isRetryable'));
+      expect(StorageFailureFields.code.name, equals('code'));
+      expect(StorageFailureFields.code.jsonKey, equals('code'));
+      expect(StorageFailureFields.code.pointer, equals('/code'));
+      expect(StorageFailureFields.all.length, 4);
+      expect(StorageFailureFields.all.first.name, equals('message'));
+      expect(
+        StorageFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = StorageFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(StorageFailureMockData.single(seed: 3)));
+      final seededList = StorageFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(StorageFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(StorageFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(StorageFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(StorageFailureMockData.single(seed: 3)),
+      );
+      expect(
+        StorageFailureMockData.single(seed: 3),
+        isNot(equals(StorageFailureMockData.single(seed: 9))),
+      );
     });
   });
   group('UnexpectedFailure generated contract', () {
@@ -4163,6 +4905,58 @@ void main() {
       final nullNullable_3 = UnexpectedFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(UnexpectedFailureFields.message.name, equals('message'));
+      expect(UnexpectedFailureFields.message.jsonKey, equals('message'));
+      expect(UnexpectedFailureFields.message.pointer, equals('/message'));
+      expect(UnexpectedFailureFields.traceId.name, equals('traceId'));
+      expect(UnexpectedFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(UnexpectedFailureFields.traceId.pointer, equals('/traceId'));
+      expect(UnexpectedFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(
+        UnexpectedFailureFields.isRetryable.jsonKey,
+        equals('isRetryable'),
+      );
+      expect(
+        UnexpectedFailureFields.isRetryable.pointer,
+        equals('/isRetryable'),
+      );
+      expect(UnexpectedFailureFields.code.name, equals('code'));
+      expect(UnexpectedFailureFields.code.jsonKey, equals('code'));
+      expect(UnexpectedFailureFields.code.pointer, equals('/code'));
+      expect(UnexpectedFailureFields.all.length, 4);
+      expect(UnexpectedFailureFields.all.first.name, equals('message'));
+      expect(
+        UnexpectedFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = UnexpectedFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(UnexpectedFailureMockData.single(seed: 3)));
+      final seededList = UnexpectedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(UnexpectedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(UnexpectedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(UnexpectedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(UnexpectedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        UnexpectedFailureMockData.single(seed: 3),
+        isNot(equals(UnexpectedFailureMockData.single(seed: 9))),
+      );
     });
   });
 }
