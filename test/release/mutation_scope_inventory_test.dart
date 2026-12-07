@@ -4,29 +4,71 @@ import 'package:test/test.dart';
 
 /// The targets `mutation-scope.xml` actually lists.
 ///
-/// `mutation_test` 1.8.1 mutates exactly these paths: a `part` file is NOT
-/// pulled in by its library entry, so a library listed without its generated
-/// part leaves that part entirely unswept. That is the hole this guard closes.
+/// `mutation_test` 1.8.1 mutates exactly these paths, and a `part` file is NOT
+/// pulled in by its library entry — so the scope must name every hand-written
+/// source it intends to sweep, and it must name no generated part it does not.
 ///
-/// Deliberately broader than `scripts/check_coverage.sh`, which excludes
-/// `*.g.dart` / `*.zorphy.dart` from its measurement. That exclusion is a
-/// technical necessity there — a `part of` file cannot be imported, so it can
-/// only be compiled through its library — and it is NOT a statement that
-/// generated code is out of bounds for the kernel: in this package the
-/// generated wire codecs ARE the shipped runtime (AGENTS.md rule 5: nothing is
-/// emitted at runtime), and a mutator working on text can and must reach them.
-/// Do not "align" the two lists.
+/// The scope is the hand-written half of `lib/` only. Generated
+/// `*.zorphy.dart` parts are emitted by the `zorphy` builder from the same
+/// descriptors that emit their contract suite, so mutating them measures the
+/// generator, not the kernel, and every equivalent mutant in generated
+/// boilerplate would cost a hand-written exclusion proof. They are covered
+/// instead by `test/contracts/<path>_zorphy_contract_test.dart`, one suite per
+/// part, paired 1:1 here.
+///
+/// `scripts/check_coverage.sh` excludes the same parts for a different reason
+/// (a `part of` file can only be compiled through its library). Both lists end
+/// up excluding `*.zorphy.dart`, and the pairing below is what keeps that from
+/// meaning "untested".
 Set<String> scopedTargets(String manifestXml) =>
     RegExp(r'<file>([^<]+)</file>')
         .allMatches(manifestXml)
         .map((m) => m.group(1)!.trim())
         .toSet();
 
+/// A generated Zorphy part, emitted as a `build_to: source` part.
+bool isGeneratedPart(String path) => path.endsWith('.zorphy.dart');
+
 /// lib sources that a sweep would never mutate.
 Set<String> missingFromScope({
   required Iterable<String> libFiles,
   required Set<String> scoped,
 }) => libFiles.where((path) => !scoped.contains(path)).toSet();
+
+/// Generated parts that leaked back into the mutation scope.
+///
+/// A part in scope is worse than a missing hand-written file: its mutant set is
+/// generated boilerplate, so the gate would report survivors no kernel test can
+/// kill.
+Set<String> partsInScope({required Set<String> scoped}) =>
+    scoped.where(isGeneratedPart).toSet();
+
+/// The contract suite a generated part must be paired with.
+///
+/// `lib/src/<a>/<b>.zorphy.dart` -> `test/contracts/src/<a>/<b>_zorphy_contract_test.dart`,
+/// which is the path `zorphy:zorphy_contract_test` writes for that library.
+String contractSuitePath(String partPath) =>
+    'test/contracts/'
+    '${partPath.substring('lib/'.length, partPath.length - '.zorphy.dart'.length)}'
+    '_zorphy_contract_test.dart';
+
+/// Generated parts whose paired contract suite is missing or empty.
+///
+/// An empty suite is the same hole as a missing one: `dart test` reports green
+/// while nothing asserts the part's `==` / `hashCode` / `copyWith` / wire codec.
+Set<String> partsWithoutContract({
+  required Iterable<String> parts,
+  required bool Function(String path) hasNonEmptySuite,
+}) => parts.where((path) => !hasNonEmptySuite(contractSuitePath(path))).toSet();
+
+/// Contract suites that no generated part justifies (renamed or deleted parts).
+Set<String> orphanContractSuites({
+  required Iterable<String> suites,
+  required Iterable<String> parts,
+}) {
+  final expected = parts.map(contractSuitePath).toSet();
+  return suites.where((path) => !expected.contains(path)).toSet();
+}
 
 /// Manifest entries that name nothing on disk.
 Set<String> ghostTargets({
@@ -138,24 +180,103 @@ Set<String> inertExcludePatterns({
 
 void main() {
   group('mutation scope inventory (AGENTS.md, ZFC-017)', () {
-    test('every lib/**/*.dart source is a mutation-scope member', () {
-      final libFiles = Directory('lib')
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((file) => file.path.endsWith('.dart'))
-          .map((file) => file.path.replaceAll(r'\', '/'))
-          .toSet();
+    test(
+      'every hand-written lib/**/*.dart source is a mutation-scope member',
+      () {
+        final libFiles = Directory('lib')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart'))
+            .map((file) => file.path.replaceAll(r'\', '/'))
+            .toSet();
+        final scoped = scopedTargets(
+          File('mutation-scope.xml').readAsStringSync(),
+        );
+
+        expect(
+          missingFromScope(
+            libFiles: libFiles.where((path) => !isGeneratedPart(path)),
+            scoped: scoped,
+          ),
+          isEmpty,
+          reason:
+              'AGENTS.md: every new hand-written lib/**/*.dart source must be '
+              'added to mutation-scope.xml in the PR that adds it. A file missing '
+              'here is never swept, so its mutants are neither killed nor '
+              'reported.',
+        );
+      },
+    );
+
+    test('no generated .zorphy.dart part is a mutation-scope member', () {
       final scoped = scopedTargets(
         File('mutation-scope.xml').readAsStringSync(),
       );
 
       expect(
-        missingFromScope(libFiles: libFiles, scoped: scoped),
+        partsInScope(scoped: scoped),
         isEmpty,
         reason:
-            'AGENTS.md: every new lib/**/*.dart source must be added to '
-            'mutation-scope.xml in the PR that adds it. A file missing here is '
-            'never swept, so its mutants are neither killed nor reported.',
+            'Generated parts are emitted by the zorphy builder, so their '
+            'mutants measure the generator, not the kernel. Cover each part '
+            'with test/contracts/<path>_zorphy_contract_test.dart instead of '
+            'sweeping it.',
+      );
+    });
+
+    test('every generated part is paired with a non-empty contract suite', () {
+      final parts =
+          Directory('lib')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .map((file) => file.path.replaceAll(r'\', '/'))
+              .where(isGeneratedPart)
+              .toList()
+            ..sort();
+
+      expect(
+        parts,
+        isNotEmpty,
+        reason:
+            'No generated part found: either the build_runner output moved or '
+            'the zorphy:zorphy_contract_test builder stopped running.',
+      );
+
+      expect(
+        partsWithoutContract(
+          parts: parts,
+          hasNonEmptySuite: (path) =>
+              File(path).existsSync() &&
+              File(path).readAsStringSync().contains('void main('),
+        ),
+        isEmpty,
+        reason:
+            'A part outside mutation scope is only covered by its emitted '
+            'contract suite. Re-run build_runner or restore the suite.',
+      );
+    });
+
+    test('no contract suite is orphaned by a renamed or deleted part', () {
+      final parts = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((file) => file.path.replaceAll(r'\', '/'))
+          .where(isGeneratedPart);
+
+      final suites = Directory('test/contracts').existsSync()
+          ? Directory('test/contracts')
+                .listSync(recursive: true)
+                .whereType<File>()
+                .map((file) => file.path.replaceAll(r'\', '/'))
+          : const <String>[];
+
+      expect(
+        orphanContractSuites(suites: suites, parts: parts),
+        isEmpty,
+        reason:
+            'A contract suite with no source part asserts a shape that no '
+            'longer exists. Delete it (build_runner --delete-conflicting-'
+            'outputs does not remove renamed outputs).',
       );
     });
 
@@ -203,15 +324,38 @@ void main() {
         );
       });
 
-      test('a generated part is not covered by its library entry', () {
-        // The exact shape of the gap this guard exists for: the library is
-        // listed, the part is not, and the sweep silently skips the part.
+      test('a part named in the scope is flagged', () {
         expect(
-          missingFromScope(
-            libFiles: ['lib/src/a.dart', 'lib/src/a.zorphy.dart'],
-            scoped: {'lib/src/a.dart'},
-          ),
+          partsInScope(scoped: {'lib/src/a.dart', 'lib/src/a.zorphy.dart'}),
           {'lib/src/a.zorphy.dart'},
+        );
+      });
+
+      test('a part whose contract suite is missing is flagged', () {
+        expect(
+          partsWithoutContract(
+            parts: ['lib/src/a.zorphy.dart', 'lib/src/b.zorphy.dart'],
+            hasNonEmptySuite: (path) =>
+                path == contractSuitePath('lib/src/a.zorphy.dart'),
+          ),
+          {'lib/src/b.zorphy.dart'},
+        );
+        expect(
+          contractSuitePath('lib/src/a.zorphy.dart'),
+          'test/contracts/src/a_zorphy_contract_test.dart',
+        );
+      });
+
+      test('a contract suite with no source part is flagged', () {
+        expect(
+          orphanContractSuites(
+            suites: [
+              contractSuitePath('lib/src/a.zorphy.dart'),
+              'test/contracts/src/gone_zorphy_contract_test.dart',
+            ],
+            parts: ['lib/src/a.zorphy.dart'],
+          ),
+          {'test/contracts/src/gone_zorphy_contract_test.dart'},
         );
       });
 

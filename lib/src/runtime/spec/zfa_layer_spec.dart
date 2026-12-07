@@ -4,7 +4,7 @@
 /// to emit a host: which persistence backend, which capability services, which
 /// replica link, and how the DI bootstrap, testing contract and Flutter bridge
 /// are wired. The variant sub-descriptors are enums (value semantics, exhaustive
-/// `switch`); the structural sub-descriptors are `@immutable` value objects.
+/// `switch`); the structural sub-descriptors are Zorphy value archetypes.
 ///
 /// The one exception is [ZfaPersistenceDescriptor]: it carries per-target
 /// metadata (a Hive box name, SQLite table names, a WAL directory), which a
@@ -12,10 +12,14 @@
 /// row 6) — its four leaves are generated `@ZorphyValue` archetypes with value
 /// equality and a wire codec.
 ///
-/// The rest of the vocabulary is hand-written and consumed at codegen time as
-/// immutable Dart values — no other descriptor serializes across a wire yet, so
-/// none carries a generated `ZorphyValue` codec. A codec is added when a
-/// factory first serializes one.
+/// The structural descriptors are archetypes, not hand-written value objects:
+/// a class whose entire content is fields with equality, `hashCode` and
+/// `toString` written by hand is generator work wearing a human's handwriting.
+/// `ZorphyValue` owns that surface (equality, `copyWith`, lenses, the wire codec
+/// and the mock seeder), so it is generated — and the generated part is covered
+/// by an emitted contract suite instead of by mutation scope. Only the
+/// vocabulary that is not plain data stays hand-written: the enums (exhaustive
+/// `switch`) and [`ZfaMisuseError`], which is a throwable the emitters throw.
 library;
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -213,8 +217,9 @@ enum ZfaLinkDescriptor {
 /// [entrypoint] is the function the generated composition root calls to build
 /// the container; [eagerSingletons] controls whether singletons are built up
 /// front or on first resolve.
+@ZorphyValue()
 @immutable
-final class ZfaDiBootstrapDescriptor {
+class $ZfaDiBootstrapDescriptor {
   /// The composition-root entrypoint function name.
   final String entrypoint;
 
@@ -222,25 +227,10 @@ final class ZfaDiBootstrapDescriptor {
   final bool eagerSingletons;
 
   /// A DI bootstrap descriptor.
-  const ZfaDiBootstrapDescriptor({
+  const $ZfaDiBootstrapDescriptor({
     required this.entrypoint,
     this.eagerSingletons = true,
   });
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ZfaDiBootstrapDescriptor &&
-          other.entrypoint == entrypoint &&
-          other.eagerSingletons == eagerSingletons;
-
-  @override
-  int get hashCode => Object.hash(entrypoint, eagerSingletons);
-
-  @override
-  String toString() =>
-      'ZfaDiBootstrapDescriptor(entrypoint: $entrypoint, '
-      'eagerSingletons: $eagerSingletons)';
 }
 
 /// The testing contract a self-host spec generates (ZFC-020).
@@ -248,8 +238,9 @@ final class ZfaDiBootstrapDescriptor {
 /// [injectFakes] swaps real providers for in-memory fakes under test;
 /// [deterministicClock] pins the clock to a controllable source so time-based
 /// flows are reproducible.
+@ZorphyValue()
 @immutable
-final class ZfaTestingContract {
+class $ZfaTestingContract {
   /// Whether providers are replaced with fakes under test.
   final bool injectFakes;
 
@@ -257,33 +248,19 @@ final class ZfaTestingContract {
   final bool deterministicClock;
 
   /// A testing contract.
-  const ZfaTestingContract({
+  const $ZfaTestingContract({
     this.injectFakes = true,
     this.deterministicClock = true,
   });
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ZfaTestingContract &&
-          other.injectFakes == injectFakes &&
-          other.deterministicClock == deterministicClock;
-
-  @override
-  int get hashCode => Object.hash(injectFakes, deterministicClock);
-
-  @override
-  String toString() =>
-      'ZfaTestingContract(injectFakes: $injectFakes, '
-      'deterministicClock: $deterministicClock)';
 }
 
 /// The Flutter widget bridge a self-host spec generates (ZFC-020).
 ///
 /// [mountPoint] is the widget the generated app mounts the host under;
 /// [hotReload] enables hot reload for the bridge in development builds.
+@ZorphyValue()
 @immutable
-final class ZfaWidgetBridgeDescriptor {
+class $ZfaWidgetBridgeDescriptor {
   /// The widget the host mounts under.
   final String mountPoint;
 
@@ -291,25 +268,10 @@ final class ZfaWidgetBridgeDescriptor {
   final bool hotReload;
 
   /// A Flutter widget bridge descriptor.
-  const ZfaWidgetBridgeDescriptor({
+  const $ZfaWidgetBridgeDescriptor({
     required this.mountPoint,
     this.hotReload = true,
   });
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ZfaWidgetBridgeDescriptor &&
-          other.mountPoint == mountPoint &&
-          other.hotReload == hotReload;
-
-  @override
-  int get hashCode => Object.hash(mountPoint, hotReload);
-
-  @override
-  String toString() =>
-      'ZfaWidgetBridgeDescriptor(mountPoint: $mountPoint, '
-      'hotReload: $hotReload)';
 }
 
 /// The complete Layer 3 self-host spec a Layer 2 factory consumes (ZFC-020).
@@ -317,8 +279,9 @@ final class ZfaWidgetBridgeDescriptor {
 /// Bundles the public export names with every sub-descriptor a factory needs to
 /// emit a host. Value equality compares [publicExports] structurally, so two
 /// specs with the same exports and sub-descriptors are equal.
+@ZorphyValue()
 @immutable
-final class ZfaLayerSpec {
+class $ZfaLayerSpec {
   /// The public export names the generated host re-exports.
   final List<String> publicExports;
 
@@ -341,7 +304,7 @@ final class ZfaLayerSpec {
   final ZfaWidgetBridgeDescriptor flutterBridge;
 
   /// A Layer 3 self-host spec.
-  const ZfaLayerSpec({
+  const $ZfaLayerSpec.fromTrusted({
     required this.publicExports,
     required this.persistence,
     required this.capabilities,
@@ -350,42 +313,4 @@ final class ZfaLayerSpec {
     required this.testingContract,
     required this.flutterBridge,
   });
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ZfaLayerSpec &&
-          _listEquals(other.publicExports, publicExports) &&
-          other.persistence == persistence &&
-          other.capabilities == capabilities &&
-          other.links == links &&
-          other.diContract == diContract &&
-          other.testingContract == testingContract &&
-          other.flutterBridge == flutterBridge;
-
-  @override
-  int get hashCode => Object.hash(
-    Object.hashAll(publicExports),
-    persistence,
-    capabilities,
-    links,
-    diContract,
-    testingContract,
-    flutterBridge,
-  );
-
-  @override
-  String toString() =>
-      'ZfaLayerSpec(publicExports: $publicExports, '
-      'persistence: $persistence, capabilities: $capabilities, '
-      'links: $links, diContract: $diContract, '
-      'testingContract: $testingContract, flutterBridge: $flutterBridge)';
-
-  static bool _listEquals(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
 }

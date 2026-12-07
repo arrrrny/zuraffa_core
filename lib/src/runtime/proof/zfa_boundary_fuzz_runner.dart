@@ -1,10 +1,17 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+part 'zfa_boundary_fuzz_runner.zorphy.dart';
+
 /// One malformed-input probe against an entity's wire boundary (ZFC-016).
+///
+/// A Zorphy value archetype: it is fields only, so the generator owns equality,
+/// `hashCode`, `toString`, `copyWith`, the lenses and the wire codec instead of
+/// this library writing them by hand.
+@ZorphyValue()
 @immutable
-final class ZfaFuzzCase {
+class $ZfaFuzzCase {
   /// Creates a fuzz case identified by [id] that feeds [wire] at [pointer].
-  const ZfaFuzzCase({
+  const $ZfaFuzzCase({
     required this.id,
     required this.pointer,
     required this.category,
@@ -30,10 +37,14 @@ final class ZfaFuzzCase {
 }
 
 /// One fuzz case's result (ZFC-016).
+///
+/// A Zorphy value archetype — two fields and nothing else, so equality and the
+/// wire codec are generated.
+@ZorphyValue()
 @immutable
-final class ZfaFuzzOutcome {
+class $ZfaFuzzOutcome {
   /// Creates an outcome for [probe].
-  const ZfaFuzzOutcome({required this.probe, required this.refused});
+  const $ZfaFuzzOutcome({required this.probe, required this.refused});
 
   /// The case this outcome belongs to.
   final ZfaFuzzCase probe;
@@ -44,10 +55,14 @@ final class ZfaFuzzOutcome {
 }
 
 /// A corpus entry the runner could not seed cases from (ZFC-016).
+///
+/// A Zorphy value archetype — two fields and nothing else, so equality and the
+/// wire codec are generated.
+@ZorphyValue()
 @immutable
-final class ZfaFuzzRejection {
+class $ZfaFuzzRejection {
   /// Creates a rejection for the corpus [index] with [reason].
-  const ZfaFuzzRejection({required this.index, required this.reason});
+  const $ZfaFuzzRejection({required this.index, required this.reason});
 
   /// The corpus entry's index.
   final int index;
@@ -57,10 +72,16 @@ final class ZfaFuzzRejection {
 }
 
 /// The boundary fuzz run's result (ZFC-016).
+///
+/// A Zorphy value archetype: the two row lists and the corpus size are the whole
+/// state, so equality, `hashCode` and the wire codec are generated. The derived
+/// getters are behavior, not state, so they live in [ZfaFuzzReportDerived]
+/// beside the archetype rather than in its declaration.
+@ZorphyValue()
 @immutable
-final class ZfaFuzzReport {
+class $ZfaFuzzReport {
   /// Creates a fuzz report.
-  const ZfaFuzzReport({
+  const $ZfaFuzzReport({
     required this.rows,
     required this.rejected,
     required this.corpusSize,
@@ -74,7 +95,15 @@ final class ZfaFuzzReport {
 
   /// How many corpus entries the runner was given.
   final int corpusSize;
+}
 
+/// The verdict arithmetic over a [ZfaFuzzReport]'s captured rows.
+///
+/// Behavior, not state: the generator emits exactly the fields an archetype
+/// declares, so a derived getter declared inside the archetype would become a
+/// constructor argument and an equality member. It is an extension here so the
+/// call site stays `report.cleanCases`.
+extension ZfaFuzzReportDerived on ZfaFuzzReport {
   /// The number of cases the boundary refused with a typed error.
   int get cleanCases => rows.where((row) => row.refused).length;
 
@@ -129,7 +158,7 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
       final seed = _corpus[index];
       if (!_descriptor.fromWire(seed).isOk) {
         rejected.add(
-          ZfaFuzzRejection(
+          ZfaFuzzRejection.fromTrusted(
             index: index,
             reason: 'corpus entry $index is not a valid wire document',
           ),
@@ -138,14 +167,14 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
       }
       for (final probe in _casesFor(seed, index)) {
         rows.add(
-          ZfaFuzzOutcome(
+          ZfaFuzzOutcome.fromTrusted(
             probe: probe,
             refused: !_descriptor.fromWire(probe.wire).isOk,
           ),
         );
       }
     }
-    return ZfaFuzzReport(
+    return ZfaFuzzReport.fromTrusted(
       rows: List<ZfaFuzzOutcome>.unmodifiable(rows),
       rejected: List<ZfaFuzzRejection>.unmodifiable(rejected),
       corpusSize: _corpus.length,
@@ -155,7 +184,7 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
   /// The cases for one corpus entry, ids keyed by (entry, pointer, category).
   List<ZfaFuzzCase> _casesFor(Map<String, Object?> seed, int corpusIndex) {
     final cases = <ZfaFuzzCase>[
-      ZfaFuzzCase(
+      ZfaFuzzCase.fromTrusted(
         id: _id(corpusIndex, '/'),
         pointer: '/',
         category: 'empty-document',
@@ -176,7 +205,7 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
     malformed.forEach((route, wire) {
       final parts = route.split('/');
       cases.add(
-        ZfaFuzzCase(
+        ZfaFuzzCase.fromTrusted(
           id: _id(corpusIndex, route),
           pointer: '/${parts.first}',
           category: parts.last,

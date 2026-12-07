@@ -263,9 +263,15 @@ void main() {
     test('value equality, hashCode and toString reflect the fields', () {
       // Non-const instances: distinct objects with equal fields, so `identical`
       // is false and the field comparison (not the identity short-circuit) runs.
-      final a = ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap');
-      final b = ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap');
-      final eager = ZfaDiBootstrapDescriptor(
+      final a = ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'bootstrap',
+        eagerSingletons: true,
+      );
+      final b = ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'bootstrap',
+        eagerSingletons: true,
+      );
+      final eager = ZfaDiBootstrapDescriptor.fromTrusted(
         entrypoint: 'bootstrap',
         eagerSingletons: false,
       );
@@ -282,9 +288,18 @@ void main() {
 
   group('ZfaTestingContract', () {
     test('value equality, hashCode and toString reflect the fields', () {
-      final a = ZfaTestingContract();
-      final b = ZfaTestingContract();
-      final lean = ZfaTestingContract(deterministicClock: false);
+      final a = ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      );
+      final b = ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      );
+      final lean = ZfaTestingContract.fromTrusted(
+        deterministicClock: false,
+        injectFakes: true,
+      );
       expect(a, b);
       expect(a.hashCode, b.hashCode);
       // A field-differing instance pins the hash argument order (both defaults
@@ -299,9 +314,15 @@ void main() {
 
   group('ZfaWidgetBridgeDescriptor', () {
     test('value equality, hashCode and toString reflect the fields', () {
-      final a = ZfaWidgetBridgeDescriptor(mountPoint: 'app');
-      final b = ZfaWidgetBridgeDescriptor(mountPoint: 'app');
-      final cold = ZfaWidgetBridgeDescriptor(
+      final a = ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'app',
+        hotReload: true,
+      );
+      final b = ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'app',
+        hotReload: true,
+      );
+      final cold = ZfaWidgetBridgeDescriptor.fromTrusted(
         mountPoint: 'app',
         hotReload: false,
       );
@@ -315,14 +336,23 @@ void main() {
   });
 
   group('ZfaLayerSpec', () {
-    final spec = ZfaLayerSpec(
+    final spec = ZfaLayerSpec.fromTrusted(
       publicExports: <String>['ZfaLayerSpec', 'ClockService'],
       persistence: ZfaPersistenceDescriptor.sqlite(),
       capabilities: ZfaCapabilityDescriptor.clock,
       links: ZfaLinkDescriptor.isolate,
-      diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-      testingContract: ZfaTestingContract(),
-      flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+      diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'bootstrap',
+        eagerSingletons: true,
+      ),
+      testingContract: ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      ),
+      flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'app',
+        hotReload: true,
+      ),
     );
 
     test('wires every sub-descriptor through', () {
@@ -332,24 +362,45 @@ void main() {
       expect(spec.links, ZfaLinkDescriptor.isolate);
       expect(
         spec.diContract,
-        const ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
+        const ZfaDiBootstrapDescriptor.fromTrusted(
+          entrypoint: 'bootstrap',
+          eagerSingletons: true,
+        ),
       );
-      expect(spec.testingContract, const ZfaTestingContract());
+      expect(
+        spec.testingContract,
+        const ZfaTestingContract.fromTrusted(
+          injectFakes: true,
+          deterministicClock: true,
+        ),
+      );
       expect(
         spec.flutterBridge,
-        const ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+        const ZfaWidgetBridgeDescriptor.fromTrusted(
+          mountPoint: 'app',
+          hotReload: true,
+        ),
       );
     });
 
     test('value equality compares the export list structurally', () {
-      final same = ZfaLayerSpec(
+      final same = ZfaLayerSpec.fromTrusted(
         publicExports: <String>['ZfaLayerSpec', 'ClockService'],
         persistence: ZfaPersistenceDescriptor.sqlite(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.isolate,
-        diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-        testingContract: ZfaTestingContract(),
-        flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+        diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+          entrypoint: 'bootstrap',
+          eagerSingletons: true,
+        ),
+        testingContract: ZfaTestingContract.fromTrusted(
+          injectFakes: true,
+          deterministicClock: true,
+        ),
+        flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+          mountPoint: 'app',
+          hotReload: true,
+        ),
       );
       expect(spec, same);
       expect(spec.hashCode, same.hashCode);
@@ -357,23 +408,41 @@ void main() {
     });
 
     test('a different export list is unequal (length and element)', () {
-      final shorter = ZfaLayerSpec(
+      final shorter = ZfaLayerSpec.fromTrusted(
         publicExports: <String>['ZfaLayerSpec'],
         persistence: ZfaPersistenceDescriptor.sqlite(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.isolate,
-        diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-        testingContract: ZfaTestingContract(),
-        flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+        diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+          entrypoint: 'bootstrap',
+          eagerSingletons: true,
+        ),
+        testingContract: ZfaTestingContract.fromTrusted(
+          injectFakes: true,
+          deterministicClock: true,
+        ),
+        flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+          mountPoint: 'app',
+          hotReload: true,
+        ),
       );
-      final otherElement = ZfaLayerSpec(
+      final otherElement = ZfaLayerSpec.fromTrusted(
         publicExports: <String>['ZfaLayerSpec', 'RandomIdService'],
         persistence: ZfaPersistenceDescriptor.sqlite(),
         capabilities: ZfaCapabilityDescriptor.clock,
         links: ZfaLinkDescriptor.isolate,
-        diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-        testingContract: ZfaTestingContract(),
-        flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+        diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+          entrypoint: 'bootstrap',
+          eagerSingletons: true,
+        ),
+        testingContract: ZfaTestingContract.fromTrusted(
+          injectFakes: true,
+          deterministicClock: true,
+        ),
+        flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+          mountPoint: 'app',
+          hotReload: true,
+        ),
       );
       expect(spec, isNot(shorter));
       expect(spec, isNot(otherElement));
@@ -387,7 +456,7 @@ void main() {
         ZfaDiBootstrapDescriptor? diContract,
         ZfaTestingContract? testingContract,
         ZfaWidgetBridgeDescriptor? flutterBridge,
-      }) => ZfaLayerSpec(
+      }) => ZfaLayerSpec.fromTrusted(
         publicExports: spec.publicExports,
         persistence: persistence ?? spec.persistence,
         capabilities: capabilities ?? spec.capabilities,
@@ -411,7 +480,10 @@ void main() {
         spec,
         isNot(
           patched(
-            diContract: const ZfaDiBootstrapDescriptor(entrypoint: 'other'),
+            diContract: const ZfaDiBootstrapDescriptor.fromTrusted(
+              entrypoint: 'other',
+              eagerSingletons: true,
+            ),
           ),
         ),
       );
@@ -419,7 +491,10 @@ void main() {
         spec,
         isNot(
           patched(
-            testingContract: const ZfaTestingContract(injectFakes: false),
+            testingContract: const ZfaTestingContract.fromTrusted(
+              injectFakes: false,
+              deterministicClock: true,
+            ),
           ),
         ),
       );
@@ -427,7 +502,10 @@ void main() {
         spec,
         isNot(
           patched(
-            flutterBridge: const ZfaWidgetBridgeDescriptor(mountPoint: 'other'),
+            flutterBridge: const ZfaWidgetBridgeDescriptor.fromTrusted(
+              mountPoint: 'other',
+              hotReload: true,
+            ),
           ),
         ),
       );

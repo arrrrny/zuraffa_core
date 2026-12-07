@@ -6,6 +6,32 @@
 - **Format fix**: `dart format` applied across all 134 files (36 changed),
   resolving the CI format gate failure on the PR.
 
+## 8.0.0-dev.10
+
+- **Every hand-written value object became a Zorphy archetype.** A class whose
+  entire content is fields plus a hand-written `==`, `hashCode` and `toString`
+  is generator work wearing a human's handwriting, so the generator owns it: the
+  Layer 3 structural descriptors (`ZfaDiBootstrapDescriptor`,
+  `ZfaTestingContract`, `ZfaWidgetBridgeDescriptor`, `ZfaLayerSpec`), the
+  proof-layer rows and reports (`ZfaFuzzCase`/`Outcome`/`Rejection`/`Report`,
+  `ZfaMutantRow`, `ZfaProofReport`, `ZfaProofSuiteReport`, `ZfaDiffRow`,
+  `ZfaDiffReport`, `ZfaLeakReport`) and `ZfaPoolStats` are now `@ZorphyValue()`
+  archetypes. Each emits its part, its lenses, `copyWith`, its wire codec, its
+  mock seeder and a contract suite under `test/contracts/`. Call sites move to
+  `X.fromTrusted(...)`; the generated constructor is not const when the value
+  holds a `List`, and the entity emitter does not propagate field defaults, so
+  defaults are now named explicitly at every call site.
+- **Derived verdicts moved out of the archetypes.** A getter inside an archetype
+  is read as a field, so the arithmetic that derives a verdict (`cleanCases`,
+  `score`, `certified`, `parity`, …) is unchanged in behavior but lives in a
+  same-library `extension` on the generated type.
+- **The merge gate is an adapter over `zuraffa_mutation_gate`.** The 325-line
+  fork of zorphy's gate — its own scope parsing, shard partition, completeness
+  pass and report grading — is now a thin adapter, with this repo's
+  configuration (manifest, report pair, generated-part exemptions) in the
+  adapter. The report PAIR stays mandatory and a missing manifest stays exit 2.
+- **Dependency floor raised to `zorphy` / `zorphy_annotation` `^3.3.0`.**
+
 ## Unreleased
 
 - **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision

@@ -299,6 +299,11 @@ void main() {
           'HiveCePersistenceDescriptor',
           'SqlitePersistenceDescriptor',
           'FileWalPersistenceDescriptor',
+          'ZfaPool',
+          'ZfaPoolStats',
+          'ZfaPoolFailure',
+          'ZfaPoolClosedFailure',
+          'ZfaPoolConfigurationFailure',
         ]),
       );
 
@@ -748,14 +753,23 @@ void main() {
     test(
       'ZFC-020 Layer 3 self-host descriptor + service vocabulary is exported',
       () {
-        const spec = ZfaLayerSpec(
+        final spec = ZfaLayerSpec.fromTrusted(
           publicExports: <String>['ZfaLayerSpec'],
           persistence: ZfaPersistenceDescriptor.inMemory(),
           capabilities: ZfaCapabilityDescriptor.clock,
           links: ZfaLinkDescriptor.inProcess,
-          diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-          testingContract: ZfaTestingContract(),
-          flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+          diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+            entrypoint: 'bootstrap',
+            eagerSingletons: true,
+          ),
+          testingContract: ZfaTestingContract.fromTrusted(
+            injectFakes: true,
+            deterministicClock: true,
+          ),
+          flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+            mountPoint: 'app',
+            hotReload: true,
+          ),
         );
         expect(spec, isA<ZfaLayerSpec>());
         expect(spec.persistence, isA<InMemoryPersistenceDescriptor>());

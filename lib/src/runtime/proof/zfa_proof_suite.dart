@@ -1,12 +1,18 @@
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_proof_harness.dart';
+
+part 'zfa_proof_suite.zorphy.dart';
 
 /// One named flow in a [ZfaProofSuite] (ZFC-016): a seeded-mutant table under
 /// a stable name a report can point at.
 ///
 /// The name is what a failing [ZfaProofSuiteReport] names, so a regression in
 /// one flow is diagnosable without bisecting the others.
+///
+/// Hand-written because its [harness] field is a [ZfaProofHarness] — a behavior
+/// object that validates flow ids and executes each seeded mutant — and a wire
+/// codec cannot encode that, so this is not plain data.
 @immutable
 final class ZfaProofFlow {
   /// Creates a flow.
@@ -21,14 +27,20 @@ final class ZfaProofFlow {
 
 /// The suite-wide verdict (ZFC-016).
 ///
-/// A suite is [certified] only when it carries at least one mutant in total,
+/// A Zorphy value archetype: the flow names and the two failure id lists are
+/// the whole state, so equality, `copyWith` and the wire codec are generated;
+/// the derived [ZfaProofSuiteReportCertified.certified] predicate is behavior,
+/// not state, so it lives in an extension beside the archetype.
+///
+/// A suite is certified only when it carries at least one mutant in total,
 /// **no** flow is empty, and **no** mutant survived. A non-empty flow with a
 /// survivor is a proven gap; an empty flow is a proof that silently stopped
 /// proving — both fail closed rather than passing vacuously.
+@ZorphyValue()
 @immutable
-final class ZfaProofSuiteReport {
+class $ZfaProofSuiteReport {
   /// Creates a report.
-  const ZfaProofSuiteReport({
+  const $ZfaProofSuiteReport({
     required this.flows,
     required this.totalMutants,
     required this.survivingIds,
@@ -46,7 +58,15 @@ final class ZfaProofSuiteReport {
 
   /// Flow names that registered zero mutants (empty when all are non-empty).
   final List<String> emptyFlows;
+}
 
+/// The certification predicate over a [ZfaProofSuiteReport].
+///
+/// Behavior, not state: the generator emits exactly the fields an archetype
+/// declares, so a derived getter declared inside the archetype would become a
+/// constructor argument and an equality member. It is an extension here so the
+/// call site stays `report.certified`.
+extension ZfaProofSuiteReportCertified on ZfaProofSuiteReport {
   /// Whether the suite proves every flow: non-empty in total, no empty flow,
   /// and no surviving mutant.
   bool get certified =>
@@ -99,7 +119,7 @@ final class ZfaProofSuite {
         }
       }
     }
-    return ZfaProofSuiteReport(
+    return ZfaProofSuiteReport.fromTrusted(
       flows: _flows.map((flow) => flow.name).toList(),
       totalMutants: total,
       survivingIds: surviving,

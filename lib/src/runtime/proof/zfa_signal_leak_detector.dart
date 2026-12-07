@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zfa_signal_leak_detector.zorphy.dart';
 
 /// Provokes a garbage collection so the weak references a
 /// [ZfaSignalLeakDetector] holds can be observed after it (ZFC-016).
@@ -13,11 +15,17 @@ import 'package:meta/meta.dart';
 typedef ZfaCollectionPressure = Future<void> Function();
 
 /// The verdict of one [ZfaSignalLeakDetector.verify] pass (ZFC-016).
+///
+/// A Zorphy value archetype: the watched count and the retained indexes are the
+/// whole state, so equality, `copyWith` and the wire codec are generated. The
+/// derived predicates are behavior, not state, so they live in
+/// [ZfaLeakReportDerived] beside the archetype.
+@ZorphyValue()
 @immutable
-final class ZfaLeakReport {
+class $ZfaLeakReport {
   /// Creates a leak report for [watchedCount] watched nodes, of which
   /// [retained] are still reachable.
-  const ZfaLeakReport({required this.watchedCount, required this.retained});
+  const $ZfaLeakReport({required this.watchedCount, required this.retained});
 
   /// How many nodes were watched when the verdict was taken.
   final int watchedCount;
@@ -25,7 +33,15 @@ final class ZfaLeakReport {
   /// The indexes (in watch order) of the watched nodes still reachable when
   /// the verdict was taken. Empty when every watched node was reclaimed.
   final List<int> retained;
+}
 
+/// The verdict predicates over a [ZfaLeakReport].
+///
+/// Behavior, not state: the generator emits exactly the fields an archetype
+/// declares, so a derived getter declared inside the archetype would become a
+/// constructor argument and an equality member. It is an extension here so the
+/// call site stays `report.retainedCount`.
+extension ZfaLeakReportDerived on ZfaLeakReport {
   /// How many watched nodes survived the pass.
   int get retainedCount => retained.length;
 
@@ -88,7 +104,7 @@ final class ZfaSignalLeakDetector {
     for (var i = 0; i < _watched.length; i++) {
       if (_watched[i].target != null) retained.add(i);
     }
-    return ZfaLeakReport(
+    return ZfaLeakReport.fromTrusted(
       watchedCount: _watched.length,
       retained: List<int>.unmodifiable(retained),
     );

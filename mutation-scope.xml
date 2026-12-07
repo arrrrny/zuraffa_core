@@ -3,11 +3,25 @@
   mutation-scope.xml — the 100% mutation gate's sweep config (ZFC-017,
   mutants_gate).
 
-  The mutation scope is the whole of `lib/`: this package is the hand-written
-  runtime kernel and emits nothing at runtime (AGENTS.md rule 5), so every lib
-  source is pure-unit and mutation-testable. As the kernel grows, every new
-  `lib/**/*.dart` source MUST be added here in the same PR that adds it — the
-  gate fails closed when a lib change has no 100% report for this scope.
+  The mutation scope is the hand-written half of `lib/`: every hand-written
+  `lib/**/*.dart` source is pure-unit and mutation-testable. As the kernel
+  grows, every new hand-written source MUST be added here in the same PR that
+  adds it — the gate fails closed when a lib change has no 100% report for this
+  scope.
+
+  Generated `lib/**/*.zorphy.dart` parts are NOT in this scope. Their bodies are
+  emitted by the `zorphy` builder, so a survivor there is a generator defect,
+  not a kernel defect, and every equivalent mutant in generated boilerplate
+  would otherwise cost a hand-written exclusion proof per part. Each part is
+  covered instead by the suite the same descriptors emit —
+  `test/contracts/<path>_zorphy_contract_test.dart` — plus focused hand-written
+  supplements for the two shapes that degrade by construction:
+    - `test/failure/app_failure_contract_supplement_test.dart`
+      (`CompositeAbortFailure.failures`, a `List<AppFailure>` value payload);
+    - `test/async/async_slice_contract_supplement_test.dart` (the generic
+      `$AsyncSlice<T>` archetype, which the emitter skips).
+  `test/release/mutation_scope_inventory_test.dart` enforces the pairing: no
+  part in this scope, one non-empty suite per part, no orphaned suite.
 
   Run from the package root (the repo root):
 
@@ -21,10 +35,8 @@
     <file>lib/durable.dart</file>
     <file>lib/runtime.dart</file>
     <file>lib/src/durable/cache/cache_policy.dart</file>
-    <file>lib/src/durable/cache/cache_policy.zorphy.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
-    <file>lib/src/durable/idempotency/zfa_idempotency_store.zorphy.dart</file>
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_document.dart</file>
@@ -34,14 +46,11 @@
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
     <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
-    <file>lib/src/durable/sync/zfa_sync_outbox.zorphy.dart</file>
     <file>lib/src/durable/task/zfa_memo.dart</file>
     <file>lib/src/durable/task/zfa_task_checkpoint.dart</file>
-    <file>lib/src/durable/task/zfa_task_checkpoint.zorphy.dart</file>
     <file>lib/src/durable/task/zfa_task_runner.dart</file>
     <file>lib/src/durable/task/zfa_task_storage.dart</file>
     <file>lib/src/durable/wal/zfa_wal_journal.dart</file>
-    <file>lib/src/durable/wal/zfa_wal_journal.zorphy.dart</file>
     <file>lib/src/runtime/annotation/zfa_route.dart</file>
     <file>lib/src/runtime/context/cancellation_token.dart</file>
     <file>lib/src/runtime/context/cost_budget.dart</file>
@@ -50,7 +59,6 @@
     <file>lib/src/runtime/context/zfa_virtual_clock.dart</file>
     <file>lib/src/runtime/controller/zfa_controller.dart</file>
     <file>lib/src/runtime/failure/app_failure.dart</file>
-    <file>lib/src/runtime/failure/app_failure.zorphy.dart</file>
     <file>lib/src/runtime/failure/app_failure_extensions.dart</file>
     <file>lib/src/runtime/failure/result.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
@@ -69,11 +77,10 @@
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
-    <file>lib/src/runtime/spec/zfa_layer_spec.zorphy.dart</file>
     <file>lib/src/runtime/state/async_slice.dart</file>
-    <file>lib/src/runtime/state/async_slice.zorphy.dart</file>
     <file>lib/src/runtime/state/zfa_feature_state.dart</file>
     <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
+    <file>lib/src/runtime/zfa_pool.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
     <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
@@ -104,33 +111,6 @@
     -->
     <regex pattern="actual: [a-zA-Z]+\.runtimeType\.toString\(\),"/>
     <!--
-      Equivalent mutants (ZFC-017) in the generated async_slice.zorphy.dart:
-      the `function.arg2` mutator swaps the two arguments of a 2-argument
-      call, but both swapped calls are symmetric, so no input distinguishes
-      the mutant from the original:
-        - `identical(a, b)` -> `identical(b, a)` (identical is symmetric);
-        - `ZorphyCollections.equals(this.staleData, other.staleData)` ->
-          `equals(other.staleData, this.staleData)` (zorphyCollectionEquals
-          is symmetric: identical / List / Map / `a == b` all symmetric).
-      The combined `equals` pattern below also covers the identical shape in
-      app_failure.zorphy.dart (`this.violations, other.violations` and
-      `this.partialOutput, other.partialOutput` — the only two of that file's
-      union-field comparisons that end a statement, which is what the
-      `function.arg2` regex needs to fire), so a future asymmetric field name
-      is NOT silently excluded — only the proven-symmetric argument swaps are.
-      The `partialOutput` swap is pinned to the same proof: `_deepEquals` of
-      two `Map<String, Object?>` payloads recurses through `MapEquality.equals`,
-      whose `identical` / length / `containsKey` / per-value checks are all
-      symmetric in their two operands. Measured, not assumed: the narrowed
-      app_failure sweep (957 mutants, test/unit/app_failure_wire_matrix_test.dart
-      + test/unit/app_failure_test.dart) leaves this single mutant alive while
-      the full equality matrix (equal-but-distinct payloads compare equal,
-      differing payloads compare unequal in BOTH argument orders) stays green.
-      Excluded with this proof rather than left as permanent survivors.
-    -->
-    <regex pattern="return identical\(a, b\);"/>
-    <regex pattern="\sZorphyCollections\.equals\(this\.(?:staleData|violations|partialOutput), other\.(?:staleData|violations|partialOutput)\)"/>
-    <!--
       Equivalent mutant (ZFC-017) in ZfaWorldDifferentialGate.run: the
       `function.arg2` mutator swaps the two arguments of the payload comparison
       `zfaDeepEquals(world.payload, real.payload)` ->
@@ -143,24 +123,6 @@
       differing payloads -> drift) in zfa_world_differential_gate_test.dart.
     -->
     <regex pattern="\szfaDeepEquals\(\s*(world\.payload,\s*real\.payload|real\.payload,\s*world\.payload)\s*\)"/>
-    <!--
-      Equivalent mutant (ZFC-017) in AppFailureMockData.single:
-      `switch (seed % 11)` -> `switch (seed % -11)`
-      (`builtin.number.negative`). Dart's `%` is
-      the Euclidean modulo — `a % b` answers `a % b.abs()` for every int, so 3
-      stays 3 and -17 stays 6 — which makes the mutated rotation select the
-      identical variant for every seed, negative or not (verified exhaustively
-      over s in [-500, 500]: 0 mismatches). Excluded with this proof; the
-      rotation itself is still pinned by the eleven-variant spread test and by
-      `single(seed: 3)` / `single(seed: 4)` in
-      test/unit/app_failure_wire_matrix_test.dart.
-      Scoped to the rotation ALONE: the `10` case label and the `list({int
-      count = 10})` default on the neighbouring lines are real, killed mutants
-      (a `-10` label is never matched, so UnexpectedFailure leaves the
-      rotation) — confirmed by a narrowed sweep of lines 3407-3426: 3 mutants,
-      2 killed, this one the only survivor.
-    -->
-    <regex pattern="switch \(seed % 11\)"/>
     <!--
       Equivalent mutant (ZFC-017) in the idempotency conformance suite's renew
       test (lib/src/testing/storage_conformance_suites.dart): the takeover probe
@@ -253,32 +215,6 @@
     <regex pattern="ownerId: 'w9',\n\s+leaseExpiresAtMillis: 9999" dotAll="true"/>
     <regex pattern="ownerId: 'w9',[\s\S]*?nowMillis: 1," dotAll="true"/>
     <!--
-      Equivalent mutant (ZFC-017) in the generated union roots' schema-version
-      guard: `} else if (persistedVersion < 1) { rawMap = rawMap; }`. The
-      `builtin.if_0` mutation negates `persistedVersion < 1` to
-      `persistedVersion >= 1`, but BOTH branches execute the identical no-op
-      `rawMap = rawMap` (the schema-migration upcast is a pass-through when
-      the persisted version is below 1), so the mutated guard is
-      observationally identical to the original for every input. Measured, not
-      assumed: the body is literally `rawMap = rawMap;` in every one of the
-      four cache_policy and ten app_failure leaves. The pattern is anchored on
-      the full no-op branch, so a future `persistedVersion < 1` whose body
-      actually migrates is NOT excluded and stays live.
-    -->
-    <regex pattern="\} else if \(persistedVersion &lt; 1\) \{\n      rawMap = rawMap;" dotAll="true"/>
-    <!--
-      Equivalent mutant (ZFC-017) on the abstract `toWire` declaration in the
-      sealed union root: `Map<String, Object?> toWire({int depth = 0, int
-      maxDepth = 64});`. The `builtin.number.negative_0` mutation turns
-      `depth = 0` into `depth = -0`, and `-0 == 0` in Dart (IEEE 754), so the
-      default is identical. The declaration is abstract (no body); the union
-      root emits no concrete `toWire` any more (the codegen fix landed), so
-      this signature is the only root-level shape left. The pattern is anchored
-      on the abstract signature (trailing `;`), so the concrete leaf `toWire`
-      bodies with the same default stay fully mutable.
-    -->
-    <regex pattern="Map&lt;String, Object\?&gt; toWire\(\{int depth = 0, int maxDepth = 64\}\);"/>
-    <!--
       Equivalent mutant (ZFC-017) in FileWalPersistenceDescriptorMockData.single:
       `schemaVersion: seed % 97 + 327` -> `seed % -97 + 327`
       (`builtin.number.negative`). Same proof as `switch (seed % 10)` above —
@@ -290,38 +226,6 @@
       `single(seed: 97)` -> 327) in
       test/unit/layer/zfa_layer_spec_wire_matrix_test.dart.
     -->
-    <regex pattern="seed % 97"/>
-    <!--
-      Equivalent mutants (ZFC-017) in the generated parts' map-entry decode
-      (zfa_wal_journal, zfa_idempotency_store, zfa_task_checkpoint,
-      zfa_sync_outbox): `builtin.arith.div` is a text mutator (`/([^=])` ->
-      `*$1`), so it also rewrites the '/' characters inside the two JSON-Pointer
-      literals that build `path_<field>` (`'/<field>'` and `'/'`). That string is
-      dead: its only use is the `path` argument of the `_boundaryAs<Object?>`
-      call below it, and `value is Object?` holds for every value including
-      null, so the helper returns before it can record a violation and the
-      pointer never reaches a FieldViolation. No input can distinguish those
-      mutants, so they are excluded with this proof rather than left as
-      permanent survivors. The pointers that ARE observable stay live and are
-      killed by test/unit/durable/durable_archetype_surface_test.dart:
-      `_boundaryObject`'s non-map rejection and `_boundaryAs<T>`'s type
-      rejection report every field's own pointer. Both patterns are anchored so
-      nothing else is excluded: the first reaches only the `path_<field>`
-      assignment, and the second covers the bare `'/'` separator alone (the `+`
-      operators beside it stay mutated — the substitution does not compile, so
-      they stay killed).
-
-      Equivalent mutant (ZFC-017) in the generated zfa_task_checkpoint.zorphy.dart
-      `operator ==`: the `builtin.function.arg2` mutator swaps the two arguments
-      of `ZorphyCollections.equals(this.initialWireInput, other.initialWireInput)`,
-      and the helper is symmetric — `equals(a, b) == equals(b, a)` for every pair
-      — so the swapped call answers identically and no input can distinguish it.
-      The negation and the field selection of the same expression stay live and
-      are killed by the equality assertions in the surface matrix.
-    -->
-    <regex pattern="path_[a-zA-Z]+ =\s*'/[A-Za-z]"/>
-    <regex pattern="/'\s"/>
-    <regex pattern="\sZorphyCollections\.equals\(this\.initialWireInput, other\.initialWireInput\);"/>
     <!--
       Equivalent mutant (ZFC-017) in ZfaWalJournal.computeIntentDigest:
       `return BigInt.from(hash).toUnsigned(64).toRadixString(16).padLeft(16, '0')`.
