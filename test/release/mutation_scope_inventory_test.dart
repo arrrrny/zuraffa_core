@@ -208,6 +208,31 @@ void main() {
       },
     );
 
+    test('there is no exempt registry — 100% of hand-written sources is the floor', () {
+      // Zorphy and zuraffa_codegen carry a declared-unswept registry because they
+      // are mid-migration (AGENTS.md rule 12 there: the backlog only shrinks).
+      // This package finished the migration, so the strict form of that rule
+      // applies: a registry would be a way to un-cover a file, and it must never
+      // exist. Adding one is a regression, not a convenience.
+      const candidates = <String>[
+        'mutation-scope-exempt.txt',
+        'mutation-sweep-backlog.txt',
+      ];
+      final present = <String>[
+        for (final path in candidates)
+          if (File(path).existsSync()) path,
+      ];
+
+      expect(
+        present,
+        isEmpty,
+        reason:
+            'AGENTS.md: every hand-written lib/**/*.dart source belongs to '
+            'mutation-scope.xml. A registry here means a file stopped being '
+            'graded; promote it back into the manifest instead.',
+      );
+    });
+
     test('no generated .zorphy.dart part is a mutation-scope member', () {
       final scoped = scopedTargets(
         File('mutation-scope.xml').readAsStringSync(),
