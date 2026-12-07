@@ -102,7 +102,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.mutation_scope.outputs.required == 'true'
         with:
-          name: mutation-shard-weights
+          name: mutation-weights
           path: mutation-shard-weights.txt
 
   mutation_gate_shards:
@@ -142,7 +142,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.mutation_scope.outputs.required == 'true'
         with:
-          name: mutation-shard-weights
+          name: mutation-weights
       - name: Emit shard sweep config
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
@@ -233,6 +233,11 @@ jobs:
           head_now="$(git rev-parse HEAD)"
           count=0
           for d in shard-reports/mutation-shard-*/; do
+            # Only real shard artifacts carry a run marker; anything else that
+            # matched the glob (a weights table, a future helper) is not a
+            # shard and must not be counted — the count below still fails
+            # closed when a genuine shard is missing.
+            [ -f "$d/mutation-run.head" ] || continue
             [ "$(tr -d '[:space:]' < "$d/mutation-run.head")" = "$head_now" ] \
               || { echo "stale shard report in $d"; exit 1; }
             count=$((count + 1))
