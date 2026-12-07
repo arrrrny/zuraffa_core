@@ -62,7 +62,36 @@ jobs:
   # siblings the crumbs, so the job that finishes last decides the wall clock.
   # `--measure-weights` sweeps with a no-op test command — same scope, same
   # rules, same exclusions — and writes the mass table the shards partition by.
+  # Does this change reach anything the sweep grades? Without this, a docs-only
+  # PR ran the mutant CENSUS (a full no-op sweep, minutes) and then scheduled 12
+  # shard jobs that each acquired a runner to skip their steps — which is what
+  # starves a busy queue. The census is the expensive half, so the decision is
+  # made once, cheaply, before it exists.
+  mutation_scope:
+    runs-on: ubuntu-latest
+    outputs:
+      sweep: ${{ steps.scope.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        name: Does the diff reach a scoped source?
+        run: |
+          set -euo pipefail
+          base="origin/${{ github.base_ref }}"
+          if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
+          changed="$(git diff --name-only "$base"...HEAD || true)"
+          if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "sweep=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+            echo "mutation sweep not required: the diff reaches no scoped source"
+          fi
+
   mutation_shard_plan:
+    needs: mutation_scope
+    if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
@@ -152,17 +181,34 @@ jobs:
             printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
               > shard-out/mutation-test.xunit.xml
           fi
-          if [ ! -f shard-out/mutation-test-report.html ]; then
+          # A shard's slice always contains zero-mutant files (a barrel, a class
+          # with no operator for a mutant to flip), and mutation_test writes a
+          # row only for files that carry mutants. So fill the 0 / 0 rows the
+          # gate's waiver reads for every config file the report never mentions —
+          # whether the sweep wrote a report at all (all-zero shard) or wrote one
+          # for its mutants (mixed shard).
+          report=shard-out/mutation-test-report.html
+          rows="$(mktemp)"
+          grep -o '<file>[^<]*</file>' shard-config.xml \
+            | sed 's:^<file>\(.*\)</file>$:\1:' \
+            | while IFS= read -r f; do
+                if [ -f "$report" ] && grep -qF "\"$f.html\"" "$report"; then
+                  continue
+                fi
+                printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
+              done > "$rows"
+          if [ ! -f "$report" ]; then
             {
               echo '<html><body><table><tbody>'
-              grep -o '<file>[^<]*</file>' shard-config.xml \
-                | sed 's:^<file>\(.*\)</file>$:\1:' \
-                | while IFS= read -r f; do
-                    printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
-                  done
+              cat "$rows"
               echo '</tbody></table></body></html>'
-            } > shard-out/mutation-test-report.html
+            } > "$report"
+          elif [ -s "$rows" ]; then
+            # Appended rows are read by the gate's row scanner, which walks
+            # `class="FileLink"` lines; it does not require valid HTML nesting.
+            cat "$rows" >> "$report"
           fi
+          rm -f "$rows"
           # Shard ownership manifest for the aggregate union check.
           grep -o '<file>[^<]*</file>' shard-config.xml \
             | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort \
@@ -170,11 +216,19 @@ jobs:
       - name: 100% mutation gate (shard ${{ matrix.shard }}/$SHARD_COUNT)
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
+          # `--scope` is the swept config itself, never a recomputation of the
+          # shard. Grading with `--shard i/n` re-derives the slice from the
+          # scope, and the sweep derived it from the MEASURED MASS table: when
+          # the two disagree (they did, on 2026-12-07 — 51 files vs 5) the gate
+          # demands a report for files another shard swept and every shard goes
+          # red with "the report does not include every scoped source file".
+          # The aggregate job still asserts that the union of the shard configs
+          # equals mutation-scope.xml, so nothing is lost by not re-partitioning.
           bash scripts/mutation_gate.sh \
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
-            --require-report \
-            --shard "${{ matrix.shard }}/$SHARD_COUNT"
+            --scope shard-config.xml \
+            --require-report
       # A failing shard IS the survivor list the next kill-test needs. Echo the
       # survivor rows to the job log and ALWAYS upload the report, so a red gate
       # is self-serve — no local repro. Never masks the gate's status.

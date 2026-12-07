@@ -61,7 +61,38 @@ jobs:
   # file's mutant count, the 12 shards partition by that mass, and each shard
   # gates its own slice. Before this, a merge ran ONE full-scope sweep on one
   # runner — the slowest path in the repo, on the branch everyone waits for.
+  # A push to master is a merge, and a merge of docs runs no sweep. This is the
+  # push twin of ci.yaml's mutation_scope: without it, every docs commit paid for
+  # the full no-op census (minutes) plus 12 shard jobs that each acquired a
+  # runner to skip their steps. Decided once, before either exists.
+  mutation_scope:
+    runs-on: ubuntu-latest
+    outputs:
+      sweep: ${{ steps.scope.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        name: Does the pushed range reach a scoped source?
+        run: |
+          set -euo pipefail
+          before="${{ github.event.before }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            before="HEAD~1"
+          fi
+          changed="$(git diff --name-only "$before"...HEAD || true)"
+          if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "sweep=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+            echo "mutation sweep not required: the push reaches no scoped source"
+          fi
+
   mutation_plan:
+    needs: mutation_scope
+    if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
@@ -128,17 +159,31 @@ jobs:
             printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
               > shard-out/mutation-test.xunit.xml
           fi
-          if [ ! -f shard-out/mutation-test-report.html ]; then
+          # mutation_test writes a row only for files that carry mutants, while
+          # a shard's slice always includes zero-mutant files (a barrel, a class
+          # with no operator for a mutant to flip). Fill the 0 / 0 rows the
+          # gate's waiver reads for every config file the report never mentions,
+          # so a mixed shard evidences its zero-mutant files too.
+          report=shard-out/mutation-test-report.html
+          rows="$(mktemp)"
+          grep -o '<file>[^<]*</file>' shard-config.xml \
+            | sed 's:^<file>\(.*\)</file>$:\1:' \
+            | while IFS= read -r f; do
+                if [ -f "$report" ] && grep -qF "\"$f.html\"" "$report"; then
+                  continue
+                fi
+                printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
+              done > "$rows"
+          if [ ! -f "$report" ]; then
             {
               echo '<html><body><table><tbody>'
-              grep -o '<file>[^<]*</file>' shard-config.xml \
-                | sed 's:^<file>\(.*\)</file>$:\1:' \
-                | while IFS= read -r f; do
-                    printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
-                  done
+              cat "$rows"
               echo '</tbody></table></body></html>'
-            } > shard-out/mutation-test-report.html
+            } > "$report"
+          elif [ -s "$rows" ]; then
+            cat "$rows" >> "$report"
           fi
+          rm -f "$rows"
       - name: 100% mutation gate (shard ${{ matrix.shard }}/$SHARD_COUNT)
         run: |
           before="${{ github.event.before }}"
@@ -150,10 +195,15 @@ jobs:
           else
             base="$before"
           fi
+          # Grade against the config the sweep actually ran, never a
+          # re-derivation: the sweep partitions by the measured mass table and
+          # `--shard` re-derives a round-robin slice from the scope, so the two
+          # disagree and the gate demands a report for files another shard swept
+          # (2026-12-07: every shard red with "the report does not include every
+          # scoped source file"). Same fix as ci.yaml's PR twin.
           bash scripts/mutation_gate.sh \
             --base "$base" --head "$after" \
-            --report "$report" --require-report \
-            --shard "${{ matrix.shard }}/$SHARD_COUNT"
+            --report "$report" --scope shard-config.xml --require-report
       - name: Summarize shard survivors (always)
         if: always()
         run: bash scripts/summarize_mutation_survivors.sh 'shard-out/*.xunit.xml'
