@@ -397,27 +397,20 @@ void main() {
           'outboxTable': 'e',
           'schemaVersion': '1',
         }),
+        // fileWal declares `schemaVersion` as a real field, so the envelope
+        // leaves the key alone and the field read reports it exactly once —
+        // the same shape as the leaves whose version is implicit.
+        'fileWal': FileWalPersistenceDescriptor.fromWire(const {
+          'kind': 'file_wal_persistence_descriptor',
+          'directoryPath': '/d',
+          'schemaVersion': '1',
+        }),
       }.entries) {
         final v = singleViolation(entry.value);
         expect(v.path, '/schemaVersion', reason: entry.key);
         expect(v.expected, 'int', reason: entry.key);
         expect(v.actual, 'String ("1")', reason: entry.key);
       }
-
-      // fileWal adds its envelope violation AND the known-defect field read, so
-      // it is asserted separately (see the KNOWN DEFECT group).
-      final wal = violationsOf(
-        FileWalPersistenceDescriptor.fromWire(const {
-          'kind': 'file_wal_persistence_descriptor',
-          'directoryPath': '/d',
-          'schemaVersion': '1',
-        }),
-      );
-      expect(wal.first.path, '/schemaVersion');
-      expect(wal.first.expected, 'int');
-      expect(wal.first.actual, 'String ("1")');
-      expect(wal.last.expected, 'int');
-      expect(wal.last.actual, 'null');
     });
 
     test('strict mode strips the envelope key on every leaf', () {
@@ -1044,37 +1037,32 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
-  // KNOWN DEFECT — do not treat these expectations as the intended contract.
-  //
-  // `FileWalPersistenceDescriptor` declares `schemaVersion` as a REAL field, but
-  // zorphy's boundary emitter strips `schemaVersion` from the payload
-  // unconditionally (`boundary_codec_emitter.dart`, the envelope block), so the
-  // field read afterwards always sees null. `fromWire` therefore fails for
-  // EVERY input — with a version, without one, even when the envelope check
-  // itself passed — and this variant can never be decoded from the wire.
-  //
-  // These assertions pin the current behaviour so the mutants are killed and
-  // the gap is impossible to overlook; they are NOT an endorsement. The real fix
-  // is in zorphy (skip the strip when the node declares the field), after which
-  // this group's expectations must be replaced with a successful round-trip.
+  // `FileWalPersistenceDescriptor` declares `schemaVersion` as a REAL field.
+  // zorphy 3.2.0 lets a declared field own its wire key: the envelope no longer
+  // strips `schemaVersion` before the field read, so this variant decodes like
+  // every other leaf instead of failing on every input. These expectations are
+  // the recovered contract; the pre-3.2.0 "known defect" group asserted the
+  // broken shape and was retired with the fix.
   // ---------------------------------------------------------------------------
-  group('KNOWN DEFECT: fileWal cannot decode its declared schemaVersion', () {
-    test('a well-formed payload still reports /schemaVersion as null', () {
-      final violations = violationsOf(
-        FileWalPersistenceDescriptor.fromWire(const {
-          'kind': 'file_wal_persistence_descriptor',
-          'directoryPath': '/d',
-          'schemaVersion': 1,
-        }),
-      );
-      expect(violations, hasLength(1));
-      expect(violations.single.path, '/schemaVersion');
-      expect(violations.single.expected, 'int');
-      expect(violations.single.actual, 'null');
-      expect(violations.single.code, isNull);
+  group('fileWal decodes its declared schemaVersion', () {
+    test('round-trips a well-formed payload', () {
+      final decoded = FileWalPersistenceDescriptor.fromWire(const {
+        'kind': 'file_wal_persistence_descriptor',
+        'directoryPath': '/d',
+        'schemaVersion': 1,
+      });
+      expect(decoded.isOk, isTrue);
+      final value = decoded.getOrThrow();
+      expect(value.directoryPath, '/d');
+      expect(value.schemaVersion, 1);
+      expect(value.toWire(), <String, Object?>{
+        'kind': 'file_wal_persistence_descriptor',
+        'directoryPath': '/d',
+        'schemaVersion': 1,
+      });
     });
 
-    test('omitting the version fails the same way', () {
+    test('omitting the version reports it as a missing required int', () {
       final v = singleViolation(
         FileWalPersistenceDescriptor.fromWire(const {
           'kind': 'file_wal_persistence_descriptor',
@@ -1084,31 +1072,23 @@ void main() {
       expect(v.path, '/schemaVersion');
       expect(v.expected, 'int');
       expect(v.actual, 'null');
+      expect(v.code, isNull);
     });
 
-    test('the envelope check runs first and adds its own violation', () {
-      // The envelope sees the declared value before the strip, so a version
-      // above current is reported — and the field read still fails after it.
-      final violations = violationsOf(
-        FileWalPersistenceDescriptor.fromWire(const {
-          'kind': 'file_wal_persistence_descriptor',
-          'directoryPath': '/d',
-          'schemaVersion': 2,
-        }),
-      );
-      expect(violations.map((v) => v.expected).toList(), <String>[
-        'int <= 1',
-        'int',
-      ]);
-      expect(violations.map((v) => v.path).toList(), <String>[
-        '/schemaVersion',
-        '/schemaVersion',
-      ]);
-      expect(violations.first.actual, 'int ("2")');
-      expect(violations.last.actual, 'null');
+    test('a version above current is carried as a field, not clamped', () {
+      // The ceiling check belongs to the implicit-version envelope, which this
+      // node does not use: `schemaVersion` is an ordinary declared field here,
+      // so the decoded value is whatever the payload said.
+      final decoded = FileWalPersistenceDescriptor.fromWire(const {
+        'kind': 'file_wal_persistence_descriptor',
+        'directoryPath': '/d',
+        'schemaVersion': 2,
+      });
+      expect(decoded.isOk, isTrue);
+      expect(decoded.getOrThrow().schemaVersion, 2);
     });
 
-    test('strict mode reports the unknown key alongside the defect', () {
+    test('strict mode reports the unknown key alongside the field reads', () {
       final violations = violationsOf(
         FileWalPersistenceDescriptor.fromWire(const {
           'kind': 'file_wal_persistence_descriptor',
@@ -1116,9 +1096,12 @@ void main() {
           'surprise': 1,
         }, mode: ZorphyWireMode.strict),
       );
-      expect(violations.first.path, '/surprise');
+      expect(violations.map((v) => v.path).toList(), <String>[
+        '/surprise',
+        '/schemaVersion',
+      ]);
       expect(violations.first.code, 'unknown_field');
-      expect(violations.last.path, '/schemaVersion');
+      expect(violations.last.expected, 'int');
       expect(violations.last.actual, 'null');
     });
 
@@ -1135,17 +1118,19 @@ void main() {
       expect(violations.every((v) => v.actual == 'null'), isTrue);
     });
 
-    test('toWire still emits the field the decode cannot read', () {
+    test('toWire re-emits the field it decoded', () {
+      final value = FileWalPersistenceDescriptor.fromTrusted(
+        directoryPath: '/d',
+        schemaVersion: 1,
+      );
+      expect(value.toWire(), <String, Object?>{
+        'kind': 'file_wal_persistence_descriptor',
+        'directoryPath': '/d',
+        'schemaVersion': 1,
+      });
       expect(
-        FileWalPersistenceDescriptor.fromTrusted(
-          directoryPath: '/d',
-          schemaVersion: 1,
-        ).toWire(),
-        {
-          'kind': 'file_wal_persistence_descriptor',
-          'directoryPath': '/d',
-          'schemaVersion': 1,
-        },
+        FileWalPersistenceDescriptor.fromWire(value.toWire()).getOrThrow(),
+        equals(value),
       );
     });
   });

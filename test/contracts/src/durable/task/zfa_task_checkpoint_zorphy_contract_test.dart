@@ -1,0 +1,582 @@
+// GENERATED CONTRACT TEST - DO NOT MODIFY BY HAND.
+// Kills ==, !=, hashCode, copyWith, toWire/fromWire BoundaryErr and resolvePath mutants in the generated part.
+
+import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/src/durable/task/zfa_task_checkpoint.dart';
+
+void main() {
+  group('ZfaTaskRecord generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaTaskRecord.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        status: ZfaTaskStatus.running,
+        initialWireInput: <String, Object?>{
+          'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
+        },
+      );
+      final clone = ZfaTaskRecord.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        status: ZfaTaskStatus.running,
+        initialWireInput: <String, Object?>{
+          'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
+        },
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaTaskRecord.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaTaskRecord.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-0',
+        taskVersion: 100,
+        status: ZfaTaskStatus.running,
+        initialWireInput: <String, Object?>{
+          'initialWireInputKey-alpha-1': 'initialWireInputValue-alpha-2',
+        },
+      );
+      expect(trusted, isA<ZfaTaskRecord>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaTaskRecord'));
+      expect(rendered, contains('taskId'));
+      expect(rendered, contains('taskName'));
+      expect(rendered, contains('taskVersion'));
+      expect(rendered, contains('status'));
+      expect(rendered, contains('initialWireInput'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensTaskId = ZfaTaskRecord.resolvePath('/taskId');
+      expect(lensTaskId, isNotNull);
+      expect(lensTaskId!.path, equals('/taskId'));
+      final lensTaskName = ZfaTaskRecord.resolvePath('/taskName');
+      expect(lensTaskName, isNotNull);
+      expect(lensTaskName!.path, equals('/taskName'));
+      final lensTaskVersion = ZfaTaskRecord.resolvePath('/taskVersion');
+      expect(lensTaskVersion, isNotNull);
+      expect(lensTaskVersion!.path, equals('/taskVersion'));
+      final lensStatus = ZfaTaskRecord.resolvePath('/status');
+      expect(lensStatus, isNotNull);
+      expect(lensStatus!.path, equals('/status'));
+      final lensInitialWireInput = ZfaTaskRecord.resolvePath(
+        '/initialWireInput',
+      );
+      expect(lensInitialWireInput, isNotNull);
+      expect(lensInitialWireInput!.path, equals('/initialWireInput'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaTaskRecord.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        status: ZfaTaskStatus.running,
+        initialWireInput: <String, Object?>{
+          'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
+        },
+      );
+      final updated0 = baseline.copyWith(taskId: 'taskId-beta-1');
+      expect(updated0.taskId, equals('taskId-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(taskName: 'taskName-beta-2');
+      expect(updated1.taskName, equals('taskName-beta-2'));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final updated2 = baseline.copyWith(taskVersion: 202);
+      expect(updated2.taskVersion, equals(202));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+      final updated3 = baseline.copyWith(status: ZfaTaskStatus.aborting);
+      expect(updated3.status, equals(ZfaTaskStatus.aborting));
+      expect(updated3, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated3)));
+      expect(updated3 != baseline, isTrue);
+      expect(baseline != updated3, isTrue);
+      expect(updated3.hashCode, isNot(equals(baseline.hashCode)));
+      final updated4 = baseline.copyWith(
+        initialWireInput: <String, Object?>{
+          'initialWireInputKey-alpha-5': 'initialWireInputValue-beta-7',
+        },
+      );
+      expect(
+        updated4.initialWireInput,
+        equals(<String, Object?>{
+          'initialWireInputKey-alpha-5': 'initialWireInputValue-beta-7',
+        }),
+      );
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaTaskRecord.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        status: ZfaTaskStatus.running,
+        initialWireInput: <String, Object?>{
+          'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
+        },
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['taskId'] = Object();
+      final bad0 = ZfaTaskRecord.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/taskId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['taskName'] = Object();
+      final bad1 = ZfaTaskRecord.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/taskName' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['taskVersion'] = Object();
+      final bad2 = ZfaTaskRecord.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad2 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/taskVersion' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+      final bad3Wire = Map<String, Object?>.of(validWire);
+      bad3Wire['status'] = Object();
+      final bad3 = ZfaTaskRecord.fromWire(bad3Wire);
+      expect(bad3.isOk, isFalse);
+      expect(bad3, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad3 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/status' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad3.getOrThrow(), throwsStateError);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['initialWireInput'] = Object();
+      final bad4 = ZfaTaskRecord.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad4 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/initialWireInput' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+    });
+  });
+  group('ZfaTaskCheckpoint generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaTaskCheckpoint.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        phaseName: 'phaseName-alpha-3',
+        phaseIndex: 104,
+        status: ZfaCheckpointStatus.pending,
+        wireInput: <String, Object?>{
+          'wireInputKey-alpha-7': 'wireInputValue-alpha-8',
+        },
+      );
+      final clone = ZfaTaskCheckpoint.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        phaseName: 'phaseName-alpha-3',
+        phaseIndex: 104,
+        status: ZfaCheckpointStatus.pending,
+        wireInput: <String, Object?>{
+          'wireInputKey-alpha-7': 'wireInputValue-alpha-8',
+        },
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaTaskCheckpoint.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaTaskCheckpoint.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-0',
+        taskVersion: 100,
+        phaseName: 'phaseName-alpha-0',
+        phaseIndex: 100,
+        status: ZfaCheckpointStatus.pending,
+        wireInput: <String, Object?>{
+          'wireInputKey-alpha-1': 'wireInputValue-alpha-2',
+        },
+      );
+      expect(trusted, isA<ZfaTaskCheckpoint>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaTaskCheckpoint'));
+      expect(rendered, contains('taskId'));
+      expect(rendered, contains('taskName'));
+      expect(rendered, contains('taskVersion'));
+      expect(rendered, contains('phaseName'));
+      expect(rendered, contains('phaseIndex'));
+      expect(rendered, contains('status'));
+      expect(rendered, contains('wireInput'));
+      expect(rendered, contains('wireOutput'));
+      expect(rendered, contains('traceId'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensTaskId = ZfaTaskCheckpoint.resolvePath('/taskId');
+      expect(lensTaskId, isNotNull);
+      expect(lensTaskId!.path, equals('/taskId'));
+      final lensTaskName = ZfaTaskCheckpoint.resolvePath('/taskName');
+      expect(lensTaskName, isNotNull);
+      expect(lensTaskName!.path, equals('/taskName'));
+      final lensTaskVersion = ZfaTaskCheckpoint.resolvePath('/taskVersion');
+      expect(lensTaskVersion, isNotNull);
+      expect(lensTaskVersion!.path, equals('/taskVersion'));
+      final lensPhaseName = ZfaTaskCheckpoint.resolvePath('/phaseName');
+      expect(lensPhaseName, isNotNull);
+      expect(lensPhaseName!.path, equals('/phaseName'));
+      final lensPhaseIndex = ZfaTaskCheckpoint.resolvePath('/phaseIndex');
+      expect(lensPhaseIndex, isNotNull);
+      expect(lensPhaseIndex!.path, equals('/phaseIndex'));
+      final lensStatus = ZfaTaskCheckpoint.resolvePath('/status');
+      expect(lensStatus, isNotNull);
+      expect(lensStatus!.path, equals('/status'));
+      final lensWireInput = ZfaTaskCheckpoint.resolvePath('/wireInput');
+      expect(lensWireInput, isNotNull);
+      expect(lensWireInput!.path, equals('/wireInput'));
+      final lensWireOutput = ZfaTaskCheckpoint.resolvePath('/wireOutput');
+      expect(lensWireOutput, isNotNull);
+      expect(lensWireOutput!.path, equals('/wireOutput'));
+      final lensTraceId = ZfaTaskCheckpoint.resolvePath('/traceId');
+      expect(lensTraceId, isNotNull);
+      expect(lensTraceId!.path, equals('/traceId'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaTaskCheckpoint.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        phaseName: 'phaseName-alpha-3',
+        phaseIndex: 104,
+        status: ZfaCheckpointStatus.pending,
+        wireInput: <String, Object?>{
+          'wireInputKey-alpha-7': 'wireInputValue-alpha-8',
+        },
+      );
+      final updated0 = baseline.copyWith(taskId: 'taskId-beta-1');
+      expect(updated0.taskId, equals('taskId-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(taskName: 'taskName-beta-2');
+      expect(updated1.taskName, equals('taskName-beta-2'));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final updated2 = baseline.copyWith(taskVersion: 202);
+      expect(updated2.taskVersion, equals(202));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+      final updated3 = baseline.copyWith(phaseName: 'phaseName-beta-4');
+      expect(updated3.phaseName, equals('phaseName-beta-4'));
+      expect(updated3, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated3)));
+      expect(updated3 != baseline, isTrue);
+      expect(baseline != updated3, isTrue);
+      expect(updated3.hashCode, isNot(equals(baseline.hashCode)));
+      final updated4 = baseline.copyWith(phaseIndex: 204);
+      expect(updated4.phaseIndex, equals(204));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final updated5 = baseline.copyWith(status: ZfaCheckpointStatus.committed);
+      expect(updated5.status, equals(ZfaCheckpointStatus.committed));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final updated6 = baseline.copyWith(
+        wireInput: <String, Object?>{
+          'wireInputKey-alpha-7': 'wireInputValue-beta-9',
+        },
+      );
+      expect(
+        updated6.wireInput,
+        equals(<String, Object?>{
+          'wireInputKey-alpha-7': 'wireInputValue-beta-9',
+        }),
+      );
+      expect(updated6, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated6)));
+      expect(updated6 != baseline, isTrue);
+      expect(baseline != updated6, isTrue);
+      expect(updated6.hashCode, isNot(equals(baseline.hashCode)));
+      final updated7 = baseline.copyWith(
+        wireOutput: <String, Object?>{
+          'wireOutputKey-alpha-8': 'wireOutputValue-beta-10',
+        },
+      );
+      expect(
+        updated7.wireOutput,
+        equals(<String, Object?>{
+          'wireOutputKey-alpha-8': 'wireOutputValue-beta-10',
+        }),
+      );
+      expect(updated7, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated7)));
+      expect(updated7 != baseline, isTrue);
+      expect(baseline != updated7, isTrue);
+      expect(updated7.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared7 = updated7.copyWith(wireOutput: null);
+      expect(cleared7.wireOutput, isNull);
+      expect(cleared7 != updated7, isTrue);
+      expect(cleared7, isNot(equals(updated7)));
+      final updated8 = baseline.copyWith(traceId: 'traceId-beta-9');
+      expect(updated8.traceId, equals('traceId-beta-9'));
+      expect(updated8, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated8)));
+      expect(updated8 != baseline, isTrue);
+      expect(baseline != updated8, isTrue);
+      expect(updated8.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared8 = updated8.copyWith(traceId: null);
+      expect(cleared8.traceId, isNull);
+      expect(cleared8 != updated8, isTrue);
+      expect(cleared8, isNot(equals(updated8)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaTaskCheckpoint.fromTrusted(
+        taskId: 'taskId-alpha-0',
+        taskName: 'taskName-alpha-1',
+        taskVersion: 102,
+        phaseName: 'phaseName-alpha-3',
+        phaseIndex: 104,
+        status: ZfaCheckpointStatus.pending,
+        wireInput: <String, Object?>{
+          'wireInputKey-alpha-7': 'wireInputValue-alpha-8',
+        },
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['taskId'] = Object();
+      final bad0 = ZfaTaskCheckpoint.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/taskId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['taskName'] = Object();
+      final bad1 = ZfaTaskCheckpoint.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/taskName' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['taskVersion'] = Object();
+      final bad2 = ZfaTaskCheckpoint.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad2 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/taskVersion' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+      final bad3Wire = Map<String, Object?>.of(validWire);
+      bad3Wire['phaseName'] = Object();
+      final bad3 = ZfaTaskCheckpoint.fromWire(bad3Wire);
+      expect(bad3.isOk, isFalse);
+      expect(bad3, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad3 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/phaseName' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad3.getOrThrow(), throwsStateError);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['phaseIndex'] = Object();
+      final bad4 = ZfaTaskCheckpoint.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad4 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/phaseIndex' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['status'] = Object();
+      final bad5 = ZfaTaskCheckpoint.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad5 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/status' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final bad6Wire = Map<String, Object?>.of(validWire);
+      bad6Wire['wireInput'] = Object();
+      final bad6 = ZfaTaskCheckpoint.fromWire(bad6Wire);
+      expect(bad6.isOk, isFalse);
+      expect(bad6, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad6 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/wireInput' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad6.getOrThrow(), throwsStateError);
+      final bad7Wire = Map<String, Object?>.of(validWire);
+      bad7Wire['wireOutput'] = Object();
+      final bad7 = ZfaTaskCheckpoint.fromWire(bad7Wire);
+      expect(bad7.isOk, isFalse);
+      expect(bad7, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad7 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/wireOutput' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad7.getOrThrow(), throwsStateError);
+      final omittedNullable_7Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_7Wire.remove('wireOutput');
+      final omittedNullable_7 = ZfaTaskCheckpoint.fromWire(
+        omittedNullable_7Wire,
+      );
+      expect(omittedNullable_7.isOk, isTrue);
+      expect(omittedNullable_7.valueOrNull?.wireOutput, isNull);
+      final nullNullable_7Wire = Map<String, Object?>.of(validWire);
+      nullNullable_7Wire['wireOutput'] = null;
+      final nullNullable_7 = ZfaTaskCheckpoint.fromWire(nullNullable_7Wire);
+      expect(nullNullable_7.isOk, isTrue);
+      expect(nullNullable_7.valueOrNull?.wireOutput, isNull);
+      final bad8Wire = Map<String, Object?>.of(validWire);
+      bad8Wire['traceId'] = Object();
+      final bad8 = ZfaTaskCheckpoint.fromWire(bad8Wire);
+      expect(bad8.isOk, isFalse);
+      expect(bad8, isA<BoundaryErr<ZfaTaskCheckpoint>>());
+      expect(
+        (bad8 as BoundaryErr<ZfaTaskCheckpoint>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/traceId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad8.getOrThrow(), throwsStateError);
+      final omittedNullable_8Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_8Wire.remove('traceId');
+      final omittedNullable_8 = ZfaTaskCheckpoint.fromWire(
+        omittedNullable_8Wire,
+      );
+      expect(omittedNullable_8.isOk, isTrue);
+      expect(omittedNullable_8.valueOrNull?.traceId, isNull);
+      final nullNullable_8Wire = Map<String, Object?>.of(validWire);
+      nullNullable_8Wire['traceId'] = null;
+      final nullNullable_8 = ZfaTaskCheckpoint.fromWire(nullNullable_8Wire);
+      expect(nullNullable_8.isOk, isTrue);
+      expect(nullNullable_8.valueOrNull?.traceId, isNull);
+    });
+  });
+}

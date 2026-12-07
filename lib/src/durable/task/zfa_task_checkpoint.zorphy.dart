@@ -1,3 +1,4 @@
+// dart format width=80
 part of 'zfa_task_checkpoint.dart';
 
 // ignore_for_file: UNNECESSARY_CAST

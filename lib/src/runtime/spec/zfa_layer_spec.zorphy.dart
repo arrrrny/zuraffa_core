@@ -1,3 +1,4 @@
+// dart format width=80
 part of 'zfa_layer_spec.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
@@ -850,29 +851,6 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
   }) {
     final violations = <FieldViolation>[];
     var rawMap = raw;
-    final persistedVersion = rawMap['schemaVersion'] ?? 1;
-    if (persistedVersion is! int) {
-      violations.add(
-        FieldViolation(
-          path: '/schemaVersion',
-          expected: 'int',
-          actual: _boundaryDescribe(persistedVersion),
-        ),
-      );
-    } else if (persistedVersion > 1) {
-      violations.add(
-        FieldViolation(
-          path: '/schemaVersion',
-          expected: 'int <= 1',
-          actual: _boundaryDescribe(persistedVersion),
-        ),
-      );
-    } else if (persistedVersion < 1) {
-      rawMap = rawMap;
-    }
-    if (rawMap.containsKey('schemaVersion')) {
-      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
-    }
     if (depth > maxDepth) {
       return BoundaryErr<FileWalPersistenceDescriptor>(
         targetType: 'FileWalPersistenceDescriptor',

@@ -21,3 +21,13 @@ targets:
           - example/**
       source_gen|combining_builder:
         enabled: false
+      # Emits test/contracts/<library>_zorphy_contract_test.dart for every
+      # library that declares archetypes, so the generated `.zorphy.dart` parts
+      # leave mutation scope with a structural suite pinning the same surface
+      # (equality, hashCode, copyWith, wire round trip, resolvePath pointers,
+      # BoundaryErr diagnostics) instead of going unguarded.
+      zorphy:zorphy_contract_test:
+        enabled: true
+        options:
+          type_overrides:
+            CompositeAbortFailure.failures: AppFailure
