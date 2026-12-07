@@ -390,6 +390,7 @@ void main() {
             requestId: 'req-9',
             patchWire: const <String, Object?>{'title': 'x'},
             createdAtMillis: 1,
+            attemptCount: 0,
           ),
         );
         final outbox = newOutbox(storage: storage);
@@ -414,6 +415,7 @@ void main() {
           requestId: 'req-10',
           patchWire: const <String, Object?>{'title': 'x'},
           createdAtMillis: 1,
+          attemptCount: 0,
         ),
       );
       final outbox = ZfaSyncOutbox<Doc, String>(
@@ -443,6 +445,7 @@ void main() {
           requestId: 'req-0',
           patchWire: const <String, Object?>{'title': 'A'},
           createdAtMillis: 1,
+          attemptCount: 0,
         ),
       );
       await storage.enqueue(
@@ -453,6 +456,7 @@ void main() {
           requestId: 'req-1',
           patchWire: const <String, Object?>{'title': 'B'},
           createdAtMillis: 2,
+          attemptCount: 0,
         ),
       );
       // Same entryId as the SECOND entry: an upsert must replace it in place,
@@ -465,6 +469,7 @@ void main() {
           requestId: 'req-2',
           patchWire: const <String, Object?>{'title': 'C'},
           createdAtMillis: 2,
+          attemptCount: 0,
         ),
       );
       final pending = await storage.readPending();
@@ -485,6 +490,7 @@ void main() {
             requestId: 'req-old',
             patchWire: const <String, Object?>{'title': 'queued'},
             createdAtMillis: 1,
+            attemptCount: 0,
           ),
         );
         final outbox = newOutbox(storage: storage);
@@ -514,6 +520,7 @@ void main() {
           requestId: 'req-old',
           patchWire: const <String, Object?>{'title': 'corrupt'},
           createdAtMillis: 1,
+          attemptCount: 0,
         ),
       );
       final outbox = ZfaSyncOutbox<Doc, String>(
@@ -548,6 +555,7 @@ void main() {
             requestId: 'req-a',
             patchWire: const <String, Object?>{'title': 'first'},
             createdAtMillis: 1,
+            attemptCount: 0,
           ),
         );
         await storage.enqueue(
@@ -558,6 +566,7 @@ void main() {
             requestId: 'req-b',
             patchWire: const <String, Object?>{'body': 'second'},
             createdAtMillis: 2,
+            attemptCount: 0,
           ),
         );
         final outbox = newOutbox(storage: storage);

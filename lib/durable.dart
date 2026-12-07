@@ -25,6 +25,7 @@ export 'src/durable/store/zfa_store.dart';
 export 'src/durable/store/zfa_store_adapter.dart';
 export 'src/durable/store/zfa_type_registry.dart';
 export 'src/durable/supervisor/zfa_supervisor.dart' show ZfaSupervisor;
+export 'src/durable/sync/zfa_sync_drain_policy.dart' show ZfaSyncDrainPolicy;
 export 'src/durable/sync/zfa_sync_outbox.dart'
     show
         InMemoryOutboxStorage,
@@ -35,6 +36,7 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaOutboxStorage,
         ZfaSyncOutbox,
         zfaMergeThreeWay;
+export 'src/durable/sync/zfa_sync_worker.dart' show ZfaSyncWorker;
 export 'src/durable/task/zfa_memo.dart' show ZfaMemo;
 export 'src/durable/task/zfa_task_checkpoint.dart'
     show ZfaCheckpointStatus, ZfaTaskCheckpoint, ZfaTaskRecord, ZfaTaskStatus;

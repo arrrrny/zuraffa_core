@@ -172,6 +172,7 @@ void main() {
           requestId: 'req-$id',
           patchWire: const <String, Object?>{'total': 1},
           createdAtMillis: createdAt,
+          attemptCount: 0,
         );
 
     test('enqueue replaces a pending entry at any index', () async {

@@ -1390,6 +1390,10 @@ void runOutboxStorageConformanceSuite<B>({
 
       harness.expectEmpty(await storage.readPending());
 
+      // The first entry carries the retry state a failed drain stamps
+      // (`attemptCount`, `nextRetryAtMillis`, `lastError`), the second none, so
+      // a backend that drops, defaults or reorders those fields fails here
+      // instead of silently losing a backoff across a restart.
       final e1 = ZfaOutboxEntry.fromTrusted(
         entryId: 'out1',
         entityType: 'Order',
@@ -1397,6 +1401,9 @@ void runOutboxStorageConformanceSuite<B>({
         requestId: 'req1',
         patchWire: const <String, Object?>{'status': 'paid'},
         createdAtMillis: 0,
+        attemptCount: 2,
+        nextRetryAtMillis: 1700,
+        lastError: 'offline',
       );
       final e2 = ZfaOutboxEntry.fromTrusted(
         entryId: 'out2',
@@ -1405,6 +1412,7 @@ void runOutboxStorageConformanceSuite<B>({
         requestId: 'req2',
         patchWire: const <String, Object?>{'status': 'shipped'},
         createdAtMillis: 0,
+        attemptCount: 0,
       );
 
       await storage.enqueue(e1);
@@ -1412,8 +1420,8 @@ void runOutboxStorageConformanceSuite<B>({
 
       final pending1 = await storage.readPending();
       // Every enqueued entry round-trips whole and in FIFO order: entity
-      // type, key, request id, patch and creation time are stored exactly
-      // as enqueued.
+      // type, key, request id, patch, creation time and the retry state a
+      // failed drain stamps are stored exactly as enqueued.
       harness.expectEqual(
         pending1,
         <ZfaOutboxEntry>[e1, e2],
@@ -1447,6 +1455,9 @@ void runOutboxStorageConformanceSuite<B>({
         requestId: 'reqmerged',
         patchWire: const <String, Object?>{'status': 'delivered'},
         createdAtMillis: 0,
+        attemptCount: 3,
+        nextRetryAtMillis: 2600,
+        lastError: 'conflict',
       );
       await storage.replacePending(<ZfaOutboxEntry>[replacement]);
 
@@ -1470,6 +1481,7 @@ void runOutboxStorageConformanceSuite<B>({
           requestId: 'req10',
           patchWire: const <String, Object?>{'step': '1'},
           createdAtMillis: 0,
+          attemptCount: 0,
         );
         await h1.enqueue(delivered);
         final pending = ZfaOutboxEntry.fromTrusted(
@@ -1479,6 +1491,9 @@ void runOutboxStorageConformanceSuite<B>({
           requestId: 'req11',
           patchWire: const <String, Object?>{'step': '2'},
           createdAtMillis: 0,
+          attemptCount: 4,
+          nextRetryAtMillis: 5100,
+          lastError: 'timeout',
         );
         await h1.enqueue(pending);
         // Both entries are pending, in FIFO order, with their creation

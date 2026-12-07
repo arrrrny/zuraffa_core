@@ -6631,6 +6631,7 @@ final class _SeededOutbox implements ZfaOutboxStorage {
     requestId: 'reqseed',
     patchWire: const <String, Object?>{'status': 'seeded'},
     createdAtMillis: 0,
+    attemptCount: 0,
   );
 
   @override
@@ -6665,6 +6666,7 @@ final class _SeedsFreshOutbox implements ZfaOutboxStorage {
     requestId: 'reqfreshseed',
     patchWire: const <String, Object?>{'status': 'seeded'},
     createdAtMillis: 0,
+    attemptCount: 0,
   );
 
   @override

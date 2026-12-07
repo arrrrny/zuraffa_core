@@ -19,6 +19,7 @@ void main() {
           'patchWireKey-alpha-5': 'patchWireValue-alpha-6',
         },
         createdAtMillis: 105,
+        attemptCount: 106,
       );
       final clone = ZfaOutboxEntry.fromTrusted(
         entryId: 'entryId-alpha-0',
@@ -31,6 +32,7 @@ void main() {
           'patchWireKey-alpha-5': 'patchWireValue-alpha-6',
         },
         createdAtMillis: 105,
+        attemptCount: 106,
       );
       expect(baseline, equals(clone));
       expect(clone, equals(baseline));
@@ -53,6 +55,7 @@ void main() {
           'patchWireKey-alpha-1': 'patchWireValue-alpha-2',
         },
         createdAtMillis: 100,
+        attemptCount: 100,
       );
       expect(trusted, isA<ZfaOutboxEntry>());
       final rendered = baseline.toString();
@@ -63,6 +66,9 @@ void main() {
       expect(rendered, contains('requestId'));
       expect(rendered, contains('patchWire'));
       expect(rendered, contains('createdAtMillis'));
+      expect(rendered, contains('attemptCount'));
+      expect(rendered, contains('nextRetryAtMillis'));
+      expect(rendered, contains('lastError'));
     });
     test('resolves every declared JSON pointer', () {
       final lensEntryId = ZfaOutboxEntry.resolvePath('/entryId');
@@ -85,6 +91,17 @@ void main() {
       );
       expect(lensCreatedAtMillis, isNotNull);
       expect(lensCreatedAtMillis!.path, equals('/createdAtMillis'));
+      final lensAttemptCount = ZfaOutboxEntry.resolvePath('/attemptCount');
+      expect(lensAttemptCount, isNotNull);
+      expect(lensAttemptCount!.path, equals('/attemptCount'));
+      final lensNextRetryAtMillis = ZfaOutboxEntry.resolvePath(
+        '/nextRetryAtMillis',
+      );
+      expect(lensNextRetryAtMillis, isNotNull);
+      expect(lensNextRetryAtMillis!.path, equals('/nextRetryAtMillis'));
+      final lensLastError = ZfaOutboxEntry.resolvePath('/lastError');
+      expect(lensLastError, isNotNull);
+      expect(lensLastError!.path, equals('/lastError'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = ZfaOutboxEntry.fromTrusted(
@@ -98,6 +115,7 @@ void main() {
           'patchWireKey-alpha-5': 'patchWireValue-alpha-6',
         },
         createdAtMillis: 105,
+        attemptCount: 106,
       );
       final updated0 = baseline.copyWith(entryId: 'entryId-beta-1');
       expect(updated0.entryId, equals('entryId-beta-1'));
@@ -159,6 +177,35 @@ void main() {
       expect(updated5 != baseline, isTrue);
       expect(baseline != updated5, isTrue);
       expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final updated6 = baseline.copyWith(attemptCount: 206);
+      expect(updated6.attemptCount, equals(206));
+      expect(updated6, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated6)));
+      expect(updated6 != baseline, isTrue);
+      expect(baseline != updated6, isTrue);
+      expect(updated6.hashCode, isNot(equals(baseline.hashCode)));
+      final updated7 = baseline.copyWith(nextRetryAtMillis: 207);
+      expect(updated7.nextRetryAtMillis, equals(207));
+      expect(updated7, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated7)));
+      expect(updated7 != baseline, isTrue);
+      expect(baseline != updated7, isTrue);
+      expect(updated7.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared7 = updated7.copyWith(nextRetryAtMillis: null);
+      expect(cleared7.nextRetryAtMillis, isNull);
+      expect(cleared7 != updated7, isTrue);
+      expect(cleared7, isNot(equals(updated7)));
+      final updated8 = baseline.copyWith(lastError: 'lastError-beta-9');
+      expect(updated8.lastError, equals('lastError-beta-9'));
+      expect(updated8, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated8)));
+      expect(updated8 != baseline, isTrue);
+      expect(baseline != updated8, isTrue);
+      expect(updated8.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared8 = updated8.copyWith(lastError: null);
+      expect(cleared8.lastError, isNull);
+      expect(cleared8 != updated8, isTrue);
+      expect(cleared8, isNot(equals(updated8)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = ZfaOutboxEntry.fromTrusted(
@@ -172,6 +219,7 @@ void main() {
           'patchWireKey-alpha-5': 'patchWireValue-alpha-6',
         },
         createdAtMillis: 105,
+        attemptCount: 106,
       );
       final validWire = baseline.toWire();
       final bad0Wire = Map<String, Object?>.of(validWire);
@@ -264,6 +312,71 @@ void main() {
         isTrue,
       );
       expect(() => bad5.getOrThrow(), throwsStateError);
+      final bad6Wire = Map<String, Object?>.of(validWire);
+      bad6Wire['attemptCount'] = Object();
+      final bad6 = ZfaOutboxEntry.fromWire(bad6Wire);
+      expect(bad6.isOk, isFalse);
+      expect(bad6, isA<BoundaryErr<ZfaOutboxEntry>>());
+      expect(
+        (bad6 as BoundaryErr<ZfaOutboxEntry>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/attemptCount' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad6.getOrThrow(), throwsStateError);
+      final bad7Wire = Map<String, Object?>.of(validWire);
+      bad7Wire['nextRetryAtMillis'] = Object();
+      final bad7 = ZfaOutboxEntry.fromWire(bad7Wire);
+      expect(bad7.isOk, isFalse);
+      expect(bad7, isA<BoundaryErr<ZfaOutboxEntry>>());
+      expect(
+        (bad7 as BoundaryErr<ZfaOutboxEntry>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/nextRetryAtMillis' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad7.getOrThrow(), throwsStateError);
+      final omittedNullable_7Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_7Wire.remove('nextRetryAtMillis');
+      final omittedNullable_7 = ZfaOutboxEntry.fromWire(omittedNullable_7Wire);
+      expect(omittedNullable_7.isOk, isTrue);
+      expect(omittedNullable_7.valueOrNull?.nextRetryAtMillis, isNull);
+      final nullNullable_7Wire = Map<String, Object?>.of(validWire);
+      nullNullable_7Wire['nextRetryAtMillis'] = null;
+      final nullNullable_7 = ZfaOutboxEntry.fromWire(nullNullable_7Wire);
+      expect(nullNullable_7.isOk, isTrue);
+      expect(nullNullable_7.valueOrNull?.nextRetryAtMillis, isNull);
+      final bad8Wire = Map<String, Object?>.of(validWire);
+      bad8Wire['lastError'] = Object();
+      final bad8 = ZfaOutboxEntry.fromWire(bad8Wire);
+      expect(bad8.isOk, isFalse);
+      expect(bad8, isA<BoundaryErr<ZfaOutboxEntry>>());
+      expect(
+        (bad8 as BoundaryErr<ZfaOutboxEntry>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/lastError' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad8.getOrThrow(), throwsStateError);
+      final omittedNullable_8Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_8Wire.remove('lastError');
+      final omittedNullable_8 = ZfaOutboxEntry.fromWire(omittedNullable_8Wire);
+      expect(omittedNullable_8.isOk, isTrue);
+      expect(omittedNullable_8.valueOrNull?.lastError, isNull);
+      final nullNullable_8Wire = Map<String, Object?>.of(validWire);
+      nullNullable_8Wire['lastError'] = null;
+      final nullNullable_8 = ZfaOutboxEntry.fromWire(nullNullable_8Wire);
+      expect(nullNullable_8.isOk, isTrue);
+      expect(nullNullable_8.valueOrNull?.lastError, isNull);
     });
     test('describes every field with its own wire key and pointer', () {
       expect(ZfaOutboxEntryFields.entryId.name, equals('entryId'));
@@ -299,7 +412,28 @@ void main() {
         ZfaOutboxEntryFields.createdAtMillis.pointer,
         equals('/createdAtMillis'),
       );
-      expect(ZfaOutboxEntryFields.all.length, 6);
+      expect(ZfaOutboxEntryFields.attemptCount.name, equals('attemptCount'));
+      expect(ZfaOutboxEntryFields.attemptCount.jsonKey, equals('attemptCount'));
+      expect(
+        ZfaOutboxEntryFields.attemptCount.pointer,
+        equals('/attemptCount'),
+      );
+      expect(
+        ZfaOutboxEntryFields.nextRetryAtMillis.name,
+        equals('nextRetryAtMillis'),
+      );
+      expect(
+        ZfaOutboxEntryFields.nextRetryAtMillis.jsonKey,
+        equals('nextRetryAtMillis'),
+      );
+      expect(
+        ZfaOutboxEntryFields.nextRetryAtMillis.pointer,
+        equals('/nextRetryAtMillis'),
+      );
+      expect(ZfaOutboxEntryFields.lastError.name, equals('lastError'));
+      expect(ZfaOutboxEntryFields.lastError.jsonKey, equals('lastError'));
+      expect(ZfaOutboxEntryFields.lastError.pointer, equals('/lastError'));
+      expect(ZfaOutboxEntryFields.all.length, 9);
       expect(ZfaOutboxEntryFields.all.first.name, equals('entryId'));
       expect(
         ZfaOutboxEntryFields.all.map((f) => f.name).toSet(),
@@ -310,6 +444,9 @@ void main() {
           'requestId',
           'patchWire',
           'createdAtMillis',
+          'attemptCount',
+          'nextRetryAtMillis',
+          'lastError',
         }),
       );
     });
