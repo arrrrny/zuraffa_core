@@ -62,7 +62,36 @@ jobs:
   # siblings the crumbs, so the job that finishes last decides the wall clock.
   # `--measure-weights` sweeps with a no-op test command — same scope, same
   # rules, same exclusions — and writes the mass table the shards partition by.
+  # Does this change reach anything the sweep grades? Without this, a docs-only
+  # PR ran the mutant CENSUS (a full no-op sweep, minutes) and then scheduled 12
+  # shard jobs that each acquired a runner to skip their steps — which is what
+  # starves a busy queue. The census is the expensive half, so the decision is
+  # made once, cheaply, before it exists.
+  mutation_scope:
+    runs-on: ubuntu-latest
+    outputs:
+      sweep: ${{ steps.scope.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        name: Does the diff reach a scoped source?
+        run: |
+          set -euo pipefail
+          base="origin/${{ github.base_ref }}"
+          if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
+          changed="$(git diff --name-only "$base"...HEAD || true)"
+          if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "sweep=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+            echo "mutation sweep not required: the diff reaches no scoped source"
+          fi
+
   mutation_shard_plan:
+    needs: mutation_scope
+    if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
