@@ -3,10 +3,17 @@ name: CI Gate
 on:
   pull_request:
     branches: [master]
+  # The post-merge sweep lives here too, not in a twin `dart.yml`. Two files with
+  # the same jobs is how this repo's gate stayed red on master after it was fixed
+  # on PRs: the fix landed in one file, the other kept re-deriving its own shard
+  # slice, and each run only ever exercised one of them.
+  push:
+    branches: [master]
 
 # Only the newest run per ref survives: a rebase/re-push to a PR branch cancels
-# that branch's earlier queued sweep, so superseded heads never pile up and eat
-# the concurrency allowance (unified with zorphy's ci/concurrency rule).
+# that branch's earlier queued sweep, and a rapid sequence of merges cancels the
+# previous post-merge run instead of queueing duplicate full sweeps that starve
+# the PR shard runs of the allowance (unified with zorphy's ci/concurrency rule).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -79,8 +86,20 @@ jobs:
         name: Does the diff reach a scoped source?
         run: |
           set -euo pipefail
-          base="origin/${{ github.base_ref }}"
-          if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
+          if [ -n "${{ github.base_ref }}" ]; then
+            # PR: the base branch's tip is a real, fetched commit.
+            base="origin/${{ github.base_ref }}"
+          else
+            # Push to master: `origin/master...HEAD` is self-to-self once the
+            # commit is fetched, so it would report an empty diff and skip the
+            # whole post-merge sweep. Compare against what master was before.
+            base="${{ github.event.before }}"
+            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            fi
+          fi
           changed="$(git diff --name-only "$base"...HEAD || true)"
           if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
             echo "sweep=true" >> "$GITHUB_OUTPUT"
