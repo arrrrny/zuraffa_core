@@ -1206,4 +1206,527 @@ void main() {
       );
     });
   });
+  group('ZfaDiBootstrapDescriptor generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'entrypoint-alpha-0',
+        eagerSingletons: true,
+      );
+      final clone = ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'entrypoint-alpha-0',
+        eagerSingletons: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaDiBootstrapDescriptor.fromWire(
+        Map<String, Object?>.of(wire),
+      );
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'entrypoint-alpha-0',
+        eagerSingletons: true,
+      );
+      expect(trusted, isA<ZfaDiBootstrapDescriptor>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaDiBootstrapDescriptor'));
+      expect(rendered, contains('entrypoint'));
+      expect(rendered, contains('eagerSingletons'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensEntrypoint = ZfaDiBootstrapDescriptor.resolvePath(
+        '/entrypoint',
+      );
+      expect(lensEntrypoint, isNotNull);
+      expect(lensEntrypoint!.path, equals('/entrypoint'));
+      final lensEagerSingletons = ZfaDiBootstrapDescriptor.resolvePath(
+        '/eagerSingletons',
+      );
+      expect(lensEagerSingletons, isNotNull);
+      expect(lensEagerSingletons!.path, equals('/eagerSingletons'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'entrypoint-alpha-0',
+        eagerSingletons: true,
+      );
+      final updated0 = baseline.copyWith(entrypoint: 'entrypoint-beta-1');
+      expect(updated0.entrypoint, equals('entrypoint-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(eagerSingletons: false);
+      expect(updated1.eagerSingletons, equals(false));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'entrypoint-alpha-0',
+        eagerSingletons: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['entrypoint'] = Object();
+      final bad0 = ZfaDiBootstrapDescriptor.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaDiBootstrapDescriptor>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaDiBootstrapDescriptor>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/entrypoint' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['eagerSingletons'] = Object();
+      final bad1 = ZfaDiBootstrapDescriptor.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaDiBootstrapDescriptor>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaDiBootstrapDescriptor>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/eagerSingletons' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(
+        ZfaDiBootstrapDescriptorFields.entrypoint.name,
+        equals('entrypoint'),
+      );
+      expect(
+        ZfaDiBootstrapDescriptorFields.entrypoint.jsonKey,
+        equals('entrypoint'),
+      );
+      expect(
+        ZfaDiBootstrapDescriptorFields.entrypoint.pointer,
+        equals('/entrypoint'),
+      );
+      expect(
+        ZfaDiBootstrapDescriptorFields.eagerSingletons.name,
+        equals('eagerSingletons'),
+      );
+      expect(
+        ZfaDiBootstrapDescriptorFields.eagerSingletons.jsonKey,
+        equals('eagerSingletons'),
+      );
+      expect(
+        ZfaDiBootstrapDescriptorFields.eagerSingletons.pointer,
+        equals('/eagerSingletons'),
+      );
+      expect(ZfaDiBootstrapDescriptorFields.all.length, 2);
+      expect(
+        ZfaDiBootstrapDescriptorFields.all.first.name,
+        equals('entrypoint'),
+      );
+      expect(
+        ZfaDiBootstrapDescriptorFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'entrypoint', 'eagerSingletons'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaDiBootstrapDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(ZfaDiBootstrapDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = ZfaDiBootstrapDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaDiBootstrapDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaDiBootstrapDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaDiBootstrapDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaDiBootstrapDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaDiBootstrapDescriptorMockData.single(seed: 3),
+        isNot(equals(ZfaDiBootstrapDescriptorMockData.single(seed: 9))),
+      );
+    });
+  });
+  group('ZfaTestingContract generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      );
+      final clone = ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaTestingContract.fromWire(
+        Map<String, Object?>.of(wire),
+      );
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      );
+      expect(trusted, isA<ZfaTestingContract>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaTestingContract'));
+      expect(rendered, contains('injectFakes'));
+      expect(rendered, contains('deterministicClock'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensInjectFakes = ZfaTestingContract.resolvePath('/injectFakes');
+      expect(lensInjectFakes, isNotNull);
+      expect(lensInjectFakes!.path, equals('/injectFakes'));
+      final lensDeterministicClock = ZfaTestingContract.resolvePath(
+        '/deterministicClock',
+      );
+      expect(lensDeterministicClock, isNotNull);
+      expect(lensDeterministicClock!.path, equals('/deterministicClock'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      );
+      final updated0 = baseline.copyWith(injectFakes: false);
+      expect(updated0.injectFakes, equals(false));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(deterministicClock: false);
+      expect(updated1.deterministicClock, equals(false));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['injectFakes'] = Object();
+      final bad0 = ZfaTestingContract.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaTestingContract>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaTestingContract>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/injectFakes' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['deterministicClock'] = Object();
+      final bad1 = ZfaTestingContract.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaTestingContract>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaTestingContract>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/deterministicClock' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaTestingContractFields.injectFakes.name, equals('injectFakes'));
+      expect(
+        ZfaTestingContractFields.injectFakes.jsonKey,
+        equals('injectFakes'),
+      );
+      expect(
+        ZfaTestingContractFields.injectFakes.pointer,
+        equals('/injectFakes'),
+      );
+      expect(
+        ZfaTestingContractFields.deterministicClock.name,
+        equals('deterministicClock'),
+      );
+      expect(
+        ZfaTestingContractFields.deterministicClock.jsonKey,
+        equals('deterministicClock'),
+      );
+      expect(
+        ZfaTestingContractFields.deterministicClock.pointer,
+        equals('/deterministicClock'),
+      );
+      expect(ZfaTestingContractFields.all.length, 2);
+      expect(ZfaTestingContractFields.all.first.name, equals('injectFakes'));
+      expect(
+        ZfaTestingContractFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'injectFakes', 'deterministicClock'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaTestingContractMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaTestingContractMockData.single(seed: 3)));
+      final seededList = ZfaTestingContractMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaTestingContractMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaTestingContractMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaTestingContractMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaTestingContractMockData.single(seed: 3)),
+      );
+    });
+  });
+  group('ZfaWidgetBridgeDescriptor generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'mountPoint-alpha-0',
+        hotReload: true,
+      );
+      final clone = ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'mountPoint-alpha-0',
+        hotReload: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaWidgetBridgeDescriptor.fromWire(
+        Map<String, Object?>.of(wire),
+      );
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'mountPoint-alpha-0',
+        hotReload: true,
+      );
+      expect(trusted, isA<ZfaWidgetBridgeDescriptor>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaWidgetBridgeDescriptor'));
+      expect(rendered, contains('mountPoint'));
+      expect(rendered, contains('hotReload'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensMountPoint = ZfaWidgetBridgeDescriptor.resolvePath(
+        '/mountPoint',
+      );
+      expect(lensMountPoint, isNotNull);
+      expect(lensMountPoint!.path, equals('/mountPoint'));
+      final lensHotReload = ZfaWidgetBridgeDescriptor.resolvePath('/hotReload');
+      expect(lensHotReload, isNotNull);
+      expect(lensHotReload!.path, equals('/hotReload'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'mountPoint-alpha-0',
+        hotReload: true,
+      );
+      final updated0 = baseline.copyWith(mountPoint: 'mountPoint-beta-1');
+      expect(updated0.mountPoint, equals('mountPoint-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(hotReload: false);
+      expect(updated1.hotReload, equals(false));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'mountPoint-alpha-0',
+        hotReload: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['mountPoint'] = Object();
+      final bad0 = ZfaWidgetBridgeDescriptor.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaWidgetBridgeDescriptor>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaWidgetBridgeDescriptor>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/mountPoint' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['hotReload'] = Object();
+      final bad1 = ZfaWidgetBridgeDescriptor.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaWidgetBridgeDescriptor>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaWidgetBridgeDescriptor>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/hotReload' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(
+        ZfaWidgetBridgeDescriptorFields.mountPoint.name,
+        equals('mountPoint'),
+      );
+      expect(
+        ZfaWidgetBridgeDescriptorFields.mountPoint.jsonKey,
+        equals('mountPoint'),
+      );
+      expect(
+        ZfaWidgetBridgeDescriptorFields.mountPoint.pointer,
+        equals('/mountPoint'),
+      );
+      expect(
+        ZfaWidgetBridgeDescriptorFields.hotReload.name,
+        equals('hotReload'),
+      );
+      expect(
+        ZfaWidgetBridgeDescriptorFields.hotReload.jsonKey,
+        equals('hotReload'),
+      );
+      expect(
+        ZfaWidgetBridgeDescriptorFields.hotReload.pointer,
+        equals('/hotReload'),
+      );
+      expect(ZfaWidgetBridgeDescriptorFields.all.length, 2);
+      expect(
+        ZfaWidgetBridgeDescriptorFields.all.first.name,
+        equals('mountPoint'),
+      );
+      expect(
+        ZfaWidgetBridgeDescriptorFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'mountPoint', 'hotReload'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaWidgetBridgeDescriptorMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(ZfaWidgetBridgeDescriptorMockData.single(seed: 3)),
+      );
+      final seededList = ZfaWidgetBridgeDescriptorMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaWidgetBridgeDescriptorMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaWidgetBridgeDescriptorMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaWidgetBridgeDescriptorMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaWidgetBridgeDescriptorMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaWidgetBridgeDescriptorMockData.single(seed: 3),
+        isNot(equals(ZfaWidgetBridgeDescriptorMockData.single(seed: 9))),
+      );
+    });
+  });
+  group('ZfaLayerSpec generated contract', () {
+    test('resolves every declared JSON pointer', () {
+      final lensPublicExports = ZfaLayerSpec.resolvePath('/publicExports');
+      expect(lensPublicExports, isNotNull);
+      expect(lensPublicExports!.path, equals('/publicExports'));
+      final lensPersistence = ZfaLayerSpec.resolvePath('/persistence');
+      expect(lensPersistence, isNotNull);
+      expect(lensPersistence!.path, equals('/persistence'));
+      final lensCapabilities = ZfaLayerSpec.resolvePath('/capabilities');
+      expect(lensCapabilities, isNotNull);
+      expect(lensCapabilities!.path, equals('/capabilities'));
+      final lensLinks = ZfaLayerSpec.resolvePath('/links');
+      expect(lensLinks, isNotNull);
+      expect(lensLinks!.path, equals('/links'));
+      final lensDiContract = ZfaLayerSpec.resolvePath('/diContract');
+      expect(lensDiContract, isNotNull);
+      expect(lensDiContract!.path, equals('/diContract'));
+      final lensTestingContract = ZfaLayerSpec.resolvePath('/testingContract');
+      expect(lensTestingContract, isNotNull);
+      expect(lensTestingContract!.path, equals('/testingContract'));
+      final lensFlutterBridge = ZfaLayerSpec.resolvePath('/flutterBridge');
+      expect(lensFlutterBridge, isNotNull);
+      expect(lensFlutterBridge!.path, equals('/flutterBridge'));
+    });
+    test('rejects a wire missing a required field', () {
+      final emptyWire = <String, Object?>{};
+      final emptyResultWire = Map<String, Object?>.of(emptyWire);
+      final emptyResult = ZfaLayerSpec.fromWire(emptyResultWire);
+      expect(emptyResult.isOk, isFalse);
+      expect(emptyResult, isA<BoundaryErr<ZfaLayerSpec>>());
+      expect(
+        (emptyResult as BoundaryErr<ZfaLayerSpec>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/publicExports' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => emptyResult.getOrThrow(), throwsStateError);
+    });
+  });
 }
