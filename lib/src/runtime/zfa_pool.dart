@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zfa_pool.zorphy.dart';
 
 /// Typed failure thrown when a [ZfaPool] is misused (invalid configuration or
 /// acquisition after [ZfaPool.close]).
@@ -36,35 +38,20 @@ final class ZfaPoolConfigurationFailure extends ZfaPoolFailure {
 ///
 /// [allocated] slots are in flight, [available] is `maxAllocated - allocated`,
 /// [queued] counts waiters, and [maxAllocated] is the configured bound.
+@ZorphyValue()
 @immutable
-final class ZfaPoolStats {
+class $ZfaPoolStats {
   final int allocated;
   final int available;
   final int queued;
   final int maxAllocated;
 
-  const ZfaPoolStats({
+  const $ZfaPoolStats({
     required this.allocated,
     required this.available,
     required this.queued,
     required this.maxAllocated,
   });
-
-  @override
-  bool operator ==(Object other) =>
-      other is ZfaPoolStats &&
-      other.allocated == allocated &&
-      other.available == available &&
-      other.queued == queued &&
-      other.maxAllocated == maxAllocated;
-
-  @override
-  int get hashCode => Object.hash(allocated, available, queued, maxAllocated);
-
-  @override
-  String toString() =>
-      'ZfaPoolStats(allocated: $allocated, available: $available, '
-      'queued: $queued, maxAllocated: $maxAllocated)';
 }
 
 /// Bounded FIFO concurrency pool modeled on `package:pool` 1.5.3 semantics,
@@ -86,7 +73,7 @@ final class ZfaPool {
   }
 
   /// Current admission counters.
-  ZfaPoolStats get stats => ZfaPoolStats(
+  ZfaPoolStats get stats => ZfaPoolStats.fromTrusted(
     allocated: _allocated,
     available: _maxAllocated - _allocated,
     queued: _waiters.length,

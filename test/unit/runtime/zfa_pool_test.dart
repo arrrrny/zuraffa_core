@@ -34,13 +34,13 @@ void main() {
 
   group('ZfaPoolStats', () {
     test('compares by value and renders a stable summary', () {
-      const a = ZfaPoolStats(
+      const a = ZfaPoolStats.fromTrusted(
         allocated: 1,
         available: 1,
         queued: 2,
         maxAllocated: 2,
       );
-      const b = ZfaPoolStats(
+      const b = ZfaPoolStats.fromTrusted(
         allocated: 1,
         available: 1,
         queued: 2,
@@ -53,7 +53,7 @@ void main() {
       // list changes this value while an equality assertion moves both sides.
       // Four DISTINCT counters — with duplicates, two permutations of the
       // argument list can collide and the pin would prove nothing.
-      const distinct = ZfaPoolStats(
+      const distinct = ZfaPoolStats.fromTrusted(
         allocated: 1,
         available: 3,
         queued: 5,
@@ -64,7 +64,7 @@ void main() {
     });
 
     test('differs when any single counter differs', () {
-      const base = ZfaPoolStats(
+      const base = ZfaPoolStats.fromTrusted(
         allocated: 1,
         available: 1,
         queued: 0,
@@ -73,7 +73,7 @@ void main() {
       expect(
         base,
         isNot(
-          const ZfaPoolStats(
+          const ZfaPoolStats.fromTrusted(
             allocated: 9,
             available: 1,
             queued: 0,
@@ -84,7 +84,7 @@ void main() {
       expect(
         base,
         isNot(
-          const ZfaPoolStats(
+          const ZfaPoolStats.fromTrusted(
             allocated: 1,
             available: 9,
             queued: 0,
@@ -95,7 +95,7 @@ void main() {
       expect(
         base,
         isNot(
-          const ZfaPoolStats(
+          const ZfaPoolStats.fromTrusted(
             allocated: 1,
             available: 1,
             queued: 9,
@@ -106,7 +106,7 @@ void main() {
       expect(
         base,
         isNot(
-          const ZfaPoolStats(
+          const ZfaPoolStats.fromTrusted(
             allocated: 1,
             available: 1,
             queued: 0,
@@ -151,7 +151,7 @@ void main() {
       // not just at rest.
       expect(
         pool.stats,
-        const ZfaPoolStats(
+        const ZfaPoolStats.fromTrusted(
           allocated: 2,
           available: 0,
           queued: 1,
@@ -162,7 +162,7 @@ void main() {
       expect(peak, 2);
       expect(
         pool.stats,
-        const ZfaPoolStats(
+        const ZfaPoolStats.fromTrusted(
           allocated: 0,
           available: 2,
           queued: 0,
@@ -204,7 +204,7 @@ void main() {
       );
       expect(
         pool.stats,
-        const ZfaPoolStats(
+        const ZfaPoolStats.fromTrusted(
           allocated: 0,
           available: 2,
           queued: 0,
@@ -222,7 +222,7 @@ void main() {
       );
       expect(
         pool.stats,
-        const ZfaPoolStats(
+        const ZfaPoolStats.fromTrusted(
           allocated: 0,
           available: 2,
           queued: 0,
@@ -315,7 +315,7 @@ void main() {
       expect(closedEarly, isTrue);
       expect(
         pool.stats,
-        const ZfaPoolStats(
+        const ZfaPoolStats.fromTrusted(
           allocated: 0,
           available: 1,
           queued: 0,
@@ -346,7 +346,7 @@ void main() {
       expect(ran, <String>['A', 'B']);
       expect(
         pool.stats,
-        const ZfaPoolStats(
+        const ZfaPoolStats.fromTrusted(
           allocated: 0,
           available: 1,
           queued: 0,
