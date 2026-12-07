@@ -113,13 +113,23 @@
           `equals(other.staleData, this.staleData)` (zorphyCollectionEquals
           is symmetric: identical / List / Map / `a == b` all symmetric).
       The combined `equals` pattern below also covers the identical shape in
-      app_failure.zorphy.dart (`this.violations, other.violations`), so a
-      future asymmetric field name is NOT silently excluded — only the two
-      proven-symmetric argument swaps are.
+      app_failure.zorphy.dart (`this.violations, other.violations` and
+      `this.partialOutput, other.partialOutput` — the only two of that file's
+      union-field comparisons that end a statement, which is what the
+      `function.arg2` regex needs to fire), so a future asymmetric field name
+      is NOT silently excluded — only the proven-symmetric argument swaps are.
+      The `partialOutput` swap is pinned to the same proof: `_deepEquals` of
+      two `Map<String, Object?>` payloads recurses through `MapEquality.equals`,
+      whose `identical` / length / `containsKey` / per-value checks are all
+      symmetric in their two operands. Measured, not assumed: the narrowed
+      app_failure sweep (957 mutants, test/unit/app_failure_wire_matrix_test.dart
+      + test/unit/app_failure_test.dart) leaves this single mutant alive while
+      the full equality matrix (equal-but-distinct payloads compare equal,
+      differing payloads compare unequal in BOTH argument orders) stays green.
       Excluded with this proof rather than left as permanent survivors.
     -->
     <regex pattern="return identical\(a, b\);"/>
-    <regex pattern="\sZorphyCollections\.equals\(this\.(?:staleData|violations), other\.(?:staleData|violations)\)"/>
+    <regex pattern="\sZorphyCollections\.equals\(this\.(?:staleData|violations|partialOutput), other\.(?:staleData|violations|partialOutput)\)"/>
     <!--
       Equivalent mutant (ZFC-017) in ZfaWorldDifferentialGate.run: the
       `function.arg2` mutator swaps the two arguments of the payload comparison
@@ -381,6 +391,20 @@
     -->
     <regex pattern="_terminalOrder\.length &lt;= keepCount"/>
     <regex pattern="\}\s*_terminalOrder\.removeRange\(0, evictCount\);"/>
+    <!--
+      Equivalent mutant (ZFC-017) in InMemoryOutboxStorage.markDelivered:
+      `_delivered.add(entryId);` deleted by `builtin.function.removeVoidCall1`.
+      The tombstones this in-memory storage takes are WRITE-ONLY: `markDelivered`
+      also drops the entry from `_pending` (which is what every read observes —
+      `readPending` is the only reader and never consults the set), and
+      `compactDelivered` only clears it. So no test can distinguish the deleted
+      statement from the original. Excluded with this proof rather than left as
+      a permanent survivor; the observable half of `markDelivered` stays fully
+      mutable and is pinned by `test/durable/sync/zfa_sync_outbox_test.dart`
+      ("markDelivered retires the pending entry"). The pattern is anchored on
+      the async body of that one method, so no other deleted statement is masked.
+    -->
+    <regex pattern="async \{\n    _delivered\.add\(entryId\)" dotAll="true"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>

@@ -742,6 +742,13 @@ void main() {
       expect(AppFailure.resolvePath('/isRetryable')?.path, '/isRetryable');
       expect(AppFailure.resolvePath('/code')?.path, '/code');
       expect(AppFailure.resolvePath('/violations')?.path, '/violations');
+      expect(AppFailure.resolvePath('/requestId')?.path, '/requestId');
+      expect(AppFailure.resolvePath('/partialOutput')?.path, '/partialOutput');
+      expect(AppFailure.resolvePath('/failures')?.path, '/failures');
+      expect(
+        AppFailure.resolvePath('/attemptedCompensations')?.path,
+        '/attemptedCompensations',
+      );
       expect(AppFailure.resolvePath('/kind'), isNull);
       expect(AppFailure.resolvePath('message'), isNull);
       expect(AppFailure.resolvePath(''), isNull);
@@ -800,6 +807,70 @@ void main() {
       );
     });
 
+    test('the variant-scoped lenses read and write their own payload', () {
+      final requestId = AppFailure.resolvePath('/requestId')!;
+      final partialOutput = AppFailure.resolvePath('/partialOutput')!;
+      final failures = AppFailure.resolvePath('/failures')!;
+      final compensations = AppFailure.resolvePath('/attemptedCompensations')!;
+      final interrupted = InterruptedFailure.fromTrusted(
+        message: 'm',
+        isRetryable: false,
+        requestId: 'r',
+        partialOutput: <String, Object?>{'k': 1},
+      );
+      final composite = CompositeAbortFailure.fromTrusted(
+        message: 'm',
+        isRetryable: false,
+        failures: <AppFailure>[
+          NetworkFailure.fromTrusted(message: 'inner', isRetryable: false),
+        ],
+        attemptedCompensations: 2,
+      );
+      final network = NetworkFailure.fromTrusted(
+        message: 'm',
+        isRetryable: false,
+      );
+
+      expect(requestId.get(interrupted), 'r');
+      expect(
+        (requestId.set(interrupted, 'r2') as InterruptedFailure).requestId,
+        'r2',
+      );
+      expect(partialOutput.get(interrupted), <String, Object?>{'k': 1});
+      expect(
+        (partialOutput.set(interrupted, <String, Object?>{
+          'k': 2,
+        }) as InterruptedFailure).partialOutput,
+        <String, Object?>{'k': 2},
+      );
+      expect(failures.get(composite), hasLength(1));
+      expect(
+        (failures.set(
+          composite,
+          <AppFailure>[],
+        ) as CompositeAbortFailure).failures,
+        isEmpty,
+      );
+      expect(compensations.get(composite), 2);
+      expect(
+        (compensations.set(
+          composite,
+          5,
+        ) as CompositeAbortFailure).attemptedCompensations,
+        5,
+      );
+
+      // A variant without the field reads null and is left untouched.
+      expect(requestId.get(network), isNull);
+      expect(partialOutput.get(network), isNull);
+      expect(failures.get(network), isNull);
+      expect(compensations.get(network), isNull);
+      expect(identical(requestId.set(network, 'x'), network), isTrue);
+      expect(identical(partialOutput.set(network, const {}), network), isTrue);
+      expect(identical(failures.set(network, const []), network), isTrue);
+      expect(identical(compensations.set(network, 1), network), isTrue);
+    });
+
     test('each leaf resolves only the pointers it declares', () {
       final resolve = <String, ZorphyLens<Object?, Object?>? Function(String)>{
         'NetworkFailure': NetworkFailure.resolvePath,
@@ -811,6 +882,7 @@ void main() {
         'NotFoundFailure': NotFoundFailure.resolvePath,
         'PolicyDeniedFailure': PolicyDeniedFailure.resolvePath,
         'StorageFailure': StorageFailure.resolvePath,
+        'CompositeAbortFailure': CompositeAbortFailure.resolvePath,
         'UnexpectedFailure': UnexpectedFailure.resolvePath,
       };
       for (final entry in resolve.entries) {
@@ -822,6 +894,28 @@ void main() {
         expect(
           fn('/violations')?.path,
           entry.key == 'BoundaryViolationFailure' ? '/violations' : isNull,
+          reason: entry.key,
+        );
+        expect(
+          fn('/requestId')?.path,
+          entry.key == 'InterruptedFailure' ? '/requestId' : isNull,
+          reason: entry.key,
+        );
+        expect(
+          fn('/partialOutput')?.path,
+          entry.key == 'InterruptedFailure' ? '/partialOutput' : isNull,
+          reason: entry.key,
+        );
+        expect(
+          fn('/failures')?.path,
+          entry.key == 'CompositeAbortFailure' ? '/failures' : isNull,
+          reason: entry.key,
+        );
+        expect(
+          fn('/attemptedCompensations')?.path,
+          entry.key == 'CompositeAbortFailure'
+              ? '/attemptedCompensations'
+              : isNull,
           reason: entry.key,
         );
         expect(fn('/nope'), isNull, reason: entry.key);
@@ -899,7 +993,8 @@ void main() {
   // the union's `resolvePath` map and a sample of leaves do not cover them.
   group('leaf lens pointers', () {
     test('every leaf lens carries its own JSON-Pointer path', () {
-      final lenses = <String, List<String>>{
+      final shared = <String>['/message', '/traceId', '/isRetryable', '/code'];
+      final cases = <String, List<String>>{
         'NetworkFailure': [
           NetworkFailure.lenses.message.path,
           NetworkFailure.lenses.traceId.path,
@@ -930,6 +1025,8 @@ void main() {
           InterruptedFailure.lenses.traceId.path,
           InterruptedFailure.lenses.isRetryable.path,
           InterruptedFailure.lenses.code.path,
+          InterruptedFailure.lenses.requestId.path,
+          InterruptedFailure.lenses.partialOutput.path,
         ],
         'ConflictFailure': [
           ConflictFailure.lenses.message.path,
@@ -955,6 +1052,14 @@ void main() {
           StorageFailure.lenses.isRetryable.path,
           StorageFailure.lenses.code.path,
         ],
+        'CompositeAbortFailure': [
+          CompositeAbortFailure.lenses.message.path,
+          CompositeAbortFailure.lenses.traceId.path,
+          CompositeAbortFailure.lenses.isRetryable.path,
+          CompositeAbortFailure.lenses.code.path,
+          CompositeAbortFailure.lenses.failures.path,
+          CompositeAbortFailure.lenses.attemptedCompensations.path,
+        ],
         'UnexpectedFailure': [
           UnexpectedFailure.lenses.message.path,
           UnexpectedFailure.lenses.traceId.path,
@@ -962,21 +1067,200 @@ void main() {
           UnexpectedFailure.lenses.code.path,
         ],
       };
-      for (final entry in lenses.entries) {
-        expect(
-          entry.value,
-          entry.key == 'BoundaryViolationFailure'
-              ? const <String>[
-                  '/message',
-                  '/traceId',
-                  '/isRetryable',
-                  '/code',
-                  '/violations',
-                ]
-              : const <String>['/message', '/traceId', '/isRetryable', '/code'],
-          reason: entry.key,
-        );
+      for (final entry in cases.entries) {
+        expect(entry.value.take(4).toList(), shared, reason: entry.key);
+        expect(entry.value, switch (entry.key) {
+          'BoundaryViolationFailure' => [...shared, '/violations'],
+          'InterruptedFailure' => [...shared, '/requestId', '/partialOutput'],
+          'CompositeAbortFailure' => [
+            ...shared,
+            '/failures',
+            '/attemptedCompensations',
+          ],
+          _ => shared,
+        }, reason: entry.key);
       }
+    });
+  });
+
+  // `partialOutput` (a map) and `failures` (a list of union values) are the
+  // only collection-typed fields on the union, so they alone reach the map/list
+  // decode arms, the deep-equality call and the recursive depth propagation.
+  group('nested payloads and composite recursion', () {
+    test(
+      'an interrupted wire decodes requestId and partialOutput verbatim',
+      () {
+        final result = InterruptedFailure.fromWire(<String, Object?>{
+          'kind': 'interrupted_failure',
+          'message': 'm',
+          'isRetryable': false,
+          'requestId': 'req-1',
+          'partialOutput': <String, Object?>{
+            'n': 1,
+            'nested': <String, Object?>{'deep': true},
+            'absent': null,
+          },
+        });
+        final value = result.valueOrNull!;
+        expect(value.requestId, 'req-1');
+        expect(value.partialOutput, hasLength(3));
+        expect(value.partialOutput!['n'], 1);
+        expect(value.partialOutput!['nested'], <String, Object?>{'deep': true});
+        expect(
+          value.partialOutput!.containsKey('absent'),
+          isTrue,
+          reason: 'a null element keeps its key',
+        );
+        expect(value.partialOutput!['absent'], isNull);
+      },
+    );
+
+    test('a mistyped requestId and a non-map partialOutput report their '
+        'pointers', () {
+      final v = violationsOf(
+        InterruptedFailure.fromWire(<String, Object?>{
+          'kind': 'interrupted_failure',
+          'message': 'm',
+          'isRetryable': false,
+          'requestId': 7,
+          'partialOutput': <Object?>[1, 2],
+        }),
+      );
+      final byPath = {for (final f in v) f.path: f};
+      expect(byPath['/requestId']!.expected, 'String');
+      expect(byPath['/requestId']!.actual, 'int ("7")');
+      expect(byPath['/partialOutput']!.expected, 'Map<String, Object?>');
+      expect(byPath['/partialOutput']!.actual, 'List<Object?> ("[1, 2]")');
+    });
+
+    test('a partialOutput key needing escaping round-trips', () {
+      final value = InterruptedFailure.fromWire(<String, Object?>{
+        'kind': 'interrupted_failure',
+        'message': 'm',
+        'isRetryable': false,
+        'partialOutput': <String, Object?>{'a/b': 1, '~c': 2},
+      }).valueOrNull!;
+      expect(value.partialOutput, <String, Object?>{'a/b': 1, '~c': 2});
+      expect(value.toWire()['partialOutput'], <String, Object?>{
+        'a/b': 1,
+        '~c': 2,
+      });
+    });
+
+    test('partialOutput compares by content, in both argument orders', () {
+      InterruptedFailure build(Map<String, Object?> partialOutput) =>
+          InterruptedFailure.fromTrusted(
+            message: 'm',
+            isRetryable: false,
+            partialOutput: partialOutput,
+          );
+      final left = build(<String, Object?>{
+        'n': 1,
+        'nested': <String, Object?>{'deep': true},
+      });
+      final same = build(<String, Object?>{
+        'n': 1,
+        'nested': <String, Object?>{'deep': true},
+      });
+      final different = build(<String, Object?>{
+        'n': 1,
+        'nested': <String, Object?>{'deep': false},
+      });
+      expect(identical(left.partialOutput, same.partialOutput), isFalse);
+      expect(left, same);
+      expect(same, left);
+      expect(left == same, isTrue);
+      expect(left, isNot(different));
+      expect(different, isNot(left));
+      expect(left.hashCode, same.hashCode);
+    });
+
+    test('a composite keeps its decoded failures under bracket pointers', () {
+      final wire = <String, Object?>{
+        'kind': 'composite_abort_failure',
+        'message': 'm',
+        'isRetryable': false,
+        'failures': <Object?>[
+          <String, Object?>{
+            'kind': 'network_failure',
+            'message': 'inner',
+            'isRetryable': true,
+          },
+        ],
+        'attemptedCompensations': 3,
+      };
+      final value = CompositeAbortFailure.fromWire(wire).valueOrNull!;
+      expect(value.failures, <AppFailure>[
+        NetworkFailure.fromTrusted(message: 'inner', isRetryable: true),
+      ]);
+      expect(value.attemptedCompensations, 3);
+
+      final v = violationsOf(
+        CompositeAbortFailure.fromWire(<String, Object?>{
+          ...wire,
+          'failures': <Object?>[
+            <String, Object?>{
+              'kind': 'network_failure',
+              'message': 1,
+              'isRetryable': false,
+            },
+          ],
+        }),
+      );
+      expect(v.map((f) => f.path), ['/failures[0]/message']);
+      expect(v.single.expected, 'String');
+    });
+
+    test('a nested failure propagates the caller depth on decode', () {
+      final wire = <String, Object?>{
+        'kind': 'composite_abort_failure',
+        'message': 'm',
+        'isRetryable': false,
+        'failures': <Object?>[
+          <String, Object?>{
+            'kind': 'network_failure',
+            'message': 'inner',
+            'isRetryable': false,
+          },
+        ],
+        'attemptedCompensations': 0,
+      };
+      final v = violationsOf(AppFailure.fromWire(wire, maxDepth: 0));
+      expect(v.single.path, '/failures[0]');
+      expect(v.single.code, 'max_depth_exceeded');
+      expect(v.single.expected, 'depth <= 0');
+      expect(v.single.actual, 'depth 1');
+      expect(
+        AppFailure.fromWire(wire, maxDepth: 1).valueOrNull,
+        isA<CompositeAbortFailure>(),
+        reason: 'depth 1 is inside a maxDepth of 1',
+      );
+    });
+
+    test('a nested failure propagates the caller depth on encode', () {
+      final composite = CompositeAbortFailure.fromTrusted(
+        message: 'm',
+        isRetryable: false,
+        failures: <AppFailure>[
+          NetworkFailure.fromTrusted(message: 'inner', isRetryable: false),
+        ],
+        attemptedCompensations: 0,
+      );
+      expect(() => composite.toWire(maxDepth: 0), throwsA(isA<StateError>()));
+      expect(
+        composite.toWire(maxDepth: 1),
+        containsPair('failures', isA<List<Object?>>()),
+      );
+      expect(
+        CompositeAbortFailure.fromTrusted(
+          message: 'm',
+          isRetryable: false,
+          failures: const <AppFailure>[],
+          attemptedCompensations: 0,
+        ).toWire(maxDepth: 0)['failures'],
+        isEmpty,
+        reason: 'an empty list never recurses',
+      );
     });
   });
 
@@ -1051,6 +1335,11 @@ void main() {
         expect(single.message, 'message-3', reason: tag);
         expect(single.traceId, 'traceid-3', reason: tag);
         expect(single.code, 'code-3', reason: tag);
+        expect(
+          single is InterruptedFailure ? single.requestId : null,
+          single is InterruptedFailure ? 'requestid-3' : isNull,
+          reason: '$tag seeds requestId only on the interrupted variant',
+        );
         // `(seed + 248) % 2 == 0` is the retryable rule; 3 + 248 is odd.
         expect(single.isRetryable, isFalse, reason: tag);
       }
@@ -1058,6 +1347,21 @@ void main() {
         NetworkFailureMockData.single(seed: 4).isRetryable,
         isTrue,
         reason: '4 + 248 is even, so the parity rule flips to retryable',
+      );
+      expect(
+        InterruptedFailureMockData.single(seed: 3).partialOutput,
+        isEmpty,
+        reason: 'the interrupted seeder starts from an empty payload',
+      );
+      expect(
+        CompositeAbortFailureMockData.single(seed: 3).attemptedCompensations,
+        3 % 97 + 997,
+        reason: 'the composite seeder folds the seed onto 997',
+      );
+      expect(
+        CompositeAbortFailureMockData.single(seed: 100).attemptedCompensations,
+        100 % 97 + 997,
+        reason: 'the modulus wraps before the offset',
       );
     });
 

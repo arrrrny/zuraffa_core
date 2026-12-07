@@ -311,6 +311,11 @@ void main() {
         final failure = errFailure(flushed);
         expect(failure, isA<ConflictFailure>());
         expect(failure.code, 'sync.conflict');
+        expect(
+          failure.message,
+          'Three-way merge conflict on: /title',
+          reason: 'the message names the diverging paths',
+        );
         // The queue is intact for a later retry.
         expect(await outbox.pendingCount, 1);
         expect(await outbox.pendingKeys, <String>['d1']);
@@ -426,6 +431,77 @@ void main() {
       // Atomic: a failing patch decode marks nothing delivered.
       expect((await storage.readPending()).single.entryId, 'bad-patch');
     });
+
+    test('the storage enqueue is an in-place upsert at every index, not only '
+        'at the head', () async {
+      final storage = InMemoryOutboxStorage();
+      await storage.enqueue(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: 'head',
+          entityType: 'Doc',
+          entityKeyWire: const <String, Object?>{'id': 'd0'},
+          requestId: 'req-0',
+          patchWire: const <String, Object?>{'title': 'A'},
+          createdAtMillis: 1,
+        ),
+      );
+      await storage.enqueue(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: 'tail',
+          entityType: 'Doc',
+          entityKeyWire: const <String, Object?>{'id': 'd1'},
+          requestId: 'req-1',
+          patchWire: const <String, Object?>{'title': 'B'},
+          createdAtMillis: 2,
+        ),
+      );
+      // Same entryId as the SECOND entry: an upsert must replace it in place,
+      // not append a duplicate.
+      await storage.enqueue(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: 'tail',
+          entityType: 'Doc',
+          entityKeyWire: const <String, Object?>{'id': 'd1'},
+          requestId: 'req-2',
+          patchWire: const <String, Object?>{'title': 'C'},
+          createdAtMillis: 2,
+        ),
+      );
+      final pending = await storage.readPending();
+      expect(pending.map((e) => e.entryId), <String>['head', 'tail']);
+      expect(pending.last.patchWire, <String, Object?>{'title': 'C'});
+      expect(pending.last.requestId, 'req-2');
+    });
+
+    test(
+      'a stored key wire that only matches in LENGTH is not the same key',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        await storage.enqueue(
+          ZfaOutboxEntry.fromTrusted(
+            entryId: 'seeded',
+            entityType: 'Doc',
+            entityKeyWire: const <String, Object?>{'zzz': null},
+            requestId: 'req-old',
+            patchWire: const <String, Object?>{'title': 'queued'},
+            createdAtMillis: 1,
+          ),
+        );
+        final outbox = newOutbox(storage: storage);
+        // `{'id': 'd1'}` and `{'zzz': null}` have the same length and no key in
+        // common, so they are different keys: the fresh entry must be appended.
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'body': 'B'}),
+          requestId: 'req-new',
+        );
+        final pending = await storage.readPending();
+        expect(pending, hasLength(2));
+        expect(pending.map((e) => e.entryId), contains('seeded'));
+        expect(pending.map((e) => e.requestId), contains('req-old'));
+        expect(await outbox.pendingKeys, <String>['d1']);
+      },
+    );
 
     test('enqueue overwrites a corrupt same-key entry in place instead of '
         'leaving it to block every flush', () async {
