@@ -61,7 +61,38 @@ jobs:
   # file's mutant count, the 12 shards partition by that mass, and each shard
   # gates its own slice. Before this, a merge ran ONE full-scope sweep on one
   # runner — the slowest path in the repo, on the branch everyone waits for.
+  # A push to master is a merge, and a merge of docs runs no sweep. This is the
+  # push twin of ci.yaml's mutation_scope: without it, every docs commit paid for
+  # the full no-op census (minutes) plus 12 shard jobs that each acquired a
+  # runner to skip their steps. Decided once, before either exists.
+  mutation_scope:
+    runs-on: ubuntu-latest
+    outputs:
+      sweep: ${{ steps.scope.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        name: Does the pushed range reach a scoped source?
+        run: |
+          set -euo pipefail
+          before="${{ github.event.before }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            before="HEAD~1"
+          fi
+          changed="$(git diff --name-only "$before"...HEAD || true)"
+          if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "sweep=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+            echo "mutation sweep not required: the push reaches no scoped source"
+          fi
+
   mutation_plan:
+    needs: mutation_scope
+    if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
