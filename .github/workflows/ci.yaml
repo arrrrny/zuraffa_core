@@ -171,8 +171,24 @@ jobs:
       - name: Determine whether the mutation sweep is required
         id: mutation_scope
         run: |
-          base="origin/${{ github.base_ref }}"
-          changed="$(git diff --name-only "$base"...HEAD)"
+          set -euo pipefail
+          if [ -n "${{ github.base_ref }}" ]; then
+            # PR: the base branch's tip is a real, fetched commit.
+            base="origin/${{ github.base_ref }}"
+          else
+            # Push to master: `origin/master...HEAD` is self-to-self once the
+            # commit is fetched, so compare against what master was before.
+            # `origin/${{ github.base_ref }}` would be a bare `origin/` here —
+            # not a revision — and every shard died on it (exit 128).
+            base="${{ github.event.before }}"
+            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            fi
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          changed="$(git diff --name-only "$base"...HEAD || true)"
           if printf '%s\n' "$changed" | grep -Eq \
               '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
@@ -244,7 +260,7 @@ jobs:
           # The aggregate job still asserts that the union of the shard configs
           # equals mutation-scope.xml, so nothing is lost by not re-partitioning.
           bash scripts/mutation_gate.sh \
-            --base "origin/${{ github.base_ref }}" --head HEAD \
+            --base "${{ steps.mutation_scope.outputs.base }}" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
             --scope shard-config.xml \
             --require-report
@@ -274,8 +290,22 @@ jobs:
       - name: Determine whether the mutation sweep is required
         id: mutation_scope
         run: |
-          base="origin/${{ github.base_ref }}"
-          changed="$(git diff --name-only "$base"...HEAD)"
+          set -euo pipefail
+          if [ -n "${{ github.base_ref }}" ]; then
+            # PR: the base branch's tip is a real, fetched commit.
+            base="origin/${{ github.base_ref }}"
+          else
+            # Push to master: compare against what master was before, never a
+            # bare `origin/` (an empty base_ref is not a revision).
+            base="${{ github.event.before }}"
+            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+            fi
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          changed="$(git diff --name-only "$base"...HEAD || true)"
           if printf '%s\n' "$changed" | grep -Eq \
               '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
