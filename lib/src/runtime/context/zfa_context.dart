@@ -52,24 +52,28 @@ class ZfaContext {
     required this.spanId,
     required this.deadline,
     required this.cancellation,
-    required this.budget,
+    required CostBudget budget,
+    this.costLedger,
     this.metadata = const <String, Object>{},
     this.clock = const ZfaSystemClock(),
-  });
+  }) : _fixedBudget = budget;
 
   /// A fresh root context.
   ///
   /// Every dimension is optional: [traceId] pins the trace identity (the span
   /// id defaults to it), [cancellation] supplies a pre-built token tree,
   /// [clock] pins the time source (proofs pass a [ZfaVirtualClock]), and
-  /// [deadline] / [budget] bound the work. Omitted dimensions are minted
-  /// fresh: new trace/span ids, no deadline, a fresh root cancellation token,
-  /// an unlimited budget, the system clock and empty metadata.
+  /// [deadline] / [budget] bound the work, and [costLedger] supplies a meter
+  /// whose ceilings become the budget when [budget] is omitted. Omitted
+  /// dimensions are minted fresh: new trace/span ids, no deadline, a fresh
+  /// root cancellation token, an unlimited budget, the system clock and empty
+  /// metadata.
   factory ZfaContext.root({
     String? traceId,
     DateTime? deadline,
     CancellationToken? cancellation,
     CostBudget? budget,
+    ZfaCostLedger? costLedger,
     ZfaClock? clock,
     Map<String, Object>? metadata,
   }) {
@@ -80,7 +84,8 @@ class ZfaContext {
       spanId: traceId == null ? _newId(now, 1) : resolvedTraceId,
       deadline: deadline,
       cancellation: cancellation ?? CancellationToken(),
-      budget: budget ?? const CostBudget.unlimited(),
+      budget: budget ?? costLedger?.limits ?? const CostBudget.unlimited(),
+      costLedger: costLedger,
       clock: clock ?? const ZfaSystemClock(),
       metadata: metadata ?? const <String, Object>{},
     );
@@ -90,7 +95,24 @@ class ZfaContext {
   final String spanId;
   final DateTime? deadline;
   final CancellationToken cancellation;
-  final CostBudget budget;
+
+  /// The meter this context spends through, or `null` when it carries a fixed
+  /// budget (issue #109).
+  ///
+  /// When set, [budget] is read from it, so spend recorded on the ledger is
+  /// what drives [isDone].
+  final ZfaCostLedger? costLedger;
+
+  final CostBudget _fixedBudget;
+
+  /// The budget this context enforces.
+  ///
+  /// With a [costLedger] attached this is the ledger's live
+  /// [ZfaCostLedger.costSnapshot], so [ZfaCostLedger.recordCost] is what can
+  /// exhaust it; without one it is the fixed budget the context was built
+  /// with.
+  CostBudget get budget => costLedger?.costSnapshot ?? _fixedBudget;
+
   final Map<String, Object> metadata;
 
   /// Deterministic time source observed at this context boundary.
@@ -106,6 +128,7 @@ class ZfaContext {
       deadline: deadline,
       cancellation: cancellation.newChild(),
       budget: budget,
+      costLedger: costLedger,
       metadata: <String, Object>{...this.metadata, ...?metadata},
       clock: clock,
     );
@@ -163,8 +186,8 @@ class ZfaContext {
 
   /// Cleanup context that cannot inherit cancellation, deadline, or budget
   /// poisoning from the parent. Identity, metadata and clock are preserved;
-  /// compensation gets a fresh cancellation token, unlimited budget and a
-  /// bounded 30-second deadline.
+  /// compensation gets a fresh cancellation token, no ledger, unlimited budget
+  /// and a bounded 30-second deadline.
   ZfaContext withoutCancellation() => ZfaContext(
     traceId: traceId,
     spanId: spanId,
@@ -183,13 +206,16 @@ class ZfaContext {
     return (micros * 8 + salt * 4 + counter).toRadixString(16).padLeft(16, '0');
   }
 
-  /// Equality is value-based for all dimensions **except** [cancellation],
-  /// which compares by identity. [CancellationToken] is a mutable coordination
-  /// primitive (like a [Completer]) — value-based equality over its
-  /// `(isCancelled, reason)` would be unsound because two tokens that are
-  /// equal at one instant diverge the moment either is cancelled. Callers
-  /// that need value semantics for the cancellation dimension must compare
-  /// `cancellation.isCancelled` and `cancellation.reason` explicitly.
+  /// Equality is value-based for all dimensions **except** [cancellation] and
+  /// [costLedger], which compare by identity. Both are mutable coordination
+  /// primitives — [CancellationToken] (like a [Completer]) and the
+  /// [ZfaCostLedger] meter — so value-based equality over them would be
+  /// unsound: two contexts that are equal at one instant diverge the moment
+  /// either the token is cancelled or the ledger records more spend. The
+  /// budget compared here is the fixed [_fixedBudget] the context was built
+  /// with, not the ledger's live [costSnapshot]. Callers that need value
+  /// semantics for those dimensions must compare `cancellation.isCancelled` /
+  /// `cancellation.reason` and `budget` explicitly.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -198,7 +224,8 @@ class ZfaContext {
           other.spanId == spanId &&
           other.deadline == deadline &&
           other.cancellation == cancellation &&
-          other.budget == budget &&
+          identical(other.costLedger, costLedger) &&
+          other._fixedBudget == _fixedBudget &&
           identical(other.clock, clock) &&
           _mapsEqual(other.metadata, metadata);
 
@@ -208,7 +235,8 @@ class ZfaContext {
     spanId,
     deadline,
     cancellation,
-    budget,
+    costLedger,
+    _fixedBudget,
     clock,
     Object.hashAllUnordered(metadata.entries),
   );

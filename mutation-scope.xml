@@ -54,6 +54,7 @@
     <file>lib/src/runtime/annotation/zfa_route.dart</file>
     <file>lib/src/runtime/context/cancellation_token.dart</file>
     <file>lib/src/runtime/context/cost_budget.dart</file>
+    <file>lib/src/runtime/context/cost_ledger.dart</file>
     <file>lib/src/runtime/context/zfa_clock.dart</file>
     <file>lib/src/runtime/context/zfa_context.dart</file>
     <file>lib/src/runtime/context/zfa_virtual_clock.dart</file>

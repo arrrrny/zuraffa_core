@@ -11,6 +11,7 @@ library;
 export 'src/runtime/annotation/zfa_route.dart';
 export 'src/runtime/context/cancellation_token.dart';
 export 'src/runtime/context/cost_budget.dart';
+export 'src/runtime/context/cost_ledger.dart' show ZfaCostLedger;
 export 'src/runtime/context/zfa_clock.dart' show ZfaClock, ZfaSystemClock;
 export 'src/runtime/context/zfa_context.dart'
     show ZfaContext, ZfaContextAbortedException;

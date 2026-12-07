@@ -109,7 +109,7 @@ The package requires Dart `^3.8.0` and nothing else at runtime beyond
 | Pipeline | `ZfaPipeline`, `ZfaMiddleware`, `PolicyMiddleware`, `RetryMiddleware`, `TelemetryMiddleware`, `DedupeMiddleware` | Deterministic typed onion around one handler |
 | Reactions | `ZfaReactionBus`, `ZfaReaction` | Cascading intent reactions with a depth guard |
 | Durability | `ZfaWalJournal`, `ZfaSupervisor`, `ZfaSyncOutbox` | Write-ahead log, supervision, and an at-least-once sync outbox |
-| Context | `ZfaContext`, `CancellationToken`, `CostBudget` | Trace ids, deadlines, cooperative cancellation and budget |
+| Context | `ZfaContext`, `CancellationToken`, `CostBudget`, `ZfaCostLedger` | Trace ids, deadlines, cooperative cancellation, and the budget plus the meter that spends it |
 | Cache | `CachePolicy`, `ZfaStoreCacheMiddleware` | TTL/size-bounded caching with a store-backed implementation |
 | Boundaries | `ZfaLink`, `ZfaDocument`, async-slice wire codecs | Typed encode/decode at the trust boundary |
 | Proof | `ZfaProof`, `ZfaProofHarness`, `ZfaWorldDifferentialGate`, `ZfaSignalLeakDetector`, `ZfaBoundaryFuzzRunner`, `ZfaVirtualClock` | Deterministic, mutation-killing proofs for generated code |
