@@ -1427,6 +1427,15 @@ void runOutboxStorageConformanceSuite<B>({
         <ZfaOutboxEntry>[e1, e2],
         reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending1',
       );
+      // The backoff instant is read back and pinned independently of the entry
+      // that produced it: a store that parks the retry state at another instant
+      // — or loses its magnitude — would still round-trip against `e1` itself,
+      // which is the variable the literal built.
+      harness.expectEqual(
+        pending1.first.nextRetryAtMillis,
+        1700,
+        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending1 nextRetryAtMillis',
+      );
 
       await storage.markDelivered('out1');
       // Idempotent duplicate markDelivered call must not throw.
@@ -1466,6 +1475,11 @@ void runOutboxStorageConformanceSuite<B>({
         pending3,
         <ZfaOutboxEntry>[replacement],
         reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending3',
+      );
+      harness.expectEqual(
+        pending3.single.nextRetryAtMillis,
+        2600,
+        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending3 nextRetryAtMillis',
       );
     });
 
@@ -1517,6 +1531,13 @@ void runOutboxStorageConformanceSuite<B>({
           reopened,
           <ZfaOutboxEntry>[pending],
           reason: 'persists pending entries and delivered tombstones across handle close and reopen: reopened',
+        );
+        // The backoff instant survives the reopen, pinned on its own: a store
+        // that re-materialized the row at another instant fails here.
+        harness.expectEqual(
+          reopened.single.nextRetryAtMillis,
+          5100,
+          reason: 'persists pending entries and delivered tombstones across handle close and reopen: reopened nextRetryAtMillis',
         );
         await h2.markDelivered('outdelivered');
         harness.expectEqual(await h2.readPending(), <ZfaOutboxEntry>[pending]);
