@@ -291,6 +291,157 @@ void main() {
     });
   });
 
+  // The index partition (`k % n`) is blind to mass: in the real scope one
+  // generated archetype carries 956 of 3001 mutants, so whichever shard happens
+  // to inherit it becomes the wall clock. `--weights` schedules over the exact
+  // measured mass instead (LPT: heaviest first onto the least-loaded shard), and
+  // the CI plan job regenerates the table from a counting sweep. These fixtures
+  // pin the three properties the balance depends on: the whale gets its own
+  // shard, the partition stays a partition (union == scope, no overlap), and a
+  // stale/incomplete table fails closed instead of silently unbalancing.
+  group('weighted partition (mutant mass)', () {
+    void writeWeights(List<(int, String)> rows) {
+      write(
+        'mutation-shard-weights.txt',
+        '${rows.map((r) => '${r.$1} ${r.$2}').join('\n')}\n',
+      );
+    }
+
+    test('the heaviest file lands on its own shard, the rest fill up', () {
+      setUpRepo(mode: 'all-killed');
+      // a is 10x b: LPT must isolate it rather than pairing it with anything.
+      writeWeights([(10, 'lib/a.dart'), (1, 'lib/b.dart')]);
+      final (e0, o0) = gate([
+        '--emit-shard-config',
+        '0/2',
+        'shard0.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      final (e1, o1) = gate([
+        '--emit-shard-config',
+        '1/2',
+        'shard1.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      expect(e0, 0, reason: o0);
+      expect(e1, 0, reason: o1);
+      expect(o0, contains('1 files, 10 mutants'));
+      expect(o1, contains('1 files, 1 mutants'));
+      expect(
+        File(path('shard0.xml')).readAsStringSync(),
+        contains('lib/a.dart'),
+      );
+      expect(
+        File(path('shard1.xml')).readAsStringSync(),
+        contains('lib/b.dart'),
+      );
+    });
+
+    test('the weighted partition is still a partition of the scope', () {
+      setUpRepo(mode: 'all-killed');
+      writeWeights([(7, 'lib/a.dart'), (3, 'lib/b.dart')]);
+      gate([
+        '--emit-shard-config',
+        '0/2',
+        'shard0.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      gate([
+        '--emit-shard-config',
+        '1/2',
+        'shard1.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      final all = [
+        File(path('shard0.xml')).readAsStringSync(),
+        File(path('shard1.xml')).readAsStringSync(),
+      ];
+      // Every scoped file appears exactly once across the two shards.
+      expect(all.where((x) => x.contains('lib/a.dart')), hasLength(1));
+      expect(all.where((x) => x.contains('lib/b.dart')), hasLength(1));
+    });
+
+    test('the partition is deterministic across invocations', () {
+      setUpRepo(mode: 'all-killed');
+      writeWeights([(5, 'lib/a.dart'), (5, 'lib/b.dart')]);
+      gate([
+        '--emit-shard-config',
+        '0/2',
+        'first.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      gate([
+        '--emit-shard-config',
+        '0/2',
+        'second.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      expect(
+        File(path('first.xml')).readAsStringSync(),
+        File(path('second.xml')).readAsStringSync(),
+      );
+    });
+
+    test('an incomplete weights table fails closed and names the file', () {
+      setUpRepo(mode: 'all-killed');
+      writeWeights([(10, 'lib/a.dart')]);
+      final (code, out) = gate([
+        '--emit-shard-config',
+        '0/2',
+        'shard0.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      expect(code, 1, reason: out);
+      expect(out, contains('lib/b.dart'));
+      expect(out, contains('no weight for'));
+      expect(out, contains('dart run tool/mutation_weights.dart'));
+    });
+
+    test('--emit-shard-plan prints the assigned mass', () {
+      setUpRepo(mode: 'all-killed');
+      writeWeights([(10, 'lib/a.dart'), (1, 'lib/b.dart')]);
+      final (code, out) = gate([
+        '--emit-shard-plan',
+        '0/2',
+        '--weights',
+        'mutation-shard-weights.txt',
+      ]);
+      expect(code, 0, reason: out);
+      expect(out, contains('lib/a.dart'));
+      expect(out, contains('shard 0/2 owns 1 files, 10 mutants'));
+    });
+
+    test('--shard gates the same weighted slice the sweep emitted', () {
+      // The gate must resolve the SAME partition as the sweep, otherwise a
+      // shard could sweep one file set and be gated against another. Weighted
+      // shard 1 of 2 owns lib/b.dart, so its clean report passes while the
+      // survivor in lib/a.dart (shard 0) is out of scope for it.
+      setUpRepo(mode: 'shard-b');
+      writeWeights([(10, 'lib/a.dart'), (1, 'lib/b.dart')]);
+      final (code, out) = gate([
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--report',
+        'mutation-out/mutation-test.xunit.xml',
+        '--weights',
+        'mutation-shard-weights.txt',
+        '--shard',
+        '1/2',
+      ]);
+      expect(code, 0, reason: out);
+      expect(out, contains('pass — 100% of 1 mutants killed'));
+    });
+  });
+
   group('CI zero-mutant HTML synthesis (ci.yaml fallback)', () {
     // The synthesis step in `.github/workflows/ci.yaml` is the one piece of the
     // zero-mutant path the fixtures above never exercised — which is exactly how

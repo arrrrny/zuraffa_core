@@ -16,7 +16,10 @@
 # Usage:
 #   bash scripts/mutation_gate.sh --base <ref> --head <ref> [--report <path>]
 #       [--require-report] [--scope <manifest>] [--shard <i>/<n>]
+#       [--weights <table>]
 #   bash scripts/mutation_gate.sh --emit-shard-config <i>/<n> <out.xml>
+#       [--weights <table>]
+#   bash scripts/mutation_gate.sh --emit-shard-plan <i>/<n> [--weights <table>]
 #
 # `--base`/`--head` default to the current branch's merge base with the default
 # branch and HEAD, so CI can call it with no arguments on a PR checkout.
@@ -25,6 +28,10 @@
 # `--shard i/n` restricts the completeness pass to shard i of n (sorted files,
 # entry k -> shard k % n); `--emit-shard-config i/n <out>` writes the matching
 # per-shard sweep manifest so the sweep and the gate agree by construction.
+# `--weights <table>` replaces that blind partition with a mutant-mass one (see
+# shard_targets below) and applies to both --shard and --emit-shard-config.
+# `--emit-shard-plan <i>/<n>` prints assigned files and their mutant mass, for
+# CI logs and for balancing the shard count itself.
 #
 # Exit 0 = pass (no lib change, or a 100% report for the scope).
 # Exit 1 = fail (lib change below 100%, or a missing/stale report).
@@ -43,6 +50,8 @@ SHARD_I=-1
 SHARD_N=0
 EMIT_SHARD=""
 EMIT_OUT=""
+EMIT_PLAN=0
+WEIGHTS_FILE=""
 
 # Parses "<i>/<n>" into the global pair; anything else is a hard error.
 parse_shard() {
@@ -77,12 +86,70 @@ scope_file_targets() {
         | sed 's:^<file>\(.*\)</file>$:\1:' || true
 }
 
-# The shard's slice of the scope: sorted targets, entry k -> shard k % n. The
-# same partition the CI sweep uses via --emit-shard-config, so sweep and gate
-# agree by construction.
+# The shard's slice of the scope.
+#
+# Without --weights: sorted targets, entry k -> shard k % n. That is the
+# original partition — deterministic, but blind to how many mutants a file
+# carries, so one generated archetype (app_failure.zorphy.dart, 956 of 3001
+# mutants) pinned a whole shard to its own runtime while eleven others finished
+# in minutes.
+#
+# With --weights <table>: longest-processing-time scheduling over the EXACT
+# mutant mass. The table is `<count> <path>` per line, one line per scoped file,
+# produced by `dart run tool/mutation_weights.dart` (a counting sweep — the same
+# rules and exclusions, with a no-op test command, so it costs ~1 s per 100
+# mutants instead of minutes). Heaviest file first onto the least-loaded shard,
+# ties broken by path then shard index: deterministic, and no shard can receive
+# more mass than the largest single file plus one file's worth of rounding.
+#
+# Either way, the CI sweep (`--emit-shard-config`) and the gate (`--shard`)
+# resolve the partition through THIS function, so they agree by construction.
 shard_targets() {
-    scope_file_targets | LC_ALL=C sort \
-        | awk -v i="$SHARD_I" -v n="$SHARD_N" '{ if ((NR - 1) % n == i) print }'
+    if [ -z "$WEIGHTS_FILE" ]; then
+        scope_file_targets | LC_ALL=C sort \
+            | awk -v i="$SHARD_I" -v n="$SHARD_N" '{ if ((NR - 1) % n == i) print }'
+        return 0
+    fi
+    # Fail closed on an incomplete or malformed table: a silently unweighted
+    # file would land on no shard at all, and the union check downstream would
+    # then report a gap that looks like a harness bug instead of a weight bug.
+    local missing
+    missing="$(
+        awk '
+            NR == FNR { want[$0] = 1; next }
+            $2 != ""  { got[$2] = 1 }
+            END { for (p in want) if (!(p in got)) print p }
+        ' <(scope_file_targets) "$WEIGHTS_FILE" | LC_ALL=C sort
+    )"
+    if [ -n "$missing" ]; then
+        echo "mutation_gate: FAIL — $WEIGHTS_FILE has no weight for:" >&2
+        printf '%s\n' "$missing" | sed 's/^/    /' >&2
+        echo "  Regenerate it with: dart run tool/mutation_weights.dart --out $WEIGHTS_FILE" >&2
+        exit 1
+    fi
+    awk '
+        { count[NR] = $1 + 0; path[NR] = $2; order[NR] = NR }
+        END {
+            # Insertion sort: count DESC, path ASC. N is ~60 files (the scope),
+            # so an O(N^2) sort keeps this dependency-free and obvious.
+            for (a = 1; a <= NR; a++) {
+                for (b = a + 1; b <= NR; b++) {
+                    if (count[order[b]] > count[order[a]] ||
+                        (count[order[b]] == count[order[a]] &&
+                         path[order[b]] < path[order[a]])) {
+                        t = order[a]; order[a] = order[b]; order[b] = t
+                    }
+                }
+            }
+            for (k = 0; k < n; k++) load[k] = 0
+            for (a = 1; a <= NR; a++) {
+                best = 0
+                for (k = 1; k < n; k++) if (load[k] < load[best]) best = k
+                if (best == i) print path[order[a]]
+                load[best] += count[order[a]]
+            }
+        }
+    ' n="$SHARD_N" i="$SHARD_I" "$WEIGHTS_FILE"
 }
 
 while [ $# -gt 0 ]; do
@@ -93,6 +160,12 @@ while [ $# -gt 0 ]; do
         --scope) SCOPE_FILE="$2"; shift 2 ;;
         --require-report) REQUIRE_REPORT=1; shift ;;
         --shard) parse_shard "$2"; shift 2 ;;
+        --weights) WEIGHTS_FILE="$2"; shift 2 ;;
+        --emit-shard-plan)
+            parse_shard "$2"
+            EMIT_PLAN=1
+            shift 2
+            ;;
         --emit-shard-config)
             parse_shard "$2"
             EMIT_SHARD=1
@@ -102,6 +175,32 @@ while [ $# -gt 0 ]; do
         *) echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# Print the shard's files and their mutant mass. Used by the CI plan step to
+# log how balanced the partition actually is (a shard whose mass dwarfs the
+# others is the signal to raise the shard count or to split a whale file).
+if [ "$EMIT_PLAN" -eq 1 ]; then
+    owned="$(shard_targets)"
+    if [ -z "$owned" ]; then
+        echo "mutation_gate: FAIL — shard $SHARD_I/$SHARD_N owns zero scope files." >&2
+        exit 1
+    fi
+    files="$(printf '%s\n' "$owned" | grep -c . || true)"
+    if [ -n "$WEIGHTS_FILE" ]; then
+        rows="$(awk 'NR == FNR { keep[$0] = 1; next }
+                     ($2 in keep) { printf "    %5d %s\n", $1, $2 }
+                     END { }' <(printf '%s\n' "$owned") "$WEIGHTS_FILE")"
+        mass="$(awk 'NR == FNR { keep[$0] = 1; next }
+                     ($2 in keep) { total += $1 }
+                     END { print total + 0 }' <(printf '%s\n' "$owned") "$WEIGHTS_FILE")"
+        printf '%s\n' "$rows"
+        echo "mutation_gate: shard $SHARD_I/$SHARD_N owns $files files, $mass mutants"
+    else
+        printf '%s\n' "$owned" | sed 's/^/    /'
+        echo "mutation_gate: shard $SHARD_I/$SHARD_N owns $files files (unweighted partition)"
+    fi
+    exit 0
+fi
 
 # Emit a per-shard scope manifest (the full manifest minus the files this shard
 # does not own) so the CI sweep mutates exactly this shard's files. One <file>
@@ -134,7 +233,13 @@ if [ -n "$EMIT_SHARD" ]; then
         }
         { print }
     ' "$SCOPE_FILE" > "$EMIT_OUT"
-    echo "mutation_gate: shard $SHARD_I/$SHARD_N config written to $EMIT_OUT ($(printf '%s\n' "$owned" | grep -c . || true) files)"
+    if [ -n "$WEIGHTS_FILE" ]; then
+        mass="$(awk 'NR == FNR { keep[$0] = 1; next } ($2 in keep) { total += $1 } END { print total + 0 }' \
+            <(printf '%s\n' "$owned") "$WEIGHTS_FILE")"
+        echo "mutation_gate: shard $SHARD_I/$SHARD_N config written to $EMIT_OUT ($(printf '%s\n' "$owned" | grep -c . || true) files, $mass mutants)"
+    else
+        echo "mutation_gate: shard $SHARD_I/$SHARD_N config written to $EMIT_OUT ($(printf '%s\n' "$owned" | grep -c . || true) files)"
+    fi
     exit 0
 fi
 

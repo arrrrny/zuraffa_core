@@ -58,7 +58,48 @@ jobs:
   # test/release/mutation_gate_test.dart (run in the test job). Deterministic,
   # no LLM — it fails closed below 100% (a missing/stale/gapped report is a gap,
   # never an assumption).
+  # The plan job measures each scoped file's EXACT mutant mass with a counting
+  # sweep (`tool/mutation_weights.dart`), then hands the table to every shard.
+  # `scripts/mutation_gate.sh` schedules the shards over that mass (LPT), so the
+  # whale — app_failure.zorphy.dart carries ~1/3 of the scope — lands on its own
+  # shard instead of sharing one with five other files. Both the sweep and the
+  # gate resolve the partition from the same table, so they agree by
+  # construction; the aggregate job still proves the union == the scope.
+  mutation_shard_plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Determine whether the mutation sweep is required
+        id: mutation_scope
+        run: |
+          base="origin/${{ github.base_ref }}"
+          changed="$(git diff --name-only "$base"...HEAD)"
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$|tool/mutation_weights\.dart$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Measure the per-file mutant mass
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          dart run tool/mutation_weights.dart \
+            --out mutation-shard-weights.txt --print-plan
+      - uses: actions/upload-artifact@v4
+        if: steps.mutation_scope.outputs.required == 'true'
+        with:
+          name: mutation-shard-weights
+          path: mutation-shard-weights.txt
+
   mutation_gate_shards:
+    needs: mutation_shard_plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -86,17 +127,21 @@ jobs:
           base="origin/${{ github.base_ref }}"
           changed="$(git diff --name-only "$base"...HEAD)"
           if printf '%s\n' "$changed" | grep -Eq \
-              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$|tool/mutation_weights\.dart$)'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/download-artifact@v4
+        if: steps.mutation_scope.outputs.required == 'true'
+        with:
+          name: mutation-shard-weights
       - name: Emit shard sweep config
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
           bash scripts/mutation_gate.sh \
             --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
-            shard-config.xml
+            shard-config.xml --weights mutation-shard-weights.txt
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
@@ -133,6 +178,7 @@ jobs:
             --base "origin/${{ github.base_ref }}" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
             --require-report \
+            --weights mutation-shard-weights.txt \
             --shard "${{ matrix.shard }}/$SHARD_COUNT"
       # A failing shard IS the survivor list the next kill-test needs. Echo the
       # survivor rows to the job log and ALWAYS upload the report, so a red gate

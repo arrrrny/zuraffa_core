@@ -58,7 +58,15 @@ jobs:
   # the scoped report and fail below 100% on the pushed range. On push to
   # master there is no PR base; diff the pushed range (`before`..`after`) with
   # a fallback to HEAD~1..HEAD.
-  mutation_gate:
+  #
+  # This job used to run the ENTIRE scope as one sweep: a single 6-hour run per
+  # merge, on one core, with no parallelism to give back. It now mirrors the PR
+  # gate exactly — a plan job measures the per-file mutant mass, twelve shards
+  # sweep it in parallel via `scripts/mutation_gate.sh --weights`, and the
+  # aggregate job proves the union still equals the scope. A post-merge sweep
+  # exists to catch drift on master itself, so it runs the same code path as the
+  # gate it backs up (one harness, two triggers).
+  mutation_shard_plan:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,30 +77,179 @@ jobs:
           sdk: stable
       - name: Install dependencies
         run: dart pub get
-      - name: Scoped mutation sweep
-        run: |
-          dart run mutation_test -f all -o mutation-out mutation-scope.xml
-          git rev-parse HEAD > mutation-out/mutation-run.head
-      - name: 100% mutation gate
+      - name: Determine whether the mutation sweep is required
+        id: mutation_scope
         run: |
           before="${{ github.event.before }}"
           after="${{ github.sha }}"
-          report="mutation-out/mutation-test.xunit.xml"
           if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
             || ! git rev-parse --verify -q "$before" >/dev/null; then
-            echo "mutation_gate: no usable before SHA ('$before'); diffing HEAD~1..HEAD"
-            bash scripts/mutation_gate.sh --base "HEAD~1" --head "$after" --report "$report"
+            range="HEAD~1..HEAD"
           else
-            bash scripts/mutation_gate.sh --base "$before" --head "$after" --report "$report"
+            range="$before..$after"
           fi
-      # Echo the xunit survivor rows to the job log and ALWAYS upload the report,
-      # so a red push-gate is self-serve (no local repro). Runs on pass and fail;
-      # never masks the gate's exit status above.
-      - name: Summarize mutation survivors (always)
-        if: always()
-        run: bash scripts/summarize_mutation_survivors.sh
+          changed="$(git diff --name-only "$range")" || exit 1
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$|tool/mutation_weights\.dart$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Measure the per-file mutant mass
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          dart run tool/mutation_weights.dart \
+            --out mutation-shard-weights.txt --print-plan
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: steps.mutation_scope.outputs.required == 'true'
         with:
-          name: mutation-report
-          path: mutation-out
+          name: mutation-shard-weights
+          path: mutation-shard-weights.txt
+
+  mutation_gate_shards:
+    needs: mutation_shard_plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      SHARD_COUNT: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Determine whether the mutation sweep is required
+        id: mutation_scope
+        run: |
+          before="${{ github.event.before }}"
+          after="${{ github.sha }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            range="HEAD~1..HEAD"
+          else
+            range="$before..$after"
+          fi
+          changed="$(git diff --name-only "$range")" || exit 1
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$|tool/mutation_weights\.dart$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.mutation_scope.outputs.required == 'true'
+        with:
+          name: mutation-shard-weights
+      - name: Emit shard sweep config
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          bash scripts/mutation_gate.sh \
+            --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
+            shard-config.xml --weights mutation-shard-weights.txt
+      - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          rm -rf shard-out
+          dart run mutation_test -f all -o shard-out shard-config.xml
+          git rev-parse HEAD > shard-out/mutation-run.head
+          if [ ! -f shard-out/mutation-test.xunit.xml ]; then
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
+              > shard-out/mutation-test.xunit.xml
+          fi
+          if [ ! -f shard-out/mutation-test-report.html ]; then
+            {
+              echo '<html><body><table><tbody>'
+              grep -o '<file>[^<]*</file>' shard-config.xml \
+                | sed 's:^<file>\(.*\)</file>$:\1:' \
+                | while IFS= read -r f; do
+                    printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
+                  done
+              echo '</tbody></table></body></html>'
+            } > shard-out/mutation-test-report.html
+          fi
+          grep -o '<file>[^<]*</file>' shard-config.xml \
+            | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort \
+            > shard-out/mutation-shard-files
+      - name: 100% mutation gate (shard ${{ matrix.shard }}/$SHARD_COUNT)
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          before="${{ github.event.before }}"
+          after="${{ github.sha }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            base="HEAD~1"
+          else
+            base="$before"
+          fi
+          bash scripts/mutation_gate.sh \
+            --base "$base" --head "$after" \
+            --report shard-out/mutation-test.xunit.xml \
+            --require-report \
+            --weights mutation-shard-weights.txt \
+            --shard "${{ matrix.shard }}/$SHARD_COUNT"
+      - name: Summarize shard survivors (always)
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        run: bash scripts/summarize_mutation_survivors.sh 'shard-out/*.xunit.xml'
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.mutation_scope.outputs.required == 'true'
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: shard-out
+
+  mutation_gate:
+    needs: mutation_gate_shards
+    runs-on: ubuntu-latest
+    env:
+      SHARD_COUNT: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine whether the mutation sweep is required
+        id: mutation_scope
+        run: |
+          before="${{ github.event.before }}"
+          after="${{ github.sha }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
+            || ! git rev-parse --verify -q "$before" >/dev/null; then
+            range="HEAD~1..HEAD"
+          else
+            range="$before..$after"
+          fi
+          changed="$(git diff --name-only "$range")" || exit 1
+          if printf '%s\n' "$changed" | grep -Eq \
+              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$|tool/mutation_weights\.dart$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.mutation_scope.outputs.required == 'true'
+        with:
+          pattern: mutation-shard-*
+          path: shard-reports
+      - name: Aggregate shard evidence (union == scope, reports fresh)
+        if: steps.mutation_scope.outputs.required == 'true'
+        run: |
+          set -euo pipefail
+          head_now="$(git rev-parse HEAD)"
+          count=0
+          for d in shard-reports/mutation-shard-*/; do
+            [ "$(tr -d '[:space:]' < "$d/mutation-run.head")" = "$head_now" ] \
+              || { echo "stale shard report in $d"; exit 1; }
+            count=$((count + 1))
+          done
+          [ "$count" -eq "$SHARD_COUNT" ] \
+            || { echo "expected $SHARD_COUNT shard artifacts, found $count"; exit 1; }
+          cat shard-reports/mutation-shard-*/mutation-shard-files | LC_ALL=C sort > shard-union.txt
+          grep -o '<file>[^<]*</file>' mutation-scope.xml \
+            | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > scope-files.txt
+          diff scope-files.txt shard-union.txt \
+            || { echo "shard union does not cover the scope manifest exactly"; exit 1; }
+          echo "mutation_gate: shards consistent — $SHARD_COUNT reports cover all $(wc -l < scope-files.txt) scoped files"
