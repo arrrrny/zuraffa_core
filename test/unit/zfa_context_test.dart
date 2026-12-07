@@ -444,5 +444,39 @@ void main() {
         expect(failure!.message, contains('halt'));
       },
     );
+
+    test('the abort wrapper appends a stack trace only when it has one', () {
+      // The `Exception.message` contract carries the failure; the trace is an
+      // OPTIONAL suffix, so its presence is observable in the wrapper's text.
+      final failure = AppFailure.cancelled(message: 'halt');
+      final bare = ZfaContextAbortedException(failure);
+      expect(bare.toString(), 'ZfaContextAbortedException: $failure');
+      expect(bare.toString(), isNot(contains('\n')));
+
+      final trace = StackTrace.fromString('#0 frame');
+      final traced = ZfaContextAbortedException(failure, stackTrace: trace);
+      expect(traced.toString(), 'ZfaContextAbortedException: $failure\n$trace');
+    });
+
+    test('withoutCancellation keeps identity and re-bounds the deadline', () {
+      // Compensation must not inherit the parent's poisoning: a fresh token, an
+      // unlimited budget, and a bounded 30-second cleanup window off the
+      // inherited clock.
+      final clock = ZfaVirtualClock(0);
+      final ctx = ZfaContext.root(
+        clock: clock,
+        metadata: const <String, Object>{'k': 'v'},
+      );
+      ctx.cancellation.cancel('root-cancel');
+      final cleanup = ctx.withoutCancellation();
+      expect(cleanup.traceId, ctx.traceId);
+      expect(cleanup.spanId, ctx.spanId);
+      expect(cleanup.metadata, ctx.metadata);
+      expect(cleanup.clock, same(clock));
+      expect(cleanup.deadline, clock.now.add(const Duration(seconds: 30)));
+      expect(cleanup.cancellation.isCancelled, isFalse);
+      expect(cleanup.budget.isExhausted, isFalse);
+      expect(cleanup.isDone, isFalse);
+    });
   });
 }
