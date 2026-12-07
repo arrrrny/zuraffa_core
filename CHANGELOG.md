@@ -1,12 +1,35 @@
-## 8.0.0-dev.9
+## Unreleased
 
-- **Zorphy 3.1.0 bump**: `zorphy` and `zorphy_annotation` constraints raised
-  from `^3.0.3` to `^3.1.0` (#107, PR #120). Required by `zuraffa_codegen`'s
-  upgrade to the same floor.
-- **Format fix**: `dart format` applied across all 134 files (36 changed),
-  resolving the CI format gate failure on the PR.
+
+- **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision
+  is Dart 3.13, so the declared floor now matches it. This drops the
+  `3.8.0`–`3.12.x` range — the published `8.0.0-dev.N` line will no longer
+  resolve on those SDKs. The cost is contained: this package publishes only on
+  the prerelease `8.0.0-dev.N` line, version-locked with `zuraffa` /
+  `zuraffa_codegen`, and the fleet pins Dart 3.14.0. No runtime behavior
+  changes.
+
+## 8.0.0-dev.11
+
+
+- **The mutation sweep is partitioned by measured mutant mass, on both
+  triggers.** Splitting the scope by file count gave one shard the whale and its
+  siblings the crumbs, so the slowest shard set the wall clock; post-merge, a
+  push to master ran ONE full-scope sweep on a single runner. A plan job now
+  measures the census (`--measure-weights`, a sweep with a no-op test command),
+  the shards partition by that table (`--weights`), and each shard logs its mass
+  with `--emit-shard-plan`. `ci.yaml` and `dart.yml` both carry the plan → 12
+  shards → gate shape.
+- `zuraffa_mutation_gate` moves to `^0.5.0` for the census and plan modes, and
+  the `zorphy` / `zorphy_annotation` floor moves to `^3.3.1` for the adapter
+  parity that release carries.
+- **This changelog is back in release order.** `8.0.0-dev.9` had been prepended
+  above the newer entries, so the file read oldest-first from `## 8.0.0-dev.9`
+  downward while `Unreleased` sat in the middle. Now: `Unreleased`, then the
+  dev line newest-first.
 
 ## 8.0.0-dev.10
+
 
 - **Every hand-written value object became a Zorphy archetype.** A class whose
   entire content is fields plus a hand-written `==`, `hashCode` and `toString`
@@ -32,29 +55,17 @@
   adapter. The report PAIR stays mandatory and a missing manifest stays exit 2.
 - **Dependency floor raised to `zorphy` / `zorphy_annotation` `^3.3.0`.**
 
-## 8.0.0-dev.11
+## 8.0.0-dev.9
 
-- **The mutation sweep is partitioned by measured mutant mass, on both
-  triggers.** Splitting the scope by file count gave one shard the whale and its
-  siblings the crumbs, so the slowest shard set the wall clock; post-merge, a
-  push to master ran ONE full-scope sweep on a single runner. A plan job now
-  measures the census (`--measure-weights`, a sweep with a no-op test command),
-  the shards partition by that table (`--weights`), and each shard logs its mass
-  with `--emit-shard-plan`. `ci.yaml` and `dart.yml` both carry the plan → 12
-  shards → gate shape.
-- `zuraffa_mutation_gate` moves to `^0.5.0` for the census and plan modes.
 
-## Unreleased
-
-- **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision
-  is Dart 3.13, so the declared floor now matches it. This drops the
-  `3.8.0`–`3.12.x` range — the published `8.0.0-dev.N` line will no longer
-  resolve on those SDKs. The cost is contained: this package publishes only on
-  the prerelease `8.0.0-dev.N` line, version-locked with `zuraffa` /
-  `zuraffa_codegen`, and the fleet pins Dart 3.14.0. No runtime behavior
-  changes.
+- **Zorphy 3.1.0 bump**: `zorphy` and `zorphy_annotation` constraints raised
+  from `^3.0.3` to `^3.1.0` (#107, PR #120). Required by `zuraffa_codegen`'s
+  upgrade to the same floor.
+- **Format fix**: `dart format` applied across all 134 files (36 changed),
+  resolving the CI format gate failure on the PR.
 
 ## 8.0.0-dev.8
+
 
 - **Release hygiene since `8.0.0-dev.7`**: the post-bump review fixes from the
   dev.7 release PR (#104) — merge-artifact resolution (layer-spec factory
@@ -69,6 +80,7 @@
   release can proceed.
 
 ## 8.0.0-dev.7
+
 
 - **The durable task engine ships** (#79, re-landing the content orphaned by
   #92's stale-base merge): `ZfaTask`/`ZfaTaskRunner`/`ZfaTaskRegistry` with
@@ -93,6 +105,7 @@
   defaults + body-factory workaround); the `runtime/layer/` copy is folded in.
 
 ## 8.0.0-dev.6
+
 
 - **100% coverage gate restored on the durable substrate** (#94). The coverage
   gate now exempts generator-input `$`-archetype declaration lines — the zorphy
@@ -124,6 +137,7 @@
 
 ## 8.0.0-dev.5
 
+
 - Opens the `ZfaLink` contract for cross-library implementation (#105): the
   link factory in `zuraffa_codegen` emits transports that `implements ZfaLink`
   from a different library, which the former `sealed` declaration forbade. It is
@@ -139,6 +153,7 @@
 
 ## 8.0.0-dev.4
 
+
 - Upgrades `zorphy`/`zorphy_annotation` to `^3.0.2` and retires the temporary
   git `dependency_overrides` (issue #44) now that the schemaVersion/migrateWire
   descriptor seam is published. All committed `*.zorphy.dart` parts regenerated
@@ -148,12 +163,14 @@
 
 ## 8.0.0-dev.3
 
+
 - Publishes from `master` on the lockstep `8.0.0-dev.N` line. Carries the
   merged `feat/issue-44` descriptor seam (wire `migrateWire` wrapped in
   try/catch at the decode seam) and the release-gate release tests
   (`dependency_boundary_test`, `wire_capability_matrix_test`).
 
 ## 8.0.0-dev.1
+
 
 - Docs: comprehensive `README.md` — the kernel's surface (Result/AppFailure,
   use cases, signals, the normalized store, middleware, durability, proof
@@ -166,5 +183,6 @@
   scripts (`update_fleet.sh` / `publish_fleet.sh`), not by a hand version bump.
 
 ## 0.0.1
+
 
 - Initial scaffold (pre-release line `8.0.0-dev.N` begins with the first published carrier).
