@@ -249,6 +249,26 @@ void main() {
       expect(capped.toString(), contains('maxRetryDelay'));
       expect(uncapped.toString(), isNot(contains('maxRetryDelay')));
     });
+
+    test('hashCode combines every field, in the declared order', () {
+      // Pinned as an exact composition, not just "two equal policies share a
+      // hash": a reordered `Object.hash` still keeps equal policies equal, so
+      // only the value proves each of the four fields contributes its own slot.
+      const policy = ZfaSyncDrainPolicy.interval(
+        Duration(seconds: 5),
+        retryBackoff: Duration(seconds: 2),
+        maxRetryDelay: Duration(seconds: 9),
+      );
+      expect(
+        policy.hashCode,
+        Object.hash(
+          const Duration(seconds: 5),
+          false,
+          const Duration(seconds: 2),
+          const Duration(seconds: 9),
+        ),
+      );
+    });
   });
 
   group('ZfaSyncWorker', () {

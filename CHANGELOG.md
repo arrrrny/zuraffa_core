@@ -5,9 +5,10 @@
   that drains once, a `scheduledTick()` that waits the cadence on
   `ClockService`, and a `ZfaSyncDrainPolicy` (`manual`, `onEnqueue`,
   `interval`) that decides when. `onEnqueue` really drains on the enqueue
-  event — the worker subscribes to `ZfaSyncOutbox.enqueued` — and an idle queue
-  no longer pays for a backend round trip. `ZfaSyncDrainPolicy.interval` gained
-  `maxRetryDelay` to cap the persisted linear backoff.
+  event — the worker subscribes through `ZfaSyncOutbox.onEnqueued` — and an
+  idle queue no longer pays for a backend round trip.
+  `ZfaSyncDrainPolicy.interval` gained `maxRetryDelay` to cap the persisted
+  linear backoff.
 - **The outbox entry's wire format gained three retry-state fields**
   (`attemptCount`, `nextRetryAtMillis`, `lastError`), so a row persisted by an
   earlier release no longer decodes through the generated `fromWire`:

@@ -101,7 +101,10 @@ final class ZfaSyncDrainPolicy {
   /// [attemptCount] waits nothing, so a caller cannot rewind the schedule with
   /// a mis-signed attempt.
   Duration retryDelay(int attemptCount) {
-    if (attemptCount <= 0) return Duration.zero;
+    // Written as `< 1` rather than `<= 0`: the floor is the same, but the
+    // boundary sits on the first attempt that *does* wait, so a boundary
+    // shifted by one is a value a test can observe instead of a no-op at zero.
+    if (attemptCount < 1) return Duration.zero;
     final linear = Duration(
       microseconds: retryBackoff.inMicroseconds * attemptCount,
     );
