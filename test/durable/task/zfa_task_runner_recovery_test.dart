@@ -660,6 +660,102 @@ void main() {
       final composite = failure as CompositeAbortFailure;
       expect(composite.failures.single.message, contains('refund down'));
     });
+
+    test(
+      'a committed checkpoint with no wire output is never compensated',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage);
+        final compensated = <String>[];
+        final task = _task(
+          'abort-no-output',
+          compensate: (output, _) async {
+            compensated.add('committed:$output');
+            return const Ok<void, AppFailure>(null);
+          },
+          body: (_) async => const Ok(5),
+        );
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: task.taskId,
+            taskName: 'abort-no-output',
+            taskVersion: 1,
+            status: ZfaTaskStatus.aborting,
+            initialWireInput: task.encodeInitialInput(task.input),
+          ),
+        );
+        // Committed, but its output was never persisted: there is nothing to
+        // hand the compensation, so the sweep must skip it rather than attempt
+        // to decode a null output.
+        await storage.saveCheckpoint(
+          ZfaTaskCheckpoint.fromTrusted(
+            taskId: task.taskId,
+            taskName: 'abort-no-output',
+            taskVersion: 1,
+            phaseName: 'only',
+            phaseIndex: 0,
+            status: ZfaCheckpointStatus.committed,
+            wireInput: const <String, Object?>{'n': 0},
+          ),
+        );
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+        expect(outcome.errorOrNull, isA<InterruptedFailure>());
+        expect(
+          compensated,
+          isEmpty,
+          reason: 'a committed checkpoint without an output is skipped',
+        );
+      },
+    );
+
+    test(
+      'a pending checkpoint never runs the committed compensation',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage);
+        final compensated = <String>[];
+        final task = _task(
+          'abort-pending',
+          compensate: (output, _) async {
+            compensated.add('committed:$output');
+            return const Ok<void, AppFailure>(null);
+          },
+          body: (_) async => const Ok(5),
+        );
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: task.taskId,
+            taskName: 'abort-pending',
+            taskVersion: 1,
+            status: ZfaTaskStatus.aborting,
+            initialWireInput: task.encodeInitialInput(task.input),
+          ),
+        );
+        // A pending checkpoint with a persisted output: the phase HAS a
+        // `compensate`, but only `compensatePending` applies to a pending
+        // checkpoint — and this phase declares none.
+        await storage.saveCheckpoint(
+          ZfaTaskCheckpoint.fromTrusted(
+            taskId: task.taskId,
+            taskName: 'abort-pending',
+            taskVersion: 1,
+            phaseName: 'only',
+            phaseIndex: 0,
+            status: ZfaCheckpointStatus.pending,
+            wireInput: const <String, Object?>{'n': 0},
+            wireOutput: const <String, Object?>{'n': 9},
+          ),
+        );
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+        expect(outcome.errorOrNull, isA<InterruptedFailure>());
+        expect(
+          compensated,
+          isEmpty,
+          reason:
+              'a pending checkpoint takes compensatePending, not compensate',
+        );
+      },
+    );
   });
 
   group('ZfaPhaseRuntime', () {

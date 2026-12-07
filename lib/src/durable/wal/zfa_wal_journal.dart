@@ -246,6 +246,23 @@ final class ZfaWalJournal {
         ),
       );
     }
+    // The digest is what makes a rehydrated payload trustworthy: it was
+    // computed over the intent's wire form when the record was journaled, so a
+    // payload that no longer hashes to it was corrupted between the append and
+    // the replay. Verify BEFORE the decoder runs — a decoder that accepts the
+    // tampered payload would otherwise replay it (#114).
+    final actualDigest = computeIntentDigest(record.wirePayload);
+    if (actualDigest != record.intentDigest) {
+      return Result<ZorphyIntentBase, AppFailure>.err(
+        StorageFailure.fromTrusted(
+          code: 'corrupt_wal_intent_payload',
+          isRetryable: false,
+          message:
+              'WAL record "${record.recordId}" intentDigest mismatch: '
+              'stored "${record.intentDigest}" but payload hashes to "$actualDigest"',
+        ),
+      );
+    }
     return activeRegistry.rehydrate(record.intentName, record.wirePayload);
   }
 
