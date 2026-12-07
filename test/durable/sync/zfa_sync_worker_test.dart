@@ -178,6 +178,16 @@ void main() {
       expect(policy.retryDelay(3), const Duration(seconds: 6));
     });
 
+    test('a non-positive attempt waits nothing, so a mis-signed attempt cannot '
+        'rewind the schedule', () {
+      const policy = ZfaSyncDrainPolicy.interval(
+        Duration(seconds: 5),
+        retryBackoff: Duration(seconds: 2),
+      );
+      expect(policy.retryDelay(0), Duration.zero);
+      expect(policy.retryDelay(-3), Duration.zero);
+    });
+
     test('is a value: equality, hashCode and toString follow the fields', () {
       const a = ZfaSyncDrainPolicy.interval(
         Duration(seconds: 5),
@@ -195,8 +205,17 @@ void main() {
         ZfaSyncDrainPolicy.manual(),
         isNot(ZfaSyncDrainPolicy.onEnqueue()),
       );
+      expect(a == a, isTrue);
       expect(a.toString(), contains('interval: 0:00:05.000000'));
       expect(const ZfaSyncDrainPolicy.manual().toString(), contains('manual'));
+      expect(
+        const ZfaSyncDrainPolicy.onEnqueue().toString(),
+        contains('onEnqueue'),
+      );
+      expect(
+        const ZfaSyncDrainPolicy.manual().hashCode,
+        const ZfaSyncDrainPolicy.manual().hashCode,
+      );
     });
   });
 
@@ -405,6 +424,20 @@ void main() {
         expect(await outbox.nextAttempt, 1);
       },
     );
+
+    test('recordAttempt on an empty queue writes nothing', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      await outbox.recordAttempt(
+        failure: const NetworkFailure.fromTrusted(
+          message: 'offline',
+          isRetryable: true,
+        ),
+        nextRetryAtMillis: 7,
+      );
+      expect(storage.replacements, isEmpty);
+      expect(await outbox.pendingCount, 0);
+    });
 
     test('nextAttempt is 0 on an empty queue and one past the highest attempt '
         'on a queued one', () async {
