@@ -127,7 +127,12 @@ final class ZfaDefaultController<
       // any typed AppFailure from the body as an Err without throwing
       // (zuraffa_core#73), so the outcome is folded here rather than caught.
       final outcome = await _useCase.call(intent, ctx);
-      return await outcome.fold((data) {
+      // `Result.fold` is synchronous (zuraffa_core#125), so it is folded into
+      // a local and returned instead of awaited. The local is load-bearing: a
+      // bare `return outcome.fold(...)` inside this `try` trips
+      // `unawaited_return_in_try_block`, which `dart analyze --fatal-infos`
+      // makes fatal.
+      final dispatched = outcome.fold((data) {
         final slice = AsyncSlice<D>.ready(data: data, isRefreshing: false);
         _state.put(data, slice);
         _lastData = data;
@@ -135,6 +140,7 @@ final class ZfaDefaultController<
         _stateSignal.value = _state.copy();
         return Result<D, AppFailure>.ok(data);
       }, _fail);
+      return dispatched;
     } on Object catch (error, st) {
       // A raw (non-AppFailure) error escaping execute is normalized here;
       // typed AppFailures never throw — call folds them into the Err branch.
