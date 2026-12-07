@@ -32,6 +32,18 @@
   adapter. The report PAIR stays mandatory and a missing manifest stays exit 2.
 - **Dependency floor raised to `zorphy` / `zorphy_annotation` `^3.3.0`.**
 
+## 8.0.0-dev.11
+
+- **The mutation sweep is partitioned by measured mutant mass, on both
+  triggers.** Splitting the scope by file count gave one shard the whale and its
+  siblings the crumbs, so the slowest shard set the wall clock; post-merge, a
+  push to master ran ONE full-scope sweep on a single runner. A plan job now
+  measures the census (`--measure-weights`, a sweep with a no-op test command),
+  the shards partition by that table (`--weights`), and each shard logs its mass
+  with `--emit-shard-plan`. `ci.yaml` and `dart.yml` both carry the plan → 12
+  shards → gate shape.
+- `zuraffa_mutation_gate` moves to `^0.5.0` for the census and plan modes.
+
 ## Unreleased
 
 - **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision

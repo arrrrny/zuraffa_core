@@ -45,7 +45,7 @@ report=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --base|--head)
+        --base|--head|--weights|--measure-weights|--emit-shard-plan)
             args+=("$1" "$2"); shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
@@ -55,6 +55,8 @@ while [ $# -gt 0 ]; do
             args+=(--lib-path "$2"); have_lib=1; shift 2 ;;
         --require-report)
             args+=(--require-report); shift ;;
+        --list-scope)
+            args+=(--list-scope); shift ;;
         --shard)
             args+=(--shard "$2"); shift 2 ;;
         --emit-shard-config)
@@ -72,7 +74,11 @@ for glob in "${EXCLUDES[@]}"; do args+=(--exclude "$glob"); done
 # ask for them when a sweep was actually recorded: `--emit-shard-config` and a
 # pristine no-op diff never read a report.
 emit=0
-for a in "${args[@]}"; do [ "$a" = "--emit-shard-config" ] && emit=1; done
+for a in "${args[@]}"; do
+    case "$a" in
+        --emit-shard-config|--emit-shard-plan|--measure-weights|--list-scope) emit=1 ;;
+    esac
+done
 if [ "$emit" -eq 0 ]; then
     [ -z "$report" ] && report="mutation-out/mutation-test.xunit.xml" && args+=(--report "$report")
     # Completeness is enforced on every sweep: a scoped file the report never

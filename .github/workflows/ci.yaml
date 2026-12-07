@@ -58,7 +58,43 @@ jobs:
   # test/release/mutation_gate_test.dart (run in the test job). Deterministic,
   # no LLM — it fails closed below 100% (a missing/stale/gapped report is a gap,
   # never an assumption).
+  # Mutant census. A file-count partition gives one shard the whale and its
+  # siblings the crumbs, so the job that finishes last decides the wall clock.
+  # `--measure-weights` sweeps with a no-op test command — same scope, same
+  # rules, same exclusions — and writes the mass table the shards partition by.
+  mutation_shard_plan:
+    runs-on: ubuntu-latest
+    env:
+      SHARD_COUNT: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Measure mutant mass
+        run: |
+          bash scripts/mutation_gate.sh \
+            --measure-weights mutation-weights.txt --out weight-out
+          cat mutation-weights.txt
+      - name: Show the resulting plan
+        run: |
+          for i in $(seq 0 $((SHARD_COUNT - 1))); do
+            bash scripts/mutation_gate.sh \
+              --weights mutation-weights.txt --emit-shard-plan "$i/$SHARD_COUNT" \
+              | tail -1
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-weights
+          path: mutation-weights.txt
+          retention-days: 7
+
   mutation_gate_shards:
+    needs: mutation_shard_plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -77,6 +113,10 @@ jobs:
           sdk: stable
       - name: Install dependencies
         run: dart pub get
+      - name: Download the mutant-mass table
+        uses: actions/download-artifact@v4
+        with:
+          name: mutation-weights
       # Same scoping rule as the aggregate job: only PRs that can affect the
       # mutation verdict run the (slow) shard sweeps. A test-only / docs-only PR
       # does not couple to the sweep's runtime.
@@ -95,6 +135,7 @@ jobs:
         if: steps.mutation_scope.outputs.required == 'true'
         run: |
           bash scripts/mutation_gate.sh \
+            --weights mutation-weights.txt \
             --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
             shard-config.xml
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
