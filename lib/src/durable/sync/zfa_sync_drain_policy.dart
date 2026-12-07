@@ -18,6 +18,7 @@ final class ZfaSyncDrainPolicy {
     required this.interval,
     required this.drainsOnEnqueue,
     required this.retryBackoff,
+    required this.maxRetryDelay,
   });
 
   /// Drain only when an explicit `tick()` is asked for.
@@ -29,6 +30,7 @@ final class ZfaSyncDrainPolicy {
         interval: null,
         drainsOnEnqueue: false,
         retryBackoff: Duration.zero,
+        maxRetryDelay: null,
       );
 
   /// Drain as soon as an entry is queued.
@@ -40,6 +42,7 @@ final class ZfaSyncDrainPolicy {
         interval: null,
         drainsOnEnqueue: true,
         retryBackoff: Duration.zero,
+        maxRetryDelay: null,
       );
 
   /// Drain on a repeating [interval] of clock time.
@@ -49,13 +52,20 @@ final class ZfaSyncDrainPolicy {
   /// the first failure, two after the second). The default backoff is zero, so
   /// a failure is retried on the very next tick unless the host asks for
   /// tolerance.
+  ///
+  /// [maxRetryDelay] caps that wait: the attempt count is persisted, so a queue
+  /// that keeps failing would otherwise drift toward days between attempts. A
+  /// wait is never longer than the cap, and `null` (the default) leaves the
+  /// linear schedule unbounded.
   const ZfaSyncDrainPolicy.interval(
     Duration interval, {
     Duration retryBackoff = Duration.zero,
+    Duration? maxRetryDelay,
   }) : this._(
          interval: interval,
          drainsOnEnqueue: false,
          retryBackoff: retryBackoff,
+         maxRetryDelay: maxRetryDelay,
        );
 
   /// The repeating drain interval, or `null` when the policy is not interval
@@ -63,10 +73,18 @@ final class ZfaSyncDrainPolicy {
   final Duration? interval;
 
   /// Whether a queue that just grew should drain without waiting.
+  ///
+  /// A `ZfaSyncWorker` built on such a policy implements this arm: it
+  /// subscribes to `ZfaSyncOutbox.enqueue` and drains as soon as a patch is
+  /// queued, so the host does not have to call `tick()` after every local
+  /// edit.
   final bool drainsOnEnqueue;
 
   /// The per-attempt wait a failed drain imposes before the queue is due again.
   final Duration retryBackoff;
+
+  /// The ceiling on [retryDelay], or `null` when the schedule is unbounded.
+  final Duration? maxRetryDelay;
 
   /// How long a scheduled tick waits on `ClockService` before draining.
   ///
@@ -77,11 +95,19 @@ final class ZfaSyncDrainPolicy {
   /// The wait before attempt number [attemptCount] may drain again.
   ///
   /// Linear in [retryBackoff]: attempt 1 waits one backoff, attempt 3 waits
-  /// three. A non-positive [attemptCount] waits nothing, so a caller cannot
-  /// rewind the schedule with a mis-signed attempt.
-  Duration retryDelay(int attemptCount) => attemptCount > 0
-      ? Duration(microseconds: retryBackoff.inMicroseconds * attemptCount)
-      : Duration.zero;
+  /// three, and the result never exceeds [maxRetryDelay] when one is set — the
+  /// attempt count is persisted, so an uncapped multiply would let a queue that
+  /// keeps failing drift toward days between attempts. A non-positive
+  /// [attemptCount] waits nothing, so a caller cannot rewind the schedule with
+  /// a mis-signed attempt.
+  Duration retryDelay(int attemptCount) {
+    if (attemptCount <= 0) return Duration.zero;
+    final linear = Duration(
+      microseconds: retryBackoff.inMicroseconds * attemptCount,
+    );
+    final cap = maxRetryDelay;
+    return cap != null && linear > cap ? cap : linear;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -89,14 +115,19 @@ final class ZfaSyncDrainPolicy {
       other is ZfaSyncDrainPolicy &&
           other.interval == interval &&
           other.drainsOnEnqueue == drainsOnEnqueue &&
-          other.retryBackoff == retryBackoff;
+          other.retryBackoff == retryBackoff &&
+          other.maxRetryDelay == maxRetryDelay;
 
   @override
-  int get hashCode => Object.hash(interval, drainsOnEnqueue, retryBackoff);
+  int get hashCode =>
+      Object.hash(interval, drainsOnEnqueue, retryBackoff, maxRetryDelay);
 
   @override
-  String toString() =>
-      'ZfaSyncDrainPolicy($_when, retryBackoff: $retryBackoff)';
+  String toString() {
+    final cap = maxRetryDelay;
+    return 'ZfaSyncDrainPolicy($_when, retryBackoff: $retryBackoff'
+        '${cap == null ? '' : ', maxRetryDelay: $cap'})';
+  }
 
   /// The policy's cadence, as a reader-facing label.
   String get _when => interval != null

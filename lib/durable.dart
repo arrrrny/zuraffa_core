@@ -35,6 +35,7 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaOutboxEntry,
         ZfaOutboxStorage,
         ZfaSyncOutbox,
+        zfaDecodeOutboxEntry,
         zfaMergeThreeWay;
 export 'src/durable/sync/zfa_sync_worker.dart' show ZfaSyncWorker;
 export 'src/durable/task/zfa_memo.dart' show ZfaMemo;

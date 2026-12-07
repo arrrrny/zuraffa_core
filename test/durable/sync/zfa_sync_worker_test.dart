@@ -222,6 +222,33 @@ void main() {
         const ZfaSyncDrainPolicy.manual().hashCode,
       );
     });
+
+    test('interval caps the retry wait at maxRetryDelay', () {
+      // The attempt count is persisted, so an uncapped linear backoff drifts
+      // toward days between attempts on a queue that keeps failing.
+      const capped = ZfaSyncDrainPolicy.interval(
+        Duration(seconds: 5),
+        retryBackoff: Duration(seconds: 2),
+        maxRetryDelay: Duration(seconds: 5),
+      );
+      expect(capped.retryDelay(1), const Duration(seconds: 2));
+      expect(capped.retryDelay(2), const Duration(seconds: 4));
+      expect(capped.retryDelay(3), const Duration(seconds: 5));
+      expect(capped.retryDelay(100000), const Duration(seconds: 5));
+      expect(capped.maxRetryDelay, const Duration(seconds: 5));
+
+      // The cap is part of the value, so two policies that schedule differently
+      // are not equal and do not share a hashCode.
+      const uncapped = ZfaSyncDrainPolicy.interval(
+        Duration(seconds: 5),
+        retryBackoff: Duration(seconds: 2),
+      );
+      expect(uncapped.maxRetryDelay, isNull);
+      expect(uncapped.retryDelay(3), const Duration(seconds: 6));
+      expect(capped == uncapped, isFalse);
+      expect(capped.toString(), contains('maxRetryDelay'));
+      expect(uncapped.toString(), isNot(contains('maxRetryDelay')));
+    });
   });
 
   group('ZfaSyncWorker', () {
@@ -301,19 +328,22 @@ void main() {
       final afterTick = (await storage.readPending()).single;
       expect(afterTick.entryId, beforeTick.entryId);
       expect(afterTick.patchWire, beforeTick.patchWire);
-      expect(afterTick.attemptCount, 1);
-      expect(afterTick.lastError, failure.message);
-      expect(afterTick.nextRetryAtMillis, clock.now().millisecondsSinceEpoch);
+      // A permanent failure gets no backoff: `isRetryable` is false, so nothing
+      // is stamped and the queue stays due now. A stamped retry instant would
+      // gate every healthy entry queued behind this one, because `flush` is
+      // batch-atomic.
+      expect(afterTick.attemptCount, 0);
+      expect(afterTick.lastError, isNull);
+      expect(afterTick.nextRetryAtMillis, isNull);
     });
 
-    test('records the retry instant from the policy backoff and skips the '
-        'queue until it is due', () async {
+    test('records the retry instant from the policy backoff for a transient '
+        'failure and skips the queue until it is due', () async {
       final clock = VirtualClockService(ZfaVirtualClock(1));
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
-      var remote = <String, ZorphyPatch<Doc>>{
-        'd1': const DocPatch(<String, Object?>{'title': 'remote'}),
-      };
+      var offline = true;
+      var remote = <String, ZorphyPatch<Doc>>{};
       final worker = ZfaSyncWorker<Doc, String>(
         outbox: outbox,
         clock: clock,
@@ -321,7 +351,17 @@ void main() {
           Duration(seconds: 5),
           retryBackoff: Duration(seconds: 10),
         ),
-        remotePatches: () async => remote,
+        // A transient failure: the failure the backoff exists for, and the only
+        // kind `_stampRetry` schedules.
+        remotePatches: () async {
+          if (offline) {
+            throw const NetworkFailure.fromTrusted(
+              message: 'offline',
+              isRetryable: true,
+            );
+          }
+          return remote;
+        },
       );
 
       await outbox.enqueue(
@@ -340,6 +380,7 @@ void main() {
       );
 
       // Not due yet: the tick reports nothing flushed and loses nothing.
+      offline = false;
       remote = <String, ZorphyPatch<Doc>>{};
       final skipped = await worker.tick();
       expect(skipped.isOk, isTrue);
@@ -409,6 +450,112 @@ void main() {
 
       expect(outcome.isErr, isTrue);
       expect(errFailure(outcome), isA<UnexpectedFailure>());
+    });
+
+    test('an empty outbox is a local read: the remote loader is never called '
+        'on an idle tick', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      var remoteCalls = 0;
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        policy: const ZfaSyncDrainPolicy.interval(Duration(seconds: 5)),
+        remotePatches: () async {
+          remoteCalls++;
+          return <String, ZorphyPatch<Doc>>{};
+        },
+      );
+
+      final outcome = await worker.tick();
+
+      expect(outcome.isOk, isTrue);
+      expect(
+        outcome.fold((value) => value, (_) => fail('expected Ok')),
+        isEmpty,
+      );
+      // A scheduled tick fires on a timer whether or not anything is queued, so
+      // an idle app must not issue one request per interval for nothing.
+      expect(remoteCalls, 0);
+      expect(storage.deliveredEntryIds, isEmpty);
+    });
+
+    test('the due instant is read after the remote load, so an entry that '
+        'falls due during the fetch is still drained', () async {
+      final virtualClock = ZfaVirtualClock(1);
+      final clock = VirtualClockService(virtualClock);
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      // Due three simulated minutes from now…
+      await outbox.recordAttempt(
+        failure: const NetworkFailure.fromTrusted(
+          message: 'offline',
+          isRetryable: true,
+        ),
+        nextRetryAtMillis:
+            virtualClock.nowMillis + const Duration(minutes: 3).inMilliseconds,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: clock,
+        // …and the load alone takes ten, so an instant read BEFORE it would
+        // judge the entry premature and leave it queued for another interval.
+        remotePatches: () async {
+          virtualClock.advance(const Duration(minutes: 10));
+          return <String, ZorphyPatch<Doc>>{};
+        },
+      );
+
+      final outcome = await worker.tick();
+
+      final merged = outcome.fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+      expect(merged.keys, <String>['d1']);
+      expect(await outbox.pendingCount, 0);
+      expect(storage.deliveredEntryIds, hasLength(1));
+    });
+
+    test('an onEnqueue policy drains as soon as an entry is queued, with no '
+        'tick and no timer', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        policy: const ZfaSyncDrainPolicy.onEnqueue(),
+        remotePatches: () async => <String, ZorphyPatch<Doc>>{},
+      );
+      addTearDown(worker.dispose);
+
+      // No `tick()` anywhere: the enqueue itself is the drain trigger.
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await pumpEventQueue();
+
+      expect(await outbox.pendingCount, 0);
+      expect(storage.deliveredEntryIds.single, endsWith('id=d1'));
+
+      // The subscription dies with the worker, so an outbox that outlives it is
+      // no longer drained behind the caller's back.
+      worker.dispose();
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'B'}),
+        requestId: 'r2',
+      );
+      await pumpEventQueue();
+      expect(await outbox.pendingCount, 1);
+      expect(storage.deliveredEntryIds, hasLength(1));
     });
   });
 
