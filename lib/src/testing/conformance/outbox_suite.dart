@@ -122,6 +122,31 @@ void runOutboxStorageConformanceSuite<B>({
         replacement,
         reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: pending3 findByKey',
       );
+
+      // A second upsert of the SAME id under a DIFFERENT key must drop the row
+      // the first key held: the old key is no longer queued, so its lookup is a
+      // miss instead of serving the re-keyed entry (and throwing once it is
+      // delivered).
+      final rekeyed = replacement.copyWith(
+        entityKeyWire: const <String, Object?>{'tenantId': 't1', 'id': 'ord3'},
+      );
+      await storage.upsert(rekeyed);
+      harness.expectEqual(
+        await storage.findByKey('Order', const <String, Object?>{
+          'tenantId': 't1',
+          'id': 'ord2',
+        }),
+        null,
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: old key after rekey',
+      );
+      harness.expectEqual(
+        await storage.findByKey('Order', const <String, Object?>{
+          'tenantId': 't1',
+          'id': 'ord3',
+        }),
+        rekeyed,
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: new key after rekey',
+      );
     });
 
     harness.test('finds a queued entry by its key, scoped to the entity type and blind to key-map order', () async {

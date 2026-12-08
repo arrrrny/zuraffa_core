@@ -178,9 +178,14 @@ final class RecordingTransport implements ZfaSyncTransport<Doc, String> {
     Future<Map<String, ZorphyPatch<Doc>>> Function()? remote,
     this.pushFailure,
     this.remoteFailure,
+    this.pushGate,
   }) : _remote = remote ?? (() async => <String, ZorphyPatch<Doc>>{});
 
   final Future<Map<String, ZorphyPatch<Doc>>> Function() _remote;
+
+  /// A push waits on this before answering, so a test can hold a drain
+  /// in flight and enqueue behind it.
+  final Future<void>? pushGate;
 
   /// The failure [push] answers, or `null` when the push is accepted.
   final AppFailure? pushFailure;
@@ -209,6 +214,8 @@ final class RecordingTransport implements ZfaSyncTransport<Doc, String> {
     Map<String, ZorphyPatch<Doc>> patches,
   ) async {
     pushed.add(patches);
+    final gate = pushGate;
+    if (gate != null) await gate;
     final failure = pushFailure;
     return failure == null
         ? Result<void, AppFailure>.ok(null)
@@ -398,7 +405,7 @@ void main() {
       // recorded delivery is the proof that lib's `.flush(` ran — an
       // assertion, not a grep over `lib/`.
       expect(storage.deliveredEntryIds, hasLength(1));
-      expect(storage.deliveredEntryIds.single, endsWith('id=d1'));
+      expect(storage.deliveredEntryIds.single, endsWith('["id","d1"]]'));
     });
 
     test('a failing flush keeps the pending set intact and returns the typed '
@@ -655,7 +662,7 @@ void main() {
       await pumpEventQueue();
 
       expect(await outbox.pendingCount, 0);
-      expect(storage.deliveredEntryIds.single, endsWith('id=d1'));
+      expect(storage.deliveredEntryIds.single, endsWith('["id","d1"]]'));
 
       // The subscription dies with the worker, so an outbox that outlives it is
       // no longer drained behind the caller's back.
@@ -668,6 +675,49 @@ void main() {
       await pumpEventQueue();
       expect(await outbox.pendingCount, 1);
       expect(storage.deliveredEntryIds, hasLength(1));
+    });
+
+    test('an enqueue during an in-flight drain is drained once that drain '
+        'ends, under onEnqueue (ZFC-C1, #153)', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final gate = Completer<void>();
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{},
+        pushGate: gate.future,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        policy: const ZfaSyncDrainPolicy.onEnqueue(),
+        transport: transport,
+      );
+      addTearDown(worker.dispose);
+
+      // The first enqueue starts a drain that blocks inside its push.
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await pumpEventQueue();
+      expect(transport.pushed, hasLength(1));
+
+      // The second enqueue lands while that drain is in flight. tick() answers
+      // with the in-flight future, so the notification must be remembered and
+      // drained after it instead of being swallowed: onEnqueue has no timer to
+      // pick the entry up later.
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'B'}),
+        requestId: 'r2',
+      );
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(await outbox.pendingCount, 0);
+      expect(storage.deliveredEntryIds, hasLength(2));
+      expect(transport.pushed, hasLength(2));
     });
 
     test('pushes the merged batch and retires it only after the push landed '
@@ -702,7 +752,7 @@ void main() {
       expect(pushed, <String, Object?>{'title': 'A', 'body': 'remote'});
       // Retiring happens after the push: the queue holds the entry until the
       // transport accepted it.
-      expect(storage.deliveredEntryIds.single, endsWith('id=d1'));
+      expect(storage.deliveredEntryIds.single, endsWith('["id","d1"]]'));
       expect(await outbox.pendingCount, 0);
     });
 

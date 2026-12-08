@@ -194,11 +194,26 @@ void main() {
       // would serve findByKey misses for keys that are queued.
       expect(
         zfaOutboxKeyDigest(<String, Object?>{'tenantId': 't1', 'id': 'ord1'}),
-        'id=ord1&tenantId=t1',
+        '[["id","ord1"],["tenantId","t1"]]',
       );
-      expect(zfaOutboxKeyDigest(<String, Object?>{'id': 'ord1'}), 'id=ord1');
-      // A key with no fields is the empty digest, not a crash.
-      expect(zfaOutboxKeyDigest(const <String, Object?>{}), isEmpty);
+      expect(zfaOutboxKeyDigest(<String, Object?>{'id': 'ord1'}), '[["id","ord1"]]');
+      // A key with no fields is a stable digest, not a crash.
+      expect(zfaOutboxKeyDigest(const <String, Object?>{}), '[]');
+    });
+
+    test('is injective: separator characters inside a name or value cannot '
+        'forge another key', () {
+      // A `name=value` joined by `&` escapes neither side, so these pairs used
+      // to share a digest and findByKey could serve one entity's entry to
+      // another entity's enqueue.
+      expect(
+        zfaOutboxKeyDigest(<String, Object?>{'a': 'x&b=y'}),
+        isNot(zfaOutboxKeyDigest(<String, Object?>{'a': 'x', 'b': 'y'})),
+      );
+      expect(
+        zfaOutboxKeyDigest(<String, Object?>{'a=b': 'v'}),
+        isNot(zfaOutboxKeyDigest(<String, Object?>{'a': 'b=v'})),
+      );
     });
   });
 
@@ -226,6 +241,43 @@ void main() {
       );
       expect(merged['d1']!.toWire(), <String, Object?>{'title': 'A'});
       expect(await outbox.isEmpty, isTrue);
+    });
+
+    test('retire keeps an entry an enqueue recomposed after resolve read it '
+        '(ZFC-C1, #153)', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const DocOutboxCodec(),
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+
+      // The push half of a drain: resolve what is queued, then push.
+      final drain = (await outbox.resolve(const <String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+      // An edit lands while the push is in flight. It composes onto the queued
+      // entry and keeps its id, so the id alone would retire an edit the push
+      // never carried.
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'body': 'B'}),
+        requestId: 'req-2',
+      );
+
+      await outbox.retire(drain);
+
+      // The composed edit is still pending: the next drain pushes it.
+      expect(await outbox.pendingCount, 1);
+      final stillQueued = (await storage.readPending()).single;
+      expect(stillQueued.entryId, drain.entryIds.single);
+      expect(stillQueued.patchWire, <String, Object?>{
+        'title': 'A',
+        'body': 'B',
+      });
     });
 
     test('flush caps the drain at the limit and leaves the rest pending', () async {

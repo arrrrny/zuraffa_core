@@ -91,6 +91,14 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
 
   void Function()? _stopDrainingOnEnqueue;
 
+  /// Whether an enqueue arrived while a drain was in flight.
+  ///
+  /// A second [tick] during a drain hands back the in-flight future instead of
+  /// starting another, so the enqueue's notification would be lost; the flag
+  /// remembers it and [_drainOnce] drains once more when the current drain
+  /// ends. A burst of enqueues coalesces into that one extra drain.
+  bool _drainRequested = false;
+
   /// The drain this worker has in flight, or `null` when it is idle.
   ///
   /// A second [tick] during a drain answers from this field instead of starting
@@ -109,6 +117,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   void dispose() {
     _stopDrainingOnEnqueue?.call();
     _stopDrainingOnEnqueue = null;
+    _drainRequested = false;
   }
 
   /// Drains the queue once, now: read the remote patches, merge the due queue,
@@ -153,16 +162,30 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// branch — and a failure that needs acting on is still readable from the
   /// queue's stamped retry state.
   void _drainOnEnqueued() {
+    if (_inFlight != null) {
+      // tick() would answer with the in-flight future and this enqueue would
+      // never drain; remember it and drain again when the current one ends.
+      _drainRequested = true;
+      return;
+    }
     unawaited(tick());
   }
 
   /// Runs one drain and clears [_inFlight] however it ends, so a worker whose
   /// drain failed is idle again for the next tick.
+  ///
+  /// A drain an enqueue requested while this one was running starts here, once
+  /// this one has ended: the enqueue saw the in-flight drain and could not
+  /// start it itself.
   Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _drainOnce() async {
     try {
       return await _runTick();
     } finally {
       _inFlight = null;
+      if (_drainRequested) {
+        _drainRequested = false;
+        unawaited(tick());
+      }
     }
   }
 
