@@ -621,7 +621,8 @@ void main() {
       expect(first.spanId, 'seq-1');
     });
 
-    test('the default source reads the context clock, not the wall clock', () {
+    test('two roots in one clock tick share an identity — supply ids for '
+        'distinct ones', () {
       final clock = ZfaVirtualClock(155);
 
       final first = ZfaContext.root(clock: clock);
@@ -630,23 +631,28 @@ void main() {
       expect(
         first.traceId,
         second.traceId,
-        reason: 'a pinned clock must mint reproducible ids',
+        reason: 'the default source derives from the tick alone',
       );
       expect(first.spanId, second.spanId);
       expect(first.traceId, isNot(first.spanId));
+
+      // A host-supplied source is the fix the docs name: one shared sequence
+      // makes two roots in the same tick distinct.
+      final ids = _ScriptedIds();
+      final distinct = ZfaContext.root(clock: clock, ids: ids);
+      final other = ZfaContext.root(clock: clock, ids: ids);
+      expect(distinct.traceId, isNot(other.traceId));
     });
 
-    test(
-      'roots under the system clock stay distinct as time advances',
-      () async {
-        final first = ZfaContext.root();
-        await Future<void>.delayed(const Duration(milliseconds: 2));
-        final second = ZfaContext.root();
+    test('roots under an advancing clock are distinct', () {
+      final clock = _TickingClock(DateTime.utc(2026, 1, 1));
 
-        expect(first.traceId, isNot(second.traceId));
-        expect(first.spanId, isNot(second.spanId));
-      },
-    );
+      final first = ZfaContext.root(clock: clock);
+      final second = ZfaContext.root(clock: clock);
+
+      expect(first.traceId, isNot(second.traceId));
+      expect(first.spanId, isNot(second.spanId));
+    });
 
     test('a root span never aliases the trace id, even for a degenerate '
         'source', () {
@@ -784,8 +790,10 @@ final class _TickingClock implements ZfaClock {
   DateTime _now;
 
   @override
-  DateTime get now => _now = _now.add(const Duration(microseconds: 1));
+  DateTime get now => _advance();
 
   @override
-  int get nowMillis => _now.millisecondsSinceEpoch;
+  int get nowMillis => _advance().millisecondsSinceEpoch;
+
+  DateTime _advance() => _now = _now.add(const Duration(microseconds: 1));
 }

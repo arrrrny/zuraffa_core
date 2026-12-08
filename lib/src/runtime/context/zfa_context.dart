@@ -82,6 +82,13 @@ class ZfaContext {
   /// so two roots built under the same pinned virtual clock and the same id
   /// source mint identical ids, which is what makes a proof reproducible
   /// (zuraffa_core#155).
+  ///
+  /// **Uniqueness is the clock's, not the kernel's.** With no [ids], the
+  /// default source derives each id from `[clock].now` alone, so two roots
+  /// constructed in the same clock tick share one identity. A caller that
+  /// needs guaranteed-unique roots — a fan-out, a per-request handler —
+  /// supplies a [RandomIdService], the same host-owned provider that carries
+  /// cross-isolate uniqueness.
   factory ZfaContext.root({
     String? traceId,
     DateTime? deadline,
@@ -111,7 +118,16 @@ class ZfaContext {
     );
   }
 
+  /// The trace identity this context belongs to.
+  ///
+  /// Opaque: the default source mints 16-character hex, and a supplied
+  /// [RandomIdService] defines its own shape.
   final String traceId;
+
+  /// The span identity within [traceId].
+  ///
+  /// Opaque like [traceId], and always distinct from it: a root span is a
+  /// span, never a copy of the trace it belongs to (zuraffa_core#155).
   final String spanId;
   final DateTime? deadline;
   final CancellationToken cancellation;
@@ -265,8 +281,9 @@ class ZfaContext {
     return next == traceId ? 'span-$next' : next;
   }
 
-  /// Equality is value-based for all dimensions **except** [cancellation] and
-  /// [costLedger], which compare by identity. Both are mutable coordination
+  /// Equality is value-based for all dimensions **except** [cancellation],
+  /// [costLedger], [clock] and [idSource], which compare by identity.
+  /// [cancellation] and [costLedger] are mutable coordination
   /// primitives — [CancellationToken] (like a [Completer]) and the
   /// [ZfaCostLedger] meter — so value-based equality over them would be
   /// unsound: two contexts that are equal at one instant diverge the moment

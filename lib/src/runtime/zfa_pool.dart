@@ -98,7 +98,9 @@ final class ZfaPool {
   }
 
   /// Executes [callbacks] through [withResource] and returns their values in
-  /// input order, or the first failure any of them answered with.
+  /// input order, or the first failure in input order. Every callback still
+  /// runs to completion, so a later callback's failure never short-circuits an
+  /// earlier one.
   Future<Result<List<T>, AppFailure>> withResources<T>(
     Iterable<FutureOr<T> Function()> callbacks,
   ) async {

@@ -75,7 +75,7 @@ call and run `AppFailure.from`. Keep that boundary in place.
 **`execute` is unchanged:** it still returns `Future<O>`. A use-case body does
 not construct a `Result`; `call()` owns the wrapping.
 
-## 4. The sibling classes keep their throwing contracts
+## 4. Throwing contracts: the sibling classes keep theirs, the pool converts
 
 | Class | `call()` returns | On an abort |
 |---|---|---|
@@ -105,9 +105,9 @@ one concurrency primitive in the kernel. Both types are retired:
 **The allowlisted throw.** Construction is the one place the pool still throws,
 and deliberately: `maxAllocated < 1` cannot admit a single resource, so no
 `Future` exists to carry the `Err` — the same reasoning as
-[`ZfaReactionBus(maxCascadeDepth: 0)`] and `ArgumentError` in the sync sibling
-table above. It is a wiring mistake at the call site, not a runtime condition.
-Every other pool failure is a value on the `Result` channel.
+`ZfaReactionBus(maxCascadeDepth: 0)`, which throws an `ArgumentError` from its
+own constructor. It is a wiring mistake at the call site, not a runtime
+condition. Every other pool failure is a value on the `Result` channel.
 
 ## 5. Downstream: what `zuraffa_codegen` emits
 

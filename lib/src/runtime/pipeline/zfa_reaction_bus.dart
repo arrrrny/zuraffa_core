@@ -203,6 +203,7 @@ class ZfaReactionBus {
     required ZfaReactionRunner handler,
   }) async {
     final fired = <_Hop>[];
+    final firedByReaction = <ZfaReaction<Object, Object>, int>{};
     var current = intent;
     var currentContext = context;
     // The loop is bounded by the depth guard, never by the reaction graph:
@@ -228,20 +229,23 @@ class ZfaReactionBus {
         );
       }
       // A reaction may declare a tighter bound than the chain it sits in; the
-      // halt names the reaction so a mis-wired refresh is locatable. Written as
-      // `count + 1 > depth` rather than `count >= depth`: the same verdict for
-      // every count (the count grows by exactly one per firing), but the
-      // comparison's own mutants stay distinguishable — `==` on the plain count
-      // is equivalent and unkillable, while `==` here halts a hop early.
+      // halt names the reaction so a mis-wired refresh is locatable.
       final reactionDepth = reaction.maxDepth ?? maxCascadeDepth;
-      if (_firedBy(fired, reaction) + 1 > reactionDepth) {
+      if (_depthExhausted(firedByReaction, reaction, reactionDepth)) {
         return _halt(
           'Reaction ${reaction.reactionId} exceeded its maxDepth '
               '$reactionDepth',
           'reaction.cycleDepth',
         );
       }
-      final hop = (reaction: reaction, key: reaction.cycleKey(current, output));
+      final key = _guard(() => reaction.cycleKey(current, output));
+      if (key case Err<Object?, AppFailure>(:final failure)) {
+        return Err<Object?, AppFailure>(failure);
+      }
+      final hop = (
+        reaction: reaction,
+        key: (key as Ok<Object?, AppFailure>).value,
+      );
       if (_isCycle(fired, hop)) {
         return _halt(
           'Reaction cycle halted at ${reaction.reactionId}',
@@ -249,7 +253,12 @@ class ZfaReactionBus {
         );
       }
       fired.add(hop);
-      current = reaction.resolve(current, output);
+      firedByReaction.update(reaction, (count) => count + 1, ifAbsent: () => 1);
+      final next = _guard(() => reaction.resolve(current, output));
+      if (next case Err<Object?, AppFailure>(:final failure)) {
+        return Err<Object?, AppFailure>(failure);
+      }
+      current = (next as Ok<Object?, AppFailure>).value;
       currentContext = _childContext(currentContext, reaction.reactionId);
     }
   }
@@ -282,13 +291,33 @@ class ZfaReactionBus {
     return null;
   }
 
-  /// How many hops of [reaction] have already fired in this chain.
-  static int _firedBy(List<_Hop> fired, ZfaReaction<Object, Object> reaction) {
-    var count = 0;
-    for (final hop in fired) {
-      if (identical(hop.reaction, reaction)) count++;
+  /// Whether [reaction] has already fired its last permitted hop.
+  ///
+  /// `count + 1 > depth` rather than `count >= depth`: the same verdict for
+  /// every count (the count grows by exactly one per firing), but the
+  /// comparison's own mutants stay distinguishable — `==` on the plain count
+  /// is equivalent and unkillable, while `==` here halts a hop early.
+  static bool _depthExhausted(
+    Map<ZfaReaction<Object, Object>, int> firedBy,
+    ZfaReaction<Object, Object> reaction,
+    int depth,
+  ) => (firedBy[reaction] ?? 0) + 1 > depth;
+
+  /// Runs a caller-supplied callback, normalizing a throw onto the result
+  /// channel.
+  ///
+  /// [ZfaReaction.retryKey] and [ZfaReaction.toIntent] are invoked outside
+  /// [_dispatch], the other normalizer in [run]; without this guard a throw
+  /// would complete [run]'s future with an error instead of the [Err] the
+  /// module promises.
+  static Result<T, AppFailure> _guard<T>(T Function() body) {
+    try {
+      return Ok<T, AppFailure>(body());
+    } on AppFailure catch (failure) {
+      return Err<T, AppFailure>(failure);
+    } on Object catch (error, stackTrace) {
+      return Err<T, AppFailure>(AppFailure.from(error, stackTrace));
     }
-    return count;
   }
 
   /// Whether [hop] re-enters a state the chain has already occupied.

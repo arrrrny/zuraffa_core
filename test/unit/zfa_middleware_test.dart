@@ -757,6 +757,61 @@ void main() {
     });
   });
 
+  group('ZfaReactionBus callback normalization', () {
+    test('a throwing retryKey answers Err instead of escaping run()', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<_RefreshIntent, _RunOutcome>(
+        (_, _) => const _RefreshIntent(0),
+        retryKey: (_, _) => throw StateError('retryKey failed'),
+      );
+
+      final result = await bus.run(
+        const _RefreshIntent(0),
+        ZfaContext.root(
+          deadline: DateTime.now().add(const Duration(seconds: 2)),
+        ),
+        handler: (_, _) async =>
+            Result<Object?, AppFailure>.ok(const _RunOutcome(0)),
+      );
+
+      expect(
+        _failureOf(result),
+        isA<UnexpectedFailure>().having(
+          (f) => f.message,
+          'message',
+          contains('retryKey failed'),
+        ),
+      );
+    });
+
+    test('a throwing toIntent answers Err instead of escaping run()', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (_, _) => throw AppFailure.policyDenied(
+          message: 'toIntent refused',
+          code: 'reaction.refused',
+        ),
+      );
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(
+          deadline: DateTime.now().add(const Duration(seconds: 2)),
+        ),
+        handler: (input, _) async => Result<Object?, AppFailure>.ok(input),
+      );
+
+      expect(
+        _failureOf(result),
+        isA<PolicyDeniedFailure>().having(
+          (f) => f.code,
+          'code',
+          'reaction.refused',
+        ),
+      );
+    });
+  });
+
   group('ZfaReactionBus context', () {
     test('derives a child context per hop and keeps the trace id', () async {
       final bus = ZfaReactionBus();
