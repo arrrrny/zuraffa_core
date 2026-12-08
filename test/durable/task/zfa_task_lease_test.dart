@@ -105,6 +105,10 @@ final class _FlakyStorage implements ZfaTaskStorage {
   /// compaction sweep in flight.
   bool vanishOnSecondLoad = false;
 
+  /// When true, `loadTask` throws from the second call onwards — a transient
+  /// backend error mid-sweep.
+  bool throwOnSecondLoad = false;
+
   int checkpointWrites = 0;
   int loadCalls = 0;
   final List<int> renewedExpiries = <int>[];
@@ -116,6 +120,9 @@ final class _FlakyStorage implements ZfaTaskStorage {
   Future<ZfaTaskRecord?> loadTask(String taskId) async {
     loadCalls++;
     if (vanishOnSecondLoad && loadCalls > 1) return null;
+    if (throwOnSecondLoad && loadCalls > 1) {
+      throw StateError('storage read failed');
+    }
     return _inner.loadTask(taskId);
   }
 
@@ -290,6 +297,46 @@ void main() {
     );
 
     test(
+      'a re-acquired task leaves the terminal order, so compaction keeps it',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final resurrected = _task(
+          'resurrected',
+          <ZfaTaskPhase<Object?, Object?>>[
+            _phase('only', body: (_) async => const Ok<Object?, AppFailure>(1)),
+          ],
+        );
+        final later = _task('later-terminal', <ZfaTaskPhase<Object?, Object?>>[
+          _phase('only', body: (_) async => const Ok<Object?, AppFailure>(1)),
+        ]);
+        await storage.upsertTask(
+          _recordFor(resurrected, status: ZfaTaskStatus.failed),
+        );
+        expect(
+          await storage.tryAcquire(
+            _recordFor(resurrected, status: ZfaTaskStatus.running),
+            nowMillis: 1,
+          ),
+          isTrue,
+        );
+        await storage.upsertTask(
+          _recordFor(later, status: ZfaTaskStatus.failed),
+        );
+
+        // Keep exactly one terminal task: without the fix the re-acquired
+        // (now running) task is still first in the terminal order and is
+        // evicted with its checkpoints.
+        await storage.compactCompletedBefore(1);
+
+        expect(
+          await storage.loadTask(resurrected.taskId),
+          isNotNull,
+          reason: 'a running task is never compaction garbage',
+        );
+      },
+    );
+
+    test(
       'renewLease needs a known, non-completed, same-owner record',
       () async {
         final storage = InMemoryTaskStorage();
@@ -436,6 +483,47 @@ void main() {
     });
 
     test(
+      'two concurrent runs sharing one runner and ownerId execute phase 0 once',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final started = Completer<void>();
+        final release = Completer<void>();
+        var phaseZeroRuns = 0;
+        final task = _task('same-owner', <ZfaTaskPhase<Object?, Object?>>[
+          _phase(
+            'only',
+            body: (_) async {
+              phaseZeroRuns++;
+              if (!started.isCompleted) started.complete();
+              await release.future;
+              return const Ok<Object?, AppFailure>(1);
+            },
+          ),
+        ]);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _ownerA);
+
+        final first = runner.runOrResume(task, ZfaContext.root());
+        await started.future; // the first run holds the lease and is inside
+        final second = runner.runOrResume(task, ZfaContext.root());
+        release.complete();
+        final outcomes = await Future.wait(<Future<Result<int, AppFailure>>>[
+          first,
+          second,
+        ]);
+
+        expect(
+          phaseZeroRuns,
+          1,
+          reason:
+              'the same owner is re-entrant on the lease, so only the '
+              'in-process queue can keep the second run out of phase 0',
+        );
+        expect(outcomes.every((outcome) => outcome.isOk), isTrue);
+        expect(outcomes.last.valueOrNull, 1, reason: 'the second run replays');
+      },
+    );
+
+    test(
       'a runner whose lease lapses mid-phase cannot commit once another owner '
       're-acquires: the checkpoint write is fenced',
       () async {
@@ -497,8 +585,18 @@ void main() {
     test('the between-phases renewal renews this runner lease', () async {
       final storage = InMemoryTaskStorage();
       final clock = ZfaVirtualClock(3);
+      final start = clock.nowMillis;
       final task = _task('renewed', <ZfaTaskPhase<Object?, Object?>>[
-        _phase('first', body: (_) async => const Ok<Object?, AppFailure>(1)),
+        _phase(
+          'first',
+          body: (_) async {
+            // Move the clock so the between-phases renewal is the only one
+            // that can produce the final expiry (the acquire and the phase-0
+            // renewal both stamped `start + lease`).
+            clock.advance(const Duration(seconds: 10));
+            return const Ok<Object?, AppFailure>(1);
+          },
+        ),
         _phase('second', body: (_) async => const Ok<Object?, AppFailure>(2)),
       ]);
       final runner = ZfaTaskRunner(
@@ -516,7 +614,9 @@ void main() {
       final stored = await storage.loadTask(task.taskId);
       expect(
         stored!.leaseExpiresAtMillis,
-        clock.nowMillis + const Duration(seconds: 45).inMilliseconds,
+        start +
+            const Duration(seconds: 10).inMilliseconds +
+            const Duration(seconds: 45).inMilliseconds,
         reason: 'the last renewal is the one before the final phase',
       );
     });
@@ -816,6 +916,53 @@ void main() {
       },
     );
 
+    test('a reverse sweep whose renewal is refused reports the lost lease and '
+        'leaves the checkpoint uncompensated', () async {
+      final storage = _FlakyStorage(InMemoryTaskStorage());
+      var compensations = 0;
+      final task = _task('sweep-renew', <ZfaTaskPhase<Object?, Object?>>[
+        _phase(
+          'one',
+          body: (_) async => const Ok<Object?, AppFailure>(1),
+          compensate: (output, _) async {
+            compensations++;
+            return const Ok<void, AppFailure>(null);
+          },
+        ),
+      ]);
+      await storage.upsertTask(
+        _recordFor(task, status: ZfaTaskStatus.compensationFailed),
+      );
+      await storage.saveCheckpoint(
+        _checkpointFor(
+          task,
+          0,
+          status: ZfaCheckpointStatus.committed,
+          wireOutput: const <String, Object?>{'n': 1},
+        ),
+        ownerId: _ownerA,
+      );
+      storage.failRenew = true;
+
+      final outcome = await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _ownerB,
+        registry: _registryFor(task),
+      ).resumeOne((await storage.loadTask(task.taskId))!, ZfaContext.root());
+
+      expect(outcome.result.errorOrNull!.code, 'task_lease_superseded');
+      expect(
+        compensations,
+        0,
+        reason: 'a lost lease stops before the side effect runs',
+      );
+      expect(
+        (await storage.loadCheckpoints(task.taskId)).single.status,
+        ZfaCheckpointStatus.committed,
+        reason: 'nothing was compensated, so nothing is marked compensated',
+      );
+    });
+
     test(
       'a reverse sweep that cannot write its aborting status stops there',
       () async {
@@ -983,6 +1130,34 @@ void main() {
         expect(outcome.taskName, task.name);
       },
     );
+
+    test('a storage error in the post-attempt read degrades that task, not the '
+        'sweep', () async {
+      final storage = _FlakyStorage(InMemoryTaskStorage());
+      final task = _task('load-throws', <ZfaTaskPhase<Object?, Object?>>[
+        _phase('only', body: (_) async => const Ok<Object?, AppFailure>(1)),
+      ]);
+      final record = _recordFor(task, status: ZfaTaskStatus.running);
+      await storage.upsertTask(record);
+      storage.throwOnSecondLoad = true;
+
+      final outcome = await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _ownerA,
+        registry: _registryFor(task),
+      ).resumeOne(record, ZfaContext.root());
+
+      expect(
+        outcome.status,
+        ZfaTaskStatus.running,
+        reason: 'the pre-attempt status is the fallback',
+      );
+      expect(
+        outcome.result.valueOrNull,
+        1,
+        reason: 'the attempt itself still succeeded',
+      );
+    });
   });
 }
 

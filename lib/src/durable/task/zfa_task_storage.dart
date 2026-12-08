@@ -127,6 +127,12 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
       leaseExpiresAtMillis: candidate.leaseExpiresAtMillis,
       status: candidate.status,
     );
+    // A resurrected record (failed/aborted re-acquired as running) is live
+    // again: it must leave the terminal order, or a later compaction evicts it
+    // and its checkpoints while this owner is still running it.
+    if (!_isTerminal(candidate.status)) {
+      _terminalOrder.remove(candidate.taskId);
+    }
     return true;
   }
 

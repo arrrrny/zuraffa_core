@@ -174,6 +174,15 @@ abstract final class _On {
   static const taskReopen =
       'ZfaTaskStorage conformance suite persists tasks and checkpoints across '
       'handle close and reopen';
+  static const taskAcquire =
+      'ZfaTaskStorage conformance suite grants the task lease to one owner at '
+      'a time and refuses a live lease';
+  static const taskFence =
+      'ZfaTaskStorage conformance suite fences status and checkpoint writes on '
+      'a superseded owner';
+  static const taskRenew =
+      'ZfaTaskStorage conformance suite renews a lease only for its owning, '
+      'non-terminal task';
 
   static const idemAcquire =
       'ZfaIdempotencyStorage conformance suite returns null for unknown '
@@ -495,6 +504,27 @@ void main() {
         await run(_KeepsAbortedIncomplete.new),
         'keeps an aborted task in the incomplete list',
         expected: [_On.taskUpsert],
+      );
+    });
+    test('grants a live lease to a second owner', () async {
+      _expectRejected(
+        await run(_GrantsLiveLeaseToAnyone.new),
+        'grants a live lease to a second owner',
+        expected: [_On.taskAcquire],
+      );
+    });
+    test('ignores the owner on the fenced writes', () async {
+      _expectRejected(
+        await run(_IgnoresOwnerOnWrites.new),
+        'ignores the owner on the fenced writes',
+        expected: [_On.taskFence],
+      );
+    });
+    test('renews a foreign lease', () async {
+      _expectRejected(
+        await run(_RenewsForeignLease.new),
+        'renews a foreign lease',
+        expected: [_On.taskRenew],
       );
     });
     test('loses its state when the handle is reopened', () async {
@@ -2872,6 +2902,115 @@ final class _LosesFieldOnReopen implements ZfaTaskStorage {
 // ---------------------------------------------------------------------------
 // ZfaIdempotencyStorage
 // ---------------------------------------------------------------------------
+
+/// Delegates every [ZfaTaskStorage] member to [inner]; a subclass overrides
+/// exactly the clause it breaks.
+abstract base class _TaskStorageDelegate implements ZfaTaskStorage {
+  _TaskStorageDelegate(this.inner);
+  final InMemoryTaskStorage inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => inner.upsertTask(record);
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => inner.loadTask(taskId);
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+  @override
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => inner.updateTaskStatus(taskId, status, ownerId: ownerId);
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      inner.listIncompleteTasks();
+  @override
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => inner.saveCheckpoint(checkpoint, ownerId: ownerId);
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      inner.loadCheckpoints(taskId);
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// Acquires even while another owner's lease is live: it presents every lease
+/// as already lapsed.
+final class _GrantsLiveLeaseToAnyone extends _TaskStorageDelegate {
+  _GrantsLiveLeaseToAnyone(super.inner);
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaTaskRecord candidate, {
+    required int nowMillis,
+  }) async {
+    final existing = await inner.loadTask(candidate.taskId);
+    return inner.tryAcquire(
+      candidate,
+      nowMillis: existing?.leaseExpiresAtMillis ?? nowMillis,
+    );
+  }
+}
+
+/// Lands the fenced writes for any caller: it presents the stored owner
+/// instead of the one that called.
+final class _IgnoresOwnerOnWrites extends _TaskStorageDelegate {
+  _IgnoresOwnerOnWrites(super.inner);
+
+  @override
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) async {
+    final stored = await inner.loadTask(taskId);
+    if (stored == null) return false;
+    return inner.updateTaskStatus(taskId, status, ownerId: stored.ownerId);
+  }
+
+  @override
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) async {
+    final stored = await inner.loadTask(checkpoint.taskId);
+    if (stored == null) return false;
+    return inner.saveCheckpoint(checkpoint, ownerId: stored.ownerId);
+  }
+}
+
+/// Renews the lease for whoever asks, under the stored owner's identity.
+final class _RenewsForeignLease extends _TaskStorageDelegate {
+  _RenewsForeignLease(super.inner);
+
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
+    final stored = await inner.loadTask(taskId);
+    return inner.renewLease(
+      taskId: taskId,
+      ownerId: stored?.ownerId ?? ownerId,
+      newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+  }
+}
 
 /// Forgets every lease: `load` always answers null.
 final class _ForgetsLeases implements ZfaIdempotencyStorage {

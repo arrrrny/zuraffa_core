@@ -1,3 +1,13 @@
+## Unreleased
+
+- **The task record's wire format gained the lease fields** (`ownerId`,
+  `leaseExpiresAtMillis`), so a row persisted by an earlier release no longer
+  decodes through the generated `fromWire`: both are required, and a missing
+  key is a `BoundaryErr` that makes every in-flight task unrecoverable after an
+  upgrade. A `ZfaTaskStorage` backend decodes a stored row through
+  `zfaDecodeTaskRecord`, which reads the absent owner as `''` and the absent
+  lease as `0` (expired) — what the record meant before the lease existed.
+
 ## 8.0.0-dev.14
 
 - Parity release: no kernel change. `zuraffa_codegen 8.0.0-dev.14` makes the

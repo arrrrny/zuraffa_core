@@ -232,6 +232,13 @@ List<String> checkUntypedCatches({
       final prefix = line.substring(0, match.start);
       // `on Object catch (e)` — typed, the breadth is deliberate.
       if (_catchGuardRe.hasMatch(prefix)) continue;
+      // A guard may wrap: `} on Foo` ends the previous line and `catch (e)`
+      // opens this one. The guard is then the joined tail of both.
+      if (prefix.trim().isEmpty &&
+          i > 0 &&
+          _catchGuardRe.hasMatch('${code[i - 1]} $prefix')) {
+        continue;
+      }
       violations.add(
         '$path:${i + 1}: untyped catch — name what is caught '
         '(`on Object catch (e)` if the breadth is deliberate)',

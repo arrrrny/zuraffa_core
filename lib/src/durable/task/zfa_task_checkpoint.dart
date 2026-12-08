@@ -52,6 +52,26 @@ class $ZfaTaskRecord {
   });
 }
 
+/// Decodes one persisted [ZfaTaskRecord], defaulting the lease fields that a
+/// row persisted by an earlier release does not carry.
+///
+/// [ZfaTaskRecord.ownerId] and [ZfaTaskRecord.leaseExpiresAtMillis] were added
+/// after the type was already published on the `8.0.0-dev.N` line and both are
+/// required wire fields, so the generated `fromWire` rejects a legacy row with
+/// `/ownerId expected=String actual=null` (and the same for the lease). Task
+/// rows are exactly the state that must survive an upgrade, so a
+/// `ZfaTaskStorage` backend decodes its rows through this function instead of
+/// the generated `fromWire`: an absent owner is no owner (`''`) and an absent
+/// lease is expired (`0`) — what the record meant before the lease existed.
+/// [InMemoryTaskStorage] holds objects rather than wire maps and is unaffected.
+ZorphyBoundaryResult<ZfaTaskRecord> zfaDecodeTaskRecord(
+  Map<String, Object?> wire,
+) => ZfaTaskRecord.fromWire(<String, Object?>{
+  ...wire,
+  if (!wire.containsKey('ownerId')) 'ownerId': '',
+  if (!wire.containsKey('leaseExpiresAtMillis')) 'leaseExpiresAtMillis': 0,
+});
+
 @ZorphyValue()
 @immutable
 class $ZfaTaskCheckpoint {

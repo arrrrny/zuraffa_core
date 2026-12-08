@@ -81,6 +81,46 @@ void main() {
     });
   });
 
+  group('zfaDecodeTaskRecord', () {
+    test('decodes a row persisted before the lease fields existed', () {
+      final legacy = <String, Object?>{
+        'taskId': 'order@v1#{"orderId":"1"}',
+        'taskName': 'order',
+        'taskVersion': 1,
+        'status': 'running',
+        'initialWireInput': <String, Object?>{'orderId': '1'},
+      };
+
+      expect(
+        ZfaTaskRecord.fromWire(legacy).valueOrNull,
+        isNull,
+        reason: 'the generated codec requires both lease fields',
+      );
+      final decoded = zfaDecodeTaskRecord(legacy).valueOrNull!;
+      expect(decoded.taskId, 'order@v1#{"orderId":"1"}');
+      expect(decoded.taskVersion, 1);
+      expect(decoded.status, ZfaTaskStatus.running);
+      expect(decoded.ownerId, '', reason: 'an absent owner is no owner');
+      expect(
+        decoded.leaseExpiresAtMillis,
+        0,
+        reason: 'an absent lease is expired',
+      );
+
+      // A current row keeps the fields it carries.
+      final current = ZfaTaskRecord.fromTrusted(
+        taskId: 'order@v1#{"orderId":"2"}',
+        taskName: 'order',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: const <String, Object?>{'orderId': '2'},
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 1234,
+      );
+      expect(zfaDecodeTaskRecord(current.toWire()).valueOrNull, current);
+    });
+  });
+
   group('ZfaMemo', () {
     Future<void> seedOwnedTask(InMemoryTaskStorage storage, String taskId) =>
         storage.upsertTask(

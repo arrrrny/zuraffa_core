@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -235,6 +236,11 @@ final class ZfaTaskRunner {
 
   late final ZfaMemo memo = ZfaMemo(storage, ownerId: ownerId);
 
+  /// One tail future per taskId, so concurrent [runOrResume] calls on THIS
+  /// runner are serialized. The lease alone cannot exclude them: [tryAcquire]
+  /// is re-entrant for the same owner, and the same runner is one owner.
+  final Map<String, Future<void>> _inFlight = <String, Future<void>>{};
+
   ZfaTaskRunner({
     required this.storage,
     required this.ownerId,
@@ -296,7 +302,15 @@ final class ZfaTaskRunner {
       );
     }
 
-    final settled = await storage.loadTask(record.taskId);
+    // The sweep is the startup recovery path: one storage error (a transient
+    // backend failure, one corrupt row) must degrade this task's report, not
+    // abort every task after it. The pre-attempt status is the fallback.
+    ZfaTaskRecord? settled;
+    try {
+      settled = await storage.loadTask(record.taskId);
+    } on Object {
+      settled = null;
+    }
     return ZfaTaskRecoveryOutcome(
       taskId: record.taskId,
       taskName: record.taskName,
@@ -305,7 +319,33 @@ final class ZfaTaskRunner {
     );
   }
 
+  /// Runs (or resumes) [task], one run at a time per `taskId`.
+  ///
+  /// Two concurrent calls on one runner share [ownerId], and the lease is
+  /// deliberately re-entrant for its holder, so without this queue both would
+  /// acquire and both would execute phase 0. The second call waits for the
+  /// first and then sees its outcome (a completed task replays its answer).
   Future<Result<O, AppFailure>> runOrResume<I, O>(
+    ZfaTask<I, O> task,
+    ZfaContext context,
+  ) {
+    final previous = _inFlight[task.taskId];
+    final settled = Completer<void>();
+    _inFlight[task.taskId] = settled.future;
+    Future<Result<O, AppFailure>> run() async {
+      if (previous != null) await previous;
+      return _runOrResume(task, context);
+    }
+
+    return run().whenComplete(() {
+      settled.complete();
+      if (identical(_inFlight[task.taskId], settled.future)) {
+        _inFlight.remove(task.taskId);
+      }
+    });
+  }
+
+  Future<Result<O, AppFailure>> _runOrResume<I, O>(
     ZfaTask<I, O> task,
     ZfaContext context,
   ) async {
@@ -685,6 +725,16 @@ final class ZfaTaskRunner {
       if (checkpoint == null) continue;
       if (!_needsCompensation(phase, checkpoint)) continue;
 
+      // Renewed before every compensation, mirroring the phase loop: a sweep
+      // that outlives the lease would otherwise let another owner take over
+      // after this compensation's side effect, and the retry would run that
+      // non-idempotent compensation again from the still-unmarked checkpoint.
+      if (!await _renewLease(task.taskId, cleanupContext)) {
+        return Result<void, AppFailure>.err(
+          _leaseSuperseded(task.taskId, cleanupContext),
+        );
+      }
+
       final runtime = _BoundPhaseRuntime(
         context: cleanupContext,
         taskId: task.taskId,
@@ -733,6 +783,15 @@ final class ZfaTaskRunner {
           _leaseSuperseded(task.taskId, context),
         );
       }
+    }
+
+    // The settle write is fenced too, but renewing first keeps the verdict
+    // honest: a lease that lapsed during a long sweep is reported as lost
+    // instead of being blamed on a storage failure.
+    if (!await _renewLease(task.taskId, cleanupContext)) {
+      return Result<void, AppFailure>.err(
+        _leaseSuperseded(task.taskId, cleanupContext),
+      );
     }
 
     // A half-undone task is NOT terminal: it parks in `compensationFailed` so

@@ -260,6 +260,22 @@ void f() {
       );
     });
 
+    test('an on-guard wrapped onto the previous line is accepted', () {
+      expect(
+        scan('''
+void f() {
+  try {
+    g();
+  } on FormatException
+  catch (error) {
+    rethrow;
+  }
+}
+'''),
+        isEmpty,
+      );
+    });
+
     test('a catch written in a comment or a string is not a handler', () {
       expect(
         scan('''
