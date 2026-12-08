@@ -210,6 +210,73 @@ void main() {
       );
     });
 
+    /// Runs the script with `--gated-prefix <prefix>`, the shape zorphy's two
+    /// gates use over one diff.
+    ProcessResult deltaPrefixed(String base, String prefix) => Process.runSync(
+      'bash',
+      [script, base, '--gated-prefix', prefix],
+      workingDirectory: root.path,
+    );
+
+    test('a weights table inside the gated prefix requires the sweep', () {
+      // zorphy keeps `zorphy/mutation-weights.txt`, so a partition edit belongs
+      // to the gate whose prefix holds it — that gate re-plans, nobody else.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'pkg_a/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+      }, 'scoped weights move');
+
+      final result = deltaPrefixed(base, 'pkg_a/');
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+    });
+
+    test('a weights table outside the gated prefix does not require the sweep', () {
+      // The other half of the rule: a partition edit another gate owns must not
+      // schedule this gate's sweep over mutants it judges identically.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'pkg_b/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+      }, 'sibling weights move');
+
+      final result = deltaPrefixed(base, 'pkg_a/');
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect(
+        (result.stdout as String).trim(),
+        'required=false',
+        reason: 'the table belongs to pkg_b, not to the pkg_a gate',
+      );
+    });
+
+    test(
+      'a scoped weights table still gates its own prefix, not the sibling',
+      () {
+        // Both halves in one diff: the gate that owns a table answers true, the
+        // one that does not answers false — the difference a repo-wide match
+        // cannot make.
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        commit({
+          'pkg_a/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+          'pkg_b/mutation-weights.txt': 'lib/src/aaa.dart 28\n',
+        }, 'both tables move');
+
+        expect(
+          (deltaPrefixed(base, 'pkg_a/').stdout as String).trim(),
+          'required=true',
+        );
+        expect(
+          (deltaPrefixed(base, 'pkg_b/').stdout as String).trim(),
+          'required=true',
+        );
+        expect(
+          (deltaPrefixed(base, 'pkg_c/').stdout as String).trim(),
+          'required=false',
+        );
+      },
+    );
+
     test('an unresolvable base fails closed with exit 2', () {
       final result = delta('no-such-ref');
 

@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_mutation_gate/zuraffa_mutation_gate.dart'
+    show MutationScope, MutationWeights;
 
 /// The committed partition table must describe the committed scope.
 ///
@@ -32,10 +34,16 @@ void main() {
             'without it they fall back to file counts',
       );
 
-      final scoped = _entries(scope.readAsStringSync(), 'file');
+      final scoped = _entries(
+        scope.readAsStringSync(),
+        'file',
+      ).map(MutationScope.normalizePath);
       expect(scoped, isNotEmpty, reason: 'the scope lists no files');
 
-      final table = parseWeightsTable(weights.readAsStringSync());
+      // The census reads the parser the shards read, not a copy of it: a local
+      // re-implementation is free to drift from the producer, and the mass it
+      // computes is checked against the partition the shards actually use.
+      final table = MutationWeights.parse(weights.readAsStringSync()).byPath;
       expect(table, isNotEmpty, reason: 'the weights table lists no rows');
 
       final unmeasured = scoped.where(
@@ -49,7 +57,10 @@ void main() {
             '${unmeasured.join('\n')}',
       );
 
-      final stale = table.keys.where((String path) => !scoped.contains(path));
+      final scopedSet = scoped.toSet();
+      final stale = table.keys.where(
+        (String path) => !scopedSet.contains(path),
+      );
       expect(
         stale,
         isEmpty,
@@ -58,14 +69,18 @@ void main() {
             'the table):\n${stale.join('\n')}',
       );
     });
+  });
 
-    test('a non-numeric mass fails closed instead of reading as 0', () {
-      // The shape a hand-edited or half-written table takes. `int.tryParse`
-      // returning null and becoming 0 partitions that file as massless, and
-      // "massless" is indistinguishable from "measured, and it does not mutate"
-      // — so the imbalance the table exists to prevent comes back silently.
+  // The census above calls the producer's parser, so the guards that make a bad
+  // row fail closed live in `zuraffa_mutation_gate` — and the census is only as
+  // safe as they are. These pin the contract it depends on from here: a row that
+  // cannot be read as a mass throws, it never reads as 0 (issue #130). A silent 0
+  // puts that file in whichever slice has room, the imbalance this table exists to
+  // prevent, and it fails the gate nowhere.
+  group('the parser the census reads fails closed', () {
+    test('a non-numeric mass throws instead of reading as 0', () {
       expect(
-        () => parseWeightsTable('lib/src/a.dart n/a\n'),
+        () => MutationWeights.parse('lib/src/a.dart n/a\n'),
         throwsA(
           isA<FormatException>().having(
             (FormatException e) => e.message,
@@ -76,14 +91,45 @@ void main() {
       );
     });
 
-    test('a row with no mass at all fails closed', () {
+    test('a negative mass throws instead of shrinking the partition', () {
+      // `int.tryParse('-3')` is -3, not null, so the non-numeric guard above does
+      // not catch this: without the sign check the row lands as negative mass and
+      // the slice it names is planned as *lighter* than it is.
       expect(
-        () => parseWeightsTable('lib/src/a.dart\n'),
+        () => MutationWeights.parse('lib/src/a.dart -3\n'),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException e) => e.message,
+            'message',
+            contains('non-numeric mass'),
+          ),
+        ),
+      );
+    });
+
+    test('a row with no mass at all throws', () {
+      expect(
+        () => MutationWeights.parse('lib/src/a.dart\n'),
         throwsA(
           isA<FormatException>().having(
             (FormatException e) => e.message,
             'message',
             contains('is not "<path> <count>"'),
+          ),
+        ),
+      );
+    });
+
+    test('the error names the offending line', () {
+      // The one moment a human reads this message, it has to point at the row
+      // they have to fix.
+      expect(
+        () => MutationWeights.parse('lib/src/a.dart 1\nlib/src/b.dart n/a\n'),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException e) => e.message,
+            'message',
+            contains('line 2'),
           ),
         ),
       );
@@ -103,7 +149,7 @@ void main() {
         'lib/src/b.dart 0\n';
 
     test("the producer's header lines are comments, never rows", () {
-      expect(parseWeightsTable(producer), {
+      expect(MutationWeights.parse(producer).byPath, {
         'lib/src/a.dart': 27,
         'lib/src/b.dart': 0,
       });
@@ -119,41 +165,40 @@ void main() {
         ],
         reason: 'the header moved; the parser below is pinned to the producer',
       );
-      expect(parseWeightsTable(committed), isNotEmpty);
+      expect(MutationWeights.parse(committed).byPath, isNotEmpty);
+    });
+
+    test('a repeated path accumulates, it does not overwrite', () {
+      // "The file is line oriented so a CI step can append to it without a
+      // parser" — so an appended or merge-unioned table is legal, and a last-wins
+      // read computes a mass smaller than the one the gate partitions by. That is
+      // the silent under-count this census exists to catch, one layer up.
+      expect(
+        MutationWeights.parse('lib/src/a.dart 27\nlib/src/a.dart 3\n').byPath,
+        {'lib/src/a.dart': 30},
+      );
+    });
+
+    test('a path holding a space is one row, not a malformed one', () {
+      // The producer splits on the LAST space; a `\\s+` split would reject this
+      // row and blame the table for a legal path.
+      expect(MutationWeights.parse('lib/src/a b.dart 5\n').byPath, {
+        'lib/src/a b.dart': 5,
+      });
+    });
+
+    test('a path is normalized, so `./` and `\\` name the same file', () {
+      // `MutationScope.normalizePath` is what the producer applies and what the
+      // census applies to the scope, so a legal `./lib/src/a.dart` row names the
+      // file the manifest names rather than a second, unmeasured key.
+      expect(MutationWeights.parse('./lib/src/a.dart 7\n').byPath, {
+        'lib/src/a.dart': 7,
+      });
+      expect(MutationWeights.parse('lib\\src\\a.dart 7\n').byPath, {
+        'lib/src/a.dart': 7,
+      });
     });
   });
-}
-
-/// Parses a weights table: `#` comments and blank lines are skipped, every other
-/// row MUST be `<path> <count>`.
-///
-/// A malformed row throws rather than reading as mass 0 (issue #130): a silent 0
-/// puts that file in whichever slice has room, which is the imbalance this table
-/// exists to prevent, and it fails the gate nowhere. The producer's own header is
-/// comments by construction — `# Mutant-mass weights for zmutation_gate` and
-/// `# <repo-relative path> <mutant count>` — so it is skipped before the rule
-/// below applies.
-Map<String, int> parseWeightsTable(String source) {
-  final table = <String, int>{};
-  final lines = source.split('\n');
-  for (var index = 0; index < lines.length; index++) {
-    final row = lines[index].trim();
-    if (row.isEmpty || row.startsWith('#')) continue;
-    final parts = row.split(RegExp(r'\s+'));
-    if (parts.length != 2) {
-      throw FormatException(
-        'weights line ${index + 1} is not "<path> <count>": $row',
-      );
-    }
-    final count = int.tryParse(parts[1]);
-    if (count == null || count < 0) {
-      throw FormatException(
-        'weights line ${index + 1} has a non-numeric mass: $row',
-      );
-    }
-    table[parts[0]] = count;
-  }
-  return table;
 }
 
 /// The text of every `<tag>…</tag>` in [xml], trimmed.
