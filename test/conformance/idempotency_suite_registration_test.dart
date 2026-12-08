@@ -11,9 +11,10 @@ import 'package:zuraffa_core/testing.dart';
 /// answer for that phase were never registered to fail.
 ///
 /// This inventory is the answer: register the suite against a harness that
-/// only RECORDS what it is asked to register, and pin the count. Deleting any
-/// phase from the entry point now costs a red test, and adding a test to a
-/// phase is a deliberate act that updates this number in the same change.
+/// only RECORDS what it is asked to register, and pin the ordered list.
+/// Deleting any phase from the entry point now costs a red test, and adding a
+/// test to a phase is a deliberate act that updates this list in the same
+/// change.
 void main() {
   test('the idempotency suite registers every phase of the contract', () {
     final registered = <String>[];
@@ -33,7 +34,23 @@ void main() {
 
     // Three lease-acquisition tests, two lease-ownership tests, and the two
     // committed-state tests (compaction, plus close/reopen for a closable
-    // handle) — the contract's seven, in the order the phases register them.
-    expect(registered, hasLength(7));
+    // handle) — the contract's seven, in the exact order the phases register
+    // them. The literal list, not a count: a reorder changes the registered
+    // contract as surely as a deletion, and `hasLength` cannot see it.
+    expect(registered, const <String>[
+      'returns null for unknown requestId and acquires fresh inFlight lease',
+      'blocks safe takeover before lease expiry and allows takeover at exact '
+          'expiry boundary',
+      'keeps an unsafe inFlight record fenced permanently, even after its '
+          'lease expires',
+      'renews the lease only for the active owner and refuses a second '
+          'acquire after commit',
+      'release removes inFlight record only for matching owner and never '
+          'removes committed records',
+      'compactExpired evicts committed records strictly older than '
+          'beforeMillis while preserving boundary and inFlight records',
+      'persists committed outputs and unsafe crash fences across handle '
+          'close and reopen',
+    ]);
   });
 }
