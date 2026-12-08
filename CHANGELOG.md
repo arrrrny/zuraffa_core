@@ -1,6 +1,21 @@
 ## Unreleased
 
 
+- **`ZfaSyncWorker` drives the sync outbox drain** (#110, ZFC-013): a `tick()`
+  that drains once, a `scheduledTick()` that waits the cadence on
+  `ClockService`, and a `ZfaSyncDrainPolicy` (`manual`, `onEnqueue`,
+  `interval`) that decides when. `onEnqueue` really drains on the enqueue
+  event — the worker subscribes through `ZfaSyncOutbox.onEnqueued` — and an
+  idle queue no longer pays for a backend round trip.
+  `ZfaSyncDrainPolicy.interval` gained `maxRetryDelay` to cap the persisted
+  linear backoff.
+- **The outbox entry's wire format gained three retry-state fields**
+  (`attemptCount`, `nextRetryAtMillis`, `lastError`), so a row persisted by an
+  earlier release no longer decodes through the generated `fromWire`:
+  `attemptCount` is required, and a missing key is a `BoundaryErr` that takes
+  the queued local patches with it. A `ZfaOutboxStorage` backend decodes a
+  stored row through `zfaDecodeOutboxEntry`, which reads the absent count as
+  `0` — a row that records no attempts is due immediately, not invalid.
 - **SDK floor raised from `^3.8.0` to `^3.13.0`** (#107): the program decision
   is Dart 3.13, so the declared floor now matches it. This drops the
   `3.8.0`–`3.12.x` range — the published `8.0.0-dev.N` line will no longer

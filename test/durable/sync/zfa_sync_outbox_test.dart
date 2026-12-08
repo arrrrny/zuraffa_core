@@ -390,6 +390,7 @@ void main() {
             requestId: 'req-9',
             patchWire: const <String, Object?>{'title': 'x'},
             createdAtMillis: 1,
+            attemptCount: 0,
           ),
         );
         final outbox = newOutbox(storage: storage);
@@ -414,6 +415,7 @@ void main() {
           requestId: 'req-10',
           patchWire: const <String, Object?>{'title': 'x'},
           createdAtMillis: 1,
+          attemptCount: 0,
         ),
       );
       final outbox = ZfaSyncOutbox<Doc, String>(
@@ -443,6 +445,7 @@ void main() {
           requestId: 'req-0',
           patchWire: const <String, Object?>{'title': 'A'},
           createdAtMillis: 1,
+          attemptCount: 0,
         ),
       );
       await storage.enqueue(
@@ -453,6 +456,7 @@ void main() {
           requestId: 'req-1',
           patchWire: const <String, Object?>{'title': 'B'},
           createdAtMillis: 2,
+          attemptCount: 0,
         ),
       );
       // Same entryId as the SECOND entry: an upsert must replace it in place,
@@ -465,6 +469,7 @@ void main() {
           requestId: 'req-2',
           patchWire: const <String, Object?>{'title': 'C'},
           createdAtMillis: 2,
+          attemptCount: 0,
         ),
       );
       final pending = await storage.readPending();
@@ -485,6 +490,7 @@ void main() {
             requestId: 'req-old',
             patchWire: const <String, Object?>{'title': 'queued'},
             createdAtMillis: 1,
+            attemptCount: 0,
           ),
         );
         final outbox = newOutbox(storage: storage);
@@ -514,6 +520,7 @@ void main() {
           requestId: 'req-old',
           patchWire: const <String, Object?>{'title': 'corrupt'},
           createdAtMillis: 1,
+          attemptCount: 0,
         ),
       );
       final outbox = ZfaSyncOutbox<Doc, String>(
@@ -548,6 +555,7 @@ void main() {
             requestId: 'req-a',
             patchWire: const <String, Object?>{'title': 'first'},
             createdAtMillis: 1,
+            attemptCount: 0,
           ),
         );
         await storage.enqueue(
@@ -558,6 +566,7 @@ void main() {
             requestId: 'req-b',
             patchWire: const <String, Object?>{'body': 'second'},
             createdAtMillis: 2,
+            attemptCount: 0,
           ),
         );
         final outbox = newOutbox(storage: storage);
@@ -586,7 +595,145 @@ void main() {
       expect(mutation.patch, same(patch));
       expect(mutation.replacesEntryIds, <String>['k-1', 'k-2']);
     });
+
+    test('recordAttempt keeps an entry enqueued between its read and its '
+        'replace', () async {
+      // A read-modify-write stamps a snapshot; an enqueue landing between the
+      // read and the replace must not be overwritten by it — the one outcome
+      // the class promises not to cause is losing a local edit.
+      final late = ZfaOutboxEntry.fromTrusted(
+        entryId: 'out-late',
+        entityType: 'Doc',
+        entityKeyWire: const <String, Object?>{'id': 'd2'},
+        requestId: 'r-late',
+        patchWire: const <String, Object?>{'title': 'late-edit'},
+        createdAtMillis: 2,
+        attemptCount: 0,
+      );
+      final storage = LateEnqueueStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      storage.armLateEnqueue(late);
+
+      await outbox.recordAttempt(
+        failure: const NetworkFailure.fromTrusted(
+          message: 'offline',
+          isRetryable: true,
+        ),
+        nextRetryAtMillis: 500,
+      );
+
+      final pending = await storage.readPending();
+      expect(pending, hasLength(2));
+      final carried = pending.firstWhere((e) => e.entryId == 'out-late');
+      expect(carried.patchWire, <String, Object?>{'title': 'late-edit'});
+      // The late arrival took part in no drain, so the failed one did not stamp
+      // it: it is still due immediately.
+      expect(carried.attemptCount, 0);
+      expect(carried.nextRetryAtMillis, isNull);
+      final stamped = pending.firstWhere((e) => e.entryId != 'out-late');
+      expect(stamped.attemptCount, 1);
+      expect(stamped.nextRetryAtMillis, 500);
+      expect(stamped.lastError, 'offline');
+    });
   });
+
+  group('zfaDecodeOutboxEntry', () {
+    test('a row persisted before #110 decodes with zero attempts and stays '
+        'due', () {
+      // The wire shape a previous release wrote: no attemptCount, no
+      // nextRetryAtMillis, no lastError.
+      final outcome = zfaDecodeOutboxEntry(<String, Object?>{
+        'entryId': 'legacy-1',
+        'entityType': 'Doc',
+        'entityKeyWire': <String, Object?>{'id': 'd1'},
+        'requestId': 'r1',
+        'patchWire': <String, Object?>{'title': 'offline edit'},
+        'createdAtMillis': 12,
+      });
+
+      final entry = outcome.fold(
+        (value) => value,
+        (violations) => fail('expected Ok, got $violations'),
+      );
+      expect(entry.attemptCount, 0);
+      expect(entry.nextRetryAtMillis, isNull);
+      expect(entry.lastError, isNull);
+      // The queued local patch is what a rejected legacy row would have lost.
+      expect(entry.patchWire, <String, Object?>{'title': 'offline edit'});
+      expect(entry.createdAtMillis, 12);
+    });
+
+    test('a row this release wrote decodes unchanged', () {
+      final current = ZfaOutboxEntry.fromTrusted(
+        entryId: 'current-1',
+        entityType: 'Doc',
+        entityKeyWire: const <String, Object?>{'id': 'd1'},
+        requestId: 'r1',
+        patchWire: const <String, Object?>{'title': 'A'},
+        createdAtMillis: 0,
+        attemptCount: 2,
+        nextRetryAtMillis: 900,
+        lastError: 'offline',
+      );
+
+      final entry = zfaDecodeOutboxEntry(current.toWire()).fold(
+        (value) => value,
+        (violations) => fail('expected Ok, got $violations'),
+      );
+
+      expect(entry, current);
+    });
+  });
+}
+
+/// A [ZfaOutboxStorage] whose write lands while
+/// [ZfaSyncOutbox.recordAttempt] is stamping.
+///
+/// [armLateEnqueue] makes one entry land immediately *after* the next
+/// [readPending] has taken its snapshot — the await window a stamp's
+/// read-modify-write leaves open, and the one that decides whether the write is
+/// silently overwritten.
+final class LateEnqueueStorage implements ZfaOutboxStorage {
+  LateEnqueueStorage(this._inner);
+
+  final ZfaOutboxStorage _inner;
+  ZfaOutboxEntry? _armed;
+  bool _arrived = false;
+
+  /// Arms a one-shot [entry] to land once the next [readPending] returned.
+  void armLateEnqueue(ZfaOutboxEntry entry) {
+    _armed = entry;
+    _arrived = false;
+  }
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async {
+    final snapshot = await _inner.readPending();
+    final armed = _armed;
+    if (armed != null && !_arrived) {
+      _arrived = true;
+      await _inner.enqueue(armed);
+    }
+    return snapshot;
+  }
+
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+
+  @override
+  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
+      _inner.replacePending(entries);
+
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
 }
 
 /// A codec whose [decodePatch] always fails at the boundary, so the outbox's

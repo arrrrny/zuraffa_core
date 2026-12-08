@@ -45,7 +45,9 @@
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_drain_policy.dart</file>
     <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_worker.dart</file>
     <file>lib/src/durable/task/zfa_memo.dart</file>
     <file>lib/src/durable/task/zfa_task_checkpoint.dart</file>
     <file>lib/src/durable/task/zfa_task_runner.dart</file>

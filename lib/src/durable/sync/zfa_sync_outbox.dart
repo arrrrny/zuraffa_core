@@ -14,6 +14,14 @@ part 'zfa_sync_outbox.zorphy.dart';
 /// [entityKeyWire] is a map, never a bare scalar, so the wire validation is
 /// strict and dynamic-free: a single-field key encodes as
 /// `<String, Object?>{'id': k}` through `ZfaOutboxCodec.encodeKey`.
+///
+/// The retry state (#110) — [attemptCount], [nextRetryAtMillis] and
+/// [lastError] — was added after the type was already published on the
+/// `8.0.0-dev.N` line, and [attemptCount] is a required wire field. A row a
+/// previous release persisted carries none of the three, so decoding it
+/// straight through the generated `fromWire` is a `BoundaryErr` and the queued
+/// local patches are lost with it; decode through [zfaDecodeOutboxEntry], which
+/// reads the absent attempts as `0` (an un-attempted row is due immediately).
 @ZorphyValue()
 @immutable
 class $ZfaOutboxEntry {
@@ -23,6 +31,9 @@ class $ZfaOutboxEntry {
   final String requestId;
   final Map<String, Object?> patchWire;
   final int createdAtMillis;
+  final int attemptCount;
+  final int? nextRetryAtMillis;
+  final String? lastError;
 
   const $ZfaOutboxEntry({
     required this.entryId,
@@ -31,8 +42,31 @@ class $ZfaOutboxEntry {
     required this.requestId,
     required this.patchWire,
     required this.createdAtMillis,
+    this.attemptCount = 0,
+    this.nextRetryAtMillis,
+    this.lastError,
   });
 }
+
+/// Decodes one persisted [ZfaOutboxEntry], defaulting the retry state (#110)
+/// that a row persisted by an earlier release does not carry.
+///
+/// `nextRetryAtMillis` and `lastError` are already optional on the wire, but
+/// `attemptCount` is required by the generated `fromWire`, so a legacy row (no
+/// `attemptCount` key) decodes as `BoundaryErr` — and a backend that answers
+/// its `readPending` with that error throws away every patch the row was
+/// carrying. A row that records no attempts has attempted zero times: its
+/// absent count is `0` and it is due immediately, which is exactly what the
+/// defaulting below says.
+///
+/// A [ZfaOutboxStorage] backend decodes its rows through this function instead
+/// of the generated `fromWire`; [InMemoryOutboxStorage] holds objects rather
+/// than wire maps and is unaffected.
+ZorphyBoundaryResult<ZfaOutboxEntry> zfaDecodeOutboxEntry(
+  Map<String, Object?> wire,
+) => wire.containsKey('attemptCount')
+    ? ZfaOutboxEntry.fromWire(wire)
+    : ZfaOutboxEntry.fromWire(<String, Object?>{...wire, 'attemptCount': 0});
 
 /// Persistence contract for pending entity mutations awaiting sync.
 abstract interface class ZfaOutboxStorage {
@@ -240,14 +274,51 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   final ZfaConflictStrategy _conflictStrategy;
   final int Function() _nowMillis;
   final String Function(Type entityType) _entityTypeName;
+  final List<void Function()> _enqueueListeners = <void Function()>[];
 
   static int _systemNowMillis() => DateTime.now().millisecondsSinceEpoch;
+
+  /// Registers [listener] to be called after every [enqueue] that queued a
+  /// patch, and returns the function that removes it.
+  ///
+  /// This is the seam `ZfaSyncDrainPolicy.onEnqueue()` needs: an entry landing
+  /// in the queue is an event the outbox sees and a poller cannot, so a driver
+  /// subscribes here and drains on the notification instead of waiting for a
+  /// timer. The listener is called synchronously once the write landed, so a
+  /// caller that awaits [enqueue] knows the queue grew before it resumes.
+  void Function() onEnqueued(void Function() listener) {
+    _enqueueListeners.add(listener);
+    return () => _enqueueListeners.remove(listener);
+  }
+
+  void _notifyEnqueued() {
+    // A copy, so a listener that unsubscribes (or subscribes) inside the
+    // callback cannot mutate the list being iterated.
+    for (final listener in List<void Function()>.of(_enqueueListeners)) {
+      listener();
+    }
+  }
 
   /// Whether the queue holds no unsynced entry.
   Future<bool> get isEmpty async => (await _storage.readPending()).isEmpty;
 
   /// The number of pending entries.
   Future<int> get pendingCount async => (await _storage.readPending()).length;
+
+  /// The attempt number the next drain of the queue would be.
+  ///
+  /// `0` when nothing is queued — there is no attempt to number — and otherwise
+  /// one past the highest [ZfaOutboxEntry.attemptCount] the queue carries, the
+  /// number [recordAttempt] will stamp. A driver asks for it to size the wait
+  /// before the next attempt (`ZfaSyncDrainPolicy.retryDelay`) without reading
+  /// the durable entries itself.
+  Future<int> get nextAttempt async {
+    var highest = -1;
+    for (final entry in await _storage.readPending()) {
+      if (entry.attemptCount > highest) highest = entry.attemptCount;
+    }
+    return highest < 0 ? 0 : highest + 1;
+  }
 
   /// The typed keys with a pending entry, as an unmodifiable snapshot.
   Future<List<K>> get pendingKeys async {
@@ -261,6 +332,14 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
 
   /// Queues [patch] for [key] under [requestId], composing onto the entry
   /// already queued for that key.
+  ///
+  /// A fresh entry starts at [ZfaOutboxEntry.attemptCount] `0`, due
+  /// immediately ([ZfaOutboxEntry.nextRetryAtMillis] null) and carrying no
+  /// error; an entry already queued for the key keeps the retry state a failed
+  /// drain stamped on it, so a new local edit does not rewind a backoff.
+  ///
+  /// Every write notifies the [onEnqueued] listeners, which is how a
+  /// `ZfaSyncDrainPolicy.onEnqueue()` worker drains without a timer.
   Future<void> enqueue(
     K key,
     ZorphyPatch<T> patch, {
@@ -286,8 +365,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
               requestId: requestId,
               patchWire: _codec.encodePatch(patch),
               createdAtMillis: entry.createdAtMillis,
+              attemptCount: entry.attemptCount,
+              nextRetryAtMillis: entry.nextRetryAtMillis,
+              lastError: entry.lastError,
             ),
           );
+          _notifyEnqueued();
           return;
         }
         final existing = (patchOutcome as Ok<ZorphyPatch<T>, AppFailure>).value;
@@ -300,8 +383,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
             requestId: requestId,
             patchWire: _codec.encodePatch(composed),
             createdAtMillis: entry.createdAtMillis,
+            attemptCount: entry.attemptCount,
+            nextRetryAtMillis: entry.nextRetryAtMillis,
+            lastError: entry.lastError,
           ),
         );
+        _notifyEnqueued();
         return;
       }
     }
@@ -313,8 +400,52 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
         requestId: requestId,
         patchWire: _codec.encodePatch(patch),
         createdAtMillis: _nowMillis(),
+        attemptCount: 0,
       ),
     );
+    _notifyEnqueued();
+  }
+
+  /// Stamps a failed drain on every still-pending entry and keeps the queue.
+  ///
+  /// The queue is retried as one atomic batch (a failure leaves it whole), so
+  /// the whole batch records the same attempt: each entry's
+  /// [ZfaOutboxEntry.attemptCount] grows by one, its
+  /// [ZfaOutboxEntry.lastError] becomes [failure]'s message, and its
+  /// [ZfaOutboxEntry.nextRetryAtMillis] becomes [nextRetryAtMillis] — the
+  /// instant the queue is due again, which a later
+  /// [flush]`(…, dueAtMillis: …)` honours.
+  ///
+  /// Nothing is decoded, composed or dropped here: the patches stay exactly as
+  /// queued and only their retry state moves, so a failed drain loses no local
+  /// edit.
+  ///
+  /// The stamp is a read-modify-write, and [enqueue] is one too, so an entry
+  /// queued between the two awaits must not be overwritten by the snapshot:
+  /// the pending set is re-read immediately before it is replaced and every
+  /// entry the snapshot did not know about is carried over. A later
+  /// [ZfaOutboxEntry.createdAtMillis] sorts after the stamped ones, so FIFO
+  /// order survives the carry.
+  Future<void> recordAttempt({
+    required AppFailure failure,
+    required int nextRetryAtMillis,
+  }) async {
+    final pending = await _storage.readPending();
+    if (pending.isEmpty) return;
+    final stamped = <ZfaOutboxEntry>[
+      for (final entry in pending)
+        entry.copyWith(
+          attemptCount: entry.attemptCount + 1,
+          nextRetryAtMillis: nextRetryAtMillis,
+          lastError: failure.message,
+        ),
+    ];
+    final known = <String>{for (final entry in pending) entry.entryId};
+    final arrived = <ZfaOutboxEntry>[
+      for (final entry in await _storage.readPending())
+        if (!known.contains(entry.entryId)) entry,
+    ];
+    await _storage.replacePending(<ZfaOutboxEntry>[...stamped, ...arrived]);
   }
 
   /// Three-way merges every queued patch against [remotePatches] and returns
@@ -324,14 +455,25 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// shared base; a key absent from it is treated as untouched remotely. The
   /// flush is atomic: the first conflict (or codec boundary error) returns an
   /// `Err` and keeps the whole queue for a later retry.
+  ///
+  /// [dueAtMillis] is the one exception to "every queued patch": when it is
+  /// given, an entry whose persisted [ZfaOutboxEntry.nextRetryAtMillis] is
+  /// still in the future is skipped — left pending, undecoded and unflushed —
+  /// so a retry backoff survives a restart and an early drain costs nothing.
+  /// `null` (the default) drains everything, due or not.
   Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> flush(
     Map<K, ZorphyPatch<T>> remotePatches, {
     ZfaContext? context,
+    int? dueAtMillis,
   }) async {
     final pending = await _storage.readPending();
     final merged = <K, ZorphyPatch<T>>{};
     final flushedEntryIds = <String>[];
     for (final entry in pending) {
+      final retryAt = entry.nextRetryAtMillis;
+      if (dueAtMillis != null && retryAt != null && retryAt > dueAtMillis) {
+        continue;
+      }
       final keyOutcome = _decodeKey(entry);
       if (keyOutcome is Err<K, AppFailure>) {
         return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(

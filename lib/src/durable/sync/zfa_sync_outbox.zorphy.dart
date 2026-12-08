@@ -3,6 +3,15 @@ part of 'zfa_sync_outbox.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
+final class _ZorphyCopyWithSentinel {
+  const _ZorphyCopyWithSentinel();
+}
+
+const Object _sentinel = _ZorphyCopyWithSentinel();
+bool _zorphyCopyWithIdentical(Object? a, Object? b) {
+  return identical(a, b);
+}
+
 final class ZfaOutboxEntry implements ZorphyValueBase {
   ZfaOutboxEntry.fromTrusted({
     required this.entryId,
@@ -11,6 +20,9 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     required this.requestId,
     required Map<String, Object?> patchWire,
     required this.createdAtMillis,
+    required this.attemptCount,
+    this.nextRetryAtMillis,
+    this.lastError,
   }) : entityKeyWire = Map<String, Object?>.of(entityKeyWire),
        patchWire = Map<String, Object?>.of(patchWire);
 
@@ -26,6 +38,12 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
 
   final int createdAtMillis;
 
+  final int attemptCount;
+
+  final int? nextRetryAtMillis;
+
+  final String? lastError;
+
   static const ZfaOutboxEntryLenses lenses = ZfaOutboxEntryLenses();
 
   ZfaOutboxEntryCopyWith get copyWith => _ZfaOutboxEntryCopyWith(this);
@@ -39,7 +57,10 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
         ZorphyCollections.equals(this.entityKeyWire, other.entityKeyWire) &&
         this.requestId == other.requestId &&
         ZorphyCollections.equals(this.patchWire, other.patchWire) &&
-        this.createdAtMillis == other.createdAtMillis;
+        this.createdAtMillis == other.createdAtMillis &&
+        this.attemptCount == other.attemptCount &&
+        this.nextRetryAtMillis == other.nextRetryAtMillis &&
+        this.lastError == other.lastError;
   }
 
   @override
@@ -50,11 +71,14 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     requestId,
     ZorphyCollections.hash(patchWire),
     createdAtMillis,
+    attemptCount,
+    nextRetryAtMillis,
+    lastError,
   ]);
 
   @override
   String toString() =>
-      'ZfaOutboxEntry(entryId: ${entryId}, entityType: ${entityType}, entityKeyWire: ${entityKeyWire}, requestId: ${requestId}, patchWire: ${patchWire}, createdAtMillis: ${createdAtMillis})';
+      'ZfaOutboxEntry(entryId: ${entryId}, entityType: ${entityType}, entityKeyWire: ${entityKeyWire}, requestId: ${requestId}, patchWire: ${patchWire}, createdAtMillis: ${createdAtMillis}, attemptCount: ${attemptCount}, nextRetryAtMillis: ${nextRetryAtMillis}, lastError: ${lastError})';
 
   static ZorphyBoundaryResult<ZfaOutboxEntry> fromWire(
     Map<String, Object?> raw, {
@@ -109,6 +133,9 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
           'requestId',
           'patchWire',
           'createdAtMillis',
+          'attemptCount',
+          'nextRetryAtMillis',
+          'lastError',
         }.contains(key)) {
           violations.add(
             FieldViolation(
@@ -199,6 +226,26 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
       '/createdAtMillis',
       violations,
     );
+    final Object? raw_attemptCount = rawMap['attemptCount'];
+    final int? _attemptCount = _boundaryAs<int>(
+      raw_attemptCount,
+      '/attemptCount',
+      violations,
+    );
+    final Object? raw_nextRetryAtMillis = rawMap['nextRetryAtMillis'];
+    int? _nextRetryAtMillis;
+    if (raw_nextRetryAtMillis != null) {
+      _nextRetryAtMillis = _boundaryAs<int>(
+        raw_nextRetryAtMillis,
+        '/nextRetryAtMillis',
+        violations,
+      );
+    }
+    final Object? raw_lastError = rawMap['lastError'];
+    String? _lastError;
+    if (raw_lastError != null) {
+      _lastError = _boundaryAs<String>(raw_lastError, '/lastError', violations);
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaOutboxEntry>(
         targetType: 'ZfaOutboxEntry',
@@ -213,6 +260,9 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
         requestId: _requestId!,
         patchWire: _patchWire!,
         createdAtMillis: _createdAtMillis!,
+        attemptCount: _attemptCount!,
+        nextRetryAtMillis: _nextRetryAtMillis,
+        lastError: _lastError,
       ),
     );
   }
@@ -230,6 +280,15 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     map['requestId'] = this.requestId;
     map['patchWire'] = this.patchWire;
     map['createdAtMillis'] = this.createdAtMillis;
+    map['attemptCount'] = this.attemptCount;
+    final _nextRetryAtMillis = this.nextRetryAtMillis;
+    if (_nextRetryAtMillis != null) {
+      map['nextRetryAtMillis'] = _nextRetryAtMillis;
+    }
+    final _lastError = this.lastError;
+    if (_lastError != null) {
+      map['lastError'] = _lastError;
+    }
     return map;
   }
 
@@ -283,6 +342,21 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
         get: (root) => root.createdAtMillis,
         set: (root, value) => root.copyWith(createdAtMillis: value as int),
       ),
+      '/attemptCount' => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: '/attemptCount',
+        get: (root) => root.attemptCount,
+        set: (root, value) => root.copyWith(attemptCount: value as int),
+      ),
+      '/nextRetryAtMillis' => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: '/nextRetryAtMillis',
+        get: (root) => root.nextRetryAtMillis,
+        set: (root, value) => root.copyWith(nextRetryAtMillis: value as int?),
+      ),
+      '/lastError' => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: '/lastError',
+        get: (root) => root.lastError,
+        set: (root, value) => root.copyWith(lastError: value as String?),
+      ),
       _ => null,
     };
   }
@@ -296,6 +370,9 @@ abstract interface class ZfaOutboxEntryCopyWith {
     String? requestId,
     Map<String, Object?>? patchWire,
     int? createdAtMillis,
+    int? attemptCount,
+    int? nextRetryAtMillis,
+    String? lastError,
   });
 }
 
@@ -312,6 +389,9 @@ final class _ZfaOutboxEntryCopyWith implements ZfaOutboxEntryCopyWith {
     Object? requestId,
     Object? patchWire,
     Object? createdAtMillis,
+    Object? attemptCount,
+    Object? nextRetryAtMillis = _sentinel,
+    Object? lastError = _sentinel,
   }) {
     _value;
     return ZfaOutboxEntry.fromTrusted(
@@ -327,6 +407,15 @@ final class _ZfaOutboxEntryCopyWith implements ZfaOutboxEntryCopyWith {
       createdAtMillis: createdAtMillis == null
           ? _value.createdAtMillis
           : createdAtMillis as int,
+      attemptCount: attemptCount == null
+          ? _value.attemptCount
+          : attemptCount as int,
+      nextRetryAtMillis: _zorphyCopyWithIdentical(nextRetryAtMillis, _sentinel)
+          ? _value.nextRetryAtMillis
+          : nextRetryAtMillis as int?,
+      lastError: _zorphyCopyWithIdentical(lastError, _sentinel)
+          ? _value.lastError
+          : lastError as String?,
     );
   }
 }
@@ -342,6 +431,9 @@ class ZfaOutboxEntryMockData {
       requestId: 'requestid-${seed}',
       patchWire: {},
       createdAtMillis: seed % 97 + 537,
+      attemptCount: seed % 97 + 458,
+      nextRetryAtMillis: seed % 97 + 270,
+      lastError: 'lasterror-${seed}',
     );
   }
 
@@ -469,6 +561,45 @@ final class ZfaOutboxEntryLenses {
 
   static ZfaOutboxEntry _setCreatedAtMillis(ZfaOutboxEntry root, int value) =>
       root.copyWith(createdAtMillis: value);
+
+  ZorphyLens<ZfaOutboxEntry, int> get attemptCount =>
+      const ZorphyLens<ZfaOutboxEntry, int>(
+        path: '/attemptCount',
+        get: _getAttemptCount,
+        set: _setAttemptCount,
+      );
+
+  static int _getAttemptCount(ZfaOutboxEntry root) => root.attemptCount;
+
+  static ZfaOutboxEntry _setAttemptCount(ZfaOutboxEntry root, int value) =>
+      root.copyWith(attemptCount: value);
+
+  ZorphyLens<ZfaOutboxEntry, int?> get nextRetryAtMillis =>
+      const ZorphyLens<ZfaOutboxEntry, int?>(
+        path: '/nextRetryAtMillis',
+        get: _getNextRetryAtMillis,
+        set: _setNextRetryAtMillis,
+      );
+
+  static int? _getNextRetryAtMillis(ZfaOutboxEntry root) =>
+      root.nextRetryAtMillis;
+
+  static ZfaOutboxEntry _setNextRetryAtMillis(
+    ZfaOutboxEntry root,
+    int? value,
+  ) => root.copyWith(nextRetryAtMillis: value);
+
+  ZorphyLens<ZfaOutboxEntry, String?> get lastError =>
+      const ZorphyLens<ZfaOutboxEntry, String?>(
+        path: '/lastError',
+        get: _getLastError,
+        set: _setLastError,
+      );
+
+  static String? _getLastError(ZfaOutboxEntry root) => root.lastError;
+
+  static ZfaOutboxEntry _setLastError(ZfaOutboxEntry root, String? value) =>
+      root.copyWith(lastError: value);
 }
 
 /// Typed field descriptors over [ZfaOutboxEntry] — one
@@ -533,6 +664,33 @@ abstract final class ZfaOutboxEntryFields {
         set: _setCreatedAtMillis,
       );
 
+  static const ZorphyField<ZfaOutboxEntry, int> attemptCount =
+      ZorphyField<ZfaOutboxEntry, int>(
+        name: 'attemptCount',
+        jsonKey: 'attemptCount',
+        pointer: '/attemptCount',
+        get: _getAttemptCount,
+        set: _setAttemptCount,
+      );
+
+  static const ZorphyField<ZfaOutboxEntry, int?> nextRetryAtMillis =
+      ZorphyField<ZfaOutboxEntry, int?>(
+        name: 'nextRetryAtMillis',
+        jsonKey: 'nextRetryAtMillis',
+        pointer: '/nextRetryAtMillis',
+        get: _getNextRetryAtMillis,
+        set: _setNextRetryAtMillis,
+      );
+
+  static const ZorphyField<ZfaOutboxEntry, String?> lastError =
+      ZorphyField<ZfaOutboxEntry, String?>(
+        name: 'lastError',
+        jsonKey: 'lastError',
+        pointer: '/lastError',
+        get: _getLastError,
+        set: _setLastError,
+      );
+
   static final List<ZorphyField<ZfaOutboxEntry, Object?>> all =
       List.unmodifiable([
         entryId.asObject,
@@ -541,6 +699,9 @@ abstract final class ZfaOutboxEntryFields {
         requestId.asObject,
         patchWire.asObject,
         createdAtMillis.asObject,
+        attemptCount.asObject,
+        nextRetryAtMillis.asObject,
+        lastError.asObject,
       ]);
 
   static String _getEntryId(ZfaOutboxEntry root) => root.entryId;
@@ -578,4 +739,22 @@ abstract final class ZfaOutboxEntryFields {
 
   static ZfaOutboxEntry _setCreatedAtMillis(ZfaOutboxEntry root, int value) =>
       root.copyWith(createdAtMillis: value);
+
+  static int _getAttemptCount(ZfaOutboxEntry root) => root.attemptCount;
+
+  static ZfaOutboxEntry _setAttemptCount(ZfaOutboxEntry root, int value) =>
+      root.copyWith(attemptCount: value);
+
+  static int? _getNextRetryAtMillis(ZfaOutboxEntry root) =>
+      root.nextRetryAtMillis;
+
+  static ZfaOutboxEntry _setNextRetryAtMillis(
+    ZfaOutboxEntry root,
+    int? value,
+  ) => root.copyWith(nextRetryAtMillis: value);
+
+  static String? _getLastError(ZfaOutboxEntry root) => root.lastError;
+
+  static ZfaOutboxEntry _setLastError(ZfaOutboxEntry root, String? value) =>
+      root.copyWith(lastError: value);
 }

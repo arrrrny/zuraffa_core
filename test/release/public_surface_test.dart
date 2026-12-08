@@ -375,6 +375,8 @@ void main() {
           'ZfaOutboxEntry',
           'ZfaDecodedOutboxMutation',
           'ZfaConflictStrategy',
+          'ZfaSyncWorker',
+          'ZfaSyncDrainPolicy',
           'ZfaSupervisor',
         ]),
       );
@@ -652,6 +654,32 @@ void main() {
       expect(merged, isA<Ok<ZorphyPatch<Product>, AppFailure>>());
     });
 
+    test('ZFC-013 sync worker surface is exported', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = ZfaSyncOutbox<Product, String>(
+        storage: storage,
+        codec: _ProductOutboxCodec(),
+      );
+      final worker = ZfaSyncWorker<Product, String>(
+        outbox: outbox,
+        clock: _FixedClock(DateTime.utc(2026, 1, 1)),
+        policy: const ZfaSyncDrainPolicy.interval(
+          Duration(seconds: 30),
+          retryBackoff: Duration(seconds: 5),
+        ),
+        remotePatches: () async => <String, ZorphyPatch<Product>>{},
+      );
+      expect(worker, isA<ZfaSyncWorker<Product, String>>());
+      expect(worker.policy.tickDelay, const Duration(seconds: 30));
+      await outbox.enqueue(
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'A'}),
+        requestId: 'r1',
+      );
+      final outcome = await worker.tick();
+      expect(outcome, isA<Ok<Map<String, ZorphyPatch<Product>>, AppFailure>>());
+    });
+
     test('ZFC-013 conflict strategy enum is exported', () {
       expect(ZfaConflictStrategy.values, <ZfaConflictStrategy>[
         ZfaConflictStrategy.localWins,
@@ -904,4 +932,18 @@ final class _TestBackgroundUseCase
 
   @override
   Future<int> execute(_TestIntent intent, core.ZfaContext ctx) async => 0;
+}
+
+/// A `ClockService` pinned to one instant, so the worker probe below reads time
+/// through the exported contract instead of the wall clock.
+final class _FixedClock implements ClockService {
+  const _FixedClock(this._now);
+
+  final DateTime _now;
+
+  @override
+  DateTime now() => _now;
+
+  @override
+  Future<void> sleep(Duration duration) async {}
 }
