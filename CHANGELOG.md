@@ -1,3 +1,30 @@
+## Unreleased
+
+### Breaking
+
+- **The bootstrap path carries policies, not `bool` flags (ZFC-D1, #154).**
+  The composition root is a service like any other, and a behavioural `bool` on
+  it is what ZFA007 forbids everywhere else. Old → new:
+
+  | member | before | now |
+  | --- | --- | --- |
+  | `ZfaDiBootstrapDescriptor` | `bool eagerSingletons` | `ZfaSingletonPolicy singletonPolicy`, plus `ZfaRecoveryPolicy recoveryPolicy` |
+  | `ZfaSupervisor.registerUseCase` | `bool replaySafe = false` | no flag — the intent's own `replaySafe` decides |
+  | `ZfaWalJournal.appendIntent` | `bool replaySafe = false` | no flag — read from the intent |
+
+  `ZfaSingletonPolicy` (`eager()` / `lazy()`) and `ZfaRecoveryPolicy`
+  (`recoverOnStartup()` / `deferRecovery()`) are sealed Zorphy unions: an
+  exhaustive `switch` over them has no default arm, so a new policy cannot be
+  added without every consumer revisiting its decision. `ZfaTaskRecoveryOutcome`
+  is the typed per-task row the generated bootstrap reports into, replacing the
+  untyped `Map<String, Result<Object?, AppFailure>>` bag.
+
+  Replay safety is now derived from the intent archetype through
+  `ZfaReplayDeclaringIntent.replaySafeOf`: an intent whose archetype says
+  `replaySafe: false` can no longer be registered as replay-safe, because there
+  is no flag left to set. `test/release/no_bool_policy_parameter_test.dart`
+  fails closed on a `bool` policy creeping back onto the bootstrap path.
+
 ## 8.0.0-dev.14
 
 - Parity release: no kernel change. `zuraffa_codegen 8.0.0-dev.14` makes the

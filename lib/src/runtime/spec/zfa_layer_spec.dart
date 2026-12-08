@@ -212,24 +212,135 @@ enum ZfaLinkDescriptor {
   socket,
 }
 
+/// How the generated composition root constructs its singletons (ZFC-D1, #154).
+///
+/// A sealed Zorphy union rather than a `bool eagerSingletons` flag: the
+/// composition root is the most important service in a generated host, and a
+/// behavioural `bool` on it is what `zuraffa_codegen`'s ZFA007 forbids on every
+/// other service. A `switch` over this union is exhaustive with no default arm,
+/// so a third policy cannot be added without every consumer revisiting its
+/// decision.
+///
+/// - [EagerSingletonPolicy] — every singleton is built during bootstrap.
+/// - [LazySingletonPolicy] — a singleton is built on its first resolve.
+@ZorphyUnion()
+@immutable
+abstract class $ZfaSingletonPolicy {
+  /// Builds every singleton up front, during bootstrap.
+  factory $ZfaSingletonPolicy.eager() = $EagerSingletonPolicy;
+
+  /// Builds a singleton on its first resolve.
+  factory $ZfaSingletonPolicy.lazy() = $LazySingletonPolicy;
+}
+
+/// The `eager` policy: singletons are constructed during bootstrap (#154).
+@ZorphyValue()
+@immutable
+class $EagerSingletonPolicy implements $ZfaSingletonPolicy {
+  const $EagerSingletonPolicy();
+}
+
+/// The `lazy` policy: singletons are constructed on first resolve (#154).
+@ZorphyValue()
+@immutable
+class $LazySingletonPolicy implements $ZfaSingletonPolicy {
+  const $LazySingletonPolicy();
+}
+
+/// When the generated composition root replays the pending WAL recovery set
+/// (ZFC-D1, #154).
+///
+/// The `bool recoverOnStartup` counterpart, for the same reason as
+/// [ZfaSingletonPolicy]: which moment recovery runs is a policy, and the
+/// generated bootstrap carries it as one.
+///
+/// - [RecoverOnStartupPolicy] — recovery runs inside `run()`, before the host
+///   is handed back to the caller.
+/// - [DeferRecoveryPolicy] — `run()` returns immediately; the caller drives
+///   `ZfaSupervisor.recover` when its own readiness gate allows it.
+@ZorphyUnion()
+@immutable
+abstract class $ZfaRecoveryPolicy {
+  /// Replays the pending WAL records during bootstrap.
+  factory $ZfaRecoveryPolicy.recoverOnStartup() = $RecoverOnStartupPolicy;
+
+  /// Leaves recovery to the caller after bootstrap returns.
+  factory $ZfaRecoveryPolicy.deferRecovery() = $DeferRecoveryPolicy;
+}
+
+/// The `recoverOnStartup` policy: recovery runs inside bootstrap (#154).
+@ZorphyValue()
+@immutable
+class $RecoverOnStartupPolicy implements $ZfaRecoveryPolicy {
+  const $RecoverOnStartupPolicy();
+}
+
+/// The `deferRecovery` policy: the caller drives recovery (#154).
+@ZorphyValue()
+@immutable
+class $DeferRecoveryPolicy implements $ZfaRecoveryPolicy {
+  const $DeferRecoveryPolicy();
+}
+
+/// One task's recovery result, as the generated bootstrap reports it (#154).
+///
+/// The emitted `run` used to publish recovery through an untyped
+/// `Map<String, Result<Object?, AppFailure>>`, which a UI cannot project onto a
+/// row. This archetype is the typed row instead: which task, how long it took,
+/// and — when it failed — the failure's wire form.
+///
+/// The failure is carried as [failureWire] rather than a `Result` because a
+/// `Result` is a sealed hand-written union, not an archetype: the generated
+/// layer folds the wire bytes back into the typed failure it already imports,
+/// and the kernel keeps no report aggregation of its own. A `null`
+/// [failureWire] is the `ok` case.
+@ZorphyValue()
+@immutable
+class $ZfaTaskRecoveryOutcome {
+  /// The task's stable id (`<name>@<version>#<inputHash>`).
+  final String taskId;
+
+  /// The task's registered name.
+  final String taskName;
+
+  /// How long the recovery run took.
+  final int durationMillis;
+
+  /// The failure's wire form, or `null` when the task recovered.
+  final Map<String, Object?>? failureWire;
+
+  /// A recovery outcome for one task.
+  const $ZfaTaskRecoveryOutcome({
+    required this.taskId,
+    required this.taskName,
+    required this.durationMillis,
+    this.failureWire,
+  });
+}
+
 /// The DI bootstrap a self-host spec generates (ZFC-020).
 ///
 /// [entrypoint] is the function the generated composition root calls to build
-/// the container; [eagerSingletons] controls whether singletons are built up
-/// front or on first resolve.
+/// the container; [singletonPolicy] and [recoveryPolicy] are the two
+/// behavioural decisions it takes — as policies, never as `bool` flags
+/// (ZFC-D1, #154).
 @ZorphyValue()
 @immutable
 class $ZfaDiBootstrapDescriptor {
   /// The composition-root entrypoint function name.
   final String entrypoint;
 
-  /// Whether singletons are constructed eagerly at bootstrap.
-  final bool eagerSingletons;
+  /// Whether singletons are built up front or on first resolve.
+  final ZfaSingletonPolicy singletonPolicy;
+
+  /// Whether recovery runs during bootstrap or is left to the caller.
+  final ZfaRecoveryPolicy recoveryPolicy;
 
   /// A DI bootstrap descriptor.
   const $ZfaDiBootstrapDescriptor({
     required this.entrypoint,
-    this.eagerSingletons = true,
+    required this.singletonPolicy,
+    required this.recoveryPolicy,
   });
 }
 

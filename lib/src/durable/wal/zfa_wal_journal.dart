@@ -210,16 +210,20 @@ final class ZfaWalJournal {
   }
 
   /// Journals [intent] through [encodeWire] under its runtime type name.
+  ///
+  /// The record's replay decision is the intent's own, read through
+  /// [ZfaReplayDeclaringIntent.replaySafeOf] (zuraffa_core#154): an intent that
+  /// declares nothing is journaled `replaySafe: false` — the crash-fence
+  /// default, so an undeclared intent is never replayed by accident.
   Future<ZfaWalRecord> appendIntent(
     ZorphyIntentBase intent, {
     String? intentName,
-    bool replaySafe = false,
     String? intentDigest,
     required Map<String, Object?> Function(ZorphyIntentBase intent) encodeWire,
   }) => appendWire(
     intentName: intentName ?? intent.runtimeType.toString(),
     wirePayload: encodeWire(intent),
-    replaySafe: replaySafe,
+    replaySafe: ZfaReplayDeclaringIntent.replaySafeOf(intent),
     intentDigest: intentDigest,
   );
 
