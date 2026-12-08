@@ -355,10 +355,98 @@ are *queued for the pool* but not yet authored. Therefore:
 `streamId`/`entryType`/`checksum`) re-opens a settled decision and MUST cite
 new reasoning that defeats the reason recorded here.
 
+## Store reactivity rulings (#149 — ZFC-008 per-key / per-type signals)
+
+The `ZfaStore` fan-out fix landed five shapes that the issue's *Proposed
+design* sketched or left open. Each ruling names the rejected shape, because
+every one of them is a shape a later change will be tempted to re-introduce.
+
+### S1 — the scoped revisions are per-`typeName` and per-key, NOT per-bucket
+
+- **Rejected shape:** the issue's `Map<(String, String), ZfaSignal<int>>
+  _bucketRevisions` — one signal per `(typeName, principalKeyField)` bucket,
+  bumped on every mutation of that bucket.
+- **Landed shape:** two lazy layers in `lib/src/durable/store/zfa_store.dart` —
+  a per-`typeName` revision (`_typeRevisions`) read by `readAllScoped` /
+  `watchAll` / `watchQuery`, and a per-key revision (`_keyRevisions`, keyed
+  `(typeName, principalKeyField, key)`) read by `readScoped` /
+  `watchDocument`.
+- **Reason:** `readAll` and every `ZfaQuery` are **`typeName`-scoped** — they
+  aggregate *every* bucket that shares the `typeName` (the ZFC-008 dual-descriptor
+  invariant: two descriptors may share a `typeName` and key on different
+  fields). A bucket-level signal therefore has **no reader**: any change it
+  could announce is already announced by the `typeName` layer, so its bump is
+  unobservable and its `+`→`-` mutant unkillable — which AGENTS.md's mutation
+  gate rules out ("an unkillable mutant is a source-shape finding"). The
+  bucket identity survives where it *is* observable: in the key layer, so a
+  second descriptor of the same `typeName` never notifies the first
+  descriptor's documents.
+
+### S2 — `read` / `readAll` keep the store-wide subscription; narrowing is opt-in
+
+- **Rejected shape:** switching `read` / `readAll` to the narrow revisions (a
+  silent behaviour change for every existing `ZfaComputed`).
+- **Landed shape:** `read` / `readAll` still read the store-wide revision;
+  `readScoped` / `readAllScoped` are the opt-in narrow reads, and the watch
+  signals (`watchDocument` / `watchAll` / `watchQuery`) are built on them.
+  `ZfaDocument.value` reads through `readScoped`, so a document is key-scoped
+  by construction.
+- **Reason:** a reader that does not opt in must not observe a different
+  invalidation graph after a minor change — and the store-wide counter stays
+  meaningful as the cache key it is documented to be (this is the ruling the
+  issue's design §3 asked for: "opt-in refinement, not a silent behaviour
+  change").
+
+### S3 — a revision tick is stamped, minted at baseline `0`, never `revision`
+
+- **Landed shape:** a mutation stamps each touched tick with the store-wide
+  value it just produced (`revision + 1`); a tick is minted lazily at the
+  literal `0`.
+- **Rejected shape:** minting a tick with `ZfaSignal<int>(_owner,
+  _revision.value)`.
+- **Reason (measured, not assumed):** the mint runs inside a *tracked* read —
+  the node being scoped is the observer at that moment — so reading the
+  store-wide counter in the factory subscribes that node to it and reinstates
+  exactly the fan-out being removed. The first run of
+  `test/unit/store/zfa_store_watch_test.dart` proved it: a `readScoped`
+  computed recomputed on a sibling key (2 evaluations where 1 was asserted).
+  `0` is safe because every stamp is `revision + 1 ≥ 1`.
+
+### S4 — `batch` notifies once per touched key, and has no rollback
+
+- **Landed shape:** `ZfaStore.batch` applies the batch's writes to the buckets
+  silently, then bumps the store-wide revision **once**, each touched
+  `typeName` once and each touched key once; a batch that applied nothing
+  notifies nothing and leaves `revision` unchanged; a callback that throws
+  settles the batch, notifies whatever had landed, and rethrows.
+- **Rejected shape:** rollback on a throw (buffer the writes, apply at settle).
+- **Reason:** a buffered batch must read the batch's own pending writes for the
+  motivating workload (a page's 500 successive `patch` calls on the same key),
+  which means an overlay map on top of the buckets — real complexity for a
+  failure path. Notifying what landed keeps the one invariant that matters:
+  the store's data and its reactive graph never disagree. `ZfaStoreMutation`
+  reports `applied` / `touchedTypes` / `touchedKeys` so a caller can assert
+  the coalescing instead of trusting it.
+
+### S5 — the `ZfaStoreIndex` registration seam is DEFERRED
+
+- **Rejected shape:** shipping `registerIndex(descriptor, index)` with no index
+  implementation.
+- **Ruling:** deferred. The issue's scope note says the kernel *may* expose the
+  seam; no acceptance criterion requires it, and this issue ships no index. A
+  seam with no implementation is public surface with no executable body — the
+  FIRST mutant of it would survive (`mutants` sweeps `lib/**/*.dart`, and
+  `mutation_scope_inventory_test.dart` refuses an exempt list). The seam lands
+  in the PR that lands its first generated index, together with the assertions
+  that kill its mutants; `watchQuery` is where it plugs in, so the call site
+  exists and does not have to move.
+
 ## Related
 
 - zuraffa_core #73 (`throwIfCancelled` + `ZfaUseCase.call`), #74 (annotation
   ownership), #75 (presentation contracts)
+- zuraffa_core #149 (ZFC-008 per-key / per-type store signals + `batch` — the
+  S1–S5 rulings above)
 - zuraffa_core #77 (durable archetype shapes — the rulings recorded in
   "Archetype shape decisions (#77 review)" above), #108 (task/phase models that
   must conform to or supersede them), #114 (WAL integrity/checksum)

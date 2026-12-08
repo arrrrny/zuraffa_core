@@ -80,5 +80,59 @@ void main() {
       );
       expect(runs, 2);
     });
+
+    test('value is key-scoped: a sibling key does not recompute it', () {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+      final doc = store.document<Product>(ProductDescriptor.instance, 'p1');
+      var recomputes = 0;
+      ZfaEffect(owner, () {
+        doc.value;
+        recomputes++;
+      });
+      expect(recomputes, 1);
+
+      store.patch<Product>(
+        ProductDescriptor.instance,
+        'p2',
+        const ProductPatch(<String, Object?>{'price': 9.0}),
+      );
+      expect(recomputes, 1, reason: 'a sibling key must not recompute');
+
+      doc.patch(const ProductPatch(<String, Object?>{'price': 3.0}));
+      expect(recomputes, 2);
+      expect(doc.value, const Product(id: 'p1', name: 'A', price: 3));
+    });
+
+    test('signal is the push view of the same key, minted once', () {
+      final doc = store.document<Product>(ProductDescriptor.instance, 'p1');
+      final signal = doc.signal;
+      expect(signal.value, isNull);
+      expect(doc.signal, same(signal));
+
+      doc.update(const Product(id: 'p1', name: 'C', price: 3));
+      expect(signal.value, const Product(id: 'p1', name: 'C', price: 3));
+
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+      store.patch<Product>(
+        ProductDescriptor.instance,
+        'p2',
+        const ProductPatch(<String, Object?>{'price': 9.0}),
+      );
+      expect(signal.value, const Product(id: 'p1', name: 'C', price: 3));
+
+      doc.patch(const ProductPatch(<String, Object?>{'price': 4.0}));
+      expect(signal.value, const Product(id: 'p1', name: 'C', price: 4));
+      expect(doc.value, const Product(id: 'p1', name: 'C', price: 4));
+    });
   });
 }
