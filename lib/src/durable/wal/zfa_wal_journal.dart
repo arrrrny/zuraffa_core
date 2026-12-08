@@ -157,7 +157,7 @@ final class ZfaIntentRegistry {
       return Result<ZorphyIntentBase, AppFailure>.ok(decoder(wirePayload));
     } on AppFailure catch (failure) {
       return Result<ZorphyIntentBase, AppFailure>.err(failure);
-    } catch (error) {
+    } on Object catch (error) {
       return Result<ZorphyIntentBase, AppFailure>.err(
         StorageFailure.fromTrusted(
           code: 'corrupt_wal_intent_payload',

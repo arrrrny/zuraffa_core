@@ -1,7 +1,11 @@
 import 'package:test/test.dart';
+
 import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+/// The owner these fixtures lease their tasks as.
+const String _owner = 'runner-owner';
 
 final class _Intent implements ZorphyIntentBase {
   const _Intent(this.id);
@@ -43,7 +47,10 @@ ZfaTask<_Intent, int> _task(
 void main() {
   group('ZfaTaskRunner.resumeAll', () {
     test('requires a registry and names the fix when none is configured', () {
-      final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
       expect(
         () => runner.resumeAll(ZfaContext.root()),
         throwsA(
@@ -59,7 +66,11 @@ void main() {
     test('returns the per-task outcomes of the recovery sweep', () async {
       final storage = InMemoryTaskStorage();
       final registry = ZfaTaskRegistry();
-      final runner = ZfaTaskRunner(storage: storage, registry: registry);
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: _owner,
+      );
       registry.register<_Intent, int>(
         taskName: 'done',
         decodeInitialInput: (wire) => _Intent(wire['id']! as String),
@@ -72,10 +83,16 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: <String, Object?>{'id': 'i'},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       final outcomes = await runner.resumeAll(ZfaContext.root());
-      expect(outcomes['done@v1#{"id":"i"}']!.valueOrNull, 7);
+      final outcome = outcomes.singleWhere(
+        (candidate) => candidate.taskId == 'done@v1#{"id":"i"}',
+      );
+      expect(outcome.result.valueOrNull, 7);
+      expect(outcome.status, ZfaTaskStatus.completed);
       expect(await storage.loadTask('done@v1#{"id":"i"}'), isNotNull);
     });
 
@@ -84,7 +101,11 @@ void main() {
       () async {
         final storage = InMemoryTaskStorage();
         final registry = ZfaTaskRegistry();
-        final runner = ZfaTaskRunner(storage: storage, registry: registry);
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        );
         registry.register<_Intent, int>(
           taskName: 'boom',
           decodeInitialInput: (_) => throw StateError('decode exploded'),
@@ -97,10 +118,15 @@ void main() {
             taskVersion: 1,
             status: ZfaTaskStatus.running,
             initialWireInput: const <String, Object?>{},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
           ),
         );
         final outcomes = await runner.resumeAll(ZfaContext.root());
-        final failure = outcomes['boom@v1#{}']!.errorOrNull!;
+        final failure = outcomes
+            .singleWhere((candidate) => candidate.taskId == 'boom@v1#{}')
+            .result
+            .errorOrNull!;
         expect(failure, isA<UnexpectedFailure>());
         expect(failure.code, 'durable_recovery_threw');
         expect(failure.isRetryable, isTrue);
@@ -125,15 +151,17 @@ void main() {
           decodeFinalOutput: (wire) => wire['n']! as int,
           phases: const <ZfaTaskPhase<Object?, Object?>>[],
         );
-        final outcome = await ZfaTaskRunner(storage: InMemoryTaskStorage())
-            .runOrResume(task, ZfaContext.root());
+        final outcome = await ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        ).runOrResume(task, ZfaContext.root());
         expect(outcome.valueOrNull, 42);
       },
     );
 
     test('resuming a task parked in aborting runs the reverse sweep and reports interrupted', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       final compensated = <String>[];
       final task = _task(
         'aborting',
@@ -151,6 +179,8 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.aborting,
           initialWireInput: task.encodeInitialInput(task.input),
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       await storage.saveCheckpoint(
@@ -164,6 +194,7 @@ void main() {
           wireInput: const <String, Object?>{'n': 0},
           wireOutput: const <String, Object?>{'n': 5},
         ),
+        ownerId: _owner,
       );
       final outcome = await runner.runOrResume(task, ZfaContext.root());
       final failure = outcome.errorOrNull!;
@@ -178,7 +209,7 @@ void main() {
 
     test('a cancellation observed before a phase compensates and reports the abort', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       final token = CancellationToken();
       final context = ZfaContext.root(cancellation: token);
       final compensated = <String>[];
@@ -217,6 +248,8 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: fresh.encodeInitialInput(fresh.input),
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       token.cancel('stop');
@@ -233,7 +266,10 @@ void main() {
     test(
       'a phase that throws a raw error is wrapped as UnexpectedFailure',
       () async {
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
         final task = _task(
           'throws',
           body: (_) async => throw StateError('phase blew up'),
@@ -253,7 +289,10 @@ void main() {
     test(
       'a phase that throws an AppFailure surfaces that failure unchanged',
       () async {
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
         final task = _task(
           'typed-throw',
           body: (_) async => throw AppFailure.policyDenied(message: 'no'),
@@ -299,7 +338,10 @@ void main() {
           ),
         ],
       );
-      final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
       final outcome = await runner.runOrResume(task, ZfaContext.root());
       final failure = outcome.errorOrNull!;
       expect(failure, isA<CompositeAbortFailure>());
@@ -307,9 +349,11 @@ void main() {
       expect(composite.attemptedCompensations, 1);
       expect(composite.failures.single, isA<UnexpectedFailure>());
       expect(composite.failures.single.message, contains('refund failed'));
+      // A half-compensated task is NOT terminal: it parks so the next sweep
+      // retries exactly the compensation that failed.
       expect(
         (await runner.storage.loadTask(task.taskId))!.status,
-        ZfaTaskStatus.failed,
+        ZfaTaskStatus.compensationFailed,
       );
     });
 
@@ -351,7 +395,10 @@ void main() {
             ),
           ],
         );
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
         final outcome = await runner.runOrResume(task, ZfaContext.root());
         final failure = outcome.errorOrNull!;
         expect(failure, isA<CompositeAbortFailure>());
@@ -394,7 +441,10 @@ void main() {
           ),
         ],
       );
-      final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
       final outcome = await runner.runOrResume(task, ZfaContext.root());
       final failure = outcome.errorOrNull!;
       expect(failure, isA<CompositeAbortFailure>());
@@ -403,7 +453,10 @@ void main() {
     });
 
     test('a pending compensation that throws a raw error is reported in the composite', () async {
-      final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
       final task = _task(
         'bad-pending',
         compensatePending: (input, _) async => throw StateError('void failed'),
@@ -420,7 +473,10 @@ void main() {
     test(
       'a compensation that returns Err is collected into the composite',
       () async {
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
         final task = _task(
           'err-compensate',
           compensatePending: (input, _) async => const Err<void, AppFailure>(
@@ -439,7 +495,10 @@ void main() {
     test(
       'a compensation that throws an AppFailure surfaces it in the composite',
       () async {
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
         final task = _task(
           'typed-compensate',
           compensatePending: (input, _) async =>
@@ -501,7 +560,7 @@ void main() {
       'a completed zero-phase task replays its decoded initial output',
       () async {
         final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
         final task = ZfaTask<_Intent, int>(
           name: 'done-noop',
           version: 1,
@@ -518,6 +577,8 @@ void main() {
             taskVersion: 1,
             status: ZfaTaskStatus.completed,
             initialWireInput: const <String, Object?>{'n': 42},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
           ),
         );
         final outcome = await runner.runOrResume(task, ZfaContext.root());
@@ -528,7 +589,7 @@ void main() {
     test('a completed task missing its last checkpoint fails closed with '
         'StorageFailure instead of re-running', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       var runs = 0;
       final task = _task(
         'completed-no-cp',
@@ -547,6 +608,8 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.completed,
           initialWireInput: task.encodeInitialInput(task.input),
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       final outcome = await runner.runOrResume(task, ZfaContext.root());
@@ -559,7 +622,7 @@ void main() {
 
     test('an aborting task whose recovery compensation fails surfaces that failure', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       final task = _task(
         'aborting-bad-comp',
         compensate: (_, _) async => throw StateError('refund down'),
@@ -572,6 +635,8 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.aborting,
           initialWireInput: task.encodeInitialInput(task.input),
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       await storage.saveCheckpoint(
@@ -585,6 +650,7 @@ void main() {
           wireInput: const <String, Object?>{'n': 0},
           wireOutput: const <String, Object?>{'n': 5},
         ),
+        ownerId: _owner,
       );
       final outcome = await runner.runOrResume(task, ZfaContext.root());
       final failure = outcome.errorOrNull!;
@@ -596,7 +662,7 @@ void main() {
 
     test('a cancellation whose reverse sweep fails surfaces the compensation failure', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       final token = CancellationToken();
       final context = ZfaContext.root(cancellation: token);
       final task = ZfaTask<_Intent, int>(
@@ -639,6 +705,8 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: task.encodeInitialInput(task.input),
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       await storage.saveCheckpoint(
@@ -652,6 +720,7 @@ void main() {
           wireInput: const <String, Object?>{'n': 0},
           wireOutput: const <String, Object?>{'n': 1},
         ),
+        ownerId: _owner,
       );
       token.cancel('halt');
       final outcome = await runner.runOrResume(task, context);
@@ -665,7 +734,7 @@ void main() {
       'a committed checkpoint with no wire output is never compensated',
       () async {
         final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
         final compensated = <String>[];
         final task = _task(
           'abort-no-output',
@@ -682,6 +751,8 @@ void main() {
             taskVersion: 1,
             status: ZfaTaskStatus.aborting,
             initialWireInput: task.encodeInitialInput(task.input),
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
           ),
         );
         // Committed, but its output was never persisted: there is nothing to
@@ -697,6 +768,7 @@ void main() {
             status: ZfaCheckpointStatus.committed,
             wireInput: const <String, Object?>{'n': 0},
           ),
+          ownerId: _owner,
         );
         final outcome = await runner.runOrResume(task, ZfaContext.root());
         expect(outcome.errorOrNull, isA<InterruptedFailure>());
@@ -712,7 +784,7 @@ void main() {
       'a pending checkpoint never runs the committed compensation',
       () async {
         final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
         final compensated = <String>[];
         final task = _task(
           'abort-pending',
@@ -729,6 +801,8 @@ void main() {
             taskVersion: 1,
             status: ZfaTaskStatus.aborting,
             initialWireInput: task.encodeInitialInput(task.input),
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
           ),
         );
         // A pending checkpoint with a persisted output: the phase HAS a
@@ -745,6 +819,7 @@ void main() {
             wireInput: const <String, Object?>{'n': 0},
             wireOutput: const <String, Object?>{'n': 9},
           ),
+          ownerId: _owner,
         );
         final outcome = await runner.runOrResume(task, ZfaContext.root());
         expect(outcome.errorOrNull, isA<InterruptedFailure>());
@@ -763,7 +838,7 @@ void main() {
       'idempotencyKey carries the suffix and memoize caches per phase',
       () async {
         final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
         final seenKeys = <String>[];
         final computations = <int>[];
         late ZfaPhaseRuntime captured;
@@ -812,7 +887,10 @@ void main() {
     test(
       'toUseCase() throws the typed failure across the ZfaUseCase boundary',
       () async {
-        final runner = ZfaTaskRunner(storage: InMemoryTaskStorage());
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
         final durable = _FailingDurable(runner);
         final asUseCase = durable.toUseCase();
         final outcome = await asUseCase.call(

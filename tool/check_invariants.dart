@@ -6,6 +6,11 @@ import 'dart:io';
 ///   - imports `package:flutter`, `package:analyzer`, or `package:code_builder`
 ///   - contains any identifier whose name ends in `Impl` (type declarations,
 ///     top-level/ local variables, functions, getters/setters, or references).
+///   - catches without an `on` clause (rule 4, issue #151): `} catch (e) {`
+///     catches EVERYTHING, which is how a kernel boundary leaks a raw exception
+///     across the wire instead of converting it to a typed `AppFailure`. Write
+///     `on Object catch (e)` when the breadth is deliberate, so the intent is
+///     visible and a narrower `on <Type>` is the obvious improvement.
 ///   - declares a hand-rolled wire codec (ZFA010, issue #77): a **concrete**
 ///     class with a `toWire()` method or a static `fromWire(...)` in a library
 ///     WITHOUT a `part '<name>.zorphy.dart';` directive. Such a type must be an
@@ -108,6 +113,12 @@ final RegExp _staticFromWireRe = RegExp(
   r'^\s*(?:static|factory)\b[^=;]*\bfromWire\s*\(',
 );
 
+/// A `catch (` clause, wherever it appears on the line.
+final RegExp _catchClauseRe = RegExp(r'\bcatch\s*\(');
+
+/// The `on <Type>` guard immediately preceding a catch clause.
+final RegExp _catchGuardRe = RegExp(r'\bon\s+[\w$<>?., ]+\s*$');
+
 /// A statement that begins with a keyword, never a method's return type — used
 /// to tell a `toWire` *declaration* (`Map<…> toWire(…)`) from a `toWire()`
 /// *call* that happens to start a line (`return toWire();`).
@@ -200,6 +211,33 @@ List<String> checkFile({
       classAllowlist: classAllowlist,
     ),
   );
+  violations.addAll(checkUntypedCatches(path: path, content: content));
+  return violations;
+}
+
+/// The rule-4 violations in [content] (issue #151): one message per `catch (`
+/// clause that carries no `on <Type>` guard.
+///
+/// Only CODE is scanned — a `catch (e)` written inside a string or a comment is
+/// documentation, not a handler.
+List<String> checkUntypedCatches({
+  required String path,
+  required String content,
+}) {
+  final violations = <String>[];
+  final code = _codeOnlyLines(content);
+  for (var i = 0; i < code.length; i++) {
+    final line = code[i];
+    for (final match in _catchClauseRe.allMatches(line)) {
+      final prefix = line.substring(0, match.start);
+      // `on Object catch (e)` — typed, the breadth is deliberate.
+      if (_catchGuardRe.hasMatch(prefix)) continue;
+      violations.add(
+        '$path:${i + 1}: untyped catch — name what is caught '
+        '(`on Object catch (e)` if the breadth is deliberate)',
+      );
+    }
+  }
   return violations;
 }
 

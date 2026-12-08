@@ -1,6 +1,10 @@
 import 'package:test/test.dart';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
+
+/// The owner these fixtures lease their tasks as.
+const String _owner = 'runner-owner';
 
 final class _Intent implements ZorphyIntentBase {
   const _Intent({required this.orderId});
@@ -19,6 +23,8 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: <String, Object?>{'orderId': '1'},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         );
         await storage.upsertTask(record);
         await storage.saveCheckpoint(
@@ -32,6 +38,7 @@ void main() {
             wireInput: const <String, Object?>{'orderId': '1'},
             wireOutput: const <String, Object?>{'charged': true},
           ),
+          ownerId: _owner,
         );
         await storage.saveCheckpoint(
           ZfaTaskCheckpoint.fromTrusted(
@@ -44,6 +51,7 @@ void main() {
             wireInput: const <String, Object?>{'orderId': '1'},
             wireOutput: const <String, Object?>{'charged': false},
           ),
+          ownerId: _owner,
         );
         final cps = await storage.loadCheckpoints(record.taskId);
         expect(cps, hasLength(1));
@@ -61,6 +69,8 @@ void main() {
             taskVersion: 1,
             status: ZfaTaskStatus.completed,
             initialWireInput: const <String, Object?>{},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
           ),
         );
       }
@@ -72,9 +82,23 @@ void main() {
   });
 
   group('ZfaMemo', () {
+    Future<void> seedOwnedTask(InMemoryTaskStorage storage, String taskId) =>
+        storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: taskId,
+            taskName: 'thing',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+          ),
+        );
+
     test('memoizes by task version and key, and never caches errors', () async {
       final storage = InMemoryTaskStorage();
-      final memo = ZfaMemo(storage);
+      await seedOwnedTask(storage, 'task');
+      final memo = ZfaMemo(storage, ownerId: _owner);
       var attempts = 0;
       Future<int> compute() async => memo.getOrCompute<int>(
         taskId: 'task',
@@ -93,7 +117,9 @@ void main() {
       expect(attempts, 1);
 
       var failures = 0;
-      final noCache = ZfaMemo(InMemoryTaskStorage());
+      final badStorage = InMemoryTaskStorage();
+      await seedOwnedTask(badStorage, 'bad');
+      final noCache = ZfaMemo(badStorage, ownerId: _owner);
       await noCache
           .getOrCompute<int>(
             taskId: 'bad',
@@ -113,7 +139,8 @@ void main() {
 
     test('memo keys are version isolated', () async {
       final storage = InMemoryTaskStorage();
-      final memo = ZfaMemo(storage);
+      await seedOwnedTask(storage, 'task');
+      final memo = ZfaMemo(storage, ownerId: _owner);
       Future<int> get(int version) => memo.getOrCompute<int>(
         taskId: 'task',
         taskName: 'thing',
@@ -129,7 +156,8 @@ void main() {
 
     test('memo checkpoints land on distinct negative phase indices', () async {
       final storage = InMemoryTaskStorage();
-      final memo = ZfaMemo(storage);
+      await seedOwnedTask(storage, 'task');
+      final memo = ZfaMemo(storage, ownerId: _owner);
       Future<int> get(int version) => memo.getOrCompute<int>(
         taskId: 'task',
         taskName: 'thing',
@@ -158,7 +186,7 @@ void main() {
       'checkpoint-before-act and crash resume skip committed phases',
       () async {
         final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
         var calls = 0;
         ZfaTask<_Intent, int> task() => ZfaTask<_Intent, int>(
           name: 'thing',
@@ -187,6 +215,7 @@ void main() {
                     wireInput: const <String, Object?>{'orderId': 'o1'},
                     wireOutput: const <String, Object?>{'total': 7},
                   ),
+                  ownerId: _owner,
                 );
                 return Result<Object?, AppFailure>.ok(7);
               },
@@ -197,8 +226,10 @@ void main() {
         final first = await runner.runOrResume(task(), context);
         expect(first.isOk, isTrue);
         expect(calls, 1);
-        final resumed = await ZfaTaskRunner(storage: storage)
-            .runOrResume(task(), context);
+        final resumed = await ZfaTaskRunner(
+          storage: storage,
+          ownerId: _owner,
+        ).runOrResume(task(), context);
         expect(resumed.isOk, isTrue);
         expect(resumed.valueOrNull, 7);
         expect(calls, 1);
@@ -207,7 +238,7 @@ void main() {
 
     test('failing phase compensates pending, then committed reverse', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       final log = <String>[];
       ZfaTask<_Intent, int> task() => ZfaTask<_Intent, int>(
         name: 'comp',
@@ -257,7 +288,7 @@ void main() {
 
     test('completed short-circuit and version mismatch are pinned', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       var executions = 0;
       ZfaTask<_Intent, int> task(int version) => ZfaTask<_Intent, int>(
         name: 'short',
@@ -294,6 +325,8 @@ void main() {
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: mismatchTask.encodeInitialInput(mismatchTask.input),
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       final mismatch = await runner.runOrResume(mismatchTask, context);
@@ -313,13 +346,22 @@ void main() {
             taskVersion: 1,
             status: ZfaTaskStatus.running,
             initialWireInput: const <String, Object?>{},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
           ),
         );
         final registry = ZfaTaskRegistry();
-        final runner = ZfaTaskRunner(storage: storage, registry: registry);
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        );
         final outcomes = await runner.resumeAll(ZfaContext.root());
-        expect(outcomes['missing@v1#{}']!.isErr, isTrue);
-        final failure = outcomes['missing@v1#{}']!.errorOrNull!;
+        final outcome = outcomes.singleWhere(
+          (candidate) => candidate.taskId == 'missing@v1#{}',
+        );
+        expect(outcome.result.isErr, isTrue);
+        final failure = outcome.result.errorOrNull!;
         expect(failure, isA<NotFoundFailure>());
         expect(failure.code, 'unregistered_durable_task');
       },
@@ -327,7 +369,7 @@ void main() {
 
     test('durable use case adapts to ZfaUseCase', () {
       final useCase = _DurableUseCaseForTest(
-        ZfaTaskRunner(storage: InMemoryTaskStorage()),
+        ZfaTaskRunner(storage: InMemoryTaskStorage(), ownerId: _owner),
       );
       expect(useCase.toUseCase(), isA<ZfaUseCase<_Intent, int>>());
     });

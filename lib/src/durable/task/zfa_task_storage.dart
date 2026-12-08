@@ -1,12 +1,70 @@
 import 'zfa_task_checkpoint.dart';
 
 /// Single-owner persistence seam for durable task records and phase checkpoints.
+///
+/// Ownership is a **lease**, exactly as [ZfaIdempotencyStorage] models it:
+/// [tryAcquire] installs `(ownerId, leaseExpiresAtMillis)` atomically, and every
+/// write that advances a task's progress ([updateTaskStatus], [saveCheckpoint])
+/// is **owner-fenced** — it lands only while the stored record still names the
+/// calling owner. A superseded worker therefore cannot overwrite the new
+/// owner's progress: its write reports `false` and the runner converts that into
+/// a typed [ConflictFailure] instead of duplicating side effects.
 abstract interface class ZfaTaskStorage {
+  /// Unfenced bootstrap write: seeds a record (fixtures, migration) without
+  /// taking the lease. The runtime path acquires ownership through
+  /// [tryAcquire] instead.
   Future<void> upsertTask(ZfaTaskRecord record);
+
+  /// Loads the record for [taskId], or `null` if unseen.
   Future<ZfaTaskRecord?> loadTask(String taskId);
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status);
+
+  /// Atomically acquires the lease for [candidate] at [nowMillis].
+  ///
+  /// Must return `true` only when:
+  /// 1. No record exists for `candidate.taskId` (the candidate is stored
+  ///    as-is), OR
+  /// 2. The existing record is **not completed** AND one of:
+  ///    - it already belongs to `candidate.ownerId` (re-entrant: the same runner
+  ///      may resume its own task inside its own live lease);
+  ///    - its lease has expired — `existing.leaseExpiresAtMillis <= nowMillis`,
+  ///      the same strict `>` active check the idempotency store uses (an active
+  ///      lease satisfies `leaseExpiresAtMillis > nowMillis`);
+  ///    - it is **parked** in [ZfaTaskStatus.compensationFailed], a resumable
+  ///      state that holds no live owner.
+  ///
+  /// A completed record is never acquirable: its answer is replayed from its
+  /// committed final checkpoint.
+  ///
+  /// On success the stored record takes the candidate's `ownerId`,
+  /// `leaseExpiresAtMillis` and `status`, and keeps its own `taskName`,
+  /// `taskVersion` and `initialWireInput` when it already exists.
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis});
+
+  /// Extends the lease to [newLeaseExpiresAtMillis] iff the record is
+  /// non-terminal and still owned by [ownerId].
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  });
+
+  /// Owner-fenced status write: returns `false` when [taskId] is not owned by
+  /// [ownerId] (or does not exist), leaving the stored status untouched.
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  });
+
   Future<List<ZfaTaskRecord>> listIncompleteTasks();
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint);
+
+  /// Owner-fenced checkpoint write: returns `false` when [checkpoint]'s task is
+  /// not owned by [ownerId], so a stale worker's checkpoint never lands.
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  });
+
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId);
   Future<void> compactCompletedBefore(int maxRetainedCompleted);
 }
@@ -36,14 +94,75 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
   Future<ZfaTaskRecord?> loadTask(String taskId) async => _tasks[taskId];
 
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) async {
+  Future<bool> tryAcquire(
+    ZfaTaskRecord candidate, {
+    required int nowMillis,
+  }) async {
+    final existing = _tasks[candidate.taskId];
+    if (existing == null) {
+      _tasks[candidate.taskId] = candidate;
+      return true;
+    }
+
+    // A completed task is final: its answer is replayed from its committed
+    // final checkpoint, never re-owned and never re-run.
+    if (existing.status == ZfaTaskStatus.completed) return false;
+
+    // Re-entrant for the owner that already holds the lease, so one runner can
+    // resume its own task — a retry after a failed phase — without waiting out
+    // its own lease. A DIFFERENT owner still needs the lease to lapse (strict
+    // `>`: an active lease is `leaseExpiresAtMillis > nowMillis`).
+    final sameOwner = existing.ownerId == candidate.ownerId;
+    final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+    // A compensationFailed park holds no live owner: the previous owner gave up
+    // after a failed compensation, so the next owner may resume it at once.
+    // The acquisition installs the candidate's status, so two racing resumers
+    // cannot both win — the loser sees a live lease and is refused.
+    final parkedForRecovery =
+        existing.status == ZfaTaskStatus.compensationFailed;
+    if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
+
+    _tasks[candidate.taskId] = existing.copyWith(
+      ownerId: candidate.ownerId,
+      leaseExpiresAtMillis: candidate.leaseExpiresAtMillis,
+      status: candidate.status,
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) async {
     final existing = _tasks[taskId];
-    if (existing == null) return;
+    if (existing == null ||
+        _isTerminal(existing.status) ||
+        existing.ownerId != ownerId) {
+      return false;
+    }
+
+    _tasks[taskId] = existing.copyWith(
+      leaseExpiresAtMillis: newLeaseExpiresAtMillis,
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) async {
+    final existing = _tasks[taskId];
+    if (existing == null || existing.ownerId != ownerId) return false;
     _tasks[taskId] = existing.copyWith(status: status);
     if (_isTerminal(status)) {
       _terminalOrder.remove(taskId);
       _terminalOrder.add(taskId);
     }
+    return true;
   }
 
   @override
@@ -52,7 +171,12 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
       .toList(growable: false);
 
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) async {
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) async {
+    final task = _tasks[checkpoint.taskId];
+    if (task == null || task.ownerId != ownerId) return false;
     final list = _checkpoints.putIfAbsent(
       checkpoint.taskId,
       () => <ZfaTaskCheckpoint>[],
@@ -65,6 +189,7 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
     } else {
       list.add(checkpoint);
     }
+    return true;
   }
 
   @override

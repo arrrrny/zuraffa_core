@@ -192,4 +192,94 @@ class Grandfathered {
       expect(violations.join('\n'), contains('Bad'));
     });
   });
+
+  /// Rule 4 (issue #151): every catch names what it catches.
+  group('rule 4 untyped-catch scan (check_invariants)', () {
+    List<String> scan(String content) =>
+        checkUntypedCatches(path: 'lib/src/example.dart', content: content);
+
+    test('a bare catch clause is flagged with its line', () {
+      final violations = scan('''
+void f() {
+  try {
+    g();
+  } catch (error) {
+    rethrow;
+  }
+}
+''');
+      expect(violations, hasLength(1));
+      // Dart strips the first newline of a `'''` literal, so `void f()` is
+      // line 1 and the catch clause is line 4.
+      expect(violations.single, contains('example.dart:4'));
+      expect(violations.single, contains('untyped catch'));
+    });
+
+    test('a catch with a stack trace is still untyped', () {
+      expect(
+        scan('''
+void f() {
+  try {
+    g();
+  } catch (error, stack) {
+    rethrow;
+  }
+}
+'''),
+        hasLength(1),
+      );
+    });
+
+    test('on Object catches are accepted', () {
+      expect(
+        scan('''
+void f() {
+  try {
+    g();
+  } on Object catch (error) {
+    rethrow;
+  }
+}
+'''),
+        isEmpty,
+      );
+    });
+
+    test('a typed catch with a multi-word guard is accepted', () {
+      expect(
+        scan('''
+void f() {
+  try {
+    g();
+  } on Map<String, Object?> catch (error) {
+    rethrow;
+  }
+}
+'''),
+        isEmpty,
+      );
+    });
+
+    test('a catch written in a comment or a string is not a handler', () {
+      expect(
+        scan('''
+// The breadth is deliberate, not a stray } catch (e) {
+/// Catch `catch (error)` carefully.
+const String note = '} catch (error) {';
+void f() {}
+'''),
+        isEmpty,
+      );
+    });
+
+    test('checkFile reports the untyped catch beside the other invariants', () {
+      final violations = checkFile(
+        path: 'lib/src/example.dart',
+        content: 'class ThingImpl {}\nvoid f() {\n  try {\n    g();\n  } catch (e) {}\n}\n',
+        allowlist: const <String>{},
+      );
+      expect(violations.join('\n'), contains('identifier ending in Impl'));
+      expect(violations.join('\n'), contains('untyped catch'));
+    });
+  });
 }

@@ -2,6 +2,10 @@ import 'package:zuraffa_core/durable.dart';
 
 import 'harness.dart';
 
+/// The owner every fixture in this suite leases as: a fenced write only lands
+/// when it names the record's owner.
+const String _suiteOwner = 'conformance-owner';
+
 /// Shared contract conformance suite for any [ZfaTaskStorage] implementation
 /// (`InMemoryTaskStorage`, `JsonlDurableStorage`, `SqliteDurableStorage`, etc.).
 ///
@@ -44,6 +48,8 @@ void runTaskStorageConformanceSuite<B>({
             'orderId': 'ord1',
             'amountCents': '2500',
           },
+          ownerId: _suiteOwner,
+          leaseExpiresAtMillis: 0,
         );
 
         await storage.upsertTask(initial);
@@ -86,6 +92,7 @@ void runTaskStorageConformanceSuite<B>({
         await storage.updateTaskStatus(
           'CheckoutOrder:ord1',
           ZfaTaskStatus.aborted,
+          ownerId: _suiteOwner,
         );
         final aborted = await storage.loadTask('CheckoutOrder:ord1');
         // updateTaskStatus changes ONLY the status — every other field of the
@@ -99,7 +106,7 @@ void runTaskStorageConformanceSuite<B>({
     );
 
     harness.test(
-      'listIncompleteTasks returns only running and aborting tasks',
+      'listIncompleteTasks returns only the non-terminal tasks',
       () async {
         final store = await createBackingStore();
         final storage = await openHandle(store);
@@ -112,6 +119,8 @@ void runTaskStorageConformanceSuite<B>({
               taskVersion: 1,
               status: status,
               initialWireInput: <String, Object?>{'status': status.name},
+              ownerId: _suiteOwner,
+              leaseExpiresAtMillis: 0,
             ),
           );
         }
@@ -119,7 +128,211 @@ void runTaskStorageConformanceSuite<B>({
         final incomplete = await storage.listIncompleteTasks();
         harness.expectEqual(
           incomplete.map((t) => t.taskId).toSet(),
-          const <String>{'Task:running', 'Task:aborting'},
+          const <String>{
+            'Task:running',
+            'Task:aborting',
+            'Task:compensationFailed',
+          },
+        );
+      },
+    );
+
+    harness.test(
+      'grants the task lease to one owner at a time and refuses a live lease',
+      () async {
+        final store = await createBackingStore();
+        final storage = await openHandle(store);
+
+        ZfaTaskRecord candidate(String owner, int leaseExpiresAtMillis) =>
+            ZfaTaskRecord.fromTrusted(
+              taskId: 'LeasedTask:1',
+              taskName: 'LeasedTask',
+              taskVersion: 1,
+              status: ZfaTaskStatus.running,
+              initialWireInput: const <String, Object?>{'id': '1'},
+              ownerId: owner,
+              leaseExpiresAtMillis: leaseExpiresAtMillis,
+            );
+
+        harness.expectTrue(
+          await storage.tryAcquire(candidate(_suiteOwner, 1000), nowMillis: 0),
+        );
+        final acquired = await storage.loadTask('LeasedTask:1');
+        harness.expectEqual(acquired!.ownerId, _suiteOwner);
+        harness.expectEqual(acquired.leaseExpiresAtMillis, 1000);
+
+        // An active lease is strictly greater than `nowMillis`.
+        harness.expectFalse(
+          await storage.tryAcquire(
+            candidate('other-owner', 2000),
+            nowMillis: 999,
+          ),
+        );
+        harness.expectEqual(
+          (await storage.loadTask('LeasedTask:1'))!.ownerId,
+          _suiteOwner,
+        );
+
+        // Exactly at expiry the lease is free again.
+        harness.expectTrue(
+          await storage.tryAcquire(
+            candidate('other-owner', 2000),
+            nowMillis: 1000,
+          ),
+        );
+        final superseded = await storage.loadTask('LeasedTask:1');
+        harness.expectEqual(superseded!.ownerId, 'other-owner');
+        harness.expectEqual(superseded.leaseExpiresAtMillis, 2000);
+      },
+    );
+
+    harness.test(
+      'fences status and checkpoint writes on a superseded owner',
+      () async {
+        final store = await createBackingStore();
+        final storage = await openHandle(store);
+        const taskId = 'FencedTask:1';
+
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaTaskRecord.fromTrusted(
+              taskId: taskId,
+              taskName: 'FencedTask',
+              taskVersion: 1,
+              status: ZfaTaskStatus.running,
+              initialWireInput: const <String, Object?>{'id': '1'},
+              ownerId: _suiteOwner,
+              leaseExpiresAtMillis: 1000,
+            ),
+            nowMillis: 0,
+          ),
+        );
+        harness.expectTrue(
+          await storage.saveCheckpoint(
+            ZfaTaskCheckpoint.fromTrusted(
+              taskId: taskId,
+              taskName: 'FencedTask',
+              taskVersion: 1,
+              phaseName: 'step',
+              phaseIndex: 0,
+              status: ZfaCheckpointStatus.pending,
+              wireInput: const <String, Object?>{'id': '1'},
+            ),
+            ownerId: _suiteOwner,
+          ),
+        );
+
+        // Another owner takes the task over at expiry.
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaTaskRecord.fromTrusted(
+              taskId: taskId,
+              taskName: 'FencedTask',
+              taskVersion: 1,
+              status: ZfaTaskStatus.running,
+              initialWireInput: const <String, Object?>{'id': '1'},
+              ownerId: 'other-owner',
+              leaseExpiresAtMillis: 2000,
+            ),
+            nowMillis: 1000,
+          ),
+        );
+
+        harness.expectFalse(
+          await storage.updateTaskStatus(
+            taskId,
+            ZfaTaskStatus.completed,
+            ownerId: _suiteOwner,
+          ),
+          reason: 'a superseded owner cannot settle the task',
+        );
+        harness.expectFalse(
+          await storage.saveCheckpoint(
+            ZfaTaskCheckpoint.fromTrusted(
+              taskId: taskId,
+              taskName: 'FencedTask',
+              taskVersion: 1,
+              phaseName: 'step',
+              phaseIndex: 0,
+              status: ZfaCheckpointStatus.committed,
+              wireInput: const <String, Object?>{'id': '1'},
+              wireOutput: const <String, Object?>{'n': 1},
+            ),
+            ownerId: _suiteOwner,
+          ),
+          reason: 'a superseded owner cannot commit its checkpoint',
+        );
+        harness.expectEqual(
+          (await storage.loadTask(taskId))!.status,
+          ZfaTaskStatus.running,
+        );
+        harness.expectEqual(
+          (await storage.loadCheckpoints(taskId)).single.status,
+          ZfaCheckpointStatus.pending,
+        );
+        // The new owner's writes land.
+        harness.expectTrue(
+          await storage.updateTaskStatus(
+            taskId,
+            ZfaTaskStatus.completed,
+            ownerId: 'other-owner',
+          ),
+        );
+      },
+    );
+
+    harness.test(
+      'renews a lease only for its owning, non-terminal task',
+      () async {
+        final store = await createBackingStore();
+        final storage = await openHandle(store);
+        const taskId = 'RenewedTask:1';
+
+        harness.expectTrue(
+          await storage.tryAcquire(
+            ZfaTaskRecord.fromTrusted(
+              taskId: taskId,
+              taskName: 'RenewedTask',
+              taskVersion: 1,
+              status: ZfaTaskStatus.running,
+              initialWireInput: const <String, Object?>{},
+              ownerId: _suiteOwner,
+              leaseExpiresAtMillis: 1000,
+            ),
+            nowMillis: 0,
+          ),
+        );
+        harness.expectFalse(
+          await storage.renewLease(
+            taskId: taskId,
+            ownerId: 'other-owner',
+            newLeaseExpiresAtMillis: 5000,
+          ),
+        );
+        harness.expectTrue(
+          await storage.renewLease(
+            taskId: taskId,
+            ownerId: _suiteOwner,
+            newLeaseExpiresAtMillis: 5000,
+          ),
+        );
+        harness.expectEqual(
+          (await storage.loadTask(taskId))!.leaseExpiresAtMillis,
+          5000,
+        );
+
+        await storage.updateTaskStatus(
+          taskId,
+          ZfaTaskStatus.completed,
+          ownerId: _suiteOwner,
+        );
+        harness.expectFalse(
+          await storage.renewLease(
+            taskId: taskId,
+            ownerId: _suiteOwner,
+            newLeaseExpiresAtMillis: 9000,
+          ),
+          reason: 'a terminal task holds no lease',
         );
       },
     );
@@ -136,6 +349,8 @@ void runTaskStorageConformanceSuite<B>({
           taskVersion: 2,
           status: ZfaTaskStatus.running,
           initialWireInput: const <String, Object?>{'orderId': 'ord42'},
+          ownerId: _suiteOwner,
+          leaseExpiresAtMillis: 0,
         ),
       );
 
@@ -150,7 +365,7 @@ void runTaskStorageConformanceSuite<B>({
         wireInput: const <String, Object?>{'orderId': 'ord42'},
         traceId: 'trace42',
       );
-      await storage.saveCheckpoint(pendingCheckpoint);
+      await storage.saveCheckpoint(pendingCheckpoint, ownerId: _suiteOwner);
 
       final pendingList = await storage.loadCheckpoints(taskId);
       // The whole checkpoint round-trips: phaseIndex, taskVersion, taskName
@@ -173,7 +388,7 @@ void runTaskStorageConformanceSuite<B>({
         wireOutput: const <String, Object?>{'reservationId': 'res42'},
         traceId: 'trace42',
       );
-      await storage.saveCheckpoint(committedCheckpoint);
+      await storage.saveCheckpoint(committedCheckpoint, ownerId: _suiteOwner);
 
       // Save second phase checkpoint.
       final paymentCheckpoint = ZfaTaskCheckpoint.fromTrusted(
@@ -187,7 +402,7 @@ void runTaskStorageConformanceSuite<B>({
         wireOutput: const <String, Object?>{'receiptId': 'rcpt42'},
         traceId: 'trace42',
       );
-      await storage.saveCheckpoint(paymentCheckpoint);
+      await storage.saveCheckpoint(paymentCheckpoint, ownerId: _suiteOwner);
 
       final checkpoints = await storage.loadCheckpoints(taskId);
       final byPhase = <String, ZfaTaskCheckpoint>{
@@ -233,6 +448,8 @@ void runTaskStorageConformanceSuite<B>({
             taskVersion: 1,
             status: ZfaTaskStatus.running,
             initialWireInput: <String, Object?>{'id': id},
+            ownerId: _suiteOwner,
+            leaseExpiresAtMillis: 0,
           ),
         );
         await storage.saveCheckpoint(
@@ -246,8 +463,13 @@ void runTaskStorageConformanceSuite<B>({
             wireInput: <String, Object?>{'id': id},
             wireOutput: const <String, Object?>{'done': true},
           ),
+          ownerId: _suiteOwner,
         );
-        await storage.updateTaskStatus(id, terminalStatus);
+        await storage.updateTaskStatus(
+          id,
+          terminalStatus,
+          ownerId: _suiteOwner,
+        );
       }
 
       await seedTerminal('job1', ZfaTaskStatus.completed);
@@ -262,6 +484,8 @@ void runTaskStorageConformanceSuite<B>({
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: const <String, Object?>{'id': 'jobrunning'},
+          ownerId: _suiteOwner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       await storage.saveCheckpoint(
@@ -274,6 +498,7 @@ void runTaskStorageConformanceSuite<B>({
           status: ZfaCheckpointStatus.pending,
           wireInput: const <String, Object?>{'id': 'jobrunning'},
         ),
+        ownerId: _suiteOwner,
       );
 
       await storage.compactCompletedBefore(1);
@@ -298,6 +523,8 @@ void runTaskStorageConformanceSuite<B>({
           taskVersion: 1,
           status: ZfaTaskStatus.aborted,
           initialWireInput: <String, Object?>{'id': 'job3'},
+          ownerId: _suiteOwner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       harness.expectEqual(
@@ -323,6 +550,8 @@ void runTaskStorageConformanceSuite<B>({
           taskVersion: 1,
           status: ZfaTaskStatus.running,
           initialWireInput: const <String, Object?>{'id': 'jobrunning'},
+          ownerId: _suiteOwner,
+          leaseExpiresAtMillis: 0,
         ),
       );
       harness.expectEqual(
@@ -344,6 +573,8 @@ void runTaskStorageConformanceSuite<B>({
             taskVersion: 1,
             status: ZfaTaskStatus.running,
             initialWireInput: const <String, Object?>{'k': 'v'},
+            ownerId: _suiteOwner,
+            leaseExpiresAtMillis: 0,
           );
           await h1.upsertTask(task);
           final checkpoint = ZfaTaskCheckpoint.fromTrusted(
@@ -356,7 +587,7 @@ void runTaskStorageConformanceSuite<B>({
             wireInput: const <String, Object?>{'k': 'v'},
             wireOutput: const <String, Object?>{'out': '99'},
           );
-          await h1.saveCheckpoint(checkpoint);
+          await h1.saveCheckpoint(checkpoint, ownerId: _suiteOwner);
           await closeHandle(h1);
 
           final h2 = await openHandle(store);

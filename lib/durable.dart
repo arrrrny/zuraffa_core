@@ -47,6 +47,7 @@ export 'src/durable/task/zfa_task_runner.dart'
         ZfaPhaseRuntime,
         ZfaTask,
         ZfaTaskPhase,
+        ZfaTaskRecoveryOutcome,
         ZfaTaskRegistry,
         ZfaTaskRunner;
 export 'src/durable/task/zfa_task_storage.dart'

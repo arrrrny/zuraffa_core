@@ -4,6 +4,9 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/testing.dart';
 
+/// Owner the fixtures in THIS file are seeded under.
+const String _owner = 'conformance-owner';
+
 /// The negative half of the storage conformance suites.
 ///
 /// `in_memory_storage_conformance_test.dart` proves the suites PASS against the
@@ -160,7 +163,7 @@ abstract final class _On {
       'transitions task status';
   static const taskIncomplete =
       'ZfaTaskStorage conformance suite listIncompleteTasks returns only '
-      'running and aborting tasks';
+      'the non-terminal tasks';
   static const taskCheckpoints =
       'ZfaTaskStorage conformance suite saves and updates phase checkpoints by '
       '(taskId, phaseName) without duplicates';
@@ -1718,6 +1721,19 @@ void main() {
 final class _PhantomTaskForUnknown implements ZfaTaskStorage {
   _PhantomTaskForUnknown(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   static final ZfaTaskRecord _phantom = ZfaTaskRecord.fromTrusted(
     taskId: 'phantomtask',
@@ -1725,6 +1741,8 @@ final class _PhantomTaskForUnknown implements ZfaTaskStorage {
     taskVersion: 1,
     status: ZfaTaskStatus.running,
     initialWireInput: const <String, Object?>{'ghost': true},
+    ownerId: _owner,
+    leaseExpiresAtMillis: 0,
   );
 
   @override
@@ -1733,14 +1751,19 @@ final class _PhantomTaskForUnknown implements ZfaTaskStorage {
   Future<ZfaTaskRecord?> loadTask(String taskId) async =>
       await _inner.loadTask(taskId) ?? _phantom;
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -1758,6 +1781,19 @@ final class _PhantomTaskForUnknown implements ZfaTaskStorage {
 final class _SeedsIncomplete implements ZfaTaskStorage {
   _SeedsIncomplete(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   static final ZfaTaskRecord _seed = ZfaTaskRecord.fromTrusted(
     taskId: 'seededtask',
@@ -1765,6 +1801,8 @@ final class _SeedsIncomplete implements ZfaTaskStorage {
     taskVersion: 1,
     status: ZfaTaskStatus.running,
     initialWireInput: const <String, Object?>{'seeded': true},
+    ownerId: _owner,
+    leaseExpiresAtMillis: 0,
   );
 
   @override
@@ -1772,16 +1810,21 @@ final class _SeedsIncomplete implements ZfaTaskStorage {
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() async => <ZfaTaskRecord>[
     ...await _inner.listIncompleteTasks(),
     _seed,
   ];
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -1800,6 +1843,19 @@ final class _SeedsIncomplete implements ZfaTaskStorage {
 final class _KeepsAbortedIncomplete implements ZfaTaskStorage {
   _KeepsAbortedIncomplete(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   final Set<String> _aborted = <String>{};
 
@@ -1812,9 +1868,13 @@ final class _KeepsAbortedIncomplete implements ZfaTaskStorage {
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) async {
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) async {
     if (status == ZfaTaskStatus.aborted) _aborted.add(taskId);
-    await _inner.updateTaskStatus(taskId, status);
+    return _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   }
 
   @override
@@ -1829,8 +1889,10 @@ final class _KeepsAbortedIncomplete implements ZfaTaskStorage {
   }
 
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -1842,20 +1904,38 @@ final class _KeepsAbortedIncomplete implements ZfaTaskStorage {
 final class _DropsTaskWrites implements ZfaTaskStorage {
   _DropsTaskWrites(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) async {}
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -1868,20 +1948,38 @@ final class _DropsTaskWrites implements ZfaTaskStorage {
 final class _ForgetsTasks implements ZfaTaskStorage {
   _ForgetsTasks(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) async => null;
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -1894,19 +1992,38 @@ final class _ForgetsTasks implements ZfaTaskStorage {
 final class _IgnoresStatusUpdates implements ZfaTaskStorage {
   _IgnoresStatusUpdates(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) async {}
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) async => true;
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -1919,14 +2036,30 @@ final class _IgnoresStatusUpdates implements ZfaTaskStorage {
 final class _ListsTerminalAsIncomplete implements ZfaTaskStorage {
   _ListsTerminalAsIncomplete(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
 
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() async {
@@ -1944,8 +2077,10 @@ final class _ListsTerminalAsIncomplete implements ZfaTaskStorage {
   }
 
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -1959,24 +2094,44 @@ final class _ListsTerminalAsIncomplete implements ZfaTaskStorage {
 final class _DuplicatesCheckpoints implements ZfaTaskStorage {
   _DuplicatesCheckpoints(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) async {
-    await _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) async {
+    await _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
     // A distinct phase name per save defeats the inner store's replace-by-
     // phase so every save appends a new entry.
-    await _inner.saveCheckpoint(
+    return _inner.saveCheckpoint(
       checkpoint.copyWith(phaseName: '${checkpoint.phaseName}#copy'),
+      ownerId: ownerId,
     );
   }
 
@@ -1992,20 +2147,38 @@ final class _DuplicatesCheckpoints implements ZfaTaskStorage {
 final class _ForgetsCheckpoints implements ZfaTaskStorage {
   _ForgetsCheckpoints(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) async =>
       const <ZfaTaskCheckpoint>[];
@@ -2018,20 +2191,38 @@ final class _ForgetsCheckpoints implements ZfaTaskStorage {
 final class _NeverCompacts implements ZfaTaskStorage {
   _NeverCompacts(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2047,6 +2238,19 @@ final class _NeverCompacts implements ZfaTaskStorage {
 final class _EvictsNewestFirst implements ZfaTaskStorage {
   _EvictsNewestFirst(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
   final List<String> _terminalNewestFirst = <String>[];
 
   void _noteTerminal(ZfaTaskStatus status, String taskId) {
@@ -2069,9 +2273,13 @@ final class _EvictsNewestFirst implements ZfaTaskStorage {
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
 
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) {
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) {
     _noteTerminal(status, taskId);
-    return _inner.updateTaskStatus(taskId, status);
+    return _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   }
 
   @override
@@ -2079,8 +2287,10 @@ final class _EvictsNewestFirst implements ZfaTaskStorage {
       _inner.listIncompleteTasks();
 
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
 
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
@@ -2113,8 +2323,12 @@ final class _EvictsNewestFirst implements ZfaTaskStorage {
       await _inner.upsertTask(record);
     }
     for (final entry in keptCheckpoints.entries) {
+      // The re-save is a fixture write, so it names the owner the task itself
+      // carries — a mismatched owner would be fenced off and the rewrite this
+      // backend deliberately botches would never land.
+      final owner = (await _inner.loadTask(entry.key))?.ownerId ?? _owner;
       for (final checkpoint in entry.value) {
-        await _inner.saveCheckpoint(checkpoint);
+        await _inner.saveCheckpoint(checkpoint, ownerId: owner);
       }
     }
     _terminalNewestFirst
@@ -2127,20 +2341,41 @@ final class _EvictsNewestFirst implements ZfaTaskStorage {
 final class _DropsCheckpointTrace implements ZfaTaskStorage {
   _DropsCheckpointTrace(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint.copyWith(traceId: null));
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(
+    checkpoint.copyWith(traceId: null),
+    ownerId: ownerId,
+  );
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2153,20 +2388,41 @@ final class _DropsCheckpointTrace implements ZfaTaskStorage {
 final class _RenumbersPhaseIndex implements ZfaTaskStorage {
   _RenumbersPhaseIndex(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint.copyWith(phaseIndex: 0));
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(
+    checkpoint.copyWith(phaseIndex: 0),
+    ownerId: ownerId,
+  );
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2179,20 +2435,41 @@ final class _RenumbersPhaseIndex implements ZfaTaskStorage {
 final class _BumpsCheckpointVersion implements ZfaTaskStorage {
   _BumpsCheckpointVersion(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint.copyWith(taskVersion: 3));
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(
+    checkpoint.copyWith(taskVersion: 3),
+    ownerId: ownerId,
+  );
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2206,6 +2483,19 @@ final class _BumpsCheckpointVersion implements ZfaTaskStorage {
 final class _RewritesTaskBody implements ZfaTaskStorage {
   _RewritesTaskBody(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(
@@ -2214,14 +2504,19 @@ final class _RewritesTaskBody implements ZfaTaskStorage {
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2236,6 +2531,19 @@ final class _RewritesTaskBody implements ZfaTaskStorage {
 final class _ListsStaleBodies implements ZfaTaskStorage {
   _ListsStaleBodies(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
   final Map<String, ZfaTaskRecord> _stale = <String, ZfaTaskRecord>{};
 
   @override
@@ -2253,8 +2561,11 @@ final class _ListsStaleBodies implements ZfaTaskStorage {
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
 
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() async {
@@ -2265,8 +2576,10 @@ final class _ListsStaleBodies implements ZfaTaskStorage {
   }
 
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2280,15 +2593,32 @@ final class _ListsStaleBodies implements ZfaTaskStorage {
 final class _ClobbersOnStatusUpdate implements ZfaTaskStorage {
   _ClobbersOnStatusUpdate(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) async {
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) async {
     final existing = await _inner.loadTask(taskId);
-    if (existing == null) return;
+    if (existing == null) return false;
     await _inner.upsertTask(
       existing.copyWith(
         taskName: '',
@@ -2297,14 +2627,17 @@ final class _ClobbersOnStatusUpdate implements ZfaTaskStorage {
         status: status,
       ),
     );
+    return true;
   }
 
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2318,20 +2651,38 @@ final class _ClobbersOnStatusUpdate implements ZfaTaskStorage {
 final class _RewritesOnCompact implements ZfaTaskStorage {
   _RewritesOnCompact(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2354,6 +2705,19 @@ final class _RewritesOnCompact implements ZfaTaskStorage {
 final class _RewritesCheckpointTraceOnReopen implements ZfaTaskStorage {
   _RewritesCheckpointTraceOnReopen(this._inner, {required this.reopened});
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
   final bool reopened;
 
   @override
@@ -2361,14 +2725,19 @@ final class _RewritesCheckpointTraceOnReopen implements ZfaTaskStorage {
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
       _inner.compactCompletedBefore(maxRetainedCompleted);
@@ -2392,6 +2761,19 @@ final class _RewritesCheckpointTraceOnReopen implements ZfaTaskStorage {
 final class _ManglesResavedInput implements ZfaTaskStorage {
   _ManglesResavedInput(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
   final Map<String, ZfaTaskRecord> _staleOnce = <String, ZfaTaskRecord>{};
 
   @override
@@ -2402,14 +2784,19 @@ final class _ManglesResavedInput implements ZfaTaskStorage {
   }
 
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -2436,6 +2823,19 @@ final class _ManglesResavedInput implements ZfaTaskStorage {
 final class _LosesFieldOnReopen implements ZfaTaskStorage {
   _LosesFieldOnReopen(this._inner, {required this.reopened});
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
   final bool reopened;
 
   @override
@@ -2448,14 +2848,19 @@ final class _LosesFieldOnReopen implements ZfaTaskStorage {
   }
 
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
       _inner.loadCheckpoints(taskId);
@@ -5222,20 +5627,38 @@ final class _OverReportsRenew implements ZfaIdempotencyStorage {
 final class _PadsUnknownCheckpoints implements ZfaTaskStorage {
   _PadsUnknownCheckpoints(this._inner);
   final InMemoryTaskStorage _inner;
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
   @override
   Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
   @override
-  Future<void> updateTaskStatus(String taskId, ZfaTaskStatus status) =>
-      _inner.updateTaskStatus(taskId, status);
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
   @override
   Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
       _inner.listIncompleteTasks();
   @override
-  Future<void> saveCheckpoint(ZfaTaskCheckpoint checkpoint) =>
-      _inner.saveCheckpoint(checkpoint);
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
   @override
   Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
       _inner.compactCompletedBefore(maxRetainedCompleted);
