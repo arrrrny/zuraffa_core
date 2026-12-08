@@ -50,40 +50,41 @@ jobs:
       - name: 100% coverage gate
         run: bash scripts/check_coverage.sh --min 100
 
-  # ZFC-017 mutants_gate: a lib change must carry a mutation report that kills
-  # 100% of the kernel mutants. The job regenerates the scoped report and runs
-  # the gate against the real PR diff. Fails closed below 100%.
-  # 100% mutation merge gate (ZFC-017, mutants_gate; sharded per the unified
-  # specs/440 pattern). A PR touching lib/ MUST kill 100% of the scoped
-  # mutants. The sweep is split into 12 parallel shards —
-  # `scripts/mutation_gate.sh --emit-shard-config i/12` partitions
-  # `mutation-scope.xml` deterministically (sorted files, entry k -> shard k % 12)
-  # and the same script gates each shard with `--shard i/12`, so sweep and gate
-  # agree by construction. The `mutation_gate` job below aggregates the shard
-  # evidence (union == scope, per-shard report freshness) and keeps the historic
-  # check name. The gate's own behaviour is covered by
-  # test/release/mutation_gate_test.dart (run in the test job). Deterministic,
-  # no LLM — it fails closed below 100% (a missing/stale/gapped report is a gap,
-  # never an assumption).
-  # Mutant census. A file-count partition gives one shard the whale and its
-  # siblings the crumbs, so the job that finishes last decides the wall clock.
-  # `--measure-weights` sweeps with a no-op test command — same scope, same
-  # rules, same exclusions — and writes the mass table the shards partition by.
-  # Does this change reach anything the sweep grades? Without this, a docs-only
-  # PR ran the mutant CENSUS (a full no-op sweep, minutes) and then scheduled 12
-  # shard jobs that each acquired a runner to skip their steps — which is what
-  # starves a busy queue. The census is the expensive half, so the decision is
-  # made once, cheaply, before it exists.
+  # ZFC-017 mutants_gate — 100% mutation merge gate, on the shared
+  # `zuraffa_mutation_gate` engine (the same one zorphy and zuraffa_codegen run).
+  # Four jobs, one model:
+  #
+  #   mutation_scope       does this diff change anything the sweep judges?
+  #   mutation_shard_plan  which files belong to which slice (printed, not run)
+  #   mutation_gate_shards the sweeps, twelve slices in parallel
+  #   mutation_gate        the aggregate: the reports cover exactly what was judged
+  #
+  # The partition is by MEASURED MASS, from the committed `mutation-weights.txt`
+  # (1,083 mutants over 55 files; the heaviest slice is one file at 193, the rest
+  # ~80). It used to be measured on every run — a no-op sweep before any shard
+  # could start — which spent minutes per PR proving what the table already says.
+  #
+  # A PR sweeps the whole scope. A PUSH sweeps the range it pushed: `--emit-changed-`
+  # `config` intersects the diff with the scope, and a slice that owns no file of a
+  # small diff is skipped rather than failed, because "this push did not touch your
+  # slice" is not a red shard. The aggregate holds the evidence to what was judged
+  # either way — the scope on a PR, the pushed slice on a push.
+  #
+  # The gate's own behaviour is covered by test/release/mutation_gate_test.dart and
+  # test/release/mutation_scope_delta_test.dart (run in the test job). Deterministic,
+  # no LLM — it fails closed below 100%: a missing, stale or gapped report is a gap,
+  # never an assumption.
   mutation_scope:
     runs-on: ubuntu-latest
     outputs:
       sweep: ${{ steps.scope.outputs.sweep }}
+      base: ${{ steps.scope.outputs.base }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - id: scope
-        name: Does the diff reach a scoped source?
+        name: Does the diff change anything the sweep judges?
         run: |
           set -euo pipefail
           if [ -n "${{ github.base_ref }}" ]; then
@@ -91,8 +92,7 @@ jobs:
             base="origin/${{ github.base_ref }}"
           else
             # Push to master: `origin/master...HEAD` is self-to-self once the
-            # commit is fetched, so it would report an empty diff and skip the
-            # whole post-merge sweep. Compare against what master was before.
+            # commit is fetched, so compare against what master was before.
             base="${{ github.event.before }}"
             if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
               base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
@@ -100,50 +100,57 @@ jobs:
               base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
             fi
           fi
-          changed="$(git diff --name-only "$base"...HEAD || true)"
-          if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          # One authority (`scripts/mutation_scope_delta.sh`), shared with the
+          # aggregate job. It differs from a filename match in one way that
+          # matters: a scope manifest counts only when its file set or its test
+          # command actually differs, so a reordered or re-commented manifest does
+          # not schedule twelve sweeps to re-prove identical mutants. A base it
+          # cannot resolve exits 2, and `set -e` makes that a red job.
+          delta="$(bash scripts/mutation_scope_delta.sh "$base" mutation-scope.xml)"
+          if printf '%s\n' "$delta" | grep -qx 'required=true'; then
             echo "sweep=true" >> "$GITHUB_OUTPUT"
           else
             echo "sweep=false" >> "$GITHUB_OUTPUT"
-            echo "mutation sweep not required: the diff reaches no scoped source"
+            echo "mutation sweep not required: the diff changes nothing the sweep judges"
           fi
 
   mutation_shard_plan:
     needs: mutation_scope
     if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       SHARD_COUNT: 12
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
       - name: Install dependencies
         run: dart pub get
-      - name: Measure mutant mass
+      # Printed, not measured: the log should show which slice owns what before a
+      # runner is spent on it, and the committed table is what the shards use, so
+      # printing it is the cheapest honest view of the partition.
+      - name: Show the partition
         run: |
-          bash scripts/mutation_gate.sh \
-            --measure-weights mutation-weights.txt --out weight-out
-          cat mutation-weights.txt
-      - name: Show the resulting plan
-        run: |
+          set -euo pipefail
           for i in $(seq 0 $((SHARD_COUNT - 1))); do
             bash scripts/mutation_gate.sh \
               --weights mutation-weights.txt --emit-shard-plan "$i/$SHARD_COUNT" \
               | tail -1
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mutation-weights
-          path: mutation-weights.txt
-          retention-days: 7
 
   mutation_gate_shards:
-    needs: mutation_shard_plan
+    needs: [mutation_scope, mutation_shard_plan]
+    if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
+    # 200: the heaviest slice is one file that cannot be split
+    # (`lib/src/testing/storage_conformance_suites.dart`, 193 mutants, ~103
+    # minutes at the ~32 s/mutant this repo measures). GitHub's implicit cap is
+    # 360, and a cap that cancels produces no verdict at all — so the ceiling is
+    # sized to the work and stated here, the way zorphy's and codegen's are.
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
@@ -153,57 +160,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The gate diffs the PR against the merge base, so the full history
-          # (both the base tip and the PR commits) must be present.
+          # The gate diffs against the merge base, so the full history (both the
+          # base tip and the commits under test) must be present.
           fetch-depth: 0
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
       - name: Install dependencies
         run: dart pub get
-      - name: Download the mutant-mass table
-        uses: actions/download-artifact@v4
-        with:
-          name: mutation-weights
-      # Same scoping rule as the aggregate job: only PRs that can affect the
-      # mutation verdict run the (slow) shard sweeps. A test-only / docs-only PR
-      # does not couple to the sweep's runtime.
-      - name: Determine whether the mutation sweep is required
-        id: mutation_scope
+      - name: Resolve the scope this run sweeps
+        id: swept
         run: |
           set -euo pipefail
-          if [ -n "${{ github.base_ref }}" ]; then
-            # PR: the base branch's tip is a real, fetched commit.
-            base="origin/${{ github.base_ref }}"
-          else
-            # Push to master: `origin/master...HEAD` is self-to-self once the
-            # commit is fetched, so compare against what master was before.
-            # `origin/${{ github.base_ref }}` would be a bare `origin/` here —
-            # not a revision — and every shard died on it (exit 128).
-            base="${{ github.event.before }}"
-            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
-            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+          scope="mutation-scope.xml"
+          if [ -z "${{ github.base_ref }}" ]; then
+            # A push sweeps the range it pushed; the whole scope is the PR's job.
+            bash scripts/mutation_gate.sh \
+              --emit-changed-config mutation-out/changed-scope.xml \
+              --base "${{ needs.mutation_scope.outputs.base }}" --head HEAD
+            if ! grep -q '<file>' mutation-out/changed-scope.xml; then
+              echo "scope=" >> "$GITHUB_OUTPUT"
+              echo "the pushed range touches no scoped file — nothing to sweep"
+              exit 0
             fi
+            scope="mutation-out/changed-scope.xml"
           fi
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          changed="$(git diff --name-only "$base"...HEAD || true)"
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
-            echo "required=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "required=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
       - name: Emit shard sweep config
-        if: steps.mutation_scope.outputs.required == 'true'
+        id: emit
+        if: steps.swept.outputs.scope != ''
         run: |
-          bash scripts/mutation_gate.sh \
-            --weights mutation-weights.txt \
-            --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" \
-            shard-config.xml
+          set -euo pipefail
+          if bash scripts/mutation_gate.sh \
+              --scope "${{ steps.swept.outputs.scope }}" \
+              --weights mutation-weights.txt \
+              --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" shard-config.xml; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            # A slice of a small pushed diff owns no files. That is "this push did
+            # not reach your slice", not a red shard — the aggregate still holds
+            # the reports to exactly what was judged.
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
-        if: steps.mutation_scope.outputs.required == 'true'
+        if: steps.emit.outputs.run == 'true'
         run: |
           rm -rf shard-out
           dart run mutation_test -f all -o shard-out shard-config.xml
@@ -216,109 +216,87 @@ jobs:
             printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' \
               > shard-out/mutation-test.xunit.xml
           fi
-          # A shard's slice always contains zero-mutant files (a barrel, a class
-          # with no operator for a mutant to flip), and mutation_test writes a
-          # row only for files that carry mutants. So fill the 0 / 0 rows the
-          # gate's waiver reads for every config file the report never mentions —
-          # whether the sweep wrote a report at all (all-zero shard) or wrote one
-          # for its mutants (mixed shard).
-          report=shard-out/mutation-test-report.html
-          rows="$(mktemp)"
-          grep -o '<file>[^<]*</file>' shard-config.xml \
-            | sed 's:^<file>\(.*\)</file>$:\1:' \
-            | while IFS= read -r f; do
-                if [ -f "$report" ] && grep -qF "\"$f.html\"" "$report"; then
-                  continue
-                fi
-                printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
-              done > "$rows"
-          if [ ! -f "$report" ]; then
+          if [ ! -f shard-out/mutation-test-report.html ]; then
             {
               echo '<html><body><table><tbody>'
-              cat "$rows"
+              grep -o '<file>[^<]*</file>' shard-config.xml \
+                | sed 's:^<file>\(.*\)</file>$:\1:' \
+                | while IFS= read -r f; do
+                    printf '<tr><td width="60%%" class="FileLink">' \
+                      '<a href="%s.html">%s</a></td>' \
+                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
+                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
+                      '</tr>\n' "$f" "$f"
+                  done
               echo '</tbody></table></body></html>'
-            } > "$report"
-          elif [ -s "$rows" ]; then
-            # Appended rows are read by the gate's row scanner, which walks
-            # `class="FileLink"` lines; it does not require valid HTML nesting.
-            cat "$rows" >> "$report"
+            } > shard-out/mutation-test-report.html
           fi
-          rm -f "$rows"
           # Shard ownership manifest for the aggregate union check.
           grep -o '<file>[^<]*</file>' shard-config.xml \
             | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort \
             > shard-out/mutation-shard-files
       - name: 100% mutation gate (shard ${{ matrix.shard }}/$SHARD_COUNT)
-        if: steps.mutation_scope.outputs.required == 'true'
+        if: steps.emit.outputs.run == 'true'
         run: |
-          # `--scope` is the swept config itself, never a recomputation of the
-          # shard. Grading with `--shard i/n` re-derives the slice from the
-          # scope, and the sweep derived it from the MEASURED MASS table: when
-          # the two disagree (they did, on 2026-12-07 — 51 files vs 5) the gate
-          # demands a report for files another shard swept and every shard goes
-          # red with "the report does not include every scoped source file".
-          # The aggregate job still asserts that the union of the shard configs
-          # equals mutation-scope.xml, so nothing is lost by not re-partitioning.
+          # Grade the config the sweep ran, never a re-derived slice: the sweep
+          # partitions the scope, and grading with `--shard` partitions it again
+          # (`zuraffa_mutation_gate` refuses that pairing outright). The path is
+          # repo-relative, like --report.
           bash scripts/mutation_gate.sh \
-            --base "${{ steps.mutation_scope.outputs.base }}" --head HEAD \
+            --base "${{ needs.mutation_scope.outputs.base }}" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
-            --scope shard-config.xml \
-            --require-report
-      # A failing shard IS the survivor list the next kill-test needs. Echo the
-      # survivor rows to the job log and ALWAYS upload the report, so a red gate
-      # is self-serve — no local repro. Never masks the gate's status.
-      - name: Summarize shard survivors (always)
-        if: always() && steps.mutation_scope.outputs.required == 'true'
-        run: bash scripts/summarize_mutation_survivors.sh 'shard-out/*.xunit.xml'
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.mutation_scope.outputs.required == 'true'
+            --require-report \
+            --scope shard-config.xml
+      # Always uploaded: a red shard's manifest is the evidence the aggregate
+      # needs to tell "this shard failed" from "this shard never ran".
+      - name: Upload shard manifest
+        if: always() && steps.emit.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: mutation-shard-${{ matrix.shard }}
           path: shard-out
 
   mutation_gate:
-    needs: mutation_gate_shards
+    needs: [mutation_scope, mutation_gate_shards]
+    # `always()` so a failed shard still reaches the aggregate, which is where the
+    # evidence is checked; the shard's own step already failed the run.
+    if: always() && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
-      # Single source of the shard count — mirrors mutation_gate_shards'
-      # SHARD_COUNT so the aggregate's completeness check cannot drift.
       SHARD_COUNT: 12
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Determine whether the mutation sweep is required
-        id: mutation_scope
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: What this run judged
+        id: expected
         run: |
           set -euo pipefail
-          if [ -n "${{ github.base_ref }}" ]; then
-            # PR: the base branch's tip is a real, fetched commit.
-            base="origin/${{ github.base_ref }}"
-          else
-            # Push to master: compare against what master was before, never a
-            # bare `origin/` (an empty base_ref is not a revision).
-            base="${{ github.event.before }}"
-            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
-            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+          expected="mutation-scope.xml"
+          if [ -z "${{ github.base_ref }}" ]; then
+            bash scripts/mutation_gate.sh \
+              --emit-changed-config expected-scope.xml \
+              --base "${{ needs.mutation_scope.outputs.base }}" --head HEAD
+            if ! grep -q '<file>' expected-scope.xml; then
+              echo "expected=" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
+            expected="expected-scope.xml"
           fi
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          changed="$(git diff --name-only "$base"...HEAD || true)"
-          if printf '%s\n' "$changed" | grep -Eq \
-              '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
-            echo "required=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "required=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "expected=$expected" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
-        if: steps.mutation_scope.outputs.required == 'true'
+        if: steps.expected.outputs.expected != ''
         with:
           pattern: mutation-shard-*
           path: shard-reports
-      - name: Aggregate shard evidence (union == scope, reports fresh)
-        if: steps.mutation_scope.outputs.required == 'true'
+      - name: Aggregate shard evidence (union == what was judged, reports fresh)
+        if: steps.expected.outputs.expected != ''
         run: |
           set -euo pipefail
           head_now="$(git rev-parse HEAD)"
@@ -328,14 +306,21 @@ jobs:
               || { echo "stale shard report in $d"; exit 1; }
             count=$((count + 1))
           done
-          [ "$count" -eq "$SHARD_COUNT" ] \
-            || { echo "expected $SHARD_COUNT shard artifacts, found $count"; exit 1; }
+          # Fewer than SHARD_COUNT is legitimate on a push — a slice of a small
+          # diff owns no file and skips — but zero artifacts for a non-empty
+          # expected set means the evidence is missing, which is a gap.
+          [ "$count" -ge 1 ] \
+            || { echo "no shard produced a report for a non-empty slice"; exit 1; }
           cat shard-reports/mutation-shard-*/mutation-shard-files | LC_ALL=C sort > shard-union.txt
-          grep -o '<file>[^<]*</file>' mutation-scope.xml \
-            | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > scope-files.txt
-          diff scope-files.txt shard-union.txt \
-            || { echo "shard union does not cover the scope manifest exactly"; exit 1; }
-          echo "mutation_gate: shards consistent — $SHARD_COUNT reports cover all $(wc -l < scope-files.txt) scoped files"
+          grep -o '<file>[^<]*</file>' "${{ steps.expected.outputs.expected }}" \
+            | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > expected-files.txt
+          diff expected-files.txt shard-union.txt \
+            || { echo "shard union does not cover what was judged exactly"; exit 1; }
+          echo "mutation_gate: shards consistent — $count reports cover all $(wc -l < expected-files.txt) file(s) judged"
+      - name: The pushed range touched nothing scoped
+        if: steps.expected.outputs.expected == ''
+        run: |
+          echo "mutation_gate: SUPERSEDED — the pushed range judges no scoped file"
 
   # ZFC-018 docs gate: the runnable example is part of the deliverable, so it
   # must build and run. A README that documents an example nobody executes
