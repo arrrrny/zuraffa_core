@@ -1,7 +1,7 @@
-import 'dart:convert';
-
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
+
+import '../canonical_json.dart';
 
 part 'zfa_wal_journal.zorphy.dart';
 
@@ -271,44 +271,10 @@ final class ZfaWalJournal {
   /// The digest is persisted into [ZfaWalRecordKey.recordId] and documented as
   /// canonical, so it MUST be reproducible across the process restarts the WAL
   /// exists to survive. `String.hashCode` is per-isolate randomized in Dart and
-  /// is therefore unusable here; this is a pure-Dart FNV-1a (64-bit) over the
-  /// canonical JSON — no `crypto` dependency (which the Layer 1 dependency
-  /// floor forbids), deterministic for the same input on every isolate/run.
-  static String computeIntentDigest(Map<String, Object?> wire) {
-    final canonical = _canonicalJson(wire);
-    var hash = 0xcbf29ce484222325; // FNV offset basis (64-bit).
-    const prime = 0x100000001b3; // FNV prime (64-bit).
-    const mask = 0xFFFFFFFFFFFFFFFF; // 64-bit wrap.
-    for (final unit in canonical.codeUnits) {
-      hash ^= unit;
-      // Multiply mod 2^64: the product wraps in Dart's 64-bit two's complement
-      // representation, which is the modulo the algorithm asks for.
-      hash = (hash * prime) & mask;
-    }
-    // `BigInt.toUnsigned(64)`: Dart's int is 64-bit *signed*, so the wrapped
-    // product can be negative and `int.toRadixString` would prefix a '-' (a
-    // 17-character digest that is no longer the documented hex key).
-    // `int.toUnsigned(64)` cannot help — it is the identity for a 64-bit int —
-    // so the two's complement goes through BigInt, and `padLeft` fills the
-    // digests whose leading nibbles are zero.
-    return BigInt.from(hash).toUnsigned(64).toRadixString(16).padLeft(16, '0');
-  }
-
-  static String _canonicalJson(Object? value) {
-    if (value is Map) {
-      final entries =
-          value.entries
-              .map(
-                (entry) => MapEntry<String, String>(
-                  jsonEncode(entry.key.toString()),
-                  _canonicalJson(entry.value),
-                ),
-              )
-              .toList()
-            ..sort((a, b) => a.key.compareTo(b.key));
-      return '{${entries.map((entry) => '${entry.key}:${entry.value}').join(',')}}';
-    }
-    if (value is List) return '[${value.map(_canonicalJson).join(',')}]';
-    return jsonEncode(value);
-  }
+  /// is therefore unusable here; the encoding and the pure-Dart FNV-1a (64-bit)
+  /// live with the rest of the canonical-JSON contract in [zfaCanonicalDigest]
+  /// (zuraffa_core#152) — this is the WAL's public name for it, so the digest
+  /// can never drift from the one `ZfaTask.taskId` is built from.
+  static String computeIntentDigest(Map<String, Object?> wire) =>
+      zfaCanonicalDigest(wire);
 }
