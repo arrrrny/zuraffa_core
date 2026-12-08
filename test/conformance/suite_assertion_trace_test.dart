@@ -16,6 +16,13 @@ import 'package:zuraffa_core/testing.dart';
 /// pair reorders it. This is the assertion-strength evidence the scenario
 /// suites alone cannot carry (issue #105, ported from closed PR #103's
 /// `suite_assertion_trace_test.dart` onto dev.7's async record-based seams).
+///
+/// The pins below are therefore intentionally brittle, and their churn is
+/// expected rather than a regression: adding, removing, reordering or
+/// re-wording one assertion in a suite reddens that suite's pinned trace, and
+/// the remedy is to re-pin the trace in the same change. A future editor
+/// treating such a red as breakage would be reverting the very property these
+/// pins exist to hold (issue #132).
 final class _TraceHarness {
   final trace = <String>[];
   final failures = <String>[];
