@@ -1,4 +1,5 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// A test-only entity whose principal key is an ARBITRARY value object.
 ///
@@ -24,7 +25,7 @@ final class Keyed implements ZorphyEntityBase<Object> {
       other is Keyed && zfaKeyedSame(other.key, key) && other.label == label;
 
   @override
-  int get hashCode => Object.hash(label, key);
+  int get hashCode => Object.hash(label, zfaCanonicalKeyText(key));
 
   @override
   String toString() => 'Keyed($key, $label)';

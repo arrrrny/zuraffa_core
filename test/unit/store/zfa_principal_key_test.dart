@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
@@ -32,6 +33,41 @@ void main() {
       // keep that distinction rather than folding int into double.
       expect(zfaCanonicalKeyText(1.0), 'd1.0');
       expect(zfaCanonicalKeyText(null), 'n');
+    });
+
+    test('normalizes signed zero so equal doubles share one text', () {
+      expect(zfaCanonicalKeyText(0.0), zfaCanonicalKeyText(-0.0));
+      expect(zfaCanonicalKeyText(-0.0), 'd0.0');
+    });
+
+    test('refuses non-finite doubles, which have no JSON form', () {
+      for (final value in <double>[
+        double.nan,
+        double.infinity,
+        double.negativeInfinity,
+      ]) {
+        expect(
+          _caughtFailure(() => zfaCanonicalKeyText(value)).code,
+          'key.unsupported',
+        );
+      }
+    });
+
+    test('refuses bytes, which are not a JSON value', () {
+      // `Uint8List` IS a `List<int>`; without an explicit refusal it would
+      // digest exactly like the equivalent int list.
+      expect(
+        _caughtFailure(
+          () => zfaCanonicalKeyText(Uint8List.fromList(<int>[1, 2])),
+        ).code,
+        'key.unsupported',
+      );
+      expect(
+        _caughtFailure(
+          () => zfaPrincipalKeyWireValue(Uint8List.fromList(<int>[1, 2])),
+        ).code,
+        'key.unsupported',
+      );
     });
 
     test('tags DateTime by its UTC instant', () {
@@ -101,13 +137,33 @@ void main() {
       );
     });
 
-    test('inlines a composite key map, preserving declaration order', () {
+    test('envelopes a composite key map, preserving declaration order', () {
       expect(
         zfaEncodePrincipalKey(
           SellerProductDescriptor.instance,
           <String, Object?>{'sellerId': 'acme', 'sku': 'A1'},
         ),
-        <String, Object?>{'sellerId': 'acme', 'sku': 'A1'},
+        <String, Object?>{
+          '@key': <String, Object?>{'sellerId': 'acme', 'sku': 'A1'},
+        },
+      );
+    });
+
+    test('keeps a scalar and a same-shaped composite on distinct wires', () {
+      // The ambiguity the envelope exists for: on Keyed the key field IS
+      // `key`, so without a shape marker `'x'` and `{'key': 'x'}` encode to
+      // the same map and address one row.
+      final scalar = zfaEncodePrincipalKey(KeyedDescriptor.instance, 'x');
+      final composite = zfaEncodePrincipalKey(KeyedDescriptor.instance, {
+        'key': 'x',
+      });
+      expect(scalar, <String, Object?>{'key': 'x'});
+      expect(composite, <String, Object?>{
+        '@key': <String, Object?>{'key': 'x'},
+      });
+      expect(
+        zfaPrincipalKeyDigest(KeyedDescriptor.instance, 'x'),
+        isNot(zfaPrincipalKeyDigest(KeyedDescriptor.instance, {'key': 'x'})),
       );
     });
 
@@ -295,7 +351,7 @@ void main() {
             patchFromWire: (wire) => BoundaryOk(SellerProductPatch(wire)),
           );
       expect(codec.encodeKey(<String, Object?>{'sellerId': 'acme'}), {
-        'sellerId': 'acme',
+        '@key': <String, Object?>{'sellerId': 'acme'},
       });
       expect(
         codec.encodePatch(

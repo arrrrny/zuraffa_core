@@ -25,6 +25,11 @@
 /// is injective by construction (every kind is type-tagged, map entries are
 /// sorted), so it is a *canonical form*, not a hash: no collision is possible,
 /// which is the property an identity needs.
+///
+/// The text is only as injective as the wire it renders, which is why
+/// [zfaEncodePrincipalKey] marks a composite key with a reserved envelope
+/// entry: a scalar `'x'` and the composite `{'key': 'x'}` on a descriptor
+/// whose key field is named `key` would otherwise encode to the same map.
 /// `test/release/principal_key_identity_test.dart` enforces that no persisted
 /// identity path reaches for `.hashCode`.
 ///
@@ -42,10 +47,20 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
+
+/// The reserved entry that marks a key wire as the COMPOSITE shape.
+///
+/// A principal-key field name is a Dart identifier, so it can never contain
+/// `@`: no scalar wrap and no composite component can collide with this entry.
+/// Without it the two shapes share a wire whenever a scalar equals a
+/// single-component map named after the key field (`'x'` vs `{'key': 'x'}`),
+/// and the digest would address one row for two different keys.
+const String _compositeEnvelope = '@key';
 
 /// The canonical, type-tagged text of a principal-key [value].
 ///
@@ -66,10 +81,24 @@ String zfaCanonicalKeyText(Object? value) {
   if (value == null) return 'n';
   if (value is String) return 's${jsonEncode(value)}';
   if (value is int) return 'i$value';
-  if (value is double) return 'd$value';
+  if (value is double) {
+    // `double` is not an equality class as printed: `0.0 == -0.0` but their
+    // texts differ, and a non-finite value has no JSON form at all. Normalize
+    // the signed zero and refuse NaN/Infinity, so the text is injective on
+    // values that compare equal and every accepted value survives jsonEncode.
+    if (!value.isFinite) throw _unsupportedPrincipalKey(value);
+    return 'd${value == 0 ? 0.0 : value}';
+  }
   if (value is bool) return 'b$value';
   if (value is DateTime) return 't${value.toUtc().toIso8601String()}';
   if (value is Enum) return 'e${jsonEncode(value.name)}';
+  if (value is Uint8List) {
+    // A Uint8List IS a List<int>, so the List branch would key bytes exactly
+    // like the equivalent int list. Bytes are not a JSON value and have no
+    // canonical text (a binary key would need a base64 wire form the kernel
+    // does not define), so they are refused rather than silently keyed as ints.
+    throw _unsupportedPrincipalKey(value);
+  }
   if (value is List) {
     return 'l[${value.map(zfaCanonicalKeyText).join(',')}]';
   }
@@ -93,6 +122,11 @@ String zfaCanonicalKeyText(Object? value) {
 Object? zfaPrincipalKeyWireValue(Object? value) {
   if (value is DateTime) return value.toUtc().toIso8601String();
   if (value is Enum) return value.name;
+  if (value is Uint8List) {
+    // See [zfaCanonicalKeyText]: bytes match the List branch but have no
+    // declared key wire form, so they are refused instead of keyed as ints.
+    throw _unsupportedPrincipalKey(value);
+  }
   if (value is List) {
     return <Object?>[
       for (final element in value) zfaPrincipalKeyWireValue(element),
@@ -103,6 +137,13 @@ Object? zfaPrincipalKeyWireValue(Object? value) {
       for (final entry in value.entries)
         entry.key: zfaPrincipalKeyWireValue(entry.value),
     };
+  }
+  if (value is double) {
+    // Same canonicalization as [zfaCanonicalKeyText]: `-0.0` persists as
+    // `0.0`, and a non-finite double is refused because jsonEncode throws on
+    // it at the storage boundary.
+    if (!value.isFinite) throw _unsupportedPrincipalKey(value);
+    return value == 0 ? 0.0 : value;
   }
   if (value == null || value is String || value is num || value is bool) {
     return value;
@@ -117,17 +158,22 @@ Object? zfaPrincipalKeyWireValue(Object? value) {
 /// wire is a map and the boundary validation stays strict and dynamic-free.
 ///
 /// A **composite** key — a `Map<String, Object?>` whose entries are the
-/// components, e.g. `{'sellerId': 'acme', 'sku': 'A1'}` — is inlined in
-/// declaration order, which is the shape `arrrrny/zorphy#843`'s generated
-/// `encodeKey` emits.
+/// components, e.g. `{'sellerId': 'acme', 'sku': 'A1'}` — is carried under the
+/// reserved `@key` envelope entry, in declaration order. The envelope is what
+/// keeps the encoding injective: a field name is a Dart identifier and can
+/// never be `@key`, so a scalar equal to a single-component map named after the
+/// key field cannot collapse onto the composite's wire. (The inner map is the
+/// shape `arrrrny/zorphy#843`'s generated `encodeKey` emits.)
 Map<String, Object?> zfaEncodePrincipalKey(
   ZorphyEntityDescriptor descriptor,
   Object key,
 ) {
   if (key is Map<String, Object?>) {
     return <String, Object?>{
-      for (final entry in key.entries)
-        entry.key: zfaPrincipalKeyWireValue(entry.value),
+      _compositeEnvelope: <String, Object?>{
+        for (final entry in key.entries)
+          entry.key: zfaPrincipalKeyWireValue(entry.value),
+      },
     };
   }
   return <String, Object?>{
@@ -139,21 +185,43 @@ Map<String, Object?> zfaEncodePrincipalKey(
 ///
 /// The exact inverse of [zfaEncodePrincipalKey]:
 ///
+/// - a single entry named `@key` is a **composite** key and answers its
+///   components map;
 /// - a single entry named after [ZorphyEntityDescriptor.principalKeyField] is a
 ///   **scalar** key and answers that value;
-/// - any other non-empty map is a **composite** key and answers the map itself;
+/// - any other non-empty map is a legacy **composite** key (a wire written
+///   before the envelope existed) and answers the map itself;
 /// - an empty map, or a single entry holding `null`, is a violation — a
 ///   principal key is never absent. A [BoundaryErr] is answered, never a throw,
 ///   so a corrupt row cannot cross this boundary as a raw cast (AGENTS.md rule 4).
 ///
-/// The one ambiguous shape is a composite whose only component is named after
-/// the descriptor's key field; it decodes as a scalar, and that answer is pinned
-/// by test rather than left to chance.
+/// A raw (unenveloped) wire whose only component is named after the
+/// descriptor's key field is the one shape that still decodes as a scalar; it
+/// is pinned by test rather than left to chance, and an encoded composite never
+/// has that shape because it is enveloped.
 ZorphyBoundaryResult<Object> zfaDecodePrincipalKey(
   ZorphyEntityDescriptor descriptor,
   Map<String, Object?> wire,
 ) {
   final fieldName = descriptor.principalKeyField.name;
+  if (wire.length == 1 && wire.containsKey(_compositeEnvelope)) {
+    final components = wire[_compositeEnvelope];
+    if (components is Map<String, Object?> && components.isNotEmpty) {
+      return BoundaryOk<Object>(components);
+    }
+    return BoundaryErr<Object>(
+      targetType: descriptor.typeName,
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/$_compositeEnvelope',
+          expected: 'a non-empty composite principal key',
+          actual: components == null
+              ? 'null'
+              : ZorphyPatchWire.describe(components),
+        ),
+      ],
+    );
+  }
   if (wire.length == 1 && wire.containsKey(fieldName)) {
     final value = wire[fieldName];
     if (value != null) return BoundaryOk<Object>(value);

@@ -760,9 +760,9 @@ const _keyMatrix = <KeyRow>[
   ),
   KeyRow(
     kind: 'Map<String, V>',
-    storeBucket: KeyEnforced('m{"x":i1}'),
-    outboxKeyWire: KeyEnforced('{"x":1}'),
-    linkFrame: KeyEnforced('m{"x":i1}'),
+    storeBucket: KeyEnforced('m{"@key":m{"x":i1}}'),
+    outboxKeyWire: KeyEnforced('{"@key":{"x":1}}'),
+    linkFrame: KeyEnforced('m{"@key":m{"x":i1}}'),
     walTaskIdentity: KeyOmitted(
       reason:
           'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
@@ -846,9 +846,9 @@ const _keyMatrix = <KeyRow>[
   ),
   KeyRow(
     kind: 'Map<String, enum>',
-    storeBucket: KeyEnforced('m{"tier":s"pro"}'),
-    outboxKeyWire: KeyEnforced('{"tier":"pro"}'),
-    linkFrame: KeyEnforced('m{"tier":s"pro"}'),
+    storeBucket: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
+    outboxKeyWire: KeyEnforced('{"@key":{"tier":"pro"}}'),
+    linkFrame: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
     walTaskIdentity: KeyOmitted(
       reason:
           'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '

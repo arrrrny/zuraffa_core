@@ -58,7 +58,7 @@ void main() {
           'sellerId': 'acme',
           'sku': 'A1',
         }),
-        'm{"sellerId":s"acme","sku":s"A1"}',
+        'm{"@key":m{"sellerId":s"acme","sku":s"A1"}}',
       );
       expect(zfaPrincipalKeyDigest(KeyedDescriptor.instance, 7), 'm{"key":i7}');
       expect(
