@@ -3,7 +3,12 @@
 #
 # Three byte-identical copies: zorphy, zuraffa_core, zuraffa_codegen. Edit all
 # three in one change — the same rule `ci_queue_janitor.sh` follows — and check
-# with `md5 -q scripts/ci_failure_triage.sh` across the three trees.
+# with `md5 -q scripts/ci_failure_triage.sh` across the three trees. The copies
+# diverge right now, all three over one close-query fix: it landed first in
+# zorphy (issue #839, PR #840), then in zuraffa_core (issue #144), while
+# zuraffa_codegen still holds the pre-fix blob (issue #218). `md5 -q` matches
+# again only once every copy carries this same file, header included — zorphy's
+# copy still words its divergence note from zorphy's side.
 #
 # The mutation ratchet proved the shape: a scheduled job that finds what is
 # broken, writes it down where a human will see it, and needs no one watching.
@@ -427,10 +432,16 @@ try:
     runs = json.load(sys.stdin)
 except ValueError:
     runs = []
+# gh answers an array, but a proxy error page or a shape change must read as
+# "nothing recovered yet" rather than abort the whole pass.
+if not isinstance(runs, list):
+    runs = []
 # Both stamps are gh own `createdAt`, so they carry the same timezone and the
 # newest-first order is the one gh returned.
 recovered = []
 for run in runs:
+    if not isinstance(run, dict):
+        continue
     when = parse(run.get("createdAt"))
     if when is not None and when > since:
         recovered.append(run)

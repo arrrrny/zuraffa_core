@@ -259,15 +259,73 @@ esac
   ProcessResult runTriage(
     String binPath, {
     Map<String, String> extraEnv = const <String, String>{},
+    List<String> extraArgs = const <String>[],
   }) => Process.runSync(
     'bash',
-    [script, '--repo', 'arrrrny/zuraffa_core'],
+    [script, '--repo', 'arrrrny/zuraffa_core', ...extraArgs],
     environment: <String, String>{
       'PATH': '$binPath:${Platform.environment['PATH'] ?? ''}',
       'TRIAGE_FIXTURE': fixture.path,
       ...extraEnv,
     },
   );
+
+  group('usage contract', () {
+    test('the script is executable', () {
+      final mode = FileStat.statSync(script).mode;
+      // 0x40 is 0o100 — the owner execute bit alone. 0o111 (0x49) also passed a
+      // mode that had lost u+x but kept g+x or o+x.
+      expect(mode & 0x40, isNot(0), reason: 'expected the owner execute bit');
+    });
+
+    test('no arguments fails closed with exit 2', () {
+      final result = Process.runSync(
+        'bash',
+        <String>[script],
+        environment: <String, String>{'GITHUB_REPOSITORY': ''},
+      );
+
+      expect(result.exitCode, 2);
+      expect(result.stderr.toString(), contains('--repo'));
+    });
+
+    test('an unknown argument fails closed with exit 2', () {
+      final result = Process.runSync('bash', <String>[
+        script,
+        '--repo',
+        'owner/name',
+        '--not-a-flag',
+      ]);
+
+      expect(result.exitCode, 2);
+      expect(result.stderr.toString(), contains('unknown argument'));
+    });
+
+    test('every invocation shape the workflow uses is accepted', () {
+      // Driven through the fixture `gh`, not the live one: `--dry-run` guards
+      // only the label and the close, so any other shape here would spend real
+      // API round-trips on a repository that does not exist.
+      final bin = install(const <(int, String)>[]);
+
+      final result = runTriage(
+        bin,
+        extraArgs: const <String>[
+          '--since-hours',
+          '24',
+          '--max-issues',
+          '3',
+          '--dry-run',
+        ],
+      );
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(
+        result.stderr.toString(),
+        isNot(contains('unknown argument')),
+        reason: 'the workflow passes exactly this shape',
+      );
+    });
+  });
 
   group('recovery close pass', () {
     test('a recovered failure closes its own issue', () {
