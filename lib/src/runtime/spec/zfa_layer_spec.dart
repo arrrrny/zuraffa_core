@@ -6,11 +6,16 @@
 /// are wired. The variant sub-descriptors are enums (value semantics, exhaustive
 /// `switch`); the structural sub-descriptors are Zorphy value archetypes.
 ///
-/// The one exception is [ZfaPersistenceDescriptor]: it carries per-target
-/// metadata (a Hive box name, SQLite table names, a WAL directory), which a
-/// bare enum cannot express, so it is a sealed Zorphy union (zuraffa_core#76,
-/// row 6) — its four leaves are generated `@ZorphyValue` archetypes with value
-/// equality and a wire codec.
+/// Three of them are sealed Zorphy unions rather than enums or plain
+/// archetypes, because a bare enum cannot carry what each one has to: the
+/// per-target metadata of [ZfaPersistenceDescriptor] (a Hive box name, SQLite
+/// table names, a WAL directory; zuraffa_core#76, row 6), and — now that the
+/// bootstrap carries policies instead of `bool` flags (ZFC-D1, #154) —
+/// [ZfaSingletonPolicy] (`eager` / `lazy`) and [ZfaRecoveryPolicy]
+/// (`recoverOnStartup` / `deferRecovery`). Their leaves are generated
+/// `@ZorphyValue` archetypes with value equality and a wire codec.
+/// [ZfaTaskRecoveryOutcome] is the one plain archetype this file adds beside
+/// them: the typed per-task row a generated bootstrap reports recovery into.
 ///
 /// The structural descriptors are archetypes, not hand-written value objects:
 /// a class whose entire content is fields with equality, `hashCode` and

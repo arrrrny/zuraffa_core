@@ -12,10 +12,12 @@
 // descriptor, or a `bool` parameter on `ZfaSupervisor.registerUseCase` /
 // `ZfaWalJournal.appendIntent`, is exactly the drift the fleet rule stops.
 //
-// Parsing is source-level through `package:analyzer` (a dev dependency, so the
+// Parsing is AST-level through `package:analyzer` (a dev dependency, so the
 // runtime dependency floor in `dependency_boundary_test.dart` is untouched) so
-// the check sees the real AST instead of a regex over the whole file that a
-// far-away declaration could satisfy.
+// the gate reads the declared type node rather than regexing declaration text:
+// `final bool eager = true;` and `bool? eager;` are as bool-typed as a bare
+// `bool eager;`, while a `bool` that merely appears in a method body or inside
+// a `void Function(bool)` parameter type is not a parameter type at all.
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -30,44 +32,46 @@ Iterable<AstNode> walk(AstNode root) sync* {
   }
 }
 
-/// The source text of the `class [className]` declaration in [source], or
-/// `null` when the class is absent.
-String? classSource(String source, String className) {
+/// The `class [className]` declaration in [source], or `null` when the class
+/// is absent.
+ClassDeclaration? classDeclaration(String source, String className) {
   for (final node in walk(parseString(content: source).unit)) {
     if (node is ClassDeclaration &&
         node.namePart.typeName.lexeme == className) {
-      return node.toSource();
+      return node;
     }
   }
   return null;
 }
 
-/// The source text of every declaration named [memberName] in [source].
-List<String> memberSources(String source, String memberName) {
-  final found = <String>[];
-  for (final node in walk(parseString(content: source).unit)) {
-    if (node is MethodDeclaration && node.name.lexeme == memberName) {
-      found.add(node.toSource());
-    }
-  }
-  return found;
-}
+/// Every method declaration named [methodName] in [source].
+List<MethodDeclaration> methodDeclarations(String source, String methodName) =>
+    [
+      for (final node in walk(parseString(content: source).unit))
+        if (node is MethodDeclaration && node.name.lexeme == methodName) node,
+    ];
 
-/// The `bool` field declarations a class body carries, as their names.
+/// Whether [type] is a declared `bool` — `bool` or `bool?`.
 ///
-/// The declaration text comes from `AstNode.toSource()`, which serializes a
-/// class body onto one line — hence the `{`/`;`/whitespace prefix instead of a
-/// line anchor.
-List<String> boolFields(String classSource) => RegExp(
-  r'(?:^|[{;\s])(?:static\s+)?(?:final\s+|const\s+|late\s+)*bool\s+([A-Za-z_]\w*)\s*;',
-  multiLine: true,
-).allMatches(classSource).map((m) => m.group(1)!).toList();
+/// The nullability marker is a separate `question` token, so `bool?` matches
+/// the same `NamedType`; a function type's *return* type is what a parameter
+/// carries here, so `void Function(bool x) f` is a `void` parameter.
+bool isBoolType(TypeAnnotation? type) =>
+    type is NamedType && type.name.lexeme == 'bool';
 
-/// The `bool` parameters a method declaration carries, as their names.
-List<String> boolParameters(String methodSource) => RegExp(
-  r'(?:^|[(,;{\s])bool\s+([A-Za-z_]\w*)',
-  multiLine: true,
-).allMatches(methodSource).map((m) => m.group(1)!).toList();
+/// The `bool`-typed fields declared directly on [node], as their names.
+List<String> boolFields(ClassDeclaration node) => [
+  for (final field in node.body.members.whereType<FieldDeclaration>())
+    if (isBoolType(field.fields.type))
+      for (final variable in field.fields.variables) variable.name.lexeme,
+];
+
+/// The `bool`-typed parameters of [parameters], as their names.
+List<String> boolParameters(FormalParameterList? parameters) => [
+  for (final parameter in parameters?.parameters ?? const <FormalParameter>[])
+    if (isBoolType(parameter.type))
+      if (parameter.name case final name?) name.lexeme,
+];
 
 void main() {
   final specSource = File('lib/src/runtime/spec/zfa_layer_spec.dart')
@@ -80,18 +84,22 @@ void main() {
 
   group('no `bool` policy parameter on the bootstrap path (#154)', () {
     test('ZfaDiBootstrapDescriptor carries policies, not flags', () {
-      final descriptor = classSource(specSource, r'$ZfaDiBootstrapDescriptor');
+      final descriptor = classDeclaration(
+        specSource,
+        r'$ZfaDiBootstrapDescriptor',
+      );
       expect(
         descriptor,
         isNotNull,
         reason: 'the descriptor must be found for this gate to mean anything',
       );
       expect(boolFields(descriptor!), isEmpty);
-      expect(descriptor, contains('ZfaSingletonPolicy singletonPolicy;'));
-      expect(descriptor, contains('ZfaRecoveryPolicy recoveryPolicy;'));
+      final declaration = descriptor.toSource();
+      expect(declaration, contains('ZfaSingletonPolicy singletonPolicy;'));
+      expect(declaration, contains('ZfaRecoveryPolicy recoveryPolicy;'));
       // The two flags this replaced stay gone.
-      expect(descriptor, isNot(contains('eagerSingletons')));
-      expect(descriptor, isNot(contains('recoverOnStartup: bool')));
+      expect(declaration, isNot(contains('eagerSingletons')));
+      expect(declaration, isNot(contains('recoverOnStartup: bool')));
     });
 
     test('ZfaSingletonPolicy and ZfaRecoveryPolicy exist, generated as sealed '
@@ -107,50 +115,105 @@ void main() {
     });
 
     test('ZfaSupervisor.registerUseCase takes no `replaySafe: bool`', () {
-      final methods = memberSources(supervisorSource, 'registerUseCase');
-      final declaration = methods.firstWhere(
-        (m) => m.contains('void registerUseCase'),
-        orElse: () => '',
-      );
+      final declarations = methodDeclarations(
+        supervisorSource,
+        'registerUseCase',
+      ).where((m) => m.toSource().contains('void registerUseCase'));
       expect(
-        declaration,
+        declarations,
         isNotEmpty,
         reason: 'the method must be found for this gate to mean anything',
       );
-      expect(boolParameters(declaration), isEmpty);
-      expect(declaration, isNot(contains('replaySafe')));
+      for (final declaration in declarations) {
+        expect(boolParameters(declaration.parameters), isEmpty);
+        expect(declaration.toSource(), isNot(contains('replaySafe')));
+      }
     });
 
     test('ZfaWalJournal.appendIntent takes no `replaySafe: bool`', () {
-      final methods = memberSources(journalSource, 'appendIntent');
-      expect(methods, isNotEmpty);
-      for (final method in methods) {
-        expect(boolParameters(method), isEmpty);
-        expect(method, isNot(contains('bool replaySafe')));
+      final declarations = methodDeclarations(journalSource, 'appendIntent');
+      expect(declarations, isNotEmpty);
+      for (final declaration in declarations) {
+        expect(boolParameters(declaration.parameters), isEmpty);
+        expect(declaration.toSource(), isNot(contains('bool replaySafe')));
       }
     });
 
     group('the gate is not vacuous', () {
-      test('a bool field on the descriptor is flagged', () {
-        final flagged = classSource(
-          'class \$ZfaDiBootstrapDescriptor {\n'
-              '  final String entrypoint;\n'
-              '  final bool eagerSingletons;\n'
-              '}',
+      List<String> fieldsOf(String body) => boolFields(
+        classDeclaration(
+          'class \$ZfaDiBootstrapDescriptor {\n$body\n}',
           r'$ZfaDiBootstrapDescriptor',
-        );
-        expect(boolFields(flagged!), <String>['eagerSingletons']);
+        )!,
+      );
+
+      List<String> registerUseCaseParameters(String declaration) =>
+          boolParameters(
+            methodDeclarations(
+              'class ZfaSupervisor {\n  $declaration\n}',
+              'registerUseCase',
+            ).single.parameters,
+          );
+
+      test('a bare bool field on the descriptor is flagged', () {
+        expect(fieldsOf('  final bool eagerSingletons;'), <String>[
+          'eagerSingletons',
+        ]);
+      });
+
+      test('an initialized bool field is flagged', () {
+        expect(fieldsOf('  final bool eagerSingletons = true;'), <String>[
+          'eagerSingletons',
+        ]);
+      });
+
+      test('a nullable bool field is flagged', () {
+        expect(fieldsOf('  bool? eagerSingletons;'), <String>[
+          'eagerSingletons',
+        ]);
       });
 
       test('a bool parameter on registerUseCase is flagged', () {
-        final flagged = memberSources(
-          'class ZfaSupervisor {\n'
-              '  void registerUseCase(String intentName, '
-              '{bool replaySafe = false}) {}\n'
-              '}',
-          'registerUseCase',
+        expect(
+          registerUseCaseParameters(
+            'void registerUseCase(String intentName, '
+            '{bool replaySafe = false}) {}',
+          ),
+          <String>['replaySafe'],
         );
-        expect(boolParameters(flagged.single), <String>['replaySafe']);
+      });
+
+      test('a nullable bool parameter is flagged', () {
+        expect(
+          registerUseCaseParameters(
+            'void registerUseCase(String intentName, '
+            '{bool? replaySafe}) {}',
+          ),
+          <String>['replaySafe'],
+        );
+      });
+
+      test('a bool local in the body is not a parameter', () {
+        expect(
+          registerUseCaseParameters(
+            'void registerUseCase(String intentName) {\n'
+            '    bool replayed = false;\n'
+            '    if (replayed) registerUseCase(intentName);\n'
+            '  }',
+          ),
+          isEmpty,
+        );
+      });
+
+      test('a bool inside a function-typed parameter is not the parameter '
+          'type', () {
+        expect(
+          registerUseCaseParameters(
+            'void registerUseCase(void Function(bool replayed) '
+            'onIntent) {}',
+          ),
+          isEmpty,
+        );
       });
     });
   });
