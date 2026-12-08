@@ -8,8 +8,9 @@ lib/src/durable/idempotency/zfa_idempotency_store.dart 64
 lib/src/durable/store/fault_injecting_store_adapter.dart 10
 lib/src/durable/store/in_memory_zfa_store.dart 8
 lib/src/durable/store/zfa_document.dart 2
+lib/src/durable/store/zfa_principal_key.dart 20
 lib/src/durable/store/zfa_query.dart 3
-lib/src/durable/store/zfa_store.dart 26
+lib/src/durable/store/zfa_store.dart 28
 lib/src/durable/store/zfa_store_adapter.dart 2
 lib/src/durable/store/zfa_type_registry.dart 2
 lib/src/durable/supervisor/zfa_supervisor.dart 17

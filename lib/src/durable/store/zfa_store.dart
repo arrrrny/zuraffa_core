@@ -4,6 +4,7 @@ import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/signals/zfa_signals.dart';
 import 'zfa_document.dart';
+import 'zfa_principal_key.dart';
 import 'zfa_query.dart';
 import 'zfa_type_registry.dart';
 
@@ -49,8 +50,17 @@ final class ZfaStore {
   /// silently overwriting the other, and `read`/`patch`/`delete` resolving the
   /// wrong record. The principal-key field name is part of the bucket identity
   /// so each descriptor's entities live in their own space (ZFC-008).
-  final Map<(String, String), Map<Object, Object>> _data =
-      <(String, String), Map<Object, Object>>{};
+  ///
+  /// Within a bucket a row is keyed by [zfaPrincipalKeyDigest] — the canonical
+  /// text of the key's wire form (#150), never the raw `Object`. A raw key
+  /// compares by identity when it is a `List`/`Map`, so two equal composite keys
+  /// built separately were two rows and a replica could never find the row the
+  /// origin wrote. Keys are therefore *digested through the descriptor*:
+  /// `read`/`patch`/`delete` accept the same `Object key` a caller passes to
+  /// `upsert`, digest it identically, and a key that merely prints alike (`1`
+  /// vs `'1'`) stays a different row.
+  final Map<(String, String), Map<String, Object>> _data =
+      <(String, String), Map<String, Object>>{};
 
   /// The registry this store resolves descriptors through.
   ZfaTypeRegistry get registry => _registry;
@@ -68,12 +78,15 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
     T entity,
   ) {
-    final key = descriptor.principalKeyOf(entity);
+    final digest = zfaPrincipalKeyDigest(
+      descriptor,
+      descriptor.principalKeyOf(entity),
+    );
     final bucket = _data.putIfAbsent(
       _bucketKeyFor(descriptor),
-      () => <Object, Object>{},
+      () => <String, Object>{},
     );
-    bucket[key] = entity;
+    bucket[digest] = entity;
     _bump();
   }
 
@@ -88,7 +101,7 @@ final class ZfaStore {
     _revision.value;
     final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return null;
-    return bucket[key] as T?;
+    return bucket[zfaPrincipalKeyDigest(descriptor, key)] as T?;
   }
 
   /// Reads every entity of [descriptor]'s type as a growable list.
@@ -116,10 +129,11 @@ final class ZfaStore {
   ) {
     final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return null;
-    final current = bucket[key] as T?;
+    final digest = zfaPrincipalKeyDigest(descriptor, key);
+    final current = bucket[digest] as T?;
     if (current == null) return null;
     final next = descriptor.applyPatch(current, patch);
-    bucket[key] = next;
+    bucket[digest] = next;
     _bump();
     return next;
   }
@@ -132,7 +146,7 @@ final class ZfaStore {
   ) {
     final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return false;
-    final removed = bucket.remove(key);
+    final removed = bucket.remove(zfaPrincipalKeyDigest(descriptor, key));
     if (removed == null) return false;
     _bump();
     return true;
