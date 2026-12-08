@@ -781,27 +781,40 @@ void main() {
       },
     );
 
-    test('a compensation whose mark is fenced reports the lost lease', () async {
-      final storage = _FlakyStorage(InMemoryTaskStorage());
-      final task = _task('mark-fenced', <ZfaTaskPhase<Object?, Object?>>[
-        _phase(
-          'one',
-          body: (_) async => const Ok<Object?, AppFailure>(1),
-          compensate: (output, _) async => const Ok<void, AppFailure>(null),
-        ),
-        _phase(
-          'two',
-          body: (_) async => throw AppFailure.storage(message: 'disk'),
-        ),
-      ]);
-      final runner = ZfaTaskRunner(storage: storage, ownerId: _ownerA);
-      // phase one commits (1), phase two pends (2), the compensation mark is 3.
-      storage.failCheckpointWrite.add(3);
+    test(
+      'a compensation whose mark is fenced reports the lost lease',
+      () async {
+        final storage = _FlakyStorage(InMemoryTaskStorage());
+        final task = _task('mark-fenced', <ZfaTaskPhase<Object?, Object?>>[
+          _phase(
+            'one',
+            body: (_) async => const Ok<Object?, AppFailure>(1),
+            compensate: (output, _) async => const Ok<void, AppFailure>(null),
+          ),
+          _phase(
+            'two',
+            body: (_) async => throw AppFailure.storage(message: 'disk'),
+          ),
+        ]);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _ownerA);
+        // writes: phase one pending (1), phase one committed (2), phase two
+        // pending (3), and the compensation mark on phase one (4).
+        storage.failCheckpointWrite.add(4);
 
-      final outcome = await runner.runOrResume(task, ZfaContext.root());
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
 
-      expect(outcome.errorOrNull!.code, 'task_lease_superseded');
-    });
+        expect(outcome.errorOrNull!.code, 'task_lease_superseded');
+        expect(
+          (await storage.loadCheckpoints(task.taskId))
+              .firstWhere((checkpoint) => checkpoint.phaseIndex == 0)
+              .status,
+          ZfaCheckpointStatus.committed,
+          reason:
+              'the fenced mark never lands, so the phase still reads as '
+              'awaiting compensation',
+        );
+      },
+    );
 
     test(
       'a reverse sweep that cannot write its aborting status stops there',
@@ -840,6 +853,75 @@ void main() {
         expect(outcome.errorOrNull!.code, 'task_lease_superseded');
       },
     );
+
+    test('a retry that fails again reports the compensation failure', () async {
+      final storage = InMemoryTaskStorage();
+      final task = _task('retry-fails', <ZfaTaskPhase<Object?, Object?>>[
+        _phase(
+          'one',
+          body: (_) async => const Ok<Object?, AppFailure>(1),
+          compensate: (output, _) async =>
+              throw AppFailure.storage(message: 'refund still down'),
+        ),
+      ]);
+      await storage.upsertTask(
+        _recordFor(task, status: ZfaTaskStatus.compensationFailed),
+      );
+      await storage.saveCheckpoint(
+        _checkpointFor(
+          task,
+          0,
+          status: ZfaCheckpointStatus.committed,
+          wireOutput: const <String, Object?>{'n': 1},
+        ),
+        ownerId: _ownerA,
+      );
+
+      final outcome = await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _ownerB,
+        registry: _registryFor(task),
+      ).resumeOne((await storage.loadTask(task.taskId))!, ZfaContext.root());
+
+      expect(outcome.result.errorOrNull, isA<CompositeAbortFailure>());
+      expect(outcome.result.errorOrNull!.message, 'resumed_compensation_retry');
+      expect(
+        outcome.status,
+        ZfaTaskStatus.compensationFailed,
+        reason: 'a retry that fails again parks the task once more',
+      );
+    });
+
+    test('a long phase renews its own lease', () async {
+      final storage = InMemoryTaskStorage();
+      final clock = ZfaVirtualClock(17);
+      final start = clock.nowMillis;
+      var renewed = false;
+      final task = _task('long-phase', <ZfaTaskPhase<Object?, Object?>>[
+        _phase(
+          'only',
+          body: (runtime) async {
+            clock.advance(const Duration(seconds: 10));
+            renewed = await runtime.renewLease();
+            return const Ok<Object?, AppFailure>(1);
+          },
+        ),
+      ]);
+
+      final outcome = await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _ownerA,
+        leaseDuration: const Duration(seconds: 30),
+      ).runOrResume(task, ZfaContext.root(clock: clock));
+
+      expect(outcome.valueOrNull, 1);
+      expect(renewed, isTrue);
+      expect(
+        (await storage.loadTask(task.taskId))!.leaseExpiresAtMillis,
+        start + const Duration(seconds: 40).inMilliseconds,
+        reason: 'the phase extended the lease from the instant it ran at',
+      );
+    });
 
     test(
       'a parked task whose compensations all landed settles aborted',
