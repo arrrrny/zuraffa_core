@@ -14,7 +14,7 @@ dev_dependencies:
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model instead of three
   # forked scripts.
-  zuraffa_mutation_gate: ^0.6.0
+  zuraffa_mutation_gate: ^0.7.0
   analyzer: ^14.7.0
   path: ^1.9.1
   zorphy: ^3.3.1
