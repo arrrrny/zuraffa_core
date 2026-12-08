@@ -76,6 +76,12 @@ changed="$(git diff --name-only "$base"...HEAD || true)"
 # Files whose content IS the verdict: a change here can introduce or remove a
 # mutant, or change the meaning of the sweep itself.
 #
+# The weights table is one of them, and it is not a source: it is the *partition*
+# the shards are held to, so an edit that moves one file's mass re-plans every
+# slice without touching a single mutant. Left ungated, a table-only diff
+# reported `required=false`, and the plan job that would have shown the new
+# partition — the proof the aggregate rests on — never ran (issue #130).
+#
 # Deliberately repository-neutral — any `lib/` tree at any depth, any scope
 # manifest (handled below, by content), both registries and every gate script —
 # so the same file serves
@@ -87,7 +93,7 @@ if [ ${#prefixes[@]} -gt 0 ]; then
 else
     lib_alternation='(^|/)lib/'
 fi
-gated="${lib_alternation}"'|mutation-sweep-backlog\.txt$|mutation-exclusion-probes\.txt$|scripts/mutation_(gate|test_command|tree_guard|scope_delta)\.sh$'
+gated="${lib_alternation}"'|mutation-weights\.txt$|mutation-sweep-backlog\.txt$|mutation-exclusion-probes\.txt$|scripts/mutation_(gate|test_command|tree_guard|scope_delta)\.sh$'
 
 if printf '%s\n' "$changed" | grep -Eq "$gated"; then
     echo "required=true"

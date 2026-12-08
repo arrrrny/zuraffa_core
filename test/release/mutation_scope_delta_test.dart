@@ -74,6 +74,7 @@ void main() {
         _manifest(files: ['lib/src/aaa.dart', 'lib/src/mmm.dart']),
       );
       _write(root, 'mutation-sweep-backlog.txt', 'lib/src/zzz.dart\tslow\n');
+      _write(root, 'mutation-weights.txt', 'lib/src/aaa.dart 27\n');
       _git(root, ['add', '-A']);
       _git(root, ['commit', '-q', '-m', 'base']);
     });
@@ -189,6 +190,24 @@ void main() {
 
       expect(result.exitCode, 0);
       expect((result.stdout as String).trim(), 'required=true');
+    });
+
+    test('a weights-table change requires the sweep', () {
+      // The partition is computed FROM this table, so a table-only edit changes
+      // which slice owns what: the plan the aggregate holds the shards to is
+      // stale the moment a mass moves. A diff that reaches no scoped source
+      // still changed the proof, so it must re-prove it (issue #130).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({'mutation-weights.txt': 'lib/src/aaa.dart 28\n'}, 'weights move');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0);
+      expect(
+        (result.stdout as String).trim(),
+        'required=true',
+        reason: 'the shard plan reads the table the diff just changed',
+      );
     });
 
     test('an unresolvable base fails closed with exit 2', () {
