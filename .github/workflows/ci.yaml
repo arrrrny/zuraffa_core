@@ -150,7 +150,13 @@ jobs:
     # minutes at the ~32 s/mutant this repo measures). GitHub's implicit cap is
     # 360, and a cap that cancels produces no verdict at all — so the ceiling is
     # sized to the work and stated here, the way zorphy's and codegen's are.
-    timeout-minutes: 200
+    # No `timeout-minutes`: a shard inherits GitHub's 360-minute ceiling.
+    # The old 200 (60 in zuraffa_codegen) killed shards that were still
+    # sweeping — and killed ones that had *hung* even later. A job-level cap
+    # cannot tell those apart, and the killed shard loses every mutant it had
+    # already proved. Hangs are bounded where they actually happen now: the
+    # scope's `<command timeout="900">` caps one mutant, and the gate grades a
+    # timeout as "not killed" instead of as a kill.
     strategy:
       fail-fast: false
       matrix:

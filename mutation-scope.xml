@@ -285,6 +285,6 @@
     <regex pattern="async \{\n    _delivered\.add\(entryId\)" dotAll="true"/>
   </exclude>
   <commands>
-    <command group="test" expected-return="0" working-directory=".">dart test -j 2 test</command>
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test</command>
   </commands>
 </mutations>
