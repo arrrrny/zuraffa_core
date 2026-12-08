@@ -126,6 +126,7 @@ void main() {
         deadline: a.deadline,
         cancellation: a.cancellation,
         budget: a.budget,
+        ids: a.ids,
       );
       expect(a, b);
       expect(a.hashCode, b.hashCode);
@@ -220,16 +221,20 @@ void main() {
     });
 
     test('trace and span ids are 16-char hex, span derived from trace', () {
-      final ctx = ZfaContext.root();
+      // A pinned clock is what makes the derivation observable: the default
+      // source reads the context clock, so two ids minted under one instant
+      // differ only by their slot.
+      final ctx = ZfaContext.root(clock: ZfaVirtualClock(155));
       expect(ctx.traceId.length, 16);
       expect(ctx.spanId.length, 16);
       int.parse(ctx.traceId, radix: 16);
       int.parse(ctx.spanId, radix: 16);
-      // span is _newId(now, 1) right after trace _newId(now, 0): the
-      // counter advances by one and the salt by one, so span - trace == 5.
+      // Both ids come from the clock-bound default source at one pinned
+      // instant, so the trace takes the first slot and the span the next one:
+      // span - trace == 1.
       final delta =
           int.parse(ctx.spanId, radix: 16) - int.parse(ctx.traceId, radix: 16);
-      expect(delta, 5);
+      expect(delta, 1);
     });
 
     test('toString reports trace and span ids', () {
@@ -237,10 +242,14 @@ void main() {
       expect(ctx.toString(), contains(ctx.traceId));
     });
 
-    test('rapid root constructions produce unique trace and span ids', () {
+    test('successive root constructions under an advancing clock are unique', () {
+      // The default source is a function of the clock, so uniqueness is bought
+      // by time advancing — never by an isolate-wide counter. A ticking clock
+      // makes that contract deterministic instead of a wall-clock race.
+      final clock = _TickingClock(DateTime.utc(2026, 1, 1));
       final ids = <String>{};
       for (var i = 0; i < 100; i++) {
-        final ctx = ZfaContext.root();
+        final ctx = ZfaContext.root(clock: clock);
         ids.add(ctx.traceId);
         ids.add(ctx.spanId);
       }
@@ -392,7 +401,9 @@ void main() {
         clock: clock,
       );
       expect(ctx.traceId, 'trace-explicit');
-      expect(ctx.spanId, 'trace-explicit'); // span defaults to the trace id
+      // A root span is a span: it never aliases the trace it belongs to, not
+      // even when the caller pins the trace id (zuraffa_core#155).
+      expect(ctx.spanId, isNot('trace-explicit'));
       expect(ctx.cancellation, same(token));
       expect(ctx.clock, same(clock));
       expect(
@@ -574,6 +585,7 @@ void main() {
         costLedger: ledger,
         metadata: child.metadata,
         clock: parent.clock,
+        ids: parent.ids,
       );
       expect(child, rebuilt);
       expect(child.hashCode, rebuilt.hashCode);
@@ -592,4 +604,148 @@ void main() {
       expect(cleanup.budget.maxTokens, 0);
     });
   });
+
+  // zuraffa_core#155 — root identity comes from the id service and the clock,
+  // never from the wall clock, and a root span is always a span.
+  group('ZfaContext.root identity source', () {
+    test('two roots under one virtual clock and one id service mint identical '
+        'ids', () {
+      final clock = ZfaVirtualClock(155);
+
+      final first = ZfaContext.root(clock: clock, ids: _ScriptedIds());
+      final second = ZfaContext.root(clock: clock, ids: _ScriptedIds());
+
+      expect(first.traceId, second.traceId);
+      expect(first.spanId, second.spanId);
+      expect(first.traceId, 'seq-0');
+      expect(first.spanId, 'seq-1');
+    });
+
+    test('the default source reads the context clock, not the wall clock', () {
+      final clock = ZfaVirtualClock(155);
+
+      final first = ZfaContext.root(clock: clock);
+      final second = ZfaContext.root(clock: clock);
+
+      expect(
+        first.traceId,
+        second.traceId,
+        reason: 'a pinned clock must mint reproducible ids',
+      );
+      expect(first.spanId, second.spanId);
+      expect(first.traceId, isNot(first.spanId));
+    });
+
+    test(
+      'roots under the system clock stay distinct as time advances',
+      () async {
+        final first = ZfaContext.root();
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+        final second = ZfaContext.root();
+
+        expect(first.traceId, isNot(second.traceId));
+        expect(first.spanId, isNot(second.spanId));
+      },
+    );
+
+    test('a root span never aliases the trace id, even for a degenerate '
+        'source', () {
+      final ctx = ZfaContext.root(
+        traceId: 'id-fixed',
+        ids: _ConstantIds('id-fixed'),
+        clock: ZfaVirtualClock(155),
+      );
+
+      expect(ctx.traceId, 'id-fixed');
+      expect(ctx.spanId, isNot(ctx.traceId));
+      expect(ctx.spanId, isNotEmpty);
+    });
+
+    test('a supplied source mints the trace id when none is pinned', () {
+      final ctx = ZfaContext.root(
+        ids: _ScriptedIds(),
+        clock: ZfaVirtualClock(155),
+      );
+
+      expect(ctx.traceId, 'seq-0');
+      expect(ctx.spanId, 'seq-1');
+    });
+
+    test('child span ids come from the same source and never repeat', () {
+      final root = ZfaContext.root(
+        ids: _ScriptedIds(),
+        clock: ZfaVirtualClock(155),
+      );
+
+      final child = root.child();
+      final sibling = root.child();
+
+      expect(child.spanId, 'seq-2');
+      expect(sibling.spanId, 'seq-3');
+      expect(root.idSource, same(child.idSource));
+      expect(child.traceId, root.traceId);
+    });
+
+    test('the id source is part of the context identity', () {
+      final root = ZfaContext.root(
+        ids: _ScriptedIds(),
+        clock: ZfaVirtualClock(1),
+      );
+      final sameSource = ZfaContext(
+        traceId: root.traceId,
+        spanId: root.spanId,
+        deadline: root.deadline,
+        cancellation: root.cancellation,
+        budget: root.budget,
+        clock: root.clock,
+        ids: root.ids,
+      );
+      final otherSource = ZfaContext(
+        traceId: root.traceId,
+        spanId: root.spanId,
+        deadline: root.deadline,
+        cancellation: root.cancellation,
+        budget: root.budget,
+        clock: root.clock,
+        ids: _ScriptedIds(),
+      );
+
+      expect(sameSource, root);
+      expect(sameSource.hashCode, root.hashCode);
+      expect(otherSource, isNot(root));
+    });
+  });
+}
+
+/// A deterministic id source: `seq-0`, `seq-1`, … per instance, so two roots
+/// that each get their own instance mint identical ids.
+final class _ScriptedIds implements RandomIdService {
+  int _issued = 0;
+
+  @override
+  String nextId() => 'seq-${_issued++}';
+}
+
+/// A degenerate id source that re-issues one id forever.
+final class _ConstantIds implements RandomIdService {
+  _ConstantIds(this._id);
+
+  final String _id;
+
+  @override
+  String nextId() => _id;
+}
+
+/// A clock that advances one microsecond per read, making time a deterministic
+/// input instead of a wall-clock race.
+final class _TickingClock implements ZfaClock {
+  _TickingClock(this._now);
+
+  DateTime _now;
+
+  @override
+  DateTime get now => _now = _now.add(const Duration(microseconds: 1));
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
 }

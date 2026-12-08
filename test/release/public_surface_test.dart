@@ -302,9 +302,6 @@ void main() {
           'FileWalPersistenceDescriptor',
           'ZfaPool',
           'ZfaPoolStats',
-          'ZfaPoolFailure',
-          'ZfaPoolClosedFailure',
-          'ZfaPoolConfigurationFailure',
         ]),
       );
 

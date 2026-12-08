@@ -553,6 +553,210 @@ void main() {
     });
   });
 
+  // zuraffa_core#155 — a legitimately recursive reaction declares which field
+  // makes each attempt distinct, and carries its own hop bound.
+  group('ZfaReactionBus retry-style reactions', () {
+    test('a retryKey lets a value-equal re-emission recurse to the reaction '
+        'depth instead of counting as a cycle', () async {
+      final bus = ZfaReactionBus();
+      // The intent is re-emitted value-equal every hop — the shape the bus
+      // documents as a cycle — while the OUTPUT carries the attempt. The
+      // retryKey names that field, so each firing is a distinct attempt.
+      final reaction = bus.onSuccess<_RefreshIntent, _RunOutcome>(
+        (_, _) => const _RefreshIntent(0),
+        reactionId: 'schedule-next-refresh',
+        retryKey: (_, output) => output.attempt,
+        maxDepth: 3,
+      );
+      expect(reaction.maxDepth, 3);
+
+      var calls = 0;
+      final result = await bus.run(
+        const _RefreshIntent(0),
+        ZfaContext.root(
+          deadline: DateTime.now().add(const Duration(seconds: 2)),
+        ),
+        handler: (_, _) async {
+          calls++;
+          return Result<Object?, AppFailure>.ok(_RunOutcome(calls - 1));
+        },
+      );
+
+      expect(
+        calls,
+        4,
+        reason: 'the first dispatch plus three firings of its own maxDepth',
+      );
+      expect(
+        _failureOf(result),
+        isA<PolicyDeniedFailure>()
+            .having((f) => f.code, 'code', 'reaction.cycleDepth')
+            .having(
+              (f) => f.message,
+              'message',
+              allOf(contains('schedule-next-refresh'), contains('3')),
+            ),
+      );
+    });
+
+    test('the same reaction without a retryKey is halted on the second '
+        'value-equal firing', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<_RefreshIntent, _RunOutcome>(
+        (_, _) => const _RefreshIntent(0),
+        reactionId: 'schedule-next-refresh',
+      );
+
+      var calls = 0;
+      final result = await bus.run(
+        const _RefreshIntent(0),
+        ZfaContext.root(
+          deadline: DateTime.now().add(const Duration(seconds: 2)),
+        ),
+        handler: (_, _) async {
+          calls++;
+          return Result<Object?, AppFailure>.ok(_RunOutcome(calls - 1));
+        },
+      );
+
+      expect(calls, 2, reason: 'the cycle is detected on the second firing');
+      expect(
+        _failureOf(result),
+        isA<PolicyDeniedFailure>().having(
+          (f) => f.code,
+          'code',
+          'reaction.cycle',
+        ),
+      );
+    });
+
+    test('repeating retry keys are still a cycle', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<_RefreshIntent, _RunOutcome>(
+        (_, _) => const _RefreshIntent(0),
+        retryKey: (_, output) => output.attempt,
+      );
+
+      var calls = 0;
+      final result = await bus.run(
+        const _RefreshIntent(0),
+        ZfaContext.root(
+          deadline: DateTime.now().add(const Duration(seconds: 2)),
+        ),
+        handler: (_, _) async {
+          calls++;
+          // The attempt never advances: the retryKey is the same on every
+          // firing, so the bus is right to see a repeat.
+          return Result<Object?, AppFailure>.ok(const _RunOutcome(0));
+        },
+      );
+
+      expect(calls, 2);
+      expect(
+        _failureOf(result),
+        isA<PolicyDeniedFailure>().having(
+          (f) => f.code,
+          'code',
+          'reaction.cycle',
+        ),
+      );
+    });
+
+    test(
+      'a reaction depth below the bus bound halts at its own bound',
+      () async {
+        final bus = ZfaReactionBus(maxCascadeDepth: 8);
+        bus.onSuccess<int, int>(
+          (n, _) => n + 1,
+          reactionId: 'pager',
+          maxDepth: 1,
+        );
+
+        var calls = 0;
+        final result = await bus.run(
+          0,
+          ZfaContext.root(
+            deadline: DateTime.now().add(const Duration(seconds: 2)),
+          ),
+          handler: (input, _) async {
+            calls++;
+            return Result<Object?, AppFailure>.ok(input);
+          },
+        );
+
+        expect(
+          calls,
+          2,
+          reason: 'one firing is allowed, the second is refused',
+        );
+        expect(
+          _failureOf(result),
+          isA<PolicyDeniedFailure>()
+              .having((f) => f.code, 'code', 'reaction.cycleDepth')
+              .having((f) => f.message, 'message', contains('pager')),
+        );
+      },
+    );
+
+    test(
+      'a reaction depth above the bus bound is still bounded by the chain',
+      () async {
+        final bus = ZfaReactionBus(maxCascadeDepth: 2);
+        bus.onSuccess<int, int>((n, _) => n + 1, maxDepth: 5);
+
+        var calls = 0;
+        final result = await bus.run(
+          0,
+          ZfaContext.root(
+            deadline: DateTime.now().add(const Duration(seconds: 2)),
+          ),
+          handler: (input, _) async {
+            calls++;
+            return Result<Object?, AppFailure>.ok(input);
+          },
+        );
+
+        expect(calls, 3, reason: 'two chain hops fire, the third is refused');
+        expect(
+          _failureOf(result),
+          isA<PolicyDeniedFailure>()
+              .having((f) => f.code, 'code', 'reaction.cycleDepth')
+              .having(
+                (f) => f.message,
+                'message',
+                contains('maxCascadeDepth 2'),
+              ),
+        );
+      },
+    );
+
+    test('a reaction depth defaults to the bus bound', () async {
+      final bus = ZfaReactionBus(maxCascadeDepth: 2);
+      final reaction = bus.onSuccess<int, int>((n, _) => n + 1);
+      expect(reaction.maxDepth, isNull);
+      expect(reaction.retryKey, isNull);
+    });
+
+    test('rejects a reaction depth below one hop', () {
+      final bus = ZfaReactionBus();
+      expect(
+        () => bus.onSuccess<int, int>((n, _) => n, maxDepth: 0),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('must allow at least one reaction hop'),
+          ),
+        ),
+      );
+      expect(
+        bus.reactions,
+        isEmpty,
+        reason: 'the failed add registered nothing',
+      );
+    });
+  });
+
   group('ZfaReactionBus context', () {
     test('derives a child context per hop and keeps the trace id', () async {
       final bus = ZfaReactionBus();
@@ -669,4 +873,26 @@ final class _GateOnCancellation implements ZfaMiddleware<String, String> {
     ctx.throwIfCancelled();
     return next(input, ctx);
   }
+}
+
+/// A refresh/retry intent that is value-equal on every firing — the shape a
+/// poll-until-ready reaction re-emits.
+final class _RefreshIntent {
+  const _RefreshIntent(this.attempt);
+
+  final int attempt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RefreshIntent && other.attempt == attempt;
+
+  @override
+  int get hashCode => attempt.hashCode;
+}
+
+/// The attempt a refresh hop observed; a `retryKey` reads [attempt].
+final class _RunOutcome {
+  const _RunOutcome(this.attempt);
+
+  final int attempt;
 }

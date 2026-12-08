@@ -5,30 +5,37 @@ import 'package:zuraffa_core/runtime.dart';
 
 void main() {
   group('ZfaPool configuration', () {
-    test('rejects a capacity below one with a typed configuration failure', () {
-      expect(() => ZfaPool(0), throwsA(isA<ZfaPoolConfigurationFailure>()));
-      expect(() => ZfaPool(-3), throwsA(isA<ZfaPoolConfigurationFailure>()));
+    test('rejects a capacity below one at construction', () {
+      // Construction-time misuse is the pool's single allowlisted throw: a
+      // pool that cannot admit one resource is a wiring mistake, not a
+      // runtime condition, and no `Future` is involved (zuraffa_core#155).
+      expect(
+        () => ZfaPool(0),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('must be >= 1'),
+          ),
+        ),
+      );
+      expect(() => ZfaPool(-3), throwsA(isA<ArgumentError>()));
     });
 
-    test('a configuration failure carries the offending capacity', () {
+    test('the rejection names the argument and the offending capacity', () {
       try {
         ZfaPool(0);
-        fail('expected ZfaPoolConfigurationFailure');
-      } on ZfaPoolConfigurationFailure catch (failure) {
-        expect(failure.maxAllocated, 0);
-        expect(failure.message, contains('>= 1'));
+        fail('expected an ArgumentError');
+      } on ArgumentError catch (error) {
+        expect(error.invalidValue, 0);
+        expect(error.name, 'maxAllocated');
       }
     });
 
-    test('the typed failures render a runtime-type prefixed message', () {
-      expect(
-        const ZfaPoolClosedFailure().toString(),
-        'ZfaPoolClosedFailure: Cannot acquire a resource from a closed ZfaPool.',
-      );
-      expect(
-        const ZfaPoolConfigurationFailure(7).toString(),
-        contains('ZfaPoolConfigurationFailure:'),
-      );
+    test('accepts a capacity of one', () {
+      final pool = ZfaPool(1);
+      expect(pool.stats.maxAllocated, 1);
+      expect(pool.isClosed, isFalse);
     });
   });
 
@@ -158,7 +165,17 @@ void main() {
           maxAllocated: 2,
         ),
       );
-      expect(await Future.wait<int>([first, second, third]), <int>[1, 2, 3]);
+      final results = await Future.wait<Result<int, AppFailure>>([
+        first,
+        second,
+        third,
+      ]);
+      expect(results.map((result) => result.valueOrNull), <int>[
+        1,
+        2,
+        3,
+      ], reason: 'results keep input order');
+      expect(results.every((result) => result.isOk), isTrue);
       expect(peak, 2);
       expect(
         pool.stats,
@@ -191,16 +208,23 @@ void main() {
       });
 
       gate.complete();
-      await Future.wait<void>([holder, a, b, c]);
+      await Future.wait<Result<void, AppFailure>>([holder, a, b, c]);
       expect(order, <String>['A', 'B', 'C']);
       await pool.close();
     });
 
     test('releases the slot when the callback throws synchronously', () async {
       final pool = ZfaPool(2);
-      await expectLater(
-        pool.withResource<void>(() => throw StateError('sync')),
-        throwsA(isA<StateError>()),
+      final result = await pool.withResource<void>(
+        () => throw StateError('sync'),
+      );
+      expect(
+        result.errorOrNull,
+        isA<UnexpectedFailure>().having(
+          (f) => f.message,
+          'message',
+          contains('sync'),
+        ),
       );
       expect(
         pool.stats,
@@ -216,10 +240,10 @@ void main() {
 
     test('releases the slot when the callback throws asynchronously', () async {
       final pool = ZfaPool(2);
-      await expectLater(
-        pool.withResource<void>(() async => throw StateError('async')),
-        throwsA(isA<StateError>()),
+      final result = await pool.withResource<void>(
+        () async => throw StateError('async'),
       );
+      expect(result.isErr, isTrue);
       expect(
         pool.stats,
         const ZfaPoolStats.fromTrusted(
@@ -229,6 +253,14 @@ void main() {
           maxAllocated: 2,
         ),
       );
+      await pool.close();
+    });
+
+    test('a callback failure keeps the typed failure it threw', () async {
+      final pool = ZfaPool(1);
+      final failure = AppFailure.notFound(message: 'missing');
+      final result = await pool.withResource<int>(() => throw failure);
+      expect(result.errorOrNull, same(failure));
       await pool.close();
     });
   });
@@ -248,7 +280,8 @@ void main() {
           () => delayed(2, 10),
           () => delayed(3, 1),
         ]);
-        expect(results, <int>[1, 2, 3]);
+        expect(results.valueOrNull, <int>[1, 2, 3]);
+        expect(results.isOk, isTrue);
         await pool.close();
       },
     );
@@ -256,20 +289,33 @@ void main() {
     test('completes with an empty list for an empty iterable', () async {
       final pool = ZfaPool(2);
       final results = await pool.withResources<int>(const []);
-      expect(results, <int>[]);
+      expect(results.valueOrNull, <int>[]);
       await pool.close();
     });
 
-    test('fails when any callback errors', () async {
+    test('answers the first callback failure instead of throwing', () async {
       final pool = ZfaPool(2);
-      await expectLater(
-        pool.withResources<int>([
-          () async => 1,
-          () async => throw StateError('boom'),
-        ]),
-        throwsA(isA<StateError>()),
+      final results = await pool.withResources<int>([
+        () async => 1,
+        () async => throw StateError('boom'),
+      ]);
+      expect(
+        results.errorOrNull,
+        isA<UnexpectedFailure>().having(
+          (f) => f.message,
+          'message',
+          contains('boom'),
+        ),
       );
       await pool.close();
+    });
+
+    test('answers the closed failure when the pool already closed', () async {
+      final pool = ZfaPool(2);
+      await pool.close();
+      final results = await pool.withResources<int>([() async => 1]);
+      expect(results.errorOrNull, isA<PolicyDeniedFailure>());
+      expect(results.errorOrNull?.code, 'pool.closed');
     });
   });
 
@@ -278,10 +324,23 @@ void main() {
       final pool = ZfaPool(1);
       await pool.close();
       expect(pool.isClosed, isTrue);
-      await expectLater(
-        pool.withResource<void>(() async {}),
-        throwsA(isA<ZfaPoolClosedFailure>()),
+      final result = await pool.withResource<void>(() async {});
+      expect(
+        result.errorOrNull,
+        isA<PolicyDeniedFailure>()
+            .having((f) => f.code, 'code', 'pool.closed')
+            .having((f) => f.message, 'message', contains('closed')),
       );
+    });
+
+    test('never throws out of a Future-returning method', () async {
+      final pool = ZfaPool(1);
+      await pool.close();
+      // A consumer written against `Result` must not need a try/catch around
+      // the pool: every `Future` it returns completes (zuraffa_core#155).
+      await expectLater(pool.withResource<int>(() => 1), completes);
+      await expectLater(pool.withResources<int>([() => 1]), completes);
+      await expectLater(pool.close(), completes);
     });
 
     test('waits for in-flight work to drain before completing', () async {
@@ -346,7 +405,7 @@ void main() {
       unawaited(closing.then((_) => events.add('close')));
 
       gate.complete();
-      await Future.wait<void>([holder, a, b]);
+      await Future.wait<Result<void, AppFailure>>([holder, a, b]);
       await closing;
       expect(events, <String>['A', 'B', 'close']);
       expect(

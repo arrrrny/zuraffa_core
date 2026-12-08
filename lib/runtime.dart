@@ -28,13 +28,7 @@ export 'src/runtime/plugin/zfa_plugin_contract.dart';
 export 'src/runtime/proof/zfa_proof.dart';
 export 'src/runtime/service/zfa_services.dart';
 export 'src/runtime/signals/zfa_signals.dart';
-export 'src/runtime/zfa_pool.dart'
-    show
-        ZfaPool,
-        ZfaPoolClosedFailure,
-        ZfaPoolConfigurationFailure,
-        ZfaPoolFailure,
-        ZfaPoolStats;
+export 'src/runtime/zfa_pool.dart' show ZfaPool, ZfaPoolStats;
 export 'src/runtime/spec/zfa_layer_spec.dart';
 export 'src/runtime/state/async_slice.dart';
 export 'src/runtime/state/zfa_feature_state.dart';

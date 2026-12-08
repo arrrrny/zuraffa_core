@@ -42,10 +42,14 @@ final class ZfaContextAbortedException implements Exception {
 /// kernel time read goes through.
 ///
 /// Contexts are immutable and hierarchical: [child] derives a new context with
-/// a fresh span id, the same trace id, an inherited (never extended) deadline,
-/// a child cancellation token, and the same budget (through the same ledger).
-/// This is the value that flows through the runtime so cancellation, deadlines
-/// and budget are enforced at async boundaries.
+/// a fresh span id from the same [idSource], the same trace id, an inherited
+/// (never extended) deadline, a child cancellation token, and the same budget
+/// (through the same ledger). This is the value that flows through the runtime
+/// so cancellation, deadlines and budget are enforced at async boundaries.
+///
+/// Identity never aliases across levels: a root [spanId] is always distinct
+/// from its [traceId] (a root span is a span), and every derived child mints a
+/// fresh span from [idSource].
 @immutable
 class ZfaContext {
   /// A root context with the given identity, deadline, cancellation and budget.
@@ -58,19 +62,26 @@ class ZfaContext {
     this.costLedger,
     this.metadata = const <String, Object>{},
     this.clock = const ZfaSystemClock(),
+    this.ids,
   }) : _fixedBudget = budget;
 
   /// A fresh root context.
   ///
-  /// Every dimension is optional: [traceId] pins the trace identity (the span
-  /// id defaults to it), [cancellation] supplies a pre-built token tree,
-  /// [clock] pins the time source (proofs pass a [ZfaVirtualClock]), and
-  /// [deadline] / [budget] bound the work. [costLedger] supplies the meter the
-  /// work spends through: when given, it owns [budget] — a [budget] passed
-  /// beside it is only the fixed value this context compares by, not the limit
-  /// enforced. Omitted dimensions are minted fresh: new trace/span ids, no
-  /// deadline, a fresh root cancellation token, an unlimited budget, the system
-  /// clock and empty metadata.
+  /// Every dimension is optional: [traceId] pins the trace identity, [ids]
+  /// supplies the identity generator (defaults to one bound to [clock]),
+  /// [cancellation] supplies a pre-built token tree, [clock] pins the time
+  /// source (proofs pass a [ZfaVirtualClock]), and [deadline] / [budget] bound
+  /// the work. [costLedger] supplies the meter the work spends through: when
+  /// given, it owns [budget] — a [budget] passed beside it is only the fixed
+  /// value this context compares by, not the limit enforced. Omitted
+  /// dimensions are minted fresh: a new trace id, a fresh span id that never
+  /// equals it, no deadline, a fresh root cancellation token, an unlimited
+  /// budget, the system clock and empty metadata.
+  ///
+  /// Identity is a function of [clock] and [ids] — never of the wall clock —
+  /// so two roots built under the same pinned virtual clock and the same id
+  /// source mint identical ids, which is what makes a proof reproducible
+  /// (zuraffa_core#155).
   factory ZfaContext.root({
     String? traceId,
     DateTime? deadline,
@@ -78,18 +89,24 @@ class ZfaContext {
     CostBudget? budget,
     ZfaCostLedger? costLedger,
     ZfaClock? clock,
+    RandomIdService? ids,
     Map<String, Object>? metadata,
   }) {
-    final now = DateTime.now();
-    final resolvedTraceId = traceId ?? _newId(now, 0);
+    final resolvedClock = clock ?? const ZfaSystemClock();
+    // The identity source is bound to the SAME clock the context carries, so a
+    // proof under a virtual clock mints reproducible ids and the wall clock is
+    // never consulted for identity (zuraffa_core#155).
+    final resolvedIds = ids ?? _ClockSequenceIds(resolvedClock);
+    final resolvedTraceId = traceId ?? resolvedIds.nextId();
     return ZfaContext(
       traceId: resolvedTraceId,
-      spanId: traceId == null ? _newId(now, 1) : resolvedTraceId,
+      spanId: _freshSpanId(resolvedIds, resolvedTraceId),
       deadline: deadline,
       cancellation: cancellation ?? CancellationToken(),
       budget: budget ?? costLedger?.limits ?? const CostBudget.unlimited(),
       costLedger: costLedger,
-      clock: clock ?? const ZfaSystemClock(),
+      clock: resolvedClock,
+      ids: resolvedIds,
       metadata: metadata ?? const <String, Object>{},
     );
   }
@@ -121,6 +138,32 @@ class ZfaContext {
   /// Deterministic time source observed at this context boundary.
   final ZfaClock clock;
 
+  /// The generator this context mints identities from, or `null` when it was
+  /// constructed without one.
+  ///
+  /// [ZfaContext.root] always supplies one — bound to the [clock] it was given
+  /// — so every identity derived from a root is reproducible under a pinned
+  /// clock. A directly constructed context may leave it `null` and mint from
+  /// the isolate default instead.
+  final RandomIdService? ids;
+
+  /// The generator [child] and [ZfaContext.root] mint identities from.
+  ///
+  /// A conforming [RandomIdService] never issues the same id twice, so sibling
+  /// spans stay distinct without any isolate-global counter; cross-isolate
+  /// uniqueness is the host's by supplying the provider (a Layer 3
+  /// implementation of [RandomIdService]).
+  RandomIdService get idSource => ids ?? _isolateIdSource;
+
+  /// The isolate-wide source a directly constructed context falls back to.
+  ///
+  /// One instance, not one per context, so two contexts built from the same
+  /// dimensions stay equal (equality compares the source by identity) while
+  /// their child spans still advance through one sequence.
+  static final RandomIdService _isolateIdSource = _ClockSequenceIds(
+    const ZfaSystemClock(),
+  );
+
   /// Derives a child context: a fresh [spanId] under the same [traceId], the
   /// same (never extended) [deadline], a child of [cancellation], the same
   /// [costLedger] — and therefore the same [budget] — [metadata] merged over the
@@ -128,13 +171,14 @@ class ZfaContext {
   ZfaContext child({Map<String, Object>? metadata}) {
     return ZfaContext(
       traceId: traceId,
-      spanId: _newId(clock.now, 2),
+      spanId: _freshSpanId(idSource, traceId),
       deadline: deadline,
       cancellation: cancellation.newChild(),
       budget: _fixedBudget,
       costLedger: costLedger,
       metadata: <String, Object>{...this.metadata, ...?metadata},
       clock: clock,
+      ids: ids,
     );
   }
 
@@ -208,14 +252,17 @@ class ZfaContext {
     budget: const CostBudget.unlimited(),
     metadata: metadata,
     clock: clock,
+    ids: ids,
   );
 
-  static int _idCounter = 0;
-
-  static String _newId(DateTime seed, int salt) {
-    final micros = seed.microsecondsSinceEpoch;
-    final counter = _idCounter++;
-    return (micros * 8 + salt * 4 + counter).toRadixString(16).padLeft(16, '0');
+  /// A fresh span id that never aliases its [traceId].
+  ///
+  /// A conforming [RandomIdService] issues each id at most once, so the guard
+  /// only fires for a degenerate source — but even then a root span is a span,
+  /// never a copy of the trace it belongs to (zuraffa_core#155).
+  static String _freshSpanId(RandomIdService source, String traceId) {
+    final next = source.nextId();
+    return next == traceId ? 'span-$next' : next;
   }
 
   /// Equality is value-based for all dimensions **except** [cancellation] and
@@ -239,6 +286,7 @@ class ZfaContext {
           identical(other.costLedger, costLedger) &&
           other._fixedBudget == _fixedBudget &&
           identical(other.clock, clock) &&
+          identical(other.idSource, idSource) &&
           _mapsEqual(other.metadata, metadata);
 
   @override
@@ -250,6 +298,7 @@ class ZfaContext {
     costLedger,
     _fixedBudget,
     clock,
+    idSource,
     Object.hashAllUnordered(metadata.entries),
   );
 
@@ -268,4 +317,24 @@ class ZfaContext {
     }
     return true;
   }
+}
+
+/// The kernel's default [RandomIdService]: ids derived from a [ZfaClock].
+///
+/// The derivation is pure integer arithmetic over the clock instant plus a
+/// per-instance slot, so two contexts under one pinned instant mint identical
+/// ids — the reproducibility a proof needs — while contexts built as real time
+/// advances mint distinct ones. Nothing here reads the wall clock directly, and
+/// nothing depends on isolate-global mutable state: uniqueness across isolates
+/// is a host concern, supplied through [ZfaContext.ids].
+final class _ClockSequenceIds implements RandomIdService {
+  _ClockSequenceIds(this._clock);
+
+  final ZfaClock _clock;
+  int _issued = 0;
+
+  @override
+  String nextId() => (_clock.now.microsecondsSinceEpoch * 8 + _issued++)
+      .toRadixString(16)
+      .padLeft(16, '0');
 }
