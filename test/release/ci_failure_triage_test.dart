@@ -31,6 +31,14 @@ import 'package:test/test.dart';
 void main() {
   final script = File('scripts/ci_failure_triage.sh').absolute.path;
 
+  /// gh has its own `--jq` engine; the fixture stands in for it with the real
+  /// `jq`. That makes jq a requirement of this gate, not of the script — which
+  /// checks for `gh` and `python3` only — so a host without it reports a skip
+  /// instead of a red the script never caused.
+  final hasJq =
+      Process.runSync('sh', const <String>['-c', 'command -v jq']).exitCode ==
+      0;
+
   /// The run `CI Gate` really completed green at, after the failing run the
   /// triage filed zuraffa_core#134 from.
   const greenRunUrl =
@@ -153,6 +161,17 @@ done
 
 case "$sub" in
   "run list")
+    # gh writes warnings on stderr while still exiting 0; merged into the JSON
+    # that is what put the close pass back to sleep. Opted into by the test.
+    if [ -n "${TRIAGE_WARN_RUN_LIST:-}" ]; then
+      echo "warning: gh is checking for updates" >&2
+    fi
+    # The failure half of the script's own contract: a query it cannot read must
+    # be logged with gh's text and close nothing. Opted into by the test.
+    if [ -n "${TRIAGE_FAIL_RUN_LIST:-}" ]; then
+      echo "gh: HTTP 502 from the runs API" >&2
+      exit 1
+    fi
     status="$(value_of --status "$@" || value_of -s "$@" || true)"
     if [ "$status" = "success" ]; then
       through_jq "$@" < "$fixture/successful-runs.json"
@@ -209,7 +228,14 @@ esac
 
     final bin = Directory(path('bin'))..createSync(recursive: true);
     final gh = File('${bin.path}/gh')..writeAsStringSync(ghStub);
-    Process.runSync('chmod', ['+x', gh.path]);
+    final chmod = Process.runSync('chmod', ['+x', gh.path]);
+    expect(
+      chmod.exitCode,
+      0,
+      reason:
+          'the fixture gh must be executable or every later assertion reports '
+          'the wrong cause:\n${chmod.stderr}',
+    );
 
     File(path('successful-runs.json')).writeAsStringSync(
       jsonEncode(<Map<String, String>>[
@@ -230,12 +256,16 @@ esac
     return bin.path;
   }
 
-  ProcessResult runTriage(String binPath) => Process.runSync(
+  ProcessResult runTriage(
+    String binPath, {
+    Map<String, String> extraEnv = const <String, String>{},
+  }) => Process.runSync(
     'bash',
     [script, '--repo', 'arrrrny/zuraffa_core'],
     environment: <String, String>{
-      'PATH': '$binPath:${Platform.environment['PATH']}',
+      'PATH': '$binPath:${Platform.environment['PATH'] ?? ''}',
       'TRIAGE_FIXTURE': fixture.path,
+      ...extraEnv,
     },
   );
 
@@ -286,6 +316,98 @@ esac
       );
     });
 
+    test('a failed gh query is logged and closes nothing', () {
+      final bin = install(<(int, String)>[
+        (134, marker(at: '2026-12-08T06:01:03Z')),
+      ]);
+
+      final result = runTriage(
+        bin,
+        extraEnv: <String, String>{'TRIAGE_FAIL_RUN_LIST': '1'},
+      );
+
+      expect(result.exitCode, 0);
+      expect(
+        result.stdout,
+        contains("could not read successful runs of 'CI Gate' on 'master'"),
+        reason:
+            'a query that fails must say so, or the pass is silent again:\n'
+            '${result.stdout}${result.stderr}',
+      );
+      expect(
+        result.stdout,
+        contains('HTTP 502 from the runs API'),
+        reason:
+            "gh's own failure text must reach the run log:\n${result.stdout}",
+      );
+      expect(
+        readLines('closed.txt'),
+        isEmpty,
+        reason: 'a query that could not be read proves nothing about recovery',
+      );
+    });
+
+    test('a stderr warning cannot corrupt the successful-runs payload', () {
+      final bin = install(<(int, String)>[
+        (134, marker(at: '2026-12-08T06:01:03Z')),
+      ]);
+
+      // gh exits 0 and warns on stderr, as it does when it checks for updates.
+      final result = runTriage(
+        bin,
+        extraEnv: <String, String>{'TRIAGE_WARN_RUN_LIST': '1'},
+      );
+
+      expect(
+        readLines('closed.txt'),
+        <String>['134'],
+        reason:
+            'a warning on stderr must not put the close pass back to sleep:\n'
+            '${result.stdout}${result.stderr}',
+      );
+    });
+
+    test('a marker without a timezone is read as UTC, not fatal', () {
+      final bin = install(<(int, String)>[
+        // Hand-edited marker, no offset. Comparing it to gh's aware stamps
+        // raised TypeError and killed the whole run before this fix.
+        (134, marker(at: '2026-12-08T06:01:03')),
+      ]);
+
+      final result = runTriage(bin);
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'one naive marker must not abort the run:\n'
+            '${result.stdout}${result.stderr}',
+      );
+      expect(
+        readLines('closed.txt'),
+        <String>['134'],
+        reason:
+            'a naive marker is UTC, so the later green run still recovers '
+            'it:\n${result.stdout}${result.stderr}',
+      );
+    });
+
+    test('an unparseable marker is reported, not swallowed', () {
+      final bin = install(<(int, String)>[(135, marker(at: '----'))]);
+
+      final result = runTriage(bin);
+
+      expect(result.exitCode, 0);
+      expect(
+        result.stderr,
+        contains('unparseable ci-triage marker timestamp'),
+        reason:
+            'a marker the script cannot read must leave a line in the run '
+            'log:\n${result.stderr}',
+      );
+      expect(readLines('closed.txt'), isEmpty);
+    });
+
     test('the fixture rejects the flag real gh rejects', () {
       // The historical query, verbatim. If the fixture ever accepts it the case
       // above stops being a regression gate, so the rejection is pinned here
@@ -311,5 +433,5 @@ esac
       expect(rejection.exitCode, isNot(0));
       expect(rejection.stderr.toString(), contains('unknown flag: --arg'));
     });
-  });
+  }, skip: hasJq ? null : 'the fixture pipes through real jq, absent here');
 }

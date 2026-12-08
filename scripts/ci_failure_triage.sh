@@ -393,24 +393,35 @@ print("\t".join(m.group(2, 3, 5)) if m else "")
         # gh is asked for the newest successful runs, and python3 — already a
         # hard dependency of this script — keeps the first one created after the
         # failure's marker.
-        local green_json green
+        # stderr goes to its own file, never into the payload: gh writes
+        # warnings on stderr, and a warning merged into `[` makes json.load
+        # fail, `runs` empty, and the pass report `closed 0` with exit 0 —
+        # byte-for-byte the silence this fix exists to remove.
+        local green_json green green_err
+        green_err="$(mktemp)"
         if ! green_json="$(gh run list --repo "$REPO" --workflow "$workflow" \
                 --branch "$branch" --status success --limit 5 \
-                --json createdAt,url 2>&1)"; then
-            log "could not read successful runs of '$workflow' on '$branch': $green_json"
+                --json createdAt,url 2>"$green_err")"; then
+            log "could not read successful runs of '$workflow' on '$branch': $(cat "$green_err")"
+            rm -f "$green_err"
             continue
         fi
+        rm -f "$green_err"
         green="$(printf '%s' "$green_json" | python3 -c '
 import datetime, json, sys
 
 def parse(stamp):
     try:
-        return datetime.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        when = datetime.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
     except ValueError:
         return None
+    # A hand-edited marker can carry no offset; assume UTC rather than raise
+    # TypeError against the aware stamps gh returns, which killed the run.
+    return when if when.tzinfo else when.replace(tzinfo=datetime.timezone.utc)
 
 since = parse(sys.argv[1])
 if since is None:
+    print("skipping issue: unparseable ci-triage marker timestamp", file=sys.stderr)
     raise SystemExit(0)
 try:
     runs = json.load(sys.stdin)
