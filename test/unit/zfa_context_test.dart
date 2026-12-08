@@ -658,7 +658,7 @@ void main() {
 
       expect(ctx.traceId, 'id-fixed');
       expect(ctx.spanId, isNot(ctx.traceId));
-      expect(ctx.spanId, isNotEmpty);
+      expect(ctx.spanId, 'span-id-fixed');
     });
 
     test('a supplied source mints the trace id when none is pinned', () {

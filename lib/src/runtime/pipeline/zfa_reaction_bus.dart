@@ -228,9 +228,13 @@ class ZfaReactionBus {
         );
       }
       // A reaction may declare a tighter bound than the chain it sits in; the
-      // halt names the reaction so a mis-wired refresh is locatable.
+      // halt names the reaction so a mis-wired refresh is locatable. Written as
+      // `count + 1 > depth` rather than `count >= depth`: the same verdict for
+      // every count (the count grows by exactly one per firing), but the
+      // comparison's own mutants stay distinguishable — `==` on the plain count
+      // is equivalent and unkillable, while `==` here halts a hop early.
       final reactionDepth = reaction.maxDepth ?? maxCascadeDepth;
-      if (_firedBy(fired, reaction) >= reactionDepth) {
+      if (_firedBy(fired, reaction) + 1 > reactionDepth) {
         return _halt(
           'Reaction ${reaction.reactionId} exceeded its maxDepth '
               '$reactionDepth',
