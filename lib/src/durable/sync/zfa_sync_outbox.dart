@@ -68,23 +68,90 @@ ZorphyBoundaryResult<ZfaOutboxEntry> zfaDecodeOutboxEntry(
     ? ZfaOutboxEntry.fromWire(wire)
     : ZfaOutboxEntry.fromWire(<String, Object?>{...wire, 'attemptCount': 0});
 
+/// The canonical digest of an entity key, as [ZfaOutboxStorage.findByKey]
+/// indexes it (ZFC-C1, #153).
+///
+/// Two wire maps describing the same key produce the same digest whatever
+/// their insertion order, because the components are sorted by name — the key
+/// index is a *set* comparison, not a map comparison, so a backend can hold one
+/// O(1) row per key instead of scanning the whole queue. It is the same
+/// canonicalisation [ZfaSyncOutbox] folds into an entry id, so an entry's id and
+/// its key row can never disagree about what the key is.
+///
+/// `zuraffa_core` owns it rather than each backend because the digest is part
+/// of the contract: a generated backend that spelled a key differently from the
+/// outbox that wrote it would serve `findByKey` misses for keys that are queued.
+String zfaOutboxKeyDigest(Map<String, Object?> keyWire) {
+  final keys = keyWire.keys.toList()..sort();
+  return keys
+      .map((k) => '${ZorphyPatchWire.pointerToken(k)}=${keyWire[k]}')
+      .join('&');
+}
+
 /// Persistence contract for pending entity mutations awaiting sync.
+///
+/// Every read is keyed or bounded, never a whole-queue scan-and-rewrite: an
+/// [ZfaSyncOutbox] enqueues one entry per entity edit, so a backend whose
+/// [enqueue] or retry stamp costs O(pending) makes a run of edits O(n²)
+/// (ZFC-C1, #153). [findByKey] answers the one key an enqueue composes onto,
+/// [upsert] writes that one entry, [stampAttempt] moves retry state on the ids
+/// it is given, and [readDue] pages the queue by due instant.
 abstract interface class ZfaOutboxStorage {
   /// Appends [entry]; an entry with the same [ZfaOutboxEntry.entryId] replaces
   /// the existing one in place (an enqueue is an upsert, never a duplicate).
   Future<void> enqueue(ZfaOutboxEntry entry);
 
+  /// Inserts [entry], or replaces the pending entry with the same
+  /// [ZfaOutboxEntry.entryId] — the single write an enqueue performs once it has
+  /// found the key it composes onto.
+  ///
+  /// One entry, one write: a backend appends its record and updates its key
+  /// index, and never rewrites the queue it already holds.
+  Future<void> upsert(ZfaOutboxEntry entry);
+
+  /// The pending entry keyed by [entityType] and [entityKeyWire], or `null`
+  /// when nothing is queued for it.
+  ///
+  /// [entityKeyWire] is compared by [zfaOutboxKeyDigest], so key-map order is
+  /// irrelevant and a backend can serve this from an index in O(1). The entry
+  /// type discriminates: two entity types may share a key.
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  );
+
   /// The pending entries in FIFO order (oldest [ZfaOutboxEntry.createdAtMillis]
   /// first), as an unmodifiable snapshot.
   Future<List<ZfaOutboxEntry>> readPending();
+
+  /// The pending entries that are due at [nowMillis] — those carrying no
+  /// [ZfaOutboxEntry.nextRetryAtMillis] or one at or before it — in FIFO order,
+  /// capped at [limit] when it is given.
+  ///
+  /// This is how a drain pages instead of decoding the whole queue: the due
+  /// subset, oldest first, at most [limit] of them.
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit});
 
   /// Marks [entryId] delivered (a tombstone the next [compactDelivered] drops).
   /// Idempotent: marking an unknown or already-delivered id is a no-op.
   Future<void> markDelivered(String entryId);
 
-  /// Atomically replaces the whole pending set with [entries] — the
-  /// coalesced/merged queue a flush wrote back. Delivered tombstones are kept.
-  Future<void> replacePending(List<ZfaOutboxEntry> entries);
+  /// Stamps a failed drain on the still-pending [entryIds], and on nothing
+  /// else: every named entry's [ZfaOutboxEntry.attemptCount] grows by
+  /// [attemptDelta], and its [ZfaOutboxEntry.nextRetryAtMillis] and
+  /// [ZfaOutboxEntry.lastError] become the arguments.
+  ///
+  /// An entry an [enqueue] queued after the caller read the pending set is not
+  /// named, so it is untouched — the carry-over that [ZfaSyncOutbox]'s stamp
+  /// needs is structural here, not a re-read and rewrite of the whole queue. An
+  /// unknown or already-delivered id is skipped, so a stamp never resurrects a
+  /// delivered entry.
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  });
 
   /// Drops every delivered tombstone. Pending entries are never touched.
   Future<void> compactDelivered();
@@ -92,42 +159,108 @@ abstract interface class ZfaOutboxStorage {
 
 /// Pure-Dart in-memory [ZfaOutboxStorage] for proofs, tests and the
 /// in-memory persistence descriptor.
+///
+/// Pending entries live in one map keyed by entry id, so an [upsert] and a
+/// [stampAttempt] are single-entry writes, and a second map indexes
+/// `(entityType, keyDigest)` to that entry id, so [findByKey] is a lookup
+/// instead of a scan. The written record is the same either way — the index is
+/// derived from it, never a second copy of the entry.
 final class InMemoryOutboxStorage implements ZfaOutboxStorage {
-  final List<ZfaOutboxEntry> _pending = <ZfaOutboxEntry>[];
+  final Map<String, ZfaOutboxEntry> _pending = <String, ZfaOutboxEntry>{};
+
+  /// The keyed read index: entity type, then canonical key digest, to the entry
+  /// id holding it. Two levels rather than one joined string, so a type and a
+  /// key can never alias each other into one row.
+  final Map<String, Map<String, String>> _entryIdByKey =
+      <String, Map<String, String>>{};
+
   final Set<String> _delivered = <String>{};
 
   @override
-  Future<void> enqueue(ZfaOutboxEntry entry) async {
-    final index = _pending.indexWhere((e) => e.entryId == entry.entryId);
-    if (index >= 0) {
-      _pending[index] = entry;
-    } else {
-      _pending.add(entry);
-    }
+  Future<void> enqueue(ZfaOutboxEntry entry) => upsert(entry);
+
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) async {
+    _pending[entry.entryId] = entry;
+    final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};
+    byKey[zfaOutboxKeyDigest(entry.entityKeyWire)] = entry.entryId;
   }
 
   @override
-  Future<List<ZfaOutboxEntry>> readPending() async =>
-      List<ZfaOutboxEntry>.unmodifiable(
-        _pending.toList()
-          ..sort((a, b) => a.createdAtMillis.compareTo(b.createdAtMillis)),
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) async {
+    final entryId = _entryIdByKey[entityType]?[zfaOutboxKeyDigest(
+      entityKeyWire,
+    )];
+    return entryId == null ? null : _pending[entryId];
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async => _fifo(_pending.values);
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) async =>
+      _fifo(
+        _pending.values.where((entry) => _isDue(entry, nowMillis)),
+        limit: limit,
       );
 
   @override
   Future<void> markDelivered(String entryId) async {
     _delivered.add(entryId);
-    _pending.removeWhere((e) => e.entryId == entryId);
+    final entry = _pending.remove(entryId);
+    if (entry != null) {
+      _entryIdByKey[entry.entityType]?.remove(
+        zfaOutboxKeyDigest(entry.entityKeyWire),
+      );
+    }
   }
 
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) async {
-    _pending
-      ..clear()
-      ..addAll(entries);
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) async {
+    for (final entryId in entryIds) {
+      final entry = _pending[entryId];
+      if (entry == null) continue;
+      _pending[entryId] = entry.copyWith(
+        attemptCount: entry.attemptCount + attemptDelta,
+        nextRetryAtMillis: nextRetryAtMillis,
+        lastError: lastError,
+      );
+    }
   }
 
   @override
   Future<void> compactDelivered() async => _delivered.clear();
+
+  /// Whether [entry] is due at [nowMillis]: an entry no drain has failed on is
+  /// due immediately, and one a drain failed on is due from its stamped instant
+  /// on.
+  static bool _isDue(ZfaOutboxEntry entry, int nowMillis) {
+    final retryAt = entry.nextRetryAtMillis;
+    return retryAt == null || retryAt <= nowMillis;
+  }
+
+  /// The entries in FIFO order, capped at [limit] — the cap applies to the
+  /// ORDERED queue, so a bounded read takes the oldest entries and a drain pages
+  /// forward instead of skipping the head.
+  static List<ZfaOutboxEntry> _fifo(
+    Iterable<ZfaOutboxEntry> entries, {
+    int? limit,
+  }) {
+    final ordered = entries.toList()
+      ..sort((a, b) => a.createdAtMillis.compareTo(b.createdAtMillis));
+    return List<ZfaOutboxEntry>.unmodifiable(
+      limit == null ? ordered : ordered.take(limit),
+    );
+  }
+
 }
 
 /// How a divergent three-way merge is resolved: which side's value wins the
@@ -177,6 +310,26 @@ final class ZfaDecodedOutboxMutation {
     required this.patch,
     required this.replacesEntryIds,
   });
+}
+
+/// One resolved drain of a [ZfaSyncOutbox]: the merged patch per key to push,
+/// and the queued entry ids those patches replace (ZFC-C1, #153).
+///
+/// It is what makes "push, then retire" expressible: the merged patches go to
+/// the transport first, and the entries leave the queue only once the transport
+/// accepted them — so a failed push leaves every edit queued instead of
+/// silently dropped.
+///
+/// Hand-written for the same reason as [ZfaDecodedOutboxMutation]: [patches]
+/// holds `ZorphyPatch`es, behaviour objects the wire codec cannot encode.
+final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
+  /// The merged patches to push, keyed by the entity key they apply to.
+  final Map<K, ZorphyPatch<T>> patches;
+
+  /// The ids of the entries [patches] came from, retired once they are pushed.
+  final List<String> entryIds;
+
+  const ZfaOutboxDrain({required this.patches, required this.entryIds});
 }
 
 /// Three-way merge of two patches that diverged from a common base (ZFC-013).
@@ -338,6 +491,10 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// error; an entry already queued for the key keeps the retry state a failed
   /// drain stamped on it, so a new local edit does not rewind a backoff.
   ///
+  /// The queued entry is found through [ZfaOutboxStorage.findByKey] and the
+  /// write is one [ZfaOutboxStorage.upsert] — never a whole-queue read and
+  /// rewrite, which would make a run of `n` edits cost O(n²) (ZFC-C1, #153).
+  ///
   /// Every write notifies the [onEnqueued] listeners, which is how a
   /// `ZfaSyncDrainPolicy.onEnqueue()` worker drains without a timer.
   Future<void> enqueue(
@@ -347,60 +504,38 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     ZfaContext? context,
   }) async {
     final keyWire = _codec.encodeKey(key);
-    final pending = await _storage.readPending();
-    for (final entry in pending) {
-      if (_sameKey(entry.entityKeyWire, keyWire)) {
-        final patchOutcome = _decodePatch(entry);
-        if (patchOutcome is Err<ZorphyPatch<T>, AppFailure>) {
-          // The queued entry for this key is undecodable, so its patch cannot
-          // be composed. Overwrite it in place (same [entryId]) with the fresh
-          // patch: an enqueue is an upsert, so this replaces the corrupt entry
-          // instead of leaving it in `_pending` to block every future atomic
-          // flush.
-          await _storage.enqueue(
-            ZfaOutboxEntry.fromTrusted(
-              entryId: entry.entryId,
-              entityType: entry.entityType,
-              entityKeyWire: keyWire,
-              requestId: requestId,
-              patchWire: _codec.encodePatch(patch),
-              createdAtMillis: entry.createdAtMillis,
-              attemptCount: entry.attemptCount,
-              nextRetryAtMillis: entry.nextRetryAtMillis,
-              lastError: entry.lastError,
-            ),
-          );
-          _notifyEnqueued();
-          return;
-        }
-        final existing = (patchOutcome as Ok<ZorphyPatch<T>, AppFailure>).value;
-        final composed = existing.composePatches(patch);
-        await _storage.enqueue(
-          ZfaOutboxEntry.fromTrusted(
-            entryId: entry.entryId,
-            entityType: entry.entityType,
-            entityKeyWire: keyWire,
-            requestId: requestId,
-            patchWire: _codec.encodePatch(composed),
-            createdAtMillis: entry.createdAtMillis,
-            attemptCount: entry.attemptCount,
-            nextRetryAtMillis: entry.nextRetryAtMillis,
-            lastError: entry.lastError,
-          ),
-        );
-        _notifyEnqueued();
-        return;
-      }
+    final entityType = _entityTypeName(T);
+    final queued = await _storage.findByKey(entityType, keyWire);
+    if (queued == null) {
+      await _storage.upsert(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: _entryIdFor(requestId, keyWire),
+          entityType: entityType,
+          entityKeyWire: keyWire,
+          requestId: requestId,
+          patchWire: _codec.encodePatch(patch),
+          createdAtMillis: _nowMillis(),
+          attemptCount: 0,
+        ),
+      );
+      _notifyEnqueued();
+      return;
     }
-    await _storage.enqueue(
-      ZfaOutboxEntry.fromTrusted(
-        entryId: _entryIdFor(requestId, keyWire),
-        entityType: _entityTypeName(T),
+    // An undecodable queued patch cannot be composed onto, so the fresh patch
+    // replaces it in place: an enqueue is an upsert, so this overwrites the
+    // corrupt entry instead of leaving it queued to block every future drain.
+    final patchOutcome = _decodePatch(queued);
+    final composed = switch (patchOutcome) {
+      Ok<ZorphyPatch<T>, AppFailure>(:final value) => value.composePatches(
+        patch,
+      ),
+      Err<ZorphyPatch<T>, AppFailure>() => patch,
+    };
+    await _storage.upsert(
+      queued.copyWith(
         entityKeyWire: keyWire,
         requestId: requestId,
-        patchWire: _codec.encodePatch(patch),
-        createdAtMillis: _nowMillis(),
-        attemptCount: 0,
+        patchWire: _codec.encodePatch(composed),
       ),
     );
     _notifyEnqueued();
@@ -420,35 +555,25 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// queued and only their retry state moves, so a failed drain loses no local
   /// edit.
   ///
-  /// The stamp is a read-modify-write, and [enqueue] is one too, so an entry
-  /// queued between the two awaits must not be overwritten by the snapshot:
-  /// the pending set is re-read immediately before it is replaced and every
-  /// entry the snapshot did not know about is carried over. A later
-  /// [ZfaOutboxEntry.createdAtMillis] sorts after the stamped ones, so FIFO
-  /// order survives the carry.
+  /// The stamp names the ids it read, so an entry [enqueue] queues between the
+  /// read and the stamp is not in that set and survives the stamp — the
+  /// carry-over falls out of [ZfaOutboxStorage.stampAttempt] touching only the
+  /// ids it is given, instead of a re-read racing a whole-queue rewrite.
   Future<void> recordAttempt({
     required AppFailure failure,
     required int nextRetryAtMillis,
   }) async {
     final pending = await _storage.readPending();
     if (pending.isEmpty) return;
-    final stamped = <ZfaOutboxEntry>[
-      for (final entry in pending)
-        entry.copyWith(
-          attemptCount: entry.attemptCount + 1,
-          nextRetryAtMillis: nextRetryAtMillis,
-          lastError: failure.message,
-        ),
-    ];
-    final known = <String>{for (final entry in pending) entry.entryId};
-    final arrived = <ZfaOutboxEntry>[
-      for (final entry in await _storage.readPending())
-        if (!known.contains(entry.entryId)) entry,
-    ];
-    await _storage.replacePending(<ZfaOutboxEntry>[...stamped, ...arrived]);
+    await _storage.stampAttempt(
+      <String>[for (final entry in pending) entry.entryId],
+      attemptDelta: 1,
+      nextRetryAtMillis: nextRetryAtMillis,
+      lastError: failure.message,
+    );
   }
 
-  /// Three-way merges every queued patch against [remotePatches] and returns
+  /// Three-way merges the queued patches against [remotePatches] and returns
   /// the merged patch per key, marking the flushed entries delivered.
   ///
   /// [remotePatches] maps a key to the patch the server applied since the
@@ -457,33 +582,72 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// `Err` and keeps the whole queue for a later retry.
   ///
   /// [dueAtMillis] is the one exception to "every queued patch": when it is
-  /// given, an entry whose persisted [ZfaOutboxEntry.nextRetryAtMillis] is
-  /// still in the future is skipped — left pending, undecoded and unflushed —
-  /// so a retry backoff survives a restart and an early drain costs nothing.
-  /// `null` (the default) drains everything, due or not.
+  /// given, only the entries due at that instant are drained — through
+  /// [ZfaOutboxStorage.readDue], so an entry behind a retry backoff is never
+  /// decoded — so a retry backoff survives a restart and an early drain costs
+  /// nothing. `null` (the default) drains everything, due or not.
+  ///
+  /// [limit] caps the batch at that many entries, the page a caller drains per
+  /// pass instead of decoding the whole queue at once.
+  ///
+  /// This is [resolve] and [retire] in one call, for a caller that holds no
+  /// transport: it retires the batch before anything has pushed it, so a caller
+  /// whose push can fail must use the two phases instead and retire only after
+  /// the push landed.
   Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> flush(
     Map<K, ZorphyPatch<T>> remotePatches, {
     ZfaContext? context,
     int? dueAtMillis,
+    int? limit,
   }) async {
-    final pending = await _storage.readPending();
+    final resolution = await resolve(
+      remotePatches,
+      dueAtMillis: dueAtMillis,
+      limit: limit,
+    );
+    switch (resolution) {
+      case Ok<ZfaOutboxDrain<T, K>, AppFailure>(:final value):
+        await retire(value);
+        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
+      case Err<ZfaOutboxDrain<T, K>, AppFailure>(:final failure):
+        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+    }
+  }
+
+  /// Three-way merges the due queue against [remotePatches] without retiring
+  /// it, so a caller can push the result first and retire it only once the push
+  /// was accepted (ZFC-C1, #153).
+  ///
+  /// The first conflict, boundary error or unreadable backend returns an `Err`
+  /// with nothing resolved and, because nothing was retired, the queue intact:
+  /// an edit is lost only if it is retired without having been pushed.
+  Future<Result<ZfaOutboxDrain<T, K>, AppFailure>> resolve(
+    Map<K, ZorphyPatch<T>> remotePatches, {
+    ZfaContext? context,
+    int? dueAtMillis,
+    int? limit,
+  }) async {
+    final queue = dueAtMillis == null
+        ? await _storage.readPending()
+        : await _storage.readDue(dueAtMillis, limit: limit);
+    final entries = limit == null
+        ? queue
+        : queue.take(limit).toList(growable: false);
     final merged = <K, ZorphyPatch<T>>{};
-    final flushedEntryIds = <String>[];
-    for (final entry in pending) {
+    final resolvedEntryIds = <String>[];
+    for (final entry in entries) {
       final retryAt = entry.nextRetryAtMillis;
       if (dueAtMillis != null && retryAt != null && retryAt > dueAtMillis) {
         continue;
       }
       final keyOutcome = _decodeKey(entry);
       if (keyOutcome is Err<K, AppFailure>) {
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
-          keyOutcome.failure,
-        );
+        return Result<ZfaOutboxDrain<T, K>, AppFailure>.err(keyOutcome.failure);
       }
       final key = (keyOutcome as Ok<K, AppFailure>).value;
       final patchOutcome = _decodePatch(entry);
       if (patchOutcome is Err<ZorphyPatch<T>, AppFailure>) {
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
+        return Result<ZfaOutboxDrain<T, K>, AppFailure>.err(
           patchOutcome.failure,
         );
       }
@@ -500,7 +664,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
           case Ok<ZorphyPatch<T>, AppFailure>(:final value):
             resolved = value;
           case Err<ZorphyPatch<T>, AppFailure>(:final failure):
-            return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+            return Result<ZfaOutboxDrain<T, K>, AppFailure>.err(failure);
         }
       }
       // A repeated key (two entries for one entity) composes onto the merged.
@@ -508,14 +672,25 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
       merged[key] = existing == null
           ? resolved
           : existing.composePatches(resolved);
-      flushedEntryIds.add(entry.entryId);
+      resolvedEntryIds.add(entry.entryId);
     }
-    // Nothing is marked delivered until every entry has resolved: the flush
-    // is atomic, so a failing decode or conflict leaves the queue intact.
-    for (final entryId in flushedEntryIds) {
+    return Result<ZfaOutboxDrain<T, K>, AppFailure>.ok(
+      ZfaOutboxDrain<T, K>(
+        patches: Map<K, ZorphyPatch<T>>.unmodifiable(merged),
+        entryIds: List<String>.unmodifiable(resolvedEntryIds),
+      ),
+    );
+  }
+
+  /// Retires a resolved drain — the second phase of [resolve], to be called
+  /// once its patches were accepted.
+  ///
+  /// Only the drained entry ids are marked delivered, so an entry queued while
+  /// the push was in flight stays pending.
+  Future<void> retire(ZfaOutboxDrain<T, K> drain) async {
+    for (final entryId in drain.entryIds) {
       await _storage.markDelivered(entryId);
     }
-    return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(merged);
   }
 
   Result<K, AppFailure> _decodeKey(ZfaOutboxEntry entry) {
@@ -564,21 +739,9 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   static String _defaultEntityTypeName(Type entityType) =>
       entityType.toString();
 
-  static String _entryIdFor(String requestId, Map<String, Object?> keyWire) {
-    final keys = keyWire.keys.toList()..sort();
-    final body = keys
-        .map((k) => '${ZorphyPatchWire.pointerToken(k)}=${keyWire[k]}')
-        .join('&');
-    return '$requestId:$body';
-  }
-
-  static bool _sameKey(Map<String, Object?> a, Map<String, Object?> b) {
-    if (a.length != b.length) return false;
-    for (final entry in a.entries) {
-      if (!b.containsKey(entry.key) || b[entry.key] != entry.value) {
-        return false;
-      }
-    }
-    return true;
-  }
+  /// The entry id of a freshly queued key: its request id and the key's
+  /// canonical digest, so the id and the storage's key row are the same
+  /// canonicalisation of the same key.
+  static String _entryIdFor(String requestId, Map<String, Object?> keyWire) =>
+      '$requestId:${zfaOutboxKeyDigest(keyWire)}';
 }

@@ -12,7 +12,7 @@ void runOutboxStorageConformanceSuite<B>({
   Future<void> Function(ZfaOutboxStorage handle)? closeHandle,
 }) {
   harness.group('ZfaOutboxStorage conformance suite', () {
-    harness.test('enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered', () async {
+    harness.test('enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered', () async {
       final store = await createBackingStore();
       final storage = await openHandle(store);
 
@@ -53,7 +53,7 @@ void runOutboxStorageConformanceSuite<B>({
       harness.expectEqual(
         pending1,
         <ZfaOutboxEntry>[e1, e2],
-        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending1',
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: pending1',
       );
       // The backoff instant is read back and pinned independently of the entry
       // that produced it: a store that parks the retry state at another instant
@@ -62,7 +62,7 @@ void runOutboxStorageConformanceSuite<B>({
       harness.expectEqual(
         pending1.first.nextRetryAtMillis,
         1700,
-        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending1 nextRetryAtMillis',
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: pending1 nextRetryAtMillis',
       );
 
       await storage.markDelivered('out1');
@@ -74,7 +74,7 @@ void runOutboxStorageConformanceSuite<B>({
       harness.expectEqual(
         pending2,
         <ZfaOutboxEntry>[e2],
-        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending2',
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: pending2',
       );
 
       await storage.compactDelivered();
@@ -82,13 +82,15 @@ void runOutboxStorageConformanceSuite<B>({
       harness.expectEqual(
         afterCompact,
         <ZfaOutboxEntry>[e2],
-        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: afterCompact',
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: afterCompact',
       );
 
+      // An upsert replaces the entry carrying the same id in place: one write,
+      // one row, never a duplicate of the id it already held.
       final replacement = ZfaOutboxEntry.fromTrusted(
-        entryId: 'outmerged',
+        entryId: 'out2',
         entityType: 'Order',
-        entityKeyWire: const <String, Object?>{'id': 'ord2'},
+        entityKeyWire: const <String, Object?>{'tenantId': 't1', 'id': 'ord2'},
         requestId: 'reqmerged',
         patchWire: const <String, Object?>{'status': 'delivered'},
         createdAtMillis: 0,
@@ -96,18 +98,268 @@ void runOutboxStorageConformanceSuite<B>({
         nextRetryAtMillis: 2600,
         lastError: 'conflict',
       );
-      await storage.replacePending(<ZfaOutboxEntry>[replacement]);
+      await storage.upsert(replacement);
 
       final pending3 = await storage.readPending();
       harness.expectEqual(
         pending3,
         <ZfaOutboxEntry>[replacement],
-        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending3',
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: pending3',
       );
       harness.expectEqual(
         pending3.single.nextRetryAtMillis,
         2600,
-        reason: 'enqueues pending entries in FIFO order, marks delivered, replaces pending, and compacts delivered: pending3 nextRetryAtMillis',
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: pending3 nextRetryAtMillis',
+      );
+      // The keyed row follows the upsert: the id an upsert replaced is the id
+      // findByKey serves, so a backend cannot leave its key index on the entry
+      // the write overtook.
+      harness.expectEqual(
+        await storage.findByKey('Order', const <String, Object?>{
+          'tenantId': 't1',
+          'id': 'ord2',
+        }),
+        replacement,
+        reason: 'enqueues pending entries in FIFO order, upserts by key, marks delivered, and compacts delivered: pending3 findByKey',
+      );
+    });
+
+    harness.test('finds a queued entry by its key, scoped to the entity type and blind to key-map order', () async {
+      final storage = await openHandle(await createBackingStore());
+
+      harness.expectEqual(
+        await storage.findByKey('Order', const <String, Object?>{'id': 'ord1'}),
+        null,
+        reason: 'finds a queued entry by its key, scoped to the entity type and blind to key-map order: absent key',
+      );
+
+      final queued = ZfaOutboxEntry.fromTrusted(
+        entryId: 'keyed',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'tenantId': 't1', 'id': 'ord1'},
+        requestId: 'req-key',
+        patchWire: const <String, Object?>{'status': 'paid'},
+        createdAtMillis: 0,
+        attemptCount: 0,
+      );
+      // A SECOND key of the same type: the index holds both rows, so a write
+      // that kept only the last one is a miss on the first.
+      final sibling = ZfaOutboxEntry.fromTrusted(
+        entryId: 'keyed-sibling',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'tenantId': 't1', 'id': 'ord2'},
+        requestId: 'req-sibling',
+        patchWire: const <String, Object?>{'status': 'shipped'},
+        createdAtMillis: 10,
+        attemptCount: 0,
+      );
+      await storage.upsert(queued);
+      await storage.upsert(sibling);
+
+      // The same key spelled with its fields in the other order is the same
+      // key: the lookup is a set comparison, so key-map order cannot miss it.
+      harness.expectEqual(
+        await storage.findByKey('Order', const <String, Object?>{
+          'id': 'ord1',
+          'tenantId': 't1',
+        }),
+        queued,
+        reason: 'finds a queued entry by its key, scoped to the entity type and blind to key-map order: reordered key',
+      );
+      harness.expectEqual(
+        await storage.findByKey('Order', const <String, Object?>{
+          'tenantId': 't1',
+          'id': 'ord2',
+        }),
+        sibling,
+        reason:
+            'finds a queued entry by its key, scoped to the entity type and '
+            'blind to key-map order: second key of the same type',
+      );
+      // The entry type discriminates: another type queued with the same key is
+      // another entry, so one type cannot serve another type's row.
+      harness.expectEqual(
+        await storage.findByKey('Invoice', const <String, Object?>{
+          'id': 'ord1',
+          'tenantId': 't1',
+        }),
+        null,
+        reason: 'finds a queued entry by its key, scoped to the entity type and blind to key-map order: other type',
+      );
+      // A delivered key is no longer queued, so the lookup reports a miss
+      // instead of serving the tombstone.
+      await storage.markDelivered('keyed');
+      harness.expectEqual(
+        await storage.findByKey('Order', const <String, Object?>{
+          'id': 'ord1',
+          'tenantId': 't1',
+        }),
+        null,
+        reason: 'finds a queued entry by its key, scoped to the entity type and blind to key-map order: delivered key',
+      );
+    });
+
+    harness.test('stamps retry state on the named ids only, carrying a late entry over', () async {
+      final storage = await openHandle(await createBackingStore());
+
+      final first = ZfaOutboxEntry.fromTrusted(
+        entryId: 'stamp1',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'id': 'ord1'},
+        requestId: 'req1',
+        patchWire: const <String, Object?>{'status': 'paid'},
+        createdAtMillis: 0,
+        attemptCount: 0,
+      );
+      final second = ZfaOutboxEntry.fromTrusted(
+        entryId: 'stamp2',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'id': 'ord2'},
+        requestId: 'req2',
+        patchWire: const <String, Object?>{'status': 'shipped'},
+        createdAtMillis: 10,
+        attemptCount: 2,
+        nextRetryAtMillis: 100,
+        lastError: 'boom',
+      );
+      await storage.upsert(first);
+      await storage.upsert(second);
+
+      // The entry an enqueue queues AFTER the stamp named its ids is not one of
+      // them: the stamp must leave it untouched instead of reaching it.
+      final late = ZfaOutboxEntry.fromTrusted(
+        entryId: 'stamp3',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'id': 'ord3'},
+        requestId: 'req3',
+        patchWire: const <String, Object?>{'status': 'new'},
+        createdAtMillis: 20,
+        attemptCount: 0,
+      );
+      await storage.upsert(late);
+
+      // `stamp-unknown` sits BETWEEN two queued ids: an id the backend does not
+      // hold is skipped and the iteration continues, never created — and never a
+      // reason to stop stamping the ids that follow it.
+      await storage.stampAttempt(
+        const <String>['stamp1', 'stamp-unknown', 'stamp2'],
+        attemptDelta: 1,
+        nextRetryAtMillis: 900,
+        lastError: 'offline',
+      );
+
+      harness.expectEqual(
+        await storage.readPending(),
+        <ZfaOutboxEntry>[
+          first.copyWith(
+            attemptCount: 1,
+            nextRetryAtMillis: 900,
+            lastError: 'offline',
+          ),
+          second.copyWith(
+            attemptCount: 3,
+            nextRetryAtMillis: 900,
+            lastError: 'offline',
+          ),
+          late,
+        ],
+        reason: 'stamps retry state on the named ids only, carrying a late entry over: stamped',
+      );
+
+      // A delivered id is not pending any more, so naming it stamps nothing
+      // and never resurrects the entry.
+      await storage.markDelivered('stamp1');
+      await storage.stampAttempt(
+        const <String>['stamp1'],
+        attemptDelta: 5,
+        nextRetryAtMillis: 1,
+        lastError: 'after-delivery',
+      );
+      harness.expectEqual(
+        await storage.readPending(),
+        <ZfaOutboxEntry>[
+          second.copyWith(
+            attemptCount: 3,
+            nextRetryAtMillis: 900,
+            lastError: 'offline',
+          ),
+          late,
+        ],
+        reason: 'stamps retry state on the named ids only, carrying a late entry over: delivered id skipped',
+      );
+    });
+
+    harness.test('serves the due entries in FIFO order and caps them at the limit', () async {
+      final storage = await openHandle(await createBackingStore());
+
+      final immediate = ZfaOutboxEntry.fromTrusted(
+        entryId: 'due1',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'id': 'ord1'},
+        requestId: 'req1',
+        patchWire: const <String, Object?>{'status': 'paid'},
+        createdAtMillis: 0,
+        attemptCount: 0,
+      );
+      final boundary = ZfaOutboxEntry.fromTrusted(
+        entryId: 'due2',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'id': 'ord2'},
+        requestId: 'req2',
+        patchWire: const <String, Object?>{'status': 'shipped'},
+        createdAtMillis: 10,
+        attemptCount: 1,
+        nextRetryAtMillis: 500,
+        lastError: 'offline',
+      );
+      final later = ZfaOutboxEntry.fromTrusted(
+        entryId: 'due3',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'id': 'ord3'},
+        requestId: 'req3',
+        patchWire: const <String, Object?>{'status': 'new'},
+        createdAtMillis: 20,
+        attemptCount: 1,
+        nextRetryAtMillis: 501,
+        lastError: 'offline',
+      );
+      await storage.upsert(boundary);
+      await storage.upsert(later);
+      await storage.upsert(immediate);
+
+      // An entry no drain has failed on carries no retry instant and is due
+      // immediately; one whose instant has arrived is due AT that instant.
+      harness.expectEqual(
+        await storage.readDue(500),
+        <ZfaOutboxEntry>[immediate, boundary],
+        reason: 'serves the due entries in FIFO order and caps them at the limit: at the boundary',
+      );
+      harness.expectEqual(
+        await storage.readDue(499),
+        <ZfaOutboxEntry>[immediate],
+        reason: 'serves the due entries in FIFO order and caps them at the limit: before the boundary',
+      );
+      harness.expectEqual(
+        await storage.readDue(501),
+        <ZfaOutboxEntry>[immediate, boundary, later],
+        reason: 'serves the due entries in FIFO order and caps them at the limit: past every instant',
+      );
+      // The cap takes the OLDEST due entries: a drain pages forward through the
+      // queue instead of restarting at its tail.
+      harness.expectEqual(
+        await storage.readDue(501, limit: 1),
+        <ZfaOutboxEntry>[immediate],
+        reason: 'serves the due entries in FIFO order and caps them at the limit: limit 1',
+      );
+      harness.expectEqual(
+        await storage.readDue(501, limit: 2),
+        <ZfaOutboxEntry>[immediate, boundary],
+        reason: 'serves the due entries in FIFO order and caps them at the limit: limit 2',
+      );
+      harness.expectEqual(
+        await storage.readDue(0, limit: 0),
+        <ZfaOutboxEntry>[],
+        reason: 'serves the due entries in FIFO order and caps them at the limit: limit 0',
       );
     });
 

@@ -375,9 +375,12 @@ void main() {
           'ZfaOutboxEntry',
           'ZfaDecodedOutboxMutation',
           'ZfaConflictStrategy',
+          'ZfaOutboxDrain',
+          'ZfaSyncTransport',
           'ZfaSyncWorker',
           'ZfaSyncDrainPolicy',
           'ZfaSupervisor',
+          'zfaOutboxKeyDigest',
         ]),
       );
 
@@ -667,7 +670,7 @@ void main() {
           Duration(seconds: 30),
           retryBackoff: Duration(seconds: 5),
         ),
-        remotePatches: () async => <String, ZorphyPatch<Product>>{},
+        transport: _ProductTransport(),
       );
       expect(worker, isA<ZfaSyncWorker<Product, String>>());
       expect(worker.policy.tickDelay, const Duration(seconds: 30));
@@ -856,6 +859,22 @@ void main() {
 
 final class _TestIntent implements ZorphyIntentBase {
   const _TestIntent();
+}
+
+/// The kernel's transport port implemented outside the kernel: nothing in
+/// `lib/` ships one, which is the point of the seam.
+final class _ProductTransport implements ZfaSyncTransport<Product, String> {
+  @override
+  Future<Result<Map<String, ZorphyPatch<Product>>, AppFailure>>
+  remotePatches() async =>
+      Result<Map<String, ZorphyPatch<Product>>, AppFailure>.ok(
+        <String, ZorphyPatch<Product>>{},
+      );
+
+  @override
+  Future<Result<void, AppFailure>> push(
+    Map<String, ZorphyPatch<Product>> patches,
+  ) async => Result<void, AppFailure>.ok(null);
 }
 
 final class _ProductOutboxCodec

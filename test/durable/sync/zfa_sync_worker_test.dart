@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
@@ -102,14 +104,28 @@ final class RecordingOutboxStorage implements ZfaOutboxStorage {
   /// Entry ids [ZfaSyncOutbox.flush] marked delivered, in call order.
   final List<String> deliveredEntryIds = <String>[];
 
-  /// Every pending-set replacement, in call order.
-  final List<List<ZfaOutboxEntry>> replacements = <List<ZfaOutboxEntry>>[];
+  /// Every stamp [ZfaSyncOutbox.recordAttempt] performed, as the ids it named,
+  /// in call order.
+  final List<List<String>> stamps = <List<String>>[];
 
   @override
   Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
 
   @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+
+  @override
   Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
 
   @override
   Future<void> markDelivered(String entryId) {
@@ -118,9 +134,19 @@ final class RecordingOutboxStorage implements ZfaOutboxStorage {
   }
 
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) {
-    replacements.add(entries);
-    return _inner.replacePending(entries);
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) {
+    stamps.add(List<String>.of(entryIds));
+    return _inner.stampAttempt(
+      entryIds,
+      attemptDelta: attemptDelta,
+      nextRetryAtMillis: nextRetryAtMillis,
+      lastError: lastError,
+    );
   }
 
   @override
@@ -140,6 +166,72 @@ final class VirtualClockService implements ClockService {
   @override
   Future<void> sleep(Duration duration) async => clock.advance(duration);
 }
+
+/// A [ZfaSyncTransport] whose remote side is a closure — the seam the worker
+/// drains against — recording every push it is handed.
+///
+/// [pushFailure] and [remoteFailure] make the transport fail at the one step a
+/// test needs to fail, so a failure at the loader and a failure at the push are
+/// told apart instead of collapsed into "the drain failed".
+final class RecordingTransport implements ZfaSyncTransport<Doc, String> {
+  RecordingTransport({
+    Future<Map<String, ZorphyPatch<Doc>>> Function()? remote,
+    this.pushFailure,
+    this.remoteFailure,
+  }) : _remote = remote ?? (() async => <String, ZorphyPatch<Doc>>{});
+
+  final Future<Map<String, ZorphyPatch<Doc>>> Function() _remote;
+
+  /// The failure [push] answers, or `null` when the push is accepted.
+  final AppFailure? pushFailure;
+
+  /// The failure [remotePatches] answers, or `null` to read [_remote].
+  final AppFailure? remoteFailure;
+
+  /// Every batch [push] was handed, in call order.
+  final List<Map<String, ZorphyPatch<Doc>>> pushed =
+      <Map<String, ZorphyPatch<Doc>>>[];
+
+  @override
+  Future<Result<Map<String, ZorphyPatch<Doc>>, AppFailure>>
+  remotePatches() async {
+    final failure = remoteFailure;
+    if (failure != null) {
+      return Result<Map<String, ZorphyPatch<Doc>>, AppFailure>.err(failure);
+    }
+    return Result<Map<String, ZorphyPatch<Doc>>, AppFailure>.ok(
+      await _remote(),
+    );
+  }
+
+  @override
+  Future<Result<void, AppFailure>> push(
+    Map<String, ZorphyPatch<Doc>> patches,
+  ) async {
+    pushed.add(patches);
+    final failure = pushFailure;
+    return failure == null
+        ? Result<void, AppFailure>.ok(null)
+        : Result<void, AppFailure>.err(failure);
+  }
+}
+
+/// A worker over [outbox] reading time from [clock] and draining against a
+/// [RecordingTransport] wrapping [remotePatches].
+///
+/// The tests that only need a remote side use this; the ones that look at the
+/// push build their own [_transport][RecordingTransport] and pass it.
+ZfaSyncWorker<Doc, String> newWorker({
+  required ZfaSyncOutbox<Doc, String> outbox,
+  required ClockService clock,
+  required Future<Map<String, ZorphyPatch<Doc>>> Function() remotePatches,
+  ZfaSyncDrainPolicy policy = const ZfaSyncDrainPolicy.manual(),
+}) => ZfaSyncWorker<Doc, String>(
+  outbox: outbox,
+  clock: clock,
+  policy: policy,
+  transport: RecordingTransport(remote: remotePatches),
+);
 
 ZfaSyncOutbox<Doc, String> newOutbox(ZfaOutboxStorage storage) =>
     ZfaSyncOutbox<Doc, String>(storage: storage, codec: const DocOutboxCodec());
@@ -277,7 +369,7 @@ void main() {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
       final clock = VirtualClockService(ZfaVirtualClock(1));
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: clock,
         remotePatches: () async => <String, ZorphyPatch<Doc>>{},
@@ -314,7 +406,7 @@ void main() {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
       final clock = VirtualClockService(ZfaVirtualClock(1));
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: clock,
         // A remote patch that diverges from the local one: the three-way merge
@@ -364,7 +456,7 @@ void main() {
       final outbox = newOutbox(storage);
       var offline = true;
       var remote = <String, ZorphyPatch<Doc>>{};
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: clock,
         policy: const ZfaSyncDrainPolicy.interval(
@@ -427,7 +519,7 @@ void main() {
       final service = VirtualClockService(virtualClock);
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: service,
         policy: const ZfaSyncDrainPolicy.interval(Duration(minutes: 5)),
@@ -460,7 +552,7 @@ void main() {
       final storage = RecordingOutboxStorage(ThrowingPendingStorage());
       final outbox = newOutbox(storage);
       final clock = VirtualClockService(ZfaVirtualClock(1));
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: clock,
         remotePatches: () async => <String, ZorphyPatch<Doc>>{},
@@ -477,7 +569,7 @@ void main() {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
       var remoteCalls = 0;
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: VirtualClockService(ZfaVirtualClock(1)),
         policy: const ZfaSyncDrainPolicy.interval(Duration(seconds: 5)),
@@ -520,7 +612,7 @@ void main() {
         nextRetryAtMillis:
             virtualClock.nowMillis + const Duration(minutes: 3).inMilliseconds,
       );
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: clock,
         // …and the load alone takes ten, so an instant read BEFORE it would
@@ -546,7 +638,7 @@ void main() {
         'tick and no timer', () async {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
-      final worker = ZfaSyncWorker<Doc, String>(
+      final worker = newWorker(
         outbox: outbox,
         clock: VirtualClockService(ZfaVirtualClock(1)),
         policy: const ZfaSyncDrainPolicy.onEnqueue(),
@@ -576,6 +668,305 @@ void main() {
       await pumpEventQueue();
       expect(await outbox.pendingCount, 1);
       expect(storage.deliveredEntryIds, hasLength(1));
+    });
+
+    test('pushes the merged batch and retires it only after the push landed '
+        '(ZFC-C1, #153)', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+        },
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final outcome = await worker.tick();
+
+      expect(
+        outcome.fold((_) => true, (f) => fail('expected Ok, got $f')),
+        isTrue,
+      );
+      // The worker is the whole loop: it pushed the three-way merge, not the
+      // local patch alone, so the caller has no second half to hand-write.
+      final pushed = (transport.pushed.single['d1']! as DocPatch).changes;
+      expect(pushed, <String, Object?>{'title': 'A', 'body': 'remote'});
+      // Retiring happens after the push: the queue holds the entry until the
+      // transport accepted it.
+      expect(storage.deliveredEntryIds.single, endsWith('id=d1'));
+      expect(await outbox.pendingCount, 0);
+    });
+
+    test('a rejected push stamps retry state and keeps every patch queued '
+        '(ZFC-C1, #153)', () async {
+      final clock = VirtualClockService(ZfaVirtualClock(1));
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final transport = RecordingTransport(
+        pushFailure: const NetworkFailure.fromTrusted(
+          message: 'offline',
+          isRetryable: true,
+        ),
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: clock,
+        policy: const ZfaSyncDrainPolicy.interval(
+          Duration(seconds: 5),
+          retryBackoff: Duration(seconds: 10),
+        ),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final failure = errFailure(await worker.tick());
+
+      expect(failure, isA<NetworkFailure>());
+      expect(transport.pushed, hasLength(1));
+      // A push that failed is a retry, not a quiet drop: the store was never
+      // told the batch was delivered, and the entry carries the backoff.
+      expect(storage.deliveredEntryIds, isEmpty);
+      expect(await outbox.pendingCount, 1);
+      final queued = (await storage.readPending()).single;
+      expect(queued.patchWire, <String, Object?>{'title': 'A'});
+      expect(queued.attemptCount, 1);
+      expect(queued.lastError, 'offline');
+      expect(
+        queued.nextRetryAtMillis,
+        clock.now().millisecondsSinceEpoch + 10000,
+      );
+
+      // The retry loop closes: once the instant arrives the same entry drains
+      // and retires, with nothing left behind.
+      clock.clock.advance(const Duration(seconds: 10));
+      final retried = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: clock,
+        transport: RecordingTransport(),
+      );
+      expect(
+        (await retried.tick()).fold((_) => true, (f) => fail('got $f')),
+        isTrue,
+      );
+      expect(storage.deliveredEntryIds, hasLength(1));
+      expect(await outbox.pendingCount, 0);
+    });
+
+    test('a non-retryable push failure is surfaced immediately and left due '
+        'now (ZFC-C1, #153)', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(
+          pushFailure: ConflictFailure.fromTrusted(
+            message: 'rejected',
+            code: 'sync.rejected',
+            isRetryable: false,
+          ),
+        ),
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final failure = errFailure(await worker.tick());
+
+      expect(failure, isA<ConflictFailure>());
+      expect(failure.isRetryable, isFalse);
+      // A permanent failure gets no backoff — it needs a local decision, not a
+      // longer wait that would gate every entry behind it.
+      expect(storage.deliveredEntryIds, isEmpty);
+      final queued = (await storage.readPending()).single;
+      expect(queued.attemptCount, 0);
+      expect(queued.nextRetryAtMillis, isNull);
+      expect(queued.lastError, isNull);
+    });
+
+    test('a transport that cannot say what the server holds stamps retry '
+        'state without retiring a patch (ZFC-C1, #153)', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final transport = RecordingTransport(
+        remoteFailure: const NetworkFailure.fromTrusted(
+          message: 'gateway',
+          isRetryable: true,
+        ),
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final failure = errFailure(await worker.tick());
+
+      expect(failure, isA<NetworkFailure>());
+      // The loop stops at the loader: nothing was merged, so nothing is pushed.
+      expect(transport.pushed, isEmpty);
+      expect(storage.deliveredEntryIds, isEmpty);
+      final queued = (await storage.readPending()).single;
+      expect(queued.attemptCount, 1);
+      expect(queued.lastError, 'gateway');
+    });
+
+    test('concurrent ticks share one drain instead of interleaving their '
+        'stamps (ZFC-C1, #153)', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final gate = Completer<void>();
+      var reads = 0;
+      final transport = RecordingTransport(
+        remote: () async {
+          reads++;
+          await gate.future;
+          return <String, ZorphyPatch<Doc>>{};
+        },
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final first = worker.tick();
+      final second = worker.tick();
+      // The second caller awaits the drain already running: it is the same
+      // future, not a parallel drain of the same queue.
+      expect(identical(first, second), isTrue);
+      gate.complete();
+      final outcomes = await Future.wait(<Future<Object?>>[first, second]);
+
+      expect(outcomes, hasLength(2));
+      expect(reads, 1);
+      expect(transport.pushed, hasLength(1));
+      expect(storage.deliveredEntryIds, hasLength(1));
+    });
+
+    test('two workers may share one transport and tick concurrently '
+        '(ZFC-C1, #153)', () async {
+      final clock = VirtualClockService(ZfaVirtualClock(1));
+      final storageA = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final storageB = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outboxA = newOutbox(storageA);
+      final outboxB = newOutbox(storageB);
+      // One remote, two queues: what a generated coordinator composes workers
+      // over. A failure stamps each queue on its own.
+      final transport = RecordingTransport(
+        pushFailure: const NetworkFailure.fromTrusted(
+          message: 'offline',
+          isRetryable: true,
+        ),
+      );
+      final workerA = ZfaSyncWorker<Doc, String>(
+        outbox: outboxA,
+        clock: clock,
+        transport: transport,
+      );
+      final workerB = ZfaSyncWorker<Doc, String>(
+        outbox: outboxB,
+        clock: clock,
+        transport: transport,
+      );
+      await outboxA.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'ra',
+      );
+      await outboxB.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'B'}),
+        requestId: 'rb',
+      );
+
+      final outcomes = await Future.wait(<Future<Object?>>[
+        workerA.tick(),
+        workerB.tick(),
+      ]);
+
+      expect(outcomes, hasLength(2));
+      expect(transport.pushed, hasLength(2));
+      // Each worker stamped exactly the queue it owns, once: an interleaved
+      // stamp would show two attempts on one entry and none on the other.
+      final a = (await storageA.readPending()).single;
+      final b = (await storageB.readPending()).single;
+      expect(a.attemptCount, 1);
+      expect(b.attemptCount, 1);
+      expect(a.lastError, 'offline');
+      expect(b.lastError, 'offline');
+      expect(storageA.deliveredEntryIds, isEmpty);
+      expect(storageB.deliveredEntryIds, isEmpty);
+      // Neither queue holds the other's patch.
+      expect(a.patchWire, <String, Object?>{'title': 'A'});
+      expect(b.patchWire, <String, Object?>{'title': 'B'});
+    });
+
+    test('a page bounded tick drains only the due head of the queue '
+        '(ZFC-C1, #153)', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      // A ticking creation stamp, so FIFO order is the enqueue order instead of
+      // three entries that tie on the wall clock.
+      var createdAt = 0;
+      final outbox = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const DocOutboxCodec(),
+        createdAtMillis: () => createdAt++,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(),
+        pageSize: 2,
+      );
+      for (final id in <String>['d1', 'd2', 'd3']) {
+        await outbox.enqueue(
+          id,
+          DocPatch(<String, Object?>{'title': id}),
+          requestId: 'req-$id',
+        );
+      }
+
+      final firstPage = await worker.tick();
+
+      // Two entries leave the queue and one waits: a queue of thousands drains
+      // in bounded pages instead of one unbounded decode.
+      expect(
+        firstPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        <String>['d1', 'd2'],
+      );
+      expect(await outbox.pendingCount, 1);
+      final secondPage = await worker.tick();
+      expect(
+        secondPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        <String>['d3'],
+      );
+      expect(await outbox.pendingCount, 0);
     });
   });
 
@@ -608,7 +999,7 @@ void main() {
         ),
         nextRetryAtMillis: 7,
       );
-      expect(storage.replacements, isEmpty);
+      expect(storage.stamps, isEmpty);
       expect(await outbox.pendingCount, 0);
     });
 
@@ -763,14 +1154,32 @@ final class ThrowingPendingStorage implements ZfaOutboxStorage {
   Future<void> enqueue(ZfaOutboxEntry entry) async {}
 
   @override
+  Future<void> upsert(ZfaOutboxEntry entry) async {}
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) async => throw StateError('handle closed');
+
+  @override
   Future<List<ZfaOutboxEntry>> readPending() async =>
+      throw StateError('handle closed');
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) async =>
       throw StateError('handle closed');
 
   @override
   Future<void> markDelivered(String entryId) async {}
 
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) async {}
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) async {}
 
   @override
   Future<void> compactDelivered() async {}

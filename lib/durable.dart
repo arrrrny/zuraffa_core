@@ -32,11 +32,14 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaConflictStrategy,
         ZfaDecodedOutboxMutation,
         ZfaOutboxCodec,
+        ZfaOutboxDrain,
         ZfaOutboxEntry,
         ZfaOutboxStorage,
         ZfaSyncOutbox,
         zfaDecodeOutboxEntry,
-        zfaMergeThreeWay;
+        zfaMergeThreeWay,
+        zfaOutboxKeyDigest;
+export 'src/durable/sync/zfa_sync_transport.dart' show ZfaSyncTransport;
 export 'src/durable/sync/zfa_sync_worker.dart' show ZfaSyncWorker;
 export 'src/durable/task/zfa_memo.dart' show ZfaMemo;
 export 'src/durable/task/zfa_task_checkpoint.dart'
