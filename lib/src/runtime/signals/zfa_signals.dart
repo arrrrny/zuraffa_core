@@ -124,20 +124,6 @@ void zfaBatch(void Function() body) {
   }
 }
 
-/// Releases [owner]'s reactive island: every signal, computed and effect the
-/// owner created is dropped from the owner's node list, so those nodes become
-/// collectible once the caller drops its own references to them.
-///
-/// This is the explicit counterpart of the owner being collected — an owner
-/// that owns a whole island (a store, a controller) calls it to hand the nodes
-/// back before the owner itself goes away. Existing subscription links are not
-/// severed: a signal a caller still holds keeps notifying the nodes that still
-/// read it. An owner that never minted a node has nothing to release, so
-/// calling this for it is a no-op.
-void zfaReleaseIsland(Object owner) {
-  _ownerStates[owner]?._nodes.clear();
-}
-
 /// A mutable, owner-keyed reactive value (ZFC-004).
 ///
 /// Reading [value] inside a [ZfaComputed] or [ZfaEffect] subscribes that node to

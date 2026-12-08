@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -14,34 +12,6 @@ final class _Evaluations {
   _Evaluations(this.count);
 
   int count;
-}
-
-/// Forces a garbage collection by allocating until a probe [WeakReference] is
-/// cleared, yielding to the event loop between rounds (the same supported
-/// technique `test/unit/signals/signal_leak_detector_test.dart` uses — the VM
-/// exposes no explicit `System.gc`). Returns whether the probe was actually
-/// collected; `false` means the runner did not service a GC in time, which is
-/// an inconclusive hiccup rather than a leak, so callers skip.
-Future<bool> _forceGc() async {
-  final probe = WeakReference<Object>(Object());
-  for (var round = 0; round < 200 && probe.target != null; round++) {
-    final sink = <Object>[];
-    for (var i = 0; i < 2000; i++) {
-      sink.add(Object());
-    }
-    await Future<void>.delayed(Duration.zero);
-  }
-  return probe.target == null;
-}
-
-/// Mints a reactive node on [owner]'s island, releases the island and drops
-/// every strong local reference, so the node is collectible only if the island
-/// really let go of it.
-WeakReference<Object> _mintAndRelease(Object owner) {
-  final signal = ZfaSignal<int>(owner, 0);
-  final ref = WeakReference<Object>(signal);
-  zfaReleaseIsland(owner);
-  return ref;
 }
 
 void main() {
@@ -440,6 +410,25 @@ void main() {
       expect(store.revision, 3, reason: 'one store-wide bump for the batch');
     });
 
+    test('a delete-only batch notifies the deleted key', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      final watched = store.watchDocument<Product>(
+        ProductDescriptor.instance,
+        'p1',
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+
+      final mutation = store.batch((batch) {
+        batch.delete<Product>(ProductDescriptor.instance, 'p1');
+      });
+
+      expect(mutation.applied, 1);
+      expect(mutation.touchedKeys, 1);
+      expect(runs.count, 2);
+      expect(watched.value, isNull);
+    });
+
     test('notifies no reader for a type the batch never touched', () {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       final gadgets = store.watchAll<Gadget>(GadgetDescriptor.instance);
@@ -551,24 +540,18 @@ void main() {
       expect(store.dispose, returnsNormally);
     });
 
-    test('an unknown owner has no island to release', () {
-      expect(() => zfaReleaseIsland(Object()), returnsNormally);
-    });
+    test('answers empty scoped reads and watches nothing afterwards', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      final tickBefore = store.revision;
+      store.dispose();
 
-    test('a released island lets go of the nodes it held', () async {
-      final island = Object();
-      final released = _mintAndRelease(island);
-
-      // `island` is still strongly reachable: the node can only be collected
-      // because `zfaReleaseIsland` dropped the island's own reference to it.
-      if (!await _forceGc()) {
-        markTestSkipped(
-          'GC did not run within the retry budget — inconclusive, not a leak',
-        );
-        return;
-      }
-      expect(released.target, isNull);
-      expect(island, isNotNull);
+      expect(
+        store.readScoped<Product>(ProductDescriptor.instance, 'p1'),
+        isNull,
+      );
+      expect(store.readAllScoped<Product>(ProductDescriptor.instance), isEmpty);
+      expect(store.revision, tickBefore, reason: 'no mutation can bump it');
+      expect(store.registry.contains('Product'), isTrue);
     });
   });
 }

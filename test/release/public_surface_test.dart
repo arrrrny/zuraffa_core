@@ -305,9 +305,7 @@ void main() {
           'ZfaPoolFailure',
           'ZfaPoolClosedFailure',
           'ZfaPoolConfigurationFailure',
-          // ZFC-004 signal island: the explicit release the store's dispose
-          // (issue #149) hands the nodes back with.
-          'zfaReleaseIsland',
+          // ZFC-004 signal primitives the store's watch signals are built on.
           'zfaBatch',
           'ZfaSignal',
           'ZfaComputed',

@@ -441,6 +441,26 @@ every one of them is a shape a later change will be tempted to re-introduce.
   that kill its mutants; `watchQuery` is where it plugs in, so the call site
   exists and does not have to move.
 
+### S6 — `dispose()` closes the store; the island is released with its owner
+
+- **Landed shape:** `dispose()` marks the store closed (every mutation answers a
+  `StateError`) and drops the stored entities; the reactive island — the
+  owner-keyed node list every signal, computed and effect lives on — is released
+  when the store's owner is collected, which dropping a disposed store reaches
+  (`ZfaStore` is the island's only strong holder).
+- **Rejected shape:** a signals-level `zfaReleaseIsland(owner)` that clears the
+  owner's node list, called from `dispose()`.
+- **Reason (measured, not assumed):** the clear is unobservable by any
+  deterministic test. `dispose()` refuses mutation, so no tick can change
+  afterwards and no assertion can witness the island letting go; the only
+  witness is garbage collection, and a GC-dependent test SKIPS on a busy runner
+  — which the mutation gate reads as a surviving mutant. The first scoped sweep
+  of this PR measured exactly that: `zfa_store.dart:332` (`zfaReleaseIsland(_owner)`)
+  undetected, 1 of 82. Under AGENTS.md's mutant rule an unobservable statement is
+  a source-shape finding, so the release stays where it *is* observable — on the
+  owner's lifetime — and the word `dispose()` gives is narrowed to what it can
+  prove: island lifetime is the owner's, and a disposer drops the store.
+
 ## Related
 
 - zuraffa_core #73 (`throwIfCancelled` + `ZfaUseCase.call`), #74 (annotation

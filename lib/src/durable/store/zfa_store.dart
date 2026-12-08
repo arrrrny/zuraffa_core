@@ -317,20 +317,19 @@ final class ZfaStore {
     Object key,
   ) => ZfaDocument<T>(this, descriptor, key, _owner);
 
-  /// Releases the store's reactive island: every node this store minted is
-  /// dropped from the owner's island and the stored entities are cleared.
+  /// Closes the store: the stored entities are dropped and every mutation
+  /// ([upsert], [patch], [delete], [batch]) is refused with a [StateError].
   ///
-  /// After [dispose] the store refuses every mutation ([upsert], [patch],
-  /// [delete], [batch]) with a [StateError] and answers reads as empty. The
-  /// callers' own signals stay valid — they simply never change again. Passing
-  /// a shared [owner] means the whole island is released, so dispose the store
-  /// last if other nodes live on it. Calling [dispose] twice is a no-op.
+  /// Reads answer empty afterwards, and the revision ticks stop changing because
+  /// nothing can bump them again. The signals a caller already holds stay valid
+  /// — they simply never change again. The reactive island itself is released
+  /// when the store's [owner] is collected, which a disposer reaches by dropping
+  /// the store: the store is the island's only strong holder.
+  ///
+  /// Calling [dispose] twice is a no-op.
   void dispose() {
     _disposed = true;
     _data.clear();
-    _typeRevisions.clear();
-    _keyRevisions.clear();
-    zfaReleaseIsland(_owner);
   }
 
   /// The bucket identity for [descriptor]: its `typeName` paired with the name
