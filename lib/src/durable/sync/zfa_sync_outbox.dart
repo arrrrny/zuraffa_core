@@ -191,10 +191,14 @@ final class InMemoryOutboxStorage implements ZfaOutboxStorage {
     String entityType,
     Map<String, Object?> entityKeyWire,
   ) async {
-    final entryId = _entryIdByKey[entityType]?[zfaOutboxKeyDigest(
-      entityKeyWire,
-    )];
-    return entryId == null ? null : _pending[entryId];
+    final entryId =
+        _entryIdByKey[entityType]?[zfaOutboxKeyDigest(entityKeyWire)];
+    if (entryId == null) return null;
+    // The index row is dropped together with the entry it names
+    // ([markDelivered]), so a row that is present always names a queued entry:
+    // the two structures cannot drift, and an index row left behind by a
+    // delivery would be a bug here instead of a miss.
+    return _pending[entryId]!;
   }
 
   @override
@@ -260,7 +264,6 @@ final class InMemoryOutboxStorage implements ZfaOutboxStorage {
       limit == null ? ordered : ordered.take(limit),
     );
   }
-
 }
 
 /// How a divergent three-way merge is resolved: which side's value wins the
