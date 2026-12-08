@@ -29,8 +29,11 @@ import 'dart:convert';
 ///   is code-unit order, not locale order, because a locale-dependent
 ///   comparison would differ on a host with a different collation and move
 ///   every digest with it. The key is stringified, so a non-`String` key is
-///   encoded by its `toString()`. Non-ASCII keys are emitted literally, as
-///   `dart:convert` emits them.
+///   encoded by its `toString()`. Two distinct keys that stringify to the same
+///   JSON key (`1` and `'1'`) are refused with a [FormatException]: the object
+///   would carry the duplicate key twice and no reader could decode the
+///   identity back. Non-ASCII keys are emitted literally, as `dart:convert`
+///   emits them.
 /// - A **list** keeps its order: `[a,b]`.
 /// - A **number**: `jsonEncode(1)` is `1` and `jsonEncode(1.0)` is `1.0`, so an
 ///   int and its equal double are **different identities** and their digests
@@ -58,6 +61,15 @@ String zfaCanonicalJson(Object? value) {
             )
             .toList()
           ..sort((a, b) => a.key.compareTo(b.key));
+    for (var i = 1; i < entries.length; i++) {
+      if (entries[i - 1].key == entries[i].key) {
+        throw FormatException(
+          'zfaCanonicalJson cannot encode two map keys that stringify to the '
+          'same JSON key (${entries[i].key}): the identity would not decode '
+          'back.',
+        );
+      }
+    }
     return '{${entries.map((entry) => '${entry.key}:${entry.value}').join(',')}}';
   }
   if (value is List) {
@@ -86,6 +98,11 @@ String zfaCanonicalJson(Object? value) {
 /// FNV-1a over the canonical encoding — `Object.hashCode` is per-isolate
 /// randomized in Dart and is unusable here, and `package:crypto` is outside the
 /// Layer 1 dependency floor.
+///
+/// The FNV-1a loop hashes the **UTF-16 code units** of the canonical string
+/// (`String.codeUnits`), not its UTF-8 bytes. A cross-language WAL reader must
+/// hash the same units to agree with a persisted digest, and changing the unit
+/// (or the encoding) forks every record id already on disk.
 ///
 /// The two's complement is taken explicitly: Dart's `int` is 64-bit *signed*, so
 /// the wrapped product can be negative and `int.toRadixString` would prefix a

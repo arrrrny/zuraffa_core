@@ -234,7 +234,12 @@ String _canonicalNumber(Object? value) => jsonEncode(value);
         content: '''
 String digest(Object? wire) {
   final canonical = _canonicalJson(wire);
-  return canonical;
+  return _canonicalJson(wire);
+}
+
+Future<String> digestAsync(Object? wire) async {
+  await _canonicalJson(wire);
+  return _canonicalJson(wire);
 }
 ''',
       );
@@ -277,6 +282,36 @@ String zfaCanonicalDigest(Object? value) => 'x';
       expect(canonical, hasLength(1));
       expect(canonical.single, contains('must be declared exactly once'));
       expect(canonical.single, contains('lib/src/durable/stray.dart'));
+    });
+
+    test('a second declaration inside the owner file is a violation', () {
+      // `owners.length == 1` only says "declared in one file": the owner can
+      // still declare a symbol twice (a top-level function and a class member),
+      // which is the same forked-encoder drift the gate fails closed on.
+      final dir = Directory.systemTemp.createTempSync('zfa152dup');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final owner = File('${dir.path}/$canonicalJsonEncoderPath');
+      owner.parent.createSync(recursive: true);
+      owner.writeAsStringSync('''
+String zfaCanonicalJson(Object? value) => '{}';
+
+String zfaCanonicalDigest(Object? value) => 'x';
+
+class Encoder {
+  String zfaCanonicalJson(Object? value) => '{}';
+}
+''');
+
+      final violations = checkDirectory(
+        Directory('${dir.path}/lib'),
+        allowlist: const <String>{},
+      );
+      final canonical = violations
+          .where((v) => v.contains('zfaCanonicalJson'))
+          .toList();
+      expect(canonical, hasLength(1));
+      expect(canonical.single, contains('must be declared exactly once'));
+      expect(canonical.single, contains('(2x)'));
     });
   });
 }

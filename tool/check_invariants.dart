@@ -118,8 +118,9 @@ final RegExp _staticFromWireRe = RegExp(
 );
 
 /// A statement that begins with a keyword, never a method's return type — used
-/// to tell a `toWire` *declaration* (`Map<…> toWire(…)`) from a `toWire()`
-/// *call* that happens to start a line (`return toWire();`).
+/// to tell a declaration (`Map<…> toWire(…)`, `String _canonicalJson(…)`) from a
+/// call that happens to start a line (`return toWire();`,
+/// `await _canonicalJson(value);`).
 final RegExp _statementStartRe = RegExp(
   r'^\s*(return|await|throw|if|for|while|switch|case|final|var|const|else|do|try|assert|yield)\b',
 );
@@ -162,7 +163,10 @@ List<String> checkDirectory(
           .toList()
         ..sort((a, b) => a.path.compareTo(b.path));
   final violations = <String>[];
-  final encoderDeclarations = <String, Set<String>>{};
+  // Per-file counts, not just owner paths: `{zfaCanonicalJson: 2}` is a real
+  // answer for a file holding both a top-level function and a class member of
+  // that name, and a Set of paths would collapse it back to one owner.
+  final encoderDeclarations = <String, Map<String, int>>{};
   for (final file in files) {
     final relative = _relative(file.path);
     final content = file.readAsStringSync();
@@ -174,22 +178,38 @@ List<String> checkDirectory(
         classAllowlist: classAllowlist ?? zfa010AllowlistEntries,
       ),
     );
-    for (final symbol in canonicalJsonDeclarations(content).keys) {
-      encoderDeclarations.putIfAbsent(symbol, () => <String>{}).add(relative);
+    for (final entry in canonicalJsonDeclarations(content).entries) {
+      final perFile = encoderDeclarations.putIfAbsent(
+        entry.key,
+        () => <String, int>{},
+      );
+      perFile.update(
+        relative,
+        (n) => n + entry.value,
+        ifAbsent: () => entry.value,
+      );
     }
   }
-  // The encoder is single-sourced (issue #152): exactly one library declares
-  // each public half of it, and it is the one the WAL and the task runner call.
+  // The encoder is single-sourced (issue #152): exactly one DECLARATION of each
+  // public half exists, in the one library the WAL and the task runner call. A
+  // second declaration inside the owner itself is the same drift as a second
+  // file: `owns one path` is not `declared exactly once`.
   for (final symbol in const <String>[
     'zfaCanonicalJson',
     'zfaCanonicalDigest',
   ]) {
-    final owners = encoderDeclarations[symbol] ?? const <String>{};
-    if (owners.length == 1 && _isCanonicalJsonOwner(owners.single)) continue;
+    final perFile = encoderDeclarations[symbol] ?? const <String, int>{};
+    final total = perFile.values.fold(0, (sum, n) => sum + n);
+    final owners = perFile.keys.toSet();
+    if (total == 1 &&
+        owners.length == 1 &&
+        _isCanonicalJsonOwner(owners.single)) {
+      continue;
+    }
     violations.add(
       'lib: $symbol must be declared exactly once, in $canonicalJsonEncoderPath '
       '(zuraffa_core#152) — declared in: '
-      '${owners.isEmpty ? 'nowhere' : owners.join(', ')}',
+      '${owners.isEmpty ? 'nowhere' : owners.map((owner) => '$owner (${perFile[owner]}x)').join(', ')}',
     );
   }
   return violations;
@@ -316,9 +336,10 @@ const String canonicalJsonEncoderPath = 'lib/src/durable/canonical_json.dart';
 /// A PRIVATE function declaration named like a canonical-JSON encoder:
 /// `[static] <return type> _<something>canonical<something>(`.
 ///
-/// A call cannot match it — a call has no return type in front of the name, and
-/// an assignment or a named argument puts `=` / `:` there instead, neither of
-/// which the prefix allows.
+/// A call is filtered by the caller with [_statementStartRe]: a line that
+/// opens with `return`, `await`, `throw`, … has a statement keyword where a
+/// declaration has a return type, so `return _canonicalJson(value);` is never
+/// read as a declaration.
 final RegExp _privateCanonicalEncoderRe = RegExp(
   r'^[ \t]*(?:static[ \t]+)?'
   r'[A-Za-z_][A-Za-z0-9_<>,?. \t]*[ \t]+'
@@ -347,6 +368,9 @@ List<String> checkCanonicalJsonEncoders({
   for (var i = 0; i < lines.length; i++) {
     final match = _privateCanonicalEncoderRe.firstMatch(lines[i]);
     if (match == null) continue;
+    // `return _canonicalJson(wire);` matches the prefix with `return` as the
+    // "return type": a statement keyword is never a type, so that is a call.
+    if (_statementStartRe.hasMatch(lines[i])) continue;
     violations.add(
       '$path:${i + 1}: second canonical-JSON encoder "${match.group(1)}" — '
       'the canonical encoder is single-sourced in $canonicalJsonEncoderPath '

@@ -144,4 +144,33 @@ void main() {
       );
     });
   });
+
+  group('map key handling is explicit and pinned', () {
+    test('a non-String key is encoded by its toString()', () {
+      // The documented rule: a map key is stringified, so an int key 1 and the
+      // String key '1' are the SAME JSON key...
+      expect(zfaCanonicalJson(<Object?, Object?>{1: 'a'}), '{"1":"a"}');
+      // ...and a key with no collision keeps its own encoded form.
+      expect(zfaCanonicalJson(<Object?, Object?>{2: 'b'}), '{"2":"b"}');
+    });
+
+    test('two keys that stringify to one JSON key are refused', () {
+      // `{1: 'a', '1': 'b'}` would emit `{"1":"a","1":"b"}`: a duplicate key no
+      // JSON reader can decode back, and the sort ties so the order (and the
+      // digest) depends on insertion order. An identity no reader could
+      // decode back is refused, not persisted.
+      expect(
+        () => zfaCanonicalJson(<Object?, Object?>{1: 'a', '1': 'b'}),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => zfaCanonicalJson(<Object?, Object?>{'1': 'b', 1: 'a'}),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => zfaCanonicalDigest(<Object?, Object?>{1: 'a', '1': 'b'}),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
 }
