@@ -686,6 +686,46 @@ void main() {
       expect(child.traceId, root.traceId);
     });
 
+    test('the default source derives each id from the clock instant', () {
+      // Pinned exactly, not just "16 chars": the derivation is the contract a
+      // proof replays, so an arithmetic change must be visible.
+      final epoch = DateTime.utc(2026, 1, 1);
+      final ctx = ZfaContext.root(clock: ZfaVirtualClock.atEpoch(epoch));
+      final micros = epoch.microsecondsSinceEpoch;
+
+      expect(int.parse(ctx.traceId, radix: 16), micros * 8);
+      expect(int.parse(ctx.spanId, radix: 16), micros * 8 + 1);
+    });
+
+    test('a directly constructed context falls back to the isolate source', () {
+      final bare = ZfaContext(
+        traceId: 'trace-bare',
+        spanId: 'span-bare',
+        deadline: null,
+        cancellation: CancellationToken(),
+        budget: const CostBudget.unlimited(),
+      );
+      final child = bare.child();
+
+      expect(bare.ids, isNull);
+      expect(bare.idSource, same(child.idSource));
+      expect(child.spanId, isNotEmpty);
+      expect(child.spanId, isNot(bare.spanId));
+      expect(child.spanId.length, 16);
+    });
+
+    test('withoutCancellation keeps the identity source', () {
+      final root = ZfaContext.root(
+        ids: _ScriptedIds(),
+        clock: ZfaVirtualClock(155),
+      );
+
+      final cleanup = root.withoutCancellation();
+
+      expect(cleanup.idSource, same(root.idSource));
+      expect(cleanup.spanId, root.spanId);
+    });
+
     test('the id source is part of the context identity', () {
       final root = ZfaContext.root(
         ids: _ScriptedIds(),

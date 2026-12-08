@@ -333,6 +333,20 @@ void main() {
       );
     });
 
+    test('a closed pool never runs the callback', () async {
+      final pool = ZfaPool(1);
+      await pool.close();
+      var ran = false;
+
+      final result = await pool.withResource<int>(() {
+        ran = true;
+        return 1;
+      });
+
+      expect(ran, isFalse);
+      expect(result.isErr, isTrue);
+    });
+
     test('never throws out of a Future-returning method', () async {
       final pool = ZfaPool(1);
       await pool.close();
