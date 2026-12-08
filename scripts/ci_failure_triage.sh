@@ -7,8 +7,8 @@
 # diverge right now, all three over one close-query fix: it landed first in
 # zorphy (issue #839, PR #840), then in zuraffa_core (issue #144), while
 # zuraffa_codegen still holds the pre-fix blob (issue #218). `md5 -q` matches
-# again once zuraffa_codegen lands that fix AND zorphy PR #840 carries this same
-# perspective-free paragraph — its header is still written from zorphy's side.
+# again only once every copy carries this same file, header included — zorphy's
+# copy still words its divergence note from zorphy's side.
 #
 # The mutation ratchet proved the shape: a scheduled job that finds what is
 # broken, writes it down where a human will see it, and needs no one watching.
