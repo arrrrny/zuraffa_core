@@ -1,4 +1,21 @@
-## Unreleased
+## 8.0.0-dev.13
+
+### Breaking
+
+- **The storage seams are async and record-based.** `8.0.0-dev.7` replaced the
+  synchronous, map-shaped seams that `8.0.0-dev.6` published, and that change
+  went out without a note — a backend implemented against dev.6 stops compiling
+  against dev.7 and later. Old → new:
+
+  | seam | `8.0.0-dev.6` | now |
+  | --- | --- | --- |
+  | `ZfaJournalStorage` | `ZfaWalRecord? read(int)`, `void append`, `void write`, `List readAll()`, `List readPending()` | `Future<List<ZfaWalRecord>> readUncommitted()`, `Future<void> append`, `Future<void> markCommitted(recordId, {commitMetadata})`, `Future<List<ZfaWalRecord>> readAll()`, `Future<int> maxSequence()`, `compactThrough(int)` |
+  | `ZfaOutboxStorage` | `Map<K, ZorphyPatch<T>> readPending()`, `writePending`, `readTombstones`, `writeTombstones` | `Future<List<ZfaOutboxEntry>> readPending()`, `enqueue`, `markDelivered`, `replacePending`, `compactDelivered` |
+
+  A JSONL/SQLite backend cannot be synchronous, so the direction is deliberate;
+  only the announcement was missing. No migration shim is provided — no consumer
+  outside this fleet ever adopted the dev.6 shape.
+
 
 
 - **`ZfaSyncWorker` drives the sync outbox drain** (#110, ZFC-013): a `tick()`
