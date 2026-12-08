@@ -384,10 +384,47 @@ print("\t".join(m.group(2, 3, 5)) if m else "")
         [ -z "$parsed" ] && continue
         IFS=$'\t' read -r workflow branch at <<< "$parsed"
 
-        local green
-        green="$(gh run list --repo "$REPO" --workflow "$workflow" --branch "$branch" \
-            --status success --limit 5 --json createdAt,url \
-            --jq --arg at "$at" '.[] | select(.createdAt > $at) | .url' 2>/dev/null | head -1 || true)"
+        # `gh run list` takes `--jq` but NOT `--arg` (that is a jq CLI flag): the
+        # old form `--jq --arg at "$at" …` made gh answer `unknown command "at"`
+        # and exit 1, and the `2>/dev/null || true` beside it turned that into an
+        # empty result — so no recovered issue ever closed and the fallback read
+        # as "nothing recovered yet" (zuraffa_core#134). The comparison therefore
+        # runs where the timestamp is an argument rather than filter source:
+        # gh is asked for the newest successful runs, and python3 — already a
+        # hard dependency of this script — keeps the first one created after the
+        # failure's marker.
+        local green_json green
+        if ! green_json="$(gh run list --repo "$REPO" --workflow "$workflow" \
+                --branch "$branch" --status success --limit 5 \
+                --json createdAt,url 2>&1)"; then
+            log "could not read successful runs of '$workflow' on '$branch': $green_json"
+            continue
+        fi
+        green="$(printf '%s' "$green_json" | python3 -c '
+import datetime, json, sys
+
+def parse(stamp):
+    try:
+        return datetime.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+since = parse(sys.argv[1])
+if since is None:
+    raise SystemExit(0)
+try:
+    runs = json.load(sys.stdin)
+except ValueError:
+    runs = []
+# Both stamps are gh own `createdAt`, so they carry the same timezone and the
+# newest-first order is the one gh returned.
+recovered = []
+for run in runs:
+    when = parse(run.get("createdAt"))
+    if when is not None and when > since:
+        recovered.append(run)
+print(recovered[0].get("url", "") if recovered else "")
+' "$at")"
         [ -z "$green" ] && continue
 
         if [ "$DRY_RUN" = "1" ]; then
