@@ -1,3 +1,11 @@
+## 8.0.0-dev.14
+
+- Parity release: no kernel change. `zuraffa_codegen 8.0.0-dev.14` makes the
+  capability axis load-bearing and carries the `PersistentStoreRows`
+  persistence change, and the emitted Layer 3 facades pin the kernel they were
+  read from — so the trio moves together and `zuraffa` / `zuraffa_flutter`
+  re-emit at this version.
+
 ## 8.0.0-dev.13
 
 ### Breaking
