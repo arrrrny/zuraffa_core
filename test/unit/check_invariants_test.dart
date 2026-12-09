@@ -192,4 +192,126 @@ class Grandfathered {
       expect(violations.join('\n'), contains('Bad'));
     });
   });
+
+  // zuraffa_core#152: the persisted task id and the WAL intent digest are built
+  // from ONE canonical-JSON encoder, so the gate fails closed on a second copy.
+  group('canonical-JSON encoder is single-sourced (check_invariants)', () {
+    test('a second private canonical-JSON encoder is flagged (issue #152)', () {
+      final violations = checkCanonicalJsonEncoders(
+        path: 'lib/src/durable/task/zfa_task_runner.dart',
+        content: '''
+class ZfaTask {
+  String get taskId => '\$name@v\$version#\${_canonicalJson(input)}';
+
+  static String _canonicalJson(Object? value) {
+    if (value is List) return '[\${value.map(_canonicalJson).join(',')}]';
+    return jsonEncode(value);
+  }
+}
+''',
+      );
+      expect(violations, hasLength(1));
+      expect(violations.single, contains('second canonical-JSON encoder'));
+      expect(violations.single, contains('_canonicalJson'));
+      expect(violations.single, contains(canonicalJsonEncoderPath));
+    });
+
+    test('the encoder\'s own library may keep private helpers', () {
+      final violations = checkCanonicalJsonEncoders(
+        path: canonicalJsonEncoderPath,
+        content: '''
+String zfaCanonicalJson(Object? value) => _canonicalNumber(value);
+
+String _canonicalNumber(Object? value) => jsonEncode(value);
+''',
+      );
+      expect(violations, isEmpty);
+    });
+
+    test('a CALL to a canonical encoder is not a declaration', () {
+      final violations = checkCanonicalJsonEncoders(
+        path: 'lib/src/durable/wal/zfa_wal_journal.dart',
+        content: '''
+String digest(Object? wire) {
+  final canonical = _canonicalJson(wire);
+  return _canonicalJson(wire);
+}
+
+Future<String> digestAsync(Object? wire) async {
+  await _canonicalJson(wire);
+  return _canonicalJson(wire);
+}
+''',
+      );
+      expect(violations, isEmpty);
+    });
+
+    test('canonicalJsonDeclarations finds both public halves', () {
+      expect(
+        canonicalJsonDeclarations('''
+String zfaCanonicalJson(Object? value) => '{}';
+
+String zfaCanonicalDigest(Object? value) => 'x';
+
+String _privateHelper(Object? value) => 'y';
+'''),
+        <String, int>{'zfaCanonicalJson': 1, 'zfaCanonicalDigest': 1},
+      );
+    });
+
+    test('checkDirectory pins the encoder to exactly one library', () {
+      final dir = Directory.systemTemp.createTempSync('zfa152');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final owner = File('${dir.path}/$canonicalJsonEncoderPath');
+      owner.parent.createSync(recursive: true);
+      owner.writeAsStringSync('''
+String zfaCanonicalJson(Object? value) => '{}';
+
+String zfaCanonicalDigest(Object? value) => 'x';
+''');
+      final stray = File('${dir.path}/lib/src/durable/stray.dart');
+      stray.writeAsStringSync('String zfaCanonicalDigest(Object? v) => "y";\n');
+
+      final violations = checkDirectory(
+        Directory('${dir.path}/lib'),
+        allowlist: const <String>{},
+      );
+      final canonical = violations
+          .where((v) => v.contains('zfaCanonicalDigest'))
+          .toList();
+      expect(canonical, hasLength(1));
+      expect(canonical.single, contains('must be declared exactly once'));
+      expect(canonical.single, contains('lib/src/durable/stray.dart'));
+    });
+
+    test('a second declaration inside the owner file is a violation', () {
+      // `owners.length == 1` only says "declared in one file": the owner can
+      // still declare a symbol twice (a top-level function and a class member),
+      // which is the same forked-encoder drift the gate fails closed on.
+      final dir = Directory.systemTemp.createTempSync('zfa152dup');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final owner = File('${dir.path}/$canonicalJsonEncoderPath');
+      owner.parent.createSync(recursive: true);
+      owner.writeAsStringSync('''
+String zfaCanonicalJson(Object? value) => '{}';
+
+String zfaCanonicalDigest(Object? value) => 'x';
+
+class Encoder {
+  String zfaCanonicalJson(Object? value) => '{}';
+}
+''');
+
+      final violations = checkDirectory(
+        Directory('${dir.path}/lib'),
+        allowlist: const <String>{},
+      );
+      final canonical = violations
+          .where((v) => v.contains('zfaCanonicalJson'))
+          .toList();
+      expect(canonical, hasLength(1));
+      expect(canonical.single, contains('must be declared exactly once'));
+      expect(canonical.single, contains('(2x)'));
+    });
+  });
 }
