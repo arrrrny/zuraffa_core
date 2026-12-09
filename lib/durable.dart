@@ -9,6 +9,8 @@ library;
 
 export 'src/durable/cache/cache_policy.dart';
 export 'src/durable/cache/zfa_store_cache_middleware.dart';
+export 'src/durable/canonical_json.dart'
+    show zfaCanonicalDigest, zfaCanonicalJson;
 export 'src/durable/idempotency/zfa_idempotency_store.dart'
     show
         InMemoryIdempotencyStorage,
@@ -40,13 +42,19 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
 export 'src/durable/sync/zfa_sync_worker.dart' show ZfaSyncWorker;
 export 'src/durable/task/zfa_memo.dart' show ZfaMemo;
 export 'src/durable/task/zfa_task_checkpoint.dart'
-    show ZfaCheckpointStatus, ZfaTaskCheckpoint, ZfaTaskRecord, ZfaTaskStatus;
+    show
+        ZfaCheckpointStatus,
+        ZfaTaskCheckpoint,
+        ZfaTaskRecord,
+        ZfaTaskStatus,
+        zfaDecodeTaskRecord;
 export 'src/durable/task/zfa_task_runner.dart'
     show
         ZfaDurableUseCase,
         ZfaPhaseRuntime,
         ZfaTask,
         ZfaTaskPhase,
+        ZfaTaskRecoveryOutcome,
         ZfaTaskRegistry,
         ZfaTaskRunner;
 export 'src/durable/task/zfa_task_storage.dart'

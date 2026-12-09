@@ -18,17 +18,28 @@ import 'zfa_type_registry.dart';
 /// diffs, patches and wire codecs purely through the registered
 /// [ZorphyEntityDescriptor] (AGENTS.md rule 1 — zero `dart:mirrors`).
 ///
-/// ## Reactivity
+/// ## Reactivity — three scopes, one graph
 ///
-/// Every mutation bumps an owner-keyed [ZfaSignal] revision. A [ZfaDocument] or
-/// [ZfaQuery] read through [read] / [readAll] inside a [ZfaComputed] or
-/// [ZfaEffect] subscribes that node to the revision, so it recomputes exactly
-/// when the store changes — the same owner-keyed reactive graph the signals
-/// layer (ZFC-004) defines, with the store as one more dependency.
+/// Every mutation bumps an owner-keyed [ZfaSignal] revision, at three scopes:
+///
+///  * the **store-wide** counter ([revision]), read by [read] / [readAll] and
+///    exposed for cache keys and assertions;
+///  * a **per-type** revision, read by [readAllScoped] / [watchAll] /
+///    [watchQuery] — a change of one entity type no longer recomputes a reader
+///    of another type;
+///  * a **per-key** revision, read by [readScoped] / [watchDocument] — a patch
+///    of one `Offer` no longer recomputes the detail screen bound to a
+///    different `Offer` (ZFC-008 fan-out fix).
+///
+/// [read] and [readAll] keep the store-wide subscription on purpose: a reader
+/// that does not opt into a narrower scope must not silently change behaviour
+/// (this is an opt-in refinement). Opting in is [readScoped], [readAllScoped],
+/// [watchDocument], [watchAll] and [watchQuery] — or [batch], which applies N
+/// mutations and notifies each touched key once.
 ///
 /// The store is the single owner of its reactive island: pass [owner] to keep
 /// the store and every document/query derived from it on one GC root, or let it
-/// mint a private one.
+/// mint a private one. [dispose] releases that island.
 final class ZfaStore {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
@@ -60,12 +71,29 @@ final class ZfaStore {
   final Map<(String, String), Map<Object, Object>> _data =
       <(String, String), Map<Object, Object>>{};
 
+  /// Per-`typeName` revisions, minted lazily by the first scoped read/watch of
+  /// that type.
+  ///
+  /// A mutation notifies an entry only when one exists: minting a revision for
+  /// every mutated type would keep one signal per type for the store's whole
+  /// life for readers that never asked for type scoping.
+  final Map<String, ZfaSignal<int>> _typeRevisions = <String, ZfaSignal<int>>{};
+
+  /// Per-key revisions, keyed by the bucket identity plus the entity key, so a
+  /// narrower bucket (a second descriptor sharing a `typeName` but keying on a
+  /// different field) is never notified by the other's writes. Minted lazily by
+  /// the first scoped read/watch of that key.
+  final Map<(String, String, Object), ZfaSignal<int>> _keyRevisions =
+      <(String, String, Object), ZfaSignal<int>>{};
+
+  bool _disposed = false;
+
   /// The registry this store resolves descriptors through.
   ZfaTypeRegistry get registry => _registry;
 
   /// A monotonically increasing change counter, bumped by every mutation.
   ///
-  /// Reactive nodes subscribe to this counter (via [read] / [readAll]); it is
+  /// Reactive nodes subscribe to this counter via [read] / [readAll]; it is
   /// exposed so a host can key derived caches off it or assert a mutation
   /// happened without diffing the whole store.
   int get revision => _revision.value;
@@ -96,43 +124,108 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
     T entity,
   ) {
+    _ensureOpen();
     final key = descriptor.principalKeyOf(entity);
-    final bucket = _data.putIfAbsent(
-      _bucketKeyFor(descriptor),
-      () => <Object, Object>{},
-    );
-    bucket[key] = entity;
-    _bump();
+    _putRaw<T>(descriptor, key, entity);
+    _notify(_bucketKeyFor(descriptor), key);
   }
 
   /// Reads the entity stored under [key] for [descriptor]'s type.
   ///
   /// Inside a [ZfaComputed] / [ZfaEffect] the read subscribes the node to the
-  /// store's revision, so the node recomputes on the next mutation.
+  /// store-wide revision, so the node recomputes on the next mutation — of any
+  /// type. Use [readScoped] to subscribe to this key alone.
   T? read<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) {
     _revision.value;
-    final bucket = _data[_bucketKeyFor(descriptor)];
-    if (bucket == null) return null;
-    return bucket[key] as T?;
+    return _rawRead<T>(descriptor, key);
+  }
+
+  /// Reads the entity stored under [key], subscribing the reading node to that
+  /// key's revision only.
+  ///
+  /// This is the opt-in narrow read: a node that reads through it recomputes
+  /// when *this* key changes and never for a sibling key or another type.
+  T? readScoped<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    _keyRevisionFor(_bucketKeyFor(descriptor), key).value;
+    return _rawRead<T>(descriptor, key);
   }
 
   /// Reads every entity of [descriptor]'s type as a growable list.
   ///
-  /// Subscribes the reading node to the store's revision, as [read] does.
+  /// Subscribes the reading node to the store-wide revision, as [read] does.
+  /// Use [readAllScoped] to subscribe to this type alone.
   List<T> readAll<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     _revision.value;
-    final typeName = descriptor.typeName;
-    final out = <T>[];
-    for (final entry in _data.entries) {
-      if (entry.key.$1 != typeName) continue;
-      out.addAll(entry.value.values.whereType<T>());
-    }
-    return out;
+    return _rawReadAll<T>(descriptor);
+  }
+
+  /// Reads every entity of [descriptor]'s type, subscribing the reading node to
+  /// that type's revision only.
+  ///
+  /// Every bucket sharing the type's `typeName` is covered, so a mutation
+  /// through a second descriptor of the same type still notifies the reader.
+  List<T> readAllScoped<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+  ) {
+    _typeRevisionFor(descriptor.typeName).value;
+    return _rawReadAll<T>(descriptor);
+  }
+
+  /// A cancellable watch over the single entity stored under [key], recomputed
+  /// only when that key changes.
+  ///
+  /// The watch is the push-style view of [readScoped]: reading its `value`
+  /// inside a [ZfaComputed] / [ZfaEffect] subscribes that node, and a mutation
+  /// of a sibling key or of another type never notifies it. [ZfaWatch.dispose]
+  /// releases the effect behind it, so a screen that mints one watch per row can
+  /// let each go when its row does instead of accumulating one live subscription
+  /// per row for the owner's lifetime.
+  ZfaWatch<T?> watchDocument<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    _ensureOpen();
+    final signal = ZfaSignal<T?>(_owner, _rawRead<T>(descriptor, key));
+    final effect = ZfaEffect(_owner, () {
+      signal.value = readScoped<T>(descriptor, key);
+    });
+    return ZfaWatch<T?>._(signal, effect);
+  }
+
+  /// A cancellable watch over every entity of [descriptor]'s type, recomputed
+  /// only when that type changes.
+  ZfaWatch<List<T>> watchAll<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+  ) {
+    _ensureOpen();
+    final signal = ZfaSignal<List<T>>(_owner, _rawReadAll<T>(descriptor));
+    final effect = ZfaEffect(_owner, () {
+      signal.value = readAllScoped<T>(descriptor);
+    });
+    return ZfaWatch<List<T>>._(signal, effect);
+  }
+
+  /// A cancellable watch over [query]'s result, recomputed only when the query's
+  /// **type** changes.
+  ///
+  /// A query is type-scoped, not key-scoped: filtering and ordering are applied
+  /// to the whole type, so any mutation of that type can change the result and
+  /// a mutation of another type never can.
+  ZfaWatch<List<T>> watchQuery<T extends ZorphyEntityBase>(ZfaQuery<T> query) {
+    _ensureOpen();
+    final signal = ZfaSignal<List<T>>(_owner, query.allScoped());
+    final effect = ZfaEffect(_owner, () {
+      signal.value = query.allScoped();
+    });
+    return ZfaWatch<List<T>>._(signal, effect);
   }
 
   /// Applies [patch] to the entity stored under [key] and returns the result,
@@ -142,13 +235,10 @@ final class ZfaStore {
     Object key,
     ZorphyPatch<T> patch,
   ) {
-    final bucket = _data[_bucketKeyFor(descriptor)];
-    if (bucket == null) return null;
-    final current = bucket[key] as T?;
-    if (current == null) return null;
-    final next = descriptor.applyPatch(current, patch);
-    bucket[key] = next;
-    _bump();
+    _ensureOpen();
+    final next = _patchRaw<T>(descriptor, key, patch);
+    if (next == null) return null;
+    _notify(_bucketKeyFor(descriptor), key);
     return next;
   }
 
@@ -158,12 +248,36 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) {
-    final bucket = _data[_bucketKeyFor(descriptor)];
-    if (bucket == null) return false;
-    final removed = bucket.remove(key);
-    if (removed == null) return false;
-    _bump();
+    _ensureOpen();
+    final removed = _deleteRaw<T>(descriptor, key);
+    if (!removed) return false;
+    _notify(_bucketKeyFor(descriptor), key);
     return true;
+  }
+
+  /// Applies [mutations] — N upserts, patches and deletes — as ONE change: each
+  /// touched key is notified once, each touched type once, and the store-wide
+  /// revision is bumped once.
+  ///
+  /// This is what a refresh pipeline uses when a parsed page lands hundreds of
+  /// entities: without it every entity notifies, and every document and query
+  /// bound to the store recomputes hundreds of times for one page.
+  ///
+  /// An exception thrown by [mutations] propagates, and the writes that had
+  /// already landed are still notified once before it does: there is no
+  /// rollback, so the store's data and its reactive graph must not disagree.
+  ZfaStoreMutation batch(void Function(ZfaStoreBatch batch) mutations) {
+    _ensureOpen();
+    final batch = ZfaStoreBatch._(this);
+    try {
+      mutations(batch);
+    } on Object catch (error, stackTrace) {
+      batch._settle();
+      _notifyBatch(batch);
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    batch._settle();
+    return _notifyBatch(batch);
   }
 
   /// A typed query over [descriptor]'s type.
@@ -227,11 +341,45 @@ final class ZfaStore {
         );
   }
 
-  /// A reactive handle to the single entity stored under [key].
+  /// A reactive handle to the single entity stored under [key], recomputed only
+  /// when that key changes.
   ZfaDocument<T> document<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) => ZfaDocument<T>(this, descriptor, key, _owner);
+
+  /// Closes the store: the stored entities are dropped and every mutation
+  /// ([upsert], [patch], [delete], [batch]) is refused with a [StateError].
+  ///
+  /// Closing publishes the emptied store one last time — the store-wide counter
+  /// takes a single final bump and every live per-type / per-key scope is
+  /// stamped with it — so a held [ZfaWatch], or any node subscribed to a scoped
+  /// read, recomputes once and sees nothing. Publishing is what keeps a disposed
+  /// store from retaining a dropped entity through a signal: a signal's cached
+  /// value is cleared by notifying it, never by dropping the map that minted it,
+  /// and the revision maps are dropped with the store object itself.
+  ///
+  /// Reads answer empty afterwards, and the counter stops changing because the
+  /// next mutation is refused. The reactive island is released when the store's
+  /// [owner] is collected, which a disposer reaches by dropping the store: the
+  /// store is the island's only strong holder.
+  ///
+  /// Calling [dispose] twice is a no-op: the second call publishes nothing.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _data.clear();
+    final next = _revision.value + 1;
+    zfaBatch(() {
+      for (final signal in _typeRevisions.values) {
+        signal.value = next;
+      }
+      for (final signal in _keyRevisions.values) {
+        signal.value = next;
+      }
+      _revision.value = next;
+    });
+  }
 
   /// The bucket identity for [descriptor]: its `typeName` paired with the name
   /// of its principal-key field, so two descriptors that share a `typeName` but
@@ -239,17 +387,300 @@ final class ZfaStore {
   (String, String) _bucketKeyFor(ZorphyEntityDescriptor descriptor) =>
       (descriptor.typeName, descriptor.principalKeyField.name);
 
-  void _bump() {
-    _revision.value = _revision.value + 1;
+  /// The per-key revision for [key] inside [bucket], minted on first use.
+  ///
+  /// The mint baseline is the literal `0`, never [revision]: a scoped read mints
+  /// its tick from inside a tracked node, and reading the store-wide counter
+  /// there would subscribe that node to it — reinstating exactly the fan-out
+  /// this scope exists to remove. `0` is safe because every notification stamps
+  /// `revision + 1`, which is always greater than `0`.
+  ZfaSignal<int> _keyRevisionFor((String, String) bucket, Object key) =>
+      _keyRevisions.putIfAbsent((
+        bucket.$1,
+        bucket.$2,
+        key,
+      ), () => ZfaSignal<int>(_owner, 0));
+
+  /// The per-type revision for [typeName], minted on first use (the same `0`
+  /// baseline, and for the same reason, as [_keyRevisionFor]).
+  ZfaSignal<int> _typeRevisionFor(String typeName) =>
+      _typeRevisions.putIfAbsent(typeName, () => ZfaSignal<int>(_owner, 0));
+
+  /// Runs every [onChange] listener after a mutation's signal notifications.
+  ///
+  /// The list is snapshotted per mutation, so a listener may add or remove
+  /// listeners (itself included) without disturbing the current dispatch, and a
+  /// listener that throws is reported to the current zone rather than escaping:
+  /// the mutation it observed has already been applied, so failing the mutating
+  /// call would report a failure that did not happen.
+  void _dispatchChangeListeners() {
+    if (_changeListeners.isEmpty) return;
     for (final listener in List<void Function()>.of(_changeListeners)) {
       try {
         listener();
       } on Object catch (error, stackTrace) {
-        // Isolate the failure per listener: one throwing subscriber must not
-        // starve the rest of the dispatch, and the mutation has already
-        // applied, so the error is reported to the zone instead of escaping.
         Zone.current.handleUncaughtError(error, stackTrace);
       }
     }
   }
+
+  /// Reads [key] without subscribing to anything — the seam every scoped
+  /// subscription builds on.
+  T? _rawRead<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    final bucket = _data[_bucketKeyFor(descriptor)];
+    if (bucket == null) return null;
+    return bucket[key] as T?;
+  }
+
+  /// Reads every entity of [descriptor]'s type without subscribing.
+  List<T> _rawReadAll<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+  ) {
+    final typeName = descriptor.typeName;
+    final out = <T>[];
+    for (final entry in _data.entries) {
+      if (entry.key.$1 != typeName) continue;
+      out.addAll(entry.value.values.whereType<T>());
+    }
+    return out;
+  }
+
+  void _putRaw<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+    T entity,
+  ) {
+    _data.putIfAbsent(
+      _bucketKeyFor(descriptor),
+      () => <Object, Object>{},
+    )[key] = entity;
+  }
+
+  T? _patchRaw<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+    ZorphyPatch<T> patch,
+  ) {
+    final bucket = _data[_bucketKeyFor(descriptor)];
+    if (bucket == null) return null;
+    final current = bucket[key] as T?;
+    if (current == null) return null;
+    final next = descriptor.applyPatch(current, patch);
+    bucket[key] = next;
+    return next;
+  }
+
+  bool _deleteRaw<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    final bucket = _data[_bucketKeyFor(descriptor)];
+    if (bucket == null) return false;
+    return bucket.remove(key) != null;
+  }
+
+  /// Notifies [key]'s revision, its type's revision and the store-wide counter,
+  /// stamping each with the revision value the mutation produced.
+  ///
+  /// All three writes ride ONE [zfaBatch], so every scoped tick lands before any
+  /// subscriber runs. That ordering is load-bearing twice over: a store-wide
+  /// subscriber that throws can no longer abort the drain between the revision
+  /// bump and the scoped stamps — which left a watch holding its previous value
+  /// although the entity was already stored — and a node that reads both a
+  /// store-wide and a scoped read now recomputes once per mutation instead of
+  /// once on the stale signal value and again on the fresh one.
+  void _notify((String, String) bucket, Object key) {
+    final next = _revision.value + 1;
+    zfaBatch(() {
+      _touchType(bucket.$1, next);
+      _touchKey((bucket.$1, bucket.$2, key), next);
+      _revision.value = next;
+    });
+    _dispatchChangeListeners();
+  }
+
+  void _touchType(String typeName, int revision) {
+    final signal = _typeRevisions[typeName];
+    if (signal != null) signal.value = revision;
+  }
+
+  void _touchKey((String, String, Object) key, int revision) {
+    final signal = _keyRevisions[key];
+    if (signal != null) signal.value = revision;
+  }
+
+  /// Bumps the store-wide revision once for a settled [batch] and notifies each
+  /// touched type and key once, answering what the batch changed.
+  ///
+  /// The type stamps are deduped by `typeName`, because [ZfaStoreMutation]
+  /// reports `typeName`s: two descriptors that share a `typeName` and key on
+  /// different fields are two buckets but one type, and counting buckets would
+  /// report `touchedTypes: 2` for a single type. Every write rides ONE
+  /// [zfaBatch] for the reason [_notify] documents.
+  ZfaStoreMutation _notifyBatch(ZfaStoreBatch batch) {
+    if (batch._applied == 0) {
+      return ZfaStoreMutation(
+        revision: _revision.value,
+        applied: 0,
+        touchedTypes: 0,
+        touchedKeys: 0,
+      );
+    }
+    final next = _revision.value + 1;
+    final typeNames = batch._buckets.map((bucket) => bucket.$1).toSet();
+    zfaBatch(() {
+      for (final typeName in typeNames) {
+        _touchType(typeName, next);
+      }
+      for (final key in batch._keys) {
+        _touchKey(key, next);
+      }
+      _revision.value = next;
+    });
+    _dispatchChangeListeners();
+    return ZfaStoreMutation(
+      revision: next,
+      applied: batch._applied,
+      touchedTypes: typeNames.length,
+      touchedKeys: batch._keys.length,
+    );
+  }
+
+  void _ensureOpen() {
+    if (_disposed) {
+      throw StateError('ZfaStore has been disposed');
+    }
+  }
+}
+
+/// A cancellable push-style view over one scope of a [ZfaStore] (ZFC-008).
+///
+/// [value] is the scope's current reading, republished whenever that scope
+/// changes — a key for [ZfaStore.watchDocument], a `typeName` for
+/// [ZfaStore.watchAll] / [ZfaStore.watchQuery]. Unlike a raw [ZfaSignal] the
+/// watch can be released: [dispose] detaches the effect behind it, so a caller
+/// that mints watches per resource (one per list row) keeps the store's reactive
+/// graph from growing one live effect per resource for the owner's lifetime.
+///
+/// A released watch holds its last value and never changes again; a store
+/// [ZfaStore.dispose] publishes the emptied store to every live watch, so a
+/// watch that outlives its store sees `null` / an empty list rather than the
+/// entities the store dropped.
+final class ZfaWatch<T> {
+  ZfaWatch._(this._signal, this._effect);
+
+  final ZfaSignal<T> _signal;
+  final ZfaEffect _effect;
+
+  /// The scope's current value. Reading it inside a [ZfaComputed] /
+  /// [ZfaEffect] subscribes that node to this watch's signal.
+  T get value => _signal.value;
+
+  /// Whether [dispose] has released this watch.
+  bool get isDisposed => _effect.isDisposed;
+
+  /// Releases the watch: no later mutation of its scope re-runs it, and the last
+  /// value it published is held unchanged. Idempotent.
+  void dispose() => _effect.dispose();
+}
+
+/// One change unit over a [ZfaStore] — the writes [ZfaStore.batch] collects.
+///
+/// A batch is minted by [ZfaStore.batch] and is settled when the callback
+/// returns: writing through a settled batch throws a [StateError] rather than
+/// mutating the store without notifying it.
+final class ZfaStoreBatch {
+  ZfaStoreBatch._(this._store);
+
+  final ZfaStore _store;
+  final Set<(String, String)> _buckets = <(String, String)>{};
+  final Set<(String, String, Object)> _keys = <(String, String, Object)>{};
+  int _applied = 0;
+  bool _settled = false;
+
+  /// Inserts or replaces [entity] in the batch.
+  void upsert<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    T entity,
+  ) {
+    _ensureOpen();
+    _store._ensureOpen();
+    final key = descriptor.principalKeyOf(entity);
+    _store._putRaw<T>(descriptor, key, entity);
+    _touch(descriptor, key);
+    _applied++;
+  }
+
+  /// Applies [patch] inside the batch, answering the patched entity or `null`
+  /// when the bucket or key is absent (nothing is counted for a miss).
+  T? patch<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+    ZorphyPatch<T> patch,
+  ) {
+    _ensureOpen();
+    _store._ensureOpen();
+    final next = _store._patchRaw<T>(descriptor, key, patch);
+    if (next == null) return null;
+    _touch(descriptor, key);
+    _applied++;
+    return next;
+  }
+
+  /// Removes [key] inside the batch, reporting whether one was removed.
+  bool delete<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    _ensureOpen();
+    _store._ensureOpen();
+    if (!_store._deleteRaw<T>(descriptor, key)) return false;
+    _touch(descriptor, key);
+    _applied++;
+    return true;
+  }
+
+  void _touch(ZorphyEntityDescriptor descriptor, Object key) {
+    final bucket = _store._bucketKeyFor(descriptor);
+    _buckets.add(bucket);
+    _keys.add((bucket.$1, bucket.$2, key));
+  }
+
+  void _settle() => _settled = true;
+
+  void _ensureOpen() {
+    if (_settled) {
+      throw StateError('ZfaStoreBatch has been settled');
+    }
+  }
+}
+
+/// What a [ZfaStore.batch] changed — the report a caller can assert on.
+final class ZfaStoreMutation {
+  /// Creates the report for a settled batch.
+  const ZfaStoreMutation({
+    required this.revision,
+    required this.applied,
+    required this.touchedTypes,
+    required this.touchedKeys,
+  });
+
+  /// The store-wide revision after the batch (unchanged from before it when
+  /// nothing was applied).
+  final int revision;
+
+  /// How many writes the batch applied: every [ZfaStoreBatch.upsert], plus the
+  /// [ZfaStoreBatch.patch] and [ZfaStoreBatch.delete] calls that hit.
+  final int applied;
+
+  /// How many distinct `typeName`s the batch touched — each notified once,
+  /// however many buckets (descriptors) of that type the batch wrote.
+  final int touchedTypes;
+
+  /// How many keys the batch touched — each notified once, however many writes
+  /// landed on it.
+  final int touchedKeys;
 }

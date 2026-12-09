@@ -4,6 +4,7 @@ lib/durable.dart 27
 lib/runtime.dart 0
 lib/src/durable/cache/cache_policy.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 29
+lib/src/durable/canonical_json.dart 15
 lib/src/durable/idempotency/zfa_idempotency_store.dart 64
 lib/src/durable/store/fault_injecting_store_adapter.dart 10
 lib/src/durable/store/in_memory_zfa_store.dart 9
@@ -46,7 +47,7 @@ lib/src/runtime/proof/zfa_signal_leak_detector.dart 5
 lib/src/runtime/proof/zfa_wire_boundary_proof.dart 12
 lib/src/runtime/proof/zfa_world_differential_gate.dart 38
 lib/src/runtime/service/zfa_services.dart 3
-lib/src/runtime/signals/zfa_signals.dart 16
+lib/src/runtime/signals/zfa_signals.dart 15
 lib/src/runtime/spec/zfa_layer_spec.dart 9
 lib/src/runtime/state/async_slice.dart 30
 lib/src/runtime/state/zfa_feature_state.dart 4

@@ -16,6 +16,8 @@ void main() {
         initialWireInput: <String, Object?>{
           'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
         },
+        ownerId: 'ownerId-alpha-5',
+        leaseExpiresAtMillis: 106,
       );
       final clone = ZfaTaskRecord.fromTrusted(
         taskId: 'taskId-alpha-0',
@@ -25,6 +27,8 @@ void main() {
         initialWireInput: <String, Object?>{
           'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
         },
+        ownerId: 'ownerId-alpha-5',
+        leaseExpiresAtMillis: 106,
       );
       expect(baseline, equals(clone));
       expect(clone, equals(baseline));
@@ -44,6 +48,8 @@ void main() {
         initialWireInput: <String, Object?>{
           'initialWireInputKey-alpha-1': 'initialWireInputValue-alpha-2',
         },
+        ownerId: 'ownerId-alpha-0',
+        leaseExpiresAtMillis: 100,
       );
       expect(trusted, isA<ZfaTaskRecord>());
       final rendered = baseline.toString();
@@ -53,6 +59,8 @@ void main() {
       expect(rendered, contains('taskVersion'));
       expect(rendered, contains('status'));
       expect(rendered, contains('initialWireInput'));
+      expect(rendered, contains('ownerId'));
+      expect(rendered, contains('leaseExpiresAtMillis'));
     });
     test('resolves every declared JSON pointer', () {
       final lensTaskId = ZfaTaskRecord.resolvePath('/taskId');
@@ -72,6 +80,14 @@ void main() {
       );
       expect(lensInitialWireInput, isNotNull);
       expect(lensInitialWireInput!.path, equals('/initialWireInput'));
+      final lensOwnerId = ZfaTaskRecord.resolvePath('/ownerId');
+      expect(lensOwnerId, isNotNull);
+      expect(lensOwnerId!.path, equals('/ownerId'));
+      final lensLeaseExpiresAtMillis = ZfaTaskRecord.resolvePath(
+        '/leaseExpiresAtMillis',
+      );
+      expect(lensLeaseExpiresAtMillis, isNotNull);
+      expect(lensLeaseExpiresAtMillis!.path, equals('/leaseExpiresAtMillis'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = ZfaTaskRecord.fromTrusted(
@@ -82,6 +98,8 @@ void main() {
         initialWireInput: <String, Object?>{
           'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
         },
+        ownerId: 'ownerId-alpha-5',
+        leaseExpiresAtMillis: 106,
       );
       final updated0 = baseline.copyWith(taskId: 'taskId-beta-1');
       expect(updated0.taskId, equals('taskId-beta-1'));
@@ -127,6 +145,20 @@ void main() {
       expect(updated4 != baseline, isTrue);
       expect(baseline != updated4, isTrue);
       expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final updated5 = baseline.copyWith(ownerId: 'ownerId-beta-6');
+      expect(updated5.ownerId, equals('ownerId-beta-6'));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final updated6 = baseline.copyWith(leaseExpiresAtMillis: 206);
+      expect(updated6.leaseExpiresAtMillis, equals(206));
+      expect(updated6, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated6)));
+      expect(updated6 != baseline, isTrue);
+      expect(baseline != updated6, isTrue);
+      expect(updated6.hashCode, isNot(equals(baseline.hashCode)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = ZfaTaskRecord.fromTrusted(
@@ -137,6 +169,8 @@ void main() {
         initialWireInput: <String, Object?>{
           'initialWireInputKey-alpha-5': 'initialWireInputValue-alpha-6',
         },
+        ownerId: 'ownerId-alpha-5',
+        leaseExpiresAtMillis: 106,
       );
       final validWire = baseline.toWire();
       final bad0Wire = Map<String, Object?>.of(validWire);
@@ -214,6 +248,36 @@ void main() {
         isTrue,
       );
       expect(() => bad4.getOrThrow(), throwsStateError);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['ownerId'] = Object();
+      final bad5 = ZfaTaskRecord.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad5 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/ownerId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final bad6Wire = Map<String, Object?>.of(validWire);
+      bad6Wire['leaseExpiresAtMillis'] = Object();
+      final bad6 = ZfaTaskRecord.fromWire(bad6Wire);
+      expect(bad6.isOk, isFalse);
+      expect(bad6, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad6 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/leaseExpiresAtMillis' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad6.getOrThrow(), throwsStateError);
     });
     test('describes every field with its own wire key and pointer', () {
       expect(ZfaTaskRecordFields.taskId.name, equals('taskId'));
@@ -240,7 +304,22 @@ void main() {
         ZfaTaskRecordFields.initialWireInput.pointer,
         equals('/initialWireInput'),
       );
-      expect(ZfaTaskRecordFields.all.length, 5);
+      expect(ZfaTaskRecordFields.ownerId.name, equals('ownerId'));
+      expect(ZfaTaskRecordFields.ownerId.jsonKey, equals('ownerId'));
+      expect(ZfaTaskRecordFields.ownerId.pointer, equals('/ownerId'));
+      expect(
+        ZfaTaskRecordFields.leaseExpiresAtMillis.name,
+        equals('leaseExpiresAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.leaseExpiresAtMillis.jsonKey,
+        equals('leaseExpiresAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.leaseExpiresAtMillis.pointer,
+        equals('/leaseExpiresAtMillis'),
+      );
+      expect(ZfaTaskRecordFields.all.length, 7);
       expect(ZfaTaskRecordFields.all.first.name, equals('taskId'));
       expect(
         ZfaTaskRecordFields.all.map((f) => f.name).toSet(),
@@ -250,6 +329,8 @@ void main() {
           'taskVersion',
           'status',
           'initialWireInput',
+          'ownerId',
+          'leaseExpiresAtMillis',
         }),
       );
     });

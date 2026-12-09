@@ -1,6 +1,7 @@
 import 'dart:io';
 
-/// ZFC-001 + ZFA010 invariant gate for the hand-written runtime kernel.
+/// ZFC-001 + ZFA010 + ZFC-B2 invariant gate for the hand-written runtime
+/// kernel.
 ///
 /// Exits non-zero (failing fast) when any file under `lib/`:
 ///   - imports `package:flutter`, `package:analyzer`, or `package:code_builder`
@@ -13,6 +14,19 @@ import 'dart:io';
 ///     generates the concrete sibling, its wire codec, `copyWith`, value
 ///     equality and boundary validation. The only exceptions are the explicit
 ///     [zfa010Allowlist], each entry carrying its tracking issue and a date.
+///   - catches without naming a type (ZFC-B2, zuraffa_core#156): AGENTS.md
+///     rule 4 is "zero `catch (e)` without an `on` clause", so a bare
+///     `catch (error)` / `catch (error, stackTrace)` fails the gate. See
+///     [checkTypedCatches].
+///
+///   - declares a second canonical-JSON encoder (ZFC-B3, issue #152): the
+///     persisted task id and the WAL intent digest are built from ONE encoder,
+///     [canonicalJsonEncoderPath]. Two byte-identical private copies used to
+///     define them independently, so a fix that landed in one and not the
+///     other (number formatting, a NaN guard, key ordering) silently forked
+///     replay identity: a task written under the old encoding stops being found
+///     by `runOrResume` after the change, and a WAL record's digest stops
+///     matching its payload (`corrupt_wal_intent_payload`).
 ///
 /// The kernel must stay a zero-tool-time-dependency runtime: no Flutter, no
 /// analyzer/code_builder, and no hand-written `*Impl` identifiers
@@ -109,8 +123,9 @@ final RegExp _staticFromWireRe = RegExp(
 );
 
 /// A statement that begins with a keyword, never a method's return type — used
-/// to tell a `toWire` *declaration* (`Map<…> toWire(…)`) from a `toWire()`
-/// *call* that happens to start a line (`return toWire();`).
+/// to tell a declaration (`Map<…> toWire(…)`, `String _canonicalJson(…)`) from a
+/// call that happens to start a line (`return toWire();`,
+/// `await _canonicalJson(value);`).
 final RegExp _statementStartRe = RegExp(
   r'^\s*(return|await|throw|if|for|while|switch|case|final|var|const|else|do|try|assert|yield)\b',
 );
@@ -153,15 +168,53 @@ List<String> checkDirectory(
           .toList()
         ..sort((a, b) => a.path.compareTo(b.path));
   final violations = <String>[];
+  // Per-file counts, not just owner paths: `{zfaCanonicalJson: 2}` is a real
+  // answer for a file holding both a top-level function and a class member of
+  // that name, and a Set of paths would collapse it back to one owner.
+  final encoderDeclarations = <String, Map<String, int>>{};
   for (final file in files) {
     final relative = _relative(file.path);
+    final content = file.readAsStringSync();
     violations.addAll(
       checkFile(
         path: relative,
-        content: file.readAsStringSync(),
+        content: content,
         allowlist: allowed,
         classAllowlist: classAllowlist ?? zfa010AllowlistEntries,
       ),
+    );
+    for (final entry in canonicalJsonDeclarations(content).entries) {
+      final perFile = encoderDeclarations.putIfAbsent(
+        entry.key,
+        () => <String, int>{},
+      );
+      perFile.update(
+        relative,
+        (n) => n + entry.value,
+        ifAbsent: () => entry.value,
+      );
+    }
+  }
+  // The encoder is single-sourced (issue #152): exactly one DECLARATION of each
+  // public half exists, in the one library the WAL and the task runner call. A
+  // second declaration inside the owner itself is the same drift as a second
+  // file: `owns one path` is not `declared exactly once`.
+  for (final symbol in const <String>[
+    'zfaCanonicalJson',
+    'zfaCanonicalDigest',
+  ]) {
+    final perFile = encoderDeclarations[symbol] ?? const <String, int>{};
+    final total = perFile.values.fold(0, (sum, n) => sum + n);
+    final owners = perFile.keys.toSet();
+    if (total == 1 &&
+        owners.length == 1 &&
+        _isCanonicalJsonOwner(owners.single)) {
+      continue;
+    }
+    violations.add(
+      'lib: $symbol must be declared exactly once, in $canonicalJsonEncoderPath '
+      '(zuraffa_core#152) — declared in: '
+      '${owners.isEmpty ? 'nowhere' : owners.map((owner) => '$owner (${perFile[owner]}x)').join(', ')}',
     );
   }
   return violations;
@@ -171,8 +224,8 @@ List<String> checkDirectory(
 /// parent so an absolute temp path still reads as `…/lib/src/x.dart`).
 String _relative(String path) => path.replaceAll(r'\', '/');
 
-/// All ZFC-001 + ZFA010 violations in one source file. [path] is the file's
-/// path used both for the allowlist check and the violation message.
+/// All ZFC-001 + ZFA010 + ZFC-B2 violations in one source file. [path] is the
+/// file's path used both for the allowlist check and the violation message.
 List<String> checkFile({
   required String path,
   required String content,
@@ -200,10 +253,85 @@ List<String> checkFile({
       classAllowlist: classAllowlist,
     ),
   );
+  violations.addAll(checkTypedCatches(path: path, content: content));
+  violations.addAll(checkCanonicalJsonEncoders(path: path, content: content));
   return violations;
 }
 
-/// The ZFA010 wire-codec violations in [content]: one message per concrete
+/// A `catch` clause, with or without a bound identifier.
+final RegExp _catchClauseRe = RegExp(r'\bcatch\s*\(');
+
+/// An `on <Type>` clause immediately in front of a `catch` — the typed form
+/// AGENTS.md rule 4 requires. The character class covers a generic type
+/// (`on Result<T, AppFailure>`), a nullable one (`on Object?`), a dotted one
+/// (`on FormatException` / `on some_library.Error`) and a function type's
+/// parenthesised parameter list (`on void Function()`).
+final RegExp _typedCatchRe = RegExp(r'\bon\s+[A-Za-z_$][\w$.<>,?()\[\]{}\s]*$');
+
+/// The statement prefix in [code] before [end]: the text since the nearest
+/// unbalanced `{`, `}` or `;`. Bracketed groups (a function type's parameter
+/// list) are skipped as a unit, so their contents cannot end the scan.
+String _statementPrefix(String code, int end) {
+  var depth = 0;
+  var start = 0;
+  for (var i = end - 1; i >= 0; i--) {
+    final ch = code[i];
+    if (depth == 0 && (ch == '{' || ch == '}' || ch == ';')) {
+      start = i + 1;
+      break;
+    }
+    if (ch == ')' || ch == ']' || ch == '}') {
+      depth++;
+    } else if (ch == '(' || ch == '[' || ch == '{') {
+      depth--;
+    }
+  }
+  return code.substring(start, end);
+}
+
+/// The ZFC-B2 violations in [content] (zuraffa_core#156): one message per
+/// `catch` clause that names no type.
+///
+/// Rule 4 is "zero `catch (e)` without an `on` clause" — a bare catch swallows
+/// `ZfaContextAbortedException` (the cooperative abort), `Error`s and the
+/// storage layer's own bugs into one untyped branch that can only rethrow a
+/// raw exception across a boundary. The kernel's every catch states what it
+/// handles; this makes the rule visible to the gate instead of to review.
+///
+/// A generated `*.zorphy.dart` part is exempt: its bodies are emitted by
+/// zorphy, so a bare catch there is a generator finding, not a kernel one.
+List<String> checkTypedCatches({
+  required String path,
+  required String content,
+}) {
+  if (path.endsWith('.zorphy.dart')) return const <String>[];
+  final code = _codeOnlyLines(content);
+  final joined = code.join('\n');
+  final violations = <String>[];
+  final whitespace = RegExp(r'\s+');
+  var lineStart = 0;
+  for (var i = 0; i < code.length; i++) {
+    for (final match in _catchClauseRe.allMatches(code[i])) {
+      // An `on <Type>` clause may wrap onto the line(s) above the `catch`
+      // keyword, and a function type carries a parenthesised parameter list,
+      // so the clause is read from the whole statement prefix rather than a
+      // fixed number of lines.
+      final window = _statementPrefix(
+        joined,
+        lineStart + match.start,
+      ).replaceAll(whitespace, ' ');
+      if (_typedCatchRe.hasMatch(window)) continue;
+      violations.add(
+        '$path:${i + 1}: untyped catch — name the type with an `on <Type>` '
+        'clause (AGENTS.md rule 4, ZFC-B2)',
+      );
+    }
+    lineStart += code[i].length + 1;
+  }
+  return violations;
+}
+
+/// The ZFA010 wire-code violations in [content]: one message per concrete
 /// class that declares a `toWire()` method or a static `fromWire(...)` in a
 /// library without a `part '<name>.zorphy.dart';` directive. [path] is exempt
 /// when it is in [allowlist].
@@ -276,6 +404,76 @@ List<String> checkWireCodecs({
     i = j + 1;
   }
   return violations;
+}
+
+/// The ONE library allowed to declare the canonical JSON encoder (issue #152).
+///
+/// It is exported as `zfaCanonicalJson` / `zfaCanonicalDigest`; `ZfaTask.taskId`
+/// and `ZfaWalJournal.computeIntentDigest` both call it.
+const String canonicalJsonEncoderPath = 'lib/src/durable/canonical_json.dart';
+
+/// A PRIVATE function declaration named like a canonical-JSON encoder:
+/// `[static] <return type> _<something>canonical<something>(`.
+///
+/// A call is filtered by the caller with [_statementStartRe]: a line that
+/// opens with `return`, `await`, `throw`, … has a statement keyword where a
+/// declaration has a return type, so `return _canonicalJson(value);` is never
+/// read as a declaration.
+final RegExp _privateCanonicalEncoderRe = RegExp(
+  r'^[ \t]*(?:static[ \t]+)?'
+  r'[A-Za-z_][A-Za-z0-9_<>,?. \t]*[ \t]+'
+  r'(_[A-Za-z0-9_]*[Cc]anonical[A-Za-z0-9_]*)[ \t]*\(',
+);
+
+/// A top-level declaration of the public canonical encoder, used by the
+/// single-source count.
+final RegExp _canonicalJsonDeclarationRe = RegExp(
+  r'^[ \t]*(?:String)[ \t]+(zfaCanonicalJson|zfaCanonicalDigest)[ \t]*\(',
+);
+
+/// The second-canonical-encoder violations in [content] (issue #152).
+///
+/// The encoder is single-sourced: the file that owns it may keep private
+/// helpers, but any OTHER library declaring a private `*canonical*` function is
+/// a forked encoder — the exact shape that let `ZfaTask._canonicalJson` and
+/// `ZfaWalJournal._canonicalJson` drift apart while both looked authoritative.
+List<String> checkCanonicalJsonEncoders({
+  required String path,
+  required String content,
+}) {
+  if (_isCanonicalJsonOwner(path)) return const <String>[];
+  final violations = <String>[];
+  final lines = _codeOnlyLines(content);
+  for (var i = 0; i < lines.length; i++) {
+    final match = _privateCanonicalEncoderRe.firstMatch(lines[i]);
+    if (match == null) continue;
+    // `return _canonicalJson(wire);` matches the prefix with `return` as the
+    // "return type": a statement keyword is never a type, so that is a call.
+    if (_statementStartRe.hasMatch(lines[i])) continue;
+    violations.add(
+      '$path:${i + 1}: second canonical-JSON encoder "${match.group(1)}" — '
+      'the canonical encoder is single-sourced in $canonicalJsonEncoderPath '
+      '(zuraffa_core#152); call zfaCanonicalJson / zfaCanonicalDigest instead',
+    );
+  }
+  return violations;
+}
+
+/// Whether [path] is the canonical encoder's own library. Matched on the tail so
+/// an absolute temp path works in the unit tests.
+bool _isCanonicalJsonOwner(String path) =>
+    _relative(path).endsWith(canonicalJsonEncoderPath);
+
+/// The declarations of `zfaCanonicalJson` / `zfaCanonicalDigest` in [content].
+Map<String, int> canonicalJsonDeclarations(String content) {
+  final found = <String, int>{};
+  for (final line in _codeOnlyLines(content)) {
+    final match = _canonicalJsonDeclarationRe.firstMatch(line);
+    if (match != null) {
+      found.update(match.group(1)!, (n) => n + 1, ifAbsent: () => 1);
+    }
+  }
+  return found;
 }
 
 enum _LexState {
