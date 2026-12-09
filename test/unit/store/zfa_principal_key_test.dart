@@ -187,6 +187,34 @@ void main() {
       );
     });
 
+    test('recurses into a component that is itself a map', () {
+      // A composite component may carry a nested structure, and the wire form
+      // has to be JSON-safe at every depth — a nested `DateTime` or enum left
+      // unserialized would throw inside `jsonEncode` at the storage boundary.
+      final wire = zfaEncodePrincipalKey(SellerProductDescriptor.instance, {
+        'sellerId': 'acme',
+        'attributes': <String, Object?>{
+          'listedAt': DateTime.parse('2026-11-23T00:00:00.000Z'),
+          'tier': TicketTier.pro,
+        },
+      });
+
+      expect(wire, <String, Object?>{
+        '@key': <String, Object?>{
+          'sellerId': 'acme',
+          'attributes': <String, Object?>{
+            'listedAt': '2026-11-23T00:00:00.000Z',
+            'tier': 'pro',
+          },
+        },
+      });
+      expect(
+        () => jsonEncode(wire),
+        returnsNormally,
+        reason: 'a nested component must survive the storage boundary',
+      );
+    });
+
     test('refuses a key kind it cannot put on the wire', () {
       expect(
         _caughtFailure(
@@ -340,6 +368,44 @@ void main() {
       final violation = (nullKey as BoundaryErr<Object>).violations.single;
       expect(violation.path, '/key');
       expect(violation.expected, 'a non-null principal key');
+    });
+
+    test('is a violation for a composite envelope holding no components', () {
+      final empty = zfaDecodePrincipalKey(
+        KeyedDescriptor.instance,
+        const <String, Object?>{'@key': <String, Object?>{}},
+      );
+
+      expect(empty, isA<BoundaryErr<Object>>());
+      final violation = (empty as BoundaryErr<Object>).violations.single;
+      expect(violation.path, '/@key');
+      expect(violation.expected, 'a non-empty composite principal key');
+      expect(
+        violation.actual,
+        contains('{}'),
+        reason:
+            'the empty map itself is the diagnostic, never a re-derived one',
+      );
+    });
+
+    test('is a violation for a composite envelope holding a non-map', () {
+      // The envelope is reserved, so a scalar under it is corrupt rather than a
+      // scalar key: answering it would silently widen the wire vocabulary.
+      final scalar = zfaDecodePrincipalKey(
+        KeyedDescriptor.instance,
+        const <String, Object?>{'@key': 'not-a-map'},
+      );
+
+      expect(scalar, isA<BoundaryErr<Object>>());
+      final violation = (scalar as BoundaryErr<Object>).violations.single;
+      expect(violation.path, '/@key');
+      expect(violation.expected, 'a non-empty composite principal key');
+      expect(violation.actual, contains('not-a-map'));
+      expect(
+        violation.actual,
+        contains('String'),
+        reason: 'the actual runtime type is what makes the finding actionable',
+      );
     });
   });
 
