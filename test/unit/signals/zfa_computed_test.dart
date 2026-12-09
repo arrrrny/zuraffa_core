@@ -42,22 +42,35 @@ void main() {
       final toggle = ZfaSignal<bool>(owner, true);
       final a = ZfaSignal<int>(owner, 10);
       final b = ZfaSignal<int>(owner, 100);
-      final picked = ZfaComputed<int>(
-        owner,
-        () => toggle.value ? a.value : b.value,
-      );
+      var computes = 0;
+      final picked = ZfaComputed<int>(owner, () {
+        computes += 1;
+        return toggle.value ? a.value : b.value;
+      });
       expect(picked.value, 10);
-      // Changing b while it is NOT a dependency must not recompute.
+      expect(computes, 1);
+      // Changing b while it is NOT a dependency must not recompute. The count
+      // is the assertion, not the value: a stale subscription recomputes and
+      // still answers the right number, because the branch it takes did not
+      // change — the bookkeeping is the only observable.
       b.value = 101;
       expect(picked.value, 10);
+      expect(computes, 1, reason: 'b was never read, so b cannot schedule');
       // Flip the toggle: now b is the dependency.
       toggle.value = false;
       expect(picked.value, 101);
+      expect(computes, 2);
       // Changing a while it is NOT a dependency must not recompute.
       a.value = 11;
       expect(picked.value, 101);
+      expect(
+        computes,
+        2,
+        reason: 'the recompute dropped its subscription to a',
+      );
       toggle.value = true;
       expect(picked.value, 11);
+      expect(computes, 3);
     });
 
     test('isOwnerAlive is true while the owner is reachable', () {

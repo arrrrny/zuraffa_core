@@ -1,8 +1,12 @@
 import 'package:test/test.dart';
+
 import 'package:zuraffa_core/src/durable/sync/zfa_sync_outbox.dart';
 import 'package:zuraffa_core/src/durable/task/zfa_task_checkpoint.dart';
 import 'package:zuraffa_core/src/durable/task/zfa_task_storage.dart';
 import 'package:zuraffa_core/src/durable/wal/zfa_wal_journal.dart';
+
+/// The owner these fixtures lease their tasks as.
+const String _owner = 'kernel-owner';
 
 /// The assertions the durable kernel's own logic needs but its behaviour tests
 /// leave implicit: the storage keys, the digest encoding, the "touch" that keeps
@@ -99,6 +103,8 @@ void main() {
           taskVersion: 1,
           status: status,
           initialWireInput: const <String, Object?>{},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
         );
 
     ZfaTaskCheckpoint checkpoint(String id, String phase, int data) =>
@@ -132,9 +138,17 @@ void main() {
       final storage = InMemoryTaskStorage();
       await storage.upsertTask(task('a', ZfaTaskStatus.running));
       await storage.upsertTask(task('b', ZfaTaskStatus.running));
-      await storage.updateTaskStatus('a', ZfaTaskStatus.completed);
+      await storage.updateTaskStatus(
+        'a',
+        ZfaTaskStatus.completed,
+        ownerId: _owner,
+      );
       await storage.upsertTask(task('b', ZfaTaskStatus.completed));
-      await storage.updateTaskStatus('a', ZfaTaskStatus.completed);
+      await storage.updateTaskStatus(
+        'a',
+        ZfaTaskStatus.completed,
+        ownerId: _owner,
+      );
       await storage.compactCompletedBefore(1);
       expect(await storage.loadTask('a'), isNotNull);
       expect(await storage.loadTask('b'), isNull);
@@ -142,11 +156,22 @@ void main() {
 
     test('saveCheckpoint replaces a checkpoint at any index', () async {
       final storage = InMemoryTaskStorage();
-      await storage.saveCheckpoint(checkpoint('t', 'phase-0', 0));
-      await storage.saveCheckpoint(checkpoint('t', 'phase-1', 1));
+      // A checkpoint write is owner-fenced, so the task must be owned first.
+      await storage.upsertTask(task('t', ZfaTaskStatus.running));
+      await storage.saveCheckpoint(
+        checkpoint('t', 'phase-0', 0),
+        ownerId: _owner,
+      );
+      await storage.saveCheckpoint(
+        checkpoint('t', 'phase-1', 1),
+        ownerId: _owner,
+      );
       // `phase-1` sits at index 1: an `index == 0` replace would append a
       // duplicate instead of overwriting the committed checkpoint.
-      await storage.saveCheckpoint(checkpoint('t', 'phase-1', 2));
+      await storage.saveCheckpoint(
+        checkpoint('t', 'phase-1', 2),
+        ownerId: _owner,
+      );
       final saved = await storage.loadCheckpoints('t');
       expect(saved, hasLength(2));
       expect(saved.last.phaseName, 'phase-1');

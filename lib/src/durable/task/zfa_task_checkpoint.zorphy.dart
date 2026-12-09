@@ -19,6 +19,8 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     required this.taskVersion,
     required this.status,
     required Map<String, Object?> initialWireInput,
+    required this.ownerId,
+    required this.leaseExpiresAtMillis,
   }) : initialWireInput = Map<String, Object?>.of(initialWireInput);
 
   final String taskId;
@@ -30,6 +32,10 @@ final class ZfaTaskRecord implements ZorphyValueBase {
   final ZfaTaskStatus status;
 
   final Map<String, Object?> initialWireInput;
+
+  final String ownerId;
+
+  final int leaseExpiresAtMillis;
 
   static const ZfaTaskRecordLenses lenses = ZfaTaskRecordLenses();
 
@@ -43,7 +49,12 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         this.taskName == other.taskName &&
         this.taskVersion == other.taskVersion &&
         this.status == other.status &&
-        ZorphyCollections.equals(this.initialWireInput, other.initialWireInput);
+        ZorphyCollections.equals(
+          this.initialWireInput,
+          other.initialWireInput,
+        ) &&
+        this.ownerId == other.ownerId &&
+        this.leaseExpiresAtMillis == other.leaseExpiresAtMillis;
   }
 
   @override
@@ -53,11 +64,13 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     taskVersion,
     status,
     ZorphyCollections.hash(initialWireInput),
+    ownerId,
+    leaseExpiresAtMillis,
   ]);
 
   @override
   String toString() =>
-      'ZfaTaskRecord(taskId: ${taskId}, taskName: ${taskName}, taskVersion: ${taskVersion}, status: ${status}, initialWireInput: ${initialWireInput})';
+      'ZfaTaskRecord(taskId: ${taskId}, taskName: ${taskName}, taskVersion: ${taskVersion}, status: ${status}, initialWireInput: ${initialWireInput}, ownerId: ${ownerId}, leaseExpiresAtMillis: ${leaseExpiresAtMillis})';
 
   static ZorphyBoundaryResult<ZfaTaskRecord> fromWire(
     Map<String, Object?> raw, {
@@ -111,6 +124,8 @@ final class ZfaTaskRecord implements ZorphyValueBase {
           'taskVersion',
           'status',
           'initialWireInput',
+          'ownerId',
+          'leaseExpiresAtMillis',
         }.contains(key)) {
           violations.add(
             FieldViolation(
@@ -175,6 +190,18 @@ final class ZfaTaskRecord implements ZorphyValueBase {
       }
       _initialWireInput = decoded_initialWireInput;
     }
+    final Object? raw_ownerId = rawMap['ownerId'];
+    final String? _ownerId = _boundaryAs<String>(
+      raw_ownerId,
+      '/ownerId',
+      violations,
+    );
+    final Object? raw_leaseExpiresAtMillis = rawMap['leaseExpiresAtMillis'];
+    final int? _leaseExpiresAtMillis = _boundaryAs<int>(
+      raw_leaseExpiresAtMillis,
+      '/leaseExpiresAtMillis',
+      violations,
+    );
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaTaskRecord>(
         targetType: 'ZfaTaskRecord',
@@ -188,6 +215,8 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         taskVersion: _taskVersion!,
         status: _status!,
         initialWireInput: _initialWireInput!,
+        ownerId: _ownerId!,
+        leaseExpiresAtMillis: _leaseExpiresAtMillis!,
       ),
     );
   }
@@ -204,6 +233,8 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     map['taskVersion'] = this.taskVersion;
     map['status'] = this.status.name;
     map['initialWireInput'] = this.initialWireInput;
+    map['ownerId'] = this.ownerId;
+    map['leaseExpiresAtMillis'] = this.leaseExpiresAtMillis;
     return map;
   }
 
@@ -251,6 +282,16 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         set: (root, value) =>
             root.copyWith(initialWireInput: value as Map<String, Object?>),
       ),
+      '/ownerId' => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: '/ownerId',
+        get: (root) => root.ownerId,
+        set: (root, value) => root.copyWith(ownerId: value as String),
+      ),
+      '/leaseExpiresAtMillis' => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: '/leaseExpiresAtMillis',
+        get: (root) => root.leaseExpiresAtMillis,
+        set: (root, value) => root.copyWith(leaseExpiresAtMillis: value as int),
+      ),
       _ => null,
     };
   }
@@ -263,6 +304,8 @@ abstract interface class ZfaTaskRecordCopyWith {
     int? taskVersion,
     ZfaTaskStatus? status,
     Map<String, Object?>? initialWireInput,
+    String? ownerId,
+    int? leaseExpiresAtMillis,
   });
 }
 
@@ -278,6 +321,8 @@ final class _ZfaTaskRecordCopyWith implements ZfaTaskRecordCopyWith {
     Object? taskVersion,
     Object? status,
     Object? initialWireInput,
+    Object? ownerId,
+    Object? leaseExpiresAtMillis,
   }) {
     _value;
     return ZfaTaskRecord.fromTrusted(
@@ -290,6 +335,10 @@ final class _ZfaTaskRecordCopyWith implements ZfaTaskRecordCopyWith {
       initialWireInput: initialWireInput == null
           ? _value.initialWireInput
           : initialWireInput as Map<String, Object?>,
+      ownerId: ownerId == null ? _value.ownerId : ownerId as String,
+      leaseExpiresAtMillis: leaseExpiresAtMillis == null
+          ? _value.leaseExpiresAtMillis
+          : leaseExpiresAtMillis as int,
     );
   }
 }
@@ -304,6 +353,8 @@ class ZfaTaskRecordMockData {
       taskVersion: seed % 97 + 227,
       status: ZfaTaskStatus.values[seed % ZfaTaskStatus.values.length],
       initialWireInput: {},
+      ownerId: 'ownerid-${seed}',
+      leaseExpiresAtMillis: seed % 97 + 427,
     );
   }
 
@@ -850,6 +901,33 @@ final class ZfaTaskRecordLenses {
     ZfaTaskRecord root,
     Map<String, Object?> value,
   ) => root.copyWith(initialWireInput: value);
+
+  ZorphyLens<ZfaTaskRecord, String> get ownerId =>
+      const ZorphyLens<ZfaTaskRecord, String>(
+        path: '/ownerId',
+        get: _getOwnerId,
+        set: _setOwnerId,
+      );
+
+  static String _getOwnerId(ZfaTaskRecord root) => root.ownerId;
+
+  static ZfaTaskRecord _setOwnerId(ZfaTaskRecord root, String value) =>
+      root.copyWith(ownerId: value);
+
+  ZorphyLens<ZfaTaskRecord, int> get leaseExpiresAtMillis =>
+      const ZorphyLens<ZfaTaskRecord, int>(
+        path: '/leaseExpiresAtMillis',
+        get: _getLeaseExpiresAtMillis,
+        set: _setLeaseExpiresAtMillis,
+      );
+
+  static int _getLeaseExpiresAtMillis(ZfaTaskRecord root) =>
+      root.leaseExpiresAtMillis;
+
+  static ZfaTaskRecord _setLeaseExpiresAtMillis(
+    ZfaTaskRecord root,
+    int value,
+  ) => root.copyWith(leaseExpiresAtMillis: value);
 }
 
 /// Typed lenses over [ZfaTaskCheckpoint] — one per writable field.
@@ -1031,6 +1109,24 @@ abstract final class ZfaTaskRecordFields {
     set: _setInitialWireInput,
   );
 
+  static const ZorphyField<ZfaTaskRecord, String> ownerId =
+      ZorphyField<ZfaTaskRecord, String>(
+        name: 'ownerId',
+        jsonKey: 'ownerId',
+        pointer: '/ownerId',
+        get: _getOwnerId,
+        set: _setOwnerId,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, int> leaseExpiresAtMillis =
+      ZorphyField<ZfaTaskRecord, int>(
+        name: 'leaseExpiresAtMillis',
+        jsonKey: 'leaseExpiresAtMillis',
+        pointer: '/leaseExpiresAtMillis',
+        get: _getLeaseExpiresAtMillis,
+        set: _setLeaseExpiresAtMillis,
+      );
+
   static final List<ZorphyField<ZfaTaskRecord, Object?>> all =
       List.unmodifiable([
         taskId.asObject,
@@ -1038,6 +1134,8 @@ abstract final class ZfaTaskRecordFields {
         taskVersion.asObject,
         status.asObject,
         initialWireInput.asObject,
+        ownerId.asObject,
+        leaseExpiresAtMillis.asObject,
       ]);
 
   static String _getTaskId(ZfaTaskRecord root) => root.taskId;
@@ -1067,6 +1165,19 @@ abstract final class ZfaTaskRecordFields {
     ZfaTaskRecord root,
     Map<String, Object?> value,
   ) => root.copyWith(initialWireInput: value);
+
+  static String _getOwnerId(ZfaTaskRecord root) => root.ownerId;
+
+  static ZfaTaskRecord _setOwnerId(ZfaTaskRecord root, String value) =>
+      root.copyWith(ownerId: value);
+
+  static int _getLeaseExpiresAtMillis(ZfaTaskRecord root) =>
+      root.leaseExpiresAtMillis;
+
+  static ZfaTaskRecord _setLeaseExpiresAtMillis(
+    ZfaTaskRecord root,
+    int value,
+  ) => root.copyWith(leaseExpiresAtMillis: value);
 }
 
 /// Typed field descriptors over [ZfaTaskCheckpoint] — one

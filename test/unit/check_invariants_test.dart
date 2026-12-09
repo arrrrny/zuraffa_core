@@ -192,4 +192,285 @@ class Grandfathered {
       expect(violations.join('\n'), contains('Bad'));
     });
   });
+
+  /// ZFC-B2: AGENTS.md rule 4 is "zero `catch (e)` without an `on` clause", and
+  /// a rule a gate cannot see is a rule that rots. The scan fails on a `catch`
+  /// whose clause names no type.
+  group('typed-catch scan (check_invariants)', () {
+    List<String> scan(String content, {String path = 'lib/src/example.dart'}) =>
+        checkTypedCatches(path: path, content: content);
+
+    test('a bare catch (error) is flagged', () {
+      final violations = scan('''
+Future<void> run() async {
+  try {
+    await work();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+      expect(violations.single, contains('lib/src/example.dart:4'));
+      expect(violations.single, contains('untyped catch'));
+    });
+
+    test('a bare catch with a stack trace is flagged', () {
+      final violations = scan('''
+Future<void> run() async {
+  try {
+    await work();
+  } catch (error, stackTrace) {
+    log(error, stackTrace: stackTrace);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+    });
+
+    test('on AppFailure / on Object / on ZfaContextAbortedException pass', () {
+      final violations = scan('''
+Future<void> run() async {
+  try {
+    await work();
+  } on AppFailure catch (failure) {
+    log(failure);
+  } on Object catch (error, stackTrace) {
+    log(error, stackTrace: stackTrace);
+  } on ZfaContextAbortedException catch (aborted) {
+    log(aborted);
+  }
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test('an on clause wrapped over several lines still counts as typed', () {
+      // The window is the whole statement, not a fixed number of lines: a
+      // generic type broken across lines is legal typed code, and a false
+      // positive here would block a merge.
+      final violations = scan('''
+void run() {
+  try {
+    work();
+  } on SomeGeneric<
+      A,
+      B,
+      C> catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test('a function type is a type clause too', () {
+      // `on void Function()` is a legal `on` clause; its parentheses must not
+      // make the gate read it as untyped.
+      final violations = scan('''
+void run() {
+  try {
+    work();
+  } on void Function() catch (callback) {
+    log(callback);
+  }
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test('a bare catch after a multi-line try body is still flagged', () {
+      final violations = scan('''
+void run() {
+  try {
+    first();
+    second();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+    });
+
+    test('every untyped catch in one file is reported, not just the first', () {
+      final violations = scan('''
+void a() {
+  try {
+    work();
+  } catch (error) {
+    log(error);
+  }
+}
+
+void b() {
+  try {
+    work();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(2));
+    });
+
+    test('a catch inside a string or a comment is not a violation', () {
+      final violations = scan('''
+/// `catch (error)` in prose is not a catch clause.
+void a() {
+  // try {} catch (error) {}
+  final sample = 'try {} catch (error) {}';
+  log(sample);
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test(
+      'a generated part is exempt — its bodies are emitted, never written',
+      () {
+        final violations = scan(
+          'void a() {\n  try {\n    work();\n  } catch (error) {\n'
+          '    log(error);\n  }\n}\n',
+          path: 'lib/src/durable/task/zfa_task_checkpoint.zorphy.dart',
+        );
+        expect(violations, isEmpty);
+      },
+    );
+
+    test('checkDirectory reports an untyped catch in a fixture under lib/', () {
+      final dir = Directory.systemTemp.createTempSync('zfc-b2');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final lib = Directory('${dir.path}/lib')..createSync(recursive: true);
+      File('${lib.path}/bad.dart').writeAsStringSync(
+        'void a() {\n  try {\n    work();\n  } catch (error) {\n'
+        '    log(error);\n  }\n}\n',
+      );
+      final violations = checkDirectory(lib, allowlist: const <String>{});
+      expect(violations.join('\n'), contains('untyped catch'));
+      expect(violations.join('\n'), contains('untyped catch'));
+    });
+  });
+
+  // zuraffa_core#152: the persisted task id and the WAL intent digest are built
+  // from ONE canonical-JSON encoder, so the gate fails closed on a second copy.
+  group('canonical-JSON encoder is single-sourced (check_invariants)', () {
+    test('a second private canonical-JSON encoder is flagged (issue #152)', () {
+      final violations = checkCanonicalJsonEncoders(
+        path: 'lib/src/durable/task/zfa_task_runner.dart',
+        content: '''
+class ZfaTask {
+  String get taskId => '\$name@v\$version#\${_canonicalJson(input)}';
+
+  static String _canonicalJson(Object? value) {
+    if (value is List) return '[\${value.map(_canonicalJson).join(',')}]';
+    return jsonEncode(value);
+  }
+}
+''',
+      );
+      expect(violations, hasLength(1));
+      expect(violations.single, contains('second canonical-JSON encoder'));
+      expect(violations.single, contains('_canonicalJson'));
+      expect(violations.single, contains(canonicalJsonEncoderPath));
+    });
+
+    test('the encoder\'s own library may keep private helpers', () {
+      final violations = checkCanonicalJsonEncoders(
+        path: canonicalJsonEncoderPath,
+        content: '''
+String zfaCanonicalJson(Object? value) => _canonicalNumber(value);
+
+String _canonicalNumber(Object? value) => jsonEncode(value);
+''',
+      );
+      expect(violations, isEmpty);
+    });
+
+    test('a CALL to a canonical encoder is not a declaration', () {
+      final violations = checkCanonicalJsonEncoders(
+        path: 'lib/src/durable/wal/zfa_wal_journal.dart',
+        content: '''
+String digest(Object? wire) {
+  final canonical = _canonicalJson(wire);
+  return _canonicalJson(wire);
+}
+
+Future<String> digestAsync(Object? wire) async {
+  await _canonicalJson(wire);
+  return _canonicalJson(wire);
+}
+''',
+      );
+      expect(violations, isEmpty);
+    });
+
+    test('canonicalJsonDeclarations finds both public halves', () {
+      expect(
+        canonicalJsonDeclarations('''
+String zfaCanonicalJson(Object? value) => '{}';
+
+String zfaCanonicalDigest(Object? value) => 'x';
+
+String _privateHelper(Object? value) => 'y';
+'''),
+        <String, int>{'zfaCanonicalJson': 1, 'zfaCanonicalDigest': 1},
+      );
+    });
+
+    test('checkDirectory pins the encoder to exactly one library', () {
+      final dir = Directory.systemTemp.createTempSync('zfa152');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final owner = File('${dir.path}/$canonicalJsonEncoderPath');
+      owner.parent.createSync(recursive: true);
+      owner.writeAsStringSync('''
+String zfaCanonicalJson(Object? value) => '{}';
+
+String zfaCanonicalDigest(Object? value) => 'x';
+''');
+      final stray = File('${dir.path}/lib/src/durable/stray.dart');
+      stray.writeAsStringSync('String zfaCanonicalDigest(Object? v) => "y";\n');
+
+      final violations = checkDirectory(
+        Directory('${dir.path}/lib'),
+        allowlist: const <String>{},
+      );
+      final canonical = violations
+          .where((v) => v.contains('zfaCanonicalDigest'))
+          .toList();
+      expect(canonical, hasLength(1));
+      expect(canonical.single, contains('must be declared exactly once'));
+      expect(canonical.single, contains('lib/src/durable/stray.dart'));
+    });
+
+    test('a second declaration inside the owner file is a violation', () {
+      // `owners.length == 1` only says "declared in one file": the owner can
+      // still declare a symbol twice (a top-level function and a class member),
+      // which is the same forked-encoder drift the gate fails closed on.
+      final dir = Directory.systemTemp.createTempSync('zfa152dup');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final owner = File('${dir.path}/$canonicalJsonEncoderPath');
+      owner.parent.createSync(recursive: true);
+      owner.writeAsStringSync('''
+String zfaCanonicalJson(Object? value) => '{}';
+
+String zfaCanonicalDigest(Object? value) => 'x';
+
+class Encoder {
+  String zfaCanonicalJson(Object? value) => '{}';
+}
+''');
+
+      final violations = checkDirectory(
+        Directory('${dir.path}/lib'),
+        allowlist: const <String>{},
+      );
+      final canonical = violations
+          .where((v) => v.contains('zfaCanonicalJson'))
+          .toList();
+      expect(canonical, hasLength(1));
+      expect(canonical.single, contains('must be declared exactly once'));
+      expect(canonical.single, contains('(2x)'));
+    });
+  });
 }

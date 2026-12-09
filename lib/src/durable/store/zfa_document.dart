@@ -7,9 +7,16 @@ import 'zfa_store.dart';
 ///
 /// A document is the single-entity view of the normalized store: it reads the
 /// entity stored under [key] through a [ZfaComputed], so [value] recomputes
-/// exactly when the store changes (the computed subscribes to the store's
-/// revision via [ZfaStore.read]). Writes go back through the store, keyed by
-/// the descriptor — the document never mutates the entity in place.
+/// exactly when *that key* changes (the computed subscribes to the key's
+/// revision via [ZfaStore.readScoped]) — a patch to a sibling entity of the same
+/// type, or to another type, does not recompute it. Writes go back through the
+/// store, keyed by the descriptor — the document never mutates the entity in
+/// place.
+///
+/// [signal] is the push-style view of the same key ([ZfaStore.watchDocument])
+/// for hosts that subscribe rather than poll, and it is minted once per
+/// document — [ZfaWatch.dispose] releases it when the document's host is done
+/// with it.
 ///
 /// [T] is the entity type; the [descriptor] is the reflection-free seam that
 /// resolves the principal key, diff and patch, so a document is valid under AOT
@@ -25,12 +32,16 @@ final class ZfaDocument<T extends ZorphyEntityBase> {
   ) : _store = store,
       _descriptor = descriptor,
       _key = key,
-      _value = ZfaComputed<T?>(owner, () => store.read<T>(descriptor, key));
+      _value = ZfaComputed<T?>(
+        owner,
+        () => store.readScoped<T>(descriptor, key),
+      );
 
   final ZfaStore _store;
   final ZorphyEntityDescriptor<T> _descriptor;
   final Object _key;
   final ZfaComputed<T?> _value;
+  ZfaWatch<T?>? _signal;
 
   /// The principal key this document addresses.
   Object get key => _key;
@@ -43,6 +54,13 @@ final class ZfaDocument<T extends ZorphyEntityBase> {
     final v = _value.value;
     return v != null;
   }
+
+  /// A key-scoped, cancellable view of this document, minted on first read.
+  ///
+  /// Its `value` is [value] pushed rather than polled: it changes exactly when
+  /// [key] changes, and [ZfaWatch.dispose] releases the effect behind it.
+  ZfaWatch<T?> get signal =>
+      _signal ??= _store.watchDocument<T>(_descriptor, _key);
 
   /// Inserts or replaces the entity under [key] with [next].
   void update(T next) => _store.upsert<T>(_descriptor, next);
