@@ -1,4 +1,10 @@
-## Unreleased
+## 8.0.0-dev.15
+
+- **The mutation gate resolves from the registry.** `zuraffa_mutation_gate 0.7.0`
+  was blocked by pub.dev's per-day publish limit, so this package carried a
+  `pubspec_overrides.yaml` pinning commit `4c01de0`. 0.8.0 is published, so the
+  constraint names `^0.8.0` and the override file — which held nothing else — is
+  gone. `zorphy` / `zorphy_annotation` move to `^3.3.2` in the same step.
 
 - **The task record's wire format gained the lease fields** (`ownerId`,
   `leaseExpiresAtMillis`), so a row persisted by an earlier release no longer
