@@ -589,26 +589,25 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: "0d02a51aad8c46e14def80d83beac43d1b424d6e7d59d5bdc6aa9a0b1294e6fb"
+      sha256: af284274a196325c97349d139c2c37fe323ee8521e7d7bae4178d13d2e4f75d9
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.1"
+    version: "3.3.2"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "5ccb0d36031dc53b049047fbd8862745861903236c361a07a1a39c0ccf183f0c"
+      sha256: "3906405b814269c7eccbc62aa9617a63b70394efabe38d73cc964bae0f6b97f9"
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.1"
+    version: "3.3.2"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
-      path: "."
-      ref: "4c01de0cca4d02ab5b09281ff25c8fc4a8cce30e"
-      resolved-ref: "4c01de0cca4d02ab5b09281ff25c8fc4a8cce30e"
-      url: "https://github.com/arrrrny/zuraffa_mutation_gate.git"
-    source: git
-    version: "0.7.0"
+      name: zuraffa_mutation_gate
+      sha256: bc668cb27a624d9020d5e4fcfd87ea10724664c5d008f8f9e2cfed757e977313
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.8.0"
 sdks:
   dart: ">=3.13.0 <4.0.0"
