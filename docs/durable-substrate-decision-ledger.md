@@ -307,6 +307,21 @@ are *queued for the pool* but not yet authored. Therefore:
   `_isTerminal(status)` keeps **one source of truth** — the enum — so there is
   no second field to keep in sync and no mutant for "flag says terminal while
   status says running".
+- **Extended by #151 — `ownerId` / `leaseExpiresAtMillis` ARE stored, and D3
+  still holds.** The row forbids storing a *derivation* of `status`. Ownership
+  is not derived from anything on the record: `ownerId` is which process holds
+  the task and `leaseExpiresAtMillis` is until when, both **facts supplied by
+  the host** that no other field can answer. Storing them is what makes the
+  lease enforceable — the acquisition has to be atomic against the stored
+  value, which a derivation cannot be. The two fields sit on the same side of
+  the line as `status` itself (an authoritative input) and the opposite side
+  from `isTerminal` (a projection of it), so the row is extended rather than
+  reopened. Its own rule is applied to the new state too: the acquire verdict
+  (`leaseExpiresAtMillis > nowMillis`, re-entrant for the holder, parked for
+  `compensationFailed`) and the terminal set are **computed** from `status` and
+  the lease, never cached as extra flags. `ZfaTaskStatus.compensationFailed`
+  also keeps terminality derived — it is simply absent from `_isTerminal`, so
+  `listIncompleteTasks` returns the task with no second field saying so.
 
 ### D4 — wire fields are `int …Millis`, NOT `DateTime`
 
