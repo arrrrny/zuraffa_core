@@ -2,9 +2,28 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'zfa_task_checkpoint.zorphy.dart';
 
-enum ZfaTaskStatus { running, aborting, completed, failed, aborted }
+/// Where a durable task stands.
+///
+/// [compensationFailed] is deliberately **non-terminal**: at least one
+/// compensation of the reverse sweep failed, so the task's side effects are
+/// half-undone and the task must be revisited — `listIncompleteTasks` returns
+/// it and `ZfaTaskRunner.resumeAll` re-enters only the compensation, never the
+/// phases.
+enum ZfaTaskStatus {
+  running,
+  aborting,
+  completed,
+  failed,
+  aborted,
+  compensationFailed,
+}
 
-enum ZfaCheckpointStatus { pending, committed }
+/// Where a single phase checkpoint stands.
+///
+/// [compensated] marks a phase whose compensation already succeeded: the
+/// checkpoint keeps its `wireInput`/`wireOutput`, and a resumed reverse sweep
+/// skips it so a non-idempotent compensation is never run twice.
+enum ZfaCheckpointStatus { pending, committed, compensated }
 
 @ZorphyValue()
 @immutable
@@ -15,14 +34,43 @@ class $ZfaTaskRecord {
   final ZfaTaskStatus status;
   final Map<String, Object?> initialWireInput;
 
+  /// The owner currently holding this task's lease.
+  final String ownerId;
+
+  /// Epoch millis at which [ownerId]'s lease lapses. The lease is active
+  /// strictly while `leaseExpiresAtMillis > nowMillis`.
+  final int leaseExpiresAtMillis;
+
   const $ZfaTaskRecord({
     required this.taskId,
     required this.taskName,
     required this.taskVersion,
     required this.status,
     required this.initialWireInput,
+    required this.ownerId,
+    required this.leaseExpiresAtMillis,
   });
 }
+
+/// Decodes one persisted [ZfaTaskRecord], defaulting the lease fields that a
+/// row persisted by an earlier release does not carry.
+///
+/// [ZfaTaskRecord.ownerId] and [ZfaTaskRecord.leaseExpiresAtMillis] were added
+/// after the type was already published on the `8.0.0-dev.N` line and both are
+/// required wire fields, so the generated `fromWire` rejects a legacy row with
+/// `/ownerId expected=String actual=null` (and the same for the lease). Task
+/// rows are exactly the state that must survive an upgrade, so a
+/// `ZfaTaskStorage` backend decodes its rows through this function instead of
+/// the generated `fromWire`: an absent owner is no owner (`''`) and an absent
+/// lease is expired (`0`) — what the record meant before the lease existed.
+/// [InMemoryTaskStorage] holds objects rather than wire maps and is unaffected.
+ZorphyBoundaryResult<ZfaTaskRecord> zfaDecodeTaskRecord(
+  Map<String, Object?> wire,
+) => ZfaTaskRecord.fromWire(<String, Object?>{
+  ...wire,
+  if (!wire.containsKey('ownerId')) 'ownerId': '',
+  if (!wire.containsKey('leaseExpiresAtMillis')) 'leaseExpiresAtMillis': 0,
+});
 
 @ZorphyValue()
 @immutable

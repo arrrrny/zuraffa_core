@@ -1,6 +1,10 @@
 import 'package:test/test.dart';
+
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
+
+/// The owner these fixtures lease their tasks as.
+const String _owner = 'runner-owner';
 
 /// A typed `ZfaTaskPhase<I, O>` must be first-class: its `execute`,
 /// `compensate` and `compensatePending` callbacks run with the phase's own
@@ -14,7 +18,7 @@ void main() {
   group('ZfaTask with typed phases', () {
     test('runs each typed phase execute with its decoded input', () async {
       final storage = InMemoryTaskStorage();
-      final runner = ZfaTaskRunner(storage: storage);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
       final log = <String>[];
 
       final task = ZfaTask<int, String>(
@@ -71,7 +75,7 @@ void main() {
       'compensates a committed typed phase with its decoded output',
       () async {
         final storage = InMemoryTaskStorage();
-        final runner = ZfaTaskRunner(storage: storage);
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
         final log = <String>[];
 
         final task = ZfaTask<int, int>(
