@@ -266,4 +266,101 @@ void main() {
       expect(store.revision, 3);
     });
   });
+
+  group('ZfaStore.onChange', () {
+    test('a listener runs after every mutation', () {
+      final store = newStore();
+      var calls = 0;
+      store.onChange(() => calls++);
+      expect(calls, 0);
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      expect(calls, 1);
+      store.patch<Product>(
+        ProductDescriptor.instance,
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'B'}),
+      );
+      expect(calls, 2);
+      store.delete<Product>(ProductDescriptor.instance, 'p1');
+      expect(calls, 3);
+      // A no-op delete does not bump the revision, so it does not notify.
+      store.delete<Product>(ProductDescriptor.instance, 'p1');
+      expect(calls, 3);
+    });
+
+    test('the returned remover detaches the listener, idempotently', () {
+      final store = newStore();
+      var calls = 0;
+      final remove = store.onChange(() => calls++);
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      expect(calls, 1);
+      remove();
+      remove();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+      expect(calls, 1);
+    });
+
+    test('listeners run in registration order', () {
+      final store = newStore();
+      final order = <String>[];
+      store.onChange(() => order.add('first'));
+      store.onChange(() => order.add('second'));
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      expect(order, <String>['first', 'second']);
+    });
+
+    test('a listener may remove itself during dispatch', () {
+      final store = newStore();
+      var calls = 0;
+      late void Function() remove;
+      remove = store.onChange(() {
+        calls++;
+        remove();
+      });
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+      expect(calls, 1);
+    });
+
+    test('removing another listener mid-dispatch does not affect this run', () {
+      final store = newStore();
+      final called = <String>[];
+      late void Function() removeSecond;
+      store.onChange(() {
+        called.add('first');
+        removeSecond();
+      });
+      removeSecond = store.onChange(() => called.add('second'));
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      // The dispatch snapshot still runs `second` this time...
+      expect(called, <String>['first', 'second']);
+      // ...but it is gone for the next mutation.
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+      expect(called, <String>['first', 'second', 'first']);
+    });
+  });
 }

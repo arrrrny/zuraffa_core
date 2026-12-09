@@ -40,6 +40,12 @@ final class ZfaStore {
   final Object _owner;
   final ZfaSignal<int> _revision;
 
+  /// Detachable subscriptions to [revision], registered through [onChange].
+  ///
+  /// A separate list, not the signal graph: a [ZfaEffect] re-runs on change but
+  /// has no detach, so a cancelled watch would stay subscribed forever.
+  final List<void Function()> _changeListeners = <void Function()>[];
+
   /// Buckets are keyed by `(typeName, principal-key field name)`, not by
   /// [ZorphyEntityDescriptor.typeName] alone.
   ///
@@ -61,6 +67,23 @@ final class ZfaStore {
   /// exposed so a host can key derived caches off it or assert a mutation
   /// happened without diffing the whole store.
   int get revision => _revision.value;
+
+  /// Registers [listener] to run after every mutation that bumps [revision],
+  /// returning a function that removes it again.
+  ///
+  /// The detachable subscription a live view needs ([ZfaStoreAdapter.watch]): a
+  /// [ZfaEffect] re-runs on change but cannot be detached, so a cancelled watch
+  /// would stay subscribed to the store forever. The remover is idempotent.
+  /// Listeners run in registration order after the mutation's signal
+  /// notifications, and the list is snapshotted per mutation, so a listener may
+  /// add or remove listeners (itself included) without disturbing the current
+  /// dispatch.
+  void Function() onChange(void Function() listener) {
+    _changeListeners.add(listener);
+    return () {
+      _changeListeners.remove(listener);
+    };
+  }
 
   /// Inserts or replaces [entity], keyed by its principal key, and notifies
   /// subscribers.
@@ -211,5 +234,10 @@ final class ZfaStore {
   (String, String) _bucketKeyFor(ZorphyEntityDescriptor descriptor) =>
       (descriptor.typeName, descriptor.principalKeyField.name);
 
-  void _bump() => _revision.value = _revision.value + 1;
+  void _bump() {
+    _revision.value = _revision.value + 1;
+    for (final listener in List<void Function()>.of(_changeListeners)) {
+      listener();
+    }
+  }
 }

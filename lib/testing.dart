@@ -18,4 +18,5 @@ export 'src/testing/storage_conformance_suites.dart'
         runIdempotencyStorageConformanceSuite,
         runJournalStorageConformanceSuite,
         runOutboxStorageConformanceSuite,
+        runStoreAdapterConformanceSuite,
         runTaskStorageConformanceSuite;

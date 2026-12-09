@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import 'zfa_query.dart';
 import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
 
@@ -181,4 +184,39 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   @override
   Future<Result<bool, AppFailure>> delete(Object key) async =>
       Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+
+  @override
+  ZfaQuery<T> query({ZorphyFilter<T>? where}) {
+    final base = _store.query<T>(_descriptor);
+    return where == null ? base : base.where(where);
+  }
+
+  @override
+  Stream<List<T>> watch({ZorphyFilter<T>? where}) {
+    late final StreamController<List<T>> controller;
+    void Function()? stop;
+    controller = StreamController<List<T>>(
+      onListen: () {
+        void emit() => controller.add(query(where: where).all());
+        stop = _store.onChange(emit);
+        emit();
+      },
+      onCancel: () {
+        stop?.call();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// The in-memory adapter's store is already the loaded state, so [load] is
+  /// [readAll]: every entity of [descriptor]'s type, typed as a [Result].
+  @override
+  Future<Result<List<T>, AppFailure>> load() => readAll();
+
+  /// No-op: an in-memory adapter owns no backing resource (the [ZfaStore] owns
+  /// the data and outlives it), and each [watch] subscription is owned by its
+  /// listener and detached when cancelled. It exists so a consumer can release
+  /// every adapter uniformly, and calling it twice is fine.
+  @override
+  Future<void> dispose() async {}
 }

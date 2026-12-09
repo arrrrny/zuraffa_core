@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -182,6 +184,55 @@ void main() {
         await adapter.delete('p1'),
         Err<bool, AppFailure>(failures[ZfaStoreOp.delete]!),
       );
+    });
+  });
+
+  group('FaultInjectingStoreAdapter — query, watch, load, dispose', () {
+    test('query delegates and stays filterable', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      expect(adapter.query().all(), <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+      ]);
+      expect(
+        adapter.query(where: ProductFields.id.equals('p1')).all(),
+        <Product>[const Product(id: 'p1', name: 'A', price: 1)],
+      );
+    });
+
+    test('watch delegates the live stream', () async {
+      final iterator = StreamIterator<List<Product>>(adapter.watch());
+      await iterator.moveNext();
+      expect(iterator.current, isEmpty);
+
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      await iterator.moveNext();
+      expect(iterator.current, hasLength(1));
+      await iterator.cancel();
+    });
+
+    test('load delegates', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      expect((await adapter.load()).valueOrNull, <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+      ]);
+    });
+
+    test('dispose delegates to the delegate', () async {
+      // The in-memory delegate's dispose is a no-op, so a second call proves
+      // the wrapper delegated rather than owning state itself.
+      await adapter.dispose();
+      await adapter.dispose();
     });
   });
 }

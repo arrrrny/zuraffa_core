@@ -1,6 +1,9 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/testing.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../unit/store/fixtures.dart';
 
 /// The `package:test` adapter for the shared conformance harness: registration
 /// and assertion delegate straight to the framework, so the suites under
@@ -83,6 +86,46 @@ void main() {
       createBackingStore: () async => InMemoryOutboxStorage(),
       openHandle: (storage) async => storage,
       closeHandle: closeHandle,
+    );
+  });
+
+  // The store adapter is the failure-carrying face of the same reference
+  // store: the suite runs against both the plain adapter and the
+  // fault-injecting decorator, so the decorator is held to the contract it
+  // wraps rather than only to its own fault queue.
+  ZfaStore newStore() => ZfaStore(
+    registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+      ProductDescriptor.instance,
+    ]),
+  );
+  InMemoryZfaStore<Product> newInMemory() => InMemoryZfaStore<Product>(
+    store: newStore(),
+    descriptor: ProductDescriptor.instance,
+  );
+  Product product(int seed) =>
+      Product(id: 'p-$seed', name: 'product-$seed', price: seed + 0.5);
+  ZorphyPatch<Product> productPatch(Product entity) =>
+      ProductPatch(<String, Object?>{'name': '${entity.name}-patched'});
+  ZorphyFilter<Product> productFilter(Product entity) =>
+      ProductFields.id.equals(entity.id);
+
+  group('InMemoryZfaStore', () {
+    runStoreAdapterConformanceSuite<Product>(
+      harness: harness,
+      createAdapter: newInMemory,
+      buildEntity: product,
+      buildPatch: productPatch,
+      buildFilter: productFilter,
+    );
+  });
+
+  group('FaultInjectingStoreAdapter', () {
+    runStoreAdapterConformanceSuite<Product>(
+      harness: harness,
+      createAdapter: () => FaultInjectingStoreAdapter<Product>(newInMemory()),
+      buildEntity: product,
+      buildPatch: productPatch,
+      buildFilter: productFilter,
     );
   });
 }
