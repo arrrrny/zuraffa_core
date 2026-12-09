@@ -55,12 +55,19 @@ mixin _Dependency {
 /// A node that tracks the dependencies it reads and is scheduled when one of
 /// them changes.
 mixin _Node {
-  final List<_Dependency> _dependencies = <_Dependency>[];
+  // A set, not a list: membership is a yes/no question, and `Set.add` answers
+  // it in the same call that records the edge. That shape also keeps the
+  // bookkeeping mutation-covered: a list's bare `_dependencies.add(...)`
+  // statement can be deleted as a unit (mutation_test `removeVoidCall1`) and
+  // the graph still "works" while leaking one stale subscription per run, so
+  // the leak only shows up as a quadratic blow-up under a long-running
+  // watcher. Folded into the guard, deleting the call is impossible and
+  // inverting the guard fails every recompute assertion immediately.
+  final Set<_Dependency> _dependencies = <_Dependency>{};
   bool _queued = false;
 
   void _addDependency(_Dependency dependency) {
-    if (!_dependencies.contains(dependency)) {
-      _dependencies.add(dependency);
+    if (_dependencies.add(dependency)) {
       dependency._subscribers.add(this);
     }
   }
