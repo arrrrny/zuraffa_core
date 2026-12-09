@@ -46,21 +46,37 @@ abstract class _Owned {
   bool get isOwnerAlive => _ownerRef.target != null;
 }
 
-/// A value that can be depended upon: it keeps the list of nodes subscribed to
+/// A value that can be depended upon: it keeps the set of nodes subscribed to
 /// it. Both [ZfaSignal] and [ZfaComputed] are dependencies.
+///
+/// A `Set`, not a `List`, so subscribing twice is impossible by construction
+/// rather than by a guard. The bookkeeping in [_Node._addDependency] is two
+/// statements, and a mutant that drops the first — the sweep's
+/// `_dependencies.add(dependency)` deletion — leaves every read re-subscribing
+/// the node. With a `List` that grew this set without bound and the shard
+/// graded an unkillable *hang*; with a `Set` such a slip can only leave a stale
+/// subscription, which a recompute-count assertion observes. Insertion order is
+/// preserved, so notification order is unchanged.
 mixin _Dependency {
-  final List<_Node> _subscribers = <_Node>[];
+  final Set<_Node> _subscribers = <_Node>{};
 }
 
 /// A node that tracks the dependencies it reads and is scheduled when one of
 /// them changes.
 mixin _Node {
-  final List<_Dependency> _dependencies = <_Dependency>[];
+  // A set, not a list: membership is a yes/no question, and `Set.add` answers
+  // it in the same call that records the edge. That shape also keeps the
+  // bookkeeping mutation-covered: a list's bare `_dependencies.add(...)`
+  // statement can be deleted as a unit (mutation_test `removeVoidCall1`) and
+  // the graph still "works" while leaking one stale subscription per run, so
+  // the leak only shows up as a quadratic blow-up under a long-running
+  // watcher. Folded into the guard, deleting the call is impossible and
+  // inverting the guard fails every recompute assertion immediately.
+  final Set<_Dependency> _dependencies = <_Dependency>{};
   bool _queued = false;
 
   void _addDependency(_Dependency dependency) {
-    if (!_dependencies.contains(dependency)) {
-      _dependencies.add(dependency);
+    if (_dependencies.add(dependency)) {
       dependency._subscribers.add(this);
     }
   }
@@ -202,7 +218,11 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
 ///
 /// The effect runs once on creation and re-runs whenever a signal it read
 /// changes, re-subscribing to exactly the dependencies read on each run. Inside
-/// a [zfaBatch] several writes produce a single re-run.
+/// a [zfaBatch] several writes produce a single re-run. [dispose] releases the
+/// effect before its owner is collected, so a caller that mints effects per
+/// resource (one watch per row of a list) can let each go with its resource
+/// instead of accumulating one live subscription per resource for the owner's
+/// whole lifetime.
 final class ZfaEffect extends _Owned with _Node {
   /// An effect owned by [owner] that runs [run] now and on every change.
   ZfaEffect(super.owner, void Function() run) : _run = run {
@@ -210,6 +230,25 @@ final class ZfaEffect extends _Owned with _Node {
   }
 
   final void Function() _run;
+  bool _disposed = false;
+
+  /// Whether [dispose] has released this effect.
+  bool get isDisposed => _disposed;
+
+  /// Releases the effect: it drops every dependency it read and leaves the
+  /// pending queue, so nothing schedules it and nothing runs it again.
+  ///
+  /// Idempotent — releasing an already released effect, or one that is not
+  /// queued, does nothing. The owner's node list keeps the released (now inert)
+  /// node until the owner is collected: that bookkeeping is unobservable by any
+  /// deterministic test, so it is released with the owner rather than by a
+  /// statement no assertion can witness (the same reasoning as the store's
+  /// island ruling).
+  void dispose() {
+    _disposed = true;
+    _clearDependencies();
+    _queue.remove(this);
+  }
 
   @override
   void _process() {

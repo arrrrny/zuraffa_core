@@ -305,6 +305,11 @@ void main() {
           'ZfaPoolFailure',
           'ZfaPoolClosedFailure',
           'ZfaPoolConfigurationFailure',
+          // ZFC-004 signal primitives the store's watch signals are built on.
+          'zfaBatch',
+          'ZfaSignal',
+          'ZfaComputed',
+          'ZfaEffect',
         ]),
       );
 
@@ -378,6 +383,12 @@ void main() {
           'ZfaSyncWorker',
           'ZfaSyncDrainPolicy',
           'ZfaSupervisor',
+          'ZfaStore',
+          'ZfaDocument',
+          'ZfaQuery',
+          'ZfaStoreBatch',
+          'ZfaStoreMutation',
+          'ZfaWatch',
           'zfaCanonicalJson',
           'zfaCanonicalDigest',
         ]),
@@ -637,10 +648,52 @@ void main() {
         store.query<Product>(ProductDescriptor.instance),
         isA<ZfaQuery<Product>>(),
       );
-      expect(
-        store.document<Product>(ProductDescriptor.instance, 'p1'),
-        isA<ZfaDocument<Product>>(),
+      final document = store.document<Product>(
+        ProductDescriptor.instance,
+        'p1',
       );
+      expect(document, isA<ZfaDocument<Product>>());
+      expect(document.signal, isA<ZfaWatch<Product?>>());
+
+      // The ZFC-008 fan-out fix (issue #149): the scoped reads and the three
+      // watch signals, plus the batch mutation and its report.
+      expect(
+        store.readScoped<Product>(ProductDescriptor.instance, 'p1'),
+        isNull,
+      );
+      expect(store.readAllScoped<Product>(ProductDescriptor.instance), isEmpty);
+      expect(
+        store.watchDocument<Product>(ProductDescriptor.instance, 'p1'),
+        isA<ZfaWatch<Product?>>(),
+      );
+      expect(
+        store.watchAll<Product>(ProductDescriptor.instance),
+        isA<ZfaWatch<List<Product>>>(),
+      );
+      expect(
+        store.watchQuery<Product>(
+          store.query<Product>(ProductDescriptor.instance),
+        ),
+        isA<ZfaWatch<List<Product>>>(),
+      );
+      final mutation = store.batch((batch) {
+        batch.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+      });
+      expect(mutation, isA<ZfaStoreMutation>());
+      expect(mutation.applied, 1);
+      expect(mutation.touchedKeys, 1);
+      expect(mutation.touchedTypes, 1);
+      expect(mutation.revision, 1);
+      expect(
+        store.document<Product>(ProductDescriptor.instance, 'p1').value,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      store.dispose();
+      expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
     });
 
     test('ZFC-013 sync outbox surface is exported', () async {

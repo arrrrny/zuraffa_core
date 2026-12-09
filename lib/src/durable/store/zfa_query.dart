@@ -49,15 +49,28 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   );
 
   /// The matching entities, filtered and ordered, as an unmodifiable list.
-  List<T> all() {
-    var items = _store.readAll<T>(_descriptor);
+  ///
+  /// Reads through [ZfaStore.readAll], so inside a [ZfaComputed] / [ZfaEffect]
+  /// the result subscribes to the store-wide revision. Use [allScoped] to
+  /// subscribe to the query's own type only.
+  List<T> all() => _evaluate(_store.readAll<T>(_descriptor));
+
+  /// The matching entities, filtered and ordered, subscribing the reading node
+  /// to the query's **type** only.
+  ///
+  /// This is the read [ZfaStore.watchQuery] evaluates with: a query is
+  /// type-scoped, so a mutation of another entity type must not recompute it.
+  List<T> allScoped() => _evaluate(_store.readAllScoped<T>(_descriptor));
+
+  List<T> _evaluate(List<T> items) {
+    var result = items;
     final filter = _filter;
     if (filter != null) {
-      items = items.where(filter.matches).toList(growable: false);
+      result = result.where(filter.matches).toList(growable: false);
     }
     for (final sort in _sorts) {
-      items.sort(sort.compare);
+      result.sort(sort.compare);
     }
-    return List<T>.unmodifiable(items);
+    return List<T>.unmodifiable(result);
   }
 }
