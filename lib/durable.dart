@@ -54,8 +54,8 @@ export 'src/durable/task/zfa_task_runner.dart'
         ZfaPhaseRuntime,
         ZfaTask,
         ZfaTaskPhase,
-        ZfaTaskRecoveryOutcome,
         ZfaTaskRegistry,
+        ZfaTaskResumeOutcome,
         ZfaTaskRunner;
 export 'src/durable/task/zfa_task_storage.dart'
     show InMemoryTaskStorage, ZfaTaskStorage;

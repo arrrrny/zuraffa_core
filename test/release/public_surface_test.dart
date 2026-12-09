@@ -352,7 +352,7 @@ void main() {
           'ZfaTaskPhase',
           'ZfaTaskRunner',
           'ZfaTaskRegistry',
-          'ZfaTaskRecoveryOutcome',
+          'ZfaTaskResumeOutcome',
           'ZfaTaskStorage',
           'InMemoryTaskStorage',
           'ZfaTaskRecord',
