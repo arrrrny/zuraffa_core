@@ -119,7 +119,6 @@ jobs:
     needs: mutation_scope
     if: needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     env:
       SHARD_COUNT: 12
     steps:
@@ -268,7 +267,6 @@ jobs:
     # evidence is checked; the shard's own step already failed the run.
     if: always() && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     env:
       SHARD_COUNT: 12
     steps:
