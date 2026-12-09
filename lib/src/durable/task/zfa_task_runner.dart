@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'package:zuraffa_core/runtime.dart';
 
+import '../canonical_json.dart';
 import 'zfa_memo.dart';
 import 'zfa_task_checkpoint.dart';
 import 'zfa_task_storage.dart';
@@ -124,28 +124,14 @@ final class ZfaTask<I, O> {
          phases.map((phase) => phase.erased),
        );
 
+  /// The persisted task key: name, version, and the canonical encoding of the
+  /// identity map [extractIdentity] derives from [input].
+  ///
+  /// The encoding is shared with the WAL intent digest
+  /// ([zfaCanonicalJson], zuraffa_core#152): the two used to carry private
+  /// copies, and a fix that landed in one forked replay identity.
   String get taskId =>
-      '$name@v$version#${_canonicalJson(extractIdentity(input))}';
-
-  static String _canonicalJson(Object? value) {
-    if (value is Map) {
-      final entries =
-          value.entries
-              .map(
-                (entry) => MapEntry<String, String>(
-                  jsonEncode(entry.key.toString()),
-                  _canonicalJson(entry.value),
-                ),
-              )
-              .toList()
-            ..sort((a, b) => a.key.compareTo(b.key));
-      return '{${entries.map((entry) => '${entry.key}:${entry.value}').join(',')}}';
-    }
-    if (value is List) {
-      return '[${value.map(_canonicalJson).join(',')}]';
-    }
-    return jsonEncode(value);
-  }
+      '$name@v$version#${zfaCanonicalJson(extractIdentity(input))}';
 }
 
 final class ZfaTaskRegistry {
