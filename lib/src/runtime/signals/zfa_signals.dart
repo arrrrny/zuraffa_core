@@ -211,7 +211,11 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
 ///
 /// The effect runs once on creation and re-runs whenever a signal it read
 /// changes, re-subscribing to exactly the dependencies read on each run. Inside
-/// a [zfaBatch] several writes produce a single re-run.
+/// a [zfaBatch] several writes produce a single re-run. [dispose] releases the
+/// effect before its owner is collected, so a caller that mints effects per
+/// resource (one watch per row of a list) can let each go with its resource
+/// instead of accumulating one live subscription per resource for the owner's
+/// whole lifetime.
 final class ZfaEffect extends _Owned with _Node {
   /// An effect owned by [owner] that runs [run] now and on every change.
   ZfaEffect(super.owner, void Function() run) : _run = run {
@@ -219,6 +223,25 @@ final class ZfaEffect extends _Owned with _Node {
   }
 
   final void Function() _run;
+  bool _disposed = false;
+
+  /// Whether [dispose] has released this effect.
+  bool get isDisposed => _disposed;
+
+  /// Releases the effect: it drops every dependency it read and leaves the
+  /// pending queue, so nothing schedules it and nothing runs it again.
+  ///
+  /// Idempotent — releasing an already released effect, or one that is not
+  /// queued, does nothing. The owner's node list keeps the released (now inert)
+  /// node until the owner is collected: that bookkeeping is unobservable by any
+  /// deterministic test, so it is released with the owner rather than by a
+  /// statement no assertion can witness (the same reasoning as the store's
+  /// island ruling).
+  void dispose() {
+    _disposed = true;
+    _clearDependencies();
+    _queue.remove(this);
+  }
 
   @override
   void _process() {

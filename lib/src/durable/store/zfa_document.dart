@@ -15,7 +15,8 @@ import 'zfa_store.dart';
 ///
 /// [signal] is the push-style view of the same key ([ZfaStore.watchDocument])
 /// for hosts that subscribe rather than poll, and it is minted once per
-/// document.
+/// document — [ZfaWatch.dispose] releases it when the document's host is done
+/// with it.
 ///
 /// [T] is the entity type; the [descriptor] is the reflection-free seam that
 /// resolves the principal key, diff and patch, so a document is valid under AOT
@@ -40,7 +41,7 @@ final class ZfaDocument<T extends ZorphyEntityBase> {
   final ZorphyEntityDescriptor<T> _descriptor;
   final Object _key;
   final ZfaComputed<T?> _value;
-  ZfaSignal<T?>? _signal;
+  ZfaWatch<T?>? _signal;
 
   /// The principal key this document addresses.
   Object get key => _key;
@@ -54,11 +55,11 @@ final class ZfaDocument<T extends ZorphyEntityBase> {
     return v != null;
   }
 
-  /// A key-scoped signal view of this document, minted on first read.
+  /// A key-scoped, cancellable view of this document, minted on first read.
   ///
   /// Its `value` is [value] pushed rather than polled: it changes exactly when
-  /// [key] changes.
-  ZfaSignal<T?> get signal =>
+  /// [key] changes, and [ZfaWatch.dispose] releases the effect behind it.
+  ZfaWatch<T?> get signal =>
       _signal ??= _store.watchDocument<T>(_descriptor, _key);
 
   /// Inserts or replaces the entity under [key] with [next].

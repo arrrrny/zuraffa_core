@@ -461,6 +461,63 @@ every one of them is a shape a later change will be tempted to re-introduce.
   owner's lifetime — and the word `dispose()` gives is narrowed to what it can
   prove: island lifetime is the owner's, and a disposer drops the store.
 
+#### S6 amendment (review finding, `zfa_store.dart` `_notify` / `dispose`)
+
+- **Landing shape:** `dispose()` **publishes the emptied store once** — the
+  store-wide counter takes a single final bump and every live per-type /
+  per-key scope is stamped with it, all inside one `zfaBatch` — after
+  `_data.clear()`.
+- **Reason:** the first shape left the contract split. `dispose()` documented
+  "stored entities are dropped", but a held watch signal kept its last entity,
+  so a disposed store retained an entity the disposer believed gone (review:
+  `watchAll(...).value` still returned the product while `readAll` was empty).
+  A signal's cached value is cleared by *notifying* it: dropping the map that
+  minted the signal cannot reach the value the signal already published, which
+  is why the review's suggested `_typeRevisions.clear()` alone was not taken as
+  the mechanism. The maps still die with the store object, and an explicit
+  clear is unobservable once no mutation can bump them again (the S6 rule
+  above).
+- **Cost, paid deliberately:** the two PR tests that encoded the old "held
+  signals never change again" half of the contract are updated — the final
+  publish is asserted, not assumed away — and `dispose()` stays idempotent via
+  its `_disposed` guard, asserted by the counter not moving on the second call.
+
+### S7 — a watch is a CANCELLABLE handle, not a bare signal
+
+- **Rejected shape:** `watchDocument` / `watchAll` / `watchQuery` returning the
+  `ZfaSignal` they publish, as the first shape did.
+- **Landed shape:** they return `ZfaWatch<T>` — `value`, `isDisposed`,
+  `dispose()`. `dispose()` releases the `ZfaEffect` behind the watch:
+  `ZfaEffect.dispose()` drops the dependencies it read and removes the node
+  from the pending queue, so nothing schedules it and no queued run survives.
+- **Reason:** a watch is minted per unit of UI (one per list row), and a bare
+  signal gave the caller no way to release the effect behind it. Every watch
+  therefore accumulated one live effect per row, each re-running on every tick
+  of its key/type, for the owner's whole lifetime. The owner's node list keeps
+  the released (inert) node — that bookkeeping is unobservable, the same ruling
+  as S6 — but an inert node has no dependencies and is never scheduled, so the
+  reactive graph stops growing with the view.
+- **Testable, therefore landed:** every line of the release is witnessed —
+  `isDisposed`, no re-run after a later mutation (the dropped dependencies),
+  and a run that was already queued at release time never executing (the queue
+  removal).
+
+### S8 — one mutation drains ONCE: every scoped tick lands before the drain
+
+- **Rejected shape:** `_notify` / `_notifyBatch` writing `_revision.value`
+  first, then the type/key ticks (the first shape).
+- **Landed shape:** all of a mutation's writes ride one `zfaBatch`, scoped
+  ticks first and the store-wide counter last.
+- **Reason (two defects, one cause):** `_revision.value = next` drains the
+  effect queue synchronously, so a store-wide subscriber that throws escaped
+  `_notify` and skipped `_touchType` / `_touchKey` entirely — the entity was
+  stored but every key/type watcher kept its previous value until an unrelated
+  mutation of the same key/type. The same ordering also double-ran a node that
+  reads both a store-wide and a scoped read: once on the stale signal value,
+  then again on the fresh one. Both are asserted in
+  `test/unit/store/zfa_store_watch_test.dart` (group "notification ordering —
+  one drain per mutation").
+
 ## Related
 
 - zuraffa_core #73 (`throwIfCancelled` + `ZfaUseCase.call`), #74 (annotation

@@ -388,6 +388,7 @@ void main() {
           'ZfaQuery',
           'ZfaStoreBatch',
           'ZfaStoreMutation',
+          'ZfaWatch',
         ]),
       );
 
@@ -648,7 +649,7 @@ void main() {
         'p1',
       );
       expect(document, isA<ZfaDocument<Product>>());
-      expect(document.signal, isA<ZfaSignal<Product?>>());
+      expect(document.signal, isA<ZfaWatch<Product?>>());
 
       // The ZFC-008 fan-out fix (issue #149): the scoped reads and the three
       // watch signals, plus the batch mutation and its report.
@@ -659,17 +660,17 @@ void main() {
       expect(store.readAllScoped<Product>(ProductDescriptor.instance), isEmpty);
       expect(
         store.watchDocument<Product>(ProductDescriptor.instance, 'p1'),
-        isA<ZfaSignal<Product?>>(),
+        isA<ZfaWatch<Product?>>(),
       );
       expect(
         store.watchAll<Product>(ProductDescriptor.instance),
-        isA<ZfaSignal<List<Product>>>(),
+        isA<ZfaWatch<List<Product>>>(),
       );
       expect(
         store.watchQuery<Product>(
           store.query<Product>(ProductDescriptor.instance),
         ),
-        isA<ZfaSignal<List<Product>>>(),
+        isA<ZfaWatch<List<Product>>>(),
       );
       final mutation = store.batch((batch) {
         batch.upsert<Product>(

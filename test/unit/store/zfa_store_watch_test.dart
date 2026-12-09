@@ -222,6 +222,32 @@ void main() {
       expect(watched.value, product('p1'));
     });
 
+    test(
+      'a released watch stops following its key and holds its last value',
+      () {
+        store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        final watched = store.watchDocument<Product>(
+          ProductDescriptor.instance,
+          'p1',
+        );
+        final evaluations = track(() => watched.value);
+        expect(evaluations.count, 1);
+        expect(watched.isDisposed, isFalse);
+
+        watched.dispose();
+        expect(watched.isDisposed, isTrue);
+        expect(watched.value, product('p1'), reason: 'the last value is held');
+
+        store.patch<Product>(
+          ProductDescriptor.instance,
+          'p1',
+          const ProductPatch(<String, Object?>{'price': 4.0}),
+        );
+        expect(evaluations.count, 1, reason: 'a released watch never re-runs');
+        expect(watched.dispose, returnsNormally, reason: 'idempotent');
+      },
+    );
+
     test('notifies its subscribers once per own-key mutation', () {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       final watched = store.watchDocument<Product>(
@@ -300,6 +326,44 @@ void main() {
       ]);
     });
 
+    test('re-evaluates membership and order across the filter boundary', () {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p1', name: 'A', price: 5),
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p2', name: 'B', price: 2),
+      );
+      final query = store
+          .query<Product>(ProductDescriptor.instance)
+          .where(ProductFields.price.lessThan(3))
+          .orderBy(ProductFields.price.asc());
+      final watched = store.watchQuery<Product>(query);
+      expect(watched.value, <Product>[product('p2', name: 'B', price: 2)]);
+
+      // p1 drops INTO the filter (5 -> 1) and takes the FIRST position: a
+      // cached evaluated list would keep returning only p2 here.
+      store.patch<Product>(
+        ProductDescriptor.instance,
+        'p1',
+        const ProductPatch(<String, Object?>{'price': 1.0}),
+      );
+      expect(watched.value, <Product>[
+        product('p1', name: 'A', price: 1),
+        product('p2', name: 'B', price: 2),
+      ]);
+
+      // p2 leaves the filter (2 -> 7), so membership shrinks and the order
+      // re-settles around the survivor.
+      store.patch<Product>(
+        ProductDescriptor.instance,
+        'p2',
+        const ProductPatch(<String, Object?>{'price': 7.0}),
+      );
+      expect(watched.value, <Product>[product('p1', name: 'A', price: 1)]);
+    });
+
     test('recomputes ONLY on mutations of the query type', () {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       final watched = store.watchQuery<Product>(
@@ -314,6 +378,58 @@ void main() {
       store.upsert<Product>(ProductDescriptor.instance, product('p2'));
       expect(evaluations.count, 2);
       expect(watched.value, hasLength(2));
+    });
+  });
+
+  group('notification ordering — one drain per mutation', () {
+    test('a throwing store-wide subscriber cannot skip a scoped tick', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      final watched = store.watchDocument<Product>(
+        ProductDescriptor.instance,
+        'p1',
+      );
+      var runs = 0;
+      ZfaEffect(owner, () {
+        runs++;
+        store.read<Product>(ProductDescriptor.instance, 'p1');
+        if (runs > 1) {
+          throw StateError('the store-wide reader failed');
+        }
+      });
+
+      expect(
+        () => store.patch<Product>(
+          ProductDescriptor.instance,
+          'p1',
+          const ProductPatch(<String, Object?>{'price': 6.0}),
+        ),
+        throwsStateError,
+      );
+      expect(
+        watched.value,
+        product('p1', price: 6),
+        reason: 'the key tick landed before the effect that threw',
+      );
+    });
+
+    test('a node reading a store-wide read AND a watch recomputes once', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      final watched = store.watchAll<Product>(ProductDescriptor.instance);
+      final evaluations = track(() {
+        store.read<Product>(ProductDescriptor.instance, 'p1');
+        watched.value;
+      });
+      expect(evaluations.count, 1);
+
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p1', price: 9),
+      );
+      expect(
+        evaluations.count,
+        2,
+        reason: 'both ticks land in one drain, so one recompute',
+      );
     });
   });
 
@@ -465,6 +581,63 @@ void main() {
       expect(store.revision, 2);
     });
 
+    test(
+      'counts ONE touched type for two descriptors of the same typeName',
+      () {
+        store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        final all = store.watchAll<Product>(ProductDescriptor.instance);
+        final runs = track(() => all.value);
+        expect(runs.count, 1);
+
+        final mutation = store.batch((batch) {
+          batch.upsert<Product>(ProductDescriptor.instance, product('p2'));
+          batch.upsert<Product>(
+            ProductByNameDescriptor.instance,
+            product('x', name: 'shared'),
+          );
+        });
+
+        expect(mutation.touchedTypes, 1, reason: 'one typeName, two buckets');
+        expect(
+          mutation.touchedKeys,
+          2,
+          reason: 'the buckets key independently',
+        );
+        expect(runs.count, 2, reason: 'ONE type notification for the batch');
+        expect(all.value, hasLength(3));
+      },
+    );
+
+    test('refuses a write once the store is disposed mid-callback', () {
+      expect(
+        () => store.batch((batch) {
+          store.dispose();
+          expect(
+            () => batch.upsert<Product>(
+              ProductDescriptor.instance,
+              product('p1'),
+            ),
+            throwsStateError,
+          );
+          expect(
+            () => batch.patch<Product>(
+              ProductDescriptor.instance,
+              'p1',
+              const ProductPatch(<String, Object?>{'price': 1.0}),
+            ),
+            throwsStateError,
+          );
+          expect(
+            () => batch.delete<Product>(ProductDescriptor.instance, 'p1'),
+            throwsStateError,
+          );
+        }),
+        returnsNormally,
+        reason: 'the refused writes left nothing to notify',
+      );
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'), isNull);
+    });
+
     test('a settled batch refuses further writes', () {
       late ZfaStoreBatch settled;
       store.batch((batch) => settled = batch);
@@ -500,7 +673,12 @@ void main() {
 
       expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
       expect(store.read<Product>(ProductDescriptor.instance, 'p1'), isNull);
-      expect(runs.count, 1);
+      expect(runs.count, 2, reason: 'one final publish of the emptied store');
+      expect(
+        watched.value,
+        isEmpty,
+        reason: 'no signal keeps a dropped entity alive',
+      );
 
       expect(
         () => store.upsert<Product>(ProductDescriptor.instance, product('p2')),
@@ -536,11 +714,18 @@ void main() {
     });
 
     test('is idempotent', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       store.dispose();
+      final settled = store.revision;
       expect(store.dispose, returnsNormally);
+      expect(
+        store.revision,
+        settled,
+        reason: 'a second dispose publishes nothing',
+      );
     });
 
-    test('answers empty scoped reads and watches nothing afterwards', () {
+    test('answers empty scoped reads after one final publish', () {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       final tickBefore = store.revision;
       store.dispose();
@@ -550,7 +735,11 @@ void main() {
         isNull,
       );
       expect(store.readAllScoped<Product>(ProductDescriptor.instance), isEmpty);
-      expect(store.revision, tickBefore, reason: 'no mutation can bump it');
+      expect(
+        store.revision,
+        tickBefore + 1,
+        reason: 'one final publish, then nothing can bump it',
+      );
       expect(store.registry.contains('Product'), isTrue);
     });
   });
