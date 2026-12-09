@@ -196,7 +196,10 @@ void main() {
         zfaOutboxKeyDigest(<String, Object?>{'tenantId': 't1', 'id': 'ord1'}),
         '[["id","ord1"],["tenantId","t1"]]',
       );
-      expect(zfaOutboxKeyDigest(<String, Object?>{'id': 'ord1'}), '[["id","ord1"]]');
+      expect(
+        zfaOutboxKeyDigest(<String, Object?>{'id': 'ord1'}),
+        '[["id","ord1"]]',
+      );
       // A key with no fields is a stable digest, not a crash.
       expect(zfaOutboxKeyDigest(const <String, Object?>{}), '[]');
     });
