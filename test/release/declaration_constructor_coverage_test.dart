@@ -34,6 +34,8 @@ void main() {
         taskVersion: 1,
         status: ZfaTaskStatus.running,
         initialWireInput: <String, Object?>{},
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
       );
       expect(record.taskName, 'order');
       const checkpoint = $ZfaTaskCheckpoint(
