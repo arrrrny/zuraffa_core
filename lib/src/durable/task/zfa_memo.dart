@@ -2,11 +2,17 @@ import 'zfa_task_checkpoint.dart';
 import 'zfa_task_storage.dart';
 
 /// Deterministic, version-scoped memoization over [ZfaTaskStorage].
+///
+/// The memo write is owner-fenced like any other checkpoint: a fenced-off write
+/// (a superseded owner) only costs a recompute next time, so the value is still
+/// returned — the runner's own committed-checkpoint write is what turns a lost
+/// lease into a typed failure.
 final class ZfaMemo {
   static const String prefix = '__memo:';
   final ZfaTaskStorage storage;
+  final String ownerId;
 
-  const ZfaMemo(this.storage);
+  const ZfaMemo(this.storage, {required this.ownerId});
 
   Future<T> getOrCompute<T>({
     required String taskId,
@@ -42,6 +48,7 @@ final class ZfaMemo {
         wireInput: const <String, Object?>{},
         wireOutput: toWire(value),
       ),
+      ownerId: ownerId,
     );
     return value;
   }
