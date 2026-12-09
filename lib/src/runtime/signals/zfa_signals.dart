@@ -46,10 +46,19 @@ abstract class _Owned {
   bool get isOwnerAlive => _ownerRef.target != null;
 }
 
-/// A value that can be depended upon: it keeps the list of nodes subscribed to
+/// A value that can be depended upon: it keeps the set of nodes subscribed to
 /// it. Both [ZfaSignal] and [ZfaComputed] are dependencies.
+///
+/// A `Set`, not a `List`, so subscribing twice is impossible by construction
+/// rather than by a guard. The bookkeeping in [_Node._addDependency] is two
+/// statements, and a mutant that drops the first — the sweep's
+/// `_dependencies.add(dependency)` deletion — leaves every read re-subscribing
+/// the node. With a `List` that grew this set without bound and the shard
+/// graded an unkillable *hang*; with a `Set` such a slip can only leave a stale
+/// subscription, which a recompute-count assertion observes. Insertion order is
+/// preserved, so notification order is unchanged.
 mixin _Dependency {
-  final List<_Node> _subscribers = <_Node>[];
+  final Set<_Node> _subscribers = <_Node>{};
 }
 
 /// A node that tracks the dependencies it reads and is scheduled when one of
