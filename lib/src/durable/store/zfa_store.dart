@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
@@ -77,7 +79,10 @@ final class ZfaStore {
   /// Listeners run in registration order after the mutation's signal
   /// notifications, and the list is snapshotted per mutation, so a listener may
   /// add or remove listeners (itself included) without disturbing the current
-  /// dispatch.
+  /// dispatch. A listener that throws is reported to the current zone and does
+  /// not abort the remaining listeners: the mutation it observed has already
+  /// been applied, so escaping from the mutating call would report a failure
+  /// that did not happen.
   void Function() onChange(void Function() listener) {
     _changeListeners.add(listener);
     return () {
@@ -237,7 +242,14 @@ final class ZfaStore {
   void _bump() {
     _revision.value = _revision.value + 1;
     for (final listener in List<void Function()>.of(_changeListeners)) {
-      listener();
+      try {
+        listener();
+      } on Object catch (error, stackTrace) {
+        // Isolate the failure per listener: one throwing subscriber must not
+        // starve the rest of the dispatch, and the mutation has already
+        // applied, so the error is reported to the zone instead of escaping.
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
     }
   }
 }

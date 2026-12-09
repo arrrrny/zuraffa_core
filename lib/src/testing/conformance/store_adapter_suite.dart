@@ -27,6 +27,15 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
   required ZorphyFilter<T> Function(T entity) buildFilter,
 }) {
   harness.group('ZfaStoreAdapter conformance suite', () {
+    /// Builds the adapter under test and, when the runner offers a teardown
+    /// hook, disposes it after the case: a backend holding real handles must
+    /// not leak one per test.
+    ZfaStoreAdapter<T> create() {
+      final adapter = createAdapter();
+      harness.addTearDown?.call(adapter.dispose);
+      return adapter;
+    }
+
     List<T> sorted(ZfaStoreAdapter<T> adapter, Iterable<T> entities) {
       final out = List<T>.of(entities);
       out.sort(
@@ -39,7 +48,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     }
 
     harness.test('read of an absent key is a null success', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final key = adapter.descriptor.principalKeyOf(buildEntity(0));
       harness.expectNull(
         _value(harness, await adapter.read(key), 'read'),
@@ -48,7 +57,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     });
 
     harness.test('upsert round trips through read and readAll', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final entity = buildEntity(0);
       final upserted = _value(harness, await adapter.upsert(entity), 'upsert');
       final read = _value(
@@ -69,7 +78,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     });
 
     harness.test('patch applies to the stored entity', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final before = buildEntity(0);
       final patch = buildPatch(before);
       final expected = adapter.descriptor.applyPatch(before, patch);
@@ -87,7 +96,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     });
 
     harness.test('delete reports presence and removes the entity', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final entity = buildEntity(0);
       final key = adapter.descriptor.principalKeyOf(entity);
       await adapter.upsert(entity);
@@ -102,7 +111,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     });
 
     harness.test('load returns the stored entities', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final first = buildEntity(0);
       final second = buildEntity(1);
       await adapter.upsert(first);
@@ -118,7 +127,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     });
 
     harness.test('query returns every entity and honors where', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final first = buildEntity(0);
       final second = buildEntity(1);
       // Inserted in reverse key order: a query that drops the ordering step
@@ -138,7 +147,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     });
 
     harness.test('watch emits the current list then every mutation', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final first = buildEntity(0);
       final second = buildEntity(1);
       await adapter.upsert(first);
@@ -147,16 +156,20 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       await adapter.upsert(second);
       await adapter.delete(adapter.descriptor.principalKeyOf(first));
       final _ = await Future<void>.delayed(Duration.zero);
-      harness.expectEqual(events, <List<T>>[
-        <T>[first],
-        sorted(adapter, <T>[first, second]),
-        <T>[second],
-      ], reason: 'watch must emit on listen and after every mutation');
+      harness.expectEqual(
+        events.map((event) => sorted(adapter, event)).toList(),
+        <List<T>>[
+          <T>[first],
+          sorted(adapter, <T>[first, second]),
+          <T>[second],
+        ],
+        reason: 'watch must emit on listen and after every mutation',
+      );
       await subscription.cancel();
     });
 
     harness.test('watch honors where on every emission', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       final first = buildEntity(0);
       final second = buildEntity(1);
       await adapter.upsert(first);
@@ -175,7 +188,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     });
 
     harness.test('dispose completes and is idempotent', () async {
-      final adapter = createAdapter();
+      final adapter = create();
       await adapter.dispose();
       await adapter.dispose();
     });

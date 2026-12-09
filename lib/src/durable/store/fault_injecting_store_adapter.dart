@@ -97,8 +97,15 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase>
   Stream<List<T>> watch({ZorphyFilter<T>? where}) =>
       delegate.watch(where: where);
 
+  /// Consumes a queued [ZfaStoreOp.readAll] fault, exactly like [readAll]:
+  /// [load] is the async face of the same whole-type read and returns the same
+  /// [Result] shape, so a fault armed for one surfaces through the other.
   @override
-  Future<Result<List<T>, AppFailure>> load() => delegate.load();
+  Future<Result<List<T>, AppFailure>> load() async {
+    final fault = _take(ZfaStoreOp.readAll);
+    if (fault != null) return Result<List<T>, AppFailure>.err(fault);
+    return delegate.load();
+  }
 
   @override
   Future<void> dispose() => delegate.dispose();

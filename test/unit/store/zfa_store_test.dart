@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -361,6 +363,33 @@ void main() {
         const Product(id: 'p2', name: 'B', price: 2),
       );
       expect(called, <String>['first', 'second', 'first']);
+    });
+
+    test('a throwing listener is reported and does not abort dispatch', () {
+      final store = newStore();
+      final called = <String>[];
+      final errors = <Object>[];
+      store.onChange(() {
+        called.add('first');
+        throw StateError('listener boom');
+      });
+      store.onChange(() => called.add('second'));
+
+      runZonedGuarded(() {
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+      }, (error, _) => errors.add(error));
+
+      // Both listeners ran, the error surfaced through the zone, and the
+      // mutation that already applied survived the throwing subscriber.
+      expect(called, <String>['first', 'second']);
+      expect(errors, <Object>[isA<StateError>()]);
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
     });
   });
 }

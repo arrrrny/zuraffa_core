@@ -141,6 +141,27 @@ void main() {
       expect(await adapter.readAll(), isA<Ok<List<Product>, AppFailure>>());
     });
 
+    test(
+      'a readAll fault surfaces through load, the async face of readAll',
+      () async {
+        final failure = AppFailure.storage(message: 'load refused');
+        adapter.inject(ZfaStoreOp.readAll, failure);
+
+        final result = await adapter.load();
+        expect(result, isA<Err<List<Product>, AppFailure>>());
+        expect(
+          result.fold(
+            (value) => fail('the injected fault must surface: $value'),
+            (surfaced) => surfaced,
+          ),
+          same(failure),
+        );
+        // Consumed by exactly one call: both faces read clean afterwards.
+        expect(await adapter.load(), isA<Ok<List<Product>, AppFailure>>());
+        expect(await adapter.readAll(), isA<Ok<List<Product>, AppFailure>>());
+      },
+    );
+
     test('queuedFaults reports the queue depth per operation', () {
       expect(adapter.queuedFaults(ZfaStoreOp.read), 0);
       adapter.inject(ZfaStoreOp.read, AppFailure.network(message: 'a'));
