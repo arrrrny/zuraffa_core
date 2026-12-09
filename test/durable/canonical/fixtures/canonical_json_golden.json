@@ -1,0 +1,189 @@
+{
+  "$comment": "Golden fixture for zfaCanonicalJson / zfaCanonicalDigest (zuraffa_core#152). The canonical strings and digests are the persisted identities (ZfaTask.taskId, ZfaWalRecord.recordId): a diff here is a deliberate, reviewed encoding break that needs a migration note, never an accident.",
+  "cases": [
+    {
+      "name": "empty map",
+      "value": {},
+      "canonical": "{}",
+      "digest": "08f44b07b5901a25"
+    },
+    {
+      "name": "empty list",
+      "value": [],
+      "canonical": "[]",
+      "digest": "09612b07b5ecb5a5"
+    },
+    {
+      "name": "empty nested containers",
+      "value": {
+        "e": {},
+        "l": []
+      },
+      "canonical": "{\"e\":{},\"l\":[]}",
+      "digest": "0a591255c0c5627e"
+    },
+    {
+      "name": "flat map sorted by key",
+      "value": {
+        "z": 1,
+        "a": 2,
+        "m": 3
+      },
+      "canonical": "{\"a\":2,\"m\":3,\"z\":1}",
+      "digest": "6e397e4a82b832c9"
+    },
+    {
+      "name": "nested map and list",
+      "value": {
+        "b": {
+          "d": 2,
+          "c": [
+            1,
+            2
+          ]
+        },
+        "a": 1
+      },
+      "canonical": "{\"a\":1,\"b\":{\"c\":[1,2],\"d\":2}}",
+      "digest": "1be0d9dfb4f26457"
+    },
+    {
+      "name": "list of mixed scalars",
+      "value": [
+        1,
+        "two",
+        null,
+        true,
+        {
+          "z": 0.5
+        }
+      ],
+      "canonical": "[1,\"two\",null,true,{\"z\":0.5}]",
+      "digest": "d104d2539dcc9c14"
+    },
+    {
+      "name": "int one",
+      "value": 1,
+      "canonical": "1",
+      "digest": "af63ac4c86019afc"
+    },
+    {
+      "name": "double one",
+      "value": 1.0,
+      "canonical": "1.0",
+      "digest": "457d3b18182e1cd2"
+    },
+    {
+      "name": "double zero",
+      "value": 0.0,
+      "canonical": "0.0",
+      "digest": "4e18de181d0a2219"
+    },
+    {
+      "name": "negative zero",
+      "value": -0.0,
+      "canonical": "-0.0",
+      "digest": "b7e40d8e27d55b96"
+    },
+    {
+      "name": "double tenth",
+      "value": 0.1,
+      "canonical": "0.1",
+      "digest": "4e18dd181d0a2066"
+    },
+    {
+      "name": "double exponent",
+      "value": 1e+21,
+      "canonical": "1e+21",
+      "digest": "ba1aa6cca8a13b15"
+    },
+    {
+      "name": "large int beyond 2^53",
+      "value": 9007199254740993,
+      "canonical": "9007199254740993",
+      "digest": "b28c40e58db1a4f1"
+    },
+    {
+      "name": "negative int",
+      "value": -42,
+      "canonical": "-42",
+      "digest": "de5e4d17de016a82"
+    },
+    {
+      "name": "null",
+      "value": null,
+      "canonical": "null",
+      "digest": "5b9bc4ba528108e4"
+    },
+    {
+      "name": "true",
+      "value": true,
+      "canonical": "true",
+      "digest": "5b5c98ef514dbfa5"
+    },
+    {
+      "name": "false",
+      "value": false,
+      "canonical": "false",
+      "digest": "b5fae2c14238b978"
+    },
+    {
+      "name": "string with escapes",
+      "value": "a\"b\\c\nd\te",
+      "canonical": "\"a\\\"b\\\\c\\nd\\te\"",
+      "digest": "065ee65e166bec92"
+    },
+    {
+      "name": "string with unicode",
+      "value": "héllo → ünïcode ✓",
+      "canonical": "\"héllo → ünïcode ✓\"",
+      "digest": "f420a09706a3fa3c"
+    },
+    {
+      "name": "string with surrogate pair",
+      "value": "😀",
+      "canonical": "\"😀\"",
+      "digest": "6dce2fbf24a2f80e"
+    },
+    {
+      "name": "non-ascii keys",
+      "value": {
+        "ı": 1,
+        "a": 2,
+        "Z": 3,
+        "ş": 4
+      },
+      "canonical": "{\"Z\":3,\"a\":2,\"ı\":1,\"ş\":4}",
+      "digest": "5f63342188f802ca"
+    },
+    {
+      "name": "key order is encoded form order",
+      "value": {
+        "bb": 1,
+        "b": 2,
+        "B": 3
+      },
+      "canonical": "{\"B\":3,\"b\":2,\"bb\":1}",
+      "digest": "a0b8dfad9f956e59"
+    },
+    {
+      "name": "nested identity map",
+      "value": {
+        "orderId": "A-1",
+        "lines": [
+          {
+            "sku": "s1",
+            "qty": 2
+          },
+          {
+            "sku": "s2",
+            "qty": 1
+          }
+        ],
+        "version": 3
+      },
+      "canonical": "{\"lines\":[{\"qty\":2,\"sku\":\"s1\"},{\"qty\":1,\"sku\":\"s2\"}],\"orderId\":\"A-1\",\"version\":3}",
+      "digest": "343b8e02ba784cfb"
+    }
+  ]
+}

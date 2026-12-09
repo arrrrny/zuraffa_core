@@ -1,7 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
-import '../canonical/zfa_canonical_json.dart';
+import '../canonical_json.dart';
 
 part 'zfa_wal_journal.zorphy.dart';
 
@@ -271,14 +271,10 @@ final class ZfaWalJournal {
   /// The digest is persisted into [ZfaWalRecordKey.recordId] and documented as
   /// canonical, so it MUST be reproducible across the process restarts the WAL
   /// exists to survive. `String.hashCode` is per-isolate randomized in Dart and
-  /// is therefore unusable here; [zfaCanonicalDigest] is a pure-Dart FNV-1a
-  /// (64-bit) over the canonical JSON — no `crypto` dependency (which the
-  /// Layer 1 dependency floor forbids), deterministic for the same input on
-  /// every isolate/run.
-  ///
-  /// The encoder and the digest are the kernel's single shared pair
-  /// (ZFC-B3, zuraffa_core#152): `ZfaTask.taskId` derives from the same
-  /// canonical JSON, so a payload's task id and WAL identity can never fork.
+  /// is therefore unusable here; the encoding and the pure-Dart FNV-1a (64-bit)
+  /// live with the rest of the canonical-JSON contract in [zfaCanonicalDigest]
+  /// (zuraffa_core#152) — this is the WAL's public name for it, so the digest
+  /// can never drift from the one `ZfaTask.taskId` is built from.
   static String computeIntentDigest(Map<String, Object?> wire) =>
       zfaCanonicalDigest(wire);
 }

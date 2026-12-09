@@ -9,7 +9,7 @@ library;
 
 export 'src/durable/cache/cache_policy.dart';
 export 'src/durable/cache/zfa_store_cache_middleware.dart';
-export 'src/durable/canonical/zfa_canonical_json.dart'
+export 'src/durable/canonical_json.dart'
     show zfaCanonicalDigest, zfaCanonicalJson;
 export 'src/durable/idempotency/zfa_idempotency_store.dart'
     show
