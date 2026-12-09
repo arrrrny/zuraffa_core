@@ -84,6 +84,68 @@ void main() {
       });
     }
 
+    // The ceilings can already carry spend (`CostBudget.add` is public) and
+    // `costSnapshot` adds this meter's spend on top of it, so the probe has to
+    // count the same base. A probe counting only its own accumulators reports
+    // a live meter for an exhausted budget — `ZfaContext.isDone` false while
+    // its own `budget.isExhausted` is true.
+    final preSpentRows = <(String, CostBudget)>[
+      (
+        'tokens',
+        const CostBudget(
+          maxTokens: 10,
+          maxUsd: 1.0,
+          maxRequests: 5,
+        ).add(tokens: 10),
+      ),
+      (
+        'usd',
+        const CostBudget(
+          maxTokens: 100,
+          maxUsd: 0.5,
+          maxRequests: 5,
+        ).add(usd: 0.5),
+      ),
+      (
+        'requests',
+        const CostBudget(
+          maxTokens: 100,
+          maxUsd: 1.0,
+          maxRequests: 1,
+        ).add(requests: 1),
+      ),
+    ];
+
+    for (final (name, preSpent) in preSpentRows) {
+      test('a pre-spent $name ceiling is exhausted before any spend', () {
+        final ledger = ZfaCostLedger(limits: preSpent);
+
+        expect(ledger.isExhausted, ledger.costSnapshot.isExhausted);
+        expect(ledger.isExhausted, isTrue);
+        expect(ledger.recordCost().isErr, isTrue);
+      });
+    }
+
+    test('a pre-spent ceiling and this meter add up in the probe', () {
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(
+          maxTokens: 10,
+          maxUsd: 1.0,
+          maxRequests: 5,
+        ).add(tokens: 6),
+      );
+
+      expect(ledger.isExhausted, isFalse);
+      expect(ledger.costSnapshot.isExhausted, isFalse);
+
+      final result = ledger.recordCost(tokens: 4);
+
+      expect(result.isErr, isTrue);
+      expect(ledger.isExhausted, isTrue);
+      expect(ledger.costSnapshot.isExhausted, isTrue);
+      expect(ledger.costSnapshot.spentTokens, 10);
+    });
+
     test('isExhausted is false for a meter no dimension has reached', () {
       final ledger = ZfaCostLedger(
         limits: const CostBudget(maxTokens: 10, maxUsd: 1.0, maxRequests: 5),

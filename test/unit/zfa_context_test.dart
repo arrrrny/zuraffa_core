@@ -524,6 +524,25 @@ void main() {
       );
     });
 
+    test('a pre-spent ceiling aborts the context before any spend', () {
+      // The ledger is built on a budget that already carries its tokens, so
+      // `budget` reports an exhausted snapshot from the start: `isDone` must
+      // agree with the very value it is derived from.
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(
+          maxTokens: 4,
+          maxUsd: 1.0,
+          maxRequests: 2,
+        ).add(tokens: 4),
+      );
+
+      final ctx = ZfaContext.root(costLedger: ledger);
+
+      expect(ctx.budget.isExhausted, isTrue);
+      expect(ctx.isDone, isTrue);
+      expect(ctx.abortFailure, isA<PolicyDeniedFailure>());
+    });
+
     test('a child context observes the same ledger', () {
       final ledger = ZfaCostLedger(limits: limits);
       final child = ZfaContext.root(costLedger: ledger).child();

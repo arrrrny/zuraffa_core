@@ -43,12 +43,20 @@ final class ZfaCostLedger {
   ///
   /// The same predicate [CostBudget.isExhausted] applies to [costSnapshot], read
   /// through the one helper that encodes it ([CostBudget.exceeds]) instead of
-  /// building the snapshot. [ZfaContext.isDone] and its abort probe sit on every
-  /// cooperative checkpoint in the kernel, so the meter must not allocate there.
+  /// building the snapshot. It counts the same base — the spend [limits] already
+  /// carries, plus what this meter recorded — because [costSnapshot] adds the
+  /// two together ([CostBudget.add]); a probe counting only its own accumulators
+  /// would report a live meter for an exhausted budget, leaving
+  /// [ZfaContext.isDone] false while its own `budget.isExhausted` is true.
+  /// [ZfaContext.isDone] and its abort probe sit on every cooperative checkpoint
+  /// in the kernel, so the meter must not allocate there.
   bool get isExhausted =>
-      CostBudget.exceeds(_spentTokens, limits.maxTokens) ||
-      CostBudget.exceeds(_spentUsd, limits.maxUsd) ||
-      CostBudget.exceeds(_spentRequests, limits.maxRequests);
+      CostBudget.exceeds(limits.spentTokens + _spentTokens, limits.maxTokens) ||
+      CostBudget.exceeds(limits.spentUsd + _spentUsd, limits.maxUsd) ||
+      CostBudget.exceeds(
+        limits.spentRequests + _spentRequests,
+        limits.maxRequests,
+      );
 
   /// Records [tokens], [usd] and [requests] of spend and reports the totals.
   ///
