@@ -389,6 +389,8 @@ void main() {
           'ZfaStoreBatch',
           'ZfaStoreMutation',
           'ZfaWatch',
+          'zfaCanonicalJson',
+          'zfaCanonicalDigest',
         ]),
       );
 
@@ -491,6 +493,8 @@ void main() {
           'ZfaOutboxCodec',
           'ZfaOutboxEntry',
           'ZfaSupervisor',
+          'zfaCanonicalJson',
+          'zfaCanonicalDigest',
           // Existing link & store modules
           'ZfaLink',
           'SocketZfaLink',

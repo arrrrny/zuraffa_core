@@ -327,23 +327,28 @@ void main() {
     test('close drains queued waiters via handoff', () async {
       final pool = ZfaPool(1);
       final gate = Completer<void>();
-      final ran = <String>[];
+      final events = <String>[];
 
       final holder = pool.withResource<void>(() => gate.future);
       await Future<void>.delayed(Duration.zero);
 
       final a = pool.withResource<void>(() async {
-        ran.add('A');
+        events.add('A');
       });
       final b = pool.withResource<void>(() async {
-        ran.add('B');
+        events.add('B');
       });
       final closing = pool.close();
+      // Recorded as it completes, so the list pins the ORDER: a close that
+      // completes during the handoff (before the queued waiters drain) lands
+      // 'close' ahead of them, while the correct kernel completes it only after
+      // the last release empties the queue.
+      unawaited(closing.then((_) => events.add('close')));
 
       gate.complete();
       await Future.wait<void>([holder, a, b]);
-      await closing; // completes only after A and B drain
-      expect(ran, <String>['A', 'B']);
+      await closing;
+      expect(events, <String>['A', 'B', 'close']);
       expect(
         pool.stats,
         const ZfaPoolStats.fromTrusted(
