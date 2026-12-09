@@ -62,6 +62,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Cancel the queued runs that can never be a verdict
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           args=(--repo "$REPO")
@@ -75,6 +76,7 @@ jobs:
       # loudly. It cannot file an issue about itself: the triage skips its own
       # workflow name.
       - name: File an issue per distinct failure, close the recovered ones
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           args=(--repo "$REPO" --since-hours "$SINCE_HOURS" --max-issues "$MAX_ISSUES")

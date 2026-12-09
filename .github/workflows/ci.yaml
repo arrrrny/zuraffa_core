@@ -126,12 +126,17 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
+      # Step-level bounds, not job ones: neither `pub get` nor the plan loop
+      # produces a verdict, and every shard waits on this job, so a hang here
+      # must not hold the whole sweep for GitHub's six-hour default.
       - name: Install dependencies
+        timeout-minutes: 10
         run: dart pub get
       # Printed, not measured: the log should show which slice owns what before a
       # runner is spent on it, and the committed table is what the shards use, so
       # printing it is the cheapest honest view of the partition.
       - name: Show the partition
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           for i in $(seq 0 $((SHARD_COUNT - 1))); do
@@ -277,8 +282,10 @@ jobs:
         with:
           sdk: stable
       - name: Install dependencies
+        timeout-minutes: 10
         run: dart pub get
       - name: What this run judged
+        timeout-minutes: 10
         id: expected
         run: |
           set -euo pipefail
@@ -300,6 +307,7 @@ jobs:
           pattern: mutation-shard-*
           path: shard-reports
       - name: Aggregate shard evidence (union == what was judged, reports fresh)
+        timeout-minutes: 10
         if: steps.expected.outputs.expected != ''
         run: |
           set -euo pipefail

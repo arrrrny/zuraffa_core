@@ -50,6 +50,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Cancel stale queued runs
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           args=(--repo "$REPO" --max-age-hours "$MAX_AGE_HOURS")
