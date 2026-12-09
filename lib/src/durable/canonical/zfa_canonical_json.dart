@@ -39,7 +39,14 @@ String zfaCanonicalJson(Object? value) {
               ),
             )
             .toList()
-          ..sort((a, b) => a.key.compareTo(b.key));
+          // A total order: the key decides, and the encoded value breaks a
+          // tie between two keys that stringify identically (`1` and `'1'`).
+          // `List.sort` is not stable, so without the tie-break the output
+          // would still depend on insertion order for that pair.
+          ..sort((a, b) {
+            final byKey = a.key.compareTo(b.key);
+            return byKey != 0 ? byKey : a.value.compareTo(b.value);
+          });
     return '{${entries.map((entry) => '${entry.key}:${entry.value}').join(',')}}';
   }
   if (value is List) {

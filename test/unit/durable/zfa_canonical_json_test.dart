@@ -54,6 +54,16 @@ void main() {
     test('stringifies a non-String map key, like the wire does', () {
       expect(zfaCanonicalJson(<Object?, Object?>{1: 'a'}), '{"1":"a"}');
     });
+
+    test('a duplicate encoded key still encodes independently of order', () {
+      // `1` and `'1'` both stringify to the key `"1"`, and `List.sort` is not
+      // stable: the value tie-break is what keeps the output identical in
+      // either insertion order.
+      expect(
+        zfaCanonicalJson(<Object?, Object?>{1: 'a', '1': 'b'}),
+        zfaCanonicalJson(<Object?, Object?>{'1': 'b', 1: 'a'}),
+      );
+    });
   });
 
   group('zfaCanonicalDigest', () {
@@ -91,19 +101,10 @@ void main() {
     test('pads a digest whose leading nibbles are zero', () {
       // A digest whose FNV product wraps to a small value would lose its
       // leading zeros under a bare `toRadixString(16)`, collapsing the width
-      // contract every recordId depends on.
-      for (final payload in <Object?>[
-        <String, Object?>{},
-        <String, Object?>{
-          'a': <Object?>[1, 2, 3],
-        },
-        'x',
-        <String, Object?>{
-          'nested': <String, Object?>{'deep': true},
-        },
-      ]) {
-        expect(zfaCanonicalDigest(payload), hasLength(16));
-      }
+      // contract every recordId depends on. `{}` is the payload that hits the
+      // branch: its digest (`08f44b07b5901a25`) starts with a zero nibble.
+      expect(zfaCanonicalDigest(<String, Object?>{}), startsWith('0'));
+      expect(zfaCanonicalDigest(<String, Object?>{}), hasLength(16));
     });
   });
 

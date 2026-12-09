@@ -245,6 +245,54 @@ Future<void> run() async {
       expect(violations, isEmpty);
     });
 
+    test('an on clause wrapped over several lines still counts as typed', () {
+      // The window is the whole statement, not a fixed number of lines: a
+      // generic type broken across lines is legal typed code, and a false
+      // positive here would block a merge.
+      final violations = scan('''
+void run() {
+  try {
+    work();
+  } on SomeGeneric<
+      A,
+      B,
+      C> catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test('a function type is a type clause too', () {
+      // `on void Function()` is a legal `on` clause; its parentheses must not
+      // make the gate read it as untyped.
+      final violations = scan('''
+void run() {
+  try {
+    work();
+  } on void Function() catch (callback) {
+    log(callback);
+  }
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test('a bare catch after a multi-line try body is still flagged', () {
+      final violations = scan('''
+void run() {
+  try {
+    first();
+    second();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+    });
+
     test('every untyped catch in one file is reported, not just the first', () {
       final violations = scan('''
 void a() {

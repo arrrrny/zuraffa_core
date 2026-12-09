@@ -176,8 +176,8 @@ List<String> checkDirectory(
 /// parent so an absolute temp path still reads as `…/lib/src/x.dart`).
 String _relative(String path) => path.replaceAll(r'\', '/');
 
-/// All ZFC-001 + ZFA010 violations in one source file. [path] is the file's
-/// path used both for the allowlist check and the violation message.
+/// All ZFC-001 + ZFA010 + ZFC-B2 violations in one source file. [path] is the
+/// file's path used both for the allowlist check and the violation message.
 List<String> checkFile({
   required String path,
   required String content,
@@ -214,9 +214,31 @@ final RegExp _catchClauseRe = RegExp(r'\bcatch\s*\(');
 
 /// An `on <Type>` clause immediately in front of a `catch` — the typed form
 /// AGENTS.md rule 4 requires. The character class covers a generic type
-/// (`on Result<T, AppFailure>`), a nullable one (`on Object?`) and a dotted one
-/// (`on FormatException` / `on some_library.Error`).
-final RegExp _typedCatchRe = RegExp(r'\bon\s+[A-Za-z_$][\w$.<>,?\s]*$');
+/// (`on Result<T, AppFailure>`), a nullable one (`on Object?`), a dotted one
+/// (`on FormatException` / `on some_library.Error`) and a function type's
+/// parenthesised parameter list (`on void Function()`).
+final RegExp _typedCatchRe = RegExp(r'\bon\s+[A-Za-z_$][\w$.<>,?()\[\]{}\s]*$');
+
+/// The statement prefix in [code] before [end]: the text since the nearest
+/// unbalanced `{`, `}` or `;`. Bracketed groups (a function type's parameter
+/// list) are skipped as a unit, so their contents cannot end the scan.
+String _statementPrefix(String code, int end) {
+  var depth = 0;
+  var start = 0;
+  for (var i = end - 1; i >= 0; i--) {
+    final ch = code[i];
+    if (depth == 0 && (ch == '{' || ch == '}' || ch == ';')) {
+      start = i + 1;
+      break;
+    }
+    if (ch == ')' || ch == ']' || ch == '}') {
+      depth++;
+    } else if (ch == '(' || ch == '[' || ch == '{') {
+      depth--;
+    }
+  }
+  return code.substring(start, end);
+}
 
 /// The ZFC-B2 violations in [content] (zuraffa_core#156): one message per
 /// `catch` clause that names no type.
@@ -235,23 +257,27 @@ List<String> checkTypedCatches({
 }) {
   if (path.endsWith('.zorphy.dart')) return const <String>[];
   final code = _codeOnlyLines(content);
+  final joined = code.join('\n');
   final violations = <String>[];
   final whitespace = RegExp(r'\s+');
+  var lineStart = 0;
   for (var i = 0; i < code.length; i++) {
     for (final match in _catchClauseRe.allMatches(code[i])) {
       // An `on <Type>` clause may wrap onto the line(s) above the `catch`
-      // keyword, so the clause is matched over a collapsed window rather than
-      // the single line the `catch` starts on.
-      final window = <String>[
-        ...code.sublist(i > 2 ? i - 2 : 0, i),
-        code[i].substring(0, match.start),
-      ].join(' ').replaceAll(whitespace, ' ');
+      // keyword, and a function type carries a parenthesised parameter list,
+      // so the clause is read from the whole statement prefix rather than a
+      // fixed number of lines.
+      final window = _statementPrefix(
+        joined,
+        lineStart + match.start,
+      ).replaceAll(whitespace, ' ');
       if (_typedCatchRe.hasMatch(window)) continue;
       violations.add(
         '$path:${i + 1}: untyped catch — name the type with an `on <Type>` '
         'clause (AGENTS.md rule 4, ZFC-B2)',
       );
     }
+    lineStart += code[i].length + 1;
   }
   return violations;
 }
