@@ -378,6 +378,11 @@ void main() {
           'ZfaSyncWorker',
           'ZfaSyncDrainPolicy',
           'ZfaSupervisor',
+          // The kernel's single canonical-JSON encoder + digest (ZFC-B3, #152):
+          // both the task id and the WAL replay identity derive from this pair,
+          // so a host pins replay identity against the same functions.
+          'zfaCanonicalJson',
+          'zfaCanonicalDigest',
         ]),
       );
 

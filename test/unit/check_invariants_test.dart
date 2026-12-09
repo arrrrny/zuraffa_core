@@ -192,4 +192,114 @@ class Grandfathered {
       expect(violations.join('\n'), contains('Bad'));
     });
   });
+
+  /// ZFC-B2: AGENTS.md rule 4 is "zero `catch (e)` without an `on` clause", and
+  /// a rule a gate cannot see is a rule that rots. The scan fails on a `catch`
+  /// whose clause names no type.
+  group('typed-catch scan (check_invariants)', () {
+    List<String> scan(String content, {String path = 'lib/src/example.dart'}) =>
+        checkTypedCatches(path: path, content: content);
+
+    test('a bare catch (error) is flagged', () {
+      final violations = scan('''
+Future<void> run() async {
+  try {
+    await work();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+      expect(violations.single, contains('lib/src/example.dart:4'));
+      expect(violations.single, contains('untyped catch'));
+    });
+
+    test('a bare catch with a stack trace is flagged', () {
+      final violations = scan('''
+Future<void> run() async {
+  try {
+    await work();
+  } catch (error, stackTrace) {
+    log(error, stackTrace: stackTrace);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+    });
+
+    test('on AppFailure / on Object / on ZfaContextAbortedException pass', () {
+      final violations = scan('''
+Future<void> run() async {
+  try {
+    await work();
+  } on AppFailure catch (failure) {
+    log(failure);
+  } on Object catch (error, stackTrace) {
+    log(error, stackTrace: stackTrace);
+  } on ZfaContextAbortedException catch (aborted) {
+    log(aborted);
+  }
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test('every untyped catch in one file is reported, not just the first', () {
+      final violations = scan('''
+void a() {
+  try {
+    work();
+  } catch (error) {
+    log(error);
+  }
+}
+
+void b() {
+  try {
+    work();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(2));
+    });
+
+    test('a catch inside a string or a comment is not a violation', () {
+      final violations = scan('''
+/// `catch (error)` in prose is not a catch clause.
+void a() {
+  // try {} catch (error) {}
+  final sample = 'try {} catch (error) {}';
+  log(sample);
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test(
+      'a generated part is exempt — its bodies are emitted, never written',
+      () {
+        final violations = scan(
+          'void a() {\n  try {\n    work();\n  } catch (error) {\n'
+          '    log(error);\n  }\n}\n',
+          path: 'lib/src/durable/task/zfa_task_checkpoint.zorphy.dart',
+        );
+        expect(violations, isEmpty);
+      },
+    );
+
+    test('checkDirectory reports an untyped catch in a fixture under lib/', () {
+      final dir = Directory.systemTemp.createTempSync('zfc-b2');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final lib = Directory('${dir.path}/lib')..createSync(recursive: true);
+      File('${lib.path}/bad.dart').writeAsStringSync(
+        'void a() {\n  try {\n    work();\n  } catch (error) {\n'
+        '    log(error);\n  }\n}\n',
+      );
+      final violations = checkDirectory(lib, allowlist: const <String>{});
+      expect(violations.join('\n'), contains('untyped catch'));
+    });
+  });
 }

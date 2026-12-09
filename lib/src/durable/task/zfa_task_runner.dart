@@ -1,9 +1,8 @@
-import 'dart:convert';
-
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'package:zuraffa_core/runtime.dart';
 
+import '../canonical/zfa_canonical_json.dart';
 import 'zfa_memo.dart';
 import 'zfa_task_checkpoint.dart';
 import 'zfa_task_storage.dart';
@@ -115,27 +114,7 @@ final class ZfaTask<I, O> {
        );
 
   String get taskId =>
-      '$name@v$version#${_canonicalJson(extractIdentity(input))}';
-
-  static String _canonicalJson(Object? value) {
-    if (value is Map) {
-      final entries =
-          value.entries
-              .map(
-                (entry) => MapEntry<String, String>(
-                  jsonEncode(entry.key.toString()),
-                  _canonicalJson(entry.value),
-                ),
-              )
-              .toList()
-            ..sort((a, b) => a.key.compareTo(b.key));
-      return '{${entries.map((entry) => '${entry.key}:${entry.value}').join(',')}}';
-    }
-    if (value is List) {
-      return '[${value.map(_canonicalJson).join(',')}]';
-    }
-    return jsonEncode(value);
-  }
+      '$name@v$version#${zfaCanonicalJson(extractIdentity(input))}';
 }
 
 final class ZfaTaskRegistry {
@@ -220,7 +199,7 @@ final class ZfaTaskRunner {
           this,
           context,
         );
-      } catch (error) {
+      } on Object catch (error) {
         outcomes[record.taskId] = Result<Object?, AppFailure>.err(
           UnexpectedFailure.fromTrusted(
             message: 'Recovery sweep failed for "${record.taskId}": $error',
@@ -381,7 +360,7 @@ final class ZfaTaskRunner {
         stepResult = await phase.execute(typedInput, runtime);
       } on AppFailure catch (failure) {
         stepResult = Result<Object?, AppFailure>.err(failure);
-      } catch (error) {
+      } on Object catch (error) {
         stepResult = Result<Object?, AppFailure>.err(
           UnexpectedFailure.fromTrusted(
             message: 'Phase "${phase.name}" threw: $error',
@@ -466,7 +445,7 @@ final class ZfaTaskRunner {
           compensation = await phase.compensate!(output, runtime);
         } on AppFailure catch (failure) {
           compensation = Result<void, AppFailure>.err(failure);
-        } catch (error) {
+        } on Object catch (error) {
           compensation = Result<void, AppFailure>.err(
             UnexpectedFailure.fromTrusted(
               message: 'Compensation for "${phase.name}" threw: $error',
@@ -483,7 +462,7 @@ final class ZfaTaskRunner {
           compensation = await phase.compensatePending!(input, runtime);
         } on AppFailure catch (failure) {
           compensation = Result<void, AppFailure>.err(failure);
-        } catch (error) {
+        } on Object catch (error) {
           compensation = Result<void, AppFailure>.err(
             UnexpectedFailure.fromTrusted(
               message: 'Pending compensation for "${phase.name}" threw: $error',

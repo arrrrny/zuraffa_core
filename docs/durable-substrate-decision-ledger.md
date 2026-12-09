@@ -217,6 +217,58 @@
   real commands above in ZFC-019/020/021.
 - **Owner / gate:** whoever edits the specs (see "Spec edits" below).
 
+## Row 11 — Canonical JSON: one encoder for task id AND WAL digest (ZFC-B3, #152)
+
+- **Assumes:** `ZfaTask.taskId` and `ZfaWalRecordKey.recordId` derive the same
+  payload's identity from the same canonical rendering.
+- **Actually existed:** two hand-written copies of the encoder —
+  `ZfaTask._canonicalJson` (`zfa_task_runner.dart:120-138`) and
+  `ZfaWalJournal._canonicalJson` (`zfa_wal_journal.dart:297-313`) — plus the
+  FNV-1a digest inlined in the journal. Both renderings happened to agree, so
+  nothing failed; the first fix to one of them would have forked replay
+  identity (one logical payload answering one task id and one WAL digest).
+- **Ruling — ONE public encoder and ONE public digest, in one file.**
+  `lib/src/durable/canonical/zfa_canonical_json.dart` is the only definition:
+  `zfaCanonicalJson` (maps sorted by encoded key, lists order-preserving, every
+  other value through `jsonEncode`) and `zfaCanonicalDigest` (pure-Dart FNV-1a
+  64-bit over that string, 16 lowercase hex, `toUnsigned(64)` so a wrapped
+  product cannot emit a 17-character `-…` key). `ZfaTask.taskId` and
+  `ZfaWalJournal.computeIntentDigest` both call it; neither declares an encoder.
+  Both symbols are on the public surface (`lib/durable.dart`), so a host pins
+  replay identity against the same functions the kernel uses.
+- **Why FNV and not `crypto`:** the Layer 1 dependency floor (AGENTS.md rule 1)
+  forbids a hash package, and `String.hashCode` is per-isolate randomized — a
+  digest persisted by one run would not resolve in the next, which is the exact
+  restart the WAL exists to survive.
+- **Golden pin:** `test/unit/durable/zfa_canonical_json_test.dart` pins the
+  three digests already written into WAL keys (`08f44b07b5901a25` for `{}` and
+  two more) — a digest change makes every existing journal unresolvable, so it
+  is a format change, not a refactor.
+- **Owner / gate:** the durable kernel; `dart test
+  test/unit/durable/zfa_canonical_json_test.dart`, plus the pre-existing
+  `computeIntentDigest` goldens in
+  `test/unit/durable/durable_kernel_surface_test.dart`.
+
+## Row 12 — AGENTS.md rule 4 is a gate, not a review habit (ZFC-B2, #156)
+
+- **Assumes:** "zero `catch (e)` without an `on` clause" (AGENTS.md rule 4) is
+  enforced by something.
+- **Actually existed:** nothing. `tool/check_invariants.dart` scanned imports,
+  `*Impl` identifiers and hand-rolled wire codecs, but a bare `catch (error)`
+  passed every gate. Six had accumulated in `lib/` — `zfa_task_runner.dart:223`,
+  `:384`, `:469`, `:486`, `zfa_idempotency_store.dart:307`,
+  `zfa_wal_journal.dart:160`.
+- **Ruling — the scan joins the invariant gate, and every bare catch names its
+  type.** `checkTypedCatches` fails a `catch` with no `on <Type>` in front of
+  it (generated `*.zorphy.dart` parts exempt, exactly like ZFA010, because their
+  bodies are emitted). The six kernel sites become `on Object catch (…)`: the
+  breadth is the *statement* — each converts into a typed `UnexpectedFailure` /
+  `StorageFailure` and rethrows nothing raw, which is the behaviour rule 4
+  exists to protect. A later catch that hides a real bug now has to say
+  `on Object` out loud.
+- **Owner / gate:** `dart run tool/check_invariants.dart` (CI "Invariants"
+  job); unit coverage in `test/unit/check_invariants_test.dart`.
+
 ---
 
 ## Spec edits required (exit criterion 2 & 3) — DEFERRED, with reason

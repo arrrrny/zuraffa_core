@@ -304,7 +304,7 @@ final class ZfaIdempotencyStore {
         ),
       );
       return Result<T, AppFailure>.err(failure);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       if (replayPolicy == ZfaReplayPolicy.safe) {
         await storage.release(requestId, ownerId: ownerId);
       }

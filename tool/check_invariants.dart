@@ -1,6 +1,7 @@
 import 'dart:io';
 
-/// ZFC-001 + ZFA010 invariant gate for the hand-written runtime kernel.
+/// ZFC-001 + ZFA010 + ZFC-B2 invariant gate for the hand-written runtime
+/// kernel.
 ///
 /// Exits non-zero (failing fast) when any file under `lib/`:
 ///   - imports `package:flutter`, `package:analyzer`, or `package:code_builder`
@@ -13,6 +14,10 @@ import 'dart:io';
 ///     generates the concrete sibling, its wire codec, `copyWith`, value
 ///     equality and boundary validation. The only exceptions are the explicit
 ///     [zfa010Allowlist], each entry carrying its tracking issue and a date.
+///   - catches without naming a type (ZFC-B2, zuraffa_core#156): AGENTS.md
+///     rule 4 is "zero `catch (e)` without an `on` clause", so a bare
+///     `catch (error)` / `catch (error, stackTrace)` fails the gate. See
+///     [checkTypedCatches].
 ///
 /// The kernel must stay a zero-tool-time-dependency runtime: no Flutter, no
 /// analyzer/code_builder, and no hand-written `*Impl` identifiers
@@ -200,6 +205,54 @@ List<String> checkFile({
       classAllowlist: classAllowlist,
     ),
   );
+  violations.addAll(checkTypedCatches(path: path, content: content));
+  return violations;
+}
+
+/// A `catch` clause, with or without a bound identifier.
+final RegExp _catchClauseRe = RegExp(r'\bcatch\s*\(');
+
+/// An `on <Type>` clause immediately in front of a `catch` — the typed form
+/// AGENTS.md rule 4 requires. The character class covers a generic type
+/// (`on Result<T, AppFailure>`), a nullable one (`on Object?`) and a dotted one
+/// (`on FormatException` / `on some_library.Error`).
+final RegExp _typedCatchRe = RegExp(r'\bon\s+[A-Za-z_$][\w$.<>,?\s]*$');
+
+/// The ZFC-B2 violations in [content] (zuraffa_core#156): one message per
+/// `catch` clause that names no type.
+///
+/// Rule 4 is "zero `catch (e)` without an `on` clause" — a bare catch swallows
+/// `ZfaContextAbortedException` (the cooperative abort), `Error`s and the
+/// storage layer's own bugs into one untyped branch that can only rethrow a
+/// raw exception across a boundary. The kernel's every catch states what it
+/// handles; this makes the rule visible to the gate instead of to review.
+///
+/// A generated `*.zorphy.dart` part is exempt: its bodies are emitted by
+/// zorphy, so a bare catch there is a generator finding, not a kernel one.
+List<String> checkTypedCatches({
+  required String path,
+  required String content,
+}) {
+  if (path.endsWith('.zorphy.dart')) return const <String>[];
+  final code = _codeOnlyLines(content);
+  final violations = <String>[];
+  final whitespace = RegExp(r'\s+');
+  for (var i = 0; i < code.length; i++) {
+    for (final match in _catchClauseRe.allMatches(code[i])) {
+      // An `on <Type>` clause may wrap onto the line(s) above the `catch`
+      // keyword, so the clause is matched over a collapsed window rather than
+      // the single line the `catch` starts on.
+      final window = <String>[
+        ...code.sublist(i > 2 ? i - 2 : 0, i),
+        code[i].substring(0, match.start),
+      ].join(' ').replaceAll(whitespace, ' ');
+      if (_typedCatchRe.hasMatch(window)) continue;
+      violations.add(
+        '$path:${i + 1}: untyped catch — name the type with an `on <Type>` '
+        'clause (AGENTS.md rule 4, ZFC-B2)',
+      );
+    }
+  }
   return violations;
 }
 

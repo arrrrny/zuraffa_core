@@ -4,6 +4,7 @@ lib/durable.dart 27
 lib/runtime.dart 0
 lib/src/durable/cache/cache_policy.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 29
+lib/src/durable/canonical/zfa_canonical_json.dart 7
 lib/src/durable/idempotency/zfa_idempotency_store.dart 64
 lib/src/durable/store/fault_injecting_store_adapter.dart 10
 lib/src/durable/store/in_memory_zfa_store.dart 8

@@ -36,6 +36,7 @@
     <file>lib/runtime.dart</file>
     <file>lib/src/durable/cache/cache_policy.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
+    <file>lib/src/durable/canonical/zfa_canonical_json.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
