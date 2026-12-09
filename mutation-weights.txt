@@ -56,7 +56,7 @@ lib/src/testing/conformance/harness.dart 13
 lib/src/testing/conformance/idempotency_suite.dart 119
 lib/src/testing/conformance/journal_suite.dart 28
 lib/src/testing/conformance/outbox_suite.dart 20
-lib/src/testing/conformance/store_adapter_suite.dart 57
+lib/src/testing/conformance/store_adapter_suite.dart 40
 lib/src/testing/conformance/task_suite.dart 13
 lib/src/testing/storage_conformance_suites.dart 0
 lib/testing.dart 2
