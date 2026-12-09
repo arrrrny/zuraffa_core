@@ -78,6 +78,9 @@
     <file>lib/src/runtime/proof/zfa_signal_leak_detector.dart</file>
     <file>lib/src/runtime/proof/zfa_wire_boundary_proof.dart</file>
     <file>lib/src/runtime/proof/zfa_world_differential_gate.dart</file>
+    <file>lib/src/runtime/route/zfa_route_guard.dart</file>
+    <file>lib/src/runtime/route/zfa_route_params.dart</file>
+    <file>lib/src/runtime/route/zfa_route_state.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
