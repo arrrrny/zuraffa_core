@@ -1001,6 +1001,59 @@ void main() {
       },
     );
 
+    test('a reverse sweep whose settlement renewal is refused reports the lost '
+        'lease and leaves the task retryable', () async {
+      final storage = _FlakyStorage(InMemoryTaskStorage());
+      var compensations = 0;
+      final task = _task('settle-renew', <ZfaTaskPhase<Object?, Object?>>[
+        _phase(
+          'one',
+          body: (_) async => const Ok<Object?, AppFailure>(1),
+          compensate: (output, _) async {
+            compensations++;
+            // Every compensation has now succeeded: the renewal the settle
+            // write renews first is the next call, so refusing renewals from
+            // here on refuses exactly that one.
+            storage.failRenew = true;
+            return const Ok<void, AppFailure>(null);
+          },
+        ),
+      ]);
+      await storage.upsertTask(
+        _recordFor(task, status: ZfaTaskStatus.compensationFailed),
+      );
+      await storage.saveCheckpoint(
+        _checkpointFor(
+          task,
+          0,
+          status: ZfaCheckpointStatus.committed,
+          wireOutput: const <String, Object?>{'n': 1},
+        ),
+        ownerId: _ownerA,
+      );
+
+      final outcome = await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _ownerB,
+        registry: _registryFor(task),
+      ).resumeOne((await storage.loadTask(task.taskId))!, ZfaContext.root());
+
+      expect(compensations, 1);
+      expect(outcome.result.errorOrNull!.code, 'task_lease_superseded');
+      expect(
+        (await storage.loadCheckpoints(task.taskId)).single.status,
+        ZfaCheckpointStatus.compensated,
+        reason:
+            'the side effect landed and its mark is durable, so the retry '
+            'does not compensate it twice',
+      );
+      expect(
+        (await storage.loadTask(task.taskId))!.status,
+        ZfaTaskStatus.aborting,
+        reason: 'the settle write renewed first and never ran',
+      );
+    });
+
     test('a retry that fails again reports the compensation failure', () async {
       final storage = InMemoryTaskStorage();
       final task = _task('retry-fails', <ZfaTaskPhase<Object?, Object?>>[
