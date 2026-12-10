@@ -12,7 +12,7 @@ import '../descriptor/zfa_descriptor_key.dart';
 /// The state is *normalized* through a [ZorphyEntityDescriptor] — the same
 /// reflection-free descriptor the [ZfaStore] resolves keys through (AGENTS.md
 /// rule 1). [put] reads the entity's principal key via
-/// [ZorphyEntityDescriptor.principalKeyOf] and stores the slice under it, so two
+/// [ZorphyEntityDescriptor.zfaPrincipalKeyOf] and stores the slice under it, so two
 /// entities of the same type never collide and a slice is addressed by key, not
 /// by the whole entity.
 ///
@@ -59,7 +59,7 @@ final class ZfaFeatureState<T extends ZorphyEntityBase> {
   /// How many slices are held.
   int get length => _byKey.length;
 
-  Object _keyOf(T entity) => _descriptor.principalKeyOf(entity);
+  Object _keyOf(T entity) => _descriptor.zfaPrincipalKeyOf(entity);
 }
 
 /// An in-progress, composable patch draft over an entity of type [T] (ZFC-010).

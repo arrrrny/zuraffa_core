@@ -188,8 +188,8 @@ void main() {
       const ZorphyEntityDescriptor<Product> descriptor =
           ProductDescriptor.instance;
 
-      expect(descriptor.principalKeyOf(product), 'p-1');
-      expect(descriptor.principalKeyField.name, 'id');
+      expect(descriptor.zfaPrincipalKeyOf(product), 'p-1');
+      expect(descriptor.zfaPrincipalKeyField.name, 'id');
       expect(descriptor.principalKeyFields, hasLength(1));
     });
 
@@ -201,7 +201,7 @@ void main() {
         'id',
         'name',
       ]);
-      expect(descriptor.principalKeyOf(product), <String, Object?>{
+      expect(descriptor.zfaPrincipalKeyOf(product), <String, Object?>{
         'id': 'p-1',
         'name': 'A',
       });
@@ -212,7 +212,7 @@ void main() {
       const ZorphyEntityDescriptor<Product> descriptor =
           _CompositeProductDescriptor.instance;
 
-      expect(descriptor.principalKeyField.name, 'id');
+      expect(descriptor.zfaPrincipalKeyField.name, 'id');
     });
 
     test('an absent identity throws a typed failure, never keys an empty '
@@ -225,7 +225,7 @@ void main() {
       // Asserting only the code leaves all three sweeping as survivors.
       Object? thrown;
       try {
-        descriptor.principalKeyOf(product);
+        descriptor.zfaPrincipalKeyOf(product);
       } on Object catch (error) {
         thrown = error;
       }

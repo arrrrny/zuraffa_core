@@ -86,7 +86,7 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
     // cannot address one entity must not leave `0..k-1` committed.
     for (var index = 0; index < count; index++) {
       try {
-        _descriptor.principalKeyOf(seeded[index]);
+        _descriptor.zfaPrincipalKeyOf(seeded[index]);
       } on Object catch (error, stackTrace) {
         return Result<List<T>, AppFailure>.err(
           _storageFailure(
