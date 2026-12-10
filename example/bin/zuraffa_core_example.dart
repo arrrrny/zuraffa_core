@@ -1269,7 +1269,7 @@ void _layerSpec() {
   final spec = ZfaLayerSpec.fromTrusted(
     publicExports: <String>['zuraffa_core'],
     persistence: ZfaPersistenceDescriptor.inMemory(),
-    capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock},
+    capabilities: <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock],
     links: ZfaLinkDescriptor.inProcess,
     diContract: ZfaDiBootstrapDescriptor.fromTrusted(
       entrypoint: 'buildHost',

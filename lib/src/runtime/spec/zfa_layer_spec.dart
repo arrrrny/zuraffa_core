@@ -413,8 +413,15 @@ class $ZfaLayerSpec {
   /// The persistence backend.
   final ZfaPersistenceDescriptor persistence;
 
-  /// The capability services exposed.
-  final Set<ZfaCapabilityDescriptor> capabilities;
+  /// The capability services exposed, as a canonical list.
+  ///
+  /// Canonical form is [ZfaCapabilityDescriptor] declaration order with no
+  /// duplicates; compare two specs' capabilities as sets with `.toSet()`.
+  /// The field is a `List` and not a `Set` because zorphy's boundary emitter
+  /// has no `Set` wire bucket: a `Set<T>` field falls through to the scalar
+  /// is-test bucket, so it can neither be JSON-encoded nor decoded. A list is
+  /// the canonical collection the wire carries (zuraffa_core#196).
+  final List<ZfaCapabilityDescriptor> capabilities;
 
   /// The replica link transport.
   final ZfaLinkDescriptor links;

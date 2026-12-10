@@ -2891,19 +2891,19 @@ final class ZfaLayerSpec implements ZorphyValueBase {
   ZfaLayerSpec.fromTrusted({
     required List<String> publicExports,
     required this.persistence,
-    required Set<ZfaCapabilityDescriptor> capabilities,
+    required List<ZfaCapabilityDescriptor> capabilities,
     required this.links,
     required this.diContract,
     required this.testingContract,
     required this.flutterBridge,
   }) : publicExports = List<String>.of(publicExports),
-       capabilities = Set<ZfaCapabilityDescriptor>.of(capabilities);
+       capabilities = List<ZfaCapabilityDescriptor>.of(capabilities);
 
   final List<String> publicExports;
 
   final ZfaPersistenceDescriptor persistence;
 
-  final Set<ZfaCapabilityDescriptor> capabilities;
+  final List<ZfaCapabilityDescriptor> capabilities;
 
   final ZfaLinkDescriptor links;
 
@@ -3056,12 +3056,29 @@ final class ZfaLayerSpec implements ZorphyValueBase {
       );
     }
     final Object? raw_capabilities = rawMap['capabilities'];
-    final Set<ZfaCapabilityDescriptor>? _capabilities =
-        _boundaryAs<Set<ZfaCapabilityDescriptor>>(
-          raw_capabilities,
-          '/capabilities',
-          violations,
-        );
+    List<ZfaCapabilityDescriptor>? _capabilities;
+    final list_capabilities = _boundaryList(
+      raw_capabilities,
+      '/capabilities',
+      violations,
+    );
+    if (list_capabilities != null) {
+      final decoded_capabilities = <ZfaCapabilityDescriptor>[];
+      for (var i = 0; i < list_capabilities.length; i++) {
+        final path_capabilities = '/capabilities' + '[$i]';
+        final element_capabilities =
+            ZorphyPatchWire.enumByName<ZfaCapabilityDescriptor>(
+              ZfaCapabilityDescriptor.values,
+              list_capabilities[i],
+              path_capabilities,
+              violations,
+            );
+        if (element_capabilities != null) {
+          decoded_capabilities.add(element_capabilities);
+        }
+      }
+      _capabilities = decoded_capabilities;
+    }
     final Object? raw_links = rawMap['links'];
     final ZfaLinkDescriptor? _links =
         ZorphyPatchWire.enumByName<ZfaLinkDescriptor>(
@@ -3166,7 +3183,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
       depth: depth + 1,
       maxDepth: maxDepth,
     );
-    map['capabilities'] = this.capabilities;
+    map['capabilities'] = this.capabilities.map((e) => e.name).toList();
     map['links'] = this.links.name;
     map['diContract'] = this.diContract.toWire(
       depth: depth + 1,
@@ -3261,7 +3278,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
         path: '/capabilities',
         get: (root) => root.capabilities,
         set: (root, value) =>
-            root.copyWith(capabilities: value as Set<ZfaCapabilityDescriptor>),
+            root.copyWith(capabilities: value as List<ZfaCapabilityDescriptor>),
       ),
       '/links' => ZorphyLens<ZfaLayerSpec, Object?>(
         path: '/links',
@@ -3295,7 +3312,7 @@ abstract interface class ZfaLayerSpecCopyWith {
   ZfaLayerSpec call({
     List<String>? publicExports,
     ZfaPersistenceDescriptor? persistence,
-    Set<ZfaCapabilityDescriptor>? capabilities,
+    List<ZfaCapabilityDescriptor>? capabilities,
     ZfaLinkDescriptor? links,
     ZfaDiBootstrapDescriptor? diContract,
     ZfaTestingContract? testingContract,
@@ -3328,7 +3345,7 @@ final class _ZfaLayerSpecCopyWith implements ZfaLayerSpecCopyWith {
           : persistence as ZfaPersistenceDescriptor,
       capabilities: capabilities == null
           ? _value.capabilities
-          : capabilities as Set<ZfaCapabilityDescriptor>,
+          : capabilities as List<ZfaCapabilityDescriptor>,
       links: links == null ? _value.links : links as ZfaLinkDescriptor,
       diContract: diContract == null
           ? _value.diContract
@@ -3800,19 +3817,19 @@ final class ZfaLayerSpecLenses {
     ZfaPersistenceDescriptor value,
   ) => root.copyWith(persistence: value);
 
-  ZorphyLens<ZfaLayerSpec, Set<ZfaCapabilityDescriptor>> get capabilities =>
-      const ZorphyLens<ZfaLayerSpec, Set<ZfaCapabilityDescriptor>>(
+  ZorphyLens<ZfaLayerSpec, List<ZfaCapabilityDescriptor>> get capabilities =>
+      const ZorphyLens<ZfaLayerSpec, List<ZfaCapabilityDescriptor>>(
         path: '/capabilities',
         get: _getCapabilities,
         set: _setCapabilities,
       );
 
-  static Set<ZfaCapabilityDescriptor> _getCapabilities(ZfaLayerSpec root) =>
+  static List<ZfaCapabilityDescriptor> _getCapabilities(ZfaLayerSpec root) =>
       root.capabilities;
 
   static ZfaLayerSpec _setCapabilities(
     ZfaLayerSpec root,
-    Set<ZfaCapabilityDescriptor> value,
+    List<ZfaCapabilityDescriptor> value,
   ) => root.copyWith(capabilities: value);
 
   ZorphyLens<ZfaLayerSpec, ZfaLinkDescriptor> get links =>
@@ -4317,8 +4334,8 @@ abstract final class ZfaLayerSpecFields {
         set: _setPersistence,
       );
 
-  static const ZorphyField<ZfaLayerSpec, Set<ZfaCapabilityDescriptor>>
-  capabilities = ZorphyField<ZfaLayerSpec, Set<ZfaCapabilityDescriptor>>(
+  static const ZorphyField<ZfaLayerSpec, List<ZfaCapabilityDescriptor>>
+  capabilities = ZorphyField<ZfaLayerSpec, List<ZfaCapabilityDescriptor>>(
     name: 'capabilities',
     jsonKey: 'capabilities',
     pointer: '/capabilities',
@@ -4390,12 +4407,12 @@ abstract final class ZfaLayerSpecFields {
     ZfaPersistenceDescriptor value,
   ) => root.copyWith(persistence: value);
 
-  static Set<ZfaCapabilityDescriptor> _getCapabilities(ZfaLayerSpec root) =>
+  static List<ZfaCapabilityDescriptor> _getCapabilities(ZfaLayerSpec root) =>
       root.capabilities;
 
   static ZfaLayerSpec _setCapabilities(
     ZfaLayerSpec root,
-    Set<ZfaCapabilityDescriptor> value,
+    List<ZfaCapabilityDescriptor> value,
   ) => root.copyWith(capabilities: value);
 
   static ZfaLinkDescriptor _getLinks(ZfaLayerSpec root) => root.links;

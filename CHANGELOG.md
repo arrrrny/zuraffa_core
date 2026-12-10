@@ -2,17 +2,21 @@
 
 ### Breaking
 
-- **`ZfaLayerSpec.capabilities` is a `Set<ZfaCapabilityDescriptor>` (ZFC3-C6,
+- **`ZfaLayerSpec.capabilities` is a `List<ZfaCapabilityDescriptor>` (ZFC3-C6,
   #195) — a wire break.** A spec could name exactly one capability, so a host
   exposing several had no way to say so. Old → new:
   `capabilities: ZfaCapabilityDescriptor.clock` →
-  `capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock}`.
-  The generated codec now reads a `Set<ZfaCapabilityDescriptor>` where it used
-  to read a bare enum name, so a payload persisted by an older host fails to
-  decode: map it to a one-element set on the reader's side of the boundary.
-  The same change adds `idempotencyOwner`, `scheduler` and `keyValueStore` to
-  `ZfaCapabilityDescriptor`, and the matching `IdempotencyOwnerService`,
-  `SchedulerService` and `KeyValueStore` ports to
+  `capabilities: <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock]`.
+  The list is canonical (`ZfaCapabilityDescriptor` declaration order, no
+  duplicates); compare two specs' capabilities as sets with `.toSet()`. It is a
+  list and not a set because zorphy's boundary emitter has no `Set` wire bucket
+  (a `Set<T>` field falls through to the scalar is-test and cannot cross JSON),
+  so the generated codec writes the capability names and reads them back
+  element-wise. A payload persisted by an older host carries a bare enum name
+  and fails to decode: map it to a one-element list on the reader's side of the
+  boundary. The same change adds `idempotencyOwner`, `scheduler` and
+  `keyValueStore` to `ZfaCapabilityDescriptor`, and the matching
+  `IdempotencyOwnerService`, `SchedulerService` and `KeyValueStore` ports to
   `lib/src/runtime/service/zfa_services.dart`.
 
 - **The bootstrap path carries policies, not `bool` flags (ZFC-D1, #154).**

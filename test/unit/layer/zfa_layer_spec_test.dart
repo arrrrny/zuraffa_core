@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -353,7 +355,7 @@ void main() {
     final spec = ZfaLayerSpec.fromTrusted(
       publicExports: <String>['ZfaLayerSpec', 'ClockService'],
       persistence: ZfaPersistenceDescriptor.sqlite(),
-      capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock},
+      capabilities: <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock],
       links: ZfaLinkDescriptor.isolate,
       diContract: ZfaDiBootstrapDescriptor.fromTrusted(
         entrypoint: 'bootstrap',
@@ -373,9 +375,9 @@ void main() {
     test('wires every sub-descriptor through', () {
       expect(spec.publicExports, <String>['ZfaLayerSpec', 'ClockService']);
       expect(spec.persistence, ZfaPersistenceDescriptor.sqlite());
-      expect(spec.capabilities, <ZfaCapabilityDescriptor>{
+      expect(spec.capabilities, <ZfaCapabilityDescriptor>[
         ZfaCapabilityDescriptor.clock,
-      });
+      ]);
       expect(spec.links, ZfaLinkDescriptor.isolate);
       expect(
         spec.diContract,
@@ -405,7 +407,7 @@ void main() {
       final same = ZfaLayerSpec.fromTrusted(
         publicExports: <String>['ZfaLayerSpec', 'ClockService'],
         persistence: ZfaPersistenceDescriptor.sqlite(),
-        capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock},
+        capabilities: <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock],
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor.fromTrusted(
           entrypoint: 'bootstrap',
@@ -430,7 +432,7 @@ void main() {
       final shorter = ZfaLayerSpec.fromTrusted(
         publicExports: <String>['ZfaLayerSpec'],
         persistence: ZfaPersistenceDescriptor.sqlite(),
-        capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock},
+        capabilities: <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock],
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor.fromTrusted(
           entrypoint: 'bootstrap',
@@ -449,7 +451,7 @@ void main() {
       final otherElement = ZfaLayerSpec.fromTrusted(
         publicExports: <String>['ZfaLayerSpec', 'RandomIdService'],
         persistence: ZfaPersistenceDescriptor.sqlite(),
-        capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock},
+        capabilities: <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock],
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor.fromTrusted(
           entrypoint: 'bootstrap',
@@ -472,7 +474,7 @@ void main() {
     test('each sub-descriptor field is compared', () {
       ZfaLayerSpec patched({
         ZfaPersistenceDescriptor? persistence,
-        Set<ZfaCapabilityDescriptor>? capabilities,
+        List<ZfaCapabilityDescriptor>? capabilities,
         ZfaLinkDescriptor? links,
         ZfaDiBootstrapDescriptor? diContract,
         ZfaTestingContract? testingContract,
@@ -499,9 +501,9 @@ void main() {
         spec,
         isNot(
           patched(
-            capabilities: <ZfaCapabilityDescriptor>{
+            capabilities: <ZfaCapabilityDescriptor>[
               ZfaCapabilityDescriptor.i18n,
-            },
+            ],
           ),
         ),
       );
@@ -542,8 +544,8 @@ void main() {
       );
     });
 
-    test('the capability set round-trips through the wire', () {
-      ZfaLayerSpec withCapabilities(Set<ZfaCapabilityDescriptor> caps) =>
+    test('the capability list round-trips through a JSON wire', () {
+      ZfaLayerSpec withCapabilities(List<ZfaCapabilityDescriptor> caps) =>
           ZfaLayerSpec.fromTrusted(
             publicExports: spec.publicExports,
             persistence: spec.persistence,
@@ -554,38 +556,48 @@ void main() {
             flutterBridge: spec.flutterBridge,
           );
 
-      final multi = withCapabilities(<ZfaCapabilityDescriptor>{
+      final multi = withCapabilities(<ZfaCapabilityDescriptor>[
         ZfaCapabilityDescriptor.clock,
         ZfaCapabilityDescriptor.scheduler,
         ZfaCapabilityDescriptor.keyValueStore,
-      });
+      ]);
       final wire = multi.toWire();
-      expect(wire['capabilities'], isA<Set<ZfaCapabilityDescriptor>>());
-      final decoded = ZfaLayerSpec.fromWire(wire);
+      // Enums cross the wire as their names, in list order.
+      expect(wire['capabilities'], <String>[
+        'clock',
+        'scheduler',
+        'keyValueStore',
+      ]);
+      // A real transport hop: the wire map survives JSON and decodes back.
+      final transported =
+          jsonDecode(jsonEncode(multi.toJson())) as Map<String, dynamic>;
+      final decoded = ZfaLayerSpec.fromWire(transported);
       expect(decoded.isOk, isTrue);
       expect(decoded.valueOrNull, multi);
-      expect(decoded.valueOrNull!.capabilities, <ZfaCapabilityDescriptor>{
+      expect(decoded.valueOrNull!.capabilities, <ZfaCapabilityDescriptor>[
         ZfaCapabilityDescriptor.clock,
         ZfaCapabilityDescriptor.scheduler,
         ZfaCapabilityDescriptor.keyValueStore,
-      });
+      ]);
 
-      // Set semantics: insertion order and duplicate entries do not matter.
-      final reordered = <ZfaCapabilityDescriptor>{
+      // The field is the ordered list form: order is part of the value, while
+      // the members still compare as sets.
+      final reordered = withCapabilities(<ZfaCapabilityDescriptor>[
         ZfaCapabilityDescriptor.keyValueStore,
         ZfaCapabilityDescriptor.clock,
         ZfaCapabilityDescriptor.scheduler,
-      }..add(ZfaCapabilityDescriptor.clock);
-      expect(withCapabilities(reordered), multi);
+      ]);
+      expect(reordered, isNot(multi));
+      expect(reordered.capabilities.toSet(), multi.capabilities.toSet());
 
       // The pointer lens reads and writes the field through copyWith.
       final capabilities = ZfaLayerSpec.resolvePath('/capabilities')!;
       expect(capabilities.get(multi), multi.capabilities);
       expect(
-        capabilities.set(multi, <ZfaCapabilityDescriptor>{
+        capabilities.set(multi, <ZfaCapabilityDescriptor>[
           ZfaCapabilityDescriptor.idempotencyOwner,
-        }).capabilities,
-        <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.idempotencyOwner},
+        ]).capabilities,
+        <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.idempotencyOwner],
       );
     });
 

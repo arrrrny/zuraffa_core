@@ -86,6 +86,21 @@ void main() {
       scheduler.elapse(const Duration(milliseconds: 1));
       expect(fired, 1, reason: 'a cancelled schedule never fires');
 
+      var lateFired = 0;
+      final late = scheduler.schedule(
+        const Duration(milliseconds: 5),
+        () => lateFired++,
+      );
+      scheduler.elapse(const Duration(milliseconds: 1));
+      expect(
+        lateFired,
+        0,
+        reason: 'the delay is relative to the schedule time, not to t=0',
+      );
+      scheduler.elapse(const Duration(milliseconds: 4));
+      expect(lateFired, 1);
+      late.cancel();
+
       expect(
         await scheduler.tick(const Duration(milliseconds: 1)).first,
         _epoch,
@@ -103,7 +118,19 @@ void main() {
       final written = await store.write('theme', 'dark');
       expect(written.isOk, isTrue);
       expect((await store.read('theme')).valueOrNull, 'dark');
-      expect(store.watch('theme').value, 'dark');
+      final theme = store.watch('theme');
+      expect(theme.value, 'dark');
+      expect(identical(store.watch('theme'), theme), isTrue);
+
+      final locale = store.watch('locale');
+      expect(identical(locale, theme), isFalse);
+      await store.write('locale', 'en');
+      expect(locale.value, 'en');
+      expect(
+        theme.value,
+        'dark',
+        reason: 'a write to one key does not signal another key',
+      );
     });
   });
 }
@@ -180,16 +207,18 @@ final class _FakeScheduler implements SchedulerService {
   @override
   ZfaCancellation schedule(Duration delay, void Function() fire) {
     final token = CancellationToken();
-    _pending.add((delay, fire, token));
+    // Due at `now + delay`: a callback scheduled after the clock advanced
+    // must not fire on the next elapse just because `delay <= elapsed`.
+    _pending.add((_elapsed + delay, fire, token));
     return token;
   }
 
   /// Advances the fake clock by [by], firing every due, uncancelled callback.
   void elapse(Duration by) {
     _elapsed += by;
-    for (final (delay, fire, token) in List.of(_pending)) {
-      if (!token.isCancelled && delay <= _elapsed) {
-        _pending.remove((delay, fire, token));
+    for (final (dueAt, fire, token) in List.of(_pending)) {
+      if (!token.isCancelled && dueAt <= _elapsed) {
+        _pending.remove((dueAt, fire, token));
         fire();
       }
     }
@@ -201,7 +230,8 @@ final class _FakeScheduler implements SchedulerService {
 
 final class _FakeKeyValueStore implements KeyValueStore {
   final Map<String, Object?> _data = <String, Object?>{};
-  late final ZfaSignal<Object?> _watched = ZfaSignal<Object?>(this, null);
+  final Map<String, ZfaSignal<Object?>> _watched =
+      <String, ZfaSignal<Object?>>{};
 
   @override
   Future<Result<Object?, AppFailure>> read(String key) async =>
@@ -210,10 +240,12 @@ final class _FakeKeyValueStore implements KeyValueStore {
   @override
   Future<Result<void, AppFailure>> write(String key, Object? value) async {
     _data[key] = value;
-    _watched.value = value;
+    _watched.putIfAbsent(key, () => ZfaSignal<Object?>(this, value)).value =
+        value;
     return Result<void, AppFailure>.ok(null);
   }
 
   @override
-  ZfaSignal<Object?> watch(String key) => _watched;
+  ZfaSignal<Object?> watch(String key) =>
+      _watched.putIfAbsent(key, () => ZfaSignal<Object?>(this, _data[key]));
 }

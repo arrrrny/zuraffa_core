@@ -875,9 +875,9 @@ void main() {
         final spec = ZfaLayerSpec.fromTrusted(
           publicExports: <String>['ZfaLayerSpec'],
           persistence: ZfaPersistenceDescriptor.inMemory(),
-          capabilities: <ZfaCapabilityDescriptor>{
+          capabilities: <ZfaCapabilityDescriptor>[
             ZfaCapabilityDescriptor.clock,
-          },
+          ],
           links: ZfaLinkDescriptor.inProcess,
           diContract: ZfaDiBootstrapDescriptor.fromTrusted(
             entrypoint: 'bootstrap',
@@ -895,9 +895,9 @@ void main() {
         );
         expect(spec, isA<ZfaLayerSpec>());
         expect(spec.persistence, isA<InMemoryPersistenceDescriptor>());
-        expect(spec.capabilities, <ZfaCapabilityDescriptor>{
+        expect(spec.capabilities, <ZfaCapabilityDescriptor>[
           ZfaCapabilityDescriptor.clock,
-        });
+        ]);
         expect(spec.links, ZfaLinkDescriptor.inProcess);
         // ZfaPersistenceDescriptor is a sealed Zorphy union (#76 row 6), not an
         // enum: the four targets are its leaves, not `.values`.
