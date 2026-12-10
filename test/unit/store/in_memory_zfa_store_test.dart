@@ -587,8 +587,10 @@ final class _UnkeyableProductDescriptor
   Map<String, Object?> toWire(Product entity) => _inner.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      _inner.fromWire(raw);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => _inner.fromWire(raw);
 
   @override
   Object principalKeyOf(Product entity) =>

@@ -242,8 +242,10 @@ final class _LeakyDescriptor
       ProductDescriptor.instance.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      const BoundaryOk<Product>(_entity);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => const BoundaryOk<Product>(_entity);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;
@@ -394,7 +396,10 @@ final class NoteDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<Note> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Note> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final id = raw['id'];
     final body = raw['body'];
     if (id is String && (body == null || body is String)) {
@@ -512,7 +517,10 @@ final class BundleDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<Bundle> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Bundle> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final id = raw['id'];
     final meta = raw['meta'];
     if (id is String && meta is Map<String, Object?>) {
@@ -671,7 +679,10 @@ final class ReadingDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<Reading> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Reading> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final id = raw['id'];
     final count = raw['count'];
     final flag = raw['flag'];

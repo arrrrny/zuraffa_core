@@ -76,7 +76,7 @@ class LoadPriceIntent implements ZorphyIntentBase {
     }
     if (mode == ZorphyWireMode.strict) {
       for (final key in rawMap.keys) {
-        if (!<String>{'sku'}.contains(key)) {
+        if (!<String>{'sku', 'kind'}.contains(key)) {
           violations.add(
             FieldViolation(
               path: '/${ZorphyPatchWire.pointerToken(key)}',
@@ -133,8 +133,16 @@ class _LoadPriceIntentDescriptor
 class LoadPriceIntentMockData {
   LoadPriceIntentMockData._();
 
-  static LoadPriceIntent single({int seed = 0}) {
+  static LoadPriceIntent single({int seed = 0, int depth = 0}) {
     return LoadPriceIntent(sku: 'sku-${seed}');
+  }
+
+  static LoadPriceIntent? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<LoadPriceIntent> list({int count = 10}) {

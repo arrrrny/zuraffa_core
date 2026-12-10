@@ -524,6 +524,20 @@ sealed class AppFailure implements ZorphyUnionBase {
 }
 
 final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const NetworkFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+  });
+
   const NetworkFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -775,6 +789,20 @@ final class _NetworkFailureCopyWith implements NetworkFailureCopyWith {
 }
 
 final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const TimeoutFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+  });
+
   const TimeoutFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -1027,6 +1055,21 @@ final class _TimeoutFailureCopyWith implements TimeoutFailureCopyWith {
 
 final class BoundaryViolationFailure extends AppFailure
     implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const BoundaryViolationFailure({
+    required this.message,
+    required this.violations,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+  });
+
   BoundaryViolationFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -1331,6 +1374,20 @@ final class _BoundaryViolationFailureCopyWith
 }
 
 final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const CancelledFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+  });
+
   const CancelledFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -1582,6 +1639,22 @@ final class _CancelledFailureCopyWith implements CancelledFailureCopyWith {
 }
 
 final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const InterruptedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+    this.requestId,
+    this.partialOutput,
+  });
+
   InterruptedFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -1928,6 +2001,22 @@ final class _InterruptedFailureCopyWith implements InterruptedFailureCopyWith {
 
 final class CompositeAbortFailure extends AppFailure
     implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const CompositeAbortFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+    required this.failures,
+    required this.attemptedCompensations,
+  });
+
   CompositeAbortFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -2272,6 +2361,20 @@ final class _CompositeAbortFailureCopyWith
 }
 
 final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ConflictFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+  });
+
   const ConflictFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -2523,6 +2626,20 @@ final class _ConflictFailureCopyWith implements ConflictFailureCopyWith {
 }
 
 final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const NotFoundFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+  });
+
   const NotFoundFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -2774,6 +2891,20 @@ final class _NotFoundFailureCopyWith implements NotFoundFailureCopyWith {
 }
 
 final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const PolicyDeniedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+  });
+
   const PolicyDeniedFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -3027,6 +3158,20 @@ final class _PolicyDeniedFailureCopyWith
 }
 
 final class StorageFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const StorageFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+  });
+
   const StorageFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -3278,6 +3423,20 @@ final class _StorageFailureCopyWith implements StorageFailureCopyWith {
 }
 
 final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const UnexpectedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+  });
+
   const UnexpectedFailure.fromTrusted({
     required this.message,
     this.traceId,
@@ -3531,21 +3690,29 @@ final class _UnexpectedFailureCopyWith implements UnexpectedFailureCopyWith {
 class AppFailureMockData {
   AppFailureMockData._();
 
-  static AppFailure single({int seed = 0}) {
+  static AppFailure single({int seed = 0, int depth = 0}) {
     return switch (seed % 11) {
-      0 => NetworkFailureMockData.single(seed: seed),
-      1 => TimeoutFailureMockData.single(seed: seed),
-      2 => BoundaryViolationFailureMockData.single(seed: seed),
-      3 => CancelledFailureMockData.single(seed: seed),
-      4 => InterruptedFailureMockData.single(seed: seed),
-      5 => CompositeAbortFailureMockData.single(seed: seed),
-      6 => ConflictFailureMockData.single(seed: seed),
-      7 => NotFoundFailureMockData.single(seed: seed),
-      8 => PolicyDeniedFailureMockData.single(seed: seed),
-      9 => StorageFailureMockData.single(seed: seed),
-      10 => UnexpectedFailureMockData.single(seed: seed),
+      0 => NetworkFailureMockData.single(seed: seed, depth: depth),
+      1 => TimeoutFailureMockData.single(seed: seed, depth: depth),
+      2 => BoundaryViolationFailureMockData.single(seed: seed, depth: depth),
+      3 => CancelledFailureMockData.single(seed: seed, depth: depth),
+      4 => InterruptedFailureMockData.single(seed: seed, depth: depth),
+      5 => CompositeAbortFailureMockData.single(seed: seed, depth: depth),
+      6 => ConflictFailureMockData.single(seed: seed, depth: depth),
+      7 => NotFoundFailureMockData.single(seed: seed, depth: depth),
+      8 => PolicyDeniedFailureMockData.single(seed: seed, depth: depth),
+      9 => StorageFailureMockData.single(seed: seed, depth: depth),
+      10 => UnexpectedFailureMockData.single(seed: seed, depth: depth),
       _ => throw StateError('seed outside the rotation'),
     };
+  }
+
+  static AppFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<AppFailure> list({int count = 10}) {
@@ -3556,13 +3723,21 @@ class AppFailureMockData {
 class NetworkFailureMockData {
   NetworkFailureMockData._();
 
-  static NetworkFailure single({int seed = 0}) {
+  static NetworkFailure single({int seed = 0, int depth = 0}) {
     return NetworkFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static NetworkFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<NetworkFailure> list({int count = 10}) {
@@ -3573,13 +3748,21 @@ class NetworkFailureMockData {
 class TimeoutFailureMockData {
   TimeoutFailureMockData._();
 
-  static TimeoutFailure single({int seed = 0}) {
+  static TimeoutFailure single({int seed = 0, int depth = 0}) {
     return TimeoutFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static TimeoutFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<TimeoutFailure> list({int count = 10}) {
@@ -3590,7 +3773,7 @@ class TimeoutFailureMockData {
 class BoundaryViolationFailureMockData {
   BoundaryViolationFailureMockData._();
 
-  static BoundaryViolationFailure single({int seed = 0}) {
+  static BoundaryViolationFailure single({int seed = 0, int depth = 0}) {
     return BoundaryViolationFailure.fromTrusted(
       message: 'message-${seed}',
       violations: [],
@@ -3598,6 +3781,14 @@ class BoundaryViolationFailureMockData {
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static BoundaryViolationFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<BoundaryViolationFailure> list({int count = 10}) {
@@ -3611,13 +3802,21 @@ class BoundaryViolationFailureMockData {
 class CancelledFailureMockData {
   CancelledFailureMockData._();
 
-  static CancelledFailure single({int seed = 0}) {
+  static CancelledFailure single({int seed = 0, int depth = 0}) {
     return CancelledFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static CancelledFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<CancelledFailure> list({int count = 10}) {
@@ -3631,7 +3830,7 @@ class CancelledFailureMockData {
 class InterruptedFailureMockData {
   InterruptedFailureMockData._();
 
-  static InterruptedFailure single({int seed = 0}) {
+  static InterruptedFailure single({int seed = 0, int depth = 0}) {
     return InterruptedFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
@@ -3640,6 +3839,14 @@ class InterruptedFailureMockData {
       requestId: 'requestid-${seed}',
       partialOutput: {},
     );
+  }
+
+  static InterruptedFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<InterruptedFailure> list({int count = 10}) {
@@ -3653,7 +3860,7 @@ class InterruptedFailureMockData {
 class CompositeAbortFailureMockData {
   CompositeAbortFailureMockData._();
 
-  static CompositeAbortFailure single({int seed = 0}) {
+  static CompositeAbortFailure single({int seed = 0, int depth = 0}) {
     return CompositeAbortFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
@@ -3662,6 +3869,14 @@ class CompositeAbortFailureMockData {
       failures: [],
       attemptedCompensations: seed % 97 + 997,
     );
+  }
+
+  static CompositeAbortFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<CompositeAbortFailure> list({int count = 10}) {
@@ -3675,13 +3890,21 @@ class CompositeAbortFailureMockData {
 class ConflictFailureMockData {
   ConflictFailureMockData._();
 
-  static ConflictFailure single({int seed = 0}) {
+  static ConflictFailure single({int seed = 0, int depth = 0}) {
     return ConflictFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static ConflictFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ConflictFailure> list({int count = 10}) {
@@ -3695,13 +3918,21 @@ class ConflictFailureMockData {
 class NotFoundFailureMockData {
   NotFoundFailureMockData._();
 
-  static NotFoundFailure single({int seed = 0}) {
+  static NotFoundFailure single({int seed = 0, int depth = 0}) {
     return NotFoundFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static NotFoundFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<NotFoundFailure> list({int count = 10}) {
@@ -3715,13 +3946,21 @@ class NotFoundFailureMockData {
 class PolicyDeniedFailureMockData {
   PolicyDeniedFailureMockData._();
 
-  static PolicyDeniedFailure single({int seed = 0}) {
+  static PolicyDeniedFailure single({int seed = 0, int depth = 0}) {
     return PolicyDeniedFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static PolicyDeniedFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<PolicyDeniedFailure> list({int count = 10}) {
@@ -3735,13 +3974,21 @@ class PolicyDeniedFailureMockData {
 class StorageFailureMockData {
   StorageFailureMockData._();
 
-  static StorageFailure single({int seed = 0}) {
+  static StorageFailure single({int seed = 0, int depth = 0}) {
     return StorageFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static StorageFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<StorageFailure> list({int count = 10}) {
@@ -3752,13 +3999,21 @@ class StorageFailureMockData {
 class UnexpectedFailureMockData {
   UnexpectedFailureMockData._();
 
-  static UnexpectedFailure single({int seed = 0}) {
+  static UnexpectedFailure single({int seed = 0, int depth = 0}) {
     return UnexpectedFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
     );
+  }
+
+  static UnexpectedFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<UnexpectedFailure> list({int count = 10}) {

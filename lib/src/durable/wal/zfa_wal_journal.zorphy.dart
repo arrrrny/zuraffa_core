@@ -4,6 +4,22 @@ part of 'zfa_wal_journal.dart';
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class ZfaWalRecord implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaWalRecord({
+    required this.sequence,
+    required this.intentName,
+    required this.intentDigest,
+    this.wirePayload = const <String, Object?>{},
+    this.replaySafe = false,
+    required this.status,
+  });
+
   ZfaWalRecord.fromTrusted({
     required this.sequence,
     required this.intentName,
@@ -322,7 +338,7 @@ final class _ZfaWalRecordCopyWith implements ZfaWalRecordCopyWith {
 class ZfaWalRecordMockData {
   ZfaWalRecordMockData._();
 
-  static ZfaWalRecord single({int seed = 0}) {
+  static ZfaWalRecord single({int seed = 0, int depth = 0}) {
     return ZfaWalRecord.fromTrusted(
       sequence: seed % 97 + 337,
       intentName: 'intentname-${seed}',
@@ -331,6 +347,14 @@ class ZfaWalRecordMockData {
       replaySafe: seed.isEven,
       status: ZfaWalStatus.values[seed % ZfaWalStatus.values.length],
     );
+  }
+
+  static ZfaWalRecord? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaWalRecord> list({int count = 10}) {

@@ -137,7 +137,10 @@ final class KeyedDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<Keyed> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Keyed> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final key = raw['key'];
     final label = raw['label'];
     if (key != null && label is String) {
@@ -298,7 +301,10 @@ final class SellerProductDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<SellerProduct> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<SellerProduct> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final key = raw['key'];
     final title = raw['title'];
     if (key is Map<String, Object?> && title is String) {

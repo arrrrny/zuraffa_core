@@ -135,7 +135,7 @@ final class ZfaStore {
     T entity,
   ) {
     _ensureOpen();
-    final key = descriptor.principalKeyOf(entity);
+    final key = descriptor.zfaPrincipalKeyOf(entity);
     _putRaw<T>(descriptor, key, entity);
     _notify(_bucketKeyFor(descriptor), _storedKeyFor(descriptor, key));
   }
@@ -398,7 +398,7 @@ final class ZfaStore {
   /// of its principal-key field, so two descriptors that share a `typeName` but
   /// key on different fields never collide (see [_data]).
   (String, String) _bucketKeyFor(ZorphyEntityDescriptor descriptor) =>
-      (descriptor.typeName, descriptor.principalKeyField.name);
+      (descriptor.typeName, descriptor.zfaPrincipalKeyField.name);
 
   /// The storage identity for [key] under [descriptor]: the canonical digest of
   /// its principal key (issue #150).
@@ -631,7 +631,7 @@ final class ZfaStoreBatch {
   ) {
     _ensureOpen();
     _store._ensureOpen();
-    final key = descriptor.principalKeyOf(entity);
+    final key = descriptor.zfaPrincipalKeyOf(entity);
     _store._putRaw<T>(descriptor, key, entity);
     _touch(descriptor, key);
     _applied++;

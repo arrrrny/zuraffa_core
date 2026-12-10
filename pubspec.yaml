@@ -6,7 +6,7 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  zorphy_annotation: ^3.3.3
+  zorphy_annotation: ^3.3.4
   meta: ^1.19.0
   logging: ^1.3.0
 
@@ -17,7 +17,7 @@ dev_dependencies:
   zuraffa_mutation_gate: ^0.10.0
   analyzer: ^14.7.0
   path: ^1.9.1
-  zorphy: ^3.3.3
+  zorphy: ^3.3.4
   build_runner: ^2.16.1
   lints: ^6.1.0
   test: ^1.32.0

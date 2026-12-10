@@ -13,6 +13,25 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
 }
 
 final class ZfaTaskRecord implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaTaskRecord({
+    required this.taskId,
+    required this.taskName,
+    required this.taskVersion,
+    required this.status,
+    required this.initialWireInput,
+    required this.ownerId,
+    required this.leaseExpiresAtMillis,
+    this.parentId,
+    this.childKey,
+  });
+
   ZfaTaskRecord.fromTrusted({
     required this.taskId,
     required this.taskName,
@@ -58,6 +77,10 @@ final class ZfaTaskRecord implements ZorphyValueBase {
   static const String ownerIdPointer = '/ownerId';
 
   static const String leaseExpiresAtMillisPointer = '/leaseExpiresAtMillis';
+
+  static const String parentIdPointer = '/parentId';
+
+  static const String childKeyPointer = '/childKey';
 
   ZfaTaskRecordCopyWith get copyWith => _ZfaTaskRecordCopyWith(this);
 
@@ -233,12 +256,20 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     final Object? raw_parentId = rawMap['parentId'];
     String? _parentId;
     if (raw_parentId != null) {
-      _parentId = _boundaryAs<String>(raw_parentId, '/parentId', violations);
+      _parentId = _boundaryAs<String>(
+        raw_parentId,
+        parentIdPointer,
+        violations,
+      );
     }
     final Object? raw_childKey = rawMap['childKey'];
     String? _childKey;
     if (raw_childKey != null) {
-      _childKey = _boundaryAs<String>(raw_childKey, '/childKey', violations);
+      _childKey = _boundaryAs<String>(
+        raw_childKey,
+        childKeyPointer,
+        violations,
+      );
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaTaskRecord>(
@@ -340,13 +371,13 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         get: (root) => root.leaseExpiresAtMillis,
         set: (root, value) => root.copyWith(leaseExpiresAtMillis: value as int),
       ),
-      '/parentId' => ZorphyLens<ZfaTaskRecord, Object?>(
-        path: '/parentId',
+      parentIdPointer => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: parentIdPointer,
         get: (root) => root.parentId,
         set: (root, value) => root.copyWith(parentId: value as String?),
       ),
-      '/childKey' => ZorphyLens<ZfaTaskRecord, Object?>(
-        path: '/childKey',
+      childKeyPointer => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: childKeyPointer,
         get: (root) => root.childKey,
         set: (root, value) => root.copyWith(childKey: value as String?),
       ),
@@ -414,7 +445,7 @@ final class _ZfaTaskRecordCopyWith implements ZfaTaskRecordCopyWith {
 class ZfaTaskRecordMockData {
   ZfaTaskRecordMockData._();
 
-  static ZfaTaskRecord single({int seed = 0}) {
+  static ZfaTaskRecord single({int seed = 0, int depth = 0}) {
     return ZfaTaskRecord.fromTrusted(
       taskId: 'taskid-${seed}',
       taskName: 'taskname-${seed}',
@@ -428,12 +459,39 @@ class ZfaTaskRecordMockData {
     );
   }
 
+  static ZfaTaskRecord? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
   static List<ZfaTaskRecord> list({int count = 10}) {
     return List<ZfaTaskRecord>.generate(count, (index) => single(seed: index));
   }
 }
 
 final class ZfaTaskCheckpoint implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaTaskCheckpoint({
+    required this.taskId,
+    required this.taskName,
+    required this.taskVersion,
+    required this.phaseName,
+    required this.phaseIndex,
+    required this.status,
+    required this.wireInput,
+    this.wireOutput,
+    this.traceId,
+  });
+
   ZfaTaskCheckpoint.fromTrusted({
     required this.taskId,
     required this.taskName,
@@ -862,7 +920,7 @@ final class _ZfaTaskCheckpointCopyWith implements ZfaTaskCheckpointCopyWith {
 class ZfaTaskCheckpointMockData {
   ZfaTaskCheckpointMockData._();
 
-  static ZfaTaskCheckpoint single({int seed = 0}) {
+  static ZfaTaskCheckpoint single({int seed = 0, int depth = 0}) {
     return ZfaTaskCheckpoint.fromTrusted(
       taskId: 'taskid-${seed}',
       taskName: 'taskname-${seed}',
@@ -875,6 +933,14 @@ class ZfaTaskCheckpointMockData {
       wireOutput: {},
       traceId: 'traceid-${seed}',
     );
+  }
+
+  static ZfaTaskCheckpoint? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaTaskCheckpoint> list({int count = 10}) {
@@ -1019,7 +1085,7 @@ final class ZfaTaskRecordLenses {
 
   ZorphyLens<ZfaTaskRecord, String?> get parentId =>
       const ZorphyLens<ZfaTaskRecord, String?>(
-        path: '/parentId',
+        path: ZfaTaskRecord.parentIdPointer,
         get: _getParentId,
         set: _setParentId,
       );
@@ -1031,7 +1097,7 @@ final class ZfaTaskRecordLenses {
 
   ZorphyLens<ZfaTaskRecord, String?> get childKey =>
       const ZorphyLens<ZfaTaskRecord, String?>(
-        path: '/childKey',
+        path: ZfaTaskRecord.childKeyPointer,
         get: _getChildKey,
         set: _setChildKey,
       );
@@ -1243,7 +1309,7 @@ abstract final class ZfaTaskRecordFields {
       ZorphyField<ZfaTaskRecord, String?>(
         name: 'parentId',
         jsonKey: 'parentId',
-        pointer: '/parentId',
+        pointer: ZfaTaskRecord.parentIdPointer,
         get: _getParentId,
         set: _setParentId,
       );
@@ -1252,7 +1318,7 @@ abstract final class ZfaTaskRecordFields {
       ZorphyField<ZfaTaskRecord, String?>(
         name: 'childKey',
         jsonKey: 'childKey',
-        pointer: '/childKey',
+        pointer: ZfaTaskRecord.childKeyPointer,
         get: _getChildKey,
         set: _setChildKey,
       );

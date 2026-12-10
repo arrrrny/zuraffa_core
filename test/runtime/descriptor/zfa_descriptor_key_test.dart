@@ -76,8 +76,10 @@ final class _CompositeProductDescriptor
   Map<String, Object?> toWire(Product entity) => _inner.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      _inner.fromWire(raw);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => _inner.fromWire(raw);
 
   @override
   Field<Product, Object?>? fieldByPath(String jsonPointer) =>
@@ -151,8 +153,10 @@ final class _NullKeyDescriptor
   Map<String, Object?> toWire(Product entity) => const <String, Object?>{};
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      throw UnimplementedError();
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => throw UnimplementedError();
 
   @override
   Field<Product, Object?>? fieldByPath(String jsonPointer) => null;
@@ -181,8 +185,8 @@ void main() {
       const ZorphyEntityDescriptor<Product> descriptor =
           ProductDescriptor.instance;
 
-      expect(descriptor.principalKeyOf(product), 'p-1');
-      expect(descriptor.principalKeyField.name, 'id');
+      expect(descriptor.zfaPrincipalKeyOf(product), 'p-1');
+      expect(descriptor.zfaPrincipalKeyField.name, 'id');
       expect(descriptor.principalKeyFields, hasLength(1));
     });
 
@@ -194,7 +198,7 @@ void main() {
         'id',
         'name',
       ]);
-      expect(descriptor.principalKeyOf(product), <String, Object?>{
+      expect(descriptor.zfaPrincipalKeyOf(product), <String, Object?>{
         'id': 'p-1',
         'name': 'A',
       });
@@ -205,7 +209,7 @@ void main() {
       const ZorphyEntityDescriptor<Product> descriptor =
           _CompositeProductDescriptor.instance;
 
-      expect(descriptor.principalKeyField.name, 'id');
+      expect(descriptor.zfaPrincipalKeyField.name, 'id');
     });
 
     test('an absent identity throws a typed failure, never keys an empty '
@@ -218,7 +222,7 @@ void main() {
       // Asserting only the code leaves all three sweeping as survivors.
       Object? thrown;
       try {
-        descriptor.principalKeyOf(product);
+        descriptor.zfaPrincipalKeyOf(product);
       } on Object catch (error) {
         thrown = error;
       }

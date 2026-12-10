@@ -4,6 +4,19 @@ part of 'zfa_proof_harness.dart';
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class ZfaMutantRow implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaMutantRow({
+    required this.id,
+    required this.description,
+    required this.killed,
+  });
+
   const ZfaMutantRow.fromTrusted({
     required this.id,
     required this.description,
@@ -205,12 +218,20 @@ final class _ZfaMutantRowCopyWith implements ZfaMutantRowCopyWith {
 class ZfaMutantRowMockData {
   ZfaMutantRowMockData._();
 
-  static ZfaMutantRow single({int seed = 0}) {
+  static ZfaMutantRow single({int seed = 0, int depth = 0}) {
     return ZfaMutantRow.fromTrusted(
       id: 'id-${seed}',
       description: 'description-${seed}',
       killed: (seed + 309) % 2 == 0,
     );
+  }
+
+  static ZfaMutantRow? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaMutantRow> list({int count = 10}) {
@@ -219,6 +240,15 @@ class ZfaMutantRowMockData {
 }
 
 final class ZfaProofReport implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaProofReport({required this.mutants});
+
   ZfaProofReport.fromTrusted({required List<ZfaMutantRow> mutants})
     : mutants = List<ZfaMutantRow>.of(mutants);
 
@@ -403,8 +433,16 @@ final class _ZfaProofReportCopyWith implements ZfaProofReportCopyWith {
 class ZfaProofReportMockData {
   ZfaProofReportMockData._();
 
-  static ZfaProofReport single({int seed = 0}) {
+  static ZfaProofReport single({int seed = 0, int depth = 0}) {
     return ZfaProofReport.fromTrusted(mutants: []);
+  }
+
+  static ZfaProofReport? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaProofReport> list({int count = 10}) {

@@ -4,6 +4,21 @@ part of 'zfa_route_state.dart';
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class ZfaRouteState implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaRouteState({
+    required this.location,
+    required this.path,
+    required this.matchedLocation,
+    this.pathParameters = const <String, String>{},
+    this.queryParameters = const <String, String>{},
+  });
+
   ZfaRouteState.fromTrusted({
     required this.location,
     required this.path,
@@ -318,7 +333,7 @@ final class _ZfaRouteStateCopyWith implements ZfaRouteStateCopyWith {
 class ZfaRouteStateMockData {
   ZfaRouteStateMockData._();
 
-  static ZfaRouteState single({int seed = 0}) {
+  static ZfaRouteState single({int seed = 0, int depth = 0}) {
     return ZfaRouteState.fromTrusted(
       location: 'location-${seed}',
       path: 'path-${seed}',
@@ -326,6 +341,14 @@ class ZfaRouteStateMockData {
       pathParameters: {'pathparameters-${seed}': 'pathparameters-${seed}'},
       queryParameters: {'queryparameters-${seed}': 'queryparameters-${seed}'},
     );
+  }
+
+  static ZfaRouteState? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaRouteState> list({int count = 10}) {

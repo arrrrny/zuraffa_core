@@ -105,6 +105,15 @@ final class _AsyncSliceLoadingCopyWith<T>
 
 final class AsyncSliceReady<T> extends AsyncSlice<T>
     implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const AsyncSliceReady({required this.data, this.isRefreshing = false});
+
   const AsyncSliceReady.fromTrusted({
     required this.data,
     required this.isRefreshing,
@@ -156,6 +165,15 @@ final class _AsyncSliceReadyCopyWith<T> implements AsyncSliceReadyCopyWith<T> {
 
 final class AsyncSliceFailed<T> extends AsyncSlice<T>
     implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const AsyncSliceFailed({required this.failure, this.staleData});
+
   const AsyncSliceFailed.fromTrusted({required this.failure, this.staleData});
 
   final AppFailure failure;

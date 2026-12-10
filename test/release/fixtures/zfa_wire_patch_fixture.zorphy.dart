@@ -398,12 +398,20 @@ final class ZfaWireDraftPatch implements ZorphyPatch<ZfaWireDraft> {
 class ZfaWireDraftMockData {
   ZfaWireDraftMockData._();
 
-  static ZfaWireDraft single({int seed = 0}) {
+  static ZfaWireDraft single({int seed = 0, int depth = 0}) {
     return ZfaWireDraft.fromTrusted(
       id: 'id-${seed}',
       name: 'name-${seed}',
       revision: seed % 97 + 379,
     );
+  }
+
+  static ZfaWireDraft? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaWireDraft> list({int count = 10}) {
@@ -655,8 +663,11 @@ final class _ZfaWireDraftDescriptor
     return entity.toWire();
   }
 
-  ZorphyBoundaryResult<ZfaWireDraft> fromWire(Map<String, Object?> raw) {
-    return ZfaWireDraft.fromWire(raw);
+  ZorphyBoundaryResult<ZfaWireDraft> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaWireDraft.fromWire(raw, mode: mode);
   }
 
   Object principalKeyOf(ZfaWireDraft entity) {

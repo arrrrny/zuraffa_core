@@ -10,11 +10,20 @@ import '../failure/app_failure.dart';
 /// scalar `principalKeyField` / `principalKeyOf` pair. Core's store keys a row
 /// by one value, so it derives that value here rather than narrowing a hundred
 /// public signatures to the scalar subtype — and a descriptor that declares a
-/// composite identity answers [principalKeyOf] with its components map, which
-/// is the shape [zfaEncodePrincipalKey] already envelopes and
+/// composite identity answers [zfaPrincipalKeyOf] with its components map,
+/// which is the shape [zfaEncodePrincipalKey] already envelopes and
 /// [zfaDecodePrincipalKey] already hands back. Behaviour for a single-field
 /// identity is byte-identical to the generated `principalKeyOf`: the one
 /// encoded entry's value.
+///
+/// **The names carry a `zfa` prefix because `zorphy_annotation` 3.3.4 ships its
+/// own `ZorphyScalarKeyAccess` shim with the unprefixed pair on this same
+/// interface.** Two extensions contributing the same member to the same
+/// on-type make every call site ambiguous (17 analyzer errors when 3.3.4 met
+/// this file). They are not interchangeable either: the shim THROWS
+/// `UnsupportedError` on a composite identity, while core's store is
+/// composite-safe, so core cannot adopt the shim's members and must name its
+/// own distinctly.
 extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase>
     on ZorphyEntityDescriptor<T> {
   /// The first identity component — the field a single-key descriptor names
@@ -22,8 +31,8 @@ extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase>
   ///
   /// A composite identity never takes the scalar wrap ([zfaEncodePrincipalKey]
   /// checks for a `Map` key first), so reading `first` here stays honest for
-  /// both shapes where [principalKeyField] used to be read.
-  Field<T, Object?> get principalKeyField => principalKeyFields.first;
+  /// both shapes.
+  Field<T, Object?> get zfaPrincipalKeyField => principalKeyFields.first;
 
   /// The ordered identity of [entity]: the single component's value when the
   /// descriptor declares one key field, the components map when it declares
@@ -32,7 +41,7 @@ extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase>
   /// Throws a typed [AppFailure] (code `key.absent`) rather than returning
   /// `null` for an entity whose identity is missing — a row with no key must
   /// fail at the boundary, never address the empty bucket.
-  Object principalKeyOf(T entity) {
+  Object zfaPrincipalKeyOf(T entity) {
     final Map<String, Object?> encoded = encodeKey(entity);
     if (encoded.length == 1) {
       final Object? value = encoded.values.single;
