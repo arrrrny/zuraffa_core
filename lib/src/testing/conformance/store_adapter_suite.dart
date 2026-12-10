@@ -86,7 +86,10 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       await adapter.upsert(before);
       final patched = _value(
         harness,
-        await adapter.patch(adapter.descriptor.zfaPrincipalKeyOf(before), patch),
+        await adapter.patch(
+          adapter.descriptor.zfaPrincipalKeyOf(before),
+          patch,
+        ),
         'patch',
       );
       harness.expectEqual(

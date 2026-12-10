@@ -1,3 +1,34 @@
+## [8.0.0-dev.18] - 2026-12-10
+
+### Changed
+
+- **`zorphy` / `zorphy_annotation` floor is `^3.3.4`.** 3.3.4 publishes the
+  `ZorphyScalarKeyAccess` source-compatibility shim, which puts
+  `principalKeyField` / `principalKeyOf` on `ZorphyEntityDescriptor` — the same
+  on-type this package extends for its derived key. Two extensions contributing
+  the same member to one on-type make every call site ambiguous, and resolving
+  core against 3.3.4 produced exactly that: 17
+  `ambiguous_extension_member_access` errors.
+- **`ZfaDescriptorPrincipalKey` members are now `zfaPrincipalKeyField` /
+  `zfaPrincipalKeyOf`.** Core cannot adopt the shim's members instead: the shim
+  THROWS `UnsupportedError` on a composite identity, while this package's store
+  is composite-safe by design (it answers the ordered components map). The
+  distinct names keep both properties. This is a breaking rename for any caller
+  that reached the old members through the base interface.
+
+### Added
+
+- **Durable-task kernel seams for declared tasks** (`#216`): the child-task id,
+  key and lease guards (`#221`), extracted from the review of `#220`.
+
+### Fixed
+
+- Generated `*.zorphy.dart` parts are gated against the generator, so a part
+  that drifts from what the pinned CLI would emit fails CI instead of landing.
+- The 19 descriptor doubles in the suite implement the base's defaulted
+  `fromWire(..., {ZorphyWireMode mode})`; they declared the one-argument form
+  and stopped compiling when the seam gained the mode.
+
 ## [8.0.0-dev.17] - 2026-12-10
 
 ### Changed
