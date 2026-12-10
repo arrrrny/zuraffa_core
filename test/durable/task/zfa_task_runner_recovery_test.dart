@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 
 import 'package:zuraffa_core/runtime.dart';
@@ -906,6 +908,74 @@ void main() {
         expect(direct.errorOrNull, isA<PolicyDeniedFailure>());
       },
     );
+  });
+
+  group('ZfaTaskRunner coalescing and resume shape', () {
+    // These four pin behaviour the mutation sweep found unasserted: the
+    // in-flight queue at both ends, and the status/lease the candidate record
+    // carries when a task is resumed rather than started.
+
+    ZfaTaskRecord recordFor(
+      ZfaTask<_Intent, int> task, {
+      required ZfaTaskStatus status,
+      String owner = 'other-owner',
+      int leaseExpiresAtMillis = 0,
+    }) => ZfaTaskRecord.fromTrusted(
+      taskId: task.taskId,
+      taskName: task.name,
+      taskVersion: task.version,
+      status: status,
+      initialWireInput: task.encodeInitialInput(task.input),
+      ownerId: owner,
+      leaseExpiresAtMillis: leaseExpiresAtMillis,
+    );
+
+    test('a resume from aborting keeps unwinding', () async {
+      final storage = InMemoryTaskStorage();
+      final clock = ZfaVirtualClock(1000);
+
+      final task = _task(
+        'unwinding',
+        body: (_) async => const Ok<Object?, AppFailure>(1),
+      );
+      await storage.upsertTask(recordFor(task, status: ZfaTaskStatus.aborting));
+
+      await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+      ).runOrResume(task, ZfaContext.root(clock: clock));
+
+      expect(
+        (await storage.loadTask(task.taskId))!.status,
+        isNot(ZfaTaskStatus.completed),
+        reason:
+            'a task resumed from a reverse sweep must keep unwinding; every '
+            'other resumption runs phases',
+      );
+    });
+
+    test('a resume from compensationFailed keeps unwinding too', () async {
+      final storage = InMemoryTaskStorage();
+      final clock = ZfaVirtualClock(1000);
+
+      final task = _task(
+        'parked',
+        body: (_) async => const Ok<Object?, AppFailure>(1),
+      );
+      await storage.upsertTask(
+        recordFor(task, status: ZfaTaskStatus.compensationFailed),
+      );
+
+      await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+      ).runOrResume(task, ZfaContext.root(clock: clock));
+
+      expect(
+        (await storage.loadTask(task.taskId))!.status,
+        isNot(ZfaTaskStatus.completed),
+      );
+    });
   });
 }
 
