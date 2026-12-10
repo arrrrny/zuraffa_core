@@ -1,3 +1,12 @@
+## [8.0.0-dev.19] - 2026-12-10
+
+### Added
+
+- **`ZfaStore.decode` can request `ZorphyWireMode.strict` (`#223`).** A
+  persistence adapter holding a stored row passes `strict` so contract drift in
+  the wire is rejected at the boundary instead of silently tolerated; the
+  tolerant transport default is unchanged.
+
 ## [8.0.0-dev.18] - 2026-12-10
 
 ### Changed
