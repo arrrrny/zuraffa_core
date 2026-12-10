@@ -98,10 +98,16 @@ satisfies() { # $1 = activated, $2 = the ^X.Y.Z requirement
     w_major="${w_major%%.*}"
     local w_rest="${2#^}"; w_rest="${w_rest#*.}"
     local w_minor="${w_rest%%.*}"
+    local w_patch="${w_rest#*.}"
+    w_patch="${w_patch%%.*}"
+    w_patch="${w_patch%%[!0-9]*}"; w_patch="${w_patch:-0}"
     local upper
     ge "$1" "$want" || return 1
     # The upper bound is exclusive: ^0.2.0 means < 0.3.0, not <= 0.3.0.
-    if [ "$w_major" -eq 0 ]; then
+    # A 0.0.x caret is patch-scoped: ^0.0.3 means < 0.0.4, not < 0.1.0.
+    if [ "$w_major" -eq 0 ] && [ "$w_minor" -eq 0 ]; then
+        upper="0.0.$((w_patch + 1))"
+    elif [ "$w_major" -eq 0 ]; then
         upper="0.$((w_minor + 1)).0"
     else
         upper="$((w_major + 1)).0.0"
