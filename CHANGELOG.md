@@ -1,5 +1,18 @@
 ## Unreleased
 
+## 8.0.0-dev.16
+
+### Dependencies
+
+- **The shared mutation gate comes back from pub.dev.** `zuraffa_mutation_gate`
+  is `^0.9.0` and the temporary `pubspec_overrides.yaml` git pin (0.7.0 at
+  `4c01de0c`) is deleted — that file existed only because a per-day publish limit
+  held 0.7.0 back, and its own comment named deletion as the release's last step.
+  CI now resolves the same gate code from the registry that consumers do.
+- **`zorphy_annotation` floor moves to `^3.3.2`,** matching what the workspace
+  resolves and what `zorphy` 3.3.2 publishes.
+
+
 ### Breaking
 
 - **`ZfaLayerSpec.capabilities` is a `List<ZfaCapabilityDescriptor>` (ZFC3-C6,
