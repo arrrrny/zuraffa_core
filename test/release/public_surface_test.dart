@@ -352,7 +352,7 @@ void main() {
           'ZfaTaskPhase',
           'ZfaTaskRunner',
           'ZfaTaskRegistry',
-          'ZfaTaskRecoveryOutcome',
+          'ZfaTaskResumeOutcome',
           'ZfaTaskStorage',
           'InMemoryTaskStorage',
           'ZfaTaskRecord',
@@ -852,7 +852,8 @@ void main() {
           links: ZfaLinkDescriptor.inProcess,
           diContract: ZfaDiBootstrapDescriptor.fromTrusted(
             entrypoint: 'bootstrap',
-            eagerSingletons: true,
+            singletonPolicy: ZfaSingletonPolicy.eager(),
+            recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
           ),
           testingContract: ZfaTestingContract.fromTrusted(
             injectFakes: true,
@@ -915,8 +916,11 @@ void main() {
   });
 }
 
-final class _TestIntent implements ZorphyIntentBase {
+final class _TestIntent implements ZfaReplayDeclaringIntent {
   const _TestIntent();
+
+  @override
+  bool get replaySafe => true;
 }
 
 final class _ProductOutboxCodec

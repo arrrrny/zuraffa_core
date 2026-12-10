@@ -49,18 +49,20 @@ final class ZfaSupervisor {
       <String, _RegisteredUseCase>{};
 
   /// Binds [useCase] to [intentName]: [decodeIntent] rehydrates the journaled
-  /// payload and [replaySafe] says whether a pending record may be replayed
-  /// after a crash (an unsafe one crash-fences instead).
+  /// payload.
+  ///
+  /// Whether a pending record may be replayed after a crash is not a parameter
+  /// here: it is the intent archetype's own decision, read through
+  /// [ZfaReplayDeclaringIntent.replaySafeOf] at dispatch time
+  /// (zuraffa_core#154). No call-site flag can overrule it.
   void registerUseCase<I extends ZorphyIntentBase, O>({
     required String intentName,
     required I Function(Map<String, Object?> wire) decodeIntent,
     required ZfaUseCase<I, O> useCase,
-    bool replaySafe = false,
   }) {
     registry.register<I>(intentName: intentName, decode: decodeIntent);
     _useCases[intentName] = _RegisteredUseCase(
       run: (intent, context) => useCase.call(intent as I, context),
-      replaySafe: replaySafe,
     );
   }
 
@@ -69,6 +71,10 @@ final class ZfaSupervisor {
   ///
   /// The intent is decoded with the registered decoder — the same path
   /// recovery takes — so what runs is exactly what the journal can replay.
+  /// Decoding happens BEFORE the append because the decoded intent is what
+  /// stamps the record's replay decision: nothing has executed at that point,
+  /// so a payload that cannot be rehydrated is reported instead of journaled —
+  /// a record recovery could never replay is not worth writing.
   Future<Result<Object?, AppFailure>> dispatch(
     String intentName,
     Map<String, Object?> wirePayload,
@@ -87,16 +93,17 @@ final class ZfaSupervisor {
         ),
       );
     }
-    final record = await journal.appendWire(
-      intentName: intentName,
-      wirePayload: wirePayload,
-      replaySafe: registered.replaySafe,
-    );
     final intentResult = registry.rehydrate(intentName, wirePayload);
     if (intentResult.isErr) {
       return Result<Object?, AppFailure>.err(intentResult.errorOrNull!);
     }
-    final outcome = await registered.run(intentResult.valueOrNull!, context);
+    final intent = intentResult.valueOrNull!;
+    final record = await journal.appendWire(
+      intentName: intentName,
+      wirePayload: wirePayload,
+      replaySafe: ZfaReplayDeclaringIntent.replaySafeOf(intent),
+    );
+    final outcome = await registered.run(intent, context);
     if (outcome.isOk) {
       await journal.markCommitted(record.recordId);
     }
@@ -154,16 +161,18 @@ final class ZfaSupervisor {
   }
 }
 
-/// One registered binding: how to run an intent and whether it may replay.
+/// One registered binding: the closure that runs its intent.
+///
+/// It carries no replay decision: that belongs to the intent archetype and is
+/// read from the decoded intent at dispatch time (zuraffa_core#154).
 final class _RegisteredUseCase {
-  const _RegisteredUseCase({required this.run, required this.replaySafe});
+  const _RegisteredUseCase({required this.run});
 
   final Future<Result<Object?, AppFailure>> Function(
     ZorphyIntentBase intent,
     ZfaContext context,
   )
   run;
-  final bool replaySafe;
 }
 
 /// The one place the supervisor's journal and registry are bound together, so
