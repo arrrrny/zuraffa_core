@@ -6146,8 +6146,8 @@ final class _IgnoresFindByKeyEntityType implements ZfaOutboxStorage {
   ) async {
     // BROKEN: the type is dropped, so another type's row answers this key.
     for (final entry in await _inner.readPending()) {
-      if (zfaOutboxKeyDigest(entry.entityKeyWire) ==
-          zfaOutboxKeyDigest(entityKeyWire)) {
+      if (zfaPrincipalKeyWireDigest(entry.entityKeyWire) ==
+          zfaPrincipalKeyWireDigest(entityKeyWire)) {
         return entry;
       }
     }

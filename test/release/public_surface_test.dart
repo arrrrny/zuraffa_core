@@ -393,7 +393,6 @@ void main() {
           'ZfaSyncWorker',
           'ZfaSyncDrainPolicy',
           'ZfaSupervisor',
-          'zfaOutboxKeyDigest',
           'ZfaStore',
           'ZfaDocument',
           'ZfaQuery',
