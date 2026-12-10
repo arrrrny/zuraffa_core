@@ -32,6 +32,7 @@ lib/src/runtime/context/zfa_clock.dart 0
 lib/src/runtime/context/zfa_context.dart 55
 lib/src/runtime/context/zfa_virtual_clock.dart 5
 lib/src/runtime/controller/zfa_controller.dart 2
+lib/src/runtime/descriptor/zfa_descriptor_key.dart 6
 lib/src/runtime/failure/app_failure.dart 2
 lib/src/runtime/failure/app_failure_extensions.dart 0
 lib/src/runtime/failure/result.dart 16

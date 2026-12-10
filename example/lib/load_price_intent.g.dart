@@ -27,6 +27,9 @@ class LoadPriceIntent implements ZorphyIntentBase {
 
   final String sku;
 
+  static const ZorphyIntentDescriptor<LoadPriceIntent> descriptor =
+      _LoadPriceIntentDescriptor._();
+
   static ZorphyBoundaryResult<LoadPriceIntent> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -96,7 +99,7 @@ class LoadPriceIntent implements ZorphyIntentBase {
     return BoundaryOk<LoadPriceIntent>(LoadPriceIntent(sku: _sku!));
   }
 
-  String get intentName => 'load_price_intent';
+  String get intentName => r'LoadPriceIntent';
 
   bool get replaySafe => true;
 
@@ -106,11 +109,25 @@ class LoadPriceIntent implements ZorphyIntentBase {
         'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding $intentName',
       );
     }
-    return <String, Object?>{'kind': intentName, 'sku': this.sku};
+    return <String, Object?>{'kind': 'load_price_intent', 'sku': this.sku};
   }
 
   String intentDigest() =>
       ZorphyIntentDigest.compute(intentName, {'sku': this.sku});
+}
+
+class _LoadPriceIntentDescriptor
+    implements ZorphyIntentDescriptor<LoadPriceIntent> {
+  const _LoadPriceIntentDescriptor._();
+
+  String get intentName => r'LoadPriceIntent';
+
+  bool get replaySafe => true;
+
+  String get discriminator => r'kind';
+
+  ZorphyBoundaryResult<LoadPriceIntent> fromWire(Map<String, Object?> raw) =>
+      LoadPriceIntent.fromWire(raw);
 }
 
 class LoadPriceIntentMockData {

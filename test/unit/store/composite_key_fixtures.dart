@@ -1,6 +1,8 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import '../../support/single_key_descriptor_doubles.dart';
+
 /// A test-only entity whose principal key is an ARBITRARY value object.
 ///
 /// It exists to pin the kernel's structural identity rule (#150): a key can be
@@ -82,7 +84,9 @@ final class KeyedPatch implements ZorphyPatch<Keyed> {
 
 /// The reflection-free descriptor test double for [Keyed]: its principal key is
 /// the whole `key` field, of whatever kind the fixture instance carries.
-final class KeyedDescriptor implements ZorphyEntityDescriptor<Keyed> {
+final class KeyedDescriptor
+    with SingleKeyDescriptorDoubles<Keyed>
+    implements ZorphyEntityDescriptor<Keyed> {
   const KeyedDescriptor();
 
   static const KeyedDescriptor instance = KeyedDescriptor();
@@ -237,6 +241,7 @@ final class SellerProductPatch implements ZorphyPatch<SellerProduct> {
 
 /// The reflection-free descriptor test double for [SellerProduct].
 final class SellerProductDescriptor
+    with SingleKeyDescriptorDoubles<SellerProduct>
     implements ZorphyEntityDescriptor<SellerProduct> {
   const SellerProductDescriptor();
 

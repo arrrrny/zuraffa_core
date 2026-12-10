@@ -3,6 +3,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'fixtures.dart';
+import '../../support/single_key_descriptor_doubles.dart';
 
 /// Issue #44 — the store + persistent-adapter schema-migration seam.
 ///
@@ -204,6 +205,7 @@ T _expectOk<T>(Result<T, AppFailure> result) => result.fold(
 /// forgot to stamp `schemaVersion = current` would migrate a SECOND time and
 /// drop the migrated field — failing the "without data loss" assertion.
 final class _MigratingProductDescriptor
+    with SingleKeyDescriptorDoubles<Product>
     implements ZorphyEntityDescriptor<Product> {
   const _MigratingProductDescriptor();
 
@@ -307,6 +309,7 @@ final class _MigratingProductDescriptor
 /// a throwing `migrateWire` at the seam instead of letting the raw exception
 /// escape (the "never a raw exception" promise, AGENTS.md rule 4).
 final class _ThrowingMigrateV2Descriptor
+    with SingleKeyDescriptorDoubles<Product>
     implements ZorphyEntityDescriptor<Product> {
   const _ThrowingMigrateV2Descriptor();
 
@@ -373,6 +376,7 @@ final class _ThrowingMigrateV2Descriptor
 /// future-version guard: a persisted `schemaVersion` AHEAD of the descriptor's
 /// current version yields a [FieldViolation] rather than a silent pass-through.
 final class _StrictVersionV2Descriptor
+    with SingleKeyDescriptorDoubles<Product>
     implements ZorphyEntityDescriptor<Product> {
   const _StrictVersionV2Descriptor();
 
@@ -442,7 +446,9 @@ final class _StrictVersionV2Descriptor
   ) => base.compose(next);
 }
 
-final class _NoMigrateV2Descriptor implements ZorphyEntityDescriptor<Product> {
+final class _NoMigrateV2Descriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
   const _NoMigrateV2Descriptor();
 
   static const _NoMigrateV2Descriptor instance = _NoMigrateV2Descriptor();
@@ -508,6 +514,7 @@ final class _NoMigrateV2Descriptor implements ZorphyEntityDescriptor<Product> {
 /// passing "current-version payload is intact" test proves the boundary is
 /// strict.
 final class _DamagingMigrateV2Descriptor
+    with SingleKeyDescriptorDoubles<Product>
     implements ZorphyEntityDescriptor<Product> {
   const _DamagingMigrateV2Descriptor();
 

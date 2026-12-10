@@ -18,8 +18,14 @@ final class ZfaWireDraft implements ZorphyEntityBase<String> {
 
   static const ZfaWireDraftLenses lenses = ZfaWireDraftLenses();
 
-  static const ZorphyEntityDescriptor<ZfaWireDraft> descriptor =
+  static const ZorphySingleKeyDescriptor<ZfaWireDraft> descriptor =
       _ZfaWireDraftDescriptor._();
+
+  static const String idPointer = '/id';
+
+  static const String namePointer = '/name';
+
+  static const String revisionPointer = '/revision';
 
   ZfaWireDraftCopyWith get copyWith => _ZfaWireDraftCopyWith(this);
 
@@ -100,13 +106,17 @@ final class ZfaWireDraft implements ZorphyEntityBase<String> {
       }
     }
     final Object? raw_id = rawMap['id'];
-    final String? _id = _boundaryAs<String>(raw_id, '/id', violations);
+    final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_name = rawMap['name'];
-    final String? _name = _boundaryAs<String>(raw_name, '/name', violations);
+    final String? _name = _boundaryAs<String>(
+      raw_name,
+      namePointer,
+      violations,
+    );
     final Object? raw_revision = rawMap['revision'];
     final int? _revision = _boundaryAs<int>(
       raw_revision,
-      '/revision',
+      revisionPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -123,7 +133,7 @@ final class ZfaWireDraft implements ZorphyEntityBase<String> {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaWireDraft',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaWireDraft',
       );
     }
     final map = <String, Object?>{};
@@ -151,18 +161,18 @@ final class ZfaWireDraft implements ZorphyEntityBase<String> {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaWireDraft, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/id' => ZorphyLens<ZfaWireDraft, Object?>(
-        path: '/id',
+      idPointer => ZorphyLens<ZfaWireDraft, Object?>(
+        path: idPointer,
         get: (root) => root.id,
         set: (root, value) => root.copyWith(id: value as String),
       ),
-      '/name' => ZorphyLens<ZfaWireDraft, Object?>(
-        path: '/name',
+      namePointer => ZorphyLens<ZfaWireDraft, Object?>(
+        path: namePointer,
         get: (root) => root.name,
         set: (root, value) => root.copyWith(name: value as String),
       ),
-      '/revision' => ZorphyLens<ZfaWireDraft, Object?>(
-        path: '/revision',
+      revisionPointer => ZorphyLens<ZfaWireDraft, Object?>(
+        path: revisionPointer,
         get: (root) => root.revision,
         set: (root, value) => root.copyWith(revision: value as int),
       ),
@@ -457,7 +467,7 @@ final class ZfaWireDraftLenses {
 
   ZorphyLens<ZfaWireDraft, String> get id =>
       const ZorphyLens<ZfaWireDraft, String>(
-        path: '/id',
+        path: ZfaWireDraft.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -469,7 +479,7 @@ final class ZfaWireDraftLenses {
 
   ZorphyLens<ZfaWireDraft, String> get name =>
       const ZorphyLens<ZfaWireDraft, String>(
-        path: '/name',
+        path: ZfaWireDraft.namePointer,
         get: _getName,
         set: _setName,
       );
@@ -481,7 +491,7 @@ final class ZfaWireDraftLenses {
 
   ZorphyLens<ZfaWireDraft, int> get revision =>
       const ZorphyLens<ZfaWireDraft, int>(
-        path: '/revision',
+        path: ZfaWireDraft.revisionPointer,
         get: _getRevision,
         set: _setRevision,
       );
@@ -504,7 +514,7 @@ abstract final class ZfaWireDraftFields {
       ZorphyField<ZfaWireDraft, String>(
         name: 'id',
         jsonKey: 'id',
-        pointer: '/id',
+        pointer: ZfaWireDraft.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -513,7 +523,7 @@ abstract final class ZfaWireDraftFields {
       ZorphyField<ZfaWireDraft, String>(
         name: 'name',
         jsonKey: 'name',
-        pointer: '/name',
+        pointer: ZfaWireDraft.namePointer,
         get: _getName,
         set: _setName,
       );
@@ -522,7 +532,7 @@ abstract final class ZfaWireDraftFields {
       ZorphyField<ZfaWireDraft, int>(
         name: 'revision',
         jsonKey: 'revision',
-        pointer: '/revision',
+        pointer: ZfaWireDraft.revisionPointer,
         get: _getRevision,
         set: _setRevision,
       );
@@ -549,7 +559,7 @@ abstract final class ZfaWireDraftFields {
 
 /// The reflection-free descriptor for [ZfaWireDraft] (issue #251).
 final class _ZfaWireDraftDescriptor
-    implements ZorphyEntityDescriptor<ZfaWireDraft> {
+    implements ZorphySingleKeyDescriptor<ZfaWireDraft> {
   const _ZfaWireDraftDescriptor._();
 
   String get typeName {
@@ -565,12 +575,49 @@ final class _ZfaWireDraftDescriptor
     return null;
   }
 
+  List<Field<ZfaWireDraft, Object?>> get principalKeyFields {
+    return [
+      Field<ZfaWireDraft, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+    ];
+  }
+
   Field<ZfaWireDraft, Object?> get principalKeyField {
-    return Field<ZfaWireDraft, Object?>(
-      'id',
-      (entity) => entity.id,
-      (entity, value) => entity.copyWith(id: value as String),
+    return principalKeyFields.single;
+  }
+
+  Map<String, Object?> encodeKey(ZfaWireDraft entity) {
+    return <String, Object?>{'id': entity.id};
+  }
+
+  ZorphyBoundaryResult<void> validateKey(ZfaWireDraft entity) {
+    final violations = <FieldViolation>[];
+    if (violations.isEmpty) return const BoundaryOk<void>(null);
+    return BoundaryErr<void>(
+      targetType: 'ZfaWireDraft',
+      violations: List<FieldViolation>.unmodifiable(violations),
     );
+  }
+
+  String keyDigest(ZfaWireDraft entity) {
+    return _keySegment('id', entity.id);
+  }
+
+  static String _keySegment(String field, Object? value) {
+    final text = value == null ? '' : value.toString();
+    final tag = value == null ? '~' : '=';
+    return '${field.length}:$field^@$tag${text.length}:$text|';
+  }
+
+  Object? keyComponent(ZfaWireDraft entity, String field) {
+    switch (field) {
+      case 'id':
+        return entity.id;
+    }
+    return null;
   }
 
   List<Field<ZfaWireDraft, Object?>> get fields {

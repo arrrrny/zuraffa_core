@@ -17,6 +17,7 @@ export 'src/runtime/context/zfa_context.dart'
     show ZfaContext, ZfaContextAbortedException;
 export 'src/runtime/context/zfa_virtual_clock.dart' show ZfaVirtualClock;
 export 'src/runtime/controller/zfa_controller.dart';
+export 'src/runtime/descriptor/zfa_descriptor_key.dart';
 export 'src/runtime/failure/app_failure.dart';
 export 'src/runtime/failure/app_failure_extensions.dart';
 export 'src/runtime/failure/result.dart';

@@ -15,6 +15,10 @@ final class ZfaLeakReport implements ZorphyValueBase {
 
   static const ZfaLeakReportLenses lenses = ZfaLeakReportLenses();
 
+  static const String watchedCountPointer = '/watchedCount';
+
+  static const String retainedPointer = '/retained';
+
   ZfaLeakReportCopyWith get copyWith => _ZfaLeakReportCopyWith(this);
 
   @override
@@ -94,16 +98,20 @@ final class ZfaLeakReport implements ZorphyValueBase {
     final Object? raw_watchedCount = rawMap['watchedCount'];
     final int? _watchedCount = _boundaryAs<int>(
       raw_watchedCount,
-      '/watchedCount',
+      watchedCountPointer,
       violations,
     );
     final Object? raw_retained = rawMap['retained'];
     List<int>? _retained;
-    final list_retained = _boundaryList(raw_retained, '/retained', violations);
+    final list_retained = _boundaryList(
+      raw_retained,
+      retainedPointer,
+      violations,
+    );
     if (list_retained != null) {
       final decoded_retained = <int>[];
       for (var i = 0; i < list_retained.length; i++) {
-        final path_retained = '/retained' + '[$i]';
+        final path_retained = retainedPointer + '[$i]';
         final element_retained = _boundaryAs<int>(
           list_retained[i],
           path_retained,
@@ -132,7 +140,7 @@ final class ZfaLeakReport implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaLeakReport',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaLeakReport',
       );
     }
     final map = <String, Object?>{};
@@ -159,13 +167,13 @@ final class ZfaLeakReport implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaLeakReport, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/watchedCount' => ZorphyLens<ZfaLeakReport, Object?>(
-        path: '/watchedCount',
+      watchedCountPointer => ZorphyLens<ZfaLeakReport, Object?>(
+        path: watchedCountPointer,
         get: (root) => root.watchedCount,
         set: (root, value) => root.copyWith(watchedCount: value as int),
       ),
-      '/retained' => ZorphyLens<ZfaLeakReport, Object?>(
-        path: '/retained',
+      retainedPointer => ZorphyLens<ZfaLeakReport, Object?>(
+        path: retainedPointer,
         get: (root) => root.retained,
         set: (root, value) => root.copyWith(retained: value as List<int>),
       ),
@@ -255,7 +263,7 @@ final class ZfaLeakReportLenses {
 
   ZorphyLens<ZfaLeakReport, int> get watchedCount =>
       const ZorphyLens<ZfaLeakReport, int>(
-        path: '/watchedCount',
+        path: ZfaLeakReport.watchedCountPointer,
         get: _getWatchedCount,
         set: _setWatchedCount,
       );
@@ -267,7 +275,7 @@ final class ZfaLeakReportLenses {
 
   ZorphyLens<ZfaLeakReport, List<int>> get retained =>
       const ZorphyLens<ZfaLeakReport, List<int>>(
-        path: '/retained',
+        path: ZfaLeakReport.retainedPointer,
         get: _getRetained,
         set: _setRetained,
       );
@@ -290,7 +298,7 @@ abstract final class ZfaLeakReportFields {
       ZorphyField<ZfaLeakReport, int>(
         name: 'watchedCount',
         jsonKey: 'watchedCount',
-        pointer: '/watchedCount',
+        pointer: ZfaLeakReport.watchedCountPointer,
         get: _getWatchedCount,
         set: _setWatchedCount,
       );
@@ -299,7 +307,7 @@ abstract final class ZfaLeakReportFields {
       ZorphyField<ZfaLeakReport, List<int>>(
         name: 'retained',
         jsonKey: 'retained',
-        pointer: '/retained',
+        pointer: ZfaLeakReport.retainedPointer,
         get: _getRetained,
         set: _setRetained,
       );

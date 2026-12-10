@@ -35,22 +35,27 @@
 ///
 /// ## Relationship to the descriptor contract
 ///
-/// The v8 design puts `encodeKey`/`decodeKey`/`keyDigest` on the descriptor, and
-/// `principalKey: [#sellerId, #sku]` (a multi-field composite key) needs that to
-/// name the components (`arrrrny/zorphy#843`, ZRP-W1 — not yet published).
-/// Until then a composite key is a `Map<String, Object?>` key value in the
-/// entity's single principal-key field: [zfaEncodePrincipalKey] inlines it in
-/// declaration order, exactly the `{'sellerId': …, 'sku': …}` shape #843's
-/// generated `encodeKey` will emit, and [zfaDecodePrincipalKey] hands it back.
-/// When #843 lands, a descriptor's own codec replaces these two functions and
-/// the canonical text keeps every digest it produced here.
+/// `zorphy_annotation` 3.3.3 published `encodeKey`/`keyDigest`/`principalKeyFields`
+/// on [ZorphyEntityDescriptor] and moved the scalar `principalKeyField` /
+/// `principalKeyOf` pair onto [ZorphySingleKeyDescriptor], so a caller that
+/// assumes ONE key gets a compile error instead of a runtime surprise
+/// (`arrrrny/zorphy#843`, ZRP-W1). Core's store stays generic over the base
+/// interface and reads a descriptor's identity through
+/// [ZfaDescriptorPrincipalKey] below: the scalar surface it always had, derived
+/// from the composite-safe one, and the components map for a descriptor that
+/// declares `principalKey: [#sellerId, #sku]`. That map is exactly the shape
+/// [zfaEncodePrincipalKey] envelopes under `@key`, so a persisted digest is
+/// unchanged by the release.
 library;
+
+export '../../runtime/descriptor/zfa_descriptor_key.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../runtime/descriptor/zfa_descriptor_key.dart';
 import '../../runtime/failure/app_failure.dart';
 
 /// The reserved entry that marks a key wire as the COMPOSITE shape.

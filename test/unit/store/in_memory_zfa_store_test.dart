@@ -5,6 +5,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'fixtures.dart';
+import '../../support/single_key_descriptor_doubles.dart';
 
 /// The `<Entity>MockData` test double — the shape the zorphy generator emits
 /// for a `@ZorphyEntity` (ZFC-012): a static namespace whose `single` builder
@@ -549,6 +550,7 @@ void main() {
 /// descriptor cannot key is refused with a typed failure, never stored under a
 /// bogus slot.
 final class _UnkeyableProductDescriptor
+    with SingleKeyDescriptorDoubles<Product>
     implements ZorphyEntityDescriptor<Product> {
   const _UnkeyableProductDescriptor();
 

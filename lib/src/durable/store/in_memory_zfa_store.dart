@@ -7,6 +7,7 @@ import '../../runtime/failure/result.dart';
 import 'zfa_query.dart';
 import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
+import 'zfa_principal_key.dart';
 
 /// An in-memory [ZfaStoreAdapter] over one entity type of a [ZfaStore]
 /// (ZFC-012).

@@ -160,6 +160,24 @@ sealed class AppFailure implements ZorphyUnionBase {
     return UnexpectedFailure.fromTrusted(message: message, isRetryable: false);
   }
 
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
+
+  static const String violationsPointer = '/violations';
+
+  static const String requestIdPointer = '/requestId';
+
+  static const String partialOutputPointer = '/partialOutput';
+
+  static const String failuresPointer = '/failures';
+
+  static const String attemptedCompensationsPointer = '/attemptedCompensations';
+
   String get message;
   String? get traceId;
   bool get isRetryable;
@@ -347,8 +365,8 @@ sealed class AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AppFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<AppFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<AppFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(message: value as String),
@@ -368,8 +386,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           UnexpectedFailure _node => _node.copyWith(message: value as String),
         },
       ),
-      '/traceId' => ZorphyLens<AppFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<AppFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(traceId: value as String?),
@@ -391,8 +409,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           UnexpectedFailure _node => _node.copyWith(traceId: value as String?),
         },
       ),
-      '/isRetryable' => ZorphyLens<AppFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<AppFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(isRetryable: value as bool),
@@ -416,8 +434,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           UnexpectedFailure _node => _node.copyWith(isRetryable: value as bool),
         },
       ),
-      '/code' => ZorphyLens<AppFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<AppFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(code: value as String?),
@@ -435,8 +453,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           UnexpectedFailure _node => _node.copyWith(code: value as String?),
         },
       ),
-      '/violations' => ZorphyLens<AppFailure, Object?>(
-        path: '/violations',
+      violationsPointer => ZorphyLens<AppFailure, Object?>(
+        path: violationsPointer,
         get: (root) => switch (root) {
           BoundaryViolationFailure _node => _node.violations,
           _ => null,
@@ -448,8 +466,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/requestId' => ZorphyLens<AppFailure, Object?>(
-        path: '/requestId',
+      requestIdPointer => ZorphyLens<AppFailure, Object?>(
+        path: requestIdPointer,
         get: (root) => switch (root) {
           InterruptedFailure _node => _node.requestId,
           _ => null,
@@ -461,8 +479,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/partialOutput' => ZorphyLens<AppFailure, Object?>(
-        path: '/partialOutput',
+      partialOutputPointer => ZorphyLens<AppFailure, Object?>(
+        path: partialOutputPointer,
         get: (root) => switch (root) {
           InterruptedFailure _node => _node.partialOutput,
           _ => null,
@@ -474,8 +492,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/failures' => ZorphyLens<AppFailure, Object?>(
-        path: '/failures',
+      failuresPointer => ZorphyLens<AppFailure, Object?>(
+        path: failuresPointer,
         get: (root) => switch (root) {
           CompositeAbortFailure _node => _node.failures,
           _ => null,
@@ -487,8 +505,8 @@ sealed class AppFailure implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/attemptedCompensations' => ZorphyLens<AppFailure, Object?>(
-        path: '/attemptedCompensations',
+      attemptedCompensationsPointer => ZorphyLens<AppFailure, Object?>(
+        path: attemptedCompensationsPointer,
         get: (root) => switch (root) {
           CompositeAbortFailure _node => _node.attemptedCompensations,
           _ => null,
@@ -526,6 +544,14 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const NetworkFailureLenses lenses = NetworkFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   NetworkFailureCopyWith get copyWith => _NetworkFailureCopyWith(this);
 
@@ -613,24 +639,24 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<NetworkFailure>(
@@ -651,7 +677,7 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding NetworkFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding NetworkFailure',
       );
     }
     final map = <String, Object?>{'kind': 'network_failure'};
@@ -686,23 +712,23 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<NetworkFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<NetworkFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<NetworkFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<NetworkFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<NetworkFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<NetworkFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<NetworkFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<NetworkFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<NetworkFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -769,6 +795,14 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const TimeoutFailureLenses lenses = TimeoutFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   TimeoutFailureCopyWith get copyWith => _TimeoutFailureCopyWith(this);
 
@@ -856,24 +890,24 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<TimeoutFailure>(
@@ -894,7 +928,7 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding TimeoutFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding TimeoutFailure',
       );
     }
     final map = <String, Object?>{'kind': 'timeout_failure'};
@@ -929,23 +963,23 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<TimeoutFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<TimeoutFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<TimeoutFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<TimeoutFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<TimeoutFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<TimeoutFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<TimeoutFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<TimeoutFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<TimeoutFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -1017,6 +1051,16 @@ final class BoundaryViolationFailure extends AppFailure
 
   static const BoundaryViolationFailureLenses lenses =
       BoundaryViolationFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String violationsPointer = '/violations';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   BoundaryViolationFailureCopyWith get copyWith =>
       _BoundaryViolationFailureCopyWith(this);
@@ -1113,20 +1157,20 @@ final class BoundaryViolationFailure extends AppFailure
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_violations = rawMap['violations'];
     List<FieldViolation>? _violations;
     final list_violations = _boundaryList(
       raw_violations,
-      '/violations',
+      violationsPointer,
       violations,
     );
     if (list_violations != null) {
       final decoded_violations = <FieldViolation>[];
       for (var i = 0; i < list_violations.length; i++) {
-        final path_violations = '/violations' + '[$i]';
+        final path_violations = violationsPointer + '[$i]';
         final element_violations = _boundaryAs<FieldViolation>(
           list_violations[i],
           path_violations,
@@ -1141,18 +1185,18 @@ final class BoundaryViolationFailure extends AppFailure
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<BoundaryViolationFailure>(
@@ -1174,7 +1218,7 @@ final class BoundaryViolationFailure extends AppFailure
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding BoundaryViolationFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding BoundaryViolationFailure',
       );
     }
     final map = <String, Object?>{'kind': 'boundary_violation_failure'};
@@ -1212,29 +1256,29 @@ final class BoundaryViolationFailure extends AppFailure
     String pointer,
   ) {
     return switch (pointer) {
-      '/message' => ZorphyLens<BoundaryViolationFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<BoundaryViolationFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/violations' => ZorphyLens<BoundaryViolationFailure, Object?>(
-        path: '/violations',
+      violationsPointer => ZorphyLens<BoundaryViolationFailure, Object?>(
+        path: violationsPointer,
         get: (root) => root.violations,
         set: (root, value) =>
             root.copyWith(violations: value as List<FieldViolation>),
       ),
-      '/traceId' => ZorphyLens<BoundaryViolationFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<BoundaryViolationFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<BoundaryViolationFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<BoundaryViolationFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<BoundaryViolationFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<BoundaryViolationFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -1307,6 +1351,14 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const CancelledFailureLenses lenses = CancelledFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   CancelledFailureCopyWith get copyWith => _CancelledFailureCopyWith(this);
 
@@ -1394,24 +1446,24 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<CancelledFailure>(
@@ -1432,7 +1484,7 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding CancelledFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding CancelledFailure',
       );
     }
     final map = <String, Object?>{'kind': 'cancelled_failure'};
@@ -1467,23 +1519,23 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CancelledFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<CancelledFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<CancelledFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<CancelledFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<CancelledFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<CancelledFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<CancelledFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<CancelledFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<CancelledFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -1558,6 +1610,18 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
   final Map<String, Object?>? partialOutput;
 
   static const InterruptedFailureLenses lenses = InterruptedFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
+
+  static const String requestIdPointer = '/requestId';
+
+  static const String partialOutputPointer = '/partialOutput';
 
   InterruptedFailureCopyWith get copyWith => _InterruptedFailureCopyWith(this);
 
@@ -1656,43 +1720,49 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     final Object? raw_requestId = rawMap['requestId'];
     String? _requestId;
     if (raw_requestId != null) {
-      _requestId = _boundaryAs<String>(raw_requestId, '/requestId', violations);
+      _requestId = _boundaryAs<String>(
+        raw_requestId,
+        requestIdPointer,
+        violations,
+      );
     }
     final Object? raw_partialOutput = rawMap['partialOutput'];
     Map<String, Object?>? _partialOutput;
     if (raw_partialOutput != null) {
       final map_partialOutput = _boundaryObject(
         raw_partialOutput,
-        '/partialOutput',
+        partialOutputPointer,
         violations,
       );
       if (map_partialOutput != null) {
         final decoded_partialOutput = <String, Object?>{};
         for (final entry in map_partialOutput.entries) {
           final path_partialOutput =
-              '/partialOutput' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+              partialOutputPointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
           if (map_partialOutput[entry.key] == null) {
             decoded_partialOutput[entry.key] = null;
           } else {
@@ -1730,7 +1800,7 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding InterruptedFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding InterruptedFailure',
       );
     }
     final map = <String, Object?>{'kind': 'interrupted_failure'};
@@ -1773,33 +1843,33 @@ final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<InterruptedFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<InterruptedFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<InterruptedFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<InterruptedFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<InterruptedFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
-      '/requestId' => ZorphyLens<InterruptedFailure, Object?>(
-        path: '/requestId',
+      requestIdPointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: requestIdPointer,
         get: (root) => root.requestId,
         set: (root, value) => root.copyWith(requestId: value as String?),
       ),
-      '/partialOutput' => ZorphyLens<InterruptedFailure, Object?>(
-        path: '/partialOutput',
+      partialOutputPointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: partialOutputPointer,
         get: (root) => root.partialOutput,
         set: (root, value) =>
             root.copyWith(partialOutput: value as Map<String, Object?>?),
@@ -1885,6 +1955,18 @@ final class CompositeAbortFailure extends AppFailure
 
   static const CompositeAbortFailureLenses lenses =
       CompositeAbortFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
+
+  static const String failuresPointer = '/failures';
+
+  static const String attemptedCompensationsPointer = '/attemptedCompensations';
 
   CompositeAbortFailureCopyWith get copyWith =>
       _CompositeAbortFailureCopyWith(this);
@@ -1984,32 +2066,36 @@ final class CompositeAbortFailure extends AppFailure
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     final Object? raw_failures = rawMap['failures'];
     List<AppFailure>? _failures;
-    final list_failures = _boundaryList(raw_failures, '/failures', violations);
+    final list_failures = _boundaryList(
+      raw_failures,
+      failuresPointer,
+      violations,
+    );
     if (list_failures != null) {
       final decoded_failures = <AppFailure>[];
       for (var i = 0; i < list_failures.length; i++) {
-        final path_failures = '/failures' + '[$i]';
+        final path_failures = failuresPointer + '[$i]';
         final element_failures = _boundaryObject(
           list_failures[i],
           path_failures,
@@ -2034,7 +2120,7 @@ final class CompositeAbortFailure extends AppFailure
     final Object? raw_attemptedCompensations = rawMap['attemptedCompensations'];
     final int? _attemptedCompensations = _boundaryAs<int>(
       raw_attemptedCompensations,
-      '/attemptedCompensations',
+      attemptedCompensationsPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -2058,7 +2144,7 @@ final class CompositeAbortFailure extends AppFailure
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding CompositeAbortFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding CompositeAbortFailure',
       );
     }
     final map = <String, Object?>{'kind': 'composite_abort_failure'};
@@ -2099,38 +2185,39 @@ final class CompositeAbortFailure extends AppFailure
     String pointer,
   ) {
     return switch (pointer) {
-      '/message' => ZorphyLens<CompositeAbortFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<CompositeAbortFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<CompositeAbortFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<CompositeAbortFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<CompositeAbortFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<CompositeAbortFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<CompositeAbortFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<CompositeAbortFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
-      '/failures' => ZorphyLens<CompositeAbortFailure, Object?>(
-        path: '/failures',
+      failuresPointer => ZorphyLens<CompositeAbortFailure, Object?>(
+        path: failuresPointer,
         get: (root) => root.failures,
         set: (root, value) =>
             root.copyWith(failures: value as List<AppFailure>),
       ),
-      '/attemptedCompensations' => ZorphyLens<CompositeAbortFailure, Object?>(
-        path: '/attemptedCompensations',
-        get: (root) => root.attemptedCompensations,
-        set: (root, value) =>
-            root.copyWith(attemptedCompensations: value as int),
-      ),
+      attemptedCompensationsPointer =>
+        ZorphyLens<CompositeAbortFailure, Object?>(
+          path: attemptedCompensationsPointer,
+          get: (root) => root.attemptedCompensations,
+          set: (root, value) =>
+              root.copyWith(attemptedCompensations: value as int),
+        ),
       _ => null,
     };
   }
@@ -2205,6 +2292,14 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const ConflictFailureLenses lenses = ConflictFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   ConflictFailureCopyWith get copyWith => _ConflictFailureCopyWith(this);
 
@@ -2292,24 +2387,24 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<ConflictFailure>(
@@ -2330,7 +2425,7 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ConflictFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ConflictFailure',
       );
     }
     final map = <String, Object?>{'kind': 'conflict_failure'};
@@ -2365,23 +2460,23 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ConflictFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<ConflictFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<ConflictFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<ConflictFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<ConflictFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<ConflictFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<ConflictFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<ConflictFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<ConflictFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -2448,6 +2543,14 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const NotFoundFailureLenses lenses = NotFoundFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   NotFoundFailureCopyWith get copyWith => _NotFoundFailureCopyWith(this);
 
@@ -2535,24 +2638,24 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<NotFoundFailure>(
@@ -2573,7 +2676,7 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding NotFoundFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding NotFoundFailure',
       );
     }
     final map = <String, Object?>{'kind': 'not_found_failure'};
@@ -2608,23 +2711,23 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<NotFoundFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<NotFoundFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<NotFoundFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<NotFoundFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<NotFoundFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<NotFoundFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<NotFoundFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<NotFoundFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<NotFoundFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -2691,6 +2794,14 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const PolicyDeniedFailureLenses lenses = PolicyDeniedFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   PolicyDeniedFailureCopyWith get copyWith =>
       _PolicyDeniedFailureCopyWith(this);
@@ -2779,24 +2890,24 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<PolicyDeniedFailure>(
@@ -2817,7 +2928,7 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding PolicyDeniedFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding PolicyDeniedFailure',
       );
     }
     final map = <String, Object?>{'kind': 'policy_denied_failure'};
@@ -2852,23 +2963,23 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<PolicyDeniedFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<PolicyDeniedFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<PolicyDeniedFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<PolicyDeniedFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<PolicyDeniedFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<PolicyDeniedFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<PolicyDeniedFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<PolicyDeniedFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<PolicyDeniedFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -2936,6 +3047,14 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const StorageFailureLenses lenses = StorageFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   StorageFailureCopyWith get copyWith => _StorageFailureCopyWith(this);
 
@@ -3023,24 +3142,24 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<StorageFailure>(
@@ -3061,7 +3180,7 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding StorageFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding StorageFailure',
       );
     }
     final map = <String, Object?>{'kind': 'storage_failure'};
@@ -3096,23 +3215,23 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<StorageFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<StorageFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<StorageFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<StorageFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<StorageFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<StorageFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<StorageFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<StorageFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<StorageFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -3179,6 +3298,14 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
   final String? code;
 
   static const UnexpectedFailureLenses lenses = UnexpectedFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
 
   UnexpectedFailureCopyWith get copyWith => _UnexpectedFailureCopyWith(this);
 
@@ -3266,24 +3393,24 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_traceId = rawMap['traceId'];
     String? _traceId;
     if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, '/traceId', violations);
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
     final bool? _isRetryable = _boundaryAs<bool>(
       raw_isRetryable,
-      '/isRetryable',
+      isRetryablePointer,
       violations,
     );
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, '/code', violations);
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<UnexpectedFailure>(
@@ -3304,7 +3431,7 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding UnexpectedFailure',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding UnexpectedFailure',
       );
     }
     final map = <String, Object?>{'kind': 'unexpected_failure'};
@@ -3339,23 +3466,23 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UnexpectedFailure, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/message' => ZorphyLens<UnexpectedFailure, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<UnexpectedFailure, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/traceId' => ZorphyLens<UnexpectedFailure, Object?>(
-        path: '/traceId',
+      traceIdPointer => ZorphyLens<UnexpectedFailure, Object?>(
+        path: traceIdPointer,
         get: (root) => root.traceId,
         set: (root, value) => root.copyWith(traceId: value as String?),
       ),
-      '/isRetryable' => ZorphyLens<UnexpectedFailure, Object?>(
-        path: '/isRetryable',
+      isRetryablePointer => ZorphyLens<UnexpectedFailure, Object?>(
+        path: isRetryablePointer,
         get: (root) => root.isRetryable,
         set: (root, value) => root.copyWith(isRetryable: value as bool),
       ),
-      '/code' => ZorphyLens<UnexpectedFailure, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<UnexpectedFailure, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
@@ -3719,7 +3846,7 @@ final class NetworkFailureLenses {
 
   ZorphyLens<NetworkFailure, String> get message =>
       const ZorphyLens<NetworkFailure, String>(
-        path: '/message',
+        path: NetworkFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -3731,7 +3858,7 @@ final class NetworkFailureLenses {
 
   ZorphyLens<NetworkFailure, String?> get traceId =>
       const ZorphyLens<NetworkFailure, String?>(
-        path: '/traceId',
+        path: NetworkFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -3743,7 +3870,7 @@ final class NetworkFailureLenses {
 
   ZorphyLens<NetworkFailure, bool> get isRetryable =>
       const ZorphyLens<NetworkFailure, bool>(
-        path: '/isRetryable',
+        path: NetworkFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -3755,7 +3882,7 @@ final class NetworkFailureLenses {
 
   ZorphyLens<NetworkFailure, String?> get code =>
       const ZorphyLens<NetworkFailure, String?>(
-        path: '/code',
+        path: NetworkFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -3775,7 +3902,7 @@ final class TimeoutFailureLenses {
 
   ZorphyLens<TimeoutFailure, String> get message =>
       const ZorphyLens<TimeoutFailure, String>(
-        path: '/message',
+        path: TimeoutFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -3787,7 +3914,7 @@ final class TimeoutFailureLenses {
 
   ZorphyLens<TimeoutFailure, String?> get traceId =>
       const ZorphyLens<TimeoutFailure, String?>(
-        path: '/traceId',
+        path: TimeoutFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -3799,7 +3926,7 @@ final class TimeoutFailureLenses {
 
   ZorphyLens<TimeoutFailure, bool> get isRetryable =>
       const ZorphyLens<TimeoutFailure, bool>(
-        path: '/isRetryable',
+        path: TimeoutFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -3811,7 +3938,7 @@ final class TimeoutFailureLenses {
 
   ZorphyLens<TimeoutFailure, String?> get code =>
       const ZorphyLens<TimeoutFailure, String?>(
-        path: '/code',
+        path: TimeoutFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -3831,7 +3958,7 @@ final class BoundaryViolationFailureLenses {
 
   ZorphyLens<BoundaryViolationFailure, String> get message =>
       const ZorphyLens<BoundaryViolationFailure, String>(
-        path: '/message',
+        path: BoundaryViolationFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -3845,7 +3972,7 @@ final class BoundaryViolationFailureLenses {
 
   ZorphyLens<BoundaryViolationFailure, List<FieldViolation>> get violations =>
       const ZorphyLens<BoundaryViolationFailure, List<FieldViolation>>(
-        path: '/violations',
+        path: BoundaryViolationFailure.violationsPointer,
         get: _getViolations,
         set: _setViolations,
       );
@@ -3860,7 +3987,7 @@ final class BoundaryViolationFailureLenses {
 
   ZorphyLens<BoundaryViolationFailure, String?> get traceId =>
       const ZorphyLens<BoundaryViolationFailure, String?>(
-        path: '/traceId',
+        path: BoundaryViolationFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -3874,7 +4001,7 @@ final class BoundaryViolationFailureLenses {
 
   ZorphyLens<BoundaryViolationFailure, bool> get isRetryable =>
       const ZorphyLens<BoundaryViolationFailure, bool>(
-        path: '/isRetryable',
+        path: BoundaryViolationFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -3889,7 +4016,7 @@ final class BoundaryViolationFailureLenses {
 
   ZorphyLens<BoundaryViolationFailure, String?> get code =>
       const ZorphyLens<BoundaryViolationFailure, String?>(
-        path: '/code',
+        path: BoundaryViolationFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -3911,7 +4038,7 @@ final class CancelledFailureLenses {
 
   ZorphyLens<CancelledFailure, String> get message =>
       const ZorphyLens<CancelledFailure, String>(
-        path: '/message',
+        path: CancelledFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -3923,7 +4050,7 @@ final class CancelledFailureLenses {
 
   ZorphyLens<CancelledFailure, String?> get traceId =>
       const ZorphyLens<CancelledFailure, String?>(
-        path: '/traceId',
+        path: CancelledFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -3935,7 +4062,7 @@ final class CancelledFailureLenses {
 
   ZorphyLens<CancelledFailure, bool> get isRetryable =>
       const ZorphyLens<CancelledFailure, bool>(
-        path: '/isRetryable',
+        path: CancelledFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -3947,7 +4074,7 @@ final class CancelledFailureLenses {
 
   ZorphyLens<CancelledFailure, String?> get code =>
       const ZorphyLens<CancelledFailure, String?>(
-        path: '/code',
+        path: CancelledFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -3967,7 +4094,7 @@ final class InterruptedFailureLenses {
 
   ZorphyLens<InterruptedFailure, String> get message =>
       const ZorphyLens<InterruptedFailure, String>(
-        path: '/message',
+        path: InterruptedFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -3981,7 +4108,7 @@ final class InterruptedFailureLenses {
 
   ZorphyLens<InterruptedFailure, String?> get traceId =>
       const ZorphyLens<InterruptedFailure, String?>(
-        path: '/traceId',
+        path: InterruptedFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -3995,7 +4122,7 @@ final class InterruptedFailureLenses {
 
   ZorphyLens<InterruptedFailure, bool> get isRetryable =>
       const ZorphyLens<InterruptedFailure, bool>(
-        path: '/isRetryable',
+        path: InterruptedFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4009,7 +4136,7 @@ final class InterruptedFailureLenses {
 
   ZorphyLens<InterruptedFailure, String?> get code =>
       const ZorphyLens<InterruptedFailure, String?>(
-        path: '/code',
+        path: InterruptedFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4021,7 +4148,7 @@ final class InterruptedFailureLenses {
 
   ZorphyLens<InterruptedFailure, String?> get requestId =>
       const ZorphyLens<InterruptedFailure, String?>(
-        path: '/requestId',
+        path: InterruptedFailure.requestIdPointer,
         get: _getRequestId,
         set: _setRequestId,
       );
@@ -4035,7 +4162,7 @@ final class InterruptedFailureLenses {
 
   ZorphyLens<InterruptedFailure, Map<String, Object?>?> get partialOutput =>
       const ZorphyLens<InterruptedFailure, Map<String, Object?>?>(
-        path: '/partialOutput',
+        path: InterruptedFailure.partialOutputPointer,
         get: _getPartialOutput,
         set: _setPartialOutput,
       );
@@ -4058,7 +4185,7 @@ final class CompositeAbortFailureLenses {
 
   ZorphyLens<CompositeAbortFailure, String> get message =>
       const ZorphyLens<CompositeAbortFailure, String>(
-        path: '/message',
+        path: CompositeAbortFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4072,7 +4199,7 @@ final class CompositeAbortFailureLenses {
 
   ZorphyLens<CompositeAbortFailure, String?> get traceId =>
       const ZorphyLens<CompositeAbortFailure, String?>(
-        path: '/traceId',
+        path: CompositeAbortFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4086,7 +4213,7 @@ final class CompositeAbortFailureLenses {
 
   ZorphyLens<CompositeAbortFailure, bool> get isRetryable =>
       const ZorphyLens<CompositeAbortFailure, bool>(
-        path: '/isRetryable',
+        path: CompositeAbortFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4100,7 +4227,7 @@ final class CompositeAbortFailureLenses {
 
   ZorphyLens<CompositeAbortFailure, String?> get code =>
       const ZorphyLens<CompositeAbortFailure, String?>(
-        path: '/code',
+        path: CompositeAbortFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4114,7 +4241,7 @@ final class CompositeAbortFailureLenses {
 
   ZorphyLens<CompositeAbortFailure, List<AppFailure>> get failures =>
       const ZorphyLens<CompositeAbortFailure, List<AppFailure>>(
-        path: '/failures',
+        path: CompositeAbortFailure.failuresPointer,
         get: _getFailures,
         set: _setFailures,
       );
@@ -4129,7 +4256,7 @@ final class CompositeAbortFailureLenses {
 
   ZorphyLens<CompositeAbortFailure, int> get attemptedCompensations =>
       const ZorphyLens<CompositeAbortFailure, int>(
-        path: '/attemptedCompensations',
+        path: CompositeAbortFailure.attemptedCompensationsPointer,
         get: _getAttemptedCompensations,
         set: _setAttemptedCompensations,
       );
@@ -4152,7 +4279,7 @@ final class ConflictFailureLenses {
 
   ZorphyLens<ConflictFailure, String> get message =>
       const ZorphyLens<ConflictFailure, String>(
-        path: '/message',
+        path: ConflictFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4164,7 +4291,7 @@ final class ConflictFailureLenses {
 
   ZorphyLens<ConflictFailure, String?> get traceId =>
       const ZorphyLens<ConflictFailure, String?>(
-        path: '/traceId',
+        path: ConflictFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4176,7 +4303,7 @@ final class ConflictFailureLenses {
 
   ZorphyLens<ConflictFailure, bool> get isRetryable =>
       const ZorphyLens<ConflictFailure, bool>(
-        path: '/isRetryable',
+        path: ConflictFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4188,7 +4315,7 @@ final class ConflictFailureLenses {
 
   ZorphyLens<ConflictFailure, String?> get code =>
       const ZorphyLens<ConflictFailure, String?>(
-        path: '/code',
+        path: ConflictFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4208,7 +4335,7 @@ final class NotFoundFailureLenses {
 
   ZorphyLens<NotFoundFailure, String> get message =>
       const ZorphyLens<NotFoundFailure, String>(
-        path: '/message',
+        path: NotFoundFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4220,7 +4347,7 @@ final class NotFoundFailureLenses {
 
   ZorphyLens<NotFoundFailure, String?> get traceId =>
       const ZorphyLens<NotFoundFailure, String?>(
-        path: '/traceId',
+        path: NotFoundFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4232,7 +4359,7 @@ final class NotFoundFailureLenses {
 
   ZorphyLens<NotFoundFailure, bool> get isRetryable =>
       const ZorphyLens<NotFoundFailure, bool>(
-        path: '/isRetryable',
+        path: NotFoundFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4244,7 +4371,7 @@ final class NotFoundFailureLenses {
 
   ZorphyLens<NotFoundFailure, String?> get code =>
       const ZorphyLens<NotFoundFailure, String?>(
-        path: '/code',
+        path: NotFoundFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4264,7 +4391,7 @@ final class PolicyDeniedFailureLenses {
 
   ZorphyLens<PolicyDeniedFailure, String> get message =>
       const ZorphyLens<PolicyDeniedFailure, String>(
-        path: '/message',
+        path: PolicyDeniedFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4278,7 +4405,7 @@ final class PolicyDeniedFailureLenses {
 
   ZorphyLens<PolicyDeniedFailure, String?> get traceId =>
       const ZorphyLens<PolicyDeniedFailure, String?>(
-        path: '/traceId',
+        path: PolicyDeniedFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4292,7 +4419,7 @@ final class PolicyDeniedFailureLenses {
 
   ZorphyLens<PolicyDeniedFailure, bool> get isRetryable =>
       const ZorphyLens<PolicyDeniedFailure, bool>(
-        path: '/isRetryable',
+        path: PolicyDeniedFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4306,7 +4433,7 @@ final class PolicyDeniedFailureLenses {
 
   ZorphyLens<PolicyDeniedFailure, String?> get code =>
       const ZorphyLens<PolicyDeniedFailure, String?>(
-        path: '/code',
+        path: PolicyDeniedFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4328,7 +4455,7 @@ final class StorageFailureLenses {
 
   ZorphyLens<StorageFailure, String> get message =>
       const ZorphyLens<StorageFailure, String>(
-        path: '/message',
+        path: StorageFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4340,7 +4467,7 @@ final class StorageFailureLenses {
 
   ZorphyLens<StorageFailure, String?> get traceId =>
       const ZorphyLens<StorageFailure, String?>(
-        path: '/traceId',
+        path: StorageFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4352,7 +4479,7 @@ final class StorageFailureLenses {
 
   ZorphyLens<StorageFailure, bool> get isRetryable =>
       const ZorphyLens<StorageFailure, bool>(
-        path: '/isRetryable',
+        path: StorageFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4364,7 +4491,7 @@ final class StorageFailureLenses {
 
   ZorphyLens<StorageFailure, String?> get code =>
       const ZorphyLens<StorageFailure, String?>(
-        path: '/code',
+        path: StorageFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4384,7 +4511,7 @@ final class UnexpectedFailureLenses {
 
   ZorphyLens<UnexpectedFailure, String> get message =>
       const ZorphyLens<UnexpectedFailure, String>(
-        path: '/message',
+        path: UnexpectedFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4396,7 +4523,7 @@ final class UnexpectedFailureLenses {
 
   ZorphyLens<UnexpectedFailure, String?> get traceId =>
       const ZorphyLens<UnexpectedFailure, String?>(
-        path: '/traceId',
+        path: UnexpectedFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4408,7 +4535,7 @@ final class UnexpectedFailureLenses {
 
   ZorphyLens<UnexpectedFailure, bool> get isRetryable =>
       const ZorphyLens<UnexpectedFailure, bool>(
-        path: '/isRetryable',
+        path: UnexpectedFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4422,7 +4549,7 @@ final class UnexpectedFailureLenses {
 
   ZorphyLens<UnexpectedFailure, String?> get code =>
       const ZorphyLens<UnexpectedFailure, String?>(
-        path: '/code',
+        path: UnexpectedFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4445,7 +4572,7 @@ abstract final class NetworkFailureFields {
       ZorphyField<NetworkFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: NetworkFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4454,7 +4581,7 @@ abstract final class NetworkFailureFields {
       ZorphyField<NetworkFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: NetworkFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4463,7 +4590,7 @@ abstract final class NetworkFailureFields {
       ZorphyField<NetworkFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: NetworkFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4472,7 +4599,7 @@ abstract final class NetworkFailureFields {
       ZorphyField<NetworkFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: NetworkFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4518,7 +4645,7 @@ abstract final class TimeoutFailureFields {
       ZorphyField<TimeoutFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: TimeoutFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4527,7 +4654,7 @@ abstract final class TimeoutFailureFields {
       ZorphyField<TimeoutFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: TimeoutFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4536,7 +4663,7 @@ abstract final class TimeoutFailureFields {
       ZorphyField<TimeoutFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: TimeoutFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4545,7 +4672,7 @@ abstract final class TimeoutFailureFields {
       ZorphyField<TimeoutFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: TimeoutFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4591,7 +4718,7 @@ abstract final class BoundaryViolationFailureFields {
       ZorphyField<BoundaryViolationFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: BoundaryViolationFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4600,7 +4727,7 @@ abstract final class BoundaryViolationFailureFields {
   violations = ZorphyField<BoundaryViolationFailure, List<FieldViolation>>(
     name: 'violations',
     jsonKey: 'violations',
-    pointer: '/violations',
+    pointer: BoundaryViolationFailure.violationsPointer,
     get: _getViolations,
     set: _setViolations,
   );
@@ -4609,7 +4736,7 @@ abstract final class BoundaryViolationFailureFields {
       ZorphyField<BoundaryViolationFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: BoundaryViolationFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4618,7 +4745,7 @@ abstract final class BoundaryViolationFailureFields {
       ZorphyField<BoundaryViolationFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: BoundaryViolationFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4627,7 +4754,7 @@ abstract final class BoundaryViolationFailureFields {
       ZorphyField<BoundaryViolationFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: BoundaryViolationFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4691,7 +4818,7 @@ abstract final class CancelledFailureFields {
       ZorphyField<CancelledFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: CancelledFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4700,7 +4827,7 @@ abstract final class CancelledFailureFields {
       ZorphyField<CancelledFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: CancelledFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4709,7 +4836,7 @@ abstract final class CancelledFailureFields {
       ZorphyField<CancelledFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: CancelledFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4718,7 +4845,7 @@ abstract final class CancelledFailureFields {
       ZorphyField<CancelledFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: CancelledFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4764,7 +4891,7 @@ abstract final class InterruptedFailureFields {
       ZorphyField<InterruptedFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: InterruptedFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4773,7 +4900,7 @@ abstract final class InterruptedFailureFields {
       ZorphyField<InterruptedFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: InterruptedFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4782,7 +4909,7 @@ abstract final class InterruptedFailureFields {
       ZorphyField<InterruptedFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: InterruptedFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4791,7 +4918,7 @@ abstract final class InterruptedFailureFields {
       ZorphyField<InterruptedFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: InterruptedFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4800,7 +4927,7 @@ abstract final class InterruptedFailureFields {
       ZorphyField<InterruptedFailure, String?>(
         name: 'requestId',
         jsonKey: 'requestId',
-        pointer: '/requestId',
+        pointer: InterruptedFailure.requestIdPointer,
         get: _getRequestId,
         set: _setRequestId,
       );
@@ -4809,7 +4936,7 @@ abstract final class InterruptedFailureFields {
   partialOutput = ZorphyField<InterruptedFailure, Map<String, Object?>?>(
     name: 'partialOutput',
     jsonKey: 'partialOutput',
-    pointer: '/partialOutput',
+    pointer: InterruptedFailure.partialOutputPointer,
     get: _getPartialOutput,
     set: _setPartialOutput,
   );
@@ -4878,7 +5005,7 @@ abstract final class CompositeAbortFailureFields {
       ZorphyField<CompositeAbortFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: CompositeAbortFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -4887,7 +5014,7 @@ abstract final class CompositeAbortFailureFields {
       ZorphyField<CompositeAbortFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: CompositeAbortFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -4896,7 +5023,7 @@ abstract final class CompositeAbortFailureFields {
       ZorphyField<CompositeAbortFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: CompositeAbortFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -4905,7 +5032,7 @@ abstract final class CompositeAbortFailureFields {
       ZorphyField<CompositeAbortFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: CompositeAbortFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -4914,7 +5041,7 @@ abstract final class CompositeAbortFailureFields {
       ZorphyField<CompositeAbortFailure, List<AppFailure>>(
         name: 'failures',
         jsonKey: 'failures',
-        pointer: '/failures',
+        pointer: CompositeAbortFailure.failuresPointer,
         get: _getFailures,
         set: _setFailures,
       );
@@ -4923,7 +5050,7 @@ abstract final class CompositeAbortFailureFields {
       ZorphyField<CompositeAbortFailure, int>(
         name: 'attemptedCompensations',
         jsonKey: 'attemptedCompensations',
-        pointer: '/attemptedCompensations',
+        pointer: CompositeAbortFailure.attemptedCompensationsPointer,
         get: _getAttemptedCompensations,
         set: _setAttemptedCompensations,
       );
@@ -4995,7 +5122,7 @@ abstract final class ConflictFailureFields {
       ZorphyField<ConflictFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: ConflictFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -5004,7 +5131,7 @@ abstract final class ConflictFailureFields {
       ZorphyField<ConflictFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: ConflictFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -5013,7 +5140,7 @@ abstract final class ConflictFailureFields {
       ZorphyField<ConflictFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: ConflictFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -5022,7 +5149,7 @@ abstract final class ConflictFailureFields {
       ZorphyField<ConflictFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: ConflictFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -5068,7 +5195,7 @@ abstract final class NotFoundFailureFields {
       ZorphyField<NotFoundFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: NotFoundFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -5077,7 +5204,7 @@ abstract final class NotFoundFailureFields {
       ZorphyField<NotFoundFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: NotFoundFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -5086,7 +5213,7 @@ abstract final class NotFoundFailureFields {
       ZorphyField<NotFoundFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: NotFoundFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -5095,7 +5222,7 @@ abstract final class NotFoundFailureFields {
       ZorphyField<NotFoundFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: NotFoundFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -5141,7 +5268,7 @@ abstract final class PolicyDeniedFailureFields {
       ZorphyField<PolicyDeniedFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: PolicyDeniedFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -5150,7 +5277,7 @@ abstract final class PolicyDeniedFailureFields {
       ZorphyField<PolicyDeniedFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: PolicyDeniedFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -5159,7 +5286,7 @@ abstract final class PolicyDeniedFailureFields {
       ZorphyField<PolicyDeniedFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: PolicyDeniedFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -5168,7 +5295,7 @@ abstract final class PolicyDeniedFailureFields {
       ZorphyField<PolicyDeniedFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: PolicyDeniedFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -5222,7 +5349,7 @@ abstract final class StorageFailureFields {
       ZorphyField<StorageFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: StorageFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -5231,7 +5358,7 @@ abstract final class StorageFailureFields {
       ZorphyField<StorageFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: StorageFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -5240,7 +5367,7 @@ abstract final class StorageFailureFields {
       ZorphyField<StorageFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: StorageFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -5249,7 +5376,7 @@ abstract final class StorageFailureFields {
       ZorphyField<StorageFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: StorageFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -5295,7 +5422,7 @@ abstract final class UnexpectedFailureFields {
       ZorphyField<UnexpectedFailure, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: UnexpectedFailure.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -5304,7 +5431,7 @@ abstract final class UnexpectedFailureFields {
       ZorphyField<UnexpectedFailure, String?>(
         name: 'traceId',
         jsonKey: 'traceId',
-        pointer: '/traceId',
+        pointer: UnexpectedFailure.traceIdPointer,
         get: _getTraceId,
         set: _setTraceId,
       );
@@ -5313,7 +5440,7 @@ abstract final class UnexpectedFailureFields {
       ZorphyField<UnexpectedFailure, bool>(
         name: 'isRetryable',
         jsonKey: 'isRetryable',
-        pointer: '/isRetryable',
+        pointer: UnexpectedFailure.isRetryablePointer,
         get: _getIsRetryable,
         set: _setIsRetryable,
       );
@@ -5322,7 +5449,7 @@ abstract final class UnexpectedFailureFields {
       ZorphyField<UnexpectedFailure, String?>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: UnexpectedFailure.codePointer,
         get: _getCode,
         set: _setCode,
       );

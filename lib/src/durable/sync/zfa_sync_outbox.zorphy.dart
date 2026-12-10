@@ -46,6 +46,24 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
 
   static const ZfaOutboxEntryLenses lenses = ZfaOutboxEntryLenses();
 
+  static const String entryIdPointer = '/entryId';
+
+  static const String entityTypePointer = '/entityType';
+
+  static const String entityKeyWirePointer = '/entityKeyWire';
+
+  static const String requestIdPointer = '/requestId';
+
+  static const String patchWirePointer = '/patchWire';
+
+  static const String createdAtMillisPointer = '/createdAtMillis';
+
+  static const String attemptCountPointer = '/attemptCount';
+
+  static const String nextRetryAtMillisPointer = '/nextRetryAtMillis';
+
+  static const String lastErrorPointer = '/lastError';
+
   ZfaOutboxEntryCopyWith get copyWith => _ZfaOutboxEntryCopyWith(this);
 
   @override
@@ -151,27 +169,29 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     final Object? raw_entryId = rawMap['entryId'];
     final String? _entryId = _boundaryAs<String>(
       raw_entryId,
-      '/entryId',
+      entryIdPointer,
       violations,
     );
     final Object? raw_entityType = rawMap['entityType'];
     final String? _entityType = _boundaryAs<String>(
       raw_entityType,
-      '/entityType',
+      entityTypePointer,
       violations,
     );
     final Object? raw_entityKeyWire = rawMap['entityKeyWire'];
     Map<String, Object?>? _entityKeyWire;
     final map_entityKeyWire = _boundaryObject(
       raw_entityKeyWire,
-      '/entityKeyWire',
+      entityKeyWirePointer,
       violations,
     );
     if (map_entityKeyWire != null) {
       final decoded_entityKeyWire = <String, Object?>{};
       for (final entry in map_entityKeyWire.entries) {
         final path_entityKeyWire =
-            '/entityKeyWire' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+            entityKeyWirePointer +
+            '/' +
+            ZorphyPatchWire.pointerToken(entry.key);
         if (map_entityKeyWire[entry.key] == null) {
           decoded_entityKeyWire[entry.key] = null;
         } else {
@@ -190,21 +210,21 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     final Object? raw_requestId = rawMap['requestId'];
     final String? _requestId = _boundaryAs<String>(
       raw_requestId,
-      '/requestId',
+      requestIdPointer,
       violations,
     );
     final Object? raw_patchWire = rawMap['patchWire'];
     Map<String, Object?>? _patchWire;
     final map_patchWire = _boundaryObject(
       raw_patchWire,
-      '/patchWire',
+      patchWirePointer,
       violations,
     );
     if (map_patchWire != null) {
       final decoded_patchWire = <String, Object?>{};
       for (final entry in map_patchWire.entries) {
         final path_patchWire =
-            '/patchWire' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+            patchWirePointer + '/' + ZorphyPatchWire.pointerToken(entry.key);
         if (map_patchWire[entry.key] == null) {
           decoded_patchWire[entry.key] = null;
         } else {
@@ -223,13 +243,13 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     final Object? raw_createdAtMillis = rawMap['createdAtMillis'];
     final int? _createdAtMillis = _boundaryAs<int>(
       raw_createdAtMillis,
-      '/createdAtMillis',
+      createdAtMillisPointer,
       violations,
     );
     final Object? raw_attemptCount = rawMap['attemptCount'];
     final int? _attemptCount = _boundaryAs<int>(
       raw_attemptCount,
-      '/attemptCount',
+      attemptCountPointer,
       violations,
     );
     final Object? raw_nextRetryAtMillis = rawMap['nextRetryAtMillis'];
@@ -237,14 +257,18 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     if (raw_nextRetryAtMillis != null) {
       _nextRetryAtMillis = _boundaryAs<int>(
         raw_nextRetryAtMillis,
-        '/nextRetryAtMillis',
+        nextRetryAtMillisPointer,
         violations,
       );
     }
     final Object? raw_lastError = rawMap['lastError'];
     String? _lastError;
     if (raw_lastError != null) {
-      _lastError = _boundaryAs<String>(raw_lastError, '/lastError', violations);
+      _lastError = _boundaryAs<String>(
+        raw_lastError,
+        lastErrorPointer,
+        violations,
+      );
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaOutboxEntry>(
@@ -270,7 +294,7 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaOutboxEntry',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaOutboxEntry',
       );
     }
     final map = <String, Object?>{};
@@ -310,50 +334,50 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaOutboxEntry, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/entryId' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/entryId',
+      entryIdPointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: entryIdPointer,
         get: (root) => root.entryId,
         set: (root, value) => root.copyWith(entryId: value as String),
       ),
-      '/entityType' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/entityType',
+      entityTypePointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: entityTypePointer,
         get: (root) => root.entityType,
         set: (root, value) => root.copyWith(entityType: value as String),
       ),
-      '/entityKeyWire' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/entityKeyWire',
+      entityKeyWirePointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: entityKeyWirePointer,
         get: (root) => root.entityKeyWire,
         set: (root, value) =>
             root.copyWith(entityKeyWire: value as Map<String, Object?>),
       ),
-      '/requestId' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/requestId',
+      requestIdPointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: requestIdPointer,
         get: (root) => root.requestId,
         set: (root, value) => root.copyWith(requestId: value as String),
       ),
-      '/patchWire' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/patchWire',
+      patchWirePointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: patchWirePointer,
         get: (root) => root.patchWire,
         set: (root, value) =>
             root.copyWith(patchWire: value as Map<String, Object?>),
       ),
-      '/createdAtMillis' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/createdAtMillis',
+      createdAtMillisPointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: createdAtMillisPointer,
         get: (root) => root.createdAtMillis,
         set: (root, value) => root.copyWith(createdAtMillis: value as int),
       ),
-      '/attemptCount' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/attemptCount',
+      attemptCountPointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: attemptCountPointer,
         get: (root) => root.attemptCount,
         set: (root, value) => root.copyWith(attemptCount: value as int),
       ),
-      '/nextRetryAtMillis' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/nextRetryAtMillis',
+      nextRetryAtMillisPointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: nextRetryAtMillisPointer,
         get: (root) => root.nextRetryAtMillis,
         set: (root, value) => root.copyWith(nextRetryAtMillis: value as int?),
       ),
-      '/lastError' => ZorphyLens<ZfaOutboxEntry, Object?>(
-        path: '/lastError',
+      lastErrorPointer => ZorphyLens<ZfaOutboxEntry, Object?>(
+        path: lastErrorPointer,
         get: (root) => root.lastError,
         set: (root, value) => root.copyWith(lastError: value as String?),
       ),
@@ -486,7 +510,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, String> get entryId =>
       const ZorphyLens<ZfaOutboxEntry, String>(
-        path: '/entryId',
+        path: ZfaOutboxEntry.entryIdPointer,
         get: _getEntryId,
         set: _setEntryId,
       );
@@ -498,7 +522,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, String> get entityType =>
       const ZorphyLens<ZfaOutboxEntry, String>(
-        path: '/entityType',
+        path: ZfaOutboxEntry.entityTypePointer,
         get: _getEntityType,
         set: _setEntityType,
       );
@@ -510,7 +534,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, Map<String, Object?>> get entityKeyWire =>
       const ZorphyLens<ZfaOutboxEntry, Map<String, Object?>>(
-        path: '/entityKeyWire',
+        path: ZfaOutboxEntry.entityKeyWirePointer,
         get: _getEntityKeyWire,
         set: _setEntityKeyWire,
       );
@@ -525,7 +549,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, String> get requestId =>
       const ZorphyLens<ZfaOutboxEntry, String>(
-        path: '/requestId',
+        path: ZfaOutboxEntry.requestIdPointer,
         get: _getRequestId,
         set: _setRequestId,
       );
@@ -537,7 +561,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, Map<String, Object?>> get patchWire =>
       const ZorphyLens<ZfaOutboxEntry, Map<String, Object?>>(
-        path: '/patchWire',
+        path: ZfaOutboxEntry.patchWirePointer,
         get: _getPatchWire,
         set: _setPatchWire,
       );
@@ -552,7 +576,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, int> get createdAtMillis =>
       const ZorphyLens<ZfaOutboxEntry, int>(
-        path: '/createdAtMillis',
+        path: ZfaOutboxEntry.createdAtMillisPointer,
         get: _getCreatedAtMillis,
         set: _setCreatedAtMillis,
       );
@@ -564,7 +588,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, int> get attemptCount =>
       const ZorphyLens<ZfaOutboxEntry, int>(
-        path: '/attemptCount',
+        path: ZfaOutboxEntry.attemptCountPointer,
         get: _getAttemptCount,
         set: _setAttemptCount,
       );
@@ -576,7 +600,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, int?> get nextRetryAtMillis =>
       const ZorphyLens<ZfaOutboxEntry, int?>(
-        path: '/nextRetryAtMillis',
+        path: ZfaOutboxEntry.nextRetryAtMillisPointer,
         get: _getNextRetryAtMillis,
         set: _setNextRetryAtMillis,
       );
@@ -591,7 +615,7 @@ final class ZfaOutboxEntryLenses {
 
   ZorphyLens<ZfaOutboxEntry, String?> get lastError =>
       const ZorphyLens<ZfaOutboxEntry, String?>(
-        path: '/lastError',
+        path: ZfaOutboxEntry.lastErrorPointer,
         get: _getLastError,
         set: _setLastError,
       );
@@ -614,7 +638,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, String>(
         name: 'entryId',
         jsonKey: 'entryId',
-        pointer: '/entryId',
+        pointer: ZfaOutboxEntry.entryIdPointer,
         get: _getEntryId,
         set: _setEntryId,
       );
@@ -623,7 +647,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, String>(
         name: 'entityType',
         jsonKey: 'entityType',
-        pointer: '/entityType',
+        pointer: ZfaOutboxEntry.entityTypePointer,
         get: _getEntityType,
         set: _setEntityType,
       );
@@ -632,7 +656,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, Map<String, Object?>>(
         name: 'entityKeyWire',
         jsonKey: 'entityKeyWire',
-        pointer: '/entityKeyWire',
+        pointer: ZfaOutboxEntry.entityKeyWirePointer,
         get: _getEntityKeyWire,
         set: _setEntityKeyWire,
       );
@@ -641,7 +665,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, String>(
         name: 'requestId',
         jsonKey: 'requestId',
-        pointer: '/requestId',
+        pointer: ZfaOutboxEntry.requestIdPointer,
         get: _getRequestId,
         set: _setRequestId,
       );
@@ -650,7 +674,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, Map<String, Object?>>(
         name: 'patchWire',
         jsonKey: 'patchWire',
-        pointer: '/patchWire',
+        pointer: ZfaOutboxEntry.patchWirePointer,
         get: _getPatchWire,
         set: _setPatchWire,
       );
@@ -659,7 +683,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, int>(
         name: 'createdAtMillis',
         jsonKey: 'createdAtMillis',
-        pointer: '/createdAtMillis',
+        pointer: ZfaOutboxEntry.createdAtMillisPointer,
         get: _getCreatedAtMillis,
         set: _setCreatedAtMillis,
       );
@@ -668,7 +692,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, int>(
         name: 'attemptCount',
         jsonKey: 'attemptCount',
-        pointer: '/attemptCount',
+        pointer: ZfaOutboxEntry.attemptCountPointer,
         get: _getAttemptCount,
         set: _setAttemptCount,
       );
@@ -677,7 +701,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, int?>(
         name: 'nextRetryAtMillis',
         jsonKey: 'nextRetryAtMillis',
-        pointer: '/nextRetryAtMillis',
+        pointer: ZfaOutboxEntry.nextRetryAtMillisPointer,
         get: _getNextRetryAtMillis,
         set: _setNextRetryAtMillis,
       );
@@ -686,7 +710,7 @@ abstract final class ZfaOutboxEntryFields {
       ZorphyField<ZfaOutboxEntry, String?>(
         name: 'lastError',
         jsonKey: 'lastError',
-        pointer: '/lastError',
+        pointer: ZfaOutboxEntry.lastErrorPointer,
         get: _getLastError,
         set: _setLastError,
       );

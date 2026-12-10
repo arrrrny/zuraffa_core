@@ -24,6 +24,16 @@ final class ZfaDiffRow implements ZorphyValueBase {
 
   static const ZfaDiffRowLenses lenses = ZfaDiffRowLenses();
 
+  static const String behaviorPointer = '/behavior';
+
+  static const String outcomePointer = '/outcome';
+
+  static const String worldPassedPointer = '/worldPassed';
+
+  static const String realPassedPointer = '/realPassed';
+
+  static const String payloadsEqualPointer = '/payloadsEqual';
+
   ZfaDiffRowCopyWith get copyWith => _ZfaDiffRowCopyWith(this);
 
   @override
@@ -117,32 +127,32 @@ final class ZfaDiffRow implements ZorphyValueBase {
     final Object? raw_behavior = rawMap['behavior'];
     final String? _behavior = _boundaryAs<String>(
       raw_behavior,
-      '/behavior',
+      behaviorPointer,
       violations,
     );
     final Object? raw_outcome = rawMap['outcome'];
     final ZfaDiffClass? _outcome = ZorphyPatchWire.enumByName<ZfaDiffClass>(
       ZfaDiffClass.values,
       raw_outcome,
-      '/outcome',
+      outcomePointer,
       violations,
     );
     final Object? raw_worldPassed = rawMap['worldPassed'];
     final bool? _worldPassed = _boundaryAs<bool>(
       raw_worldPassed,
-      '/worldPassed',
+      worldPassedPointer,
       violations,
     );
     final Object? raw_realPassed = rawMap['realPassed'];
     final bool? _realPassed = _boundaryAs<bool>(
       raw_realPassed,
-      '/realPassed',
+      realPassedPointer,
       violations,
     );
     final Object? raw_payloadsEqual = rawMap['payloadsEqual'];
     final bool? _payloadsEqual = _boundaryAs<bool>(
       raw_payloadsEqual,
-      '/payloadsEqual',
+      payloadsEqualPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -165,7 +175,7 @@ final class ZfaDiffRow implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaDiffRow',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaDiffRow',
       );
     }
     final map = <String, Object?>{};
@@ -193,28 +203,28 @@ final class ZfaDiffRow implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaDiffRow, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/behavior' => ZorphyLens<ZfaDiffRow, Object?>(
-        path: '/behavior',
+      behaviorPointer => ZorphyLens<ZfaDiffRow, Object?>(
+        path: behaviorPointer,
         get: (root) => root.behavior,
         set: (root, value) => root.copyWith(behavior: value as String),
       ),
-      '/outcome' => ZorphyLens<ZfaDiffRow, Object?>(
-        path: '/outcome',
+      outcomePointer => ZorphyLens<ZfaDiffRow, Object?>(
+        path: outcomePointer,
         get: (root) => root.outcome,
         set: (root, value) => root.copyWith(outcome: value as ZfaDiffClass),
       ),
-      '/worldPassed' => ZorphyLens<ZfaDiffRow, Object?>(
-        path: '/worldPassed',
+      worldPassedPointer => ZorphyLens<ZfaDiffRow, Object?>(
+        path: worldPassedPointer,
         get: (root) => root.worldPassed,
         set: (root, value) => root.copyWith(worldPassed: value as bool),
       ),
-      '/realPassed' => ZorphyLens<ZfaDiffRow, Object?>(
-        path: '/realPassed',
+      realPassedPointer => ZorphyLens<ZfaDiffRow, Object?>(
+        path: realPassedPointer,
         get: (root) => root.realPassed,
         set: (root, value) => root.copyWith(realPassed: value as bool),
       ),
-      '/payloadsEqual' => ZorphyLens<ZfaDiffRow, Object?>(
-        path: '/payloadsEqual',
+      payloadsEqualPointer => ZorphyLens<ZfaDiffRow, Object?>(
+        path: payloadsEqualPointer,
         get: (root) => root.payloadsEqual,
         set: (root, value) => root.copyWith(payloadsEqual: value as bool),
       ),
@@ -294,6 +304,12 @@ final class ZfaDiffReport implements ZorphyValueBase {
   final ZfaDiffVerdict verdict;
 
   static const ZfaDiffReportLenses lenses = ZfaDiffReportLenses();
+
+  static const String rowsPointer = '/rows';
+
+  static const String unrehearsedStormsPointer = '/unrehearsedStorms';
+
+  static const String verdictPointer = '/verdict';
 
   ZfaDiffReportCopyWith get copyWith => _ZfaDiffReportCopyWith(this);
 
@@ -380,11 +396,11 @@ final class ZfaDiffReport implements ZorphyValueBase {
     }
     final Object? raw_rows = rawMap['rows'];
     List<ZfaDiffRow>? _rows;
-    final list_rows = _boundaryList(raw_rows, '/rows', violations);
+    final list_rows = _boundaryList(raw_rows, rowsPointer, violations);
     if (list_rows != null) {
       final decoded_rows = <ZfaDiffRow>[];
       for (var i = 0; i < list_rows.length; i++) {
-        final path_rows = '/rows' + '[$i]';
+        final path_rows = rowsPointer + '[$i]';
         final element_rows = _boundaryObject(
           list_rows[i],
           path_rows,
@@ -409,13 +425,13 @@ final class ZfaDiffReport implements ZorphyValueBase {
     List<String>? _unrehearsedStorms;
     final list_unrehearsedStorms = _boundaryList(
       raw_unrehearsedStorms,
-      '/unrehearsedStorms',
+      unrehearsedStormsPointer,
       violations,
     );
     if (list_unrehearsedStorms != null) {
       final decoded_unrehearsedStorms = <String>[];
       for (var i = 0; i < list_unrehearsedStorms.length; i++) {
-        final path_unrehearsedStorms = '/unrehearsedStorms' + '[$i]';
+        final path_unrehearsedStorms = unrehearsedStormsPointer + '[$i]';
         final element_unrehearsedStorms = _boundaryAs<String>(
           list_unrehearsedStorms[i],
           path_unrehearsedStorms,
@@ -431,7 +447,7 @@ final class ZfaDiffReport implements ZorphyValueBase {
     final ZfaDiffVerdict? _verdict = ZorphyPatchWire.enumByName<ZfaDiffVerdict>(
       ZfaDiffVerdict.values,
       raw_verdict,
-      '/verdict',
+      verdictPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -452,7 +468,7 @@ final class ZfaDiffReport implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaDiffReport',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaDiffReport',
       );
     }
     final map = <String, Object?>{};
@@ -482,19 +498,19 @@ final class ZfaDiffReport implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaDiffReport, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/rows' => ZorphyLens<ZfaDiffReport, Object?>(
-        path: '/rows',
+      rowsPointer => ZorphyLens<ZfaDiffReport, Object?>(
+        path: rowsPointer,
         get: (root) => root.rows,
         set: (root, value) => root.copyWith(rows: value as List<ZfaDiffRow>),
       ),
-      '/unrehearsedStorms' => ZorphyLens<ZfaDiffReport, Object?>(
-        path: '/unrehearsedStorms',
+      unrehearsedStormsPointer => ZorphyLens<ZfaDiffReport, Object?>(
+        path: unrehearsedStormsPointer,
         get: (root) => root.unrehearsedStorms,
         set: (root, value) =>
             root.copyWith(unrehearsedStorms: value as List<String>),
       ),
-      '/verdict' => ZorphyLens<ZfaDiffReport, Object?>(
-        path: '/verdict',
+      verdictPointer => ZorphyLens<ZfaDiffReport, Object?>(
+        path: verdictPointer,
         get: (root) => root.verdict,
         set: (root, value) => root.copyWith(verdict: value as ZfaDiffVerdict),
       ),
@@ -626,7 +642,7 @@ final class ZfaDiffRowLenses {
 
   ZorphyLens<ZfaDiffRow, String> get behavior =>
       const ZorphyLens<ZfaDiffRow, String>(
-        path: '/behavior',
+        path: ZfaDiffRow.behaviorPointer,
         get: _getBehavior,
         set: _setBehavior,
       );
@@ -638,7 +654,7 @@ final class ZfaDiffRowLenses {
 
   ZorphyLens<ZfaDiffRow, ZfaDiffClass> get outcome =>
       const ZorphyLens<ZfaDiffRow, ZfaDiffClass>(
-        path: '/outcome',
+        path: ZfaDiffRow.outcomePointer,
         get: _getOutcome,
         set: _setOutcome,
       );
@@ -650,7 +666,7 @@ final class ZfaDiffRowLenses {
 
   ZorphyLens<ZfaDiffRow, bool> get worldPassed =>
       const ZorphyLens<ZfaDiffRow, bool>(
-        path: '/worldPassed',
+        path: ZfaDiffRow.worldPassedPointer,
         get: _getWorldPassed,
         set: _setWorldPassed,
       );
@@ -662,7 +678,7 @@ final class ZfaDiffRowLenses {
 
   ZorphyLens<ZfaDiffRow, bool> get realPassed =>
       const ZorphyLens<ZfaDiffRow, bool>(
-        path: '/realPassed',
+        path: ZfaDiffRow.realPassedPointer,
         get: _getRealPassed,
         set: _setRealPassed,
       );
@@ -674,7 +690,7 @@ final class ZfaDiffRowLenses {
 
   ZorphyLens<ZfaDiffRow, bool> get payloadsEqual =>
       const ZorphyLens<ZfaDiffRow, bool>(
-        path: '/payloadsEqual',
+        path: ZfaDiffRow.payloadsEqualPointer,
         get: _getPayloadsEqual,
         set: _setPayloadsEqual,
       );
@@ -694,7 +710,7 @@ final class ZfaDiffReportLenses {
 
   ZorphyLens<ZfaDiffReport, List<ZfaDiffRow>> get rows =>
       const ZorphyLens<ZfaDiffReport, List<ZfaDiffRow>>(
-        path: '/rows',
+        path: ZfaDiffReport.rowsPointer,
         get: _getRows,
         set: _setRows,
       );
@@ -706,7 +722,7 @@ final class ZfaDiffReportLenses {
 
   ZorphyLens<ZfaDiffReport, List<String>> get unrehearsedStorms =>
       const ZorphyLens<ZfaDiffReport, List<String>>(
-        path: '/unrehearsedStorms',
+        path: ZfaDiffReport.unrehearsedStormsPointer,
         get: _getUnrehearsedStorms,
         set: _setUnrehearsedStorms,
       );
@@ -721,7 +737,7 @@ final class ZfaDiffReportLenses {
 
   ZorphyLens<ZfaDiffReport, ZfaDiffVerdict> get verdict =>
       const ZorphyLens<ZfaDiffReport, ZfaDiffVerdict>(
-        path: '/verdict',
+        path: ZfaDiffReport.verdictPointer,
         get: _getVerdict,
         set: _setVerdict,
       );
@@ -744,7 +760,7 @@ abstract final class ZfaDiffRowFields {
       ZorphyField<ZfaDiffRow, String>(
         name: 'behavior',
         jsonKey: 'behavior',
-        pointer: '/behavior',
+        pointer: ZfaDiffRow.behaviorPointer,
         get: _getBehavior,
         set: _setBehavior,
       );
@@ -753,7 +769,7 @@ abstract final class ZfaDiffRowFields {
       ZorphyField<ZfaDiffRow, ZfaDiffClass>(
         name: 'outcome',
         jsonKey: 'outcome',
-        pointer: '/outcome',
+        pointer: ZfaDiffRow.outcomePointer,
         get: _getOutcome,
         set: _setOutcome,
       );
@@ -762,7 +778,7 @@ abstract final class ZfaDiffRowFields {
       ZorphyField<ZfaDiffRow, bool>(
         name: 'worldPassed',
         jsonKey: 'worldPassed',
-        pointer: '/worldPassed',
+        pointer: ZfaDiffRow.worldPassedPointer,
         get: _getWorldPassed,
         set: _setWorldPassed,
       );
@@ -771,7 +787,7 @@ abstract final class ZfaDiffRowFields {
       ZorphyField<ZfaDiffRow, bool>(
         name: 'realPassed',
         jsonKey: 'realPassed',
-        pointer: '/realPassed',
+        pointer: ZfaDiffRow.realPassedPointer,
         get: _getRealPassed,
         set: _setRealPassed,
       );
@@ -780,7 +796,7 @@ abstract final class ZfaDiffRowFields {
       ZorphyField<ZfaDiffRow, bool>(
         name: 'payloadsEqual',
         jsonKey: 'payloadsEqual',
-        pointer: '/payloadsEqual',
+        pointer: ZfaDiffRow.payloadsEqualPointer,
         get: _getPayloadsEqual,
         set: _setPayloadsEqual,
       );
@@ -831,7 +847,7 @@ abstract final class ZfaDiffReportFields {
       ZorphyField<ZfaDiffReport, List<ZfaDiffRow>>(
         name: 'rows',
         jsonKey: 'rows',
-        pointer: '/rows',
+        pointer: ZfaDiffReport.rowsPointer,
         get: _getRows,
         set: _setRows,
       );
@@ -840,7 +856,7 @@ abstract final class ZfaDiffReportFields {
       ZorphyField<ZfaDiffReport, List<String>>(
         name: 'unrehearsedStorms',
         jsonKey: 'unrehearsedStorms',
-        pointer: '/unrehearsedStorms',
+        pointer: ZfaDiffReport.unrehearsedStormsPointer,
         get: _getUnrehearsedStorms,
         set: _setUnrehearsedStorms,
       );
@@ -849,7 +865,7 @@ abstract final class ZfaDiffReportFields {
       ZorphyField<ZfaDiffReport, ZfaDiffVerdict>(
         name: 'verdict',
         jsonKey: 'verdict',
-        pointer: '/verdict',
+        pointer: ZfaDiffReport.verdictPointer,
         get: _getVerdict,
         set: _setVerdict,
       );
