@@ -186,6 +186,40 @@ void main() {
     });
   });
 
+  group('zfaOutboxKeyDigest', () {
+    test('canonicalises a key by sorted name, so key-map order is not part of '
+        'the key', () {
+      // The exact wire form a generated backend must reproduce: a backend that
+      // spelled the digest differently from the outbox that wrote the entry
+      // would serve findByKey misses for keys that are queued.
+      expect(
+        zfaOutboxKeyDigest(<String, Object?>{'tenantId': 't1', 'id': 'ord1'}),
+        '[["id","ord1"],["tenantId","t1"]]',
+      );
+      expect(
+        zfaOutboxKeyDigest(<String, Object?>{'id': 'ord1'}),
+        '[["id","ord1"]]',
+      );
+      // A key with no fields is a stable digest, not a crash.
+      expect(zfaOutboxKeyDigest(const <String, Object?>{}), '[]');
+    });
+
+    test('is injective: separator characters inside a name or value cannot '
+        'forge another key', () {
+      // A `name=value` joined by `&` escapes neither side, so these pairs used
+      // to share a digest and findByKey could serve one entity's entry to
+      // another entity's enqueue.
+      expect(
+        zfaOutboxKeyDigest(<String, Object?>{'a': 'x&b=y'}),
+        isNot(zfaOutboxKeyDigest(<String, Object?>{'a': 'x', 'b': 'y'})),
+      );
+      expect(
+        zfaOutboxKeyDigest(<String, Object?>{'a=b': 'v'}),
+        isNot(zfaOutboxKeyDigest(<String, Object?>{'a': 'b=v'})),
+      );
+    });
+  });
+
   group('ZfaSyncOutbox', () {
     test('starts empty', () async {
       final outbox = newOutbox();
@@ -211,6 +245,176 @@ void main() {
       expect(merged['d1']!.toWire(), <String, Object?>{'title': 'A'});
       expect(await outbox.isEmpty, isTrue);
     });
+
+    test('retire keeps an entry an enqueue recomposed after resolve read it '
+        '(ZFC-C1, #153)', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const DocOutboxCodec(),
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+
+      // The push half of a drain: resolve what is queued, then push.
+      final drain = (await outbox.resolve(const <String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+      // An edit lands while the push is in flight. It composes onto the queued
+      // entry and keeps its id, so the id alone would retire an edit the push
+      // never carried.
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'body': 'B'}),
+        requestId: 'req-2',
+      );
+
+      await outbox.retire(drain);
+
+      // The composed edit is still pending: the next drain pushes it.
+      expect(await outbox.pendingCount, 1);
+      final stillQueued = (await storage.readPending()).single;
+      expect(stillQueued.entryId, drain.entryIds.single);
+      expect(stillQueued.patchWire, <String, Object?>{
+        'title': 'A',
+        'body': 'B',
+      });
+    });
+
+    test('flush caps the drain at the limit and leaves the rest pending', () async {
+      final storage = InMemoryOutboxStorage();
+      var createdAt = 0;
+      final outbox = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const DocOutboxCodec(),
+        createdAtMillis: () => createdAt++,
+      );
+      for (final id in <String>['d1', 'd2', 'd3']) {
+        await outbox.enqueue(
+          id,
+          DocPatch(<String, Object?>{'title': id}),
+          requestId: 'req-$id',
+        );
+      }
+
+      final firstPage = await outbox.flush(
+        <String, ZorphyPatch<Doc>>{},
+        limit: 2,
+      );
+
+      // A bounded flush drains the oldest page and leaves the tail queued, so a
+      // caller pages forward instead of retiring a queue it never decoded.
+      expect(
+        firstPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        <String>['d1', 'd2'],
+      );
+      expect(await outbox.pendingCount, 1);
+      final secondPage = await outbox.flush(
+        <String, ZorphyPatch<Doc>>{},
+        limit: 5,
+      );
+      expect(
+        secondPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        <String>['d3'],
+      );
+      expect(await outbox.isEmpty, isTrue);
+    });
+
+    test(
+      'flush with dueAtMillis pages the DUE entries through readDue',
+      () async {
+        final storage = CountingOutboxStorage();
+        var createdAt = 0;
+        var now = 1000;
+        final outbox = ZfaSyncOutbox<Doc, String>(
+          storage: storage,
+          codec: const DocOutboxCodec(),
+          createdAtMillis: () => createdAt++,
+        );
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        );
+        await outbox.enqueue(
+          'd2',
+          const DocPatch(<String, Object?>{'title': 'B'}),
+          requestId: 'req-2',
+        );
+        // A failed drain parks both behind a backoff well past `now`.
+        await outbox.recordAttempt(
+          failure: const NetworkFailure.fromTrusted(
+            message: 'offline',
+            isRetryable: true,
+          ),
+          nextRetryAtMillis: 5000,
+        );
+
+        final early = await outbox.flush(
+          <String, ZorphyPatch<Doc>>{},
+          dueAtMillis: now,
+          limit: 1,
+        );
+
+        // Nothing is due, so nothing is decoded, nothing is merged and no patch
+        // is retired — and the due read is the paged one, not the whole queue.
+        expect(
+          early.fold((merged) => merged.isEmpty, (f) => fail('$f')),
+          isTrue,
+        );
+        expect(storage.readDueCalls, 1);
+        expect(await outbox.pendingCount, 2);
+
+        now = 5000;
+        final due = await outbox.flush(
+          <String, ZorphyPatch<Doc>>{},
+          dueAtMillis: now,
+        );
+        expect(
+          due.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+          <String>['d1', 'd2'],
+        );
+        expect(await outbox.isEmpty, isTrue);
+      },
+    );
+
+    test(
+      'one enqueue per patch writes once and never reads or rewrites the queue '
+      '(10^5 patches over 10^4 keys)',
+      () async {
+        // The workload #153 names: a listing refresh enqueues one patch per
+        // offer across thousands of listings. A find-by-scan enqueue makes that
+        // O(n²) and every stamp a whole-queue rewrite.
+        final spy = CountingOutboxStorage();
+        final outbox = ZfaSyncOutbox<Doc, String>(
+          storage: spy,
+          codec: const DocOutboxCodec(),
+        );
+        const keyCount = 10000;
+        const patchCount = 100000;
+
+        for (var i = 0; i < patchCount; i++) {
+          await outbox.enqueue(
+            'd${i % keyCount}',
+            DocPatch(<String, Object?>{'title': 'v$i'}),
+            requestId: 'req-$i',
+          );
+        }
+
+        // One keyed lookup and one entry write per enqueue — 10^5 writes, no
+        // stamps — and not one whole-queue read or rewrite to get there.
+        expect(spy.findByKeyCalls, patchCount);
+        expect(spy.upsertCalls, patchCount);
+        expect(spy.writes, patchCount);
+        expect(spy.readPendingCalls, 0);
+        expect(spy.readDueCalls, 0);
+        expect(spy.stampCalls, 0);
+        expect(await outbox.pendingCount, keyCount);
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
 
     test(
       'persists the entity type discriminator (T name), not a constant',
@@ -715,6 +919,15 @@ final class LateEnqueueStorage implements ZfaOutboxStorage {
   Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
 
   @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+
+  @override
   Future<List<ZfaOutboxEntry>> readPending() async {
     final snapshot = await _inner.readPending();
     final armed = _armed;
@@ -726,11 +939,104 @@ final class LateEnqueueStorage implements ZfaOutboxStorage {
   }
 
   @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+
+  @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
 
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// A [ZfaOutboxStorage] that counts the calls an enqueue makes, so the cost of
+/// the write path is asserted instead of assumed (ZFC-C1, #153).
+///
+/// [writes] is what the acceptance criterion bounds: the write primitives, not
+/// the lookups. A backend that answered an enqueue by reading and rewriting the
+/// whole queue would show up as a [readPendingCalls] above zero.
+final class CountingOutboxStorage implements ZfaOutboxStorage {
+  final InMemoryOutboxStorage _inner = InMemoryOutboxStorage();
+
+  int findByKeyCalls = 0;
+  int upsertCalls = 0;
+  int enqueueCalls = 0;
+  int readPendingCalls = 0;
+  int readDueCalls = 0;
+  int stampCalls = 0;
+  int markDeliveredCalls = 0;
+
+  /// The write primitives, whatever path reached them.
+  int get writes =>
+      enqueueCalls + upsertCalls + stampCalls + markDeliveredCalls;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) {
+    enqueueCalls++;
+    return _inner.enqueue(entry);
+  }
+
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) {
+    upsertCalls++;
+    return _inner.upsert(entry);
+  }
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) {
+    findByKeyCalls++;
+    return _inner.findByKey(entityType, entityKeyWire);
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() {
+    readPendingCalls++;
+    return _inner.readPending();
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) {
+    readDueCalls++;
+    return _inner.readDue(nowMillis, limit: limit);
+  }
+
+  @override
+  Future<void> markDelivered(String entryId) {
+    markDeliveredCalls++;
+    return _inner.markDelivered(entryId);
+  }
+
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) {
+    stampCalls++;
+    return _inner.stampAttempt(
+      entryIds,
+      attemptDelta: attemptDelta,
+      nextRetryAtMillis: nextRetryAtMillis,
+      lastError: lastError,
+    );
+  }
 
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();

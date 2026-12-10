@@ -5,6 +5,7 @@ import 'package:zuraffa_core/runtime.dart';
 
 import 'zfa_sync_drain_policy.dart';
 import 'zfa_sync_outbox.dart';
+import 'zfa_sync_transport.dart';
 
 /// The driver a [ZfaSyncOutbox] was missing (ZFC-013, issue #110).
 ///
@@ -21,21 +22,30 @@ import 'zfa_sync_outbox.dart';
 ///   outbox, so the queue drains as soon as an entry is queued — no timer and
 ///   no poll in between. Waking [scheduledTick] on an interval is the host's
 ///   timer; the worker implements the wait, not the schedule.
-/// - **What the remote side holds**, through the `remotePatches` loader: the
-///   patches the server applied since the shared base, which
-///   [ZfaSyncOutbox.flush] three-way merges against the queue.
+/// - **What the remote side holds and how a patch reaches it**, through the
+///   [ZfaSyncTransport] port: [tick] reads the remote patches, merges them into
+///   the queue and pushes the merged batch, so one tick is the whole loop
+///   (ZFC-C1, #153). The port has no implementation here — a transport that
+///   speaks HTTP belongs to a layer that may import an HTTP client.
 /// - **What a failed drain costs**, in durable retry state: a transient failure
-///   stamps every still-pending entry with its next attempt, the instant it
-///   becomes due again (the clock's now plus the policy's backoff) and the
-///   failure message, so the queue survives a process restart with its backoff
-///   intact instead of retrying in a tight loop. A non-retryable failure is
-///   left due immediately: it will not get better with time, and a growing
-///   wait would gate every healthy entry queued behind it.
+///   — a merge conflict, a rejected push or a transport that threw — stamps
+///   every still-pending entry with its next attempt, the instant it becomes
+///   due again (the clock's now plus the policy's backoff) and the failure
+///   message, so the queue survives a process restart with its backoff intact
+///   instead of retrying in a tight loop. A non-retryable failure is left due
+///   immediately: it will not get better with time, and a growing wait would
+///   gate every healthy entry queued behind it.
 ///
 /// Every outcome is a `Result`: [tick] returns the outbox's own typed failure
-/// and converts a throwing storage backend through `AppFailure.from`, so a
+/// and converts a throwing backend or transport through `AppFailure.from`, so a
 /// caller branches on the failure instead of catching (AGENTS.md rule 4). A
-/// failed drain never clears the queue — a lost patch is silent data loss.
+/// failed drain never clears the queue — a lost patch is silent data loss — and
+/// the entries are retired only after the transport accepted their patches.
+///
+/// [tick] is safe to call concurrently: a second call while one is in flight
+/// returns that same drain instead of starting a parallel one, so two ticks
+/// cannot interleave their stamp operations. A coordinator that composes
+/// several workers (one per entity type) over one transport relies on it.
 ///
 /// Time comes from the `ClockService` the worker is given and never from
 /// `DateTime.now`, so a `ZfaVirtualClock` (through the host's `ClockService`
@@ -46,8 +56,12 @@ import 'zfa_sync_outbox.dart';
 /// otherwise the drain order comes from one clock and the retry schedule from
 /// the other.
 final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
-  /// Creates a worker draining [_outbox] on [_policy], reading the remote side
-  /// through [_remotePatches] and time from [_clock].
+  /// Creates a worker draining [_outbox] on [_policy], talking to the remote
+  /// side through [_transport] and reading time from [_clock].
+  ///
+  /// [pageSize] caps how many entries one drain resolves, so a queue of
+  /// thousands drains in bounded pages instead of one unbounded decode; `null`
+  /// drains everything due in the tick.
   ///
   /// A policy that [ZfaSyncDrainPolicy.drainsOnEnqueue] subscribes the worker
   /// to the outbox here, so an [ZfaSyncOutbox.enqueue] drains without an
@@ -55,8 +69,9 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   ZfaSyncWorker({
     required this._outbox,
     required this._clock,
-    required this._remotePatches,
+    required this._transport,
     this._policy = const ZfaSyncDrainPolicy.manual(),
+    this.pageSize,
   }) {
     if (_policy.drainsOnEnqueue) {
       _stopDrainingOnEnqueue = _outbox.onEnqueued(_drainOnEnqueued);
@@ -65,10 +80,31 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
 
   final ZfaSyncOutbox<T, K> _outbox;
   final ClockService _clock;
-  final Future<Map<K, ZorphyPatch<T>>> Function() _remotePatches;
+  final ZfaSyncTransport<T, K> _transport;
   final ZfaSyncDrainPolicy _policy;
 
+  /// How many entries one drain resolves, or `null` for every due entry.
+  ///
+  /// A page bounds the decode a tick pays for, so a queue of thousands drains
+  /// in bounded passes instead of one unbounded read.
+  final int? pageSize;
+
   void Function()? _stopDrainingOnEnqueue;
+
+  /// Whether an enqueue arrived while a drain was in flight.
+  ///
+  /// A second [tick] during a drain hands back the in-flight future instead of
+  /// starting another, so the enqueue's notification would be lost; the flag
+  /// remembers it and [_drainOnce] drains once more when the current drain
+  /// ends. A burst of enqueues coalesces into that one extra drain.
+  bool _drainRequested = false;
+
+  /// The drain this worker has in flight, or `null` when it is idle.
+  ///
+  /// A second [tick] during a drain answers from this field instead of starting
+  /// another, so a worker's stamp operations are never interleaved with its
+  /// own.
+  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>>? _inFlight;
 
   /// The cadence this worker drains on.
   ZfaSyncDrainPolicy get policy => _policy;
@@ -81,47 +117,30 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   void dispose() {
     _stopDrainingOnEnqueue?.call();
     _stopDrainingOnEnqueue = null;
+    _drainRequested = false;
   }
 
-  /// Drains the queue once, now.
+  /// Drains the queue once, now: read the remote patches, merge the due queue,
+  /// push the merged batch, then retire it.
   ///
   /// Entries whose persisted retry instant is still in the future are left
   /// pending by the outbox (they are not due yet), so a tick after a failure
   /// costs nothing until the backoff has elapsed on the clock. An empty queue
-  /// costs nothing either: the remote loader is not called at all.
+  /// costs nothing either: the transport is not called at all.
   ///
-  /// Never throws: a typed outbox failure is returned as an `Err`, and a
-  /// throwing backend is normalized through [AppFailure.from] into an `Err`
-  /// carrying an `UnexpectedFailure`. Either way the queue is kept and its
-  /// retry state is stamped, so the next due tick retries the same patches.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> tick() async {
-    try {
-      if (await _outbox.isEmpty) {
-        // Nothing queued, so nothing to merge and nothing to ask the remote
-        // side about: a scheduled tick on an idle outbox is a local read.
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(
-          <K, ZorphyPatch<T>>{},
-        );
-      }
-      final remote = await _remotePatches();
-      // Read the clock AFTER the load: the flush's due instant and the stamped
-      // retry both start at the moment the drain decides, so an entry that fell
-      // due while the load ran is drained now instead of waiting a whole
-      // further interval, and the stamped backoff is not short by the load.
-      final nowMillis = _clock.now().millisecondsSinceEpoch;
-      final outcome = await _outbox.flush(remote, dueAtMillis: nowMillis);
-      if (outcome is Err<Map<K, ZorphyPatch<T>>, AppFailure>) {
-        await _stampRetry(outcome.failure, nowMillis);
-      }
-      return outcome;
-    } on Object catch (error, stackTrace) {
-      // A backend that throws is a boundary, not an escape hatch: convert it,
-      // and hand the caller the same typed `AppFailure` every other failure
-      // path reports.
-      final failure = AppFailure.from(error, stackTrace);
-      await _stampRetry(failure, _clock.now().millisecondsSinceEpoch);
-      return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
-    }
+  /// Concurrent calls share the in-flight drain: the second caller awaits the
+  /// drain already running instead of starting a parallel one.
+  ///
+  /// Never throws: a typed outbox or transport failure is returned as an `Err`,
+  /// and a throwing backend is normalized through [AppFailure.from] into an
+  /// `Err` carrying an `UnexpectedFailure`. Either way the patches stay queued
+  /// and their retry state is stamped, so the next due tick retries them.
+  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> tick() {
+    final inFlight = _inFlight;
+    if (inFlight != null) return inFlight;
+    final started = _drainOnce();
+    _inFlight = started;
+    return started;
   }
 
   /// Waits out the policy's `tickDelay` on `ClockService`, then [tick]s once.
@@ -143,7 +162,99 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// branch — and a failure that needs acting on is still readable from the
   /// queue's stamped retry state.
   void _drainOnEnqueued() {
+    if (_inFlight != null) {
+      // tick() would answer with the in-flight future and this enqueue would
+      // never drain; remember it and drain again when the current one ends.
+      _drainRequested = true;
+      return;
+    }
     unawaited(tick());
+  }
+
+  /// Runs one drain and clears [_inFlight] however it ends, so a worker whose
+  /// drain failed is idle again for the next tick.
+  ///
+  /// A drain an enqueue requested while this one was running starts here, once
+  /// this one has ended: the enqueue saw the in-flight drain and could not
+  /// start it itself.
+  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _drainOnce() async {
+    try {
+      return await _runTick();
+    } finally {
+      _inFlight = null;
+      if (_drainRequested) {
+        _drainRequested = false;
+        unawaited(tick());
+      }
+    }
+  }
+
+  /// The drain itself: merge, push, retire — stamping retry state on whichever
+  /// step failed.
+  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _runTick() async {
+    try {
+      if (await _outbox.isEmpty) {
+        // Nothing queued, so nothing to merge and nothing to ask the remote
+        // side about: a scheduled tick on an idle outbox is a local read.
+        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(
+          <K, ZorphyPatch<T>>{},
+        );
+      }
+      final remote = await _transport.remotePatches();
+      // Read the clock AFTER the load: the flush's due instant and the stamped
+      // retry both start at the moment the drain decides, so an entry that fell
+      // due while the load ran is drained now instead of waiting a whole
+      // further interval, and the stamped backoff is not short by the load.
+      final nowMillis = _clock.now().millisecondsSinceEpoch;
+      switch (remote) {
+        case Err<Map<K, ZorphyPatch<T>>, AppFailure>(:final failure):
+          // A transport that cannot say what the server holds is the same
+          // failure class as a rejected push: nothing may be retired, and the
+          // queue waits out a backoff instead of retrying in a tight loop.
+          await _stampRetry(failure, nowMillis);
+          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+        case Ok<Map<K, ZorphyPatch<T>>, AppFailure>(:final value):
+          return await _pushResolved(value, nowMillis);
+      }
+    } on Object catch (error, stackTrace) {
+      // A backend or transport that throws is a boundary, not an escape hatch:
+      // convert it, and hand the caller the same typed `AppFailure` every other
+      // failure path reports.
+      final failure = AppFailure.from(error, stackTrace);
+      await _stampRetry(failure, _clock.now().millisecondsSinceEpoch);
+      return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+    }
+  }
+
+  /// Merges the queue against [remote], pushes the merged batch and retires it
+  /// only once the push was accepted.
+  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _pushResolved(
+    Map<K, ZorphyPatch<T>> remote,
+    int nowMillis,
+  ) async {
+    final resolution = await _outbox.resolve(
+      remote,
+      dueAtMillis: nowMillis,
+      limit: pageSize,
+    );
+    switch (resolution) {
+      case Err<ZfaOutboxDrain<T, K>, AppFailure>(:final failure):
+        await _stampRetry(failure, nowMillis);
+        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+      case Ok<ZfaOutboxDrain<T, K>, AppFailure>(:final value):
+        final pushed = await _transport.push(value.patches);
+        switch (pushed) {
+          case Err<void, AppFailure>(:final failure):
+            await _stampRetry(failure, nowMillis);
+            return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+          case Ok<void, AppFailure>():
+            // Retire only what the transport accepted: a rejected push above
+            // leaves every patch queued, which is the difference between a
+            // retry and silent data loss.
+            await _outbox.retire(value);
+            return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
+        }
+    }
   }
 
   /// Stamps the queue's durable retry state after [failure], best effort.

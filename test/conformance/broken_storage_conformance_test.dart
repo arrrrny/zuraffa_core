@@ -220,7 +220,16 @@ abstract final class _On {
 
   static const outboxEnqueue =
       'ZfaOutboxStorage conformance suite enqueues pending entries in FIFO '
-      'order, marks delivered, replaces pending, and compacts delivered';
+      'order, upserts by key, marks delivered, and compacts delivered';
+  static const outboxFind =
+      'ZfaOutboxStorage conformance suite finds a queued entry by its key, '
+      'scoped to the entity type and blind to key-map order';
+  static const outboxStamp =
+      'ZfaOutboxStorage conformance suite stamps retry state on the named ids '
+      'only, carrying a late entry over';
+  static const outboxDue =
+      'ZfaOutboxStorage conformance suite serves the due entries in FIFO order '
+      'and caps them at the limit';
   static const outboxReopen =
       'ZfaOutboxStorage conformance suite persists pending entries and '
       'delivered tombstones across handle close and reopen';
@@ -1597,18 +1606,56 @@ void main() {
         expected: [_On.outboxEnqueue],
       );
     });
-    test('ignores replacePending', () async {
+    test('never finds a queued key from findByKey', () async {
       _expectRejected(
-        await run(_IgnoresReplacePending.new),
-        'ignores replacePending',
-        expected: [_On.outboxEnqueue],
+        await run(_IgnoresFindByKey.new),
+        'never finds a queued key from findByKey',
+        expected: [_On.outboxFind, _On.outboxEnqueue],
       );
     });
-    test('appends on replacePending instead of replacing', () async {
+    test(
+      'matches findByKey on the key alone, ignoring the entity type',
+      () async {
+        _expectRejected(
+          await run(_IgnoresFindByKeyEntityType.new),
+          'matches findByKey on the key alone, ignoring the entity type',
+          expected: [_On.outboxFind],
+        );
+      },
+    );
+    test('appends on upsert instead of replacing the entry it holds', () async {
       _expectRejected(
-        await run(_AppendsOnReplace.new),
-        'appends on replacePending instead of replacing',
-        expected: [_On.outboxEnqueue],
+        await run(_AppendsOnUpsert.new),
+        'appends on upsert instead of replacing the entry it holds',
+        expected: [_On.outboxEnqueue, _On.outboxFind],
+      );
+    });
+    test('ignores stampAttempt', () async {
+      _expectRejected(
+        await run(_IgnoresStampAttempt.new),
+        'ignores stampAttempt',
+        expected: [_On.outboxStamp],
+      );
+    });
+    test('stamps every pending entry instead of the named ids', () async {
+      _expectRejected(
+        await run(_StampsEveryPending.new),
+        'stamps every pending entry instead of the named ids',
+        expected: [_On.outboxStamp],
+      );
+    });
+    test('serves not-yet-due entries from readDue', () async {
+      _expectRejected(
+        await run(_IgnoresReadDueInstant.new),
+        'serves not-yet-due entries from readDue',
+        expected: [_On.outboxDue],
+      );
+    });
+    test('ignores the readDue limit', () async {
+      _expectRejected(
+        await run(_IgnoresReadDueLimit.new),
+        'ignores the readDue limit',
+        expected: [_On.outboxDue],
       );
     });
     test('evicts pending entries on compaction', () async {
@@ -1670,11 +1717,11 @@ void main() {
         expected: [_On.outboxEnqueue],
       );
     });
-    test('rewrites an entry on replacePending', () async {
+    test('rewrites an entry on findByKey', () async {
       _expectRejected(
-        await run(_RewritesOnReplace.new),
-        'rewrites an entry on replacePending',
-        expected: [_On.outboxEnqueue],
+        await run(_RewritesOnFind.new),
+        'rewrites an entry on findByKey',
+        expected: [_On.outboxFind],
       );
     });
     test('disturbs pending entries when a delivered id is re-marked on a '
@@ -5267,8 +5314,27 @@ final class _HidesPendingOnFirstRead implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 
@@ -5352,8 +5418,27 @@ final class _DropsEnqueues implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5370,8 +5455,27 @@ final class _ForgetsPending implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5388,8 +5492,27 @@ final class _IgnoresMarkDelivered implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) async {}
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5414,47 +5537,27 @@ final class _ThrowsOnDuplicateDelivery implements ZfaOutboxStorage {
   }
 
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
   @override
-  Future<void> compactDelivered() => _inner.compactDelivered();
-}
-
-/// `replacePending` is a no-op.
-final class _IgnoresReplacePending implements ZfaOutboxStorage {
-  _IgnoresReplacePending(this._inner);
-  final InMemoryOutboxStorage _inner;
-
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
   @override
-  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
   @override
-  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
-  @override
-  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
-  @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) async {}
-  @override
-  Future<void> compactDelivered() => _inner.compactDelivered();
-}
-
-/// `replacePending` appends instead of replacing the pending set.
-final class _AppendsOnReplace implements ZfaOutboxStorage {
-  _AppendsOnReplace(this._inner);
-  final InMemoryOutboxStorage _inner;
-
-  @override
-  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
-  @override
-  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
-  @override
-  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
-  @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) async {
-    for (final entry in entries) {
-      await _inner.enqueue(entry);
-    }
-  }
-
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5471,8 +5574,27 @@ final class _NeverCompactsTombstones implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() async {}
 }
@@ -5489,12 +5611,33 @@ final class _CompactsPending implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() async {
     // BROKEN: pending entries are swept away with the tombstones.
-    await _inner.replacePending(const <ZfaOutboxEntry>[]);
+    for (final entry in await _inner.readPending()) {
+      await _inner.markDelivered(entry.entryId);
+    }
     await _inner.compactDelivered();
   }
 }
@@ -5515,8 +5658,27 @@ final class _ServesLifo implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5535,8 +5697,27 @@ final class _RestampsCreatedAt implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5554,8 +5735,27 @@ final class _RewritesRequestId implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5573,8 +5773,27 @@ final class _DropsEntityType implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5592,8 +5811,27 @@ final class _RewritesPatch implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5614,12 +5852,33 @@ final class _RewritesOnDeliver implements ZfaOutboxStorage {
         .map((e) => e.copyWith(patchWire: const <String, Object?>{}))
         .toList();
     await _inner.markDelivered(entryId);
-    await _inner.replacePending(stillPending);
+    for (final entry in stillPending) {
+      await _inner.upsert(entry);
+    }
   }
 
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -5636,38 +5895,38 @@ final class _RewritesOnOutboxCompact implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
 
   @override
   Future<void> compactDelivered() async {
     final pending = await _inner.readPending();
     await _inner.compactDelivered();
-    await _inner.replacePending(<ZfaOutboxEntry>[
-      for (final entry in pending)
+    for (final entry in pending) {
+      await _inner.upsert(
         entry.copyWith(entityKeyWire: const <String, Object?>{}),
-    ]);
+      );
+    }
   }
-}
-
-/// `replacePending` stores the entries with their request ids rewritten.
-final class _RewritesOnReplace implements ZfaOutboxStorage {
-  _RewritesOnReplace(this._inner);
-  final InMemoryOutboxStorage _inner;
-
-  @override
-  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
-  @override
-  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
-  @override
-  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
-  @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(<ZfaOutboxEntry>[
-        for (final entry in entries) entry.copyWith(requestId: 'reqcoalesced'),
-      ]);
-  @override
-  Future<void> compactDelivered() => _inner.compactDelivered();
 }
 
 /// On a REOPENED handle, re-marking an id that was already delivered is not
@@ -5687,18 +5946,36 @@ final class _DisturbsPendingOnRedeliver implements ZfaOutboxStorage {
   @override
   Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
   @override
-  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
 
   @override
   Future<void> compactDelivered() async {
     // The vacuum rebuilds the pending view, so the hidden entries return.
-    await _inner.replacePending(<ZfaOutboxEntry>[
-      ..._hidden,
-      ...await _inner.readPending(),
-    ]);
+    for (final entry in _hidden) {
+      await _inner.upsert(entry);
+    }
     _hidden = const <ZfaOutboxEntry>[];
     await _inner.compactDelivered();
   }
@@ -5709,7 +5986,9 @@ final class _DisturbsPendingOnRedeliver implements ZfaOutboxStorage {
     if (reopened) {
       // BROKEN: a re-marked delivery evicts the entries still pending.
       _hidden = await _inner.readPending();
-      await _inner.replacePending(const <ZfaOutboxEntry>[]);
+      for (final entry in _hidden) {
+        await _inner.markDelivered(entry.entryId);
+      }
     }
   }
 }
@@ -5732,17 +6011,35 @@ final class _CompactsPendingOnReopen implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
 
   @override
   Future<void> compactDelivered() async {
     final pending = await _inner.readPending();
     await _inner.compactDelivered();
-    if (reopened) {
-      await _inner.replacePending(
-        pending.isEmpty ? const <ZfaOutboxEntry>[] : pending.skip(1).toList(),
-      );
+    if (reopened && pending.isNotEmpty) {
+      // BROKEN: the vacuum ran over the live set and dropped its oldest row.
+      await _inner.markDelivered(pending.first.entryId);
     }
   }
 }
@@ -5771,8 +6068,343 @@ final class _LosesOutboxFieldOnReopen implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `findByKey` never finds the row that is queued.
+final class _IgnoresFindByKey implements ZfaOutboxStorage {
+  _IgnoresFindByKey(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) async => null;
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `findByKey` matches the key alone, ignoring the entry type it is scoped to.
+final class _IgnoresFindByKeyEntityType implements ZfaOutboxStorage {
+  _IgnoresFindByKeyEntityType(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) async {
+    // BROKEN: the type is dropped, so another type's row answers this key.
+    for (final entry in await _inner.readPending()) {
+      if (zfaOutboxKeyDigest(entry.entityKeyWire) ==
+          zfaOutboxKeyDigest(entityKeyWire)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) async =>
+      _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `findByKey` serves the queued entry with its request id rewritten.
+final class _RewritesOnFind implements ZfaOutboxStorage {
+  _RewritesOnFind(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) async {
+    final found = await _inner.findByKey(entityType, entityKeyWire);
+    // BROKEN: the row it serves is not the row it holds.
+    return found?.copyWith(requestId: 'reqrewritten');
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `upsert` appends a second row for an entry it already holds.
+final class _AppendsOnUpsert implements ZfaOutboxStorage {
+  _AppendsOnUpsert(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) =>
+      _inner.upsert(entry.copyWith(entryId: '${entry.entryId}+appended'));
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `stampAttempt` is a no-op.
+final class _IgnoresStampAttempt implements ZfaOutboxStorage {
+  _IgnoresStampAttempt(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) async {}
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `stampAttempt` stamps every pending entry instead of the ids it was given.
+final class _StampsEveryPending implements ZfaOutboxStorage {
+  _StampsEveryPending(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) async {
+    // BROKEN: the named ids are ignored, so an entry queued after the caller
+    // read the queue is stamped too.
+    await _inner.stampAttempt(
+      <String>[for (final entry in await _inner.readPending()) entry.entryId],
+      attemptDelta: attemptDelta,
+      nextRetryAtMillis: nextRetryAtMillis,
+      lastError: lastError,
+    );
+  }
+
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `readDue` ignores the due instant and serves the whole queue.
+final class _IgnoresReadDueInstant implements ZfaOutboxStorage {
+  _IgnoresReadDueInstant(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) async {
+    // BROKEN: a backoff is ignored, so an entry waiting it out drains early.
+    final pending = await _inner.readPending();
+    return limit == null ? pending : pending.take(limit).toList();
+  }
+
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+/// `readDue` ignores the limit and serves every due entry.
+final class _IgnoresReadDueLimit implements ZfaOutboxStorage {
+  _IgnoresReadDueLimit(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis);
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -7333,8 +7965,27 @@ final class _SeededOutbox implements ZfaOutboxStorage {
   @override
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) =>
-      _inner.replacePending(entries);
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
 }
@@ -7365,10 +8016,33 @@ final class _SeedsFreshOutbox implements ZfaOutboxStorage {
   }
 
   @override
-  Future<void> replacePending(List<ZfaOutboxEntry> entries) {
+  Future<void> upsert(ZfaOutboxEntry entry) {
     _written = true;
-    return _inner.replacePending(entries);
+    return _inner.upsert(entry);
   }
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
 
   @override
   Future<List<ZfaOutboxEntry>> readPending() async => _written
