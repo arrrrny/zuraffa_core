@@ -386,12 +386,20 @@ final class ProductPatch implements ZorphyPatch<Product> {
 class ProductMockData {
   ProductMockData._();
 
-  static Product single({int seed = 0}) {
+  static Product single({int seed = 0, int depth = 0}) {
     return Product.fromTrusted(
       id: 'id-${seed}',
       name: 'name-${seed}',
       price: (seed % 97 + 601).toDouble() + 0.5,
     );
+  }
+
+  static Product? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<Product> list({int count = 10}) {
@@ -651,8 +659,11 @@ final class _ProductDescriptor implements ZorphySingleKeyDescriptor<Product> {
     return entity.toWire();
   }
 
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) {
-    return Product.fromWire(raw);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return Product.fromWire(raw, mode: mode);
   }
 
   Object principalKeyOf(Product entity) {

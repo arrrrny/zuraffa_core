@@ -289,6 +289,15 @@ final class _NoCachePolicyCopyWith implements NoCachePolicyCopyWith {
 }
 
 final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const CacheFirstPolicy({this.ttl});
+
   const CacheFirstPolicy.fromTrusted({this.ttl});
 
   final Duration? ttl;
@@ -448,6 +457,15 @@ final class _CacheFirstPolicyCopyWith implements CacheFirstPolicyCopyWith {
 }
 
 final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const NetworkFirstPolicy({this.ttl});
+
   const NetworkFirstPolicy.fromTrusted({this.ttl});
 
   final Duration? ttl;
@@ -608,6 +626,15 @@ final class _NetworkFirstPolicyCopyWith implements NetworkFirstPolicyCopyWith {
 
 final class StaleWhileRevalidatePolicy extends CachePolicy
     implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const StaleWhileRevalidatePolicy({required this.maxAge});
+
   const StaleWhileRevalidatePolicy.fromTrusted({required this.maxAge});
 
   final Duration maxAge;
@@ -770,14 +797,22 @@ final class _StaleWhileRevalidatePolicyCopyWith
 class CachePolicyMockData {
   CachePolicyMockData._();
 
-  static CachePolicy single({int seed = 0}) {
+  static CachePolicy single({int seed = 0, int depth = 0}) {
     return switch (seed % 4) {
-      0 => NoCachePolicyMockData.single(seed: seed),
-      1 => CacheFirstPolicyMockData.single(seed: seed),
-      2 => NetworkFirstPolicyMockData.single(seed: seed),
-      3 => StaleWhileRevalidatePolicyMockData.single(seed: seed),
+      0 => NoCachePolicyMockData.single(seed: seed, depth: depth),
+      1 => CacheFirstPolicyMockData.single(seed: seed, depth: depth),
+      2 => NetworkFirstPolicyMockData.single(seed: seed, depth: depth),
+      3 => StaleWhileRevalidatePolicyMockData.single(seed: seed, depth: depth),
       _ => throw StateError('seed outside the rotation'),
     };
+  }
+
+  static CachePolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<CachePolicy> list({int count = 10}) {
@@ -788,8 +823,16 @@ class CachePolicyMockData {
 class NoCachePolicyMockData {
   NoCachePolicyMockData._();
 
-  static NoCachePolicy single({int seed = 0}) {
+  static NoCachePolicy single({int seed = 0, int depth = 0}) {
     return const NoCachePolicy();
+  }
+
+  static NoCachePolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<NoCachePolicy> list({int count = 10}) {
@@ -800,8 +843,16 @@ class NoCachePolicyMockData {
 class CacheFirstPolicyMockData {
   CacheFirstPolicyMockData._();
 
-  static CacheFirstPolicy single({int seed = 0}) {
+  static CacheFirstPolicy single({int seed = 0, int depth = 0}) {
     return CacheFirstPolicy.fromTrusted(ttl: Duration(hours: seed + 180));
+  }
+
+  static CacheFirstPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<CacheFirstPolicy> list({int count = 10}) {
@@ -815,8 +866,16 @@ class CacheFirstPolicyMockData {
 class NetworkFirstPolicyMockData {
   NetworkFirstPolicyMockData._();
 
-  static NetworkFirstPolicy single({int seed = 0}) {
+  static NetworkFirstPolicy single({int seed = 0, int depth = 0}) {
     return NetworkFirstPolicy.fromTrusted(ttl: Duration(hours: seed + 180));
+  }
+
+  static NetworkFirstPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<NetworkFirstPolicy> list({int count = 10}) {
@@ -830,10 +889,21 @@ class NetworkFirstPolicyMockData {
 class StaleWhileRevalidatePolicyMockData {
   StaleWhileRevalidatePolicyMockData._();
 
-  static StaleWhileRevalidatePolicy single({int seed = 0}) {
+  static StaleWhileRevalidatePolicy single({int seed = 0, int depth = 0}) {
     return StaleWhileRevalidatePolicy.fromTrusted(
       maxAge: Duration(hours: seed + 675),
     );
+  }
+
+  static StaleWhileRevalidatePolicy? maybeSingle({
+    int seed = 0,
+    int depth = 0,
+  }) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<StaleWhileRevalidatePolicy> list({int count = 10}) {

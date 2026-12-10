@@ -408,6 +408,15 @@ final class _InMemoryPersistenceDescriptorCopyWith
 
 final class HiveCePersistenceDescriptor extends ZfaPersistenceDescriptor
     implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const HiveCePersistenceDescriptor({required this.boxName});
+
   const HiveCePersistenceDescriptor.fromTrusted({required this.boxName});
 
   final String boxName;
@@ -570,6 +579,21 @@ final class _HiveCePersistenceDescriptorCopyWith
 
 final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
     implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const SqlitePersistenceDescriptor({
+    this.tasksTable = 'zfa_tasks',
+    this.checkpointsTable = 'zfa_task_checkpoints',
+    this.idempotencyTable = 'zfa_idempotency',
+    this.journalTable = 'zfa_wal_journal',
+    this.outboxTable = 'zfa_sync_outbox',
+  });
+
   const SqlitePersistenceDescriptor.fromTrusted({
     required this.tasksTable,
     required this.checkpointsTable,
@@ -854,6 +878,18 @@ final class _SqlitePersistenceDescriptorCopyWith
 
 final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
     implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const FileWalPersistenceDescriptor({
+    required this.directoryPath,
+    this.schemaVersion = 1,
+  });
+
   const FileWalPersistenceDescriptor.fromTrusted({
     required this.directoryPath,
     required this.schemaVersion,
@@ -1029,14 +1065,28 @@ final class _FileWalPersistenceDescriptorCopyWith
 class ZfaPersistenceDescriptorMockData {
   ZfaPersistenceDescriptorMockData._();
 
-  static ZfaPersistenceDescriptor single({int seed = 0}) {
+  static ZfaPersistenceDescriptor single({int seed = 0, int depth = 0}) {
     return switch (seed % 4) {
-      0 => InMemoryPersistenceDescriptorMockData.single(seed: seed),
-      1 => HiveCePersistenceDescriptorMockData.single(seed: seed),
-      2 => SqlitePersistenceDescriptorMockData.single(seed: seed),
-      3 => FileWalPersistenceDescriptorMockData.single(seed: seed),
+      0 => InMemoryPersistenceDescriptorMockData.single(
+        seed: seed,
+        depth: depth,
+      ),
+      1 => HiveCePersistenceDescriptorMockData.single(seed: seed, depth: depth),
+      2 => SqlitePersistenceDescriptorMockData.single(seed: seed, depth: depth),
+      3 => FileWalPersistenceDescriptorMockData.single(
+        seed: seed,
+        depth: depth,
+      ),
       _ => throw StateError('seed outside the rotation'),
     };
+  }
+
+  static ZfaPersistenceDescriptor? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaPersistenceDescriptor> list({int count = 10}) {
@@ -1050,8 +1100,19 @@ class ZfaPersistenceDescriptorMockData {
 class InMemoryPersistenceDescriptorMockData {
   InMemoryPersistenceDescriptorMockData._();
 
-  static InMemoryPersistenceDescriptor single({int seed = 0}) {
+  static InMemoryPersistenceDescriptor single({int seed = 0, int depth = 0}) {
     return const InMemoryPersistenceDescriptor();
+  }
+
+  static InMemoryPersistenceDescriptor? maybeSingle({
+    int seed = 0,
+    int depth = 0,
+  }) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<InMemoryPersistenceDescriptor> list({int count = 10}) {
@@ -1065,8 +1126,19 @@ class InMemoryPersistenceDescriptorMockData {
 class HiveCePersistenceDescriptorMockData {
   HiveCePersistenceDescriptorMockData._();
 
-  static HiveCePersistenceDescriptor single({int seed = 0}) {
+  static HiveCePersistenceDescriptor single({int seed = 0, int depth = 0}) {
     return HiveCePersistenceDescriptor.fromTrusted(boxName: 'boxname-${seed}');
+  }
+
+  static HiveCePersistenceDescriptor? maybeSingle({
+    int seed = 0,
+    int depth = 0,
+  }) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<HiveCePersistenceDescriptor> list({int count = 10}) {
@@ -1080,7 +1152,7 @@ class HiveCePersistenceDescriptorMockData {
 class SqlitePersistenceDescriptorMockData {
   SqlitePersistenceDescriptorMockData._();
 
-  static SqlitePersistenceDescriptor single({int seed = 0}) {
+  static SqlitePersistenceDescriptor single({int seed = 0, int depth = 0}) {
     return SqlitePersistenceDescriptor.fromTrusted(
       tasksTable: 'taskstable-${seed}',
       checkpointsTable: 'checkpointstable-${seed}',
@@ -1088,6 +1160,17 @@ class SqlitePersistenceDescriptorMockData {
       journalTable: 'journaltable-${seed}',
       outboxTable: 'outboxtable-${seed}',
     );
+  }
+
+  static SqlitePersistenceDescriptor? maybeSingle({
+    int seed = 0,
+    int depth = 0,
+  }) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<SqlitePersistenceDescriptor> list({int count = 10}) {
@@ -1101,11 +1184,22 @@ class SqlitePersistenceDescriptorMockData {
 class FileWalPersistenceDescriptorMockData {
   FileWalPersistenceDescriptorMockData._();
 
-  static FileWalPersistenceDescriptor single({int seed = 0}) {
+  static FileWalPersistenceDescriptor single({int seed = 0, int depth = 0}) {
     return FileWalPersistenceDescriptor.fromTrusted(
       directoryPath: 'directorypath-${seed}',
       schemaVersion: seed % 97 + 327,
     );
+  }
+
+  static FileWalPersistenceDescriptor? maybeSingle({
+    int seed = 0,
+    int depth = 0,
+  }) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<FileWalPersistenceDescriptor> list({int count = 10}) {
@@ -1478,12 +1572,20 @@ final class _LazySingletonPolicyCopyWith
 class ZfaSingletonPolicyMockData {
   ZfaSingletonPolicyMockData._();
 
-  static ZfaSingletonPolicy single({int seed = 0}) {
+  static ZfaSingletonPolicy single({int seed = 0, int depth = 0}) {
     return switch (seed % 2) {
-      0 => EagerSingletonPolicyMockData.single(seed: seed),
-      1 => LazySingletonPolicyMockData.single(seed: seed),
+      0 => EagerSingletonPolicyMockData.single(seed: seed, depth: depth),
+      1 => LazySingletonPolicyMockData.single(seed: seed, depth: depth),
       _ => throw StateError('seed outside the rotation'),
     };
+  }
+
+  static ZfaSingletonPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaSingletonPolicy> list({int count = 10}) {
@@ -1497,8 +1599,16 @@ class ZfaSingletonPolicyMockData {
 class EagerSingletonPolicyMockData {
   EagerSingletonPolicyMockData._();
 
-  static EagerSingletonPolicy single({int seed = 0}) {
+  static EagerSingletonPolicy single({int seed = 0, int depth = 0}) {
     return const EagerSingletonPolicy();
+  }
+
+  static EagerSingletonPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<EagerSingletonPolicy> list({int count = 10}) {
@@ -1512,8 +1622,16 @@ class EagerSingletonPolicyMockData {
 class LazySingletonPolicyMockData {
   LazySingletonPolicyMockData._();
 
-  static LazySingletonPolicy single({int seed = 0}) {
+  static LazySingletonPolicy single({int seed = 0, int depth = 0}) {
     return const LazySingletonPolicy();
+  }
+
+  static LazySingletonPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<LazySingletonPolicy> list({int count = 10}) {
@@ -1889,12 +2007,20 @@ final class _DeferRecoveryPolicyCopyWith
 class ZfaRecoveryPolicyMockData {
   ZfaRecoveryPolicyMockData._();
 
-  static ZfaRecoveryPolicy single({int seed = 0}) {
+  static ZfaRecoveryPolicy single({int seed = 0, int depth = 0}) {
     return switch (seed % 2) {
-      0 => RecoverOnStartupPolicyMockData.single(seed: seed),
-      1 => DeferRecoveryPolicyMockData.single(seed: seed),
+      0 => RecoverOnStartupPolicyMockData.single(seed: seed, depth: depth),
+      1 => DeferRecoveryPolicyMockData.single(seed: seed, depth: depth),
       _ => throw StateError('seed outside the rotation'),
     };
+  }
+
+  static ZfaRecoveryPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaRecoveryPolicy> list({int count = 10}) {
@@ -1908,8 +2034,16 @@ class ZfaRecoveryPolicyMockData {
 class RecoverOnStartupPolicyMockData {
   RecoverOnStartupPolicyMockData._();
 
-  static RecoverOnStartupPolicy single({int seed = 0}) {
+  static RecoverOnStartupPolicy single({int seed = 0, int depth = 0}) {
     return const RecoverOnStartupPolicy();
+  }
+
+  static RecoverOnStartupPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<RecoverOnStartupPolicy> list({int count = 10}) {
@@ -1923,8 +2057,16 @@ class RecoverOnStartupPolicyMockData {
 class DeferRecoveryPolicyMockData {
   DeferRecoveryPolicyMockData._();
 
-  static DeferRecoveryPolicy single({int seed = 0}) {
+  static DeferRecoveryPolicy single({int seed = 0, int depth = 0}) {
     return const DeferRecoveryPolicy();
+  }
+
+  static DeferRecoveryPolicy? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<DeferRecoveryPolicy> list({int count = 10}) {
@@ -1936,6 +2078,20 @@ class DeferRecoveryPolicyMockData {
 }
 
 final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaTaskRecoveryOutcome({
+    required this.taskId,
+    required this.taskName,
+    required this.durationMillis,
+    this.failureWire,
+  });
+
   ZfaTaskRecoveryOutcome.fromTrusted({
     required this.taskId,
     required this.taskName,
@@ -2219,13 +2375,21 @@ final class _ZfaTaskRecoveryOutcomeCopyWith
 class ZfaTaskRecoveryOutcomeMockData {
   ZfaTaskRecoveryOutcomeMockData._();
 
-  static ZfaTaskRecoveryOutcome single({int seed = 0}) {
+  static ZfaTaskRecoveryOutcome single({int seed = 0, int depth = 0}) {
     return ZfaTaskRecoveryOutcome.fromTrusted(
       taskId: 'taskid-${seed}',
       taskName: 'taskname-${seed}',
       durationMillis: seed % 97 + 858,
       failureWire: {},
     );
+  }
+
+  static ZfaTaskRecoveryOutcome? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaTaskRecoveryOutcome> list({int count = 10}) {
@@ -2237,6 +2401,19 @@ class ZfaTaskRecoveryOutcomeMockData {
 }
 
 final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaDiBootstrapDescriptor({
+    required this.entrypoint,
+    required this.singletonPolicy,
+    required this.recoveryPolicy,
+  });
+
   const ZfaDiBootstrapDescriptor.fromTrusted({
     required this.entrypoint,
     required this.singletonPolicy,
@@ -2526,10 +2703,18 @@ final class _ZfaDiBootstrapDescriptorCopyWith
 class ZfaDiBootstrapDescriptorMockData {
   ZfaDiBootstrapDescriptorMockData._();
 
-  static ZfaDiBootstrapDescriptor single({int seed = 0}) {
+  static ZfaDiBootstrapDescriptor single({int seed = 0, int depth = 0}) {
     throw UnsupportedError(
       'ZfaDiBootstrapDescriptorMockData has no seedable value: singletonPolicy is ZfaSingletonPolicy, which this emitter cannot seed',
     );
+  }
+
+  static ZfaDiBootstrapDescriptor? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaDiBootstrapDescriptor> list({int count = 10}) {
@@ -2541,6 +2726,18 @@ class ZfaDiBootstrapDescriptorMockData {
 }
 
 final class ZfaTestingContract implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaTestingContract({
+    this.injectFakes = true,
+    this.deterministicClock = true,
+  });
+
   const ZfaTestingContract.fromTrusted({
     required this.injectFakes,
     required this.deterministicClock,
@@ -2728,11 +2925,19 @@ final class _ZfaTestingContractCopyWith implements ZfaTestingContractCopyWith {
 class ZfaTestingContractMockData {
   ZfaTestingContractMockData._();
 
-  static ZfaTestingContract single({int seed = 0}) {
+  static ZfaTestingContract single({int seed = 0, int depth = 0}) {
     return ZfaTestingContract.fromTrusted(
       injectFakes: (seed + 77) % 2 == 0,
       deterministicClock: seed.isEven,
     );
+  }
+
+  static ZfaTestingContract? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaTestingContract> list({int count = 10}) {
@@ -2744,6 +2949,18 @@ class ZfaTestingContractMockData {
 }
 
 final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaWidgetBridgeDescriptor({
+    required this.mountPoint,
+    this.hotReload = true,
+  });
+
   const ZfaWidgetBridgeDescriptor.fromTrusted({
     required this.mountPoint,
     required this.hotReload,
@@ -2932,11 +3149,19 @@ final class _ZfaWidgetBridgeDescriptorCopyWith
 class ZfaWidgetBridgeDescriptorMockData {
   ZfaWidgetBridgeDescriptorMockData._();
 
-  static ZfaWidgetBridgeDescriptor single({int seed = 0}) {
+  static ZfaWidgetBridgeDescriptor single({int seed = 0, int depth = 0}) {
     return ZfaWidgetBridgeDescriptor.fromTrusted(
       mountPoint: 'mountpoint-${seed}',
       hotReload: seed.isEven,
     );
+  }
+
+  static ZfaWidgetBridgeDescriptor? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaWidgetBridgeDescriptor> list({int count = 10}) {
@@ -3438,10 +3663,18 @@ final class _ZfaLayerSpecCopyWith implements ZfaLayerSpecCopyWith {
 class ZfaLayerSpecMockData {
   ZfaLayerSpecMockData._();
 
-  static ZfaLayerSpec single({int seed = 0}) {
+  static ZfaLayerSpec single({int seed = 0, int depth = 0}) {
     throw UnsupportedError(
       'ZfaLayerSpecMockData has no seedable value: persistence is ZfaPersistenceDescriptor, which this emitter cannot seed',
     );
+  }
+
+  static ZfaLayerSpec? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaLayerSpec> list({int count = 10}) {

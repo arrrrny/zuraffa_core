@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
+// 3.3.4's deprecated scalar shim collides with core's fail-closed
+// ZfaDescriptorPrincipalKey; core keeps its own.
+import 'package:zorphy_annotation/zorphy_annotation.dart'
+    hide ZorphyScalarKeyAccess;
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
@@ -309,13 +312,21 @@ final class ZfaStore {
   /// directly instead of migrating a second time — a second pass would read
   /// the already-migrated fields as absent and drop them.
   ///
+  /// [mode] is forwarded unchanged to
+  /// [ZorphyEntityDescriptor.fromWire]: the default
+  /// [ZorphyWireMode.tolerant] is the transport policy (an additive unknown
+  /// key from a newer peer is ignored), while a persistence adapter holding a
+  /// stored row passes [ZorphyWireMode.strict] to reject contract drift. The
+  /// migration above runs before either policy is applied (issue #223).
+  ///
   /// A boundary failure is converted to a typed [AppFailure] carrying the
   /// field violations; a raw [TypeError]/[CastError] never crosses this seam
   /// (AGENTS.md rule 4).
   Result<T, AppFailure> decode<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final current = descriptor.schemaVersion;
     final rawVersion = raw['schemaVersion'];
     // A non-int `schemaVersion` is treated as v1 here; the generated fromWire
@@ -342,7 +353,7 @@ final class ZfaStore {
       }
     }
     return descriptor
-        .fromWire(effective)
+        .fromWire(effective, mode: mode)
         .fold(
           (value) => Result<T, AppFailure>.ok(value),
           (error) => Result<T, AppFailure>.err(

@@ -4,6 +4,20 @@ part of 'zfa_pool.dart';
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class ZfaPoolStats implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaPoolStats({
+    required this.allocated,
+    required this.available,
+    required this.queued,
+    required this.maxAllocated,
+  });
+
   const ZfaPoolStats.fromTrusted({
     required this.allocated,
     required this.available,
@@ -245,13 +259,21 @@ final class _ZfaPoolStatsCopyWith implements ZfaPoolStatsCopyWith {
 class ZfaPoolStatsMockData {
   ZfaPoolStatsMockData._();
 
-  static ZfaPoolStats single({int seed = 0}) {
+  static ZfaPoolStats single({int seed = 0, int depth = 0}) {
     return ZfaPoolStats.fromTrusted(
       allocated: seed % 97 + 87,
       available: seed % 97 + 409,
       queued: seed % 97 + 579,
       maxAllocated: seed % 97 + 771,
     );
+  }
+
+  static ZfaPoolStats? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaPoolStats> list({int count = 10}) {

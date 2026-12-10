@@ -4,6 +4,15 @@ part of 'zfa_signal_leak_detector.dart';
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class ZfaLeakReport implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaLeakReport({required this.watchedCount, required this.retained});
+
   ZfaLeakReport.fromTrusted({
     required this.watchedCount,
     required List<int> retained,
@@ -206,11 +215,19 @@ final class _ZfaLeakReportCopyWith implements ZfaLeakReportCopyWith {
 class ZfaLeakReportMockData {
   ZfaLeakReportMockData._();
 
-  static ZfaLeakReport single({int seed = 0}) {
+  static ZfaLeakReport single({int seed = 0, int depth = 0}) {
     return ZfaLeakReport.fromTrusted(
       watchedCount: seed % 97 + 177,
       retained: [seed % 97 + 484],
     );
+  }
+
+  static ZfaLeakReport? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaLeakReport> list({int count = 10}) {

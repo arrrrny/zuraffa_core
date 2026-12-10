@@ -13,6 +13,25 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
 }
 
 final class ZfaOutboxEntry implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaOutboxEntry({
+    required this.entryId,
+    required this.entityType,
+    required this.entityKeyWire,
+    required this.requestId,
+    required this.patchWire,
+    required this.createdAtMillis,
+    this.attemptCount = 0,
+    this.nextRetryAtMillis,
+    this.lastError,
+  });
+
   ZfaOutboxEntry.fromTrusted({
     required this.entryId,
     required this.entityType,
@@ -447,7 +466,7 @@ final class _ZfaOutboxEntryCopyWith implements ZfaOutboxEntryCopyWith {
 class ZfaOutboxEntryMockData {
   ZfaOutboxEntryMockData._();
 
-  static ZfaOutboxEntry single({int seed = 0}) {
+  static ZfaOutboxEntry single({int seed = 0, int depth = 0}) {
     return ZfaOutboxEntry.fromTrusted(
       entryId: 'entryid-${seed}',
       entityType: 'entitytype-${seed}',
@@ -459,6 +478,14 @@ class ZfaOutboxEntryMockData {
       nextRetryAtMillis: seed % 97 + 270,
       lastError: 'lasterror-${seed}',
     );
+  }
+
+  static ZfaOutboxEntry? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaOutboxEntry> list({int count = 10}) {

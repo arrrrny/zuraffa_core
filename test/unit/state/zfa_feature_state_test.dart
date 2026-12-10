@@ -95,8 +95,10 @@ final class _ObjectKeyedDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<_ObjectKeyed> fromWire(Map<String, Object?> raw) =>
-      BoundaryOk<_ObjectKeyed>(_ObjectKeyed(raw['key'] as Object));
+  ZorphyBoundaryResult<_ObjectKeyed> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => BoundaryOk<_ObjectKeyed>(_ObjectKeyed(raw['key'] as Object));
 
   @override
   Object principalKeyOf(_ObjectKeyed entity) => entity.key;

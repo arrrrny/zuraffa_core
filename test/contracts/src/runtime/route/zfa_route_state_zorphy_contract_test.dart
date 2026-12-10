@@ -232,6 +232,50 @@ void main() {
       );
       expect(() => bad4.getOrThrow(), throwsStateError);
     });
+    test('names the offending entry path inside a map-typed field', () {
+      final baseline = ZfaRouteState.fromTrusted(
+        location: 'location-alpha-0',
+        path: 'path-alpha-1',
+        matchedLocation: 'matchedLocation-alpha-2',
+        pathParameters: <String, String>{
+          'pathParametersKey-alpha-4': 'pathParametersValue-alpha-5',
+        },
+        queryParameters: <String, String>{
+          'queryParametersKey-alpha-5': 'queryParametersValue-alpha-6',
+        },
+      );
+      final validWire = baseline.toWire();
+      final badEntry0Wire = Map<String, Object?>.of(validWire);
+      badEntry0Wire['pathParameters'] = <String, Object?>{'entry': Object()};
+      final badEntry0 = ZfaRouteState.fromWire(badEntry0Wire);
+      expect(badEntry0.isOk, isFalse);
+      expect(badEntry0, isA<BoundaryErr<ZfaRouteState>>());
+      expect(
+        (badEntry0 as BoundaryErr<ZfaRouteState>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/pathParameters/entry' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => badEntry0.getOrThrow(), throwsStateError);
+      final badEntry1Wire = Map<String, Object?>.of(validWire);
+      badEntry1Wire['queryParameters'] = <String, Object?>{'entry': Object()};
+      final badEntry1 = ZfaRouteState.fromWire(badEntry1Wire);
+      expect(badEntry1.isOk, isFalse);
+      expect(badEntry1, isA<BoundaryErr<ZfaRouteState>>());
+      expect(
+        (badEntry1 as BoundaryErr<ZfaRouteState>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/queryParameters/entry' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => badEntry1.getOrThrow(), throwsStateError);
+    });
     test('describes every field with its own wire key and pointer', () {
       expect(ZfaRouteStateFields.location.name, equals('location'));
       expect(ZfaRouteStateFields.location.jsonKey, equals('location'));

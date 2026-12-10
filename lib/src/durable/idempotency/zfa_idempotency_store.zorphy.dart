@@ -439,7 +439,7 @@ final class _ZfaIdempotencyRecordCopyWith
 class ZfaIdempotencyRecordMockData {
   ZfaIdempotencyRecordMockData._();
 
-  static ZfaIdempotencyRecord single({int seed = 0}) {
+  static ZfaIdempotencyRecord single({int seed = 0, int depth = 0}) {
     return ZfaIdempotencyRecord.fromTrusted(
       requestId: 'requestid-${seed}',
       ownerId: 'ownerid-${seed}',
@@ -452,6 +452,14 @@ class ZfaIdempotencyRecordMockData {
       partialOutput: {},
       completedAtMillis: seed % 97 + 396,
     );
+  }
+
+  static ZfaIdempotencyRecord? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaIdempotencyRecord> list({int count = 10}) {
