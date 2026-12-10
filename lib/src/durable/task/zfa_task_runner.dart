@@ -232,6 +232,15 @@ final class ZfaTaskRunner {
   /// is re-entrant for the same owner, and the same runner is one owner.
   final Map<String, Future<void>> _inFlight = <String, Future<void>>{};
 
+  /// How many `taskId`s this runner is running or has a call queued behind.
+  ///
+  /// The coalescing queue in [runOrResume] is invisible from outside, and its
+  /// correctness has two halves worth pinning: the entry must be released when
+  /// the run it belongs to finishes, and a run must release ONLY its own entry
+  /// while another call still holds one.
+  @visibleForTesting
+  int get inFlightTaskCount => _inFlight.length;
+
   ZfaTaskRunner({
     required this.storage,
     required this.ownerId,
