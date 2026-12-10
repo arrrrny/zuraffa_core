@@ -1,3 +1,10 @@
+## 8.0.0-dev.20
+
+- Parity release: no kernel change. `zuraffa_codegen 8.0.0-dev.18` emits the
+  facade's `lib/src/version.dart` instead of leaving it hand-written, so the
+  emitted file set grows by one and both Layer 3 facades re-emit at this
+  version.
+
 ## [8.0.0-dev.19] - 2026-12-10
 
 ### Added
