@@ -83,22 +83,74 @@ void main() {
             childKey: childKey,
           );
 
+      // Runtime validation, not an assert: a release build must refuse a half
+      // lineage too, because it would persist under a non-deterministic id.
       expect(
         () => half(parentId: 'parent'),
-        throwsA(isA<AssertionError>()),
+        throwsA(isA<ArgumentError>()),
         reason: 'a parent without a child key has no deterministic id',
       );
       expect(
         () => half(childKey: 'seller-1'),
-        throwsA(isA<AssertionError>()),
+        throwsA(isA<ArgumentError>()),
         reason: 'a child key without a parent names nothing',
       );
       expect(
         () => half(parentId: 'parent', childKey: ''),
-        throwsA(isA<AssertionError>()),
+        throwsA(isA<ArgumentError>()),
         reason: 'an empty child key is not a stable id segment',
       );
+      expect(
+        () => half(parentId: 'parent', childKey: 'a/b'),
+        throwsA(isA<ArgumentError>()),
+        reason: '"/" would make the id ambiguous with a nested child',
+      );
     });
+
+    test(
+      'a child key containing "/" is refused, not silently ambiguous',
+      () async {
+        // 'P/a' + '/b' and 'P' + '/a/b' would both address 'P/a/b': one durable
+        // record shared by two different tasks, and a resume that replays the
+        // wrong committed checkpoint. The constructor refuses the key, and a
+        // persisted record carrying one fails typed instead of hydrating.
+        final storage = InMemoryTaskStorage();
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: 'Parent@v1#{}/a/b',
+            taskName: 'Child',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'n': 1},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+            parentId: 'Parent@v1#{}',
+            childKey: 'a/b',
+          ),
+        );
+        final registry = ZfaTaskRegistry()
+          ..register<int, int>(
+            taskName: 'Child',
+            decodeInitialInput: (wire) => wire['n']! as int,
+            buildTask: (input) =>
+                fail('a child record must never hydrate as a root task'),
+            buildChildTask: (input, parentId, childKey) => _child(
+              n: input,
+              parentId: parentId,
+              childKey: childKey,
+              executed: <String>[],
+            ),
+          );
+        final outcomes = await ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        ).resumeAll(ZfaContext.root());
+
+        expect(outcomes.single.result.isErr, isTrue);
+        expect(outcomes.single.result.errorOrNull!.code, 'child_key_invalid');
+      },
+    );
 
     test(
       'a fan-out phase spawns children that replay instead of re-running',
@@ -365,6 +417,229 @@ void main() {
         expect(executed, <String>['$parentId/seller-9']);
       },
     );
+
+    test(
+      'a registry child built at a different id is refused, record unsettled',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final parentId = 'Parent@v1#{"n":1}';
+        final record = ZfaTaskRecord.fromTrusted(
+          taskId: '$parentId/seller-9',
+          taskName: 'Child',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: const <String, Object?>{'n': 4},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
+          parentId: parentId,
+          childKey: 'seller-9',
+        );
+        await storage.upsertTask(record);
+        final registry = ZfaTaskRegistry()
+          ..register<int, int>(
+            taskName: 'Child',
+            decodeInitialInput: (wire) => wire['n']! as int,
+            buildTask: (input) =>
+                fail('a child record must never hydrate as a root task'),
+            // Ignores its lineage arguments and builds a root-shaped task: the
+            // run would execute under another id and never settle the loaded
+            // record, so every sweep would repeat it while reporting Ok.
+            buildChildTask: (input, parentId, childKey) => ZfaTask<int, int>(
+              name: 'Child',
+              version: 1,
+              input: input,
+              extractIdentity: (input) => <String, Object?>{'n': input},
+              encodeInitialInput: (input) => <String, Object?>{'n': input},
+              decodeFinalOutput: (wire) => wire['n']! as int,
+              phases: const <ZfaTaskPhase<Object?, Object?>>[],
+            ),
+          );
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        );
+
+        final first = await runner.resumeAll(ZfaContext.root());
+        final second = await runner.resumeAll(ZfaContext.root());
+
+        for (final outcome in <ZfaTaskResumeOutcome>[
+          first.single,
+          second.single,
+        ]) {
+          expect(outcome.result.isErr, isTrue);
+          expect(outcome.result.errorOrNull!.code, 'child_task_id_mismatch');
+        }
+        expect(
+          (await storage.loadTask(record.taskId))!.status,
+          ZfaTaskStatus.running,
+          reason: 'the persisted record was never settled by the stray run',
+        );
+      },
+    );
+
+    test('the parent lease is renewed while a long child runs', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+        leaseDuration: const Duration(milliseconds: 120),
+      );
+      int? leaseAtChildStart;
+      int? leaseAtChildEnd;
+      late String parentTaskId;
+
+      final parent = ZfaTask<int, int>(
+        name: 'ParentLongChild',
+        version: 1,
+        input: 1,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<int, int>(
+            name: 'fanOut',
+            decodeInput: (wire) => wire['n']! as int,
+            encodeInput: (input) => <String, Object?>{'n': input},
+            decodeOutput: (wire) => wire['n']! as int,
+            encodeOutput: (output) => <String, Object?>{'n': output},
+            execute: (input, runtime) async {
+              parentTaskId = runtime.taskId;
+              return runtime.childTask<int, int>(
+                childKey: 'slow',
+                build: (parentId, childKey) => ZfaTask<int, int>(
+                  name: 'SlowChild',
+                  version: 1,
+                  input: input,
+                  parentId: parentId,
+                  childKey: childKey,
+                  extractIdentity: (input) => <String, Object?>{'n': input},
+                  encodeInitialInput: (input) => <String, Object?>{'n': input},
+                  decodeFinalOutput: (wire) => wire['n']! as int,
+                  phases: <ZfaTaskPhase<Object?, Object?>>[
+                    ZfaTaskPhase<int, int>(
+                      name: 'slowWork',
+                      decodeInput: (wire) => wire['n']! as int,
+                      encodeInput: (input) => <String, Object?>{'n': input},
+                      decodeOutput: (wire) => wire['n']! as int,
+                      encodeOutput: (output) => <String, Object?>{'n': output},
+                      execute: (input, runtime) async {
+                        leaseAtChildStart = (await storage.loadTask(
+                          parentTaskId,
+                        ))!.leaseExpiresAtMillis;
+                        // Well past two parent leases: a parent renewed only
+                        // before the child would lapse here.
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 500),
+                        );
+                        leaseAtChildEnd = (await storage.loadTask(
+                          parentTaskId,
+                        ))!.leaseExpiresAtMillis;
+                        return Result<int, AppFailure>.ok(input);
+                      },
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      );
+
+      final run = await runner.runOrResume(parent, ZfaContext.root());
+
+      expect(run.isOk, isTrue);
+      expect(leaseAtChildStart, isNotNull);
+      expect(leaseAtChildEnd, isNotNull);
+      expect(
+        leaseAtChildEnd!,
+        greaterThan(leaseAtChildStart!),
+        reason: 'the parent lease must keep being renewed while the child runs',
+      );
+    });
+
+    test('the parent-lease renewal cadence is a third of the lease', () {
+      expect(
+        ZfaTaskRunner.childLeaseRenewalInterval(
+          const Duration(milliseconds: 120),
+        ),
+        const Duration(milliseconds: 40),
+      );
+    });
+
+    test('a child that outlives the parent lease reports the lost lease', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+        leaseDuration: const Duration(milliseconds: 120),
+      );
+      Result<int, AppFailure>? observed;
+      late String parentTaskId;
+
+      final parent = ZfaTask<int, int>(
+        name: 'ParentLeaseLostDuringChild',
+        version: 1,
+        input: 1,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<int, int>(
+            name: 'fanOut',
+            decodeInput: (wire) => wire['n']! as int,
+            encodeInput: (input) => <String, Object?>{'n': input},
+            decodeOutput: (wire) => wire['n']! as int,
+            encodeOutput: (output) => <String, Object?>{'n': output},
+            execute: (input, runtime) async {
+              parentTaskId = runtime.taskId;
+              observed = await runtime.childTask<int, int>(
+                childKey: 'slow',
+                build: (parentId, childKey) => ZfaTask<int, int>(
+                  name: 'SlowChild',
+                  version: 1,
+                  input: input,
+                  parentId: parentId,
+                  childKey: childKey,
+                  extractIdentity: (input) => <String, Object?>{'n': input},
+                  encodeInitialInput: (input) => <String, Object?>{'n': input},
+                  decodeFinalOutput: (wire) => wire['n']! as int,
+                  phases: <ZfaTaskPhase<Object?, Object?>>[
+                    ZfaTaskPhase<int, int>(
+                      name: 'slowWork',
+                      decodeInput: (wire) => wire['n']! as int,
+                      encodeInput: (input) => <String, Object?>{'n': input},
+                      decodeOutput: (wire) => wire['n']! as int,
+                      encodeOutput: (output) => <String, Object?>{'n': output},
+                      execute: (input, runtime) async {
+                        // The parent is settled out from under the run: its
+                        // next lease renewal is refused, so the child's answer
+                        // must be reported as unrecordable, not returned Ok.
+                        await storage.updateTaskStatus(
+                          parentTaskId,
+                          ZfaTaskStatus.failed,
+                          ownerId: _owner,
+                        );
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 300),
+                        );
+                        return Result<int, AppFailure>.ok(input);
+                      },
+                    ),
+                  ],
+                ),
+              );
+              return Result<int, AppFailure>.ok(0);
+            },
+          ),
+        ],
+      );
+
+      await runner.runOrResume(parent, ZfaContext.root());
+
+      expect(observed!.isErr, isTrue);
+      expect(observed!.errorOrNull!.code, 'task_lease_superseded');
+    });
 
     test(
       'a child record without a child builder fails typed, not as a root',
