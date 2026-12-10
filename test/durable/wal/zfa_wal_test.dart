@@ -6,10 +6,19 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 /// A test-only value intent standing in for a generated `@ZorphyIntent` leaf
 /// so the WAL journal and supervisor (ZFC-014, #79) can be unit-tested without
 /// a codegen step.
-final class _Intent implements ZorphyIntentBase {
+///
+/// It declares its replay contract the way a generated leaf does: zorphy emits
+/// `bool get replaySafe` from the archetype's `@ZorphyIntent(replaySafe: …)`
+/// decision, so implementing [ZfaReplayDeclaringIntent] is exactly the shape a
+/// generated intent has — and the supervisor reads it instead of a flag
+/// (zuraffa_core#154).
+final class _Intent implements ZfaReplayDeclaringIntent {
   const _Intent(this.id);
 
   final String id;
+
+  @override
+  bool get replaySafe => true;
 
   @override
   bool operator ==(Object other) => other is _Intent && other.id == id;
@@ -21,13 +30,94 @@ final class _Intent implements ZorphyIntentBase {
   String toString() => '_Intent($id)';
 }
 
+/// The `replaySafe: false` sibling: an intent whose side effects must never be
+/// replayed after a crash, and whose archetype decision no call-site flag can
+/// widen (#154).
+final class _UnsafeIntent implements ZfaReplayDeclaringIntent {
+  const _UnsafeIntent(this.id);
+
+  final String id;
+
+  @override
+  bool get replaySafe => false;
+
+  @override
+  bool operator ==(Object other) => other is _UnsafeIntent && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() => '_UnsafeIntent($id)';
+}
+
+/// An intent that declares no replay contract at all — neither a generated leaf
+/// nor this fixture's sibling. The journal must fail closed on it.
+final class _PlainIntent implements ZorphyIntentBase {
+  const _PlainIntent(this.id);
+
+  final String id;
+}
+
+/// What a GENERATED `@ZorphyIntent` leaf looks like from the kernel's side: the
+/// `replaySafe` getter is there (zorphy emits it from the archetype's
+/// `@ZorphyIntent(replaySafe:)`), but the class implements no kernel interface —
+/// the emitter drops a declaration's `implements` clause (arrrrny/zorphy#864).
+final class _StructuralIntent implements ZorphyIntentBase {
+  const _StructuralIntent(this.id);
+
+  final String id;
+
+  bool get replaySafe => true;
+}
+
+/// The structural sibling that declares `replaySafe: false`: the decision is
+/// read, and it is the crash-fence one.
+final class _StructuralUnsafeIntent implements ZorphyIntentBase {
+  const _StructuralUnsafeIntent(this.id);
+
+  final String id;
+
+  bool get replaySafe => false;
+}
+
+/// The same structural shape declaring a non-`bool` member, which is not a
+/// replay decision and must therefore fail closed.
+final class _StringlyIntent implements ZorphyIntentBase {
+  const _StringlyIntent(this.id);
+
+  final String id;
+
+  String get replaySafe => 'yes';
+}
+
 const _intentName = 'TestIntent';
+const _unsafeIntentName = 'UnsafeTestIntent';
 
 Map<String, Object?> _encode(ZorphyIntentBase intent) => <String, Object?>{
   'id': (intent as _Intent).id,
 };
 
+Map<String, Object?> _encodeUnsafe(ZorphyIntentBase intent) =>
+    <String, Object?>{'id': (intent as _UnsafeIntent).id};
+
+Map<String, Object?> _encodePlain(ZorphyIntentBase intent) => <String, Object?>{
+  'id': (intent as _PlainIntent).id,
+};
+
+Map<String, Object?> _encodeStructural(ZorphyIntentBase intent) =>
+    <String, Object?>{'id': (intent as _StructuralIntent).id};
+
+Map<String, Object?> _encodeStringly(ZorphyIntentBase intent) =>
+    <String, Object?>{'id': (intent as _StringlyIntent).id};
+
+Map<String, Object?> _encodeStructuralUnsafe(ZorphyIntentBase intent) =>
+    <String, Object?>{'id': (intent as _StructuralUnsafeIntent).id};
+
 _Intent _decode(Map<String, Object?> wire) => _Intent(wire['id'] as String);
+
+_UnsafeIntent _decodeUnsafe(Map<String, Object?> wire) =>
+    _UnsafeIntent(wire['id'] as String);
 
 final class _OkUseCase extends ZfaUseCase<_Intent, String> {
   _OkUseCase({this.fail = false, this.calls});
@@ -38,6 +128,18 @@ final class _OkUseCase extends ZfaUseCase<_Intent, String> {
   @override
   Future<String> execute(_Intent intent, ZfaContext ctx) async {
     calls?.add(intent.id);
+    if (fail) throw AppFailure.storage(message: 'disk');
+    return 'ok:${intent.id}';
+  }
+}
+
+final class _UnsafeUseCase extends ZfaUseCase<_UnsafeIntent, String> {
+  _UnsafeUseCase({this.fail = false});
+
+  final bool fail;
+
+  @override
+  Future<String> execute(_UnsafeIntent intent, ZfaContext ctx) async {
     if (fail) throw AppFailure.storage(message: 'disk');
     return 'ok:${intent.id}';
   }
@@ -637,6 +739,126 @@ void main() {
         'corrupt_wal_intent_payload',
       );
       expect(await storage.readUncommitted(), hasLength(1));
+    });
+  });
+
+  group('replay safety is derived from the intent archetype (#154)', () {
+    test('dispatch stamps a replay-safe intent replaySafe=true', () async {
+      final storage = InMemoryJournalStorage();
+      final supervisor = ZfaSupervisor(storage: storage)
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _OkUseCase(),
+        );
+      await supervisor.dispatch(
+        _intentName,
+        _encode(const _Intent('a')),
+        ZfaContext.root(),
+      );
+      expect((await storage.readAll()).single.replaySafe, isTrue);
+    });
+
+    test('dispatch stamps a replay-unsafe intent replaySafe=false', () async {
+      final storage = InMemoryJournalStorage();
+      final supervisor = ZfaSupervisor(storage: storage)
+        ..registerUseCase<_UnsafeIntent, String>(
+          intentName: _unsafeIntentName,
+          decodeIntent: _decodeUnsafe,
+          useCase: _UnsafeUseCase(),
+        );
+      await supervisor.dispatch(
+        _unsafeIntentName,
+        _encodeUnsafe(const _UnsafeIntent('a')),
+        ZfaContext.root(),
+      );
+      expect((await storage.readAll()).single.replaySafe, isFalse);
+    });
+
+    test(
+      'an unsafe archetype fences its own dispatched record and no flag exists',
+      () async {
+        final storage = InMemoryJournalStorage();
+        final supervisor = ZfaSupervisor(storage: storage)
+          ..registerUseCase<_UnsafeIntent, String>(
+            intentName: _unsafeIntentName,
+            decodeIntent: _decodeUnsafe,
+            useCase: _UnsafeUseCase(fail: true),
+          );
+        // The use case fails, so the record stays pending for the next boot.
+        await supervisor.dispatch(
+          _unsafeIntentName,
+          _encodeUnsafe(const _UnsafeIntent('charge')),
+          ZfaContext.root(),
+        );
+        final next = ZfaSupervisor(storage: storage)
+          ..registerUseCase<_UnsafeIntent, String>(
+            intentName: _unsafeIntentName,
+            decodeIntent: _decodeUnsafe,
+            useCase: _UnsafeUseCase(),
+          );
+        final recovered = await next.recover(ZfaContext.root());
+        final failure = recovered.fold((_) => fail('expected Err'), (f) => f);
+        expect(failure, isA<InterruptedFailure>());
+        expect(failure.code, 'wal_unsafe_intent_interrupted');
+        expect(await storage.readUncommitted(), hasLength(1));
+      },
+    );
+
+    test('appendIntent derives replaySafe from the intent', () async {
+      final journal = ZfaWalJournal(InMemoryJournalStorage());
+      final safe = await journal.appendIntent(
+        const _Intent('s'),
+        encodeWire: _encode,
+      );
+      expect(safe.replaySafe, isTrue);
+      final unsafe = await journal.appendIntent(
+        const _UnsafeIntent('u'),
+        encodeWire: _encodeUnsafe,
+      );
+      expect(unsafe.replaySafe, isFalse);
+    });
+
+    test('appendIntent fails closed on an intent with no contract', () async {
+      final journal = ZfaWalJournal(InMemoryJournalStorage());
+      final record = await journal.appendIntent(
+        const _PlainIntent('p'),
+        encodeWire: _encodePlain,
+      );
+      expect(record.replaySafe, isFalse);
+    });
+
+    test(
+      'appendIntent reads the structural getter a generated leaf carries',
+      () async {
+        final journal = ZfaWalJournal(InMemoryJournalStorage());
+        final record = await journal.appendIntent(
+          const _StructuralIntent('g'),
+          encodeWire: _encodeStructural,
+        );
+        expect(record.replaySafe, isTrue);
+      },
+    );
+
+    test(
+      'appendIntent reads a structural replaySafe=false as unsafe',
+      () async {
+        final journal = ZfaWalJournal(InMemoryJournalStorage());
+        final record = await journal.appendIntent(
+          const _StructuralUnsafeIntent('gu'),
+          encodeWire: _encodeStructuralUnsafe,
+        );
+        expect(record.replaySafe, isFalse);
+      },
+    );
+
+    test('appendIntent rejects a non-bool replay decision as unsafe', () async {
+      final journal = ZfaWalJournal(InMemoryJournalStorage());
+      final record = await journal.appendIntent(
+        const _StringlyIntent('s'),
+        encodeWire: _encodeStringly,
+      );
+      expect(record.replaySafe, isFalse);
     });
   });
 }

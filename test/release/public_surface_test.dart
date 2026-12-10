@@ -302,16 +302,23 @@ void main() {
           'FileWalPersistenceDescriptor',
           'ZfaPool',
           'ZfaPoolStats',
-          'ZfaPoolFailure',
-          'ZfaPoolClosedFailure',
-          'ZfaPoolConfigurationFailure',
           // ZFC-004 signal primitives the store's watch signals are built on.
           'zfaBatch',
           'ZfaSignal',
           'ZfaComputed',
           'ZfaEffect',
+          // The v8 route runtime (#189): the guard/params behaviour types and
+          // the ZfaRouteState boundary value the generated route surface names.
+          'ZfaRouteGuard',
+          'ZfaRouteParams',
+          'ZfaRouteState',
         ]),
       );
+
+      // The generator-input archetype stays out of the barrel: `$`-prefixed
+      // declarations are hidden by the export's `show` clause, so consumers
+      // reach only the generated route surface.
+      expect(runtimeSymbols, isNot(contains(r'$ZfaRouteState')));
 
       // Guard against false positives: runtime.dart must never leak durable, link, or store types.
       expect(
@@ -352,7 +359,7 @@ void main() {
           'ZfaTaskPhase',
           'ZfaTaskRunner',
           'ZfaTaskRegistry',
-          'ZfaTaskRecoveryOutcome',
+          'ZfaTaskResumeOutcome',
           'ZfaTaskStorage',
           'InMemoryTaskStorage',
           'ZfaTaskRecord',
@@ -844,6 +851,24 @@ void main() {
       expect(ZfaRoute, isNotNull);
     });
 
+    test('#189 v8 route runtime surface is exported', () {
+      // The three types RoutePlugin names in every generated route definition:
+      // the boundary value a guard receives, the guard behaviour, and the base
+      // the generated <View>RouteParams extends.
+      final state = ZfaRouteState.fromTrusted(
+        location: '/products/42?page=2',
+        path: '/products/:id',
+        matchedLocation: '/products/42',
+        pathParameters: const <String, String>{'id': '42'},
+        queryParameters: const <String, String>{'page': '2'},
+      );
+      expect(state, isA<ZfaRouteState>());
+      expect(state.pathParameters['id'], '42');
+      expect(state.queryParameters['page'], '2');
+      expect(ZfaRouteGuard, isNotNull);
+      expect(ZfaRouteParams, isNotNull);
+    });
+
     test(
       'ZFC-020 Layer 3 self-host descriptor + service vocabulary is exported',
       () {
@@ -854,7 +879,8 @@ void main() {
           links: ZfaLinkDescriptor.inProcess,
           diContract: ZfaDiBootstrapDescriptor.fromTrusted(
             entrypoint: 'bootstrap',
-            eagerSingletons: true,
+            singletonPolicy: ZfaSingletonPolicy.eager(),
+            recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
           ),
           testingContract: ZfaTestingContract.fromTrusted(
             injectFakes: true,
@@ -917,8 +943,11 @@ void main() {
   });
 }
 
-final class _TestIntent implements ZorphyIntentBase {
+final class _TestIntent implements ZfaReplayDeclaringIntent {
   const _TestIntent();
+
+  @override
+  bool get replaySafe => true;
 }
 
 final class _ProductOutboxCodec

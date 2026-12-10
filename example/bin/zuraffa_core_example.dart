@@ -988,7 +988,6 @@ Future<void> _wal() async {
           : LoadPriceIntent(sku: '');
     },
     useCase: const LoadPriceUseCase(),
-    replaySafe: true,
   );
   final ok = await supervisor.dispatch('LoadPriceIntent', <String, Object?>{
     'sku': 'SKU-1',
@@ -1274,7 +1273,8 @@ void _layerSpec() {
     links: ZfaLinkDescriptor.inProcess,
     diContract: ZfaDiBootstrapDescriptor.fromTrusted(
       entrypoint: 'buildHost',
-      eagerSingletons: true,
+      singletonPolicy: ZfaSingletonPolicy.eager(),
+      recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
     ),
     testingContract: ZfaTestingContract.fromTrusted(
       injectFakes: true,

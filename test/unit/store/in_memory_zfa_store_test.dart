@@ -338,6 +338,46 @@ void main() {
       expect(await adapter.delete('nope'), const Ok<bool, AppFailure>(false));
     });
 
+    test(
+      'read answers a typed failure, never a throw, for an unaddressable key',
+      () async {
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+
+        // A Uri has no principal-key wire form; digesting it throws inside
+        // ZfaStore, and the adapter must convert that to an Err.
+        final result = await adapter.read(Uri.parse('https://example.com/x'));
+
+        final failure = result.fold(
+          (value) => fail('an unaddressable read must not succeed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.read.unsupported');
+      },
+    );
+
+    test(
+      'delete answers a typed failure, never a throw, for an unaddressable key',
+      () async {
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+
+        final result = await adapter.delete(Uri.parse('https://example.com/x'));
+
+        final failure = result.fold(
+          (value) => fail('an unaddressable delete must not succeed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.delete.unsupported');
+      },
+    );
+
     test('descriptor is the one the adapter was built over', () {
       expect(adapter.descriptor, same(ProductDescriptor.instance));
     });

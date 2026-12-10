@@ -1,5 +1,45 @@
 ## Unreleased
 
+### Breaking
+
+- **The bootstrap path carries policies, not `bool` flags (ZFC-D1, #154).**
+  The composition root is a service like any other, and a behavioural `bool` on
+  it is what ZFA007 forbids everywhere else. Old → new:
+
+  | member | before | now |
+  | --- | --- | --- |
+  | `ZfaDiBootstrapDescriptor` | `bool eagerSingletons` | `ZfaSingletonPolicy singletonPolicy`, plus `ZfaRecoveryPolicy recoveryPolicy` |
+  | `ZfaSupervisor.registerUseCase` | `bool replaySafe = false` | no flag — the intent's own `replaySafe` decides |
+  | `ZfaWalJournal.appendIntent` | `bool replaySafe = false` | no flag — read from the intent |
+
+  `ZfaSingletonPolicy` (`eager()` / `lazy()`) and `ZfaRecoveryPolicy`
+  (`recoverOnStartup()` / `deferRecovery()`) are sealed Zorphy unions: an
+  exhaustive `switch` over them has no default arm, so a new policy cannot be
+  added without every consumer revisiting its decision. `ZfaTaskRecoveryOutcome`
+  is the typed per-task row the generated bootstrap reports into, replacing the
+  untyped `Map<String, Result<Object?, AppFailure>>` bag.
+
+  Replay safety is now derived from the intent archetype through
+  `ZfaReplayDeclaringIntent.replaySafeOf`: an intent whose archetype says
+  `replaySafe: false` can no longer be registered as replay-safe, because there
+  is no flag left to set. `test/release/no_bool_policy_parameter_test.dart`
+  fails closed on a `bool` policy creeping back onto the bootstrap path.
+
+- **The bootstrap descriptor's wire shape changed with it (ZFC-D1, #154) — a
+  wire break, not only an API one.** `ZfaDiBootstrapDescriptor.fromWire` now
+  requires `singletonPolicy` and `recoveryPolicy` and no longer reads
+  `eagerSingletons`, so a payload persisted or exchanged by an older host
+  (`{entrypoint, eagerSingletons}`) fails to decode (`BoundaryErr` on the
+  missing fields), and a payload written now does not decode on an older host.
+  The generated codec's `schemaVersion` stays `1`, so the boundary is not
+  guarded by a version. No tolerant legacy decode ships here: the descriptor
+  nests inside `ZfaLayerSpec.fromWire`, whose generated codec decodes it, so a
+  hand-written wrapper could only reach the top-level decode. A peer that
+  persists or exchanges descriptors across a version boundary maps
+  `eagerSingletons: true` → `ZfaSingletonPolicy.eager()`, `false` →
+  `ZfaSingletonPolicy.lazy()`, and an absent recovery decision →
+  `ZfaRecoveryPolicy.recoverOnStartup()`, on its side of the boundary.
+
 - **The task record's wire format gained the lease fields** (`ownerId`,
   `leaseExpiresAtMillis`), so a row persisted by an earlier release no longer
   decodes through the generated `fromWire`: both are required, and a missing

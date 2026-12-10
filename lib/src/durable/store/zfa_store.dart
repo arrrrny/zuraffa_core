@@ -6,6 +6,7 @@ import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/signals/zfa_signals.dart';
 import 'zfa_document.dart';
+import 'zfa_principal_key.dart';
 import 'zfa_query.dart';
 import 'zfa_type_registry.dart';
 
@@ -68,8 +69,17 @@ final class ZfaStore {
   /// silently overwriting the other, and `read`/`patch`/`delete` resolving the
   /// wrong record. The principal-key field name is part of the bucket identity
   /// so each descriptor's entities live in their own space (ZFC-008).
-  final Map<(String, String), Map<Object, Object>> _data =
-      <(String, String), Map<Object, Object>>{};
+  ///
+  /// Within a bucket a row is keyed by [zfaPrincipalKeyDigest] — the canonical
+  /// text of the key's wire form (#150), never the raw `Object`. A raw key
+  /// compares by identity when it is a `List`/`Map`, so two equal composite keys
+  /// built separately were two rows and a replica could never find the row the
+  /// origin wrote. Keys are therefore *digested through the descriptor*:
+  /// `read`/`patch`/`delete` accept the same `Object key` a caller passes to
+  /// `upsert`, digest it identically, and a key that merely prints alike (`1`
+  /// vs `'1'`) stays a different row.
+  final Map<(String, String), Map<String, Object>> _data =
+      <(String, String), Map<String, Object>>{};
 
   /// Per-`typeName` revisions, minted lazily by the first scoped read/watch of
   /// that type.
@@ -127,7 +137,7 @@ final class ZfaStore {
     _ensureOpen();
     final key = descriptor.principalKeyOf(entity);
     _putRaw<T>(descriptor, key, entity);
-    _notify(_bucketKeyFor(descriptor), key);
+    _notify(_bucketKeyFor(descriptor), _storedKeyFor(descriptor, key));
   }
 
   /// Reads the entity stored under [key] for [descriptor]'s type.
@@ -152,7 +162,10 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) {
-    _keyRevisionFor(_bucketKeyFor(descriptor), key).value;
+    _keyRevisionFor(
+      _bucketKeyFor(descriptor),
+      _storedKeyFor(descriptor, key),
+    ).value;
     return _rawRead<T>(descriptor, key);
   }
 
@@ -238,7 +251,7 @@ final class ZfaStore {
     _ensureOpen();
     final next = _patchRaw<T>(descriptor, key, patch);
     if (next == null) return null;
-    _notify(_bucketKeyFor(descriptor), key);
+    _notify(_bucketKeyFor(descriptor), _storedKeyFor(descriptor, key));
     return next;
   }
 
@@ -251,7 +264,7 @@ final class ZfaStore {
     _ensureOpen();
     final removed = _deleteRaw<T>(descriptor, key);
     if (!removed) return false;
-    _notify(_bucketKeyFor(descriptor), key);
+    _notify(_bucketKeyFor(descriptor), _storedKeyFor(descriptor, key));
     return true;
   }
 
@@ -387,6 +400,15 @@ final class ZfaStore {
   (String, String) _bucketKeyFor(ZorphyEntityDescriptor descriptor) =>
       (descriptor.typeName, descriptor.principalKeyField.name);
 
+  /// The storage identity for [key] under [descriptor]: the canonical digest of
+  /// its principal key (issue #150).
+  ///
+  /// A composite principal key is identified by its wire form, never by Dart
+  /// object identity, so two key values that encode the same principal address
+  /// the same row and a bucket never grows a second one for it.
+  String _storedKeyFor(ZorphyEntityDescriptor descriptor, Object key) =>
+      zfaPrincipalKeyDigest(descriptor, key);
+
   /// The per-key revision for [key] inside [bucket], minted on first use.
   ///
   /// The mint baseline is the literal `0`, never [revision]: a scoped read mints
@@ -432,7 +454,7 @@ final class ZfaStore {
   ) {
     final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return null;
-    return bucket[key] as T?;
+    return bucket[_storedKeyFor(descriptor, key)] as T?;
   }
 
   /// Reads every entity of [descriptor]'s type without subscribing.
@@ -455,8 +477,8 @@ final class ZfaStore {
   ) {
     _data.putIfAbsent(
       _bucketKeyFor(descriptor),
-      () => <Object, Object>{},
-    )[key] = entity;
+      () => <String, Object>{},
+    )[_storedKeyFor(descriptor, key)] = entity;
   }
 
   T? _patchRaw<T extends ZorphyEntityBase>(
@@ -466,10 +488,11 @@ final class ZfaStore {
   ) {
     final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return null;
-    final current = bucket[key] as T?;
+    final storedKey = _storedKeyFor(descriptor, key);
+    final current = bucket[storedKey] as T?;
     if (current == null) return null;
     final next = descriptor.applyPatch(current, patch);
-    bucket[key] = next;
+    bucket[storedKey] = next;
     return next;
   }
 
@@ -479,7 +502,7 @@ final class ZfaStore {
   ) {
     final bucket = _data[_bucketKeyFor(descriptor)];
     if (bucket == null) return false;
-    return bucket.remove(key) != null;
+    return bucket.remove(_storedKeyFor(descriptor, key)) != null;
   }
 
   /// Notifies [key]'s revision, its type's revision and the store-wide counter,
@@ -646,7 +669,7 @@ final class ZfaStoreBatch {
   void _touch(ZorphyEntityDescriptor descriptor, Object key) {
     final bucket = _store._bucketKeyFor(descriptor);
     _buckets.add(bucket);
-    _keys.add((bucket.$1, bucket.$2, key));
+    _keys.add((bucket.$1, bucket.$2, _store._storedKeyFor(descriptor, key)));
   }
 
   void _settle() => _settled = true;

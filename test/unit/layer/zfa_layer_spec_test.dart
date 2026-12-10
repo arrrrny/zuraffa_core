@@ -265,22 +265,33 @@ void main() {
       // is false and the field comparison (not the identity short-circuit) runs.
       final a = ZfaDiBootstrapDescriptor.fromTrusted(
         entrypoint: 'bootstrap',
-        eagerSingletons: true,
+        singletonPolicy: ZfaSingletonPolicy.eager(),
+        recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
       );
       final b = ZfaDiBootstrapDescriptor.fromTrusted(
         entrypoint: 'bootstrap',
-        eagerSingletons: true,
+        singletonPolicy: ZfaSingletonPolicy.eager(),
+        recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
       );
-      final eager = ZfaDiBootstrapDescriptor.fromTrusted(
+      final lazy = ZfaDiBootstrapDescriptor.fromTrusted(
         entrypoint: 'bootstrap',
-        eagerSingletons: false,
+        singletonPolicy: ZfaSingletonPolicy.lazy(),
+        recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
       );
       expect(a, b);
       expect(a.hashCode, b.hashCode);
       // Pins the field order: a swapped-argument hash would differ.
-      expect(a.hashCode, Object.hash('bootstrap', true));
-      expect(a.eagerSingletons, isTrue);
-      expect(a, isNot(eager));
+      expect(
+        a.hashCode,
+        Object.hash(
+          'bootstrap',
+          ZfaSingletonPolicy.eager(),
+          ZfaRecoveryPolicy.recoverOnStartup(),
+        ),
+      );
+      expect(a.singletonPolicy, ZfaSingletonPolicy.eager());
+      expect(a.recoveryPolicy, ZfaRecoveryPolicy.recoverOnStartup());
+      expect(a, isNot(lazy));
       expect(a, isNot(Object()));
       expect(a.toString(), contains('bootstrap'));
     });
@@ -343,7 +354,8 @@ void main() {
       links: ZfaLinkDescriptor.isolate,
       diContract: ZfaDiBootstrapDescriptor.fromTrusted(
         entrypoint: 'bootstrap',
-        eagerSingletons: true,
+        singletonPolicy: ZfaSingletonPolicy.eager(),
+        recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
       ),
       testingContract: ZfaTestingContract.fromTrusted(
         injectFakes: true,
@@ -364,7 +376,8 @@ void main() {
         spec.diContract,
         const ZfaDiBootstrapDescriptor.fromTrusted(
           entrypoint: 'bootstrap',
-          eagerSingletons: true,
+          singletonPolicy: ZfaSingletonPolicy.eager(),
+          recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
         ),
       );
       expect(
@@ -391,7 +404,8 @@ void main() {
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor.fromTrusted(
           entrypoint: 'bootstrap',
-          eagerSingletons: true,
+          singletonPolicy: ZfaSingletonPolicy.eager(),
+          recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
         ),
         testingContract: ZfaTestingContract.fromTrusted(
           injectFakes: true,
@@ -415,7 +429,8 @@ void main() {
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor.fromTrusted(
           entrypoint: 'bootstrap',
-          eagerSingletons: true,
+          singletonPolicy: ZfaSingletonPolicy.eager(),
+          recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
         ),
         testingContract: ZfaTestingContract.fromTrusted(
           injectFakes: true,
@@ -433,7 +448,8 @@ void main() {
         links: ZfaLinkDescriptor.isolate,
         diContract: ZfaDiBootstrapDescriptor.fromTrusted(
           entrypoint: 'bootstrap',
-          eagerSingletons: true,
+          singletonPolicy: ZfaSingletonPolicy.eager(),
+          recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
         ),
         testingContract: ZfaTestingContract.fromTrusted(
           injectFakes: true,
@@ -482,7 +498,8 @@ void main() {
           patched(
             diContract: const ZfaDiBootstrapDescriptor.fromTrusted(
               entrypoint: 'other',
-              eagerSingletons: true,
+              singletonPolicy: ZfaSingletonPolicy.eager(),
+              recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
             ),
           ),
         ),

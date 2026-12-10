@@ -1,6 +1,8 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../store/zfa_principal_key.dart';
+
 part 'zfa_sync_outbox.zorphy.dart';
 
 /// A type-erased, durable sync-outbox entry as the storage seam sees it
@@ -158,6 +160,89 @@ abstract interface class ZfaOutboxCodec<T extends ZorphyEntityBase<K>, K> {
   Map<String, Object?> encodePatch(ZorphyPatch<T> patch);
   ZorphyBoundaryResult<K> decodeKey(Map<String, Object?> wire);
   ZorphyBoundaryResult<ZorphyPatch<T>> decodePatch(Map<String, Object?> wire);
+}
+
+/// The kernel's own [ZfaOutboxCodec], derived from the entity's descriptor
+/// (#150) — so no consumer ever hand-writes one.
+///
+/// - [encodeKey] is [zfaEncodePrincipalKey]: a scalar key wrapped under the
+///   descriptor's principal-key field name, a composite key inlined in
+///   declaration order.
+/// - [encodePatch] is the patch's own `toWire()`; [decodePatch] is
+///   [patchFromWire], the seam a generated `<Entity>Patch.fromWire` plugs into.
+/// - [decodeKey] undoes [encodeKey] and answers a typed boundary failure when
+///   the wire does not decode to a `K` — never a raw cast.
+///
+/// Pass [keyFromWire] when `K` is a richer key type than the wire carries (a
+/// value object, or the composite `(sellerId, sku)` type `arrrrny/zorphy#843`
+/// will generate a `decodeKey` for); the default reconstructs a `K` from the
+/// canonical wire, which is exact for `String`, `num`, `bool` and a
+/// `Map<String, Object?>` composite key.
+ZfaOutboxCodec<T, K>
+zfaDescriptorOutboxCodec<T extends ZorphyEntityBase<K>, K extends Object>(
+  ZorphyEntityDescriptor<T> descriptor, {
+  required ZorphyBoundaryResult<ZorphyPatch<T>> Function(
+    Map<String, Object?> wire,
+  )
+  patchFromWire,
+  ZorphyBoundaryResult<K> Function(Map<String, Object?> wire)? keyFromWire,
+}) => _ZfaDescriptorOutboxCodec<T, K>(
+  descriptor,
+  patchFromWire: patchFromWire,
+  keyFromWire: keyFromWire,
+);
+
+/// The [zfaDescriptorOutboxCodec] implementation: every member delegates to the
+/// descriptor (or the generated patch decoder it was handed), so there is no
+/// per-entity key/patch wire logic in the kernel.
+final class _ZfaDescriptorOutboxCodec<
+  T extends ZorphyEntityBase<K>,
+  K extends Object
+>
+    implements ZfaOutboxCodec<T, K> {
+  const _ZfaDescriptorOutboxCodec(
+    this._descriptor, {
+    required this._patchFromWire,
+    required this._keyFromWire,
+  });
+
+  final ZorphyEntityDescriptor<T> _descriptor;
+  final ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?> wire)
+  _patchFromWire;
+  final ZorphyBoundaryResult<K> Function(Map<String, Object?> wire)?
+  _keyFromWire;
+
+  @override
+  Map<String, Object?> encodeKey(K key) =>
+      zfaEncodePrincipalKey(_descriptor, key);
+
+  @override
+  Map<String, Object?> encodePatch(ZorphyPatch<T> patch) => patch.toWire();
+
+  @override
+  ZorphyBoundaryResult<K> decodeKey(Map<String, Object?> wire) {
+    final fromWire = _keyFromWire;
+    if (fromWire != null) return fromWire(wire);
+    final decoded = zfaDecodePrincipalKey(_descriptor, wire);
+    if (decoded is BoundaryOk<Object>) {
+      final value = decoded.value;
+      if (value is K) return BoundaryOk<K>(value);
+    }
+    return BoundaryErr<K>(
+      targetType: _descriptor.typeName,
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '',
+          expected: '$K',
+          actual: ZorphyPatchWire.describe(wire),
+        ),
+      ],
+    );
+  }
+
+  @override
+  ZorphyBoundaryResult<ZorphyPatch<T>> decodePatch(Map<String, Object?> wire) =>
+      _patchFromWire(wire);
 }
 
 /// One mutation the flush produced: the key it targets, the merged patch to
@@ -349,7 +434,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     final keyWire = _codec.encodeKey(key);
     final pending = await _storage.readPending();
     for (final entry in pending) {
-      if (_sameKey(entry.entityKeyWire, keyWire)) {
+      if (zfaSamePrincipalKey(entry.entityKeyWire, keyWire)) {
         final patchOutcome = _decodePatch(entry);
         if (patchOutcome is Err<ZorphyPatch<T>, AppFailure>) {
           // The queued entry for this key is undecodable, so its patch cannot
@@ -564,21 +649,14 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   static String _defaultEntityTypeName(Type entityType) =>
       entityType.toString();
 
-  static String _entryIdFor(String requestId, Map<String, Object?> keyWire) {
-    final keys = keyWire.keys.toList()..sort();
-    final body = keys
-        .map((k) => '${ZorphyPatchWire.pointerToken(k)}=${keyWire[k]}')
-        .join('&');
-    return '$requestId:$body';
-  }
-
-  static bool _sameKey(Map<String, Object?> a, Map<String, Object?> b) {
-    if (a.length != b.length) return false;
-    for (final entry in a.entries) {
-      if (!b.containsKey(entry.key) || b[entry.key] != entry.value) {
-        return false;
-      }
-    }
-    return true;
-  }
+  /// The id an enqueue under [requestId] mints for [keyWire].
+  ///
+  /// The key half is the canonical key digest (#150), not the key values
+  /// stringified. `'${keyWire[k]}'` made an `int` key and the same-looking
+  /// `String` key one id — so an edit of the row `1` replaced the queued edit of
+  /// the row `'1'` — while two equal composite keys built separately would have
+  /// to print identically to collide at all. The digest is injective on the wire,
+  /// so distinct keys keep distinct ids and equal keys keep one.
+  static String _entryIdFor(String requestId, Map<String, Object?> keyWire) =>
+      '$requestId:${zfaPrincipalKeyWireDigest(keyWire)}';
 }
