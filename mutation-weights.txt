@@ -21,9 +21,11 @@ lib/src/durable/sync/zfa_sync_transport.dart 1
 lib/src/durable/sync/zfa_sync_worker.dart 11
 lib/src/durable/task/zfa_memo.dart 13
 lib/src/durable/task/zfa_task_checkpoint.dart 0
-lib/src/durable/task/zfa_task_runner.dart 112
+lib/src/durable/task/zfa_task_runner.dart 149
 lib/src/durable/task/zfa_task_storage.dart 63
 lib/src/durable/wal/zfa_wal_journal.dart 28
+lib/src/runtime/annotation/zfa_durable_task.dart 0
+lib/src/runtime/annotation/zfa_phase.dart 0
 lib/src/runtime/annotation/zfa_route.dart 0
 lib/src/runtime/context/cancellation_token.dart 8
 lib/src/runtime/context/cost_budget.dart 35

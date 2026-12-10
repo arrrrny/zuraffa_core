@@ -31,6 +31,26 @@ abstract interface class ZfaPhaseRuntime {
     required T Function(Map<String, Object?> wire) fromWire,
     required Future<T> Function() compute,
   });
+
+  /// Runs (or resumes) a child task of this task at the deterministic id
+  /// `'$taskId/$childKey'`.
+  ///
+  /// The child is a full durable task: it leases its own record, checkpoints
+  /// its own phases and replays a completed answer, so re-running a fan-out
+  /// phase after a crash does not re-run a child that already committed.
+  ///
+  /// [build] receives the parent id and the child key the child MUST carry as
+  /// its `parentId`/`childKey`; a child built at any other id is refused with
+  /// `child_task_id_mismatch`, because a non-deterministic id would run the
+  /// same work twice on resume.
+  ///
+  /// The parent's lease is renewed before the child runs: a fan-out of N
+  /// children outlives one lease, and a lapsed lease would let another owner
+  /// take the parent mid-fan-out. A lost lease is a `ConflictFailure`.
+  Future<Result<O, AppFailure>> childTask<I, O>({
+    required String childKey,
+    required ZfaTask<I, O> Function(String parentId, String childKey) build,
+  });
 }
 
 final class ZfaTaskPhase<I, O> {
@@ -62,6 +82,44 @@ final class ZfaTaskPhase<I, O> {
     this.compensate,
     this.compensatePending,
   });
+
+  /// A phase whose input and output are the same archetype [T], with its wire
+  /// plumbing derived from ONE codec pair instead of hand-written.
+  ///
+  /// [decodeInput] and [encodeOutput] describe [T]'s single wire shape: a
+  /// zorphy archetype's `fromWire` inverts its `toWire`, so the same decoder
+  /// serves the committed output a compensation reads and the same encoder
+  /// serves the pending input one records. A [T] whose input and output wire
+  /// shapes differ cannot use this factory.
+  static ZfaTaskPhase<T, T> typed<T>({
+    required String name,
+    required T Function(Map<String, Object?> wire) decodeInput,
+    required Map<String, Object?> Function(T output) encodeOutput,
+    required Future<Result<T, AppFailure>> Function(
+      T input,
+      ZfaPhaseRuntime runtime,
+    )
+    execute,
+    Future<Result<void, AppFailure>> Function(
+      T committedOutput,
+      ZfaPhaseRuntime runtime,
+    )?
+    compensate,
+    Future<Result<void, AppFailure>> Function(
+      T pendingInput,
+      ZfaPhaseRuntime runtime,
+    )?
+    compensatePending,
+  }) => ZfaTaskPhase<T, T>(
+    name: name,
+    decodeInput: decodeInput,
+    encodeInput: (input) => encodeOutput(input),
+    decodeOutput: (wire) => decodeInput(wire),
+    encodeOutput: encodeOutput,
+    execute: execute,
+    compensate: compensate,
+    compensatePending: compensatePending,
+  );
 
   /// This phase with its callbacks erased to the wire-level `Object?` shape
   /// [ZfaTask.phases] stores, WITHOUT a runtime downcast.
@@ -109,6 +167,13 @@ final class ZfaTask<I, O> {
   final O Function(Map<String, Object?> wire) decodeFinalOutput;
   final List<ZfaTaskPhase<Object?, Object?>> phases;
 
+  /// The task that spawned this one through [ZfaPhaseRuntime.childTask], or
+  /// `null` for a root task.
+  final String? parentId;
+
+  /// This task's stable key within [parentId], or `null` for a root task.
+  final String? childKey;
+
   /// [phases] may hold typed phases (`ZfaTaskPhase<Map<String, Object?>, …>`):
   /// each one is erased once here, so the runner only ever invokes callbacks
   /// whose argument types match the values they receive.
@@ -120,18 +185,37 @@ final class ZfaTask<I, O> {
     required this.encodeInitialInput,
     required this.decodeFinalOutput,
     required List<ZfaTaskPhase<Object?, Object?>> phases,
-  }) : phases = List<ZfaTaskPhase<Object?, Object?>>.unmodifiable(
+    this.parentId,
+    this.childKey,
+  }) : assert(
+         (parentId == null) == (childKey == null),
+         'parentId and childKey are declared together: a task is either a '
+         'root or one child of a named parent',
+       ),
+       assert(
+         childKey == null || childKey.isNotEmpty,
+         'a child task needs a non-empty childKey',
+       ),
+       phases = List<ZfaTaskPhase<Object?, Object?>>.unmodifiable(
          phases.map((phase) => phase.erased),
        );
 
-  /// The persisted task key: name, version, and the canonical encoding of the
-  /// identity map [extractIdentity] derives from [input].
+  /// The persisted task key.
+  ///
+  /// A root task is keyed by name, version, and the canonical encoding of the
+  /// identity map [extractIdentity] derives from [input]. A child task is keyed
+  /// by its lineage alone: `'$parentId/$childKey'` is deterministic, so every
+  /// retry of a fan-out phase addresses the same child record and resumes it
+  /// instead of running its work again.
   ///
   /// The encoding is shared with the WAL intent digest
   /// ([zfaCanonicalJson], zuraffa_core#152): the two used to carry private
   /// copies, and a fix that landed in one forked replay identity.
-  String get taskId =>
-      '$name@v$version#${zfaCanonicalJson(extractIdentity(input))}';
+  String get taskId {
+    final parent = parentId;
+    if (parent != null) return '$parent/$childKey';
+    return '$name@v$version#${zfaCanonicalJson(extractIdentity(input))}';
+  }
 }
 
 final class ZfaTaskRegistry {
@@ -153,13 +237,48 @@ final class ZfaTaskRegistry {
         )
       >{};
 
+  /// Registers the hydrator for [taskName].
+  ///
+  /// [buildChildTask] is the child-aware counterpart of [buildTask]: a record
+  /// carrying `parentId`/`childKey` (one spawned through
+  /// [ZfaPhaseRuntime.childTask]) is rebuilt at its deterministic id with it.
+  /// A child record whose registration has no child builder fails
+  /// `unregistered_durable_child_task` instead of being re-run as a root task
+  /// at a different id.
   void register<I, O>({
     required String taskName,
     required I Function(Map<String, Object?> wire) decodeInitialInput,
     required ZfaTask<I, O> Function(I input) buildTask,
+    ZfaTask<I, O> Function(I input, String parentId, String childKey)?
+    buildChildTask,
   }) {
     _hydrators[taskName] = (record, runner, context) {
       final input = decodeInitialInput(record.initialWireInput);
+      final parentId = record.parentId;
+      final childKey = record.childKey;
+      if (parentId != null || childKey != null) {
+        final buildChild = buildChildTask;
+        if (parentId == null || childKey == null || buildChild == null) {
+          return Future<Result<Object?, AppFailure>>.value(
+            Result<Object?, AppFailure>.err(
+              NotFoundFailure.fromTrusted(
+                code: 'unregistered_durable_child_task',
+                isRetryable: false,
+                message:
+                    'No child task hydrator registered for '
+                    '"${record.taskName}" at "${record.taskId}" '
+                    '--> fix: register "${record.taskName}" with '
+                    'buildChildTask in ZfaTaskRegistry during '
+                    'ZuraffaBootstrap.',
+              ),
+            ),
+          );
+        }
+        return runner.runOrResume(
+          buildChild(input, parentId, childKey),
+          context,
+        );
+      }
       return runner.runOrResume(buildTask(input), context);
     };
   }
@@ -526,6 +645,7 @@ final class ZfaTaskRunner {
         memo: memo,
         leaseDuration: leaseDuration,
         renewLeaseAt: _renewLeaseAt(task.taskId),
+        runner: this,
       );
 
       late Result<Object?, AppFailure> stepResult;
@@ -619,6 +739,8 @@ final class ZfaTaskRunner {
       initialWireInput: initialWire,
       ownerId: ownerId,
       leaseExpiresAtMillis: nowMillis + leaseDuration.inMilliseconds,
+      parentId: task.parentId,
+      childKey: task.childKey,
     );
 
     if (await storage.tryAcquire(candidate, nowMillis: nowMillis)) {
@@ -744,6 +866,7 @@ final class ZfaTaskRunner {
         memo: memo,
         leaseDuration: leaseDuration,
         renewLeaseAt: _renewLeaseAt(task.taskId),
+        runner: this,
       );
 
       attempted++;
@@ -838,6 +961,7 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
   final ZfaMemo memo;
   final Duration leaseDuration;
   final Future<bool> Function(int newLeaseExpiresAtMillis) renewLeaseAt;
+  final ZfaTaskRunner runner;
 
   const _BoundPhaseRuntime({
     required this.context,
@@ -848,11 +972,44 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     required this.memo,
     required this.leaseDuration,
     required this.renewLeaseAt,
+    required this.runner,
   });
 
   @override
   Future<bool> renewLease() =>
       renewLeaseAt(context.clock.nowMillis + leaseDuration.inMilliseconds);
+
+  @override
+  Future<Result<O, AppFailure>> childTask<I, O>({
+    required String childKey,
+    required ZfaTask<I, O> Function(String parentId, String childKey) build,
+  }) async {
+    // Renewed before the child runs: a fan-out of N children outlives one
+    // lease, and a lapsed lease would let another owner take the parent
+    // between two children.
+    if (!await renewLease()) {
+      return Result<O, AppFailure>.err(
+        runner._leaseSuperseded(taskId, context),
+      );
+    }
+    final child = build(taskId, childKey);
+    final expectedId = '$taskId/$childKey';
+    if (child.taskId != expectedId) {
+      return Result<O, AppFailure>.err(
+        UnexpectedFailure.fromTrusted(
+          code: 'child_task_id_mismatch',
+          isRetryable: false,
+          traceId: context.traceId,
+          message:
+              'Child task for key "$childKey" was built at "${child.taskId}" '
+              'instead of "$expectedId" '
+              '--> fix: build the child with parentId: "$taskId" and '
+              'childKey: "$childKey", so a resumed parent replays it.',
+        ),
+      );
+    }
+    return runner.runOrResume(child, context);
+  }
 
   @override
   String idempotencyKey([String? suffix]) =>

@@ -312,6 +312,11 @@ void main() {
           'ZfaRouteGuard',
           'ZfaRouteParams',
           'ZfaRouteState',
+          // The durable-task declaration decorators (#216): read by the
+          // codegen emitter, so they are architectural surface, not durable
+          // execution.
+          'ZfaDurableTask',
+          'ZfaPhase',
         ]),
       );
 

@@ -1,0 +1,409 @@
+import 'package:test/test.dart';
+
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+/// The owner these fixtures lease their tasks as.
+const String _owner = 'runner-owner';
+
+/// A child task carrying its deterministic anchor: the runner derives its id as
+/// `parentId/childKey`, and [executed] records what actually ran.
+ZfaTask<int, int> _child({
+  required int n,
+  required String parentId,
+  required String childKey,
+  required List<String> executed,
+  bool Function()? failWork,
+}) => ZfaTask<int, int>(
+  name: 'Child',
+  version: 1,
+  input: n,
+  parentId: parentId,
+  childKey: childKey,
+  extractIdentity: (input) => <String, Object?>{'n': input},
+  encodeInitialInput: (input) => <String, Object?>{'n': input},
+  decodeFinalOutput: (wire) => wire['n']! as int,
+  phases: <ZfaTaskPhase<Object?, Object?>>[
+    ZfaTaskPhase<int, int>(
+      name: 'work',
+      decodeInput: (wire) => wire['n']! as int,
+      encodeInput: (input) => <String, Object?>{'n': input},
+      decodeOutput: (wire) => wire['n']! as int,
+      encodeOutput: (output) => <String, Object?>{'n': output},
+      execute: (input, runtime) async {
+        executed.add(runtime.taskId);
+        if (failWork != null && failWork()) {
+          return Result<int, AppFailure>.err(
+            NetworkFailure.fromTrusted(
+              message: 'child work unavailable',
+              isRetryable: true,
+            ),
+          );
+        }
+        return Result<int, AppFailure>.ok(input * 2);
+      },
+    ),
+  ],
+);
+
+void main() {
+  group('child-task composition', () {
+    test('a child task id is the deterministic parentId/childKey', () {
+      final root = ZfaTask<int, int>(
+        name: 'Root',
+        version: 1,
+        input: 1,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: const <ZfaTaskPhase<Object?, Object?>>[],
+      );
+      final child = _child(
+        n: 1,
+        parentId: root.taskId,
+        childKey: 'seller-1',
+        executed: <String>[],
+      );
+      expect(child.taskId, '${root.taskId}/seller-1');
+      // The root id keeps its name@version#identity shape.
+      expect(root.taskId, startsWith('Root@v1#'));
+    });
+
+    test('a task declares parentId and childKey together', () {
+      ZfaTask<int, int> half({String? parentId, String? childKey}) =>
+          ZfaTask<int, int>(
+            name: 'Half',
+            version: 1,
+            input: 1,
+            extractIdentity: (input) => <String, Object?>{'n': input},
+            encodeInitialInput: (input) => <String, Object?>{'n': input},
+            decodeFinalOutput: (wire) => wire['n']! as int,
+            phases: const <ZfaTaskPhase<Object?, Object?>>[],
+            parentId: parentId,
+            childKey: childKey,
+          );
+
+      expect(
+        () => half(parentId: 'parent'),
+        throwsA(isA<AssertionError>()),
+        reason: 'a parent without a child key has no deterministic id',
+      );
+      expect(
+        () => half(childKey: 'seller-1'),
+        throwsA(isA<AssertionError>()),
+        reason: 'a child key without a parent names nothing',
+      );
+      expect(
+        () => half(parentId: 'parent', childKey: ''),
+        throwsA(isA<AssertionError>()),
+        reason: 'an empty child key is not a stable id segment',
+      );
+    });
+
+    test(
+      'a fan-out phase spawns children that replay instead of re-running',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+        final executed = <String>[];
+        var failThirdChild = true;
+
+        final parent = ZfaTask<int, int>(
+          name: 'Parent',
+          version: 1,
+          input: 5,
+          extractIdentity: (input) => <String, Object?>{'n': input},
+          encodeInitialInput: (input) => <String, Object?>{'n': input},
+          decodeFinalOutput: (wire) => wire['n']! as int,
+          phases: <ZfaTaskPhase<Object?, Object?>>[
+            ZfaTaskPhase<int, int>(
+              name: 'fanOut',
+              decodeInput: (wire) => wire['n']! as int,
+              encodeInput: (input) => <String, Object?>{'n': input},
+              decodeOutput: (wire) => wire['n']! as int,
+              encodeOutput: (output) => <String, Object?>{'n': output},
+              execute: (input, runtime) async {
+                var total = 0;
+                for (final key in <String>[
+                  'seller-1',
+                  'seller-2',
+                  'seller-3',
+                ]) {
+                  final result = await runtime.childTask<int, int>(
+                    childKey: key,
+                    build: (parentId, childKey) => _child(
+                      n: input,
+                      parentId: parentId,
+                      childKey: childKey,
+                      executed: executed,
+                      failWork: () => key == 'seller-3' && failThirdChild,
+                    ),
+                  );
+                  if (result.isErr) {
+                    return Result<int, AppFailure>.err(result.errorOrNull!);
+                  }
+                  total += result.valueOrNull!;
+                }
+                return Result<int, AppFailure>.ok(total);
+              },
+            ),
+          ],
+        );
+        final parentId = parent.taskId;
+
+        final first = await runner.runOrResume(parent, ZfaContext.root());
+        expect(first.isErr, isTrue);
+        expect(first.errorOrNull, isA<NetworkFailure>());
+        expect(executed, <String>[
+          '$parentId/seller-1',
+          '$parentId/seller-2',
+          '$parentId/seller-3',
+        ]);
+
+        // The two completed children persisted under their deterministic ids,
+        // with their lineage recorded for recovery.
+        for (final key in <String>['seller-1', 'seller-2']) {
+          final record = await storage.loadTask('$parentId/$key');
+          expect(record, isNotNull);
+          expect(record!.parentId, parentId);
+          expect(record.childKey, key);
+          expect(record.status, ZfaTaskStatus.completed);
+        }
+
+        // Resume: the fan-out phase re-runs, but a completed child replays its
+        // answer from its committed checkpoint instead of executing twice.
+        failThirdChild = false;
+        final second = await ZfaTaskRunner(
+          storage: storage,
+          ownerId: _owner,
+        ).runOrResume(parent, ZfaContext.root());
+        expect(second.valueOrNull, 30);
+        expect(executed, <String>[
+          '$parentId/seller-1',
+          '$parentId/seller-2',
+          '$parentId/seller-3',
+          '$parentId/seller-3',
+        ]);
+      },
+    );
+
+    test('a child built at a non-deterministic id is refused', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      Result<int, AppFailure>? wrongId;
+
+      final parent = ZfaTask<int, int>(
+        name: 'ParentBadChild',
+        version: 1,
+        input: 1,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<int, int>(
+            name: 'fanOut',
+            decodeInput: (wire) => wire['n']! as int,
+            encodeInput: (input) => <String, Object?>{'n': input},
+            decodeOutput: (wire) => wire['n']! as int,
+            encodeOutput: (output) => <String, Object?>{'n': output},
+            execute: (input, runtime) async {
+              wrongId = await runtime.childTask<int, int>(
+                childKey: 'seller-1',
+                build: (parentId, childKey) => _child(
+                  n: input,
+                  parentId: 'somewhere-else',
+                  childKey: childKey,
+                  executed: <String>[],
+                ),
+              );
+              return Result<int, AppFailure>.ok(0);
+            },
+          ),
+        ],
+      );
+
+      await runner.runOrResume(parent, ZfaContext.root());
+      expect(wrongId!.isErr, isTrue);
+      expect(wrongId!.errorOrNull!.code, 'child_task_id_mismatch');
+    });
+
+    test(
+      'a child is refused when the parent lease can no longer be renewed',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+        Result<int, AppFailure>? observed;
+
+        final parent = ZfaTask<int, int>(
+          name: 'ParentLostLease',
+          version: 1,
+          input: 1,
+          extractIdentity: (input) => <String, Object?>{'n': input},
+          encodeInitialInput: (input) => <String, Object?>{'n': input},
+          decodeFinalOutput: (wire) => wire['n']! as int,
+          phases: <ZfaTaskPhase<Object?, Object?>>[
+            ZfaTaskPhase<int, int>(
+              name: 'fanOut',
+              decodeInput: (wire) => wire['n']! as int,
+              encodeInput: (input) => <String, Object?>{'n': input},
+              decodeOutput: (wire) => wire['n']! as int,
+              encodeOutput: (output) => <String, Object?>{'n': output},
+              execute: (input, runtime) async {
+                // Settle the task out from under the runtime: a terminal record
+                // has no renew-able lease, so the fan-out must report the lost
+                // lease instead of spawning work it can no longer checkpoint.
+                await storage.updateTaskStatus(
+                  runtime.taskId,
+                  ZfaTaskStatus.failed,
+                  ownerId: _owner,
+                );
+                observed = await runtime.childTask<int, int>(
+                  childKey: 'seller-1',
+                  build: (parentId, childKey) => _child(
+                    n: input,
+                    parentId: parentId,
+                    childKey: childKey,
+                    executed: <String>[],
+                  ),
+                );
+                return Result<int, AppFailure>.ok(0);
+              },
+            ),
+          ],
+        );
+
+        await runner.runOrResume(parent, ZfaContext.root());
+        expect(observed!.isErr, isTrue);
+        expect(observed!.errorOrNull!.code, 'task_lease_superseded');
+      },
+    );
+
+    test('a record carrying half a lineage fails typed', () async {
+      final halves = <({String? parentId, String? childKey})>[
+        (parentId: 'Parent@v1#{}', childKey: null),
+        (parentId: null, childKey: 'seller-1'),
+      ];
+      for (final half in halves) {
+        final storage = InMemoryTaskStorage();
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: 'half-${half.parentId}-${half.childKey}',
+            taskName: 'Child',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'n': 1},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+            parentId: half.parentId,
+            childKey: half.childKey,
+          ),
+        );
+        final registry = ZfaTaskRegistry()
+          ..register<int, int>(
+            taskName: 'Child',
+            decodeInitialInput: (wire) => wire['n']! as int,
+            buildTask: (input) =>
+                fail('half a lineage must never hydrate as a root task'),
+            buildChildTask: (input, parentId, childKey) =>
+                fail('half a lineage must never build a child'),
+          );
+        final outcomes = await ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        ).resumeAll(ZfaContext.root());
+        expect(
+          outcomes.single.result.errorOrNull!.code,
+          'unregistered_durable_child_task',
+          reason: 'lineage $half is not a complete child anchor',
+        );
+      }
+    });
+
+    test(
+      'the registry resumes a child record through its child builder',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final parentId = 'Parent@v1#{"n":1}';
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: '$parentId/seller-9',
+            taskName: 'Child',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'n': 4},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+            parentId: parentId,
+            childKey: 'seller-9',
+          ),
+        );
+        final executed = <String>[];
+        final registry = ZfaTaskRegistry()
+          ..register<int, int>(
+            taskName: 'Child',
+            decodeInitialInput: (wire) => wire['n']! as int,
+            buildTask: (input) =>
+                fail('a child record must never hydrate as a root task'),
+            buildChildTask: (input, parentId, childKey) => _child(
+              n: input,
+              parentId: parentId,
+              childKey: childKey,
+              executed: executed,
+            ),
+          );
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        );
+
+        final outcomes = await runner.resumeAll(ZfaContext.root());
+
+        expect(outcomes.single.taskId, '$parentId/seller-9');
+        expect(outcomes.single.status, ZfaTaskStatus.completed);
+        expect(executed, <String>['$parentId/seller-9']);
+      },
+    );
+
+    test(
+      'a child record without a child builder fails typed, not as a root',
+      () async {
+        final storage = InMemoryTaskStorage();
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: 'Parent@v1#{}/seller-1',
+            taskName: 'Child',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'n': 1},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+            parentId: 'Parent@v1#{}',
+            childKey: 'seller-1',
+          ),
+        );
+        final registry = ZfaTaskRegistry()
+          ..register<int, int>(
+            taskName: 'Child',
+            decodeInitialInput: (wire) => wire['n']! as int,
+            buildTask: (input) =>
+                fail('a child record must never hydrate as a root task'),
+          );
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        );
+
+        final outcomes = await runner.resumeAll(ZfaContext.root());
+
+        expect(outcomes.single.result.isErr, isTrue);
+        expect(
+          outcomes.single.result.errorOrNull!.code,
+          'unregistered_durable_child_task',
+        );
+      },
+    );
+  });
+}

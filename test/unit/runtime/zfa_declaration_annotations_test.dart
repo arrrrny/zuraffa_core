@@ -1,0 +1,76 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+/// Contract for the durable-task declaration decorators (issue #216).
+///
+/// `zuraffa_codegen`'s declared-durable-task emitter reads these annotations
+/// from a consumer library and emits the phase list, the identity extraction
+/// and the fan-out children from them. They are const-constructible like
+/// [ZfaRoute] (a Dart annotation must be a const invocation), so the exact
+/// call shapes the emitter writes are pinned here.
+void main() {
+  group('ZfaDurableTask', () {
+    test('declares name, version and identity as a const value', () {
+      const task = ZfaDurableTask(name: 'RefreshListings', version: 1);
+      expect(task.name, 'RefreshListings');
+      expect(task.version, 1);
+      expect(task.identity, isEmpty);
+
+      // The shape the emitter writes for the downstream zuraffa_codegen#232
+      // example: `identity: [#sellerId, #configVersion]`.
+      const emitted = ZfaDurableTask(
+        name: 'RefreshListings',
+        version: 2,
+        identity: <Symbol>[#sellerId, #configVersion],
+      );
+      expect(emitted.name, 'RefreshListings');
+      expect(emitted.version, 2);
+      expect(emitted.identity, <Symbol>[#sellerId, #configVersion]);
+    });
+
+    test('is canonicalized as a const and shares the identity default', () {
+      const a = ZfaDurableTask(name: 'T', version: 1);
+      const b = ZfaDurableTask(name: 'T', version: 1);
+      expect(identical(a, b), isTrue);
+      const explicitEmpty = ZfaDurableTask(
+        name: 'U',
+        version: 1,
+        identity: <Symbol>[],
+      );
+      expect(a.identity, same(explicitEmpty.identity));
+    });
+  });
+
+  group('ZfaPhase', () {
+    test(
+      'declares name, memoized, compensate and children as a const value',
+      () {
+        const phase = ZfaPhase(name: 'fetch');
+        expect(phase.name, 'fetch');
+        expect(phase.memoized, isFalse);
+        expect(phase.compensate, isNull);
+        expect(phase.children, isEmpty);
+
+        // The shape the emitter writes for a compensated, fan-out phase.
+        const emitted = ZfaPhase(
+          name: 'publish',
+          memoized: true,
+          compensate: #undoPublish,
+          children: <Symbol>[#childTasks],
+        );
+        expect(emitted.name, 'publish');
+        expect(emitted.memoized, isTrue);
+        expect(emitted.compensate, #undoPublish);
+        expect(emitted.children, <Symbol>[#childTasks]);
+      },
+    );
+
+    test('is canonicalized as a const and shares the children default', () {
+      const a = ZfaPhase(name: 'P');
+      const b = ZfaPhase(name: 'P');
+      expect(identical(a, b), isTrue);
+      const explicitEmpty = ZfaPhase(name: 'Q', children: <Symbol>[]);
+      expect(a.children, same(explicitEmpty.children));
+    });
+  });
+}
