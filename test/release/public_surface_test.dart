@@ -875,7 +875,9 @@ void main() {
         final spec = ZfaLayerSpec.fromTrusted(
           publicExports: <String>['ZfaLayerSpec'],
           persistence: ZfaPersistenceDescriptor.inMemory(),
-          capabilities: ZfaCapabilityDescriptor.clock,
+          capabilities: <ZfaCapabilityDescriptor>{
+            ZfaCapabilityDescriptor.clock,
+          },
           links: ZfaLinkDescriptor.inProcess,
           diContract: ZfaDiBootstrapDescriptor.fromTrusted(
             entrypoint: 'bootstrap',
@@ -893,7 +895,9 @@ void main() {
         );
         expect(spec, isA<ZfaLayerSpec>());
         expect(spec.persistence, isA<InMemoryPersistenceDescriptor>());
-        expect(spec.capabilities, ZfaCapabilityDescriptor.clock);
+        expect(spec.capabilities, <ZfaCapabilityDescriptor>{
+          ZfaCapabilityDescriptor.clock,
+        });
         expect(spec.links, ZfaLinkDescriptor.inProcess);
         // ZfaPersistenceDescriptor is a sealed Zorphy union (#76 row 6), not an
         // enum: the four targets are its leaves, not `.values`.
@@ -906,13 +910,17 @@ void main() {
           ].map((d) => d.runtimeType).toSet(),
           hasLength(4),
         );
-        expect(ZfaCapabilityDescriptor.values, hasLength(5));
+        expect(ZfaCapabilityDescriptor.values, hasLength(8));
         expect(ZfaLinkDescriptor.values, hasLength(3));
         expect(ClockService, isNotNull);
         expect(RandomIdService, isNotNull);
         expect(CryptoHashService, isNotNull);
         expect(I18nService, isNotNull);
         expect(SessionService, isNotNull);
+        expect(IdempotencyOwnerService, isNotNull);
+        expect(SchedulerService, isNotNull);
+        expect(KeyValueStore, isNotNull);
+        expect(ZfaCancellation, isNotNull);
         const misuse = ZfaMisuseError('m', fixHint: 'f');
         expect(misuse, isA<Exception>());
         expect(misuse.fixHint, 'f');

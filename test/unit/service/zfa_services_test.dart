@@ -54,6 +54,58 @@ void main() {
       expect(session.read('theme'), isNull);
     });
   });
+
+  group('IdempotencyOwnerService', () {
+    test('ownerId is the contract surface', () {
+      final owner = _FakeIdempotencyOwner();
+      expect(owner.ownerId, 'host-1-boot');
+    });
+  });
+
+  group('SchedulerService', () {
+    test('schedule / tick are the contract surface', () async {
+      final scheduler = _FakeScheduler();
+      var fired = 0;
+      final cancellation = scheduler.schedule(
+        const Duration(milliseconds: 5),
+        () => fired++,
+      );
+      expect(cancellation, isA<ZfaCancellation>());
+      scheduler.elapse(const Duration(milliseconds: 4));
+      expect(fired, 0, reason: 'the delay has not elapsed yet');
+      scheduler.elapse(const Duration(milliseconds: 1));
+      expect(fired, 1);
+      scheduler.elapse(const Duration(milliseconds: 5));
+      expect(fired, 1, reason: 'a scheduled callback fires once');
+
+      final cancelled = scheduler.schedule(
+        const Duration(milliseconds: 1),
+        () => fired++,
+      );
+      cancelled.cancel();
+      scheduler.elapse(const Duration(milliseconds: 1));
+      expect(fired, 1, reason: 'a cancelled schedule never fires');
+
+      expect(
+        await scheduler.tick(const Duration(milliseconds: 1)).first,
+        _epoch,
+      );
+    });
+  });
+
+  group('KeyValueStore', () {
+    test('read / write / watch are the contract surface', () async {
+      final store = _FakeKeyValueStore();
+      final missing = await store.read('missing');
+      expect(missing.isOk, isTrue);
+      expect(missing.valueOrNull, isNull);
+
+      final written = await store.write('theme', 'dark');
+      expect(written.isOk, isTrue);
+      expect((await store.read('theme')).valueOrNull, 'dark');
+      expect(store.watch('theme').value, 'dark');
+    });
+  });
 }
 
 final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
@@ -111,4 +163,57 @@ final class _FakeSession implements SessionService {
 
   @override
   void clear() => _data.clear();
+}
+
+final class _FakeIdempotencyOwner implements IdempotencyOwnerService {
+  @override
+  String get ownerId => 'host-1-boot';
+}
+
+/// A manual scheduler: time only moves through [elapse], so the test is
+/// deterministic and never waits on a real timer.
+final class _FakeScheduler implements SchedulerService {
+  final List<(Duration, void Function(), CancellationToken)> _pending =
+      <(Duration, void Function(), CancellationToken)>[];
+  Duration _elapsed = Duration.zero;
+
+  @override
+  ZfaCancellation schedule(Duration delay, void Function() fire) {
+    final token = CancellationToken();
+    _pending.add((delay, fire, token));
+    return token;
+  }
+
+  /// Advances the fake clock by [by], firing every due, uncancelled callback.
+  void elapse(Duration by) {
+    _elapsed += by;
+    for (final (delay, fire, token) in List.of(_pending)) {
+      if (!token.isCancelled && delay <= _elapsed) {
+        _pending.remove((delay, fire, token));
+        fire();
+      }
+    }
+  }
+
+  @override
+  Stream<DateTime> tick(Duration period) => Stream<DateTime>.value(_epoch);
+}
+
+final class _FakeKeyValueStore implements KeyValueStore {
+  final Map<String, Object?> _data = <String, Object?>{};
+  late final ZfaSignal<Object?> _watched = ZfaSignal<Object?>(this, null);
+
+  @override
+  Future<Result<Object?, AppFailure>> read(String key) async =>
+      Result<Object?, AppFailure>.ok(_data[key]);
+
+  @override
+  Future<Result<void, AppFailure>> write(String key, Object? value) async {
+    _data[key] = value;
+    _watched.value = value;
+    return Result<void, AppFailure>.ok(null);
+  }
+
+  @override
+  ZfaSignal<Object?> watch(String key) => _watched;
 }

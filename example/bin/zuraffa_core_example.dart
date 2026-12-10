@@ -1269,7 +1269,7 @@ void _layerSpec() {
   final spec = ZfaLayerSpec.fromTrusted(
     publicExports: <String>['zuraffa_core'],
     persistence: ZfaPersistenceDescriptor.inMemory(),
-    capabilities: ZfaCapabilityDescriptor.clock,
+    capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock},
     links: ZfaLinkDescriptor.inProcess,
     diContract: ZfaDiBootstrapDescriptor.fromTrusted(
       entrypoint: 'buildHost',
@@ -1289,7 +1289,10 @@ void _layerSpec() {
     spec.persistence == ZfaPersistenceDescriptor.inMemory(),
     'persistence',
   );
-  _check(spec.capabilities == ZfaCapabilityDescriptor.clock, 'capabilities');
+  _check(
+    spec.capabilities.contains(ZfaCapabilityDescriptor.clock),
+    'capabilities',
+  );
   _check(spec.links == ZfaLinkDescriptor.inProcess, 'links');
   _check(spec.diContract.entrypoint == 'buildHost', 'di entrypoint');
   _check(spec.testingContract.injectFakes, 'testing injectFakes');

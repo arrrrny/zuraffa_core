@@ -8,6 +8,11 @@
 /// UUID generator, a SHA-256 implementation, a locale table, a session store).
 library;
 
+import '../context/cancellation_token.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import '../signals/zfa_signals.dart';
+
 /// A monotonic time source and a cancellable sleep (ZFC-020).
 ///
 /// [now] is the current instant; [sleep] pauses for [duration] and completes
@@ -57,4 +62,52 @@ abstract class SessionService {
 
   /// Removes every stored entry.
   void clear();
+}
+
+/// The cancellation handle a scheduled callback returns.
+///
+/// The Layer 3 contract (`zuraffa#2372`) names this `ZfaCancellation`; the
+/// kernel's hierarchical cancellation primitive is [CancellationToken], so
+/// the contract name is bound to it rather than minting a parallel hierarchy.
+typedef ZfaCancellation = CancellationToken;
+
+/// The identity of the process that owns idempotent work (ZFC3-C6).
+///
+/// A durable idempotency record carries an owner id beside its lease; a worker
+/// proving "the lease is still mine" reads [ownerId] from here instead of
+/// inventing a per-call identity.
+abstract class IdempotencyOwnerService {
+  /// A stable identifier for this process, distinct across processes.
+  String get ownerId;
+}
+
+/// Scheduling backed by a [ClockService] (ZFC3-C6).
+///
+/// A provider reads time from the host's clock, so a virtual clock in a test
+/// makes both members deterministic.
+abstract class SchedulerService {
+  /// Runs [fire] once after [delay] elapses.
+  ///
+  /// The returned handle cancels the callback: once cancelled, [fire] never
+  /// runs.
+  ZfaCancellation schedule(Duration delay, void Function() fire);
+
+  /// Emits the current instant every [period].
+  Stream<DateTime> tick(Duration period);
+}
+
+/// An observable key/value store (ZFC3-C6).
+///
+/// Unlike the synchronous [SessionService] snapshot, this port is async and
+/// observable: [read] and [write] cross a persistence boundary and [watch]
+/// publishes changes to subscribers.
+abstract class KeyValueStore {
+  /// The value stored under [key], or `null` when absent.
+  Future<Result<Object?, AppFailure>> read(String key);
+
+  /// Stores [value] under [key].
+  Future<Result<void, AppFailure>> write(String key, Object? value);
+
+  /// Observes the value stored under [key].
+  ZfaSignal<Object?> watch(String key);
 }

@@ -203,6 +203,15 @@ enum ZfaCapabilityDescriptor {
 
   /// Session storage (see `SessionService`).
   session,
+
+  /// Idempotency ownership (see `IdempotencyOwnerService`).
+  idempotencyOwner,
+
+  /// Scheduling (see `SchedulerService`).
+  scheduler,
+
+  /// Key/value storage (see `KeyValueStore`).
+  keyValueStore,
 }
 
 /// The transport a self-host spec links replicas with (ZFC-020).
@@ -405,7 +414,7 @@ class $ZfaLayerSpec {
   final ZfaPersistenceDescriptor persistence;
 
   /// The capability services exposed.
-  final ZfaCapabilityDescriptor capabilities;
+  final Set<ZfaCapabilityDescriptor> capabilities;
 
   /// The replica link transport.
   final ZfaLinkDescriptor links;

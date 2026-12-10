@@ -2,6 +2,19 @@
 
 ### Breaking
 
+- **`ZfaLayerSpec.capabilities` is a `Set<ZfaCapabilityDescriptor>` (ZFC3-C6,
+  #195) — a wire break.** A spec could name exactly one capability, so a host
+  exposing several had no way to say so. Old → new:
+  `capabilities: ZfaCapabilityDescriptor.clock` →
+  `capabilities: <ZfaCapabilityDescriptor>{ZfaCapabilityDescriptor.clock}`.
+  The generated codec now reads a `Set<ZfaCapabilityDescriptor>` where it used
+  to read a bare enum name, so a payload persisted by an older host fails to
+  decode: map it to a one-element set on the reader's side of the boundary.
+  The same change adds `idempotencyOwner`, `scheduler` and `keyValueStore` to
+  `ZfaCapabilityDescriptor`, and the matching `IdempotencyOwnerService`,
+  `SchedulerService` and `KeyValueStore` ports to
+  `lib/src/runtime/service/zfa_services.dart`.
+
 - **The bootstrap path carries policies, not `bool` flags (ZFC-D1, #154).**
   The composition root is a service like any other, and a behavioural `bool` on
   it is what ZFA007 forbids everywhere else. Old → new:
