@@ -1,3 +1,11 @@
+## 8.0.0-dev.21
+
+- Parity release: no kernel change. The `zorphy_annotation` floor moves to
+  `^3.3.6`, which carries the intent-descriptor fix in `zorphy` 3.3.6 — a
+  generic intent leaf's descriptor now fails closed with an `UnsupportedError`
+  naming the call to make, instead of emitting a `fromWire(raw)` call the
+  compiler rejects because the static takes one decoder per type parameter.
+
 ## 8.0.0-dev.20
 
 - Parity release: no kernel change. `zuraffa_codegen 8.0.0-dev.18` emits the
