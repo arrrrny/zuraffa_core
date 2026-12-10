@@ -931,7 +931,7 @@ void main() {
     );
 
     test('a resume from aborting keeps unwinding', () async {
-      final storage = InMemoryTaskStorage();
+      final storage = _RecordingAcquireStorage(InMemoryTaskStorage());
       final clock = ZfaVirtualClock(1000);
 
       final task = _task(
@@ -940,22 +940,31 @@ void main() {
       );
       await storage.upsertTask(recordFor(task, status: ZfaTaskStatus.aborting));
 
-      await ZfaTaskRunner(
-        storage: storage,
-        ownerId: _owner,
-      ).runOrResume(task, ZfaContext.root(clock: clock));
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      await runner.runOrResume(task, ZfaContext.root(clock: clock));
 
+      // The candidate is what the sweep installs before overwriting it, so it
+      // is the only observable of the resumption status the runner branches on.
+      final candidate = storage.acquiredCandidates.single;
       expect(
-        (await storage.loadTask(task.taskId))!.status,
-        isNot(ZfaTaskStatus.completed),
+        candidate.status,
+        ZfaTaskStatus.aborting,
         reason:
             'a task resumed from a reverse sweep must keep unwinding; every '
             'other resumption runs phases',
       );
+      expect(
+        candidate.leaseExpiresAtMillis,
+        clock.nowMillis + runner.leaseDuration.inMilliseconds,
+      );
+      expect(
+        (await storage.loadTask(task.taskId))!.status,
+        isNot(ZfaTaskStatus.completed),
+      );
     });
 
     test('a resume from compensationFailed keeps unwinding too', () async {
-      final storage = InMemoryTaskStorage();
+      final storage = _RecordingAcquireStorage(InMemoryTaskStorage());
       final clock = ZfaVirtualClock(1000);
 
       final task = _task(
@@ -966,15 +975,71 @@ void main() {
         recordFor(task, status: ZfaTaskStatus.compensationFailed),
       );
 
-      await ZfaTaskRunner(
-        storage: storage,
-        ownerId: _owner,
-      ).runOrResume(task, ZfaContext.root(clock: clock));
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      await runner.runOrResume(task, ZfaContext.root(clock: clock));
 
+      final candidate = storage.acquiredCandidates.single;
+      expect(candidate.status, ZfaTaskStatus.aborting);
+      expect(
+        candidate.leaseExpiresAtMillis,
+        clock.nowMillis + runner.leaseDuration.inMilliseconds,
+      );
       expect(
         (await storage.loadTask(task.taskId))!.status,
         isNot(ZfaTaskStatus.completed),
       );
+    });
+
+    test('the in-flight entry is released when its run finishes', () async {
+      final gate = Completer<void>();
+      final task = _task(
+        'gated',
+        body: (_) async {
+          await gate.future;
+          return const Ok<Object?, AppFailure>(1);
+        },
+      );
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+
+      final running = runner.runOrResume(task, ZfaContext.root());
+      expect(runner.inFlightTaskCount, 1);
+
+      gate.complete();
+      await running;
+      expect(runner.inFlightTaskCount, 0);
+    });
+
+    test('a finished run releases only its own in-flight entry', () async {
+      final gate = Completer<void>();
+      final task = _task(
+        'coalesced',
+        body: (_) async {
+          await gate.future;
+          return const Ok<Object?, AppFailure>(1);
+        },
+      );
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+
+      final first = runner.runOrResume(task, ZfaContext.root());
+      final second = runner.runOrResume(task, ZfaContext.root());
+      expect(runner.inFlightTaskCount, 1);
+
+      gate.complete();
+      await first;
+      expect(
+        runner.inFlightTaskCount,
+        1,
+        reason: 'the first run must not release the entry the second holds',
+      );
+
+      await second;
+      expect(runner.inFlightTaskCount, 0);
     });
   });
 }
@@ -987,4 +1052,63 @@ final class _FailingDurable extends ZfaDurableUseCase<_Intent, int> {
     'failing',
     body: (_) async => throw AppFailure.policyDenied(message: 'denied'),
   );
+}
+
+/// A [ZfaTaskStorage] that records every candidate passed to [tryAcquire] and
+/// delegates everything else, so a test can assert the record the runner
+/// installs at acquisition even when the following sweep overwrites it.
+final class _RecordingAcquireStorage implements ZfaTaskStorage {
+  _RecordingAcquireStorage(this._inner);
+
+  final InMemoryTaskStorage _inner;
+
+  final List<ZfaTaskRecord> acquiredCandidates = <ZfaTaskRecord>[];
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) {
+    acquiredCandidates.add(candidate);
+    return _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  }
+
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
+
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+
+  @override
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
+
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
 }
