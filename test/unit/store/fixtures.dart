@@ -223,7 +223,7 @@ final class ProductByNameDescriptor
   ZorphyBoundaryResult<Product> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  }) => ProductDescriptor.instance.fromWire(raw);
+  }) => ProductDescriptor.instance.fromWire(raw, mode: mode);
 
   @override
   Object principalKeyOf(Product entity) => entity.name;

@@ -1,5 +1,8 @@
 import 'package:test/test.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
+// 3.3.4's deprecated scalar shim collides with core's fail-closed
+// ZfaDescriptorPrincipalKey; this suite pins core's own.
+import 'package:zorphy_annotation/zorphy_annotation.dart'
+    hide ZorphyScalarKeyAccess;
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../support/single_key_descriptor_doubles.dart';
@@ -79,7 +82,7 @@ final class _CompositeProductDescriptor
   ZorphyBoundaryResult<Product> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  }) => _inner.fromWire(raw);
+  }) => _inner.fromWire(raw, mode: mode);
 
   @override
   Field<Product, Object?>? fieldByPath(String jsonPointer) =>

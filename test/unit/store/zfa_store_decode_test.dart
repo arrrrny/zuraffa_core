@@ -86,6 +86,71 @@ void main() {
       expect(product, const Product(id: 'p7', name: 'Intact', price: 7.0));
     });
 
+    test('an undeclared key is ignored by default (tolerant transport)', () {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final drifted = <String, Object?>{
+        'schemaVersion': 2,
+        'id': 'p10',
+        'name': 'Drifted',
+        'price': 10.0,
+        'legacyExtra': 'x',
+      };
+
+      final product = _expectOk(
+        store.decode<Product>(_MigratingProductDescriptor.instance, drifted),
+      );
+      expect(product, const Product(id: 'p10', name: 'Drifted', price: 10.0));
+    });
+
+    test('strict rejects an undeclared key on a current-version payload', () {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final drifted = <String, Object?>{
+        'schemaVersion': 2,
+        'id': 'p11',
+        'name': 'Drifted',
+        'price': 11.0,
+        'legacyExtra': 'x',
+      };
+
+      final result = store.decode<Product>(
+        _MigratingProductDescriptor.instance,
+        drifted,
+        mode: ZorphyWireMode.strict,
+      );
+
+      expect(result, isA<Err<Product, AppFailure>>());
+      final failure = result.fold((_) => null, (error) => error);
+      expect(failure, isA<BoundaryViolationFailure>());
+      expect(
+        (failure! as BoundaryViolationFailure).violations.any(
+          (violation) =>
+              violation.code == 'unknown_field' &&
+              violation.path == '/legacyExtra',
+        ),
+        isTrue,
+      );
+    });
+
+    test('strict migrates a behind-version payload before validating', () {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      // 'title' is undeclared on v2: strict would reject it if the raw map
+      // reached fromWire. The upcast runs first, so the migrated key passes.
+      final v1 = <String, Object?>{
+        'id': 'p12',
+        'title': 'Legacy',
+        'price': 12.0,
+      };
+
+      final product = _expectOk(
+        store.decode<Product>(
+          _MigratingProductDescriptor.instance,
+          v1,
+          mode: ZorphyWireMode.strict,
+        ),
+      );
+      expect(product, const Product(id: 'p12', name: 'Legacy', price: 12.0));
+    });
+
     test('a malformed payload becomes a typed AppFailure, never a throw', () {
       final store = ZfaStore(registry: ZfaTypeRegistry());
       final bad = <String, Object?>{
@@ -154,6 +219,27 @@ void main() {
       });
       expect(_expectOk(result).name, 'Seam');
     });
+
+    test(
+      'the persistence adapter requests strict: an undeclared key is Err',
+      () async {
+        final store = ZfaStore(registry: ZfaTypeRegistry());
+        final adapter = InMemoryZfaStore<Product>(
+          store: store,
+          descriptor: _MigratingProductDescriptor.instance,
+        );
+
+        final result = await adapter.decode(<String, Object?>{
+          'schemaVersion': 2,
+          'id': 'p13',
+          'name': 'Stored',
+          'price': 13.0,
+          'legacyExtra': 'x',
+        });
+
+        expect(result, isA<Err<Product, AppFailure>>());
+      },
+    );
   });
 
   group('FaultInjectingStoreAdapter.decode — fault seam', () {
@@ -274,6 +360,25 @@ final class _MigratingProductDescriptor
     if (map.containsKey('schemaVersion')) {
       map = Map<String, Object?>.of(map)..remove('schemaVersion');
     }
+    if (mode == ZorphyWireMode.strict) {
+      final unknown = map.keys.where(
+        (key) => key != 'id' && key != 'name' && key != 'price',
+      );
+      if (unknown.isNotEmpty) {
+        return BoundaryErr<Product>(
+          targetType: 'Product',
+          violations: <FieldViolation>[
+            for (final key in unknown)
+              FieldViolation(
+                path: '/$key',
+                expected: 'a declared field',
+                actual: 'unknown key',
+                code: 'unknown_field',
+              ),
+          ],
+        );
+      }
+    }
     final id = map['id'];
     final name = map['name'];
     final price = map['price'];
@@ -355,7 +460,7 @@ final class _ThrowingMigrateV2Descriptor
   ZorphyBoundaryResult<Product> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  }) => ProductDescriptor.instance.fromWire(raw);
+  }) => ProductDescriptor.instance.fromWire(raw, mode: mode);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;
@@ -494,7 +599,7 @@ final class _NoMigrateV2Descriptor
   ZorphyBoundaryResult<Product> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  }) => ProductDescriptor.instance.fromWire(raw);
+  }) => ProductDescriptor.instance.fromWire(raw, mode: mode);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;
@@ -567,7 +672,7 @@ final class _DamagingMigrateV2Descriptor
   ZorphyBoundaryResult<Product> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
-  }) => ProductDescriptor.instance.fromWire(raw);
+  }) => ProductDescriptor.instance.fromWire(raw, mode: mode);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;

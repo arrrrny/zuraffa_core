@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
+// 3.3.4's deprecated scalar shim collides with core's fail-closed
+// ZfaDescriptorPrincipalKey; core keeps its own.
+import 'package:zorphy_annotation/zorphy_annotation.dart'
+    hide ZorphyScalarKeyAccess;
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
@@ -144,9 +147,16 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
         List<T>.unmodifiable(_store.readAll<T>(_descriptor)),
       );
 
+  /// Decodes a persisted row through the store's migration seam.
+  ///
+  /// A stored row is a persistence read, not a transport frame, so it is
+  /// decoded with [ZorphyWireMode.strict]: a key the entity does not declare
+  /// is contract drift and answers an [Err] instead of being silently dropped
+  /// (issue #223). The store migrates a behind-version payload before the
+  /// strict validation runs.
   @override
   Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async =>
-      _store.decode<T>(_descriptor, raw);
+      _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
 
   @override
   Future<Result<T, AppFailure>> upsert(T entity) async {
