@@ -36,8 +36,12 @@ void main() {
         initialWireInput: <String, Object?>{},
         ownerId: 'owner-1',
         leaseExpiresAtMillis: 0,
+        parentId: 'Parent@v1#{}',
+        childKey: 'seller-1',
       );
       expect(record.taskName, 'order');
+      expect(record.parentId, 'Parent@v1#{}');
+      expect(record.childKey, 'seller-1');
       const checkpoint = $ZfaTaskCheckpoint(
         taskId: 'order@v1#{}',
         taskName: 'order',

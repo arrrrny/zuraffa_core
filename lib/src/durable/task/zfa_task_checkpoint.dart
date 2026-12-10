@@ -41,6 +41,17 @@ class $ZfaTaskRecord {
   /// strictly while `leaseExpiresAtMillis > nowMillis`.
   final int leaseExpiresAtMillis;
 
+  /// The task that spawned this one through `ZfaPhaseRuntime.childTask`, or
+  /// `null` for a root task.
+  ///
+  /// Persisted lineage: a recovery sweep rebuilds an incomplete child at its
+  /// deterministic `parentId/childKey` id from these two fields, so it is
+  /// resumed instead of being re-run as a fresh root task.
+  final String? parentId;
+
+  /// This task's stable key within [parentId], or `null` for a root task.
+  final String? childKey;
+
   const $ZfaTaskRecord({
     required this.taskId,
     required this.taskName,
@@ -49,6 +60,8 @@ class $ZfaTaskRecord {
     required this.initialWireInput,
     required this.ownerId,
     required this.leaseExpiresAtMillis,
+    this.parentId,
+    this.childKey,
   });
 }
 

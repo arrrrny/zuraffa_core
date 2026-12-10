@@ -56,6 +56,8 @@
     <file>lib/src/durable/task/zfa_task_runner.dart</file>
     <file>lib/src/durable/task/zfa_task_storage.dart</file>
     <file>lib/src/durable/wal/zfa_wal_journal.dart</file>
+    <file>lib/src/runtime/annotation/zfa_durable_task.dart</file>
+    <file>lib/src/runtime/annotation/zfa_phase.dart</file>
     <file>lib/src/runtime/annotation/zfa_route.dart</file>
     <file>lib/src/runtime/context/cancellation_token.dart</file>
     <file>lib/src/runtime/context/cost_budget.dart</file>

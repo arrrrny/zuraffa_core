@@ -8,6 +8,8 @@
 /// Re-exported in full by `lib/zuraffa_core.dart`.
 library;
 
+export 'src/runtime/annotation/zfa_durable_task.dart';
+export 'src/runtime/annotation/zfa_phase.dart';
 export 'src/runtime/annotation/zfa_route.dart';
 export 'src/runtime/context/cancellation_token.dart';
 export 'src/runtime/context/cost_budget.dart';
