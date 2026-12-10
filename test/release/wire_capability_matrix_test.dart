@@ -49,6 +49,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy/zorphy.dart';
 
+import '../unit/store/composite_key_fixtures.dart';
 import 'fixtures/zfa_wire_patch_fixture.dart';
 
 // ── The contract table ────────────────────────────────────────────────
@@ -115,6 +116,63 @@ final class WireRow {
     required this.boundary,
     required this.patch,
     required this.seed,
+  });
+}
+
+/// One cell of the KEY column: what a principal-key path must produce for a
+/// field kind, or why it is not enforced yet.
+sealed class KeyCell {
+  const KeyCell();
+}
+
+/// A key-path behavior this file PROVES by running zuraffa_core's real
+/// principal-key codec: [text] is the EXACT canonical text (or JSON) the path
+/// must produce for the row's representative key, so a wrong digest fails here.
+final class KeyEnforced extends KeyCell {
+  /// The exact expected text — a canonical key digest, or the key wire's JSON.
+  final String text;
+
+  const KeyEnforced(this.text);
+}
+
+/// A known divergence on a key path, documented and not yet enforced.
+final class KeyOmitted extends KeyCell {
+  /// The tracking issue, when one exists.
+  final String? issue;
+
+  /// Why the cell is not enforced yet.
+  final String reason;
+
+  const KeyOmitted({this.issue, required this.reason});
+}
+
+/// One field kind's behavior across the four PRINCIPAL-KEY identity paths
+/// (#150) — the matrix's key column.
+///
+/// The field-kind column above answers "how does this kind cross a wire"; this
+/// column answers "how does an entity whose principal key is this kind get
+/// ADDRESSED" on each path that persists or forwards identity:
+///
+///   * `storeBucket` — the digest `ZfaStore` buckets the row by,
+///   * `outboxKeyWire` — the `entityKeyWire` a `ZfaOutboxEntry` persists,
+///   * `linkFrame`   — the identity a replica recovers from the frame it
+///                     receives (a JSON hop must not change it),
+///   * `walTaskIdentity` — how the WAL and task seams stringify identity.
+final class KeyRow {
+  /// The field kind, EXACTLY a [WireRow.kind].
+  final String kind;
+
+  final KeyCell storeBucket;
+  final KeyCell outboxKeyWire;
+  final KeyCell linkFrame;
+  final KeyCell walTaskIdentity;
+
+  const KeyRow({
+    required this.kind,
+    required this.storeBucket,
+    required this.outboxKeyWire,
+    required this.linkFrame,
+    required this.walTaskIdentity,
   });
 }
 
@@ -467,6 +525,340 @@ const _matrix = <WireRow>[
 ];
 
 /// The authoritative set of field kinds the emitters classify — DERIVED from
+/// The KEY column (#150): every field kind the field-kind matrix carries, with
+/// its contract on each of the four principal-key identity paths.
+///
+/// A kind is `KeyEnforced` only when a representative key of that kind runs
+/// through the real kernel codec in [_keyColumnTests] and produces the EXACT
+/// text recorded here — so a digest that stops being canonical, or a wire that
+/// stops being JSON-safe, fails this table instead of rotting as documentation.
+/// Where the kernel has no contract yet the cells are `KeyOmitted` with the
+/// reason and the tracking issue: an omission can never be silent.
+///
+/// The representative keys are the field-kind column's own: a `String`, `num`,
+/// `bool`, `DateTime`, enum and `List` key go through a scalar-keyed entity, and
+/// a `Map` key through a COMPOSITE-keyed one (a `Map` key value IS the composite
+/// form, so it is inlined rather than wrapped under a field name).
+const _keyMatrix = <KeyRow>[
+  KeyRow(
+    kind: 'String',
+    storeBucket: KeyEnforced('m{"key":s"x"}'),
+    outboxKeyWire: KeyEnforced('{"key":"x"}'),
+    linkFrame: KeyEnforced('m{"key":s"x"}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'int',
+    storeBucket: KeyEnforced('m{"key":i7}'),
+    outboxKeyWire: KeyEnforced('{"key":7}'),
+    linkFrame: KeyEnforced('m{"key":i7}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'bool',
+    storeBucket: KeyEnforced('m{"key":btrue}'),
+    outboxKeyWire: KeyEnforced('{"key":true}'),
+    linkFrame: KeyEnforced('m{"key":btrue}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'double',
+    storeBucket: KeyEnforced('m{"key":d1.5}'),
+    outboxKeyWire: KeyEnforced('{"key":1.5}'),
+    linkFrame: KeyEnforced('m{"key":d1.5}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'num',
+    storeBucket: KeyEnforced('m{"key":i7}'),
+    outboxKeyWire: KeyEnforced('{"key":7}'),
+    linkFrame: KeyEnforced('m{"key":i7}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'DateTime',
+    storeBucket: KeyEnforced('m{"key":s"2026-11-23T00:00:00.000Z"}'),
+    outboxKeyWire: KeyEnforced('{"key":"2026-11-23T00:00:00.000Z"}'),
+    linkFrame: KeyEnforced('m{"key":s"2026-11-23T00:00:00.000Z"}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'Duration',
+    storeBucket: KeyOmitted(
+      reason: 'a Duration is sealed out of the canonical key by construction: it has no stable wire form (the field-kind column omits it for the same reason), so a Duration-keyed entity cannot be addressed across a persistence boundary at all',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'a Duration is sealed out of the canonical key by construction: it has no stable wire form (the field-kind column omits it for the same reason), so a Duration-keyed entity cannot be addressed across a persistence boundary at all',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'a Duration is sealed out of the canonical key by construction: it has no stable wire form (the field-kind column omits it for the same reason), so a Duration-keyed entity cannot be addressed across a persistence boundary at all',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'enum',
+    storeBucket: KeyEnforced('m{"key":s"pro"}'),
+    outboxKeyWire: KeyEnforced('{"key":"pro"}'),
+    linkFrame: KeyEnforced('m{"key":s"pro"}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'Uint8List',
+    storeBucket: KeyOmitted(
+      reason: 'bytes are not a JSON value and have no canonical text; a binary key would need a base64 wire form this kernel does not define',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'bytes are not a JSON value and have no canonical text; a binary key would need a base64 wire form this kernel does not define',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'bytes are not a JSON value and have no canonical text; a binary key would need a base64 wire form this kernel does not define',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'Uri',
+    storeBucket: KeyOmitted(
+      reason: 'a Uri has no canonical wire form here (its `toString()` is a stable text but nothing declares it the key form), so it is refused rather than silently keyed by a printed string',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'a Uri has no canonical wire form here (its `toString()` is a stable text but nothing declares it the key form), so it is refused rather than silently keyed by a printed string',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'a Uri has no canonical wire form here (its `toString()` is a stable text but nothing declares it the key form), so it is refused rather than silently keyed by a printed string',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'nested entity',
+    storeBucket: KeyOmitted(
+      reason: 'a nested entity is not a key VALUE kind: identity is a scalar or a composite map, and a nested entity key would have to be flattened by the generated `encodeKey` (zorphy#843) first',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'a nested entity is not a key VALUE kind: identity is a scalar or a composite map, and a nested entity key would have to be flattened by the generated `encodeKey` (zorphy#843) first',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'a nested entity is not a key VALUE kind: identity is a scalar or a composite map, and a nested entity key would have to be flattened by the generated `encodeKey` (zorphy#843) first',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'ZorphyPatch<T>',
+    storeBucket: KeyOmitted(
+      reason: 'a patch is a delta, not an identity: it CARRIES a principal key but is never one',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'a patch is a delta, not an identity: it CARRIES a principal key but is never one',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'a patch is a delta, not an identity: it CARRIES a principal key but is never one',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'generic type param (T)',
+    storeBucket: KeyOmitted(
+      reason: 'an unbound type parameter has no runtime kind, so the kernel cannot canonicalize it; the caller supplies a concrete K',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'an unbound type parameter has no runtime kind, so the kernel cannot canonicalize it; the caller supplies a concrete K',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'an unbound type parameter has no runtime kind, so the kernel cannot canonicalize it; the caller supplies a concrete K',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'List<T>',
+    storeBucket: KeyEnforced('m{"key":l[s"a",s"b"]}'),
+    outboxKeyWire: KeyEnforced('{"key":["a","b"]}'),
+    linkFrame: KeyEnforced('m{"key":l[s"a",s"b"]}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'Map<String, V>',
+    storeBucket: KeyEnforced('m{"@key":m{"x":i1}}'),
+    outboxKeyWire: KeyEnforced('{"@key":{"x":1}}'),
+    linkFrame: KeyEnforced('m{"@key":m{"x":i1}}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'Set<T>',
+    storeBucket: KeyOmitted(
+      reason: 'a Set is unordered, so a canonical text would have to sort it — an identity the kernel does not define; a key must be a List (ordered) or a Map (sorted by key)',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'a Set is unordered, so a canonical text would have to sort it — an identity the kernel does not define; a key must be a List (ordered) or a Map (sorted by key)',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'a Set is unordered, so a canonical text would have to sort it — an identity the kernel does not define; a key must be a List (ordered) or a Map (sorted by key)',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'Map<K, V> (non-String key)',
+    storeBucket: KeyOmitted(
+      reason:
+          'a non-String map key has no JSON form, so it cannot be a key wire',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason:
+          'a non-String map key has no JSON form, so it cannot be a key wire',
+    ),
+    linkFrame: KeyOmitted(
+      reason:
+          'a non-String map key has no JSON form, so it cannot be a key wire',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'scalar catch-all',
+    storeBucket: KeyOmitted(
+      reason: 'the catch-all is BY DESIGN refused: an opaque object prints by address, so accepting it would key a row by something that changes between runs',
+    ),
+    outboxKeyWire: KeyOmitted(
+      reason: 'the catch-all is BY DESIGN refused: an opaque object prints by address, so accepting it would key a row by something that changes between runs',
+    ),
+    linkFrame: KeyOmitted(
+      reason: 'the catch-all is BY DESIGN refused: an opaque object prints by address, so accepting it would key a row by something that changes between runs',
+    ),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'List<enum>',
+    storeBucket: KeyEnforced('m{"key":l[s"pro"]}'),
+    outboxKeyWire: KeyEnforced('{"key":["pro"]}'),
+    linkFrame: KeyEnforced('m{"key":l[s"pro"]}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+  KeyRow(
+    kind: 'Map<String, enum>',
+    storeBucket: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
+    outboxKeyWire: KeyEnforced('{"@key":{"tier":"pro"}}'),
+    linkFrame: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
+    walTaskIdentity: KeyOmitted(
+      reason:
+          'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
+          'check over the payload, never a principal key — and a `taskId` is '
+          'caller-supplied; neither seam addresses an entity by its key, so '
+          'there is no key identity to enforce on this path',
+    ),
+  ),
+];
+
 /// the emitters' own `classifiedKinds` surfaces (zorphy `wire_kind.dart`), not
 /// a second hand-written literal. The `matrix is complete` gate asserts
 /// [_matrix] covers EXACTLY this set, so a kind added to an emitter without a
@@ -541,6 +933,224 @@ void _expectWireForm(Enforced cell, Object? wire, String label) {
         'unsupported encode contract "${cell.encode}" at $label',
       );
   }
+}
+
+/// The representative descriptor + key a key-column row is proved with.
+///
+/// `null` means the kind cannot be a principal key, and every cell of its row
+/// must then be [KeyOmitted] — a row may never claim an enforcement the tests
+/// do not actually run.
+(ZorphyEntityDescriptor, Object)? _keyProbe(String kind) {
+  switch (kind) {
+    case 'String':
+      return (KeyedDescriptor.instance, 'x');
+    case 'int':
+      return (KeyedDescriptor.instance, 7);
+    case 'bool':
+      return (KeyedDescriptor.instance, true);
+    case 'double':
+      return (KeyedDescriptor.instance, 1.5);
+    case 'num':
+      // A `num` that is an int keeps its int tag: the wire carries the value's
+      // own kind, not the declared one.
+      return (KeyedDescriptor.instance, 7);
+    case 'DateTime':
+      return (
+        KeyedDescriptor.instance,
+        DateTime.parse('2026-11-23T00:00:00.000Z'),
+      );
+    case 'enum':
+      return (KeyedDescriptor.instance, AccountTier.pro);
+    case 'List<T>':
+      return (KeyedDescriptor.instance, <String>['a', 'b']);
+    case 'List<enum>':
+      return (KeyedDescriptor.instance, <AccountTier>[AccountTier.pro]);
+    case 'Map<String, V>':
+      return (SellerProductDescriptor.instance, <String, Object?>{'x': 1});
+    case 'Map<String, enum>':
+      return (
+        SellerProductDescriptor.instance,
+        <String, Object?>{'tier': AccountTier.pro},
+      );
+    default:
+      return null;
+  }
+}
+
+/// The completeness check for the key column, factored out so a test can prove
+/// it fails when a field kind has no key row.
+void _assertKeyMatrixComplete(List<KeyRow> rows, Set<String> fieldKinds) {
+  final covered = rows.map((r) => r.kind).toSet();
+  if (covered.length != rows.length) {
+    throw StateError('duplicate key-matrix rows: $covered');
+  }
+  final missing = fieldKinds.difference(covered);
+  final orphaned = covered.difference(fieldKinds);
+  if (missing.isNotEmpty || orphaned.isNotEmpty) {
+    throw StateError(
+      'key-column drift: field kinds without a key row=$missing, '
+      'key rows for no field kind=$orphaned',
+    );
+  }
+}
+
+/// Runs one key-column row through zuraffa_core's real principal-key codec and
+/// asserts every enforced cell EXACTLY — the store digest, the persisted key
+/// wire, and the identity a replica recovers after a JSON hop.
+void _probeKeyRow(KeyRow row) {
+  final probe = _keyProbe(row.kind);
+  if (probe == null) {
+    for (final entry in <(String, KeyCell)>[
+      ('storeBucket', row.storeBucket),
+      ('outboxKeyWire', row.outboxKeyWire),
+      ('linkFrame', row.linkFrame),
+    ]) {
+      expect(
+        entry.$2,
+        isA<KeyOmitted>(),
+        reason:
+            '${row.kind}/${entry.$1}: a kind with no representative key cannot '
+            'claim an enforced key contract',
+      );
+    }
+    return;
+  }
+  final (descriptor, key) = probe;
+  final digest = zfaPrincipalKeyDigest(descriptor, key);
+  final wire = zfaEncodePrincipalKey(descriptor, key);
+
+  expect(
+    row.storeBucket,
+    isA<KeyEnforced>(),
+    reason: '${row.kind}/storeBucket: a key of this kind IS addressable',
+  );
+  expect(
+    digest,
+    (row.storeBucket as KeyEnforced).text,
+    reason: '${row.kind}: the store buckets the row by this digest',
+  );
+
+  expect(
+    row.outboxKeyWire,
+    isA<KeyEnforced>(),
+    reason: '${row.kind}/outboxKeyWire: a key of this kind IS persistable',
+  );
+  expect(
+    jsonEncode(wire),
+    (row.outboxKeyWire as KeyEnforced).text,
+    reason: '${row.kind}: the outbox persists this exact key wire',
+  );
+
+  expect(
+    row.linkFrame,
+    isA<KeyEnforced>(),
+    reason: '${row.kind}/linkFrame: a key of this kind IS forwardable',
+  );
+  // The frame a replica receives has been through the transport, so the key
+  // arrives as decoded JSON — and must still digest to the SAME identity.
+  final persisted = (jsonDecode(jsonEncode(wire)) as Map)
+      .cast<String, Object?>();
+  expect(
+    zfaPrincipalKeyWireDigest(persisted),
+    digest,
+    reason: '${row.kind}: a JSON hop must not change the identity',
+  );
+  final decoded = zfaDecodePrincipalKey(descriptor, persisted);
+  expect(
+    decoded,
+    isA<BoundaryOk<Object>>(),
+    reason: '${row.kind}: the persisted key wire must decode',
+  );
+  expect(
+    (row.linkFrame as KeyEnforced).text,
+    digest,
+    reason: '${row.kind}: a replica addresses the row by the same digest',
+  );
+}
+
+/// The key column's own contract tests. Called from [main] so the field-kind
+/// group above stays the matrix's first half.
+void _keyColumnTests() {
+  group('the key column — principal-key identity (#150)', () {
+    test(
+      'covers every field kind the field-kind matrix carries (drift gate)',
+      () {
+        expect(
+          () => _assertKeyMatrixComplete(
+            _keyMatrix,
+            _matrix.map((r) => r.kind).toSet(),
+          ),
+          returnsNormally,
+          reason: 'the live key column must be complete',
+        );
+        expect(
+          _keyMatrix,
+          hasLength(_matrix.length),
+          reason: 'one key row per field kind, no more',
+        );
+      },
+    );
+
+    test('the key drift gate FAILS when a field kind has no key row', () {
+      // Prove the gate is not vacuous: drop a kind and the same check the live
+      // gate uses must throw naming the missing kind.
+      final missingOne = _keyMatrix.where((r) => r.kind != 'Set<T>').toList();
+      expect(
+        () => _assertKeyMatrixComplete(
+          missingOne,
+          _matrix.map((r) => r.kind).toSet(),
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('Set<T>'),
+          ),
+        ),
+      );
+    });
+
+    test('every Enforced key cell is executed and exact', () {
+      for (final row in _keyMatrix) {
+        _probeKeyRow(row);
+      }
+    });
+
+    test('no key path claims a WAL/task identity it does not have', () {
+      for (final row in _keyMatrix) {
+        expect(
+          row.walTaskIdentity,
+          isA<KeyOmitted>(),
+          reason:
+              '${row.kind}: the WAL record id and the task id are not '
+              'principal-key paths',
+        );
+        expect(
+          (row.walTaskIdentity as KeyOmitted).reason.trim(),
+          isNotEmpty,
+          reason: '${row.kind}: an omitted key cell must say why',
+        );
+      }
+    });
+
+    test('two keys that print alike never share a digest', () {
+      // The criterion this column exists to pin: `1` and `'1'`, `true` and
+      // `'true'`, and a list from two different instances.
+      final descriptor = KeyedDescriptor.instance;
+      expect(
+        zfaPrincipalKeyDigest(descriptor, 1),
+        isNot(zfaPrincipalKeyDigest(descriptor, '1')),
+      );
+      expect(
+        zfaPrincipalKeyDigest(descriptor, true),
+        isNot(zfaPrincipalKeyDigest(descriptor, 'true')),
+      );
+      expect(
+        zfaPrincipalKeyDigest(descriptor, <int>[1, 2]),
+        zfaPrincipalKeyDigest(descriptor, <int>[1, 2]),
+      );
+    });
+  });
 }
 
 // ── Fixtures the probes exercise ──────────────────────────────────────
@@ -845,6 +1455,8 @@ Object? _seedSample(String kind) {
 }
 
 void main() {
+  _keyColumnTests();
+
   group('matrix is the contract', () {
     test('covers every field kind the emitters classify (drift gate)', () {
       expect(

@@ -117,8 +117,22 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   );
 
   @override
-  Future<Result<T?, AppFailure>> read(Object key) async =>
-      Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+  Future<Result<T?, AppFailure>> read(Object key) async {
+    // `ZfaStore.read` digests the key, and the digest throws for a key kind the
+    // codec refuses; the adapter's contract is a `Result`, never a raw throw.
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _storageFailure(
+          'read failed',
+          error,
+          stackTrace,
+          code: 'store.read.unsupported',
+        ),
+      );
+    }
+  }
 
   @override
   Future<Result<List<T>, AppFailure>> readAll() async =>
@@ -179,6 +193,20 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   }
 
   @override
-  Future<Result<bool, AppFailure>> delete(Object key) async =>
-      Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+  Future<Result<bool, AppFailure>> delete(Object key) async {
+    // Same boundary guarantee as [read]: an unaddressable key is a typed
+    // failure, not a thrown digest.
+    try {
+      return Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+    } on Object catch (error, stackTrace) {
+      return Result<bool, AppFailure>.err(
+        _storageFailure(
+          'delete failed',
+          error,
+          stackTrace,
+          code: 'store.delete.unsupported',
+        ),
+      );
+    }
+  }
 }
