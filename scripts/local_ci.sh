@@ -10,14 +10,22 @@
 #   scripts/local_ci.sh                  every job of the pull_request workflow
 #   scripts/local_ci.sh --plan           the plan with cost hints, run nothing
 #   scripts/local_ci.sh --list           workflows, triggers and jobs in this repo
-#   scripts/local_ci.sh --job <id>       one job (repeatable, comma-separated)
+#   scripts/local_ci.sh --job test,format
+#                                        those jobs (comma-separated: the form
+#                                        every zuraffa_ci revision parses; newer
+#                                        ones also accept a repeated --job)
 #   scripts/local_ci.sh --event push     simulate the push-triggered workflows
 #   scripts/local_ci.sh --keep-going     do not stop at the first failing job
 #   scripts/local_ci.sh --merge-with origin/master
 #                                        grade the MERGE result in a throwaway
 #                                        worktree (the tree CI actually grades)
+#   scripts/local_ci.sh --mutation       the whole mutation chain, graded: the
+#                                        scope decision, the partition, every
+#                                        slice, and the aggregate (hours)
 #   scripts/local_ci.sh --include-mutation
-#                                        also run the mutation sweeps (hours)
+#                                        the same chain inside the full run
+#   scripts/local_ci.sh --diff-only      grade only the pushed range instead of
+#                                        the whole scope a PR run judges
 #   scripts/local_ci.sh --json           machine-readable report
 #
 # `--plan` and `--dry-run` are the same thing. `--repo` is this repository.
@@ -35,14 +43,14 @@
 #   1. $ZURAFFA_CI_PACKAGE            — an explicit checkout
 #   2. a sibling `../zuraffa_ci`      — the usual development layout
 #   3. the published package          — `dart pub global activate` once, then
-#      `dart pub global run`. Pin it with $ZURAFFA_CI_VERSION (default ^0.1.0).
+#      `dart pub global run`. Pin it with $ZURAFFA_CI_VERSION (default ^0.2.0).
 #
 # The third path is what makes a fresh clone work: no sibling checkout, no
 # dependency in this repository's pubspec, one activation per machine.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CI_VERSION="${ZURAFFA_CI_VERSION:-^0.1.0}"
+CI_VERSION="${ZURAFFA_CI_VERSION:-^0.2.0}"
 
 # 1. explicit checkout, 2. the development sibling.
 PACKAGE_DIR=""
@@ -59,13 +67,51 @@ if [ -n "$PACKAGE_DIR" ]; then
         exit 2
     fi
     cd "$PACKAGE_DIR"
+    # Name the revision being run. The ceiling keeps `git rev-parse` inside the
+    # package: without it a package that is not its own checkout silently
+    # reports the consumer repository's HEAD.
+    echo "local_ci: zuraffa_ci $(GIT_CEILING_DIRECTORIES="$PWD/.." git rev-parse --short HEAD 2>/dev/null || echo unknown)" >&2
     exec dart run zuraffa_ci:local_ci --repo "$ROOT_DIR" "$@"
 fi
 
 # 3. the published package. Activate once (the same remedy the fleet applies to
 # the `zorphy` CLI), then run it; nothing is added to this repository.
-if ! dart pub global run zuraffa_ci:local_ci --help >/dev/null 2>&1; then
-    echo "local_ci: activating zuraffa_ci $CI_VERSION from pub.dev" >&2
+#
+# The activation is checked against $CI_VERSION rather than merely for presence.
+# A machine that once activated an older release would otherwise keep running
+# that release forever - `--help` succeeds, so nothing re-activates - and the
+# fleet splits into engines that disagree about what CI means.
+ge() { # $1 >= $2, as major.minor.patch
+    local want_i have_i
+    for i in 1 2 3; do
+        have_i="$(printf '%s' "$1" | cut -d. -f"$i")"
+        want_i="$(printf '%s' "$2" | cut -d. -f"$i")"
+        have_i="${have_i%%[!0-9]*}"; have_i="${have_i:-0}"
+        want_i="${want_i%%[!0-9]*}"; want_i="${want_i:-0}"
+        [ "$have_i" -gt "$want_i" ] && return 0
+        [ "$have_i" -lt "$want_i" ] && return 1
+    done
+    return 0
+}
+satisfies() { # $1 = activated, $2 = the ^X.Y.Z requirement
+    local want="${2#^}" w_major="${2#^}"
+    w_major="${w_major%%.*}"
+    local w_rest="${2#^}"; w_rest="${w_rest#*.}"
+    local w_minor="${w_rest%%.*}"
+    local upper
+    ge "$1" "$want" || return 1
+    # The upper bound is exclusive: ^0.2.0 means < 0.3.0, not <= 0.3.0.
+    if [ "$w_major" -eq 0 ]; then
+        upper="0.$((w_minor + 1)).0"
+    else
+        upper="$((w_major + 1)).0.0"
+    fi
+    ! ge "$1" "$upper"
+}
+
+activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
+if [ -z "$activated" ] || ! satisfies "$activated" "$CI_VERSION"; then
+    echo "local_ci: activating zuraffa_ci $CI_VERSION (had ${activated:-none})" >&2
     dart pub global activate zuraffa_ci "$CI_VERSION"
 fi
 
