@@ -386,3 +386,45 @@ jobs:
         run: dart pub get
       - name: Run tests
         run: dart test -j 2
+  golden:
+    name: generated parts are exactly what zorphy emits
+    runs-on: ubuntu-latest
+    # 40x the observed runtime of one `zorphy build`; the bound exists so a
+    # stalled `pub global activate` fails here instead of hanging the queue.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Install the zorphy CLI
+        # The generator is the only supported author of an archetype part
+        # (AGENTS rule 12): regenerate with it, never hand-edit one.
+        run: |
+          dart pub global activate zorphy
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+      - name: Re-emit every archetype part
+        run: zorphy build
+      - name: The committed parts are byte-identical
+        # Without this job a part is only ever checked by whoever happened to
+        # regenerate it: `8.0.0-dev.17` shipped 33 parts that a fresh
+        # `zorphy build` rewrote, and nothing failed. A stale part is a stale
+        # wire codec, copyWith or boundary guard in the kernel every consumer
+        # imports, so the diff is the gate.
+        run: |
+          set -euo pipefail
+          changed=$(git status --porcelain -- '*.zorphy.dart' '*.g.dart')
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            git --no-pager diff --stat -- '*.zorphy.dart' '*.g.dart'
+            echo "::error::a generated part differs from fresh zorphy output — run \`zorphy build\` and commit the result"
+            exit 1
+          fi
+          count=$(git ls-files '*.zorphy.dart' | wc -l | tr -d ' ')
+          echo "every one of $count committed .zorphy.dart parts matches the generator"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no generated parts found — this gate would be vacuous"
+            exit 1
+          fi
