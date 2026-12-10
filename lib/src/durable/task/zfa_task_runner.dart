@@ -39,6 +39,11 @@ abstract interface class ZfaPhaseRuntime {
   /// its own phases and replays a completed answer, so re-running a fan-out
   /// phase after a crash does not re-run a child that already committed.
   ///
+  /// This task's lease is renewed for the WHOLE child run, not only before it:
+  /// a child that outlives one lease cannot hand the parent to another owner
+  /// mid-fan-out. If a renewal fails the child's answer is reported as a
+  /// superseded lease, because it can no longer be recorded on this task.
+  ///
   /// [build] receives the parent id and the child key the child MUST carry as
   /// its `parentId`/`childKey`; a child built at any other id is refused with
   /// `child_task_id_mismatch`, because a non-deterministic id would run the
@@ -177,6 +182,10 @@ final class ZfaTask<I, O> {
   /// [phases] may hold typed phases (`ZfaTaskPhase<Map<String, Object?>, …>`):
   /// each one is erased once here, so the runner only ever invokes callbacks
   /// whose argument types match the values they receive.
+  ///
+  /// The lineage rules are checked at RUNTIME, not with asserts: a release
+  /// build persists task ids too, so a half lineage or an ambiguous child key
+  /// must be refused there as well.
   ZfaTask({
     required this.name,
     required this.version,
@@ -187,18 +196,32 @@ final class ZfaTask<I, O> {
     required List<ZfaTaskPhase<Object?, Object?>> phases,
     this.parentId,
     this.childKey,
-  }) : assert(
-         (parentId == null) == (childKey == null),
-         'parentId and childKey are declared together: a task is either a '
-         'root or one child of a named parent',
-       ),
-       assert(
-         childKey == null || childKey.isNotEmpty,
-         'a child task needs a non-empty childKey',
-       ),
-       phases = List<ZfaTaskPhase<Object?, Object?>>.unmodifiable(
+  }) : phases = List<ZfaTaskPhase<Object?, Object?>>.unmodifiable(
          phases.map((phase) => phase.erased),
-       );
+       ) {
+    if ((parentId == null) != (childKey == null)) {
+      throw ArgumentError(
+        'parentId and childKey are declared together: a task is either a '
+        'root or one child of a named parent',
+      );
+    }
+    final key = childKey;
+    if (key == null) return;
+    if (key.isEmpty) {
+      throw ArgumentError('a child task needs a non-empty childKey');
+    }
+    // The key is one segment of the persisted id: '/' would make 'P/a' + 'b'
+    // and 'P' + 'a/b' the same durable record, and a resume would replay the
+    // wrong task's committed checkpoint.
+    if (key.contains('/')) {
+      throw ArgumentError.value(
+        key,
+        'childKey',
+        'must not contain "/": the child id is "<parentId>/<childKey>" and a '
+            'slash makes it ambiguous with a nested child',
+      );
+    }
+  }
 
   /// The persisted task key.
   ///
@@ -274,10 +297,47 @@ final class ZfaTaskRegistry {
             ),
           );
         }
-        return runner.runOrResume(
-          buildChild(input, parentId, childKey),
-          context,
-        );
+        // The key is a persisted id segment: a '/' in it lets this record and
+        // a nested child's record share one id, so a resume could replay the
+        // wrong task's committed checkpoint. Refuse it before building.
+        if (childKey.contains('/')) {
+          return Future<Result<Object?, AppFailure>>.value(
+            Result<Object?, AppFailure>.err(
+              UnexpectedFailure.fromTrusted(
+                code: 'child_key_invalid',
+                isRetryable: false,
+                traceId: context.traceId,
+                message:
+                    'Child record "${record.taskId}" carries childKey '
+                    '"$childKey", which is not one id segment '
+                    '--> fix: use a childKey without "/" so a nested child '
+                    'cannot share the record.',
+              ),
+            ),
+          );
+        }
+        final child = buildChild(input, parentId, childKey);
+        // The builder must land on the persisted id: a builder that ignores
+        // its lineage arguments would run the child elsewhere and leave this
+        // record running forever, so every sweep would re-hydrate it and
+        // report Ok. Same invariant as ZfaPhaseRuntime.childTask.
+        if (child.taskId != record.taskId) {
+          return Future<Result<Object?, AppFailure>>.value(
+            Result<Object?, AppFailure>.err(
+              UnexpectedFailure.fromTrusted(
+                code: 'child_task_id_mismatch',
+                isRetryable: false,
+                traceId: context.traceId,
+                message:
+                    'Child builder for "${record.taskName}" produced '
+                    '"${child.taskId}", not the persisted "${record.taskId}" '
+                    '--> fix: build the child with parentId: "$parentId" and '
+                    'childKey: "$childKey".',
+              ),
+            ),
+          );
+        }
+        return runner.runOrResume(child, context);
       }
       return runner.runOrResume(buildTask(input), context);
     };
@@ -784,6 +844,13 @@ final class ZfaTaskRunner {
         newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
       );
 
+  /// The cadence at which a parent's lease is renewed while one of its
+  /// children runs: a third of [leaseDuration], so at least two renewals land
+  /// inside every lease window.
+  @visibleForTesting
+  static Duration childLeaseRenewalInterval(Duration leaseDuration) =>
+      Duration(microseconds: leaseDuration.inMicroseconds ~/ 3);
+
   ConflictFailure _leaseSuperseded(String taskId, ZfaContext context) =>
       ConflictFailure.fromTrusted(
         code: 'task_lease_superseded',
@@ -1008,7 +1075,29 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
         ),
       );
     }
-    return runner.runOrResume(child, context);
+    // ... and kept renewed WHILE the child runs: one child can outlive a
+    // lease too, and the renewal above covers only the gap between children.
+    // A failed renewal means another owner took the parent, so the child's
+    // answer is no longer recordable and is reported as a superseded lease.
+    var parentLeaseLost = false;
+    final renewal = Timer.periodic(
+      ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration),
+      (_) async {
+        if (parentLeaseLost) return;
+        if (!await renewLease()) parentLeaseLost = true;
+      },
+    );
+    try {
+      final childResult = await runner.runOrResume(child, context);
+      if (parentLeaseLost) {
+        return Result<O, AppFailure>.err(
+          runner._leaseSuperseded(taskId, context),
+        );
+      }
+      return childResult;
+    } finally {
+      renewal.cancel();
+    }
   }
 
   @override
