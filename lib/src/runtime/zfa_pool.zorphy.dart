@@ -21,6 +21,14 @@ final class ZfaPoolStats implements ZorphyValueBase {
 
   static const ZfaPoolStatsLenses lenses = ZfaPoolStatsLenses();
 
+  static const String allocatedPointer = '/allocated';
+
+  static const String availablePointer = '/available';
+
+  static const String queuedPointer = '/queued';
+
+  static const String maxAllocatedPointer = '/maxAllocated';
+
   ZfaPoolStatsCopyWith get copyWith => _ZfaPoolStatsCopyWith(this);
 
   @override
@@ -107,21 +115,25 @@ final class ZfaPoolStats implements ZorphyValueBase {
     final Object? raw_allocated = rawMap['allocated'];
     final int? _allocated = _boundaryAs<int>(
       raw_allocated,
-      '/allocated',
+      allocatedPointer,
       violations,
     );
     final Object? raw_available = rawMap['available'];
     final int? _available = _boundaryAs<int>(
       raw_available,
-      '/available',
+      availablePointer,
       violations,
     );
     final Object? raw_queued = rawMap['queued'];
-    final int? _queued = _boundaryAs<int>(raw_queued, '/queued', violations);
+    final int? _queued = _boundaryAs<int>(
+      raw_queued,
+      queuedPointer,
+      violations,
+    );
     final Object? raw_maxAllocated = rawMap['maxAllocated'];
     final int? _maxAllocated = _boundaryAs<int>(
       raw_maxAllocated,
-      '/maxAllocated',
+      maxAllocatedPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -143,7 +155,7 @@ final class ZfaPoolStats implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaPoolStats',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaPoolStats',
       );
     }
     final map = <String, Object?>{};
@@ -172,23 +184,23 @@ final class ZfaPoolStats implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaPoolStats, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/allocated' => ZorphyLens<ZfaPoolStats, Object?>(
-        path: '/allocated',
+      allocatedPointer => ZorphyLens<ZfaPoolStats, Object?>(
+        path: allocatedPointer,
         get: (root) => root.allocated,
         set: (root, value) => root.copyWith(allocated: value as int),
       ),
-      '/available' => ZorphyLens<ZfaPoolStats, Object?>(
-        path: '/available',
+      availablePointer => ZorphyLens<ZfaPoolStats, Object?>(
+        path: availablePointer,
         get: (root) => root.available,
         set: (root, value) => root.copyWith(available: value as int),
       ),
-      '/queued' => ZorphyLens<ZfaPoolStats, Object?>(
-        path: '/queued',
+      queuedPointer => ZorphyLens<ZfaPoolStats, Object?>(
+        path: queuedPointer,
         get: (root) => root.queued,
         set: (root, value) => root.copyWith(queued: value as int),
       ),
-      '/maxAllocated' => ZorphyLens<ZfaPoolStats, Object?>(
-        path: '/maxAllocated',
+      maxAllocatedPointer => ZorphyLens<ZfaPoolStats, Object?>(
+        path: maxAllocatedPointer,
         get: (root) => root.maxAllocated,
         set: (root, value) => root.copyWith(maxAllocated: value as int),
       ),
@@ -275,7 +287,7 @@ final class ZfaPoolStatsLenses {
 
   ZorphyLens<ZfaPoolStats, int> get allocated =>
       const ZorphyLens<ZfaPoolStats, int>(
-        path: '/allocated',
+        path: ZfaPoolStats.allocatedPointer,
         get: _getAllocated,
         set: _setAllocated,
       );
@@ -287,7 +299,7 @@ final class ZfaPoolStatsLenses {
 
   ZorphyLens<ZfaPoolStats, int> get available =>
       const ZorphyLens<ZfaPoolStats, int>(
-        path: '/available',
+        path: ZfaPoolStats.availablePointer,
         get: _getAvailable,
         set: _setAvailable,
       );
@@ -299,7 +311,7 @@ final class ZfaPoolStatsLenses {
 
   ZorphyLens<ZfaPoolStats, int> get queued =>
       const ZorphyLens<ZfaPoolStats, int>(
-        path: '/queued',
+        path: ZfaPoolStats.queuedPointer,
         get: _getQueued,
         set: _setQueued,
       );
@@ -311,7 +323,7 @@ final class ZfaPoolStatsLenses {
 
   ZorphyLens<ZfaPoolStats, int> get maxAllocated =>
       const ZorphyLens<ZfaPoolStats, int>(
-        path: '/maxAllocated',
+        path: ZfaPoolStats.maxAllocatedPointer,
         get: _getMaxAllocated,
         set: _setMaxAllocated,
       );
@@ -334,7 +346,7 @@ abstract final class ZfaPoolStatsFields {
       ZorphyField<ZfaPoolStats, int>(
         name: 'allocated',
         jsonKey: 'allocated',
-        pointer: '/allocated',
+        pointer: ZfaPoolStats.allocatedPointer,
         get: _getAllocated,
         set: _setAllocated,
       );
@@ -343,7 +355,7 @@ abstract final class ZfaPoolStatsFields {
       ZorphyField<ZfaPoolStats, int>(
         name: 'available',
         jsonKey: 'available',
-        pointer: '/available',
+        pointer: ZfaPoolStats.availablePointer,
         get: _getAvailable,
         set: _setAvailable,
       );
@@ -352,7 +364,7 @@ abstract final class ZfaPoolStatsFields {
       ZorphyField<ZfaPoolStats, int>(
         name: 'queued',
         jsonKey: 'queued',
-        pointer: '/queued',
+        pointer: ZfaPoolStats.queuedPointer,
         get: _getQueued,
         set: _setQueued,
       );
@@ -361,7 +373,7 @@ abstract final class ZfaPoolStatsFields {
       ZorphyField<ZfaPoolStats, int>(
         name: 'maxAllocated',
         jsonKey: 'maxAllocated',
-        pointer: '/maxAllocated',
+        pointer: ZfaPoolStats.maxAllocatedPointer,
         get: _getMaxAllocated,
         set: _setMaxAllocated,
       );

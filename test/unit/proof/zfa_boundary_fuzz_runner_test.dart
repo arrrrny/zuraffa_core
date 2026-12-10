@@ -3,6 +3,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../store/fixtures.dart';
+import '../../support/single_key_descriptor_doubles.dart';
 
 void main() {
   group('ZfaBoundaryFuzzRunner', () {
@@ -204,7 +205,9 @@ void main() {
 }
 
 /// A descriptor whose boundary accepts everything (ZFC-016 negative fixture).
-final class _LeakyDescriptor implements ZorphyEntityDescriptor<Product> {
+final class _LeakyDescriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
   _LeakyDescriptor();
 
   static const Product _entity = Product(id: 'p', name: 'n', price: 0);
@@ -342,7 +345,9 @@ final class NotePatch implements ZorphyPatch<Note> {
 }
 
 /// The reflection-free descriptor test double for [Note].
-final class NoteDescriptor implements ZorphyEntityDescriptor<Note> {
+final class NoteDescriptor
+    with SingleKeyDescriptorDoubles<Note>
+    implements ZorphyEntityDescriptor<Note> {
   const NoteDescriptor();
 
   static const NoteDescriptor instance = NoteDescriptor();
@@ -454,7 +459,9 @@ final class BundlePatch implements ZorphyPatch<Bundle> {
 }
 
 /// The reflection-free descriptor test double for [Bundle].
-final class BundleDescriptor implements ZorphyEntityDescriptor<Bundle> {
+final class BundleDescriptor
+    with SingleKeyDescriptorDoubles<Bundle>
+    implements ZorphyEntityDescriptor<Bundle> {
   const BundleDescriptor();
 
   static const BundleDescriptor instance = BundleDescriptor();
@@ -602,7 +609,9 @@ final class ReadingPatch implements ZorphyPatch<Reading> {
 }
 
 /// The reflection-free descriptor test double for [Reading].
-final class ReadingDescriptor implements ZorphyEntityDescriptor<Reading> {
+final class ReadingDescriptor
+    with SingleKeyDescriptorDoubles<Reading>
+    implements ZorphyEntityDescriptor<Reading> {
   const ReadingDescriptor();
 
   static const ReadingDescriptor instance = ReadingDescriptor();

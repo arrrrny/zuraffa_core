@@ -3,6 +3,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../store/fixtures.dart';
+import '../../support/single_key_descriptor_doubles.dart';
 
 /// A [ZorphyPatch] double over [Product] whose [compose] actually merges the two
 /// field maps. The shared [ProductPatch.compose] returns `next` unconditionally,
@@ -52,6 +53,7 @@ final class _ObjectKeyed implements ZorphyEntityBase<Object> {
 
 /// The reflection-free descriptor test double for [_ObjectKeyed].
 final class _ObjectKeyedDescriptor
+    with SingleKeyDescriptorDoubles<_ObjectKeyed>
     implements ZorphyEntityDescriptor<_ObjectKeyed> {
   const _ObjectKeyedDescriptor();
 

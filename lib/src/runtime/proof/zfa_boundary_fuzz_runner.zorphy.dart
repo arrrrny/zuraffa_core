@@ -24,6 +24,16 @@ final class ZfaFuzzCase implements ZorphyValueBase {
 
   static const ZfaFuzzCaseLenses lenses = ZfaFuzzCaseLenses();
 
+  static const String idPointer = '/id';
+
+  static const String pointerPointer = '/pointer';
+
+  static const String categoryPointer = '/category';
+
+  static const String wirePointer = '/wire';
+
+  static const String corpusIndexPointer = '/corpusIndex';
+
   ZfaFuzzCaseCopyWith get copyWith => _ZfaFuzzCaseCopyWith(this);
 
   @override
@@ -115,27 +125,27 @@ final class ZfaFuzzCase implements ZorphyValueBase {
       }
     }
     final Object? raw_id = rawMap['id'];
-    final String? _id = _boundaryAs<String>(raw_id, '/id', violations);
+    final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_pointer = rawMap['pointer'];
     final String? _pointer = _boundaryAs<String>(
       raw_pointer,
-      '/pointer',
+      pointerPointer,
       violations,
     );
     final Object? raw_category = rawMap['category'];
     final String? _category = _boundaryAs<String>(
       raw_category,
-      '/category',
+      categoryPointer,
       violations,
     );
     final Object? raw_wire = rawMap['wire'];
     Map<String, Object?>? _wire;
-    final map_wire = _boundaryObject(raw_wire, '/wire', violations);
+    final map_wire = _boundaryObject(raw_wire, wirePointer, violations);
     if (map_wire != null) {
       final decoded_wire = <String, Object?>{};
       for (final entry in map_wire.entries) {
         final path_wire =
-            '/wire' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+            wirePointer + '/' + ZorphyPatchWire.pointerToken(entry.key);
         if (map_wire[entry.key] == null) {
           decoded_wire[entry.key] = null;
         } else {
@@ -154,7 +164,7 @@ final class ZfaFuzzCase implements ZorphyValueBase {
     final Object? raw_corpusIndex = rawMap['corpusIndex'];
     final int? _corpusIndex = _boundaryAs<int>(
       raw_corpusIndex,
-      '/corpusIndex',
+      corpusIndexPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -177,7 +187,7 @@ final class ZfaFuzzCase implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaFuzzCase',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaFuzzCase',
       );
     }
     final map = <String, Object?>{};
@@ -205,29 +215,29 @@ final class ZfaFuzzCase implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaFuzzCase, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/id' => ZorphyLens<ZfaFuzzCase, Object?>(
-        path: '/id',
+      idPointer => ZorphyLens<ZfaFuzzCase, Object?>(
+        path: idPointer,
         get: (root) => root.id,
         set: (root, value) => root.copyWith(id: value as String),
       ),
-      '/pointer' => ZorphyLens<ZfaFuzzCase, Object?>(
-        path: '/pointer',
+      pointerPointer => ZorphyLens<ZfaFuzzCase, Object?>(
+        path: pointerPointer,
         get: (root) => root.pointer,
         set: (root, value) => root.copyWith(pointer: value as String),
       ),
-      '/category' => ZorphyLens<ZfaFuzzCase, Object?>(
-        path: '/category',
+      categoryPointer => ZorphyLens<ZfaFuzzCase, Object?>(
+        path: categoryPointer,
         get: (root) => root.category,
         set: (root, value) => root.copyWith(category: value as String),
       ),
-      '/wire' => ZorphyLens<ZfaFuzzCase, Object?>(
-        path: '/wire',
+      wirePointer => ZorphyLens<ZfaFuzzCase, Object?>(
+        path: wirePointer,
         get: (root) => root.wire,
         set: (root, value) =>
             root.copyWith(wire: value as Map<String, Object?>),
       ),
-      '/corpusIndex' => ZorphyLens<ZfaFuzzCase, Object?>(
-        path: '/corpusIndex',
+      corpusIndexPointer => ZorphyLens<ZfaFuzzCase, Object?>(
+        path: corpusIndexPointer,
         get: (root) => root.corpusIndex,
         set: (root, value) => root.copyWith(corpusIndex: value as int),
       ),
@@ -301,6 +311,10 @@ final class ZfaFuzzOutcome implements ZorphyValueBase {
   final bool refused;
 
   static const ZfaFuzzOutcomeLenses lenses = ZfaFuzzOutcomeLenses();
+
+  static const String probePointer = '/probe';
+
+  static const String refusedPointer = '/refused';
 
   ZfaFuzzOutcomeCopyWith get copyWith => _ZfaFuzzOutcomeCopyWith(this);
 
@@ -378,7 +392,7 @@ final class ZfaFuzzOutcome implements ZorphyValueBase {
     }
     final Object? raw_probe = rawMap['probe'];
     ZfaFuzzCase? _probe;
-    final map_probe = _boundaryObject(raw_probe, '/probe', violations);
+    final map_probe = _boundaryObject(raw_probe, probePointer, violations);
     if (map_probe != null) {
       ZfaFuzzCase.fromWire(
         map_probe,
@@ -390,13 +404,13 @@ final class ZfaFuzzOutcome implements ZorphyValueBase {
           _probe = value;
         },
         (error) =>
-            violations.addAll(_boundaryPrefix(error.violations, '/probe')),
+            violations.addAll(_boundaryPrefix(error.violations, probePointer)),
       );
     }
     final Object? raw_refused = rawMap['refused'];
     final bool? _refused = _boundaryAs<bool>(
       raw_refused,
-      '/refused',
+      refusedPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -413,7 +427,7 @@ final class ZfaFuzzOutcome implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaFuzzOutcome',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaFuzzOutcome',
       );
     }
     final map = <String, Object?>{};
@@ -446,20 +460,20 @@ final class ZfaFuzzOutcome implements ZorphyValueBase {
         final nested = ZfaFuzzCase.resolvePath(remainder);
         if (nested == null) return null;
         return ZorphyLens<ZfaFuzzOutcome, ZfaFuzzCase>(
-          path: '/probe',
+          path: probePointer,
           get: (root) => root.probe,
           set: (root, value) => root.copyWith(probe: value as ZfaFuzzCase),
         ).then(nested);
       }
     }
     return switch (pointer) {
-      '/probe' => ZorphyLens<ZfaFuzzOutcome, Object?>(
-        path: '/probe',
+      probePointer => ZorphyLens<ZfaFuzzOutcome, Object?>(
+        path: probePointer,
         get: (root) => root.probe,
         set: (root, value) => root.copyWith(probe: value as ZfaFuzzCase),
       ),
-      '/refused' => ZorphyLens<ZfaFuzzOutcome, Object?>(
-        path: '/refused',
+      refusedPointer => ZorphyLens<ZfaFuzzOutcome, Object?>(
+        path: refusedPointer,
         get: (root) => root.refused,
         set: (root, value) => root.copyWith(refused: value as bool),
       ),
@@ -512,6 +526,10 @@ final class ZfaFuzzRejection implements ZorphyValueBase {
   final String reason;
 
   static const ZfaFuzzRejectionLenses lenses = ZfaFuzzRejectionLenses();
+
+  static const String indexPointer = '/index';
+
+  static const String reasonPointer = '/reason';
 
   ZfaFuzzRejectionCopyWith get copyWith => _ZfaFuzzRejectionCopyWith(this);
 
@@ -588,11 +606,11 @@ final class ZfaFuzzRejection implements ZorphyValueBase {
       }
     }
     final Object? raw_index = rawMap['index'];
-    final int? _index = _boundaryAs<int>(raw_index, '/index', violations);
+    final int? _index = _boundaryAs<int>(raw_index, indexPointer, violations);
     final Object? raw_reason = rawMap['reason'];
     final String? _reason = _boundaryAs<String>(
       raw_reason,
-      '/reason',
+      reasonPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -609,7 +627,7 @@ final class ZfaFuzzRejection implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaFuzzRejection',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaFuzzRejection',
       );
     }
     final map = <String, Object?>{};
@@ -636,13 +654,13 @@ final class ZfaFuzzRejection implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaFuzzRejection, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/index' => ZorphyLens<ZfaFuzzRejection, Object?>(
-        path: '/index',
+      indexPointer => ZorphyLens<ZfaFuzzRejection, Object?>(
+        path: indexPointer,
         get: (root) => root.index,
         set: (root, value) => root.copyWith(index: value as int),
       ),
-      '/reason' => ZorphyLens<ZfaFuzzRejection, Object?>(
-        path: '/reason',
+      reasonPointer => ZorphyLens<ZfaFuzzRejection, Object?>(
+        path: reasonPointer,
         get: (root) => root.reason,
         set: (root, value) => root.copyWith(reason: value as String),
       ),
@@ -703,6 +721,12 @@ final class ZfaFuzzReport implements ZorphyValueBase {
   final int corpusSize;
 
   static const ZfaFuzzReportLenses lenses = ZfaFuzzReportLenses();
+
+  static const String rowsPointer = '/rows';
+
+  static const String rejectedPointer = '/rejected';
+
+  static const String corpusSizePointer = '/corpusSize';
 
   ZfaFuzzReportCopyWith get copyWith => _ZfaFuzzReportCopyWith(this);
 
@@ -786,11 +810,11 @@ final class ZfaFuzzReport implements ZorphyValueBase {
     }
     final Object? raw_rows = rawMap['rows'];
     List<ZfaFuzzOutcome>? _rows;
-    final list_rows = _boundaryList(raw_rows, '/rows', violations);
+    final list_rows = _boundaryList(raw_rows, rowsPointer, violations);
     if (list_rows != null) {
       final decoded_rows = <ZfaFuzzOutcome>[];
       for (var i = 0; i < list_rows.length; i++) {
-        final path_rows = '/rows' + '[$i]';
+        final path_rows = rowsPointer + '[$i]';
         final element_rows = _boundaryObject(
           list_rows[i],
           path_rows,
@@ -813,11 +837,15 @@ final class ZfaFuzzReport implements ZorphyValueBase {
     }
     final Object? raw_rejected = rawMap['rejected'];
     List<ZfaFuzzRejection>? _rejected;
-    final list_rejected = _boundaryList(raw_rejected, '/rejected', violations);
+    final list_rejected = _boundaryList(
+      raw_rejected,
+      rejectedPointer,
+      violations,
+    );
     if (list_rejected != null) {
       final decoded_rejected = <ZfaFuzzRejection>[];
       for (var i = 0; i < list_rejected.length; i++) {
-        final path_rejected = '/rejected' + '[$i]';
+        final path_rejected = rejectedPointer + '[$i]';
         final element_rejected = _boundaryObject(
           list_rejected[i],
           path_rejected,
@@ -842,7 +870,7 @@ final class ZfaFuzzReport implements ZorphyValueBase {
     final Object? raw_corpusSize = rawMap['corpusSize'];
     final int? _corpusSize = _boundaryAs<int>(
       raw_corpusSize,
-      '/corpusSize',
+      corpusSizePointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -863,7 +891,7 @@ final class ZfaFuzzReport implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaFuzzReport',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaFuzzReport',
       );
     }
     final map = <String, Object?>{};
@@ -895,20 +923,20 @@ final class ZfaFuzzReport implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaFuzzReport, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/rows' => ZorphyLens<ZfaFuzzReport, Object?>(
-        path: '/rows',
+      rowsPointer => ZorphyLens<ZfaFuzzReport, Object?>(
+        path: rowsPointer,
         get: (root) => root.rows,
         set: (root, value) =>
             root.copyWith(rows: value as List<ZfaFuzzOutcome>),
       ),
-      '/rejected' => ZorphyLens<ZfaFuzzReport, Object?>(
-        path: '/rejected',
+      rejectedPointer => ZorphyLens<ZfaFuzzReport, Object?>(
+        path: rejectedPointer,
         get: (root) => root.rejected,
         set: (root, value) =>
             root.copyWith(rejected: value as List<ZfaFuzzRejection>),
       ),
-      '/corpusSize' => ZorphyLens<ZfaFuzzReport, Object?>(
-        path: '/corpusSize',
+      corpusSizePointer => ZorphyLens<ZfaFuzzReport, Object?>(
+        path: corpusSizePointer,
         get: (root) => root.corpusSize,
         set: (root, value) => root.copyWith(corpusSize: value as int),
       ),
@@ -1036,7 +1064,7 @@ final class ZfaFuzzCaseLenses {
 
   ZorphyLens<ZfaFuzzCase, String> get id =>
       const ZorphyLens<ZfaFuzzCase, String>(
-        path: '/id',
+        path: ZfaFuzzCase.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -1048,7 +1076,7 @@ final class ZfaFuzzCaseLenses {
 
   ZorphyLens<ZfaFuzzCase, String> get pointer =>
       const ZorphyLens<ZfaFuzzCase, String>(
-        path: '/pointer',
+        path: ZfaFuzzCase.pointerPointer,
         get: _getPointer,
         set: _setPointer,
       );
@@ -1060,7 +1088,7 @@ final class ZfaFuzzCaseLenses {
 
   ZorphyLens<ZfaFuzzCase, String> get category =>
       const ZorphyLens<ZfaFuzzCase, String>(
-        path: '/category',
+        path: ZfaFuzzCase.categoryPointer,
         get: _getCategory,
         set: _setCategory,
       );
@@ -1072,7 +1100,7 @@ final class ZfaFuzzCaseLenses {
 
   ZorphyLens<ZfaFuzzCase, Map<String, Object?>> get wire =>
       const ZorphyLens<ZfaFuzzCase, Map<String, Object?>>(
-        path: '/wire',
+        path: ZfaFuzzCase.wirePointer,
         get: _getWire,
         set: _setWire,
       );
@@ -1084,7 +1112,7 @@ final class ZfaFuzzCaseLenses {
 
   ZorphyLens<ZfaFuzzCase, int> get corpusIndex =>
       const ZorphyLens<ZfaFuzzCase, int>(
-        path: '/corpusIndex',
+        path: ZfaFuzzCase.corpusIndexPointer,
         get: _getCorpusIndex,
         set: _setCorpusIndex,
       );
@@ -1104,7 +1132,7 @@ final class ZfaFuzzOutcomeLenses {
 
   ZorphyLens<ZfaFuzzOutcome, ZfaFuzzCase> get probe =>
       const ZorphyLens<ZfaFuzzOutcome, ZfaFuzzCase>(
-        path: '/probe',
+        path: ZfaFuzzOutcome.probePointer,
         get: _getProbe,
         set: _setProbe,
       );
@@ -1116,7 +1144,7 @@ final class ZfaFuzzOutcomeLenses {
 
   ZorphyLens<ZfaFuzzOutcome, bool> get refused =>
       const ZorphyLens<ZfaFuzzOutcome, bool>(
-        path: '/refused',
+        path: ZfaFuzzOutcome.refusedPointer,
         get: _getRefused,
         set: _setRefused,
       );
@@ -1136,7 +1164,7 @@ final class ZfaFuzzRejectionLenses {
 
   ZorphyLens<ZfaFuzzRejection, int> get index =>
       const ZorphyLens<ZfaFuzzRejection, int>(
-        path: '/index',
+        path: ZfaFuzzRejection.indexPointer,
         get: _getIndex,
         set: _setIndex,
       );
@@ -1148,7 +1176,7 @@ final class ZfaFuzzRejectionLenses {
 
   ZorphyLens<ZfaFuzzRejection, String> get reason =>
       const ZorphyLens<ZfaFuzzRejection, String>(
-        path: '/reason',
+        path: ZfaFuzzRejection.reasonPointer,
         get: _getReason,
         set: _setReason,
       );
@@ -1168,7 +1196,7 @@ final class ZfaFuzzReportLenses {
 
   ZorphyLens<ZfaFuzzReport, List<ZfaFuzzOutcome>> get rows =>
       const ZorphyLens<ZfaFuzzReport, List<ZfaFuzzOutcome>>(
-        path: '/rows',
+        path: ZfaFuzzReport.rowsPointer,
         get: _getRows,
         set: _setRows,
       );
@@ -1182,7 +1210,7 @@ final class ZfaFuzzReportLenses {
 
   ZorphyLens<ZfaFuzzReport, List<ZfaFuzzRejection>> get rejected =>
       const ZorphyLens<ZfaFuzzReport, List<ZfaFuzzRejection>>(
-        path: '/rejected',
+        path: ZfaFuzzReport.rejectedPointer,
         get: _getRejected,
         set: _setRejected,
       );
@@ -1197,7 +1225,7 @@ final class ZfaFuzzReportLenses {
 
   ZorphyLens<ZfaFuzzReport, int> get corpusSize =>
       const ZorphyLens<ZfaFuzzReport, int>(
-        path: '/corpusSize',
+        path: ZfaFuzzReport.corpusSizePointer,
         get: _getCorpusSize,
         set: _setCorpusSize,
       );
@@ -1220,7 +1248,7 @@ abstract final class ZfaFuzzCaseFields {
       ZorphyField<ZfaFuzzCase, String>(
         name: 'id',
         jsonKey: 'id',
-        pointer: '/id',
+        pointer: ZfaFuzzCase.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -1229,7 +1257,7 @@ abstract final class ZfaFuzzCaseFields {
       ZorphyField<ZfaFuzzCase, String>(
         name: 'pointer',
         jsonKey: 'pointer',
-        pointer: '/pointer',
+        pointer: ZfaFuzzCase.pointerPointer,
         get: _getPointer,
         set: _setPointer,
       );
@@ -1238,7 +1266,7 @@ abstract final class ZfaFuzzCaseFields {
       ZorphyField<ZfaFuzzCase, String>(
         name: 'category',
         jsonKey: 'category',
-        pointer: '/category',
+        pointer: ZfaFuzzCase.categoryPointer,
         get: _getCategory,
         set: _setCategory,
       );
@@ -1247,7 +1275,7 @@ abstract final class ZfaFuzzCaseFields {
       ZorphyField<ZfaFuzzCase, Map<String, Object?>>(
         name: 'wire',
         jsonKey: 'wire',
-        pointer: '/wire',
+        pointer: ZfaFuzzCase.wirePointer,
         get: _getWire,
         set: _setWire,
       );
@@ -1256,7 +1284,7 @@ abstract final class ZfaFuzzCaseFields {
       ZorphyField<ZfaFuzzCase, int>(
         name: 'corpusIndex',
         jsonKey: 'corpusIndex',
-        pointer: '/corpusIndex',
+        pointer: ZfaFuzzCase.corpusIndexPointer,
         get: _getCorpusIndex,
         set: _setCorpusIndex,
       );
@@ -1307,7 +1335,7 @@ abstract final class ZfaFuzzOutcomeFields {
       ZorphyField<ZfaFuzzOutcome, ZfaFuzzCase>(
         name: 'probe',
         jsonKey: 'probe',
-        pointer: '/probe',
+        pointer: ZfaFuzzOutcome.probePointer,
         get: _getProbe,
         set: _setProbe,
       );
@@ -1316,7 +1344,7 @@ abstract final class ZfaFuzzOutcomeFields {
       ZorphyField<ZfaFuzzOutcome, bool>(
         name: 'refused',
         jsonKey: 'refused',
-        pointer: '/refused',
+        pointer: ZfaFuzzOutcome.refusedPointer,
         get: _getRefused,
         set: _setRefused,
       );
@@ -1347,7 +1375,7 @@ abstract final class ZfaFuzzRejectionFields {
       ZorphyField<ZfaFuzzRejection, int>(
         name: 'index',
         jsonKey: 'index',
-        pointer: '/index',
+        pointer: ZfaFuzzRejection.indexPointer,
         get: _getIndex,
         set: _setIndex,
       );
@@ -1356,7 +1384,7 @@ abstract final class ZfaFuzzRejectionFields {
       ZorphyField<ZfaFuzzRejection, String>(
         name: 'reason',
         jsonKey: 'reason',
-        pointer: '/reason',
+        pointer: ZfaFuzzRejection.reasonPointer,
         get: _getReason,
         set: _setReason,
       );
@@ -1387,7 +1415,7 @@ abstract final class ZfaFuzzReportFields {
       ZorphyField<ZfaFuzzReport, List<ZfaFuzzOutcome>>(
         name: 'rows',
         jsonKey: 'rows',
-        pointer: '/rows',
+        pointer: ZfaFuzzReport.rowsPointer,
         get: _getRows,
         set: _setRows,
       );
@@ -1396,7 +1424,7 @@ abstract final class ZfaFuzzReportFields {
       ZorphyField<ZfaFuzzReport, List<ZfaFuzzRejection>>(
         name: 'rejected',
         jsonKey: 'rejected',
-        pointer: '/rejected',
+        pointer: ZfaFuzzReport.rejectedPointer,
         get: _getRejected,
         set: _setRejected,
       );
@@ -1405,7 +1433,7 @@ abstract final class ZfaFuzzReportFields {
       ZorphyField<ZfaFuzzReport, int>(
         name: 'corpusSize',
         jsonKey: 'corpusSize',
-        pointer: '/corpusSize',
+        pointer: ZfaFuzzReport.corpusSizePointer,
         get: _getCorpusSize,
         set: _setCorpusSize,
       );

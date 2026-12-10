@@ -1,6 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'async_slice.dart';
+import '../descriptor/zfa_descriptor_key.dart';
 
 /// A feature's normalized async state (ZFC-010): one [AsyncSlice] per entity,
 /// keyed by the entity's principal key.

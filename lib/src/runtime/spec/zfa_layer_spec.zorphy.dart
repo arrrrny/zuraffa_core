@@ -43,6 +43,22 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
     schemaVersion: schemaVersion,
   );
 
+  static const String boxNamePointer = '/boxName';
+
+  static const String tasksTablePointer = '/tasksTable';
+
+  static const String checkpointsTablePointer = '/checkpointsTable';
+
+  static const String idempotencyTablePointer = '/idempotencyTable';
+
+  static const String journalTablePointer = '/journalTable';
+
+  static const String outboxTablePointer = '/outboxTable';
+
+  static const String directoryPathPointer = '/directoryPath';
+
+  static const String schemaVersionPointer = '/schemaVersion';
+
   static ZorphyBoundaryResult<ZfaPersistenceDescriptor> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -139,8 +155,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
     String pointer,
   ) {
     return switch (pointer) {
-      '/boxName' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/boxName',
+      boxNamePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: boxNamePointer,
         get: (root) => switch (root) {
           HiveCePersistenceDescriptor _node => _node.boxName,
           _ => null,
@@ -152,8 +168,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/tasksTable' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/tasksTable',
+      tasksTablePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: tasksTablePointer,
         get: (root) => switch (root) {
           SqlitePersistenceDescriptor _node => _node.tasksTable,
           _ => null,
@@ -165,8 +181,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/checkpointsTable' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/checkpointsTable',
+      checkpointsTablePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: checkpointsTablePointer,
         get: (root) => switch (root) {
           SqlitePersistenceDescriptor _node => _node.checkpointsTable,
           _ => null,
@@ -178,8 +194,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/idempotencyTable' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/idempotencyTable',
+      idempotencyTablePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: idempotencyTablePointer,
         get: (root) => switch (root) {
           SqlitePersistenceDescriptor _node => _node.idempotencyTable,
           _ => null,
@@ -191,8 +207,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/journalTable' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/journalTable',
+      journalTablePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: journalTablePointer,
         get: (root) => switch (root) {
           SqlitePersistenceDescriptor _node => _node.journalTable,
           _ => null,
@@ -204,8 +220,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/outboxTable' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/outboxTable',
+      outboxTablePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: outboxTablePointer,
         get: (root) => switch (root) {
           SqlitePersistenceDescriptor _node => _node.outboxTable,
           _ => null,
@@ -217,8 +233,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/directoryPath' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/directoryPath',
+      directoryPathPointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: directoryPathPointer,
         get: (root) => switch (root) {
           FileWalPersistenceDescriptor _node => _node.directoryPath,
           _ => null,
@@ -230,8 +246,8 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/schemaVersion' => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: '/schemaVersion',
+      schemaVersionPointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
+        path: schemaVersionPointer,
         get: (root) => switch (root) {
           FileWalPersistenceDescriptor _node => _node.schemaVersion,
           _ => null,
@@ -341,7 +357,7 @@ final class InMemoryPersistenceDescriptor extends ZfaPersistenceDescriptor
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding InMemoryPersistenceDescriptor',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding InMemoryPersistenceDescriptor',
       );
     }
     final map = <String, Object?>{'kind': 'in_memory_persistence_descriptor'};
@@ -398,6 +414,8 @@ final class HiveCePersistenceDescriptor extends ZfaPersistenceDescriptor
 
   static const HiveCePersistenceDescriptorLenses lenses =
       HiveCePersistenceDescriptorLenses();
+
+  static const String boxNamePointer = '/boxName';
 
   HiveCePersistenceDescriptorCopyWith get copyWith =>
       _HiveCePersistenceDescriptorCopyWith(this);
@@ -476,7 +494,7 @@ final class HiveCePersistenceDescriptor extends ZfaPersistenceDescriptor
     final Object? raw_boxName = rawMap['boxName'];
     final String? _boxName = _boundaryAs<String>(
       raw_boxName,
-      '/boxName',
+      boxNamePointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -493,7 +511,7 @@ final class HiveCePersistenceDescriptor extends ZfaPersistenceDescriptor
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding HiveCePersistenceDescriptor',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding HiveCePersistenceDescriptor',
       );
     }
     final map = <String, Object?>{'kind': 'hive_ce_persistence_descriptor'};
@@ -521,8 +539,8 @@ final class HiveCePersistenceDescriptor extends ZfaPersistenceDescriptor
     String pointer,
   ) {
     return switch (pointer) {
-      '/boxName' => ZorphyLens<HiveCePersistenceDescriptor, Object?>(
-        path: '/boxName',
+      boxNamePointer => ZorphyLens<HiveCePersistenceDescriptor, Object?>(
+        path: boxNamePointer,
         get: (root) => root.boxName,
         set: (root, value) => root.copyWith(boxName: value as String),
       ),
@@ -572,6 +590,16 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
 
   static const SqlitePersistenceDescriptorLenses lenses =
       SqlitePersistenceDescriptorLenses();
+
+  static const String tasksTablePointer = '/tasksTable';
+
+  static const String checkpointsTablePointer = '/checkpointsTable';
+
+  static const String idempotencyTablePointer = '/idempotencyTable';
+
+  static const String journalTablePointer = '/journalTable';
+
+  static const String outboxTablePointer = '/outboxTable';
 
   SqlitePersistenceDescriptorCopyWith get copyWith =>
       _SqlitePersistenceDescriptorCopyWith(this);
@@ -668,31 +696,31 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
     final Object? raw_tasksTable = rawMap['tasksTable'];
     final String? _tasksTable = _boundaryAs<String>(
       raw_tasksTable,
-      '/tasksTable',
+      tasksTablePointer,
       violations,
     );
     final Object? raw_checkpointsTable = rawMap['checkpointsTable'];
     final String? _checkpointsTable = _boundaryAs<String>(
       raw_checkpointsTable,
-      '/checkpointsTable',
+      checkpointsTablePointer,
       violations,
     );
     final Object? raw_idempotencyTable = rawMap['idempotencyTable'];
     final String? _idempotencyTable = _boundaryAs<String>(
       raw_idempotencyTable,
-      '/idempotencyTable',
+      idempotencyTablePointer,
       violations,
     );
     final Object? raw_journalTable = rawMap['journalTable'];
     final String? _journalTable = _boundaryAs<String>(
       raw_journalTable,
-      '/journalTable',
+      journalTablePointer,
       violations,
     );
     final Object? raw_outboxTable = rawMap['outboxTable'];
     final String? _outboxTable = _boundaryAs<String>(
       raw_outboxTable,
-      '/outboxTable',
+      outboxTablePointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -715,7 +743,7 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding SqlitePersistenceDescriptor',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding SqlitePersistenceDescriptor',
       );
     }
     final map = <String, Object?>{'kind': 'sqlite_persistence_descriptor'};
@@ -747,28 +775,32 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
     String pointer,
   ) {
     return switch (pointer) {
-      '/tasksTable' => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
-        path: '/tasksTable',
+      tasksTablePointer => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
+        path: tasksTablePointer,
         get: (root) => root.tasksTable,
         set: (root, value) => root.copyWith(tasksTable: value as String),
       ),
-      '/checkpointsTable' => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
-        path: '/checkpointsTable',
-        get: (root) => root.checkpointsTable,
-        set: (root, value) => root.copyWith(checkpointsTable: value as String),
-      ),
-      '/idempotencyTable' => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
-        path: '/idempotencyTable',
-        get: (root) => root.idempotencyTable,
-        set: (root, value) => root.copyWith(idempotencyTable: value as String),
-      ),
-      '/journalTable' => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
-        path: '/journalTable',
+      checkpointsTablePointer =>
+        ZorphyLens<SqlitePersistenceDescriptor, Object?>(
+          path: checkpointsTablePointer,
+          get: (root) => root.checkpointsTable,
+          set: (root, value) =>
+              root.copyWith(checkpointsTable: value as String),
+        ),
+      idempotencyTablePointer =>
+        ZorphyLens<SqlitePersistenceDescriptor, Object?>(
+          path: idempotencyTablePointer,
+          get: (root) => root.idempotencyTable,
+          set: (root, value) =>
+              root.copyWith(idempotencyTable: value as String),
+        ),
+      journalTablePointer => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
+        path: journalTablePointer,
         get: (root) => root.journalTable,
         set: (root, value) => root.copyWith(journalTable: value as String),
       ),
-      '/outboxTable' => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
-        path: '/outboxTable',
+      outboxTablePointer => ZorphyLens<SqlitePersistenceDescriptor, Object?>(
+        path: outboxTablePointer,
         get: (root) => root.outboxTable,
         set: (root, value) => root.copyWith(outboxTable: value as String),
       ),
@@ -834,6 +866,10 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
   static const FileWalPersistenceDescriptorLenses lenses =
       FileWalPersistenceDescriptorLenses();
 
+  static const String directoryPathPointer = '/directoryPath';
+
+  static const String schemaVersionPointer = '/schemaVersion';
+
   FileWalPersistenceDescriptorCopyWith get copyWith =>
       _FileWalPersistenceDescriptorCopyWith(this);
 
@@ -890,13 +926,13 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
     final Object? raw_directoryPath = rawMap['directoryPath'];
     final String? _directoryPath = _boundaryAs<String>(
       raw_directoryPath,
-      '/directoryPath',
+      directoryPathPointer,
       violations,
     );
     final Object? raw_schemaVersion = rawMap['schemaVersion'];
     final int? _schemaVersion = _boundaryAs<int>(
       raw_schemaVersion,
-      '/schemaVersion',
+      schemaVersionPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -916,7 +952,7 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding FileWalPersistenceDescriptor',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding FileWalPersistenceDescriptor',
       );
     }
     final map = <String, Object?>{'kind': 'file_wal_persistence_descriptor'};
@@ -945,13 +981,13 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
     String pointer,
   ) {
     return switch (pointer) {
-      '/directoryPath' => ZorphyLens<FileWalPersistenceDescriptor, Object?>(
-        path: '/directoryPath',
+      directoryPathPointer => ZorphyLens<FileWalPersistenceDescriptor, Object?>(
+        path: directoryPathPointer,
         get: (root) => root.directoryPath,
         set: (root, value) => root.copyWith(directoryPath: value as String),
       ),
-      '/schemaVersion' => ZorphyLens<FileWalPersistenceDescriptor, Object?>(
-        path: '/schemaVersion',
+      schemaVersionPointer => ZorphyLens<FileWalPersistenceDescriptor, Object?>(
+        path: schemaVersionPointer,
         get: (root) => root.schemaVersion,
         set: (root, value) => root.copyWith(schemaVersion: value as int),
       ),
@@ -1252,7 +1288,7 @@ final class EagerSingletonPolicy extends ZfaSingletonPolicy
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding EagerSingletonPolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding EagerSingletonPolicy',
       );
     }
     final map = <String, Object?>{'kind': 'eager_singleton_policy'};
@@ -1392,7 +1428,7 @@ final class LazySingletonPolicy extends ZfaSingletonPolicy
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding LazySingletonPolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding LazySingletonPolicy',
       );
     }
     final map = <String, Object?>{'kind': 'lazy_singleton_policy'};
@@ -1663,7 +1699,7 @@ final class RecoverOnStartupPolicy extends ZfaRecoveryPolicy
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding RecoverOnStartupPolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding RecoverOnStartupPolicy',
       );
     }
     final map = <String, Object?>{'kind': 'recover_on_startup_policy'};
@@ -1803,7 +1839,7 @@ final class DeferRecoveryPolicy extends ZfaRecoveryPolicy
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding DeferRecoveryPolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding DeferRecoveryPolicy',
       );
     }
     final map = <String, Object?>{'kind': 'defer_recovery_policy'};
@@ -1920,6 +1956,14 @@ final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
   static const ZfaTaskRecoveryOutcomeLenses lenses =
       ZfaTaskRecoveryOutcomeLenses();
 
+  static const String taskIdPointer = '/taskId';
+
+  static const String taskNamePointer = '/taskName';
+
+  static const String durationMillisPointer = '/durationMillis';
+
+  static const String failureWirePointer = '/failureWire';
+
   ZfaTaskRecoveryOutcomeCopyWith get copyWith =>
       _ZfaTaskRecoveryOutcomeCopyWith(this);
 
@@ -2011,19 +2055,19 @@ final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
     final Object? raw_taskId = rawMap['taskId'];
     final String? _taskId = _boundaryAs<String>(
       raw_taskId,
-      '/taskId',
+      taskIdPointer,
       violations,
     );
     final Object? raw_taskName = rawMap['taskName'];
     final String? _taskName = _boundaryAs<String>(
       raw_taskName,
-      '/taskName',
+      taskNamePointer,
       violations,
     );
     final Object? raw_durationMillis = rawMap['durationMillis'];
     final int? _durationMillis = _boundaryAs<int>(
       raw_durationMillis,
-      '/durationMillis',
+      durationMillisPointer,
       violations,
     );
     final Object? raw_failureWire = rawMap['failureWire'];
@@ -2031,14 +2075,16 @@ final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
     if (raw_failureWire != null) {
       final map_failureWire = _boundaryObject(
         raw_failureWire,
-        '/failureWire',
+        failureWirePointer,
         violations,
       );
       if (map_failureWire != null) {
         final decoded_failureWire = <String, Object?>{};
         for (final entry in map_failureWire.entries) {
           final path_failureWire =
-              '/failureWire' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+              failureWirePointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
           if (map_failureWire[entry.key] == null) {
             decoded_failureWire[entry.key] = null;
           } else {
@@ -2074,7 +2120,7 @@ final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaTaskRecoveryOutcome',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaTaskRecoveryOutcome',
       );
     }
     final map = <String, Object?>{};
@@ -2108,23 +2154,23 @@ final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
     String pointer,
   ) {
     return switch (pointer) {
-      '/taskId' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
-        path: '/taskId',
+      taskIdPointer => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: taskIdPointer,
         get: (root) => root.taskId,
         set: (root, value) => root.copyWith(taskId: value as String),
       ),
-      '/taskName' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
-        path: '/taskName',
+      taskNamePointer => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: taskNamePointer,
         get: (root) => root.taskName,
         set: (root, value) => root.copyWith(taskName: value as String),
       ),
-      '/durationMillis' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
-        path: '/durationMillis',
+      durationMillisPointer => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: durationMillisPointer,
         get: (root) => root.durationMillis,
         set: (root, value) => root.copyWith(durationMillis: value as int),
       ),
-      '/failureWire' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
-        path: '/failureWire',
+      failureWirePointer => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: failureWirePointer,
         get: (root) => root.failureWire,
         set: (root, value) =>
             root.copyWith(failureWire: value as Map<String, Object?>?),
@@ -2205,6 +2251,12 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
 
   static const ZfaDiBootstrapDescriptorLenses lenses =
       ZfaDiBootstrapDescriptorLenses();
+
+  static const String entrypointPointer = '/entrypoint';
+
+  static const String singletonPolicyPointer = '/singletonPolicy';
+
+  static const String recoveryPolicyPointer = '/recoveryPolicy';
 
   ZfaDiBootstrapDescriptorCopyWith get copyWith =>
       _ZfaDiBootstrapDescriptorCopyWith(this);
@@ -2291,14 +2343,14 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
     final Object? raw_entrypoint = rawMap['entrypoint'];
     final String? _entrypoint = _boundaryAs<String>(
       raw_entrypoint,
-      '/entrypoint',
+      entrypointPointer,
       violations,
     );
     final Object? raw_singletonPolicy = rawMap['singletonPolicy'];
     ZfaSingletonPolicy? _singletonPolicy;
     final map_singletonPolicy = _boundaryObject(
       raw_singletonPolicy,
-      '/singletonPolicy',
+      singletonPolicyPointer,
       violations,
     );
     if (map_singletonPolicy != null) {
@@ -2312,7 +2364,7 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
           _singletonPolicy = value;
         },
         (error) => violations.addAll(
-          _boundaryPrefix(error.violations, '/singletonPolicy'),
+          _boundaryPrefix(error.violations, singletonPolicyPointer),
         ),
       );
     }
@@ -2320,7 +2372,7 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
     ZfaRecoveryPolicy? _recoveryPolicy;
     final map_recoveryPolicy = _boundaryObject(
       raw_recoveryPolicy,
-      '/recoveryPolicy',
+      recoveryPolicyPointer,
       violations,
     );
     if (map_recoveryPolicy != null) {
@@ -2334,7 +2386,7 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
           _recoveryPolicy = value;
         },
         (error) => violations.addAll(
-          _boundaryPrefix(error.violations, '/recoveryPolicy'),
+          _boundaryPrefix(error.violations, recoveryPolicyPointer),
         ),
       );
     }
@@ -2356,7 +2408,7 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaDiBootstrapDescriptor',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaDiBootstrapDescriptor',
       );
     }
     final map = <String, Object?>{};
@@ -2398,7 +2450,7 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
         final nested = ZfaSingletonPolicy.resolvePath(remainder);
         if (nested == null) return null;
         return ZorphyLens<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>(
-          path: '/singletonPolicy',
+          path: singletonPolicyPointer,
           get: (root) => root.singletonPolicy,
           set: (root, value) =>
               root.copyWith(singletonPolicy: value as ZfaSingletonPolicy),
@@ -2408,7 +2460,7 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
         final nested = ZfaRecoveryPolicy.resolvePath(remainder);
         if (nested == null) return null;
         return ZorphyLens<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>(
-          path: '/recoveryPolicy',
+          path: recoveryPolicyPointer,
           get: (root) => root.recoveryPolicy,
           set: (root, value) =>
               root.copyWith(recoveryPolicy: value as ZfaRecoveryPolicy),
@@ -2416,19 +2468,19 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
       }
     }
     return switch (pointer) {
-      '/entrypoint' => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
-        path: '/entrypoint',
+      entrypointPointer => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
+        path: entrypointPointer,
         get: (root) => root.entrypoint,
         set: (root, value) => root.copyWith(entrypoint: value as String),
       ),
-      '/singletonPolicy' => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
-        path: '/singletonPolicy',
+      singletonPolicyPointer => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
+        path: singletonPolicyPointer,
         get: (root) => root.singletonPolicy,
         set: (root, value) =>
             root.copyWith(singletonPolicy: value as ZfaSingletonPolicy),
       ),
-      '/recoveryPolicy' => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
-        path: '/recoveryPolicy',
+      recoveryPolicyPointer => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
+        path: recoveryPolicyPointer,
         get: (root) => root.recoveryPolicy,
         set: (root, value) =>
             root.copyWith(recoveryPolicy: value as ZfaRecoveryPolicy),
@@ -2499,6 +2551,10 @@ final class ZfaTestingContract implements ZorphyValueBase {
   final bool deterministicClock;
 
   static const ZfaTestingContractLenses lenses = ZfaTestingContractLenses();
+
+  static const String injectFakesPointer = '/injectFakes';
+
+  static const String deterministicClockPointer = '/deterministicClock';
 
   ZfaTestingContractCopyWith get copyWith => _ZfaTestingContractCopyWith(this);
 
@@ -2578,13 +2634,13 @@ final class ZfaTestingContract implements ZorphyValueBase {
     final Object? raw_injectFakes = rawMap['injectFakes'];
     final bool? _injectFakes = _boundaryAs<bool>(
       raw_injectFakes,
-      '/injectFakes',
+      injectFakesPointer,
       violations,
     );
     final Object? raw_deterministicClock = rawMap['deterministicClock'];
     final bool? _deterministicClock = _boundaryAs<bool>(
       raw_deterministicClock,
-      '/deterministicClock',
+      deterministicClockPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -2604,7 +2660,7 @@ final class ZfaTestingContract implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaTestingContract',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaTestingContract',
       );
     }
     final map = <String, Object?>{};
@@ -2631,13 +2687,13 @@ final class ZfaTestingContract implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaTestingContract, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/injectFakes' => ZorphyLens<ZfaTestingContract, Object?>(
-        path: '/injectFakes',
+      injectFakesPointer => ZorphyLens<ZfaTestingContract, Object?>(
+        path: injectFakesPointer,
         get: (root) => root.injectFakes,
         set: (root, value) => root.copyWith(injectFakes: value as bool),
       ),
-      '/deterministicClock' => ZorphyLens<ZfaTestingContract, Object?>(
-        path: '/deterministicClock',
+      deterministicClockPointer => ZorphyLens<ZfaTestingContract, Object?>(
+        path: deterministicClockPointer,
         get: (root) => root.deterministicClock,
         set: (root, value) => root.copyWith(deterministicClock: value as bool),
       ),
@@ -2699,6 +2755,10 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
 
   static const ZfaWidgetBridgeDescriptorLenses lenses =
       ZfaWidgetBridgeDescriptorLenses();
+
+  static const String mountPointPointer = '/mountPoint';
+
+  static const String hotReloadPointer = '/hotReload';
 
   ZfaWidgetBridgeDescriptorCopyWith get copyWith =>
       _ZfaWidgetBridgeDescriptorCopyWith(this);
@@ -2779,13 +2839,13 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
     final Object? raw_mountPoint = rawMap['mountPoint'];
     final String? _mountPoint = _boundaryAs<String>(
       raw_mountPoint,
-      '/mountPoint',
+      mountPointPointer,
       violations,
     );
     final Object? raw_hotReload = rawMap['hotReload'];
     final bool? _hotReload = _boundaryAs<bool>(
       raw_hotReload,
-      '/hotReload',
+      hotReloadPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -2805,7 +2865,7 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaWidgetBridgeDescriptor',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaWidgetBridgeDescriptor',
       );
     }
     final map = <String, Object?>{};
@@ -2834,13 +2894,13 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
     String pointer,
   ) {
     return switch (pointer) {
-      '/mountPoint' => ZorphyLens<ZfaWidgetBridgeDescriptor, Object?>(
-        path: '/mountPoint',
+      mountPointPointer => ZorphyLens<ZfaWidgetBridgeDescriptor, Object?>(
+        path: mountPointPointer,
         get: (root) => root.mountPoint,
         set: (root, value) => root.copyWith(mountPoint: value as String),
       ),
-      '/hotReload' => ZorphyLens<ZfaWidgetBridgeDescriptor, Object?>(
-        path: '/hotReload',
+      hotReloadPointer => ZorphyLens<ZfaWidgetBridgeDescriptor, Object?>(
+        path: hotReloadPointer,
         get: (root) => root.hotReload,
         set: (root, value) => root.copyWith(hotReload: value as bool),
       ),
@@ -2914,6 +2974,20 @@ final class ZfaLayerSpec implements ZorphyValueBase {
   final ZfaWidgetBridgeDescriptor flutterBridge;
 
   static const ZfaLayerSpecLenses lenses = ZfaLayerSpecLenses();
+
+  static const String publicExportsPointer = '/publicExports';
+
+  static const String persistencePointer = '/persistence';
+
+  static const String capabilitiesPointer = '/capabilities';
+
+  static const String linksPointer = '/links';
+
+  static const String diContractPointer = '/diContract';
+
+  static const String testingContractPointer = '/testingContract';
+
+  static const String flutterBridgePointer = '/flutterBridge';
 
   ZfaLayerSpecCopyWith get copyWith => _ZfaLayerSpecCopyWith(this);
 
@@ -3015,13 +3089,13 @@ final class ZfaLayerSpec implements ZorphyValueBase {
     List<String>? _publicExports;
     final list_publicExports = _boundaryList(
       raw_publicExports,
-      '/publicExports',
+      publicExportsPointer,
       violations,
     );
     if (list_publicExports != null) {
       final decoded_publicExports = <String>[];
       for (var i = 0; i < list_publicExports.length; i++) {
-        final path_publicExports = '/publicExports' + '[$i]';
+        final path_publicExports = publicExportsPointer + '[$i]';
         final element_publicExports = _boundaryAs<String>(
           list_publicExports[i],
           path_publicExports,
@@ -3037,7 +3111,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
     ZfaPersistenceDescriptor? _persistence;
     final map_persistence = _boundaryObject(
       raw_persistence,
-      '/persistence',
+      persistencePointer,
       violations,
     );
     if (map_persistence != null) {
@@ -3051,7 +3125,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
           _persistence = value;
         },
         (error) => violations.addAll(
-          _boundaryPrefix(error.violations, '/persistence'),
+          _boundaryPrefix(error.violations, persistencePointer),
         ),
       );
     }
@@ -3059,13 +3133,13 @@ final class ZfaLayerSpec implements ZorphyValueBase {
     List<ZfaCapabilityDescriptor>? _capabilities;
     final list_capabilities = _boundaryList(
       raw_capabilities,
-      '/capabilities',
+      capabilitiesPointer,
       violations,
     );
     if (list_capabilities != null) {
       final decoded_capabilities = <ZfaCapabilityDescriptor>[];
       for (var i = 0; i < list_capabilities.length; i++) {
-        final path_capabilities = '/capabilities' + '[$i]';
+        final path_capabilities = capabilitiesPointer + '[$i]';
         final element_capabilities =
             ZorphyPatchWire.enumByName<ZfaCapabilityDescriptor>(
               ZfaCapabilityDescriptor.values,
@@ -3084,14 +3158,14 @@ final class ZfaLayerSpec implements ZorphyValueBase {
         ZorphyPatchWire.enumByName<ZfaLinkDescriptor>(
           ZfaLinkDescriptor.values,
           raw_links,
-          '/links',
+          linksPointer,
           violations,
         );
     final Object? raw_diContract = rawMap['diContract'];
     ZfaDiBootstrapDescriptor? _diContract;
     final map_diContract = _boundaryObject(
       raw_diContract,
-      '/diContract',
+      diContractPointer,
       violations,
     );
     if (map_diContract != null) {
@@ -3104,15 +3178,16 @@ final class ZfaLayerSpec implements ZorphyValueBase {
         (value) {
           _diContract = value;
         },
-        (error) =>
-            violations.addAll(_boundaryPrefix(error.violations, '/diContract')),
+        (error) => violations.addAll(
+          _boundaryPrefix(error.violations, diContractPointer),
+        ),
       );
     }
     final Object? raw_testingContract = rawMap['testingContract'];
     ZfaTestingContract? _testingContract;
     final map_testingContract = _boundaryObject(
       raw_testingContract,
-      '/testingContract',
+      testingContractPointer,
       violations,
     );
     if (map_testingContract != null) {
@@ -3126,7 +3201,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
           _testingContract = value;
         },
         (error) => violations.addAll(
-          _boundaryPrefix(error.violations, '/testingContract'),
+          _boundaryPrefix(error.violations, testingContractPointer),
         ),
       );
     }
@@ -3134,7 +3209,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
     ZfaWidgetBridgeDescriptor? _flutterBridge;
     final map_flutterBridge = _boundaryObject(
       raw_flutterBridge,
-      '/flutterBridge',
+      flutterBridgePointer,
       violations,
     );
     if (map_flutterBridge != null) {
@@ -3148,7 +3223,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
           _flutterBridge = value;
         },
         (error) => violations.addAll(
-          _boundaryPrefix(error.violations, '/flutterBridge'),
+          _boundaryPrefix(error.violations, flutterBridgePointer),
         ),
       );
     }
@@ -3174,7 +3249,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaLayerSpec',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaLayerSpec',
       );
     }
     final map = <String, Object?>{};
@@ -3224,7 +3299,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
         final nested = ZfaPersistenceDescriptor.resolvePath(remainder);
         if (nested == null) return null;
         return ZorphyLens<ZfaLayerSpec, ZfaPersistenceDescriptor>(
-          path: '/persistence',
+          path: persistencePointer,
           get: (root) => root.persistence,
           set: (root, value) =>
               root.copyWith(persistence: value as ZfaPersistenceDescriptor),
@@ -3234,7 +3309,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
         final nested = ZfaDiBootstrapDescriptor.resolvePath(remainder);
         if (nested == null) return null;
         return ZorphyLens<ZfaLayerSpec, ZfaDiBootstrapDescriptor>(
-          path: '/diContract',
+          path: diContractPointer,
           get: (root) => root.diContract,
           set: (root, value) =>
               root.copyWith(diContract: value as ZfaDiBootstrapDescriptor),
@@ -3244,7 +3319,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
         final nested = ZfaTestingContract.resolvePath(remainder);
         if (nested == null) return null;
         return ZorphyLens<ZfaLayerSpec, ZfaTestingContract>(
-          path: '/testingContract',
+          path: testingContractPointer,
           get: (root) => root.testingContract,
           set: (root, value) =>
               root.copyWith(testingContract: value as ZfaTestingContract),
@@ -3254,7 +3329,7 @@ final class ZfaLayerSpec implements ZorphyValueBase {
         final nested = ZfaWidgetBridgeDescriptor.resolvePath(remainder);
         if (nested == null) return null;
         return ZorphyLens<ZfaLayerSpec, ZfaWidgetBridgeDescriptor>(
-          path: '/flutterBridge',
+          path: flutterBridgePointer,
           get: (root) => root.flutterBridge,
           set: (root, value) =>
               root.copyWith(flutterBridge: value as ZfaWidgetBridgeDescriptor),
@@ -3262,43 +3337,43 @@ final class ZfaLayerSpec implements ZorphyValueBase {
       }
     }
     return switch (pointer) {
-      '/publicExports' => ZorphyLens<ZfaLayerSpec, Object?>(
-        path: '/publicExports',
+      publicExportsPointer => ZorphyLens<ZfaLayerSpec, Object?>(
+        path: publicExportsPointer,
         get: (root) => root.publicExports,
         set: (root, value) =>
             root.copyWith(publicExports: value as List<String>),
       ),
-      '/persistence' => ZorphyLens<ZfaLayerSpec, Object?>(
-        path: '/persistence',
+      persistencePointer => ZorphyLens<ZfaLayerSpec, Object?>(
+        path: persistencePointer,
         get: (root) => root.persistence,
         set: (root, value) =>
             root.copyWith(persistence: value as ZfaPersistenceDescriptor),
       ),
-      '/capabilities' => ZorphyLens<ZfaLayerSpec, Object?>(
-        path: '/capabilities',
+      capabilitiesPointer => ZorphyLens<ZfaLayerSpec, Object?>(
+        path: capabilitiesPointer,
         get: (root) => root.capabilities,
         set: (root, value) =>
             root.copyWith(capabilities: value as List<ZfaCapabilityDescriptor>),
       ),
-      '/links' => ZorphyLens<ZfaLayerSpec, Object?>(
-        path: '/links',
+      linksPointer => ZorphyLens<ZfaLayerSpec, Object?>(
+        path: linksPointer,
         get: (root) => root.links,
         set: (root, value) => root.copyWith(links: value as ZfaLinkDescriptor),
       ),
-      '/diContract' => ZorphyLens<ZfaLayerSpec, Object?>(
-        path: '/diContract',
+      diContractPointer => ZorphyLens<ZfaLayerSpec, Object?>(
+        path: diContractPointer,
         get: (root) => root.diContract,
         set: (root, value) =>
             root.copyWith(diContract: value as ZfaDiBootstrapDescriptor),
       ),
-      '/testingContract' => ZorphyLens<ZfaLayerSpec, Object?>(
-        path: '/testingContract',
+      testingContractPointer => ZorphyLens<ZfaLayerSpec, Object?>(
+        path: testingContractPointer,
         get: (root) => root.testingContract,
         set: (root, value) =>
             root.copyWith(testingContract: value as ZfaTestingContract),
       ),
-      '/flutterBridge' => ZorphyLens<ZfaLayerSpec, Object?>(
-        path: '/flutterBridge',
+      flutterBridgePointer => ZorphyLens<ZfaLayerSpec, Object?>(
+        path: flutterBridgePointer,
         get: (root) => root.flutterBridge,
         set: (root, value) =>
             root.copyWith(flutterBridge: value as ZfaWidgetBridgeDescriptor),
@@ -3451,7 +3526,7 @@ final class HiveCePersistenceDescriptorLenses {
 
   ZorphyLens<HiveCePersistenceDescriptor, String> get boxName =>
       const ZorphyLens<HiveCePersistenceDescriptor, String>(
-        path: '/boxName',
+        path: HiveCePersistenceDescriptor.boxNamePointer,
         get: _getBoxName,
         set: _setBoxName,
       );
@@ -3473,7 +3548,7 @@ final class SqlitePersistenceDescriptorLenses {
 
   ZorphyLens<SqlitePersistenceDescriptor, String> get tasksTable =>
       const ZorphyLens<SqlitePersistenceDescriptor, String>(
-        path: '/tasksTable',
+        path: SqlitePersistenceDescriptor.tasksTablePointer,
         get: _getTasksTable,
         set: _setTasksTable,
       );
@@ -3488,7 +3563,7 @@ final class SqlitePersistenceDescriptorLenses {
 
   ZorphyLens<SqlitePersistenceDescriptor, String> get checkpointsTable =>
       const ZorphyLens<SqlitePersistenceDescriptor, String>(
-        path: '/checkpointsTable',
+        path: SqlitePersistenceDescriptor.checkpointsTablePointer,
         get: _getCheckpointsTable,
         set: _setCheckpointsTable,
       );
@@ -3503,7 +3578,7 @@ final class SqlitePersistenceDescriptorLenses {
 
   ZorphyLens<SqlitePersistenceDescriptor, String> get idempotencyTable =>
       const ZorphyLens<SqlitePersistenceDescriptor, String>(
-        path: '/idempotencyTable',
+        path: SqlitePersistenceDescriptor.idempotencyTablePointer,
         get: _getIdempotencyTable,
         set: _setIdempotencyTable,
       );
@@ -3518,7 +3593,7 @@ final class SqlitePersistenceDescriptorLenses {
 
   ZorphyLens<SqlitePersistenceDescriptor, String> get journalTable =>
       const ZorphyLens<SqlitePersistenceDescriptor, String>(
-        path: '/journalTable',
+        path: SqlitePersistenceDescriptor.journalTablePointer,
         get: _getJournalTable,
         set: _setJournalTable,
       );
@@ -3533,7 +3608,7 @@ final class SqlitePersistenceDescriptorLenses {
 
   ZorphyLens<SqlitePersistenceDescriptor, String> get outboxTable =>
       const ZorphyLens<SqlitePersistenceDescriptor, String>(
-        path: '/outboxTable',
+        path: SqlitePersistenceDescriptor.outboxTablePointer,
         get: _getOutboxTable,
         set: _setOutboxTable,
       );
@@ -3556,7 +3631,7 @@ final class FileWalPersistenceDescriptorLenses {
 
   ZorphyLens<FileWalPersistenceDescriptor, String> get directoryPath =>
       const ZorphyLens<FileWalPersistenceDescriptor, String>(
-        path: '/directoryPath',
+        path: FileWalPersistenceDescriptor.directoryPathPointer,
         get: _getDirectoryPath,
         set: _setDirectoryPath,
       );
@@ -3571,7 +3646,7 @@ final class FileWalPersistenceDescriptorLenses {
 
   ZorphyLens<FileWalPersistenceDescriptor, int> get schemaVersion =>
       const ZorphyLens<FileWalPersistenceDescriptor, int>(
-        path: '/schemaVersion',
+        path: FileWalPersistenceDescriptor.schemaVersionPointer,
         get: _getSchemaVersion,
         set: _setSchemaVersion,
       );
@@ -3594,7 +3669,7 @@ final class ZfaTaskRecoveryOutcomeLenses {
 
   ZorphyLens<ZfaTaskRecoveryOutcome, String> get taskId =>
       const ZorphyLens<ZfaTaskRecoveryOutcome, String>(
-        path: '/taskId',
+        path: ZfaTaskRecoveryOutcome.taskIdPointer,
         get: _getTaskId,
         set: _setTaskId,
       );
@@ -3608,7 +3683,7 @@ final class ZfaTaskRecoveryOutcomeLenses {
 
   ZorphyLens<ZfaTaskRecoveryOutcome, String> get taskName =>
       const ZorphyLens<ZfaTaskRecoveryOutcome, String>(
-        path: '/taskName',
+        path: ZfaTaskRecoveryOutcome.taskNamePointer,
         get: _getTaskName,
         set: _setTaskName,
       );
@@ -3622,7 +3697,7 @@ final class ZfaTaskRecoveryOutcomeLenses {
 
   ZorphyLens<ZfaTaskRecoveryOutcome, int> get durationMillis =>
       const ZorphyLens<ZfaTaskRecoveryOutcome, int>(
-        path: '/durationMillis',
+        path: ZfaTaskRecoveryOutcome.durationMillisPointer,
         get: _getDurationMillis,
         set: _setDurationMillis,
       );
@@ -3637,7 +3712,7 @@ final class ZfaTaskRecoveryOutcomeLenses {
 
   ZorphyLens<ZfaTaskRecoveryOutcome, Map<String, Object?>?> get failureWire =>
       const ZorphyLens<ZfaTaskRecoveryOutcome, Map<String, Object?>?>(
-        path: '/failureWire',
+        path: ZfaTaskRecoveryOutcome.failureWirePointer,
         get: _getFailureWire,
         set: _setFailureWire,
       );
@@ -3660,7 +3735,7 @@ final class ZfaDiBootstrapDescriptorLenses {
 
   ZorphyLens<ZfaDiBootstrapDescriptor, String> get entrypoint =>
       const ZorphyLens<ZfaDiBootstrapDescriptor, String>(
-        path: '/entrypoint',
+        path: ZfaDiBootstrapDescriptor.entrypointPointer,
         get: _getEntrypoint,
         set: _setEntrypoint,
       );
@@ -3676,7 +3751,7 @@ final class ZfaDiBootstrapDescriptorLenses {
   ZorphyLens<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>
   get singletonPolicy =>
       const ZorphyLens<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>(
-        path: '/singletonPolicy',
+        path: ZfaDiBootstrapDescriptor.singletonPolicyPointer,
         get: _getSingletonPolicy,
         set: _setSingletonPolicy,
       );
@@ -3692,7 +3767,7 @@ final class ZfaDiBootstrapDescriptorLenses {
 
   ZorphyLens<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy> get recoveryPolicy =>
       const ZorphyLens<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>(
-        path: '/recoveryPolicy',
+        path: ZfaDiBootstrapDescriptor.recoveryPolicyPointer,
         get: _getRecoveryPolicy,
         set: _setRecoveryPolicy,
       );
@@ -3715,7 +3790,7 @@ final class ZfaTestingContractLenses {
 
   ZorphyLens<ZfaTestingContract, bool> get injectFakes =>
       const ZorphyLens<ZfaTestingContract, bool>(
-        path: '/injectFakes',
+        path: ZfaTestingContract.injectFakesPointer,
         get: _getInjectFakes,
         set: _setInjectFakes,
       );
@@ -3729,7 +3804,7 @@ final class ZfaTestingContractLenses {
 
   ZorphyLens<ZfaTestingContract, bool> get deterministicClock =>
       const ZorphyLens<ZfaTestingContract, bool>(
-        path: '/deterministicClock',
+        path: ZfaTestingContract.deterministicClockPointer,
         get: _getDeterministicClock,
         set: _setDeterministicClock,
       );
@@ -3752,7 +3827,7 @@ final class ZfaWidgetBridgeDescriptorLenses {
 
   ZorphyLens<ZfaWidgetBridgeDescriptor, String> get mountPoint =>
       const ZorphyLens<ZfaWidgetBridgeDescriptor, String>(
-        path: '/mountPoint',
+        path: ZfaWidgetBridgeDescriptor.mountPointPointer,
         get: _getMountPoint,
         set: _setMountPoint,
       );
@@ -3767,7 +3842,7 @@ final class ZfaWidgetBridgeDescriptorLenses {
 
   ZorphyLens<ZfaWidgetBridgeDescriptor, bool> get hotReload =>
       const ZorphyLens<ZfaWidgetBridgeDescriptor, bool>(
-        path: '/hotReload',
+        path: ZfaWidgetBridgeDescriptor.hotReloadPointer,
         get: _getHotReload,
         set: _setHotReload,
       );
@@ -3789,7 +3864,7 @@ final class ZfaLayerSpecLenses {
 
   ZorphyLens<ZfaLayerSpec, List<String>> get publicExports =>
       const ZorphyLens<ZfaLayerSpec, List<String>>(
-        path: '/publicExports',
+        path: ZfaLayerSpec.publicExportsPointer,
         get: _getPublicExports,
         set: _setPublicExports,
       );
@@ -3804,7 +3879,7 @@ final class ZfaLayerSpecLenses {
 
   ZorphyLens<ZfaLayerSpec, ZfaPersistenceDescriptor> get persistence =>
       const ZorphyLens<ZfaLayerSpec, ZfaPersistenceDescriptor>(
-        path: '/persistence',
+        path: ZfaLayerSpec.persistencePointer,
         get: _getPersistence,
         set: _setPersistence,
       );
@@ -3819,7 +3894,7 @@ final class ZfaLayerSpecLenses {
 
   ZorphyLens<ZfaLayerSpec, List<ZfaCapabilityDescriptor>> get capabilities =>
       const ZorphyLens<ZfaLayerSpec, List<ZfaCapabilityDescriptor>>(
-        path: '/capabilities',
+        path: ZfaLayerSpec.capabilitiesPointer,
         get: _getCapabilities,
         set: _setCapabilities,
       );
@@ -3834,7 +3909,7 @@ final class ZfaLayerSpecLenses {
 
   ZorphyLens<ZfaLayerSpec, ZfaLinkDescriptor> get links =>
       const ZorphyLens<ZfaLayerSpec, ZfaLinkDescriptor>(
-        path: '/links',
+        path: ZfaLayerSpec.linksPointer,
         get: _getLinks,
         set: _setLinks,
       );
@@ -3846,7 +3921,7 @@ final class ZfaLayerSpecLenses {
 
   ZorphyLens<ZfaLayerSpec, ZfaDiBootstrapDescriptor> get diContract =>
       const ZorphyLens<ZfaLayerSpec, ZfaDiBootstrapDescriptor>(
-        path: '/diContract',
+        path: ZfaLayerSpec.diContractPointer,
         get: _getDiContract,
         set: _setDiContract,
       );
@@ -3861,7 +3936,7 @@ final class ZfaLayerSpecLenses {
 
   ZorphyLens<ZfaLayerSpec, ZfaTestingContract> get testingContract =>
       const ZorphyLens<ZfaLayerSpec, ZfaTestingContract>(
-        path: '/testingContract',
+        path: ZfaLayerSpec.testingContractPointer,
         get: _getTestingContract,
         set: _setTestingContract,
       );
@@ -3876,7 +3951,7 @@ final class ZfaLayerSpecLenses {
 
   ZorphyLens<ZfaLayerSpec, ZfaWidgetBridgeDescriptor> get flutterBridge =>
       const ZorphyLens<ZfaLayerSpec, ZfaWidgetBridgeDescriptor>(
-        path: '/flutterBridge',
+        path: ZfaLayerSpec.flutterBridgePointer,
         get: _getFlutterBridge,
         set: _setFlutterBridge,
       );
@@ -3902,7 +3977,7 @@ abstract final class HiveCePersistenceDescriptorFields {
       ZorphyField<HiveCePersistenceDescriptor, String>(
         name: 'boxName',
         jsonKey: 'boxName',
-        pointer: '/boxName',
+        pointer: HiveCePersistenceDescriptor.boxNamePointer,
         get: _getBoxName,
         set: _setBoxName,
       );
@@ -3930,7 +4005,7 @@ abstract final class SqlitePersistenceDescriptorFields {
       ZorphyField<SqlitePersistenceDescriptor, String>(
         name: 'tasksTable',
         jsonKey: 'tasksTable',
-        pointer: '/tasksTable',
+        pointer: SqlitePersistenceDescriptor.tasksTablePointer,
         get: _getTasksTable,
         set: _setTasksTable,
       );
@@ -3939,7 +4014,7 @@ abstract final class SqlitePersistenceDescriptorFields {
   checkpointsTable = ZorphyField<SqlitePersistenceDescriptor, String>(
     name: 'checkpointsTable',
     jsonKey: 'checkpointsTable',
-    pointer: '/checkpointsTable',
+    pointer: SqlitePersistenceDescriptor.checkpointsTablePointer,
     get: _getCheckpointsTable,
     set: _setCheckpointsTable,
   );
@@ -3948,7 +4023,7 @@ abstract final class SqlitePersistenceDescriptorFields {
   idempotencyTable = ZorphyField<SqlitePersistenceDescriptor, String>(
     name: 'idempotencyTable',
     jsonKey: 'idempotencyTable',
-    pointer: '/idempotencyTable',
+    pointer: SqlitePersistenceDescriptor.idempotencyTablePointer,
     get: _getIdempotencyTable,
     set: _setIdempotencyTable,
   );
@@ -3957,7 +4032,7 @@ abstract final class SqlitePersistenceDescriptorFields {
       ZorphyField<SqlitePersistenceDescriptor, String>(
         name: 'journalTable',
         jsonKey: 'journalTable',
-        pointer: '/journalTable',
+        pointer: SqlitePersistenceDescriptor.journalTablePointer,
         get: _getJournalTable,
         set: _setJournalTable,
       );
@@ -3966,7 +4041,7 @@ abstract final class SqlitePersistenceDescriptorFields {
       ZorphyField<SqlitePersistenceDescriptor, String>(
         name: 'outboxTable',
         jsonKey: 'outboxTable',
-        pointer: '/outboxTable',
+        pointer: SqlitePersistenceDescriptor.outboxTablePointer,
         get: _getOutboxTable,
         set: _setOutboxTable,
       );
@@ -4033,7 +4108,7 @@ abstract final class FileWalPersistenceDescriptorFields {
       ZorphyField<FileWalPersistenceDescriptor, String>(
         name: 'directoryPath',
         jsonKey: 'directoryPath',
-        pointer: '/directoryPath',
+        pointer: FileWalPersistenceDescriptor.directoryPathPointer,
         get: _getDirectoryPath,
         set: _setDirectoryPath,
       );
@@ -4042,7 +4117,7 @@ abstract final class FileWalPersistenceDescriptorFields {
       ZorphyField<FileWalPersistenceDescriptor, int>(
         name: 'schemaVersion',
         jsonKey: 'schemaVersion',
-        pointer: '/schemaVersion',
+        pointer: FileWalPersistenceDescriptor.schemaVersionPointer,
         get: _getSchemaVersion,
         set: _setSchemaVersion,
       );
@@ -4079,7 +4154,7 @@ abstract final class ZfaTaskRecoveryOutcomeFields {
       ZorphyField<ZfaTaskRecoveryOutcome, String>(
         name: 'taskId',
         jsonKey: 'taskId',
-        pointer: '/taskId',
+        pointer: ZfaTaskRecoveryOutcome.taskIdPointer,
         get: _getTaskId,
         set: _setTaskId,
       );
@@ -4088,7 +4163,7 @@ abstract final class ZfaTaskRecoveryOutcomeFields {
       ZorphyField<ZfaTaskRecoveryOutcome, String>(
         name: 'taskName',
         jsonKey: 'taskName',
-        pointer: '/taskName',
+        pointer: ZfaTaskRecoveryOutcome.taskNamePointer,
         get: _getTaskName,
         set: _setTaskName,
       );
@@ -4097,7 +4172,7 @@ abstract final class ZfaTaskRecoveryOutcomeFields {
       ZorphyField<ZfaTaskRecoveryOutcome, int>(
         name: 'durationMillis',
         jsonKey: 'durationMillis',
-        pointer: '/durationMillis',
+        pointer: ZfaTaskRecoveryOutcome.durationMillisPointer,
         get: _getDurationMillis,
         set: _setDurationMillis,
       );
@@ -4106,7 +4181,7 @@ abstract final class ZfaTaskRecoveryOutcomeFields {
   failureWire = ZorphyField<ZfaTaskRecoveryOutcome, Map<String, Object?>?>(
     name: 'failureWire',
     jsonKey: 'failureWire',
-    pointer: '/failureWire',
+    pointer: ZfaTaskRecoveryOutcome.failureWirePointer,
     get: _getFailureWire,
     set: _setFailureWire,
   );
@@ -4162,7 +4237,7 @@ abstract final class ZfaDiBootstrapDescriptorFields {
       ZorphyField<ZfaDiBootstrapDescriptor, String>(
         name: 'entrypoint',
         jsonKey: 'entrypoint',
-        pointer: '/entrypoint',
+        pointer: ZfaDiBootstrapDescriptor.entrypointPointer,
         get: _getEntrypoint,
         set: _setEntrypoint,
       );
@@ -4171,7 +4246,7 @@ abstract final class ZfaDiBootstrapDescriptorFields {
   singletonPolicy = ZorphyField<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>(
     name: 'singletonPolicy',
     jsonKey: 'singletonPolicy',
-    pointer: '/singletonPolicy',
+    pointer: ZfaDiBootstrapDescriptor.singletonPolicyPointer,
     get: _getSingletonPolicy,
     set: _setSingletonPolicy,
   );
@@ -4180,7 +4255,7 @@ abstract final class ZfaDiBootstrapDescriptorFields {
   recoveryPolicy = ZorphyField<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>(
     name: 'recoveryPolicy',
     jsonKey: 'recoveryPolicy',
-    pointer: '/recoveryPolicy',
+    pointer: ZfaDiBootstrapDescriptor.recoveryPolicyPointer,
     get: _getRecoveryPolicy,
     set: _setRecoveryPolicy,
   );
@@ -4230,7 +4305,7 @@ abstract final class ZfaTestingContractFields {
       ZorphyField<ZfaTestingContract, bool>(
         name: 'injectFakes',
         jsonKey: 'injectFakes',
-        pointer: '/injectFakes',
+        pointer: ZfaTestingContract.injectFakesPointer,
         get: _getInjectFakes,
         set: _setInjectFakes,
       );
@@ -4239,7 +4314,7 @@ abstract final class ZfaTestingContractFields {
       ZorphyField<ZfaTestingContract, bool>(
         name: 'deterministicClock',
         jsonKey: 'deterministicClock',
-        pointer: '/deterministicClock',
+        pointer: ZfaTestingContract.deterministicClockPointer,
         get: _getDeterministicClock,
         set: _setDeterministicClock,
       );
@@ -4275,7 +4350,7 @@ abstract final class ZfaWidgetBridgeDescriptorFields {
       ZorphyField<ZfaWidgetBridgeDescriptor, String>(
         name: 'mountPoint',
         jsonKey: 'mountPoint',
-        pointer: '/mountPoint',
+        pointer: ZfaWidgetBridgeDescriptor.mountPointPointer,
         get: _getMountPoint,
         set: _setMountPoint,
       );
@@ -4284,7 +4359,7 @@ abstract final class ZfaWidgetBridgeDescriptorFields {
       ZorphyField<ZfaWidgetBridgeDescriptor, bool>(
         name: 'hotReload',
         jsonKey: 'hotReload',
-        pointer: '/hotReload',
+        pointer: ZfaWidgetBridgeDescriptor.hotReloadPointer,
         get: _getHotReload,
         set: _setHotReload,
       );
@@ -4320,7 +4395,7 @@ abstract final class ZfaLayerSpecFields {
       ZorphyField<ZfaLayerSpec, List<String>>(
         name: 'publicExports',
         jsonKey: 'publicExports',
-        pointer: '/publicExports',
+        pointer: ZfaLayerSpec.publicExportsPointer,
         get: _getPublicExports,
         set: _setPublicExports,
       );
@@ -4329,7 +4404,7 @@ abstract final class ZfaLayerSpecFields {
       ZorphyField<ZfaLayerSpec, ZfaPersistenceDescriptor>(
         name: 'persistence',
         jsonKey: 'persistence',
-        pointer: '/persistence',
+        pointer: ZfaLayerSpec.persistencePointer,
         get: _getPersistence,
         set: _setPersistence,
       );
@@ -4338,7 +4413,7 @@ abstract final class ZfaLayerSpecFields {
   capabilities = ZorphyField<ZfaLayerSpec, List<ZfaCapabilityDescriptor>>(
     name: 'capabilities',
     jsonKey: 'capabilities',
-    pointer: '/capabilities',
+    pointer: ZfaLayerSpec.capabilitiesPointer,
     get: _getCapabilities,
     set: _setCapabilities,
   );
@@ -4347,7 +4422,7 @@ abstract final class ZfaLayerSpecFields {
       ZorphyField<ZfaLayerSpec, ZfaLinkDescriptor>(
         name: 'links',
         jsonKey: 'links',
-        pointer: '/links',
+        pointer: ZfaLayerSpec.linksPointer,
         get: _getLinks,
         set: _setLinks,
       );
@@ -4356,7 +4431,7 @@ abstract final class ZfaLayerSpecFields {
       ZorphyField<ZfaLayerSpec, ZfaDiBootstrapDescriptor>(
         name: 'diContract',
         jsonKey: 'diContract',
-        pointer: '/diContract',
+        pointer: ZfaLayerSpec.diContractPointer,
         get: _getDiContract,
         set: _setDiContract,
       );
@@ -4365,7 +4440,7 @@ abstract final class ZfaLayerSpecFields {
       ZorphyField<ZfaLayerSpec, ZfaTestingContract>(
         name: 'testingContract',
         jsonKey: 'testingContract',
-        pointer: '/testingContract',
+        pointer: ZfaLayerSpec.testingContractPointer,
         get: _getTestingContract,
         set: _setTestingContract,
       );
@@ -4374,7 +4449,7 @@ abstract final class ZfaLayerSpecFields {
   flutterBridge = ZorphyField<ZfaLayerSpec, ZfaWidgetBridgeDescriptor>(
     name: 'flutterBridge',
     jsonKey: 'flutterBridge',
-    pointer: '/flutterBridge',
+    pointer: ZfaLayerSpec.flutterBridgePointer,
     get: _getFlutterBridge,
     set: _setFlutterBridge,
   );

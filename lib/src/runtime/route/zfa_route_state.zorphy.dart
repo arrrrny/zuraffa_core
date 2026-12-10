@@ -25,6 +25,16 @@ final class ZfaRouteState implements ZorphyValueBase {
 
   static const ZfaRouteStateLenses lenses = ZfaRouteStateLenses();
 
+  static const String locationPointer = '/location';
+
+  static const String pathPointer = '/path';
+
+  static const String matchedLocationPointer = '/matchedLocation';
+
+  static const String pathParametersPointer = '/pathParameters';
+
+  static const String queryParametersPointer = '/queryParameters';
+
   ZfaRouteStateCopyWith get copyWith => _ZfaRouteStateCopyWith(this);
 
   @override
@@ -118,29 +128,35 @@ final class ZfaRouteState implements ZorphyValueBase {
     final Object? raw_location = rawMap['location'];
     final String? _location = _boundaryAs<String>(
       raw_location,
-      '/location',
+      locationPointer,
       violations,
     );
     final Object? raw_path = rawMap['path'];
-    final String? _path = _boundaryAs<String>(raw_path, '/path', violations);
+    final String? _path = _boundaryAs<String>(
+      raw_path,
+      pathPointer,
+      violations,
+    );
     final Object? raw_matchedLocation = rawMap['matchedLocation'];
     final String? _matchedLocation = _boundaryAs<String>(
       raw_matchedLocation,
-      '/matchedLocation',
+      matchedLocationPointer,
       violations,
     );
     final Object? raw_pathParameters = rawMap['pathParameters'];
     Map<String, String>? _pathParameters;
     final map_pathParameters = _boundaryObject(
       raw_pathParameters,
-      '/pathParameters',
+      pathParametersPointer,
       violations,
     );
     if (map_pathParameters != null) {
       final decoded_pathParameters = <String, String>{};
       for (final entry in map_pathParameters.entries) {
         final path_pathParameters =
-            '/pathParameters' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+            pathParametersPointer +
+            '/' +
+            ZorphyPatchWire.pointerToken(entry.key);
         final element_pathParameters = _boundaryAs<String>(
           map_pathParameters[entry.key],
           path_pathParameters,
@@ -156,14 +172,16 @@ final class ZfaRouteState implements ZorphyValueBase {
     Map<String, String>? _queryParameters;
     final map_queryParameters = _boundaryObject(
       raw_queryParameters,
-      '/queryParameters',
+      queryParametersPointer,
       violations,
     );
     if (map_queryParameters != null) {
       final decoded_queryParameters = <String, String>{};
       for (final entry in map_queryParameters.entries) {
         final path_queryParameters =
-            '/queryParameters' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+            queryParametersPointer +
+            '/' +
+            ZorphyPatchWire.pointerToken(entry.key);
         final element_queryParameters = _boundaryAs<String>(
           map_queryParameters[entry.key],
           path_queryParameters,
@@ -195,7 +213,7 @@ final class ZfaRouteState implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaRouteState',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaRouteState',
       );
     }
     final map = <String, Object?>{};
@@ -225,29 +243,29 @@ final class ZfaRouteState implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaRouteState, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/location' => ZorphyLens<ZfaRouteState, Object?>(
-        path: '/location',
+      locationPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: locationPointer,
         get: (root) => root.location,
         set: (root, value) => root.copyWith(location: value as String),
       ),
-      '/path' => ZorphyLens<ZfaRouteState, Object?>(
-        path: '/path',
+      pathPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: pathPointer,
         get: (root) => root.path,
         set: (root, value) => root.copyWith(path: value as String),
       ),
-      '/matchedLocation' => ZorphyLens<ZfaRouteState, Object?>(
-        path: '/matchedLocation',
+      matchedLocationPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: matchedLocationPointer,
         get: (root) => root.matchedLocation,
         set: (root, value) => root.copyWith(matchedLocation: value as String),
       ),
-      '/pathParameters' => ZorphyLens<ZfaRouteState, Object?>(
-        path: '/pathParameters',
+      pathParametersPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: pathParametersPointer,
         get: (root) => root.pathParameters,
         set: (root, value) =>
             root.copyWith(pathParameters: value as Map<String, String>),
       ),
-      '/queryParameters' => ZorphyLens<ZfaRouteState, Object?>(
-        path: '/queryParameters',
+      queryParametersPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: queryParametersPointer,
         get: (root) => root.queryParameters,
         set: (root, value) =>
             root.copyWith(queryParameters: value as Map<String, String>),
@@ -359,7 +377,7 @@ final class ZfaRouteStateLenses {
 
   ZorphyLens<ZfaRouteState, String> get location =>
       const ZorphyLens<ZfaRouteState, String>(
-        path: '/location',
+        path: ZfaRouteState.locationPointer,
         get: _getLocation,
         set: _setLocation,
       );
@@ -371,7 +389,7 @@ final class ZfaRouteStateLenses {
 
   ZorphyLens<ZfaRouteState, String> get path =>
       const ZorphyLens<ZfaRouteState, String>(
-        path: '/path',
+        path: ZfaRouteState.pathPointer,
         get: _getPath,
         set: _setPath,
       );
@@ -383,7 +401,7 @@ final class ZfaRouteStateLenses {
 
   ZorphyLens<ZfaRouteState, String> get matchedLocation =>
       const ZorphyLens<ZfaRouteState, String>(
-        path: '/matchedLocation',
+        path: ZfaRouteState.matchedLocationPointer,
         get: _getMatchedLocation,
         set: _setMatchedLocation,
       );
@@ -395,7 +413,7 @@ final class ZfaRouteStateLenses {
 
   ZorphyLens<ZfaRouteState, Map<String, String>> get pathParameters =>
       const ZorphyLens<ZfaRouteState, Map<String, String>>(
-        path: '/pathParameters',
+        path: ZfaRouteState.pathParametersPointer,
         get: _getPathParameters,
         set: _setPathParameters,
       );
@@ -410,7 +428,7 @@ final class ZfaRouteStateLenses {
 
   ZorphyLens<ZfaRouteState, Map<String, String>> get queryParameters =>
       const ZorphyLens<ZfaRouteState, Map<String, String>>(
-        path: '/queryParameters',
+        path: ZfaRouteState.queryParametersPointer,
         get: _getQueryParameters,
         set: _setQueryParameters,
       );
@@ -436,7 +454,7 @@ abstract final class ZfaRouteStateFields {
       ZorphyField<ZfaRouteState, String>(
         name: 'location',
         jsonKey: 'location',
-        pointer: '/location',
+        pointer: ZfaRouteState.locationPointer,
         get: _getLocation,
         set: _setLocation,
       );
@@ -445,7 +463,7 @@ abstract final class ZfaRouteStateFields {
       ZorphyField<ZfaRouteState, String>(
         name: 'path',
         jsonKey: 'path',
-        pointer: '/path',
+        pointer: ZfaRouteState.pathPointer,
         get: _getPath,
         set: _setPath,
       );
@@ -454,7 +472,7 @@ abstract final class ZfaRouteStateFields {
       ZorphyField<ZfaRouteState, String>(
         name: 'matchedLocation',
         jsonKey: 'matchedLocation',
-        pointer: '/matchedLocation',
+        pointer: ZfaRouteState.matchedLocationPointer,
         get: _getMatchedLocation,
         set: _setMatchedLocation,
       );
@@ -463,7 +481,7 @@ abstract final class ZfaRouteStateFields {
       ZorphyField<ZfaRouteState, Map<String, String>>(
         name: 'pathParameters',
         jsonKey: 'pathParameters',
-        pointer: '/pathParameters',
+        pointer: ZfaRouteState.pathParametersPointer,
         get: _getPathParameters,
         set: _setPathParameters,
       );
@@ -472,7 +490,7 @@ abstract final class ZfaRouteStateFields {
       ZorphyField<ZfaRouteState, Map<String, String>>(
         name: 'queryParameters',
         jsonKey: 'queryParameters',
-        pointer: '/queryParameters',
+        pointer: ZfaRouteState.queryParametersPointer,
         get: _getQueryParameters,
         set: _setQueryParameters,
       );

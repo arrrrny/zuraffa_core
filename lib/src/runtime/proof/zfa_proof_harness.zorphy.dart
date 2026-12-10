@@ -18,6 +18,12 @@ final class ZfaMutantRow implements ZorphyValueBase {
 
   static const ZfaMutantRowLenses lenses = ZfaMutantRowLenses();
 
+  static const String idPointer = '/id';
+
+  static const String descriptionPointer = '/description';
+
+  static const String killedPointer = '/killed';
+
   ZfaMutantRowCopyWith get copyWith => _ZfaMutantRowCopyWith(this);
 
   @override
@@ -95,15 +101,19 @@ final class ZfaMutantRow implements ZorphyValueBase {
       }
     }
     final Object? raw_id = rawMap['id'];
-    final String? _id = _boundaryAs<String>(raw_id, '/id', violations);
+    final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
       raw_description,
-      '/description',
+      descriptionPointer,
       violations,
     );
     final Object? raw_killed = rawMap['killed'];
-    final bool? _killed = _boundaryAs<bool>(raw_killed, '/killed', violations);
+    final bool? _killed = _boundaryAs<bool>(
+      raw_killed,
+      killedPointer,
+      violations,
+    );
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaMutantRow>(
         targetType: 'ZfaMutantRow',
@@ -122,7 +132,7 @@ final class ZfaMutantRow implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaMutantRow',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaMutantRow',
       );
     }
     final map = <String, Object?>{};
@@ -150,18 +160,18 @@ final class ZfaMutantRow implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaMutantRow, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/id' => ZorphyLens<ZfaMutantRow, Object?>(
-        path: '/id',
+      idPointer => ZorphyLens<ZfaMutantRow, Object?>(
+        path: idPointer,
         get: (root) => root.id,
         set: (root, value) => root.copyWith(id: value as String),
       ),
-      '/description' => ZorphyLens<ZfaMutantRow, Object?>(
-        path: '/description',
+      descriptionPointer => ZorphyLens<ZfaMutantRow, Object?>(
+        path: descriptionPointer,
         get: (root) => root.description,
         set: (root, value) => root.copyWith(description: value as String),
       ),
-      '/killed' => ZorphyLens<ZfaMutantRow, Object?>(
-        path: '/killed',
+      killedPointer => ZorphyLens<ZfaMutantRow, Object?>(
+        path: killedPointer,
         get: (root) => root.killed,
         set: (root, value) => root.copyWith(killed: value as bool),
       ),
@@ -215,6 +225,8 @@ final class ZfaProofReport implements ZorphyValueBase {
   final List<ZfaMutantRow> mutants;
 
   static const ZfaProofReportLenses lenses = ZfaProofReportLenses();
+
+  static const String mutantsPointer = '/mutants';
 
   ZfaProofReportCopyWith get copyWith => _ZfaProofReportCopyWith(this);
 
@@ -291,11 +303,11 @@ final class ZfaProofReport implements ZorphyValueBase {
     }
     final Object? raw_mutants = rawMap['mutants'];
     List<ZfaMutantRow>? _mutants;
-    final list_mutants = _boundaryList(raw_mutants, '/mutants', violations);
+    final list_mutants = _boundaryList(raw_mutants, mutantsPointer, violations);
     if (list_mutants != null) {
       final decoded_mutants = <ZfaMutantRow>[];
       for (var i = 0; i < list_mutants.length; i++) {
-        final path_mutants = '/mutants' + '[$i]';
+        final path_mutants = mutantsPointer + '[$i]';
         final element_mutants = _boundaryObject(
           list_mutants[i],
           path_mutants,
@@ -331,7 +343,7 @@ final class ZfaProofReport implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaProofReport',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaProofReport',
       );
     }
     final map = <String, Object?>{};
@@ -359,8 +371,8 @@ final class ZfaProofReport implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaProofReport, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/mutants' => ZorphyLens<ZfaProofReport, Object?>(
-        path: '/mutants',
+      mutantsPointer => ZorphyLens<ZfaProofReport, Object?>(
+        path: mutantsPointer,
         get: (root) => root.mutants,
         set: (root, value) =>
             root.copyWith(mutants: value as List<ZfaMutantRow>),
@@ -477,7 +489,7 @@ final class ZfaMutantRowLenses {
 
   ZorphyLens<ZfaMutantRow, String> get id =>
       const ZorphyLens<ZfaMutantRow, String>(
-        path: '/id',
+        path: ZfaMutantRow.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -489,7 +501,7 @@ final class ZfaMutantRowLenses {
 
   ZorphyLens<ZfaMutantRow, String> get description =>
       const ZorphyLens<ZfaMutantRow, String>(
-        path: '/description',
+        path: ZfaMutantRow.descriptionPointer,
         get: _getDescription,
         set: _setDescription,
       );
@@ -501,7 +513,7 @@ final class ZfaMutantRowLenses {
 
   ZorphyLens<ZfaMutantRow, bool> get killed =>
       const ZorphyLens<ZfaMutantRow, bool>(
-        path: '/killed',
+        path: ZfaMutantRow.killedPointer,
         get: _getKilled,
         set: _setKilled,
       );
@@ -521,7 +533,7 @@ final class ZfaProofReportLenses {
 
   ZorphyLens<ZfaProofReport, List<ZfaMutantRow>> get mutants =>
       const ZorphyLens<ZfaProofReport, List<ZfaMutantRow>>(
-        path: '/mutants',
+        path: ZfaProofReport.mutantsPointer,
         get: _getMutants,
         set: _setMutants,
       );
@@ -546,7 +558,7 @@ abstract final class ZfaMutantRowFields {
       ZorphyField<ZfaMutantRow, String>(
         name: 'id',
         jsonKey: 'id',
-        pointer: '/id',
+        pointer: ZfaMutantRow.idPointer,
         get: _getId,
         set: _setId,
       );
@@ -555,7 +567,7 @@ abstract final class ZfaMutantRowFields {
       ZorphyField<ZfaMutantRow, String>(
         name: 'description',
         jsonKey: 'description',
-        pointer: '/description',
+        pointer: ZfaMutantRow.descriptionPointer,
         get: _getDescription,
         set: _setDescription,
       );
@@ -564,7 +576,7 @@ abstract final class ZfaMutantRowFields {
       ZorphyField<ZfaMutantRow, bool>(
         name: 'killed',
         jsonKey: 'killed',
-        pointer: '/killed',
+        pointer: ZfaMutantRow.killedPointer,
         get: _getKilled,
         set: _setKilled,
       );
@@ -601,7 +613,7 @@ abstract final class ZfaProofReportFields {
       ZorphyField<ZfaProofReport, List<ZfaMutantRow>>(
         name: 'mutants',
         jsonKey: 'mutants',
-        pointer: '/mutants',
+        pointer: ZfaProofReport.mutantsPointer,
         get: _getMutants,
         set: _setMutants,
       );

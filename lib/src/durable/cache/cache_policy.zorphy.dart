@@ -26,6 +26,10 @@ sealed class CachePolicy implements ZorphyUnionBase {
   const factory CachePolicy.staleWhileRevalidate({required Duration maxAge}) =
       StaleWhileRevalidatePolicy.fromTrusted;
 
+  static const String ttlPointer = '/ttl';
+
+  static const String maxAgePointer = '/maxAge';
+
   static ZorphyBoundaryResult<CachePolicy> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -118,8 +122,8 @@ sealed class CachePolicy implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CachePolicy, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/ttl' => ZorphyLens<CachePolicy, Object?>(
-        path: '/ttl',
+      ttlPointer => ZorphyLens<CachePolicy, Object?>(
+        path: ttlPointer,
         get: (root) => switch (root) {
           CacheFirstPolicy _node => _node.ttl,
           NetworkFirstPolicy _node => _node.ttl,
@@ -131,8 +135,8 @@ sealed class CachePolicy implements ZorphyUnionBase {
           _ => root,
         },
       ),
-      '/maxAge' => ZorphyLens<CachePolicy, Object?>(
-        path: '/maxAge',
+      maxAgePointer => ZorphyLens<CachePolicy, Object?>(
+        path: maxAgePointer,
         get: (root) => switch (root) {
           StaleWhileRevalidatePolicy _node => _node.maxAge,
           _ => null,
@@ -238,7 +242,7 @@ final class NoCachePolicy extends CachePolicy implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding NoCachePolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding NoCachePolicy',
       );
     }
     final map = <String, Object?>{'kind': 'no_cache_policy'};
@@ -290,6 +294,8 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   final Duration? ttl;
 
   static const CacheFirstPolicyLenses lenses = CacheFirstPolicyLenses();
+
+  static const String ttlPointer = '/ttl';
 
   CacheFirstPolicyCopyWith get copyWith => _CacheFirstPolicyCopyWith(this);
 
@@ -366,7 +372,7 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
     final Object? raw_ttl = rawMap['ttl'];
     Duration? _ttl;
     if (raw_ttl != null) {
-      _ttl = _boundaryAs<Duration>(raw_ttl, '/ttl', violations);
+      _ttl = _boundaryAs<Duration>(raw_ttl, ttlPointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<CacheFirstPolicy>(
@@ -382,7 +388,7 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding CacheFirstPolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding CacheFirstPolicy',
       );
     }
     final map = <String, Object?>{'kind': 'cache_first_policy'};
@@ -411,8 +417,8 @@ final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CacheFirstPolicy, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/ttl' => ZorphyLens<CacheFirstPolicy, Object?>(
-        path: '/ttl',
+      ttlPointer => ZorphyLens<CacheFirstPolicy, Object?>(
+        path: ttlPointer,
         get: (root) => root.ttl,
         set: (root, value) => root.copyWith(ttl: value as Duration?),
       ),
@@ -447,6 +453,8 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   final Duration? ttl;
 
   static const NetworkFirstPolicyLenses lenses = NetworkFirstPolicyLenses();
+
+  static const String ttlPointer = '/ttl';
 
   NetworkFirstPolicyCopyWith get copyWith => _NetworkFirstPolicyCopyWith(this);
 
@@ -523,7 +531,7 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
     final Object? raw_ttl = rawMap['ttl'];
     Duration? _ttl;
     if (raw_ttl != null) {
-      _ttl = _boundaryAs<Duration>(raw_ttl, '/ttl', violations);
+      _ttl = _boundaryAs<Duration>(raw_ttl, ttlPointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<NetworkFirstPolicy>(
@@ -539,7 +547,7 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding NetworkFirstPolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding NetworkFirstPolicy',
       );
     }
     final map = <String, Object?>{'kind': 'network_first_policy'};
@@ -568,8 +576,8 @@ final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<NetworkFirstPolicy, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/ttl' => ZorphyLens<NetworkFirstPolicy, Object?>(
-        path: '/ttl',
+      ttlPointer => ZorphyLens<NetworkFirstPolicy, Object?>(
+        path: ttlPointer,
         get: (root) => root.ttl,
         set: (root, value) => root.copyWith(ttl: value as Duration?),
       ),
@@ -606,6 +614,8 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
 
   static const StaleWhileRevalidatePolicyLenses lenses =
       StaleWhileRevalidatePolicyLenses();
+
+  static const String maxAgePointer = '/maxAge';
 
   StaleWhileRevalidatePolicyCopyWith get copyWith =>
       _StaleWhileRevalidatePolicyCopyWith(this);
@@ -683,7 +693,7 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
     final Object? raw_maxAge = rawMap['maxAge'];
     final Duration? _maxAge = _boundaryAs<Duration>(
       raw_maxAge,
-      '/maxAge',
+      maxAgePointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -700,7 +710,7 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding StaleWhileRevalidatePolicy',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding StaleWhileRevalidatePolicy',
       );
     }
     final map = <String, Object?>{'kind': 'stale_while_revalidate_policy'};
@@ -728,8 +738,8 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
     String pointer,
   ) {
     return switch (pointer) {
-      '/maxAge' => ZorphyLens<StaleWhileRevalidatePolicy, Object?>(
-        path: '/maxAge',
+      maxAgePointer => ZorphyLens<StaleWhileRevalidatePolicy, Object?>(
+        path: maxAgePointer,
         get: (root) => root.maxAge,
         set: (root, value) => root.copyWith(maxAge: value as Duration),
       ),
@@ -862,7 +872,7 @@ final class CacheFirstPolicyLenses {
 
   ZorphyLens<CacheFirstPolicy, Duration?> get ttl =>
       const ZorphyLens<CacheFirstPolicy, Duration?>(
-        path: '/ttl',
+        path: CacheFirstPolicy.ttlPointer,
         get: _getTtl,
         set: _setTtl,
       );
@@ -882,7 +892,7 @@ final class NetworkFirstPolicyLenses {
 
   ZorphyLens<NetworkFirstPolicy, Duration?> get ttl =>
       const ZorphyLens<NetworkFirstPolicy, Duration?>(
-        path: '/ttl',
+        path: NetworkFirstPolicy.ttlPointer,
         get: _getTtl,
         set: _setTtl,
       );
@@ -902,7 +912,7 @@ final class StaleWhileRevalidatePolicyLenses {
 
   ZorphyLens<StaleWhileRevalidatePolicy, Duration> get maxAge =>
       const ZorphyLens<StaleWhileRevalidatePolicy, Duration>(
-        path: '/maxAge',
+        path: StaleWhileRevalidatePolicy.maxAgePointer,
         get: _getMaxAge,
         set: _setMaxAge,
       );
@@ -927,7 +937,7 @@ abstract final class CacheFirstPolicyFields {
       ZorphyField<CacheFirstPolicy, Duration?>(
         name: 'ttl',
         jsonKey: 'ttl',
-        pointer: '/ttl',
+        pointer: CacheFirstPolicy.ttlPointer,
         get: _getTtl,
         set: _setTtl,
       );
@@ -953,7 +963,7 @@ abstract final class NetworkFirstPolicyFields {
       ZorphyField<NetworkFirstPolicy, Duration?>(
         name: 'ttl',
         jsonKey: 'ttl',
-        pointer: '/ttl',
+        pointer: NetworkFirstPolicy.ttlPointer,
         get: _getTtl,
         set: _setTtl,
       );
@@ -979,7 +989,7 @@ abstract final class StaleWhileRevalidatePolicyFields {
       ZorphyField<StaleWhileRevalidatePolicy, Duration>(
         name: 'maxAge',
         jsonKey: 'maxAge',
-        pointer: '/maxAge',
+        pointer: StaleWhileRevalidatePolicy.maxAgePointer,
         get: _getMaxAge,
         set: _setMaxAge,
       );

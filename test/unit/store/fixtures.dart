@@ -1,5 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../support/single_key_descriptor_doubles.dart';
+
 /// A test-only entity used to exercise the generic store/query kernel.
 ///
 /// This is a FIXTURE, not a shipped domain type: it stands in for a generated
@@ -66,7 +68,9 @@ final class ProductPatch implements ZorphyPatch<Product> {
 
 /// The reflection-free descriptor test double for [Product] — the shape the
 /// code generator emits as `_<Entity>Descriptor`.
-final class ProductDescriptor implements ZorphyEntityDescriptor<Product> {
+final class ProductDescriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
   const ProductDescriptor();
 
   static const ProductDescriptor instance = ProductDescriptor();
@@ -171,7 +175,9 @@ final class ProductDescriptor implements ZorphyEntityDescriptor<Product> {
 /// (`name`). It exists to pin the store's cross-type normalization invariant:
 /// two descriptors that collide on `typeName` yet key on different fields must
 /// not overwrite each other's entities (ZFC-008 review finding 🟠/🟡).
-final class ProductByNameDescriptor implements ZorphyEntityDescriptor<Product> {
+final class ProductByNameDescriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
   const ProductByNameDescriptor();
 
   static const ProductByNameDescriptor instance = ProductByNameDescriptor();
@@ -288,7 +294,9 @@ final class GadgetPatch implements ZorphyPatch<Gadget> {
 }
 
 /// The reflection-free descriptor test double for [Gadget].
-final class GadgetDescriptor implements ZorphyEntityDescriptor<Gadget> {
+final class GadgetDescriptor
+    with SingleKeyDescriptorDoubles<Gadget>
+    implements ZorphyEntityDescriptor<Gadget> {
   const GadgetDescriptor();
 
   static const GadgetDescriptor instance = GadgetDescriptor();

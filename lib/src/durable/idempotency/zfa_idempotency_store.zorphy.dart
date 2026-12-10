@@ -47,6 +47,22 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
 
   static const ZfaIdempotencyRecordLenses lenses = ZfaIdempotencyRecordLenses();
 
+  static const String requestIdPointer = '/requestId';
+
+  static const String ownerIdPointer = '/ownerId';
+
+  static const String leaseExpiresAtMillisPointer = '/leaseExpiresAtMillis';
+
+  static const String statusPointer = '/status';
+
+  static const String replayPolicyPointer = '/replayPolicy';
+
+  static const String wireOutputPointer = '/wireOutput';
+
+  static const String partialOutputPointer = '/partialOutput';
+
+  static const String completedAtMillisPointer = '/completedAtMillis';
+
   ZfaIdempotencyRecordCopyWith get copyWith =>
       _ZfaIdempotencyRecordCopyWith(this);
 
@@ -150,19 +166,19 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
     final Object? raw_requestId = rawMap['requestId'];
     final String? _requestId = _boundaryAs<String>(
       raw_requestId,
-      '/requestId',
+      requestIdPointer,
       violations,
     );
     final Object? raw_ownerId = rawMap['ownerId'];
     final String? _ownerId = _boundaryAs<String>(
       raw_ownerId,
-      '/ownerId',
+      ownerIdPointer,
       violations,
     );
     final Object? raw_leaseExpiresAtMillis = rawMap['leaseExpiresAtMillis'];
     final int? _leaseExpiresAtMillis = _boundaryAs<int>(
       raw_leaseExpiresAtMillis,
-      '/leaseExpiresAtMillis',
+      leaseExpiresAtMillisPointer,
       violations,
     );
     final Object? raw_status = rawMap['status'];
@@ -170,7 +186,7 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
         ZorphyPatchWire.enumByName<ZfaIdempotencyStatus>(
           ZfaIdempotencyStatus.values,
           raw_status,
-          '/status',
+          statusPointer,
           violations,
         );
     final Object? raw_replayPolicy = rawMap['replayPolicy'];
@@ -178,7 +194,7 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
         ZorphyPatchWire.enumByName<ZfaReplayPolicy>(
           ZfaReplayPolicy.values,
           raw_replayPolicy,
-          '/replayPolicy',
+          replayPolicyPointer,
           violations,
         );
     final Object? raw_wireOutput = rawMap['wireOutput'];
@@ -186,14 +202,14 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
     if (raw_wireOutput != null) {
       final map_wireOutput = _boundaryObject(
         raw_wireOutput,
-        '/wireOutput',
+        wireOutputPointer,
         violations,
       );
       if (map_wireOutput != null) {
         final decoded_wireOutput = <String, Object?>{};
         for (final entry in map_wireOutput.entries) {
           final path_wireOutput =
-              '/wireOutput' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+              wireOutputPointer + '/' + ZorphyPatchWire.pointerToken(entry.key);
           if (map_wireOutput[entry.key] == null) {
             decoded_wireOutput[entry.key] = null;
           } else {
@@ -215,14 +231,16 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
     if (raw_partialOutput != null) {
       final map_partialOutput = _boundaryObject(
         raw_partialOutput,
-        '/partialOutput',
+        partialOutputPointer,
         violations,
       );
       if (map_partialOutput != null) {
         final decoded_partialOutput = <String, Object?>{};
         for (final entry in map_partialOutput.entries) {
           final path_partialOutput =
-              '/partialOutput' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+              partialOutputPointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
           if (map_partialOutput[entry.key] == null) {
             decoded_partialOutput[entry.key] = null;
           } else {
@@ -244,7 +262,7 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
     if (raw_completedAtMillis != null) {
       _completedAtMillis = _boundaryAs<int>(
         raw_completedAtMillis,
-        '/completedAtMillis',
+        completedAtMillisPointer,
         violations,
       );
     }
@@ -271,7 +289,7 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaIdempotencyRecord',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaIdempotencyRecord',
       );
     }
     final map = <String, Object?>{};
@@ -315,47 +333,47 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
     String pointer,
   ) {
     return switch (pointer) {
-      '/requestId' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/requestId',
+      requestIdPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: requestIdPointer,
         get: (root) => root.requestId,
         set: (root, value) => root.copyWith(requestId: value as String),
       ),
-      '/ownerId' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/ownerId',
+      ownerIdPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: ownerIdPointer,
         get: (root) => root.ownerId,
         set: (root, value) => root.copyWith(ownerId: value as String),
       ),
-      '/leaseExpiresAtMillis' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/leaseExpiresAtMillis',
+      leaseExpiresAtMillisPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: leaseExpiresAtMillisPointer,
         get: (root) => root.leaseExpiresAtMillis,
         set: (root, value) => root.copyWith(leaseExpiresAtMillis: value as int),
       ),
-      '/status' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/status',
+      statusPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: statusPointer,
         get: (root) => root.status,
         set: (root, value) =>
             root.copyWith(status: value as ZfaIdempotencyStatus),
       ),
-      '/replayPolicy' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/replayPolicy',
+      replayPolicyPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: replayPolicyPointer,
         get: (root) => root.replayPolicy,
         set: (root, value) =>
             root.copyWith(replayPolicy: value as ZfaReplayPolicy),
       ),
-      '/wireOutput' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/wireOutput',
+      wireOutputPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: wireOutputPointer,
         get: (root) => root.wireOutput,
         set: (root, value) =>
             root.copyWith(wireOutput: value as Map<String, Object?>?),
       ),
-      '/partialOutput' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/partialOutput',
+      partialOutputPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: partialOutputPointer,
         get: (root) => root.partialOutput,
         set: (root, value) =>
             root.copyWith(partialOutput: value as Map<String, Object?>?),
       ),
-      '/completedAtMillis' => ZorphyLens<ZfaIdempotencyRecord, Object?>(
-        path: '/completedAtMillis',
+      completedAtMillisPointer => ZorphyLens<ZfaIdempotencyRecord, Object?>(
+        path: completedAtMillisPointer,
         get: (root) => root.completedAtMillis,
         set: (root, value) => root.copyWith(completedAtMillis: value as int?),
       ),
@@ -488,7 +506,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, String> get requestId =>
       const ZorphyLens<ZfaIdempotencyRecord, String>(
-        path: '/requestId',
+        path: ZfaIdempotencyRecord.requestIdPointer,
         get: _getRequestId,
         set: _setRequestId,
       );
@@ -502,7 +520,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, String> get ownerId =>
       const ZorphyLens<ZfaIdempotencyRecord, String>(
-        path: '/ownerId',
+        path: ZfaIdempotencyRecord.ownerIdPointer,
         get: _getOwnerId,
         set: _setOwnerId,
       );
@@ -516,7 +534,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, int> get leaseExpiresAtMillis =>
       const ZorphyLens<ZfaIdempotencyRecord, int>(
-        path: '/leaseExpiresAtMillis',
+        path: ZfaIdempotencyRecord.leaseExpiresAtMillisPointer,
         get: _getLeaseExpiresAtMillis,
         set: _setLeaseExpiresAtMillis,
       );
@@ -531,7 +549,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, ZfaIdempotencyStatus> get status =>
       const ZorphyLens<ZfaIdempotencyRecord, ZfaIdempotencyStatus>(
-        path: '/status',
+        path: ZfaIdempotencyRecord.statusPointer,
         get: _getStatus,
         set: _setStatus,
       );
@@ -546,7 +564,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, ZfaReplayPolicy> get replayPolicy =>
       const ZorphyLens<ZfaIdempotencyRecord, ZfaReplayPolicy>(
-        path: '/replayPolicy',
+        path: ZfaIdempotencyRecord.replayPolicyPointer,
         get: _getReplayPolicy,
         set: _setReplayPolicy,
       );
@@ -561,7 +579,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, Map<String, Object?>?> get wireOutput =>
       const ZorphyLens<ZfaIdempotencyRecord, Map<String, Object?>?>(
-        path: '/wireOutput',
+        path: ZfaIdempotencyRecord.wireOutputPointer,
         get: _getWireOutput,
         set: _setWireOutput,
       );
@@ -576,7 +594,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, Map<String, Object?>?> get partialOutput =>
       const ZorphyLens<ZfaIdempotencyRecord, Map<String, Object?>?>(
-        path: '/partialOutput',
+        path: ZfaIdempotencyRecord.partialOutputPointer,
         get: _getPartialOutput,
         set: _setPartialOutput,
       );
@@ -591,7 +609,7 @@ final class ZfaIdempotencyRecordLenses {
 
   ZorphyLens<ZfaIdempotencyRecord, int?> get completedAtMillis =>
       const ZorphyLens<ZfaIdempotencyRecord, int?>(
-        path: '/completedAtMillis',
+        path: ZfaIdempotencyRecord.completedAtMillisPointer,
         get: _getCompletedAtMillis,
         set: _setCompletedAtMillis,
       );
@@ -617,7 +635,7 @@ abstract final class ZfaIdempotencyRecordFields {
       ZorphyField<ZfaIdempotencyRecord, String>(
         name: 'requestId',
         jsonKey: 'requestId',
-        pointer: '/requestId',
+        pointer: ZfaIdempotencyRecord.requestIdPointer,
         get: _getRequestId,
         set: _setRequestId,
       );
@@ -626,7 +644,7 @@ abstract final class ZfaIdempotencyRecordFields {
       ZorphyField<ZfaIdempotencyRecord, String>(
         name: 'ownerId',
         jsonKey: 'ownerId',
-        pointer: '/ownerId',
+        pointer: ZfaIdempotencyRecord.ownerIdPointer,
         get: _getOwnerId,
         set: _setOwnerId,
       );
@@ -635,7 +653,7 @@ abstract final class ZfaIdempotencyRecordFields {
       ZorphyField<ZfaIdempotencyRecord, int>(
         name: 'leaseExpiresAtMillis',
         jsonKey: 'leaseExpiresAtMillis',
-        pointer: '/leaseExpiresAtMillis',
+        pointer: ZfaIdempotencyRecord.leaseExpiresAtMillisPointer,
         get: _getLeaseExpiresAtMillis,
         set: _setLeaseExpiresAtMillis,
       );
@@ -644,7 +662,7 @@ abstract final class ZfaIdempotencyRecordFields {
       ZorphyField<ZfaIdempotencyRecord, ZfaIdempotencyStatus>(
         name: 'status',
         jsonKey: 'status',
-        pointer: '/status',
+        pointer: ZfaIdempotencyRecord.statusPointer,
         get: _getStatus,
         set: _setStatus,
       );
@@ -653,7 +671,7 @@ abstract final class ZfaIdempotencyRecordFields {
       ZorphyField<ZfaIdempotencyRecord, ZfaReplayPolicy>(
         name: 'replayPolicy',
         jsonKey: 'replayPolicy',
-        pointer: '/replayPolicy',
+        pointer: ZfaIdempotencyRecord.replayPolicyPointer,
         get: _getReplayPolicy,
         set: _setReplayPolicy,
       );
@@ -662,7 +680,7 @@ abstract final class ZfaIdempotencyRecordFields {
   wireOutput = ZorphyField<ZfaIdempotencyRecord, Map<String, Object?>?>(
     name: 'wireOutput',
     jsonKey: 'wireOutput',
-    pointer: '/wireOutput',
+    pointer: ZfaIdempotencyRecord.wireOutputPointer,
     get: _getWireOutput,
     set: _setWireOutput,
   );
@@ -671,7 +689,7 @@ abstract final class ZfaIdempotencyRecordFields {
   partialOutput = ZorphyField<ZfaIdempotencyRecord, Map<String, Object?>?>(
     name: 'partialOutput',
     jsonKey: 'partialOutput',
-    pointer: '/partialOutput',
+    pointer: ZfaIdempotencyRecord.partialOutputPointer,
     get: _getPartialOutput,
     set: _setPartialOutput,
   );
@@ -680,7 +698,7 @@ abstract final class ZfaIdempotencyRecordFields {
       ZorphyField<ZfaIdempotencyRecord, int?>(
         name: 'completedAtMillis',
         jsonKey: 'completedAtMillis',
-        pointer: '/completedAtMillis',
+        pointer: ZfaIdempotencyRecord.completedAtMillisPointer,
         get: _getCompletedAtMillis,
         set: _setCompletedAtMillis,
       );

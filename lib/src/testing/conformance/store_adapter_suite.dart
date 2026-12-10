@@ -6,6 +6,7 @@ import '../../durable/store/zfa_store_adapter.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import 'harness.dart';
+import '../../durable/store/zfa_principal_key.dart';
 
 /// Shared contract conformance suite for any [ZfaStoreAdapter] implementation
 /// (`InMemoryZfaStore`, the generated `<Mechanism><Entity>StoreAdapter`, ...).

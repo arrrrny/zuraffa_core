@@ -27,6 +27,18 @@ final class ZfaWalRecord implements ZorphyValueBase {
 
   static const ZfaWalRecordLenses lenses = ZfaWalRecordLenses();
 
+  static const String sequencePointer = '/sequence';
+
+  static const String intentNamePointer = '/intentName';
+
+  static const String intentDigestPointer = '/intentDigest';
+
+  static const String wirePayloadPointer = '/wirePayload';
+
+  static const String replaySafePointer = '/replaySafe';
+
+  static const String statusPointer = '/status';
+
   ZfaWalRecordCopyWith get copyWith => _ZfaWalRecordCopyWith(this);
 
   @override
@@ -123,33 +135,33 @@ final class ZfaWalRecord implements ZorphyValueBase {
     final Object? raw_sequence = rawMap['sequence'];
     final int? _sequence = _boundaryAs<int>(
       raw_sequence,
-      '/sequence',
+      sequencePointer,
       violations,
     );
     final Object? raw_intentName = rawMap['intentName'];
     final String? _intentName = _boundaryAs<String>(
       raw_intentName,
-      '/intentName',
+      intentNamePointer,
       violations,
     );
     final Object? raw_intentDigest = rawMap['intentDigest'];
     final String? _intentDigest = _boundaryAs<String>(
       raw_intentDigest,
-      '/intentDigest',
+      intentDigestPointer,
       violations,
     );
     final Object? raw_wirePayload = rawMap['wirePayload'];
     Map<String, Object?>? _wirePayload;
     final map_wirePayload = _boundaryObject(
       raw_wirePayload,
-      '/wirePayload',
+      wirePayloadPointer,
       violations,
     );
     if (map_wirePayload != null) {
       final decoded_wirePayload = <String, Object?>{};
       for (final entry in map_wirePayload.entries) {
         final path_wirePayload =
-            '/wirePayload' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+            wirePayloadPointer + '/' + ZorphyPatchWire.pointerToken(entry.key);
         if (map_wirePayload[entry.key] == null) {
           decoded_wirePayload[entry.key] = null;
         } else {
@@ -168,14 +180,14 @@ final class ZfaWalRecord implements ZorphyValueBase {
     final Object? raw_replaySafe = rawMap['replaySafe'];
     final bool? _replaySafe = _boundaryAs<bool>(
       raw_replaySafe,
-      '/replaySafe',
+      replaySafePointer,
       violations,
     );
     final Object? raw_status = rawMap['status'];
     final ZfaWalStatus? _status = ZorphyPatchWire.enumByName<ZfaWalStatus>(
       ZfaWalStatus.values,
       raw_status,
-      '/status',
+      statusPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -199,7 +211,7 @@ final class ZfaWalRecord implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaWalRecord',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaWalRecord',
       );
     }
     final map = <String, Object?>{};
@@ -230,34 +242,34 @@ final class ZfaWalRecord implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaWalRecord, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/sequence' => ZorphyLens<ZfaWalRecord, Object?>(
-        path: '/sequence',
+      sequencePointer => ZorphyLens<ZfaWalRecord, Object?>(
+        path: sequencePointer,
         get: (root) => root.sequence,
         set: (root, value) => root.copyWith(sequence: value as int),
       ),
-      '/intentName' => ZorphyLens<ZfaWalRecord, Object?>(
-        path: '/intentName',
+      intentNamePointer => ZorphyLens<ZfaWalRecord, Object?>(
+        path: intentNamePointer,
         get: (root) => root.intentName,
         set: (root, value) => root.copyWith(intentName: value as String),
       ),
-      '/intentDigest' => ZorphyLens<ZfaWalRecord, Object?>(
-        path: '/intentDigest',
+      intentDigestPointer => ZorphyLens<ZfaWalRecord, Object?>(
+        path: intentDigestPointer,
         get: (root) => root.intentDigest,
         set: (root, value) => root.copyWith(intentDigest: value as String),
       ),
-      '/wirePayload' => ZorphyLens<ZfaWalRecord, Object?>(
-        path: '/wirePayload',
+      wirePayloadPointer => ZorphyLens<ZfaWalRecord, Object?>(
+        path: wirePayloadPointer,
         get: (root) => root.wirePayload,
         set: (root, value) =>
             root.copyWith(wirePayload: value as Map<String, Object?>),
       ),
-      '/replaySafe' => ZorphyLens<ZfaWalRecord, Object?>(
-        path: '/replaySafe',
+      replaySafePointer => ZorphyLens<ZfaWalRecord, Object?>(
+        path: replaySafePointer,
         get: (root) => root.replaySafe,
         set: (root, value) => root.copyWith(replaySafe: value as bool),
       ),
-      '/status' => ZorphyLens<ZfaWalRecord, Object?>(
-        path: '/status',
+      statusPointer => ZorphyLens<ZfaWalRecord, Object?>(
+        path: statusPointer,
         get: (root) => root.status,
         set: (root, value) => root.copyWith(status: value as ZfaWalStatus),
       ),
@@ -370,7 +382,7 @@ final class ZfaWalRecordLenses {
 
   ZorphyLens<ZfaWalRecord, int> get sequence =>
       const ZorphyLens<ZfaWalRecord, int>(
-        path: '/sequence',
+        path: ZfaWalRecord.sequencePointer,
         get: _getSequence,
         set: _setSequence,
       );
@@ -382,7 +394,7 @@ final class ZfaWalRecordLenses {
 
   ZorphyLens<ZfaWalRecord, String> get intentName =>
       const ZorphyLens<ZfaWalRecord, String>(
-        path: '/intentName',
+        path: ZfaWalRecord.intentNamePointer,
         get: _getIntentName,
         set: _setIntentName,
       );
@@ -394,7 +406,7 @@ final class ZfaWalRecordLenses {
 
   ZorphyLens<ZfaWalRecord, String> get intentDigest =>
       const ZorphyLens<ZfaWalRecord, String>(
-        path: '/intentDigest',
+        path: ZfaWalRecord.intentDigestPointer,
         get: _getIntentDigest,
         set: _setIntentDigest,
       );
@@ -406,7 +418,7 @@ final class ZfaWalRecordLenses {
 
   ZorphyLens<ZfaWalRecord, Map<String, Object?>> get wirePayload =>
       const ZorphyLens<ZfaWalRecord, Map<String, Object?>>(
-        path: '/wirePayload',
+        path: ZfaWalRecord.wirePayloadPointer,
         get: _getWirePayload,
         set: _setWirePayload,
       );
@@ -421,7 +433,7 @@ final class ZfaWalRecordLenses {
 
   ZorphyLens<ZfaWalRecord, bool> get replaySafe =>
       const ZorphyLens<ZfaWalRecord, bool>(
-        path: '/replaySafe',
+        path: ZfaWalRecord.replaySafePointer,
         get: _getReplaySafe,
         set: _setReplaySafe,
       );
@@ -433,7 +445,7 @@ final class ZfaWalRecordLenses {
 
   ZorphyLens<ZfaWalRecord, ZfaWalStatus> get status =>
       const ZorphyLens<ZfaWalRecord, ZfaWalStatus>(
-        path: '/status',
+        path: ZfaWalRecord.statusPointer,
         get: _getStatus,
         set: _setStatus,
       );
@@ -456,7 +468,7 @@ abstract final class ZfaWalRecordFields {
       ZorphyField<ZfaWalRecord, int>(
         name: 'sequence',
         jsonKey: 'sequence',
-        pointer: '/sequence',
+        pointer: ZfaWalRecord.sequencePointer,
         get: _getSequence,
         set: _setSequence,
       );
@@ -465,7 +477,7 @@ abstract final class ZfaWalRecordFields {
       ZorphyField<ZfaWalRecord, String>(
         name: 'intentName',
         jsonKey: 'intentName',
-        pointer: '/intentName',
+        pointer: ZfaWalRecord.intentNamePointer,
         get: _getIntentName,
         set: _setIntentName,
       );
@@ -474,7 +486,7 @@ abstract final class ZfaWalRecordFields {
       ZorphyField<ZfaWalRecord, String>(
         name: 'intentDigest',
         jsonKey: 'intentDigest',
-        pointer: '/intentDigest',
+        pointer: ZfaWalRecord.intentDigestPointer,
         get: _getIntentDigest,
         set: _setIntentDigest,
       );
@@ -483,7 +495,7 @@ abstract final class ZfaWalRecordFields {
       ZorphyField<ZfaWalRecord, Map<String, Object?>>(
         name: 'wirePayload',
         jsonKey: 'wirePayload',
-        pointer: '/wirePayload',
+        pointer: ZfaWalRecord.wirePayloadPointer,
         get: _getWirePayload,
         set: _setWirePayload,
       );
@@ -492,7 +504,7 @@ abstract final class ZfaWalRecordFields {
       ZorphyField<ZfaWalRecord, bool>(
         name: 'replaySafe',
         jsonKey: 'replaySafe',
-        pointer: '/replaySafe',
+        pointer: ZfaWalRecord.replaySafePointer,
         get: _getReplaySafe,
         set: _setReplaySafe,
       );
@@ -501,7 +513,7 @@ abstract final class ZfaWalRecordFields {
       ZorphyField<ZfaWalRecord, ZfaWalStatus>(
         name: 'status',
         jsonKey: 'status',
-        pointer: '/status',
+        pointer: ZfaWalRecord.statusPointer,
         get: _getStatus,
         set: _setStatus,
       );

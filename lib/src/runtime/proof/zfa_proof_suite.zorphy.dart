@@ -23,6 +23,14 @@ final class ZfaProofSuiteReport implements ZorphyValueBase {
 
   static const ZfaProofSuiteReportLenses lenses = ZfaProofSuiteReportLenses();
 
+  static const String flowsPointer = '/flows';
+
+  static const String totalMutantsPointer = '/totalMutants';
+
+  static const String survivingIdsPointer = '/survivingIds';
+
+  static const String emptyFlowsPointer = '/emptyFlows';
+
   ZfaProofSuiteReportCopyWith get copyWith =>
       _ZfaProofSuiteReportCopyWith(this);
 
@@ -113,11 +121,11 @@ final class ZfaProofSuiteReport implements ZorphyValueBase {
     }
     final Object? raw_flows = rawMap['flows'];
     List<String>? _flows;
-    final list_flows = _boundaryList(raw_flows, '/flows', violations);
+    final list_flows = _boundaryList(raw_flows, flowsPointer, violations);
     if (list_flows != null) {
       final decoded_flows = <String>[];
       for (var i = 0; i < list_flows.length; i++) {
-        final path_flows = '/flows' + '[$i]';
+        final path_flows = flowsPointer + '[$i]';
         final element_flows = _boundaryAs<String>(
           list_flows[i],
           path_flows,
@@ -132,20 +140,20 @@ final class ZfaProofSuiteReport implements ZorphyValueBase {
     final Object? raw_totalMutants = rawMap['totalMutants'];
     final int? _totalMutants = _boundaryAs<int>(
       raw_totalMutants,
-      '/totalMutants',
+      totalMutantsPointer,
       violations,
     );
     final Object? raw_survivingIds = rawMap['survivingIds'];
     List<String>? _survivingIds;
     final list_survivingIds = _boundaryList(
       raw_survivingIds,
-      '/survivingIds',
+      survivingIdsPointer,
       violations,
     );
     if (list_survivingIds != null) {
       final decoded_survivingIds = <String>[];
       for (var i = 0; i < list_survivingIds.length; i++) {
-        final path_survivingIds = '/survivingIds' + '[$i]';
+        final path_survivingIds = survivingIdsPointer + '[$i]';
         final element_survivingIds = _boundaryAs<String>(
           list_survivingIds[i],
           path_survivingIds,
@@ -161,13 +169,13 @@ final class ZfaProofSuiteReport implements ZorphyValueBase {
     List<String>? _emptyFlows;
     final list_emptyFlows = _boundaryList(
       raw_emptyFlows,
-      '/emptyFlows',
+      emptyFlowsPointer,
       violations,
     );
     if (list_emptyFlows != null) {
       final decoded_emptyFlows = <String>[];
       for (var i = 0; i < list_emptyFlows.length; i++) {
-        final path_emptyFlows = '/emptyFlows' + '[$i]';
+        final path_emptyFlows = emptyFlowsPointer + '[$i]';
         final element_emptyFlows = _boundaryAs<String>(
           list_emptyFlows[i],
           path_emptyFlows,
@@ -198,7 +206,7 @@ final class ZfaProofSuiteReport implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaProofSuiteReport',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaProofSuiteReport',
       );
     }
     final map = <String, Object?>{};
@@ -227,24 +235,24 @@ final class ZfaProofSuiteReport implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaProofSuiteReport, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/flows' => ZorphyLens<ZfaProofSuiteReport, Object?>(
-        path: '/flows',
+      flowsPointer => ZorphyLens<ZfaProofSuiteReport, Object?>(
+        path: flowsPointer,
         get: (root) => root.flows,
         set: (root, value) => root.copyWith(flows: value as List<String>),
       ),
-      '/totalMutants' => ZorphyLens<ZfaProofSuiteReport, Object?>(
-        path: '/totalMutants',
+      totalMutantsPointer => ZorphyLens<ZfaProofSuiteReport, Object?>(
+        path: totalMutantsPointer,
         get: (root) => root.totalMutants,
         set: (root, value) => root.copyWith(totalMutants: value as int),
       ),
-      '/survivingIds' => ZorphyLens<ZfaProofSuiteReport, Object?>(
-        path: '/survivingIds',
+      survivingIdsPointer => ZorphyLens<ZfaProofSuiteReport, Object?>(
+        path: survivingIdsPointer,
         get: (root) => root.survivingIds,
         set: (root, value) =>
             root.copyWith(survivingIds: value as List<String>),
       ),
-      '/emptyFlows' => ZorphyLens<ZfaProofSuiteReport, Object?>(
-        path: '/emptyFlows',
+      emptyFlowsPointer => ZorphyLens<ZfaProofSuiteReport, Object?>(
+        path: emptyFlowsPointer,
         get: (root) => root.emptyFlows,
         set: (root, value) => root.copyWith(emptyFlows: value as List<String>),
       ),
@@ -356,7 +364,7 @@ final class ZfaProofSuiteReportLenses {
 
   ZorphyLens<ZfaProofSuiteReport, List<String>> get flows =>
       const ZorphyLens<ZfaProofSuiteReport, List<String>>(
-        path: '/flows',
+        path: ZfaProofSuiteReport.flowsPointer,
         get: _getFlows,
         set: _setFlows,
       );
@@ -370,7 +378,7 @@ final class ZfaProofSuiteReportLenses {
 
   ZorphyLens<ZfaProofSuiteReport, int> get totalMutants =>
       const ZorphyLens<ZfaProofSuiteReport, int>(
-        path: '/totalMutants',
+        path: ZfaProofSuiteReport.totalMutantsPointer,
         get: _getTotalMutants,
         set: _setTotalMutants,
       );
@@ -384,7 +392,7 @@ final class ZfaProofSuiteReportLenses {
 
   ZorphyLens<ZfaProofSuiteReport, List<String>> get survivingIds =>
       const ZorphyLens<ZfaProofSuiteReport, List<String>>(
-        path: '/survivingIds',
+        path: ZfaProofSuiteReport.survivingIdsPointer,
         get: _getSurvivingIds,
         set: _setSurvivingIds,
       );
@@ -399,7 +407,7 @@ final class ZfaProofSuiteReportLenses {
 
   ZorphyLens<ZfaProofSuiteReport, List<String>> get emptyFlows =>
       const ZorphyLens<ZfaProofSuiteReport, List<String>>(
-        path: '/emptyFlows',
+        path: ZfaProofSuiteReport.emptyFlowsPointer,
         get: _getEmptyFlows,
         set: _setEmptyFlows,
       );
@@ -425,7 +433,7 @@ abstract final class ZfaProofSuiteReportFields {
       ZorphyField<ZfaProofSuiteReport, List<String>>(
         name: 'flows',
         jsonKey: 'flows',
-        pointer: '/flows',
+        pointer: ZfaProofSuiteReport.flowsPointer,
         get: _getFlows,
         set: _setFlows,
       );
@@ -434,7 +442,7 @@ abstract final class ZfaProofSuiteReportFields {
       ZorphyField<ZfaProofSuiteReport, int>(
         name: 'totalMutants',
         jsonKey: 'totalMutants',
-        pointer: '/totalMutants',
+        pointer: ZfaProofSuiteReport.totalMutantsPointer,
         get: _getTotalMutants,
         set: _setTotalMutants,
       );
@@ -443,7 +451,7 @@ abstract final class ZfaProofSuiteReportFields {
       ZorphyField<ZfaProofSuiteReport, List<String>>(
         name: 'survivingIds',
         jsonKey: 'survivingIds',
-        pointer: '/survivingIds',
+        pointer: ZfaProofSuiteReport.survivingIdsPointer,
         get: _getSurvivingIds,
         set: _setSurvivingIds,
       );
@@ -452,7 +460,7 @@ abstract final class ZfaProofSuiteReportFields {
       ZorphyField<ZfaProofSuiteReport, List<String>>(
         name: 'emptyFlows',
         jsonKey: 'emptyFlows',
-        pointer: '/emptyFlows',
+        pointer: ZfaProofSuiteReport.emptyFlowsPointer,
         get: _getEmptyFlows,
         set: _setEmptyFlows,
       );
