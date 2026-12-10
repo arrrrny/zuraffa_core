@@ -130,7 +130,10 @@ final class ProductDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final id = raw['id'];
     final name = raw['name'];
     final price = raw['price'];
@@ -217,8 +220,10 @@ final class ProductByNameDescriptor
       ProductDescriptor.instance.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      ProductDescriptor.instance.fromWire(raw);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => ProductDescriptor.instance.fromWire(raw);
 
   @override
   Object principalKeyOf(Product entity) => entity.name;
@@ -338,7 +343,10 @@ final class GadgetDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<Gadget> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Gadget> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final id = raw['id'];
     final label = raw['label'];
     if (id is String && label is String) {

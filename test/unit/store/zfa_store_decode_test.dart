@@ -262,7 +262,10 @@ final class _MigratingProductDescriptor
   };
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     var map = raw;
     final persisted = map['schemaVersion'] ?? 1;
     if (persisted is int && persisted < _current) {
@@ -349,8 +352,10 @@ final class _ThrowingMigrateV2Descriptor
       ProductDescriptor.instance.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      ProductDescriptor.instance.fromWire(raw);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => ProductDescriptor.instance.fromWire(raw);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;
@@ -415,7 +420,10 @@ final class _StrictVersionV2Descriptor
       ProductDescriptor.instance.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) {
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
     final persisted = raw['schemaVersion'];
     if (persisted is int && persisted > _current) {
       return BoundaryErr<Product>(
@@ -483,8 +491,10 @@ final class _NoMigrateV2Descriptor
       ProductDescriptor.instance.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      ProductDescriptor.instance.fromWire(raw);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => ProductDescriptor.instance.fromWire(raw);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;
@@ -554,8 +564,10 @@ final class _DamagingMigrateV2Descriptor
       ProductDescriptor.instance.toWire(entity);
 
   @override
-  ZorphyBoundaryResult<Product> fromWire(Map<String, Object?> raw) =>
-      ProductDescriptor.instance.fromWire(raw);
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => ProductDescriptor.instance.fromWire(raw);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;

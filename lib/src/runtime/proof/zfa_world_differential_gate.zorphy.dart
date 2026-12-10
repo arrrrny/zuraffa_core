@@ -4,6 +4,21 @@ part of 'zfa_world_differential_gate.dart';
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class ZfaDiffRow implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaDiffRow({
+    required this.behavior,
+    required this.outcome,
+    required this.worldPassed,
+    required this.realPassed,
+    required this.payloadsEqual,
+  });
+
   const ZfaDiffRow.fromTrusted({
     required this.behavior,
     required this.outcome,
@@ -274,7 +289,7 @@ final class _ZfaDiffRowCopyWith implements ZfaDiffRowCopyWith {
 class ZfaDiffRowMockData {
   ZfaDiffRowMockData._();
 
-  static ZfaDiffRow single({int seed = 0}) {
+  static ZfaDiffRow single({int seed = 0, int depth = 0}) {
     return ZfaDiffRow.fromTrusted(
       behavior: 'behavior-${seed}',
       outcome: ZfaDiffClass.values[seed % ZfaDiffClass.values.length],
@@ -284,12 +299,33 @@ class ZfaDiffRowMockData {
     );
   }
 
+  static ZfaDiffRow? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
   static List<ZfaDiffRow> list({int count = 10}) {
     return List<ZfaDiffRow>.generate(count, (index) => single(seed: index));
   }
 }
 
 final class ZfaDiffReport implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaDiffReport({
+    required this.rows,
+    required this.unrehearsedStorms,
+    required this.verdict,
+  });
+
   ZfaDiffReport.fromTrusted({
     required List<ZfaDiffRow> rows,
     required List<String> unrehearsedStorms,
@@ -552,12 +588,20 @@ final class _ZfaDiffReportCopyWith implements ZfaDiffReportCopyWith {
 class ZfaDiffReportMockData {
   ZfaDiffReportMockData._();
 
-  static ZfaDiffReport single({int seed = 0}) {
+  static ZfaDiffReport single({int seed = 0, int depth = 0}) {
     return ZfaDiffReport.fromTrusted(
       rows: [],
       unrehearsedStorms: ['unrehearsedstorms-${seed}'],
       verdict: ZfaDiffVerdict.values[seed % ZfaDiffVerdict.values.length],
     );
+  }
+
+  static ZfaDiffReport? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaDiffReport> list({int count = 10}) {

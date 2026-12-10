@@ -41,16 +41,16 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       final out = List<T>.of(entities);
       out.sort(
         (a, b) => adapter.descriptor
-            .principalKeyOf(a)
+            .zfaPrincipalKeyOf(a)
             .toString()
-            .compareTo(adapter.descriptor.principalKeyOf(b).toString()),
+            .compareTo(adapter.descriptor.zfaPrincipalKeyOf(b).toString()),
       );
       return out;
     }
 
     harness.test('read of an absent key is a null success', () async {
       final adapter = create();
-      final key = adapter.descriptor.principalKeyOf(buildEntity(0));
+      final key = adapter.descriptor.zfaPrincipalKeyOf(buildEntity(0));
       harness.expectNull(
         _value(harness, await adapter.read(key), 'read'),
         reason: 'reading an absent key must answer a null success',
@@ -63,7 +63,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       final upserted = _value(harness, await adapter.upsert(entity), 'upsert');
       final read = _value(
         harness,
-        await adapter.read(adapter.descriptor.principalKeyOf(entity)),
+        await adapter.read(adapter.descriptor.zfaPrincipalKeyOf(entity)),
         'read',
       );
       final all = _value(harness, await adapter.readAll(), 'readAll');
@@ -86,7 +86,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       await adapter.upsert(before);
       final patched = _value(
         harness,
-        await adapter.patch(adapter.descriptor.principalKeyOf(before), patch),
+        await adapter.patch(adapter.descriptor.zfaPrincipalKeyOf(before), patch),
         'patch',
       );
       harness.expectEqual(
@@ -99,7 +99,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
     harness.test('delete reports presence and removes the entity', () async {
       final adapter = create();
       final entity = buildEntity(0);
-      final key = adapter.descriptor.principalKeyOf(entity);
+      final key = adapter.descriptor.zfaPrincipalKeyOf(entity);
       await adapter.upsert(entity);
       final removed = _value(harness, await adapter.delete(key), 'delete');
       final again = _value(harness, await adapter.delete(key), 'delete');
@@ -155,7 +155,7 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       final events = <List<T>>[];
       final subscription = adapter.watch().listen(events.add);
       await adapter.upsert(second);
-      await adapter.delete(adapter.descriptor.principalKeyOf(first));
+      await adapter.delete(adapter.descriptor.zfaPrincipalKeyOf(first));
       final _ = await Future<void>.delayed(Duration.zero);
       harness.expectEqual(
         events.map((event) => sorted(adapter, event)).toList(),

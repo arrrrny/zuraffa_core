@@ -159,7 +159,7 @@ Object? zfaPrincipalKeyWireValue(Object? value) {
 /// The canonical wire map of [key] for [descriptor].
 ///
 /// A **scalar** key (a `String`, `num`, `bool`, `DateTime`, enum or list) is
-/// wrapped under [ZorphyEntityDescriptor.principalKeyField]'s name, so every key
+/// wrapped under [ZorphyEntityDescriptor.zfaPrincipalKeyField]'s name, so every key
 /// wire is a map and the boundary validation stays strict and dynamic-free.
 ///
 /// A **composite** key — a `Map<String, Object?>` whose entries are the
@@ -182,7 +182,7 @@ Map<String, Object?> zfaEncodePrincipalKey(
     };
   }
   return <String, Object?>{
-    descriptor.principalKeyField.name: zfaPrincipalKeyWireValue(key),
+    descriptor.zfaPrincipalKeyField.name: zfaPrincipalKeyWireValue(key),
   };
 }
 
@@ -192,7 +192,7 @@ Map<String, Object?> zfaEncodePrincipalKey(
 ///
 /// - a single entry named `@key` is a **composite** key and answers its
 ///   components map;
-/// - a single entry named after [ZorphyEntityDescriptor.principalKeyField] is a
+/// - a single entry named after [ZorphyEntityDescriptor.zfaPrincipalKeyField] is a
 ///   **scalar** key and answers that value;
 /// - any other non-empty map is a legacy **composite** key (a wire written
 ///   before the envelope existed) and answers the map itself;
@@ -208,7 +208,7 @@ ZorphyBoundaryResult<Object> zfaDecodePrincipalKey(
   ZorphyEntityDescriptor descriptor,
   Map<String, Object?> wire,
 ) {
-  final fieldName = descriptor.principalKeyField.name;
+  final fieldName = descriptor.zfaPrincipalKeyField.name;
   if (wire.length == 1 && wire.containsKey(_compositeEnvelope)) {
     final components = wire[_compositeEnvelope];
     if (components is Map<String, Object?> && components.isNotEmpty) {

@@ -4,6 +4,21 @@ part of 'zfa_boundary_fuzz_runner.dart';
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class ZfaFuzzCase implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaFuzzCase({
+    required this.id,
+    required this.pointer,
+    required this.category,
+    required this.wire,
+    required this.corpusIndex,
+  });
+
   ZfaFuzzCase.fromTrusted({
     required this.id,
     required this.pointer,
@@ -285,7 +300,7 @@ final class _ZfaFuzzCaseCopyWith implements ZfaFuzzCaseCopyWith {
 class ZfaFuzzCaseMockData {
   ZfaFuzzCaseMockData._();
 
-  static ZfaFuzzCase single({int seed = 0}) {
+  static ZfaFuzzCase single({int seed = 0, int depth = 0}) {
     return ZfaFuzzCase.fromTrusted(
       id: 'id-${seed}',
       pointer: 'pointer-${seed}',
@@ -295,12 +310,29 @@ class ZfaFuzzCaseMockData {
     );
   }
 
+  static ZfaFuzzCase? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
   static List<ZfaFuzzCase> list({int count = 10}) {
     return List<ZfaFuzzCase>.generate(count, (index) => single(seed: index));
   }
 }
 
 final class ZfaFuzzOutcome implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaFuzzOutcome({required this.probe, required this.refused});
+
   const ZfaFuzzOutcome.fromTrusted({
     required this.probe,
     required this.refused,
@@ -504,10 +536,18 @@ final class _ZfaFuzzOutcomeCopyWith implements ZfaFuzzOutcomeCopyWith {
 class ZfaFuzzOutcomeMockData {
   ZfaFuzzOutcomeMockData._();
 
-  static ZfaFuzzOutcome single({int seed = 0}) {
+  static ZfaFuzzOutcome single({int seed = 0, int depth = 0}) {
     throw UnsupportedError(
       'ZfaFuzzOutcomeMockData has no seedable value: probe is ZfaFuzzCase, which this emitter cannot seed',
     );
+  }
+
+  static ZfaFuzzOutcome? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaFuzzOutcome> list({int count = 10}) {
@@ -516,6 +556,15 @@ class ZfaFuzzOutcomeMockData {
 }
 
 final class ZfaFuzzRejection implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaFuzzRejection({required this.index, required this.reason});
+
   const ZfaFuzzRejection.fromTrusted({
     required this.index,
     required this.reason,
@@ -691,11 +740,19 @@ final class _ZfaFuzzRejectionCopyWith implements ZfaFuzzRejectionCopyWith {
 class ZfaFuzzRejectionMockData {
   ZfaFuzzRejectionMockData._();
 
-  static ZfaFuzzRejection single({int seed = 0}) {
+  static ZfaFuzzRejection single({int seed = 0, int depth = 0}) {
     return ZfaFuzzRejection.fromTrusted(
       index: seed % 97 + 66,
       reason: 'reason-${seed}',
     );
+  }
+
+  static ZfaFuzzRejection? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaFuzzRejection> list({int count = 10}) {
@@ -707,6 +764,19 @@ class ZfaFuzzRejectionMockData {
 }
 
 final class ZfaFuzzReport implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaFuzzReport({
+    required this.rows,
+    required this.rejected,
+    required this.corpusSize,
+  });
+
   ZfaFuzzReport.fromTrusted({
     required List<ZfaFuzzOutcome> rows,
     required List<ZfaFuzzRejection> rejected,
@@ -974,12 +1044,20 @@ final class _ZfaFuzzReportCopyWith implements ZfaFuzzReportCopyWith {
 class ZfaFuzzReportMockData {
   ZfaFuzzReportMockData._();
 
-  static ZfaFuzzReport single({int seed = 0}) {
+  static ZfaFuzzReport single({int seed = 0, int depth = 0}) {
     return ZfaFuzzReport.fromTrusted(
       rows: [],
       rejected: [],
       corpusSize: seed % 97 + 329,
     );
+  }
+
+  static ZfaFuzzReport? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaFuzzReport> list({int count = 10}) {
