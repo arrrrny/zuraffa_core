@@ -931,7 +931,7 @@ void main() {
     );
 
     test('a resume from aborting keeps unwinding', () async {
-      final storage = InMemoryTaskStorage();
+      final storage = _RecordingTaskStorage(InMemoryTaskStorage());
       final clock = ZfaVirtualClock(1000);
 
       final task = _task(
@@ -946,16 +946,20 @@ void main() {
       ).runOrResume(task, ZfaContext.root(clock: clock));
 
       expect(
+        storage.acquired.single.status,
+        ZfaTaskStatus.aborting,
+        reason:
+            'the candidate the lease installs is what the runner unwinds on: '
+            'a running candidate re-runs the phases of an aborting task',
+      );
+      expect(
         (await storage.loadTask(task.taskId))!.status,
         isNot(ZfaTaskStatus.completed),
-        reason:
-            'a task resumed from a reverse sweep must keep unwinding; every '
-            'other resumption runs phases',
       );
     });
 
     test('a resume from compensationFailed keeps unwinding too', () async {
-      final storage = InMemoryTaskStorage();
+      final storage = _RecordingTaskStorage(InMemoryTaskStorage());
       final clock = ZfaVirtualClock(1000);
 
       final task = _task(
@@ -972,9 +976,74 @@ void main() {
       ).runOrResume(task, ZfaContext.root(clock: clock));
 
       expect(
+        storage.acquired.single.status,
+        ZfaTaskStatus.aborting,
+        reason:
+            'a parked compensation must resume as a reverse sweep, never as '
+            'a fresh forward run',
+      );
+      expect(
         (await storage.loadTask(task.taskId))!.status,
         isNot(ZfaTaskStatus.completed),
       );
+    });
+
+    test('the in-flight entry is released when its run finishes', () async {
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final task = _task(
+        'released',
+        body: (_) async => const Ok<Object?, AppFailure>(1),
+      );
+
+      expect(runner.inFlightTaskCount, 0);
+      await runner.runOrResume(task, ZfaContext.root());
+      expect(
+        runner.inFlightTaskCount,
+        0,
+        reason: 'a finished run must leave no queue entry behind',
+      );
+    });
+
+    test('a finished run releases only its own entry', () async {
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      final task = _task(
+        'coalesced',
+        body: (_) async {
+          if (!started.isCompleted) started.complete();
+          await gate.future;
+          return const Ok<Object?, AppFailure>(1);
+        },
+      );
+
+      final first = runner.runOrResume(task, ZfaContext.root());
+      await started.future;
+      expect(runner.inFlightTaskCount, 1);
+
+      final second = runner.runOrResume(task, ZfaContext.root());
+      expect(
+        runner.inFlightTaskCount,
+        1,
+        reason: 'two calls for one taskId share one queue key',
+      );
+
+      gate.complete();
+      await first;
+      expect(
+        runner.inFlightTaskCount,
+        1,
+        reason: 'the finished run must not release the queued run\'s entry',
+      );
+
+      await second;
+      expect(runner.inFlightTaskCount, 0);
     });
   });
 }
@@ -987,4 +1056,65 @@ final class _FailingDurable extends ZfaDurableUseCase<_Intent, int> {
     'failing',
     body: (_) async => throw AppFailure.policyDenied(message: 'denied'),
   );
+}
+
+/// Delegates to [inner], recording every candidate [tryAcquire] is handed.
+///
+/// The candidate is otherwise invisible: the runner decides what to unwind on
+/// from the pre-acquisition record, and the stored record is overwritten by
+/// the reverse sweep, so an assertion on the outcome cannot tell a correct
+/// candidate from a wrong one.
+final class _RecordingTaskStorage implements ZfaTaskStorage {
+  _RecordingTaskStorage(this.inner);
+
+  final ZfaTaskStorage inner;
+  final List<ZfaTaskRecord> acquired = <ZfaTaskRecord>[];
+
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) {
+    acquired.add(candidate);
+    return inner.tryAcquire(candidate, nowMillis: nowMillis);
+  }
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => inner.upsertTask(record);
+
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => inner.loadTask(taskId);
+
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => inner.updateTaskStatus(taskId, status, ownerId: ownerId);
+
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      inner.listIncompleteTasks();
+
+  @override
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) => inner.saveCheckpoint(checkpoint, ownerId: ownerId);
+
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      inner.loadCheckpoints(taskId);
+
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      inner.compactCompletedBefore(maxRetainedCompleted);
 }
