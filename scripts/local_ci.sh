@@ -10,7 +10,9 @@
 #   scripts/local_ci.sh                  every job of the pull_request workflow
 #   scripts/local_ci.sh --plan           print the plan with cost hints, run nothing
 #   scripts/local_ci.sh --list           workflows, triggers and jobs in this repo
-#   scripts/local_ci.sh --job <id>       one job (repeatable, comma-separated)
+#   scripts/local_ci.sh --job test,format
+#                                        only those jobs (comma-separated: the one
+#                                        form every zuraffa_ci revision parses)
 #   scripts/local_ci.sh --event push     simulate the push-triggered workflows
 #   scripts/local_ci.sh --keep-going     do not stop at the first failing job
 #   scripts/local_ci.sh --merge-with origin/master
@@ -46,4 +48,5 @@ if [ ! -f "$CI_PACKAGE/pubspec.yaml" ]; then
 fi
 
 cd "$CI_PACKAGE"
+echo "local_ci: zuraffa_ci $(git -C "$CI_PACKAGE" rev-parse --short HEAD 2>/dev/null || echo unknown)" >&2
 exec dart run zuraffa_ci:local_ci --repo "$ROOT_DIR" "$@"
