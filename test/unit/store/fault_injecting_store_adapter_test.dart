@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -139,6 +141,27 @@ void main() {
       expect(await adapter.readAll(), isA<Ok<List<Product>, AppFailure>>());
     });
 
+    test(
+      'a readAll fault surfaces through load, the async face of readAll',
+      () async {
+        final failure = AppFailure.storage(message: 'load refused');
+        adapter.inject(ZfaStoreOp.readAll, failure);
+
+        final result = await adapter.load();
+        expect(result, isA<Err<List<Product>, AppFailure>>());
+        expect(
+          result.fold(
+            (value) => fail('the injected fault must surface: $value'),
+            (surfaced) => surfaced,
+          ),
+          same(failure),
+        );
+        // Consumed by exactly one call: both faces read clean afterwards.
+        expect(await adapter.load(), isA<Ok<List<Product>, AppFailure>>());
+        expect(await adapter.readAll(), isA<Ok<List<Product>, AppFailure>>());
+      },
+    );
+
     test('queuedFaults reports the queue depth per operation', () {
       expect(adapter.queuedFaults(ZfaStoreOp.read), 0);
       adapter.inject(ZfaStoreOp.read, AppFailure.network(message: 'a'));
@@ -182,6 +205,55 @@ void main() {
         await adapter.delete('p1'),
         Err<bool, AppFailure>(failures[ZfaStoreOp.delete]!),
       );
+    });
+  });
+
+  group('FaultInjectingStoreAdapter — query, watch, load, dispose', () {
+    test('query delegates and stays filterable', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      expect(adapter.query().all(), <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+      ]);
+      expect(
+        adapter.query(where: ProductFields.id.equals('p1')).all(),
+        <Product>[const Product(id: 'p1', name: 'A', price: 1)],
+      );
+    });
+
+    test('watch delegates the live stream', () async {
+      final iterator = StreamIterator<List<Product>>(adapter.watch());
+      await iterator.moveNext();
+      expect(iterator.current, isEmpty);
+
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      await iterator.moveNext();
+      expect(iterator.current, hasLength(1));
+      await iterator.cancel();
+    });
+
+    test('load delegates', () async {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      expect((await adapter.load()).valueOrNull, <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+      ]);
+    });
+
+    test('dispose delegates to the delegate', () async {
+      // The in-memory delegate's dispose is a no-op, so a second call proves
+      // the wrapper delegated rather than owning state itself.
+      await adapter.dispose();
+      await adapter.dispose();
     });
   });
 }

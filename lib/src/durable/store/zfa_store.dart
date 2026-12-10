@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
@@ -52,6 +54,12 @@ final class ZfaStore {
   final Object _owner;
   final ZfaSignal<int> _revision;
 
+  /// Detachable subscriptions to [revision], registered through [onChange].
+  ///
+  /// A separate list, not the signal graph: a [ZfaEffect] re-runs on change but
+  /// has no detach, so a cancelled watch would stay subscribed forever.
+  final List<void Function()> _changeListeners = <void Function()>[];
+
   /// Buckets are keyed by `(typeName, principal-key field name)`, not by
   /// [ZorphyEntityDescriptor.typeName] alone.
   ///
@@ -99,6 +107,26 @@ final class ZfaStore {
   /// exposed so a host can key derived caches off it or assert a mutation
   /// happened without diffing the whole store.
   int get revision => _revision.value;
+
+  /// Registers [listener] to run after every mutation that bumps [revision],
+  /// returning a function that removes it again.
+  ///
+  /// The detachable subscription a live view needs ([ZfaStoreAdapter.watch]): a
+  /// [ZfaEffect] re-runs on change but cannot be detached, so a cancelled watch
+  /// would stay subscribed to the store forever. The remover is idempotent.
+  /// Listeners run in registration order after the mutation's signal
+  /// notifications, and the list is snapshotted per mutation, so a listener may
+  /// add or remove listeners (itself included) without disturbing the current
+  /// dispatch. A listener that throws is reported to the current zone and does
+  /// not abort the remaining listeners: the mutation it observed has already
+  /// been applied, so escaping from the mutating call would report a failure
+  /// that did not happen.
+  void Function() onChange(void Function() listener) {
+    _changeListeners.add(listener);
+    return () {
+      _changeListeners.remove(listener);
+    };
+  }
 
   /// Inserts or replaces [entity], keyed by its principal key, and notifies
   /// subscribers.
@@ -400,6 +428,24 @@ final class ZfaStore {
   ZfaSignal<int> _typeRevisionFor(String typeName) =>
       _typeRevisions.putIfAbsent(typeName, () => ZfaSignal<int>(_owner, 0));
 
+  /// Runs every [onChange] listener after a mutation's signal notifications.
+  ///
+  /// The list is snapshotted per mutation, so a listener may add or remove
+  /// listeners (itself included) without disturbing the current dispatch, and a
+  /// listener that throws is reported to the current zone rather than escaping:
+  /// the mutation it observed has already been applied, so failing the mutating
+  /// call would report a failure that did not happen.
+  void _dispatchChangeListeners() {
+    if (_changeListeners.isEmpty) return;
+    for (final listener in List<void Function()>.of(_changeListeners)) {
+      try {
+        listener();
+      } on Object catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
+    }
+  }
+
   /// Reads [key] without subscribing to anything — the seam every scoped
   /// subscription builds on.
   T? _rawRead<T extends ZorphyEntityBase>(
@@ -476,6 +522,7 @@ final class ZfaStore {
       _touchKey((bucket.$1, bucket.$2, key), next);
       _revision.value = next;
     });
+    _dispatchChangeListeners();
   }
 
   void _touchType(String typeName, int revision) {
@@ -516,6 +563,7 @@ final class ZfaStore {
       }
       _revision.value = next;
     });
+    _dispatchChangeListeners();
     return ZfaStoreMutation(
       revision: next,
       applied: batch._applied,

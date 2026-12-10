@@ -1,0 +1,211 @@
+import 'dart:async';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../../durable/store/zfa_store_adapter.dart';
+import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/result.dart';
+import 'harness.dart';
+
+/// Shared contract conformance suite for any [ZfaStoreAdapter] implementation
+/// (`InMemoryZfaStore`, the generated `<Mechanism><Entity>StoreAdapter`, ...).
+///
+/// The caller supplies the adapter factory and the entity vocabulary; every
+/// expectation is derived from [ZfaStoreAdapter.descriptor], so the suite runs
+/// unchanged against every backend and every entity type:
+///
+///  * [createAdapter] builds a fresh, empty adapter per test case;
+///  * [buildEntity] builds an entity for a seed, distinct seeds being distinct
+///    entities (distinct principal keys);
+///  * [buildPatch] builds a non-empty patch over the entity it receives;
+///  * [buildFilter] builds a filter matching exactly the entity it receives.
+void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
+  required ZfaConformanceHarness harness,
+  required ZfaStoreAdapter<T> Function() createAdapter,
+  required T Function(int seed) buildEntity,
+  required ZorphyPatch<T> Function(T entity) buildPatch,
+  required ZorphyFilter<T> Function(T entity) buildFilter,
+}) {
+  harness.group('ZfaStoreAdapter conformance suite', () {
+    /// Builds the adapter under test and, when the runner offers a teardown
+    /// hook, disposes it after the case: a backend holding real handles must
+    /// not leak one per test.
+    ZfaStoreAdapter<T> create() {
+      final adapter = createAdapter();
+      harness.addTearDown?.call(adapter.dispose);
+      return adapter;
+    }
+
+    List<T> sorted(ZfaStoreAdapter<T> adapter, Iterable<T> entities) {
+      final out = List<T>.of(entities);
+      out.sort(
+        (a, b) => adapter.descriptor
+            .principalKeyOf(a)
+            .toString()
+            .compareTo(adapter.descriptor.principalKeyOf(b).toString()),
+      );
+      return out;
+    }
+
+    harness.test('read of an absent key is a null success', () async {
+      final adapter = create();
+      final key = adapter.descriptor.principalKeyOf(buildEntity(0));
+      harness.expectNull(
+        _value(harness, await adapter.read(key), 'read'),
+        reason: 'reading an absent key must answer a null success',
+      );
+    });
+
+    harness.test('upsert round trips through read and readAll', () async {
+      final adapter = create();
+      final entity = buildEntity(0);
+      final upserted = _value(harness, await adapter.upsert(entity), 'upsert');
+      final read = _value(
+        harness,
+        await adapter.read(adapter.descriptor.principalKeyOf(entity)),
+        'read',
+      );
+      final all = _value(harness, await adapter.readAll(), 'readAll');
+      harness.expectEqual(
+        <Object?>[upserted, read, all],
+        <Object?>[
+          entity,
+          entity,
+          <T>[entity],
+        ],
+        reason: 'upsert, read and readAll must agree on the stored entity',
+      );
+    });
+
+    harness.test('patch applies to the stored entity', () async {
+      final adapter = create();
+      final before = buildEntity(0);
+      final patch = buildPatch(before);
+      final expected = adapter.descriptor.applyPatch(before, patch);
+      await adapter.upsert(before);
+      final patched = _value(
+        harness,
+        await adapter.patch(adapter.descriptor.principalKeyOf(before), patch),
+        'patch',
+      );
+      harness.expectEqual(
+        patched,
+        expected,
+        reason: 'patch must answer the patched entity',
+      );
+    });
+
+    harness.test('delete reports presence and removes the entity', () async {
+      final adapter = create();
+      final entity = buildEntity(0);
+      final key = adapter.descriptor.principalKeyOf(entity);
+      await adapter.upsert(entity);
+      final removed = _value(harness, await adapter.delete(key), 'delete');
+      final again = _value(harness, await adapter.delete(key), 'delete');
+      final read = _value(harness, await adapter.read(key), 'read');
+      harness.expectEqual(
+        <Object?>[removed, again, read],
+        <Object?>[true, false, null],
+        reason: 'delete must report presence once and remove the entity',
+      );
+    });
+
+    harness.test('load returns the stored entities', () async {
+      final adapter = create();
+      final first = buildEntity(0);
+      final second = buildEntity(1);
+      await adapter.upsert(first);
+      await adapter.upsert(second);
+      final loaded = _value(harness, await adapter.load(), 'load');
+      final all = _value(harness, await adapter.readAll(), 'readAll');
+      final expected = sorted(adapter, <T>[first, second]);
+      harness.expectEqual(
+        <Object?>[sorted(adapter, loaded), sorted(adapter, all)],
+        <Object?>[expected, expected],
+        reason: 'load must return the same entities readAll does',
+      );
+    });
+
+    harness.test('query returns every entity and honors where', () async {
+      final adapter = create();
+      final first = buildEntity(0);
+      final second = buildEntity(1);
+      // Inserted in reverse key order: a query that drops the ordering step
+      // (or the sort helper's) is then observable.
+      await adapter.upsert(second);
+      await adapter.upsert(first);
+      final all = adapter.query().all();
+      final filtered = adapter.query(where: buildFilter(first)).all();
+      harness.expectEqual(
+        <Object?>[sorted(adapter, all), filtered],
+        <Object?>[
+          sorted(adapter, <T>[first, second]),
+          <T>[first],
+        ],
+        reason: 'query must return every entity and where must filter it',
+      );
+    });
+
+    harness.test('watch emits the current list then every mutation', () async {
+      final adapter = create();
+      final first = buildEntity(0);
+      final second = buildEntity(1);
+      await adapter.upsert(first);
+      final events = <List<T>>[];
+      final subscription = adapter.watch().listen(events.add);
+      await adapter.upsert(second);
+      await adapter.delete(adapter.descriptor.principalKeyOf(first));
+      final _ = await Future<void>.delayed(Duration.zero);
+      harness.expectEqual(
+        events.map((event) => sorted(adapter, event)).toList(),
+        <List<T>>[
+          <T>[first],
+          sorted(adapter, <T>[first, second]),
+          <T>[second],
+        ],
+        reason: 'watch must emit on listen and after every mutation',
+      );
+      await subscription.cancel();
+    });
+
+    harness.test('watch honors where on every emission', () async {
+      final adapter = create();
+      final first = buildEntity(0);
+      final second = buildEntity(1);
+      await adapter.upsert(first);
+      await adapter.upsert(second);
+      final events = <List<T>>[];
+      final subscription = adapter
+          .watch(where: buildFilter(first))
+          .listen(events.add);
+      await adapter.upsert(first);
+      final _ = await Future<void>.delayed(Duration.zero);
+      harness.expectEqual(events, <List<T>>[
+        <T>[first],
+        <T>[first],
+      ], reason: 'watch must emit the filtered list on listen and on change');
+      await subscription.cancel();
+    });
+
+    harness.test('dispose completes and is idempotent', () async {
+      final adapter = create();
+      await adapter.dispose();
+      await adapter.dispose();
+    });
+  });
+}
+
+/// The value of a successful [result], failing the current test with
+/// [operation]'s name when it is an [Err].
+V _value<V>(
+  ZfaConformanceHarness harness,
+  Result<V, AppFailure> result,
+  String operation,
+) {
+  harness.expectEqual(
+    result.isOk,
+    true,
+    reason: '$operation must succeed, got ${result.errorOrNull}',
+  );
+  return result.valueOrNull as V;
+}

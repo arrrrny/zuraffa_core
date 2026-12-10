@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -426,6 +428,117 @@ void main() {
         store.read<Product>(ProductDescriptor.instance, 'p1'),
         const Product(id: 'p1', name: 'A', price: 1),
       );
+    });
+  });
+
+  group('InMemoryZfaStore — query, watch, load and dispose', () {
+    setUp(() {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p2', name: 'B', price: 2),
+      );
+    });
+
+    test('query with no filter returns every entity of the type', () {
+      expect(adapter.query().all(), <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+        const Product(id: 'p2', name: 'B', price: 2),
+      ]);
+    });
+
+    test('query with a where filter returns only matching entities', () {
+      final filter = ProductFields.id.equals('p2');
+      expect(adapter.query(where: filter).all(), <Product>[
+        const Product(id: 'p2', name: 'B', price: 2),
+      ]);
+    });
+
+    test('watch emits the current entities on listen', () async {
+      final iterator = StreamIterator<List<Product>>(adapter.watch());
+      await iterator.moveNext();
+      expect(iterator.current, <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+        const Product(id: 'p2', name: 'B', price: 2),
+      ]);
+      await iterator.cancel();
+    });
+
+    test('watch emits again after every store mutation', () async {
+      final iterator = StreamIterator<List<Product>>(adapter.watch());
+      await iterator.moveNext();
+
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p3', name: 'C', price: 3),
+      );
+      await iterator.moveNext();
+      expect(iterator.current, hasLength(3));
+
+      store.delete<Product>(ProductDescriptor.instance, 'p1');
+      await iterator.moveNext();
+      expect(iterator.current, <Product>[
+        const Product(id: 'p2', name: 'B', price: 2),
+        const Product(id: 'p3', name: 'C', price: 3),
+      ]);
+      await iterator.cancel();
+    });
+
+    test('watch applies the where filter to every emission', () async {
+      final filter = ProductFields.id.equals('p1');
+      final iterator = StreamIterator<List<Product>>(
+        adapter.watch(where: filter),
+      );
+      await iterator.moveNext();
+      expect(iterator.current, <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+      ]);
+
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A2', price: 10),
+      );
+      await iterator.moveNext();
+      expect(iterator.current, <Product>[
+        const Product(id: 'p1', name: 'A2', price: 10),
+      ]);
+      await iterator.cancel();
+    });
+
+    test('cancelling a watch detaches it from the store', () async {
+      final events = <List<Product>>[];
+      final subscription = adapter.watch().listen(events.add);
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+
+      await subscription.cancel();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p3', name: 'C', price: 3),
+      );
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+    });
+
+    test('a watch stream is single-subscription', () async {
+      final stream = adapter.watch();
+      final first = stream.listen((_) {});
+      expect(() => stream.listen((_) {}), throwsStateError);
+      await first.cancel();
+    });
+
+    test('load returns every entity like readAll', () async {
+      final loaded = await adapter.load();
+      final all = await adapter.readAll();
+      expect(loaded.valueOrNull, all.valueOrNull);
+    });
+
+    test('dispose completes and is idempotent', () async {
+      await adapter.dispose();
+      await adapter.dispose();
     });
   });
 }

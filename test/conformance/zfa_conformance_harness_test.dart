@@ -1,5 +1,11 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/testing.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../unit/store/fixtures.dart';
 
 /// A [ZfaConformanceHarness] whose assertions record what they were asked
 /// instead of judging it, so the harness's own convenience helpers can be
@@ -146,6 +152,58 @@ void main() {
       expect(rec.calls, <List<Object?>>[
         <Object?>[2, 3, 'two checkpoints were saved'],
       ]);
+    });
+  });
+
+  // The suite's `create()` disposes every adapter it builds, through the
+  // runner's teardown hook, so a backend holding real handles does not leak one
+  // per case. That registration is a void call, so a mutant that deletes it
+  // changes nothing unless a test counts what the suite registered — which is
+  // what this does: one teardown, run, per case it ran.
+  group('the adapter suite disposes what it creates', () {
+    test('every executed case registers exactly one adapter teardown', () async {
+      final teardowns = <FutureOr<void> Function()>[];
+      final bodies = <FutureOr<void> Function()>[];
+      final runner = ZfaConformanceHarness(
+        group: (description, body) => body(),
+        test: (description, body) => bodies.add(body),
+        expectEqual: (actual, expected, {reason}) {},
+        fail: (message) => throw TestFailure(message),
+        addTearDown: teardowns.add,
+      );
+
+      runStoreAdapterConformanceSuite<Product>(
+        harness: runner,
+        createAdapter: () => InMemoryZfaStore<Product>(
+          store: ZfaStore(
+            registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+              ProductDescriptor.instance,
+            ]),
+          ),
+          descriptor: ProductDescriptor.instance,
+        ),
+        buildEntity: (seed) =>
+            Product(id: 'p-$seed', name: 'product-$seed', price: seed + 0.5),
+        buildPatch: (entity) =>
+            ProductPatch(<String, Object?>{'name': '${entity.name}-patched'}),
+        buildFilter: (entity) => ProductFields.id.equals(entity.id),
+      );
+
+      expect(bodies, isNotEmpty, reason: 'the suite must register its cases');
+      for (final body in bodies) {
+        await body();
+      }
+      expect(
+        teardowns,
+        hasLength(bodies.length),
+        reason:
+            'each case builds its own adapter, so each must hand its disposal '
+            'to the runner',
+      );
+      // The callbacks are real disposals, not empty registrations.
+      for (final teardown in teardowns) {
+        await teardown();
+      }
     });
   });
 }

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import 'zfa_query.dart';
 import 'zfa_store_adapter.dart';
 
 /// A [ZfaStoreAdapter] that surfaces queued faults as typed [AppFailure]s
@@ -82,6 +85,30 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase>
     if (fault != null) return Result<bool, AppFailure>.err(fault);
     return delegate.delete(key);
   }
+
+  /// Delegated unfaulted: a query is a synchronous read handle, not a
+  /// [Result]-returning operation, so [ZfaStoreOp] has nothing to arm.
+  @override
+  ZfaQuery<T> query({ZorphyFilter<T>? where}) => delegate.query(where: where);
+
+  /// Delegated unfaulted: [ZfaStoreOp] arms a typed [AppFailure] for the
+  /// [Result]-returning operations only, and a stream is not one.
+  @override
+  Stream<List<T>> watch({ZorphyFilter<T>? where}) =>
+      delegate.watch(where: where);
+
+  /// Consumes a queued [ZfaStoreOp.readAll] fault, exactly like [readAll]:
+  /// [load] is the async face of the same whole-type read and returns the same
+  /// [Result] shape, so a fault armed for one surfaces through the other.
+  @override
+  Future<Result<List<T>, AppFailure>> load() async {
+    final fault = _take(ZfaStoreOp.readAll);
+    if (fault != null) return Result<List<T>, AppFailure>.err(fault);
+    return delegate.load();
+  }
+
+  @override
+  Future<void> dispose() => delegate.dispose();
 
   /// Dequeues the next fault armed for [op], or `null` when none is.
   AppFailure? _take(ZfaStoreOp op) {

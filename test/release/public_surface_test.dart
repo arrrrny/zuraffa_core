@@ -435,6 +435,7 @@ void main() {
         'runIdempotencyStorageConformanceSuite',
         'runJournalStorageConformanceSuite',
         'runOutboxStorageConformanceSuite',
+        'runStoreAdapterConformanceSuite',
         'runTaskStorageConformanceSuite',
       });
 
@@ -445,6 +446,7 @@ void main() {
       expect(testing.runIdempotencyStorageConformanceSuite, isNotNull);
       expect(testing.runJournalStorageConformanceSuite, isNotNull);
       expect(testing.runOutboxStorageConformanceSuite, isNotNull);
+      expect(testing.runStoreAdapterConformanceSuite, isNotNull);
 
       // The suite library must stay free of runner coupling and of every
       // runtime type: the backends it exercises are supplied by the caller.

@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/testing.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../unit/store/fixtures.dart';
 
 /// Owner the fixtures in THIS file are seeded under.
 const String _owner = 'conformance-owner';
@@ -220,6 +224,31 @@ abstract final class _On {
   static const outboxReopen =
       'ZfaOutboxStorage conformance suite persists pending entries and '
       'delivered tombstones across handle close and reopen';
+}
+
+/// The [ZfaStoreAdapter] suite-test names each adapter clause is pinned by.
+abstract final class _OnStore {
+  static const readAbsent =
+      'ZfaStoreAdapter conformance suite read of an absent key is a null '
+      'success';
+  static const upsert =
+      'ZfaStoreAdapter conformance suite upsert round trips through read and '
+      'readAll';
+  static const patch =
+      'ZfaStoreAdapter conformance suite patch applies to the stored entity';
+  static const delete =
+      'ZfaStoreAdapter conformance suite delete reports presence and removes '
+      'the entity';
+  static const load =
+      'ZfaStoreAdapter conformance suite load returns the stored entities';
+  static const query =
+      'ZfaStoreAdapter conformance suite query returns every entity and '
+      'honors where';
+  static const watch =
+      'ZfaStoreAdapter conformance suite watch emits the current list then '
+      'every mutation';
+  static const watchFiltered =
+      'ZfaStoreAdapter conformance suite watch honors where on every emission';
 }
 
 void main() {
@@ -1733,6 +1762,104 @@ void main() {
         expect(rejected, isEmpty);
       },
     );
+  });
+
+  group('ZfaStoreAdapter — the suite rejects a backend that', () {
+    Future<Set<String>> run(_StoreBreak breakage) => _rejections(
+      (recorder) => runStoreAdapterConformanceSuite<Product>(
+        harness: recorder.harness,
+        createAdapter: () => _BrokenStoreAdapter<Product>(
+          InMemoryZfaStore<Product>(
+            store: ZfaStore(
+              registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+                ProductDescriptor.instance,
+              ]),
+            ),
+            descriptor: ProductDescriptor.instance,
+          ),
+          breakage,
+          () => _product(0),
+        ),
+        buildEntity: _product,
+        buildPatch: _productPatch,
+        buildFilter: _productFilter,
+      ),
+    );
+
+    test('returns an entity for an absent key', () async {
+      _expectRejected(
+        await run(_StoreBreak.readAbsentAsPresent),
+        'returns an entity for an absent key',
+        expected: [_OnStore.readAbsent],
+      );
+    });
+
+    // The failure result is what pins the suite's own unwrap helper: an Err on
+    // a nullable read passes the null assertion when the helper stops checking
+    // `isOk`, so only a rejecting runtime assertion catches it.
+    test('answers an Err for a read', () async {
+      _expectRejected(
+        await run(_StoreBreak.readFails),
+        'answers an Err for a read',
+        expected: [_OnStore.readAbsent],
+      );
+    });
+
+    test('returns an empty readAll', () async {
+      _expectRejected(
+        await run(_StoreBreak.readAllEmpty),
+        'returns an empty readAll',
+        expected: [_OnStore.upsert],
+      );
+    });
+
+    test('answers the unpatched entity', () async {
+      _expectRejected(
+        await run(_StoreBreak.patchUnchanged),
+        'answers the unpatched entity',
+        expected: [_OnStore.patch],
+      );
+    });
+
+    test('reports a delete it did not perform', () async {
+      _expectRejected(
+        await run(_StoreBreak.deleteKeeps),
+        'reports a delete it did not perform',
+        expected: [_OnStore.delete],
+      );
+    });
+
+    test('returns an empty load', () async {
+      _expectRejected(
+        await run(_StoreBreak.loadEmpty),
+        'returns an empty load',
+        expected: [_OnStore.load],
+      );
+    });
+
+    test('ignores the where filter in query', () async {
+      _expectRejected(
+        await run(_StoreBreak.queryIgnoresFilter),
+        'ignores the where filter in query',
+        expected: [_OnStore.query],
+      );
+    });
+
+    test('omits the initial watch emission', () async {
+      _expectRejected(
+        await run(_StoreBreak.watchInitialMissing),
+        'omits the initial watch emission',
+        expected: [_OnStore.watch],
+      );
+    });
+
+    test('ignores the where filter in watch', () async {
+      _expectRejected(
+        await run(_StoreBreak.watchIgnoresFilter),
+        'ignores the where filter in watch',
+        expected: [_OnStore.watchFiltered],
+      );
+    });
   });
 }
 
@@ -7251,4 +7378,120 @@ final class _SeedsFreshOutbox implements ZfaOutboxStorage {
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+}
+
+// ---------------------------------------------------------------------------
+// ZfaStoreAdapter
+// ---------------------------------------------------------------------------
+
+Product _product(int seed) =>
+    Product(id: 'p-$seed', name: 'product-$seed', price: seed + 0.5);
+
+ZorphyPatch<Product> _productPatch(Product entity) =>
+    ProductPatch(<String, Object?>{'name': '${entity.name}-patched'});
+
+ZorphyFilter<Product> _productFilter(Product entity) =>
+    ProductFields.id.equals(entity.id);
+
+/// The one clause a [_BrokenStoreAdapter] breaks.
+enum _StoreBreak {
+  readAbsentAsPresent,
+  readFails,
+  readAllEmpty,
+  patchUnchanged,
+  deleteKeeps,
+  loadEmpty,
+  queryIgnoresFilter,
+  watchInitialMissing,
+  watchIgnoresFilter,
+}
+
+/// A [ZfaStoreAdapter] that delegates to a correct in-memory adapter and breaks
+/// exactly one clause named by [_breakage].
+final class _BrokenStoreAdapter<T extends ZorphyEntityBase>
+    implements ZfaStoreAdapter<T> {
+  _BrokenStoreAdapter(this._inner, this._breakage, this._sample);
+
+  final ZfaStoreAdapter<T> _inner;
+  final _StoreBreak _breakage;
+  final T Function() _sample;
+
+  @override
+  ZorphyEntityDescriptor<T> get descriptor => _inner.descriptor;
+
+  @override
+  Future<Result<T?, AppFailure>> read(Object key) async {
+    if (_breakage == _StoreBreak.readFails) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(message: 'read refused'),
+      );
+    }
+    final result = await _inner.read(key);
+    if (_breakage == _StoreBreak.readAbsentAsPresent) {
+      return result.map((value) => value ?? _sample());
+    }
+    return result;
+  }
+
+  @override
+  Future<Result<List<T>, AppFailure>> readAll() async {
+    if (_breakage == _StoreBreak.readAllEmpty) {
+      return Result<List<T>, AppFailure>.ok(<T>[]);
+    }
+    return _inner.readAll();
+  }
+
+  @override
+  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) =>
+      _inner.decode(raw);
+
+  @override
+  Future<Result<T, AppFailure>> upsert(T entity) => _inner.upsert(entity);
+
+  @override
+  Future<Result<T, AppFailure>> patch(Object key, ZorphyPatch<T> patch) async {
+    if (_breakage == _StoreBreak.patchUnchanged) {
+      final result = await _inner.read(key);
+      return result.map((value) => value as T);
+    }
+    return _inner.patch(key, patch);
+  }
+
+  @override
+  Future<Result<bool, AppFailure>> delete(Object key) async {
+    if (_breakage == _StoreBreak.deleteKeeps) {
+      return Result<bool, AppFailure>.ok(true);
+    }
+    return _inner.delete(key);
+  }
+
+  @override
+  Future<Result<List<T>, AppFailure>> load() async {
+    if (_breakage == _StoreBreak.loadEmpty) {
+      return Result<List<T>, AppFailure>.ok(<T>[]);
+    }
+    return _inner.load();
+  }
+
+  @override
+  ZfaQuery<T> query({ZorphyFilter<T>? where}) {
+    if (_breakage == _StoreBreak.queryIgnoresFilter) {
+      return _inner.query();
+    }
+    return _inner.query(where: where);
+  }
+
+  @override
+  Stream<List<T>> watch({ZorphyFilter<T>? where}) {
+    if (_breakage == _StoreBreak.watchInitialMissing) {
+      return _inner.watch(where: where).skip(1);
+    }
+    if (_breakage == _StoreBreak.watchIgnoresFilter) {
+      return _inner.watch();
+    }
+    return _inner.watch(where: where);
+  }
+
+  @override
+  Future<void> dispose() => _inner.dispose();
 }

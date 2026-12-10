@@ -96,6 +96,7 @@
     <file>lib/src/testing/conformance/idempotency_suite.dart</file>
     <file>lib/src/testing/conformance/journal_suite.dart</file>
     <file>lib/src/testing/conformance/outbox_suite.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite.dart</file>
     <file>lib/src/testing/conformance/task_suite.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
     <file>lib/testing.dart</file>
