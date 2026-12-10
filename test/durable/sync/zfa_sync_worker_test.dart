@@ -405,7 +405,7 @@ void main() {
       // recorded delivery is the proof that lib's `.flush(` ran — an
       // assertion, not a grep over `lib/`.
       expect(storage.deliveredEntryIds, hasLength(1));
-      expect(storage.deliveredEntryIds.single, endsWith('["id","d1"]]'));
+      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
     });
 
     test('a failing flush keeps the pending set intact and returns the typed '
@@ -662,7 +662,7 @@ void main() {
       await pumpEventQueue();
 
       expect(await outbox.pendingCount, 0);
-      expect(storage.deliveredEntryIds.single, endsWith('["id","d1"]]'));
+      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
 
       // The subscription dies with the worker, so an outbox that outlives it is
       // no longer drained behind the caller's back.
@@ -752,7 +752,7 @@ void main() {
       expect(pushed, <String, Object?>{'title': 'A', 'body': 'remote'});
       // Retiring happens after the push: the queue holds the entry until the
       // transport accepted it.
-      expect(storage.deliveredEntryIds.single, endsWith('["id","d1"]]'));
+      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
       expect(await outbox.pendingCount, 0);
     });
 

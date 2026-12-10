@@ -186,22 +186,25 @@ void main() {
     });
   });
 
-  group('zfaOutboxKeyDigest', () {
-    test('canonicalises a key by sorted name, so key-map order is not part of '
-        'the key', () {
-      // The exact wire form a generated backend must reproduce: a backend that
-      // spelled the digest differently from the outbox that wrote the entry
-      // would serve findByKey misses for keys that are queued.
+  group('the outbox key digest (zfaPrincipalKeyWireDigest)', () {
+    test('is the kernel canonical key text: sorted by name, every value '
+        'kind-tagged, so key-map order is not part of the key', () {
+      // The exact wire form a backend must reproduce to serve findByKey for a
+      // key the outbox queued: the one digest the kernel keys rows by, so an
+      // outbox row, a store bucket and a link frame cannot disagree.
       expect(
-        zfaOutboxKeyDigest(<String, Object?>{'tenantId': 't1', 'id': 'ord1'}),
-        '[["id","ord1"],["tenantId","t1"]]',
+        zfaPrincipalKeyWireDigest(<String, Object?>{
+          'tenantId': 't1',
+          'id': 'ord1',
+        }),
+        'm{"id":s"ord1","tenantId":s"t1"}',
       );
       expect(
-        zfaOutboxKeyDigest(<String, Object?>{'id': 'ord1'}),
-        '[["id","ord1"]]',
+        zfaPrincipalKeyWireDigest(<String, Object?>{'id': 'ord1'}),
+        'm{"id":s"ord1"}',
       );
       // A key with no fields is a stable digest, not a crash.
-      expect(zfaOutboxKeyDigest(const <String, Object?>{}), '[]');
+      expect(zfaPrincipalKeyWireDigest(const <String, Object?>{}), 'm{}');
     });
 
     test('is injective: separator characters inside a name or value cannot '
@@ -210,12 +213,27 @@ void main() {
       // to share a digest and findByKey could serve one entity's entry to
       // another entity's enqueue.
       expect(
-        zfaOutboxKeyDigest(<String, Object?>{'a': 'x&b=y'}),
-        isNot(zfaOutboxKeyDigest(<String, Object?>{'a': 'x', 'b': 'y'})),
+        zfaPrincipalKeyWireDigest(<String, Object?>{'a': 'x&b=y'}),
+        isNot(zfaPrincipalKeyWireDigest(<String, Object?>{'a': 'x', 'b': 'y'})),
       );
       expect(
-        zfaOutboxKeyDigest(<String, Object?>{'a=b': 'v'}),
-        isNot(zfaOutboxKeyDigest(<String, Object?>{'a': 'b=v'})),
+        zfaPrincipalKeyWireDigest(<String, Object?>{'a=b': 'v'}),
+        isNot(zfaPrincipalKeyWireDigest(<String, Object?>{'a': 'b=v'})),
+      );
+    });
+
+    test('tags the value kind, so an int key and the same-looking String key '
+        'are different keys', () {
+      // Stringifying the values made the row `1` and the row `'1'` one key, so
+      // an edit of either replaced the other's queued entry.
+      expect(
+        zfaPrincipalKeyWireDigest(<String, Object?>{'n': 1}),
+        isNot(zfaPrincipalKeyWireDigest(<String, Object?>{'n': '1'})),
+      );
+      expect(zfaPrincipalKeyWireDigest(<String, Object?>{'n': 1}), 'm{"n":i1}');
+      expect(
+        zfaPrincipalKeyWireDigest(<String, Object?>{'n': '1'}),
+        'm{"n":s"1"}',
       );
     });
   });

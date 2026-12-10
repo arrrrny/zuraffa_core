@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
@@ -72,34 +70,6 @@ ZorphyBoundaryResult<ZfaOutboxEntry> zfaDecodeOutboxEntry(
     ? ZfaOutboxEntry.fromWire(wire)
     : ZfaOutboxEntry.fromWire(<String, Object?>{...wire, 'attemptCount': 0});
 
-/// The canonical digest of an entity key, as [ZfaOutboxStorage.findByKey]
-/// indexes it (ZFC-C1, #153).
-///
-/// Two wire maps describing the same key produce the same digest whatever
-/// their insertion order, because the components are sorted by name — the key
-/// index is a *set* comparison, not a map comparison, so a backend can hold one
-/// O(1) row per key instead of scanning the whole queue. It is the same
-/// canonicalisation [ZfaSyncOutbox] folds into an entry id, so an entry's id and
-/// its key row can never disagree about what the key is.
-///
-/// The encoding is unambiguous: each name and value is a JSON string (or
-/// scalar) inside a JSON pair array, never a raw `name=value` joined by `&`, so
-/// two different key maps can never render the same digest. A separator-joined
-/// form escapes neither side and collides (`{'a': 'x&b=y'}` with
-/// `{'a': 'x', 'b': 'y'}`, `{'a=b': 'v'}` with `{'a': 'b=v'}`), and a collision
-/// makes [ZfaSyncOutbox.enqueue] compose one entity's patch onto another
-/// entity's queued entry.
-///
-/// `zuraffa_core` owns it rather than each backend because the digest is part
-/// of the contract: a generated backend that spelled a key differently from the
-/// outbox that wrote it would serve `findByKey` misses for keys that are queued.
-String zfaOutboxKeyDigest(Map<String, Object?> keyWire) {
-  final keys = keyWire.keys.toList()..sort();
-  return jsonEncode(<Object?>[
-    for (final key in keys) <Object?>[key, keyWire[key]],
-  ]);
-}
-
 /// Persistence contract for pending entity mutations awaiting sync.
 ///
 /// Every read is keyed or bounded, never a whole-queue scan-and-rewrite: an
@@ -124,7 +94,7 @@ abstract interface class ZfaOutboxStorage {
   /// The pending entry keyed by [entityType] and [entityKeyWire], or `null`
   /// when nothing is queued for it.
   ///
-  /// [entityKeyWire] is compared by [zfaOutboxKeyDigest], so key-map order is
+  /// [entityKeyWire] is compared by [zfaPrincipalKeyWireDigest], so key-map order is
   /// irrelevant and a backend can serve this from an index in O(1). The entry
   /// type discriminates: two entity types may share a key.
   Future<ZfaOutboxEntry?> findByKey(
@@ -200,14 +170,14 @@ final class InMemoryOutboxStorage implements ZfaOutboxStorage {
     final previous = _pending[entry.entryId];
     if (previous != null) {
       final previousKeys = _entryIdByKey[previous.entityType];
-      previousKeys?.remove(zfaOutboxKeyDigest(previous.entityKeyWire));
+      previousKeys?.remove(zfaPrincipalKeyWireDigest(previous.entityKeyWire));
       if (previousKeys != null && previousKeys.isEmpty) {
         _entryIdByKey.remove(previous.entityType);
       }
     }
     _pending[entry.entryId] = entry;
     final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};
-    byKey[zfaOutboxKeyDigest(entry.entityKeyWire)] = entry.entryId;
+    byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
   }
 
   @override
@@ -216,7 +186,7 @@ final class InMemoryOutboxStorage implements ZfaOutboxStorage {
     Map<String, Object?> entityKeyWire,
   ) async {
     final entryId =
-        _entryIdByKey[entityType]?[zfaOutboxKeyDigest(entityKeyWire)];
+        _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
     if (entryId == null) return null;
     // The index row is dropped together with the entry it names
     // ([markDelivered]), so a row that is present always names a queued entry:
@@ -241,7 +211,7 @@ final class InMemoryOutboxStorage implements ZfaOutboxStorage {
     final entry = _pending.remove(entryId);
     if (entry != null) {
       _entryIdByKey[entry.entityType]?.remove(
-        zfaOutboxKeyDigest(entry.entityKeyWire),
+        zfaPrincipalKeyWireDigest(entry.entityKeyWire),
       );
     }
   }
@@ -870,12 +840,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
 
   /// The id an enqueue under [requestId] mints for [keyWire].
   ///
-  /// The key half is [zfaOutboxKeyDigest], the same canonicalisation the
+  /// The key half is [zfaPrincipalKeyWireDigest], the same canonicalisation the
   /// storage's key index uses, never the key values stringified:
   /// `'${keyWire[k]}'` made an `int` key and the same-looking `String` key one
   /// id, so an edit of the row `1` replaced the queued edit of the row `'1'`.
   /// The digest is injective on the wire, so distinct keys keep distinct ids
   /// and equal keys keep one.
   static String _entryIdFor(String requestId, Map<String, Object?> keyWire) =>
-      '$requestId:${zfaOutboxKeyDigest(keyWire)}';
+      '$requestId:${zfaPrincipalKeyWireDigest(keyWire)}';
 }
