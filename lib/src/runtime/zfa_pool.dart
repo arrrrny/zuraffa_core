@@ -3,39 +3,10 @@ import 'dart:collection';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import 'failure/app_failure.dart';
+import 'failure/result.dart';
+
 part 'zfa_pool.zorphy.dart';
-
-/// Typed failure thrown when a [ZfaPool] is misused (invalid configuration or
-/// acquisition after [ZfaPool.close]).
-///
-/// Sealed by default (AGENTS.md rule 3): the two concrete leaves are the only
-/// ways a pool rejects work, so a caller can switch on the exact reason.
-///
-/// Hand-written because it is a throwable that `implements Exception`, which is
-/// not a value archetype: it is thrown and caught, never wire-encoded.
-sealed class ZfaPoolFailure implements Exception {
-  final String message;
-
-  const ZfaPoolFailure(this.message);
-
-  @override
-  String toString() => '$runtimeType: $message';
-}
-
-/// Thrown when [ZfaPool.withResource] or [ZfaPool.withResources] is invoked
-/// after [ZfaPool.close] has been called.
-final class ZfaPoolClosedFailure extends ZfaPoolFailure {
-  const ZfaPoolClosedFailure()
-    : super('Cannot acquire a resource from a closed ZfaPool.');
-}
-
-/// Thrown when a [ZfaPool] is constructed with `maxAllocated < 1`.
-final class ZfaPoolConfigurationFailure extends ZfaPoolFailure {
-  final int maxAllocated;
-
-  const ZfaPoolConfigurationFailure(this.maxAllocated)
-    : super('ZfaPool maxAllocated must be >= 1, got $maxAllocated.');
-}
 
 /// Point-in-time admission metrics for a [ZfaPool].
 ///
@@ -62,16 +33,34 @@ class $ZfaPoolStats {
 ///
 /// A durable [ZfaTask] may hold a pool to bound the concurrency of its phases;
 /// the pool is ephemeral execution and lives in the runtime domain (ZFC-024).
+///
+/// ## Failures are values, not throws
+///
+/// Every `Future`-returning method answers on the [Result] channel, so a
+/// consumer written against `Result` everywhere else never needs a try/catch
+/// around the pool (zuraffa_core#155):
+///
+/// - work offered to a closed pool is
+///   `AppFailure.policyDenied(code: 'pool.closed')` — no acquisition, no
+///   dispatch;
+/// - a callback that throws is normalized through [AppFailure.from] (an
+///   already-typed [AppFailure] is kept as-is);
+/// - [close] is a `Future<void>` and cannot fail.
+///
+/// Construction is the one place a misuse still throws: `maxAllocated < 1`
+/// cannot admit a single resource, so it is an [ArgumentError] at the call
+/// site — the allowlisted construction-time throw recorded in
+/// `docs/migration-v7-usecase-to-v8.md` §4.
 final class ZfaPool {
   final int _maxAllocated;
-  final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
+  final Queue<Completer<bool>> _waiters = Queue<Completer<bool>>();
   int _allocated = 0;
   bool _closed = false;
   Completer<void>? _closeCompleter;
 
   ZfaPool(int maxAllocated) : _maxAllocated = maxAllocated {
     if (maxAllocated < 1) {
-      throw ZfaPoolConfigurationFailure(maxAllocated);
+      throw ArgumentError.value(maxAllocated, 'maxAllocated', 'must be >= 1');
     }
   }
 
@@ -89,23 +78,45 @@ final class ZfaPool {
   /// Acquires one pool slot in FIFO order, runs [callback], and guarantees the
   /// slot is released on completion as well as on a synchronous or asynchronous
   /// throw.
-  Future<T> withResource<T>(FutureOr<T> Function() callback) async {
-    await _acquire();
+  ///
+  /// A closed pool answers `Err` with `code: 'pool.closed'` without running
+  /// [callback]; a callback that throws answers `Err` with the normalized
+  /// failure, and the slot is released either way.
+  Future<Result<T, AppFailure>> withResource<T>(
+    FutureOr<T> Function() callback,
+  ) async {
+    if (!await _acquire()) {
+      return Err<T, AppFailure>(_closedFailure);
+    }
     try {
-      return await Future<T>.sync(callback);
+      return Ok<T, AppFailure>(await Future<T>.sync(callback));
+    } on Object catch (error, stackTrace) {
+      return Err<T, AppFailure>(AppFailure.from(error, stackTrace));
     } finally {
       _release();
     }
   }
 
-  /// Executes [callbacks] through [withResource] and returns their results in
-  /// input order; if any callback throws, the returned future completes with
-  /// that error (all slots are still released).
-  Future<List<T>> withResources<T>(Iterable<FutureOr<T> Function()> callbacks) {
+  /// Executes [callbacks] through [withResource] and returns their values in
+  /// input order, or the first failure in input order. Every callback still
+  /// runs to completion, so a later callback's failure never short-circuits an
+  /// earlier one.
+  Future<Result<List<T>, AppFailure>> withResources<T>(
+    Iterable<FutureOr<T> Function()> callbacks,
+  ) async {
     final futures = callbacks
         .map((FutureOr<T> Function() callback) => withResource<T>(callback))
         .toList(growable: false);
-    return Future.wait<T>(futures);
+    final values = <T>[];
+    for (final result in await Future.wait<Result<T, AppFailure>>(futures)) {
+      switch (result) {
+        case Ok<T, AppFailure>(:final value):
+          values.add(value);
+        case Err<T, AppFailure>(:final failure):
+          return Err<List<T>, AppFailure>(failure);
+      }
+    }
+    return Ok<List<T>, AppFailure>(values);
   }
 
   /// Stops accepting new acquisitions and completes once all in-flight and
@@ -123,15 +134,22 @@ final class ZfaPool {
     return completer.future;
   }
 
-  Future<void> _acquire() {
+  /// The typed failure a closed pool answers with.
+  static AppFailure get _closedFailure => AppFailure.policyDenied(
+    message: 'Cannot acquire a resource from a closed ZfaPool.',
+    code: 'pool.closed',
+  );
+
+  /// Waits for one slot, answering `false` when the pool is already closed.
+  Future<bool> _acquire() {
     if (_closed) {
-      return Future<void>.error(const ZfaPoolClosedFailure());
+      return Future<bool>.value(false);
     }
     if (_allocated < _maxAllocated) {
       _allocated++;
-      return Future<void>.value();
+      return Future<bool>.value(true);
     }
-    final waiter = Completer<void>();
+    final waiter = Completer<bool>();
     _waiters.addLast(waiter);
     return waiter.future;
   }
@@ -139,7 +157,7 @@ final class ZfaPool {
   void _release() {
     if (_waiters.isNotEmpty) {
       final next = _waiters.removeFirst();
-      next.complete();
+      next.complete(true);
       return;
     }
     _allocated--;

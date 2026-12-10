@@ -75,7 +75,7 @@ call and run `AppFailure.from`. Keep that boundary in place.
 **`execute` is unchanged:** it still returns `Future<O>`. A use-case body does
 not construct a `Result`; `call()` owns the wrapping.
 
-## 4. The sibling classes keep their throwing contracts
+## 4. Throwing contracts: the sibling classes keep theirs, the pool converts
 
 | Class | `call()` returns | On an abort |
 |---|---|---|
@@ -87,6 +87,27 @@ not construct a `Result`; `call()` owns the wrapping.
 Only the async sibling converts. A sync call has no `Future` to carry an
 `Err`, and a stream surfaces the abort as a stream error. Wrap at the boundary
 if you need a `Result` from those.
+
+### `ZfaPool` converted too (zuraffa_core#155)
+
+`ZfaPool` used to *throw* its two failure types (`ZfaPoolClosedFailure`,
+`ZfaPoolConfigurationFailure`, and their `ZfaPoolFailure` base) out of
+`Future`-returning methods, which forced a hand-written try/catch around the
+one concurrency primitive in the kernel. Both types are retired:
+
+| Member | Before | Now |
+|---|---|---|
+| `withResource<T>` | `Future<T>`, throws on closed / rethrows the callback error | `Future<Result<T, AppFailure>>`; closed answers `Err(policyDenied(code: 'pool.closed'))`, a throwing callback answers `Err(AppFailure.from(error))` |
+| `withResources<T>` | `Future<List<T>>`, completes with the first error | `Future<Result<List<T>, AppFailure>>`; the first failing callback's `Err` is the answer |
+| `close()` | `Future<void>` | unchanged (and cannot fail) |
+| `ZfaPool(int)` | throws `ZfaPoolConfigurationFailure` below `1` | throws `ArgumentError.value(maxAllocated, 'maxAllocated', 'must be >= 1')` |
+
+**The allowlisted throw.** Construction is the one place the pool still throws,
+and deliberately: `maxAllocated < 1` cannot admit a single resource, so no
+`Future` exists to carry the `Err` — the same reasoning as
+`ZfaReactionBus(maxCascadeDepth: 0)`, which throws an `ArgumentError` from its
+own constructor. It is a wiring mistake at the call site, not a runtime
+condition. Every other pool failure is a value on the `Result` channel.
 
 ## 5. Downstream: what `zuraffa_codegen` emits
 

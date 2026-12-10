@@ -24,7 +24,17 @@ typedef ZfaReactionRunner = Future<Result<Object?, AppFailure>> Function(
 class ZfaReaction<I extends Object, O extends Object> {
   /// Creates a reaction named [reactionId] that maps `(input, output)` to the
   /// next intent.
-  const ZfaReaction({required this.reactionId, required this.toIntent});
+  ///
+  /// [maxDepth] bounds how many times THIS reaction may fire in one run
+  /// (`null` inherits [ZfaReactionBus.maxCascadeDepth]), and [retryKey] names
+  /// the field that makes each attempt of a legitimately recursive reaction
+  /// distinct (zuraffa_core#155).
+  const ZfaReaction({
+    required this.reactionId,
+    required this.toIntent,
+    this.maxDepth,
+    this.retryKey,
+  });
 
   /// The causal name of this hop; it is stamped on the child context and
   /// reported when a cycle is halted.
@@ -33,16 +43,35 @@ class ZfaReaction<I extends Object, O extends Object> {
   /// Maps a matched `(input, output)` pair to the next intent.
   final Object? Function(I input, O output) toIntent;
 
+  /// The most hops this reaction may fire in one [ZfaReactionBus.run], or
+  /// `null` to use the bus's [ZfaReactionBus.maxCascadeDepth].
+  final int? maxDepth;
+
+  /// Names what makes each attempt distinct, or `null` when a value-equal
+  /// intent means the chain re-entered a state it already occupied.
+  ///
+  /// A refresh-style reaction maps `(run, outcome)` to the next refresh intent,
+  /// which is *value-equal* to the one it just consumed whenever the intent is
+  /// a plain request — the bus would halt it as a cycle on the second firing.
+  /// With a `retryKey` the bus tracks the `(reaction, retryKey)` pair instead
+  /// of the intent, so each attempt is distinct as long as the key is.
+  final Object? Function(I input, O output)? retryKey;
+
   /// Whether this reaction handles the given runtime `(intent, output)` pair.
   bool matches(Object? intent, Object? output) => intent is I && output is O;
 
   /// Computes the next intent for a matched pair.
   Object? resolve(Object? intent, Object? output) =>
       toIntent(intent! as I, output! as O);
+
+  /// The identity this hop re-enters on: the declared [retryKey] when there is
+  /// one, otherwise the consumed intent itself (compared by value, as before).
+  Object? cycleKey(Object? intent, Object? output) =>
+      retryKey == null ? intent : retryKey!(intent! as I, output! as O);
 }
 
-/// A reaction that fired, together with the intent it consumed.
-typedef _Hop = ({ZfaReaction<Object, Object> reaction, Object? intent});
+/// A reaction that fired, together with the identity it re-enters on.
+typedef _Hop = ({ZfaReaction<Object, Object> reaction, Object? key});
 
 /// Event-driven choreography over a set of typed reactions (ZFC-005).
 ///
@@ -58,33 +87,42 @@ typedef _Hop = ({ZfaReaction<Object, Object> reaction, Object? intent});
 /// independent guards turn that into a typed [AppFailure.policyDenied] instead
 /// of an endless cascade:
 ///
-/// - **Cycle detection** — a reaction that fires again for an intent it has
+/// - **Cycle detection** — a reaction that fires again for an identity it has
 ///   already consumed has returned the chain to a state it occupied, so it
-///   would repeat forever: the bus halts with `code: 'reaction.cycle'`.
+///   would repeat forever: the bus halts with `code: 'reaction.cycle'`. The
+///   identity is the reaction's [ZfaReaction.cycleKey] — the consumed intent,
+///   unless the reaction declared a [ZfaReaction.retryKey].
 /// - **Depth guard** — the chain may not exceed [maxCascadeDepth] reaction
-///   hops; when a further hop would exceed it, the bus halts with
-///   `code: 'reaction.cycleDepth'`. The guard counts *fired hops*, so the
-///   handler always gets its first run: `maxCascadeDepth: 1` lets one reaction
-///   fire, and the hop that would be the second is refused instead of
-///   dispatched.
+///   hops, and no single reaction may fire more than its own
+///   [ZfaReaction.maxDepth] (which defaults to [maxCascadeDepth]); when a
+///   further hop would exceed either bound the bus halts with
+///   `code: 'reaction.cycleDepth'`, naming the reaction for the per-reaction
+///   bound. Both guards count *fired hops*, so the handler always gets its
+///   first run: `maxCascadeDepth: 1` lets one reaction fire, and the hop that
+///   would be the second is refused instead of dispatched.
 ///
-/// A reaction that fires again for a *different* intent is not a cycle: a
+/// A reaction that fires again for a *different* identity is not a cycle: a
 /// recursion that terminates (paging, tree walks) is legitimate, and the depth
 /// guard bounds it.
 ///
-/// ## Value equality
+/// ## Value equality and retry-style reactions
 ///
-/// Both guards identify intents by **value** (`==`), not by identity — the
+/// Cycle identity is compared by **value** (`==`), not by identity — the
 /// intent type decides what "the same intent" means. Two consequences:
 ///
 /// - A retry-style reaction that maps an intent back to a *value-equal* one
-///   (poll-until-ready, backoff, re-fetch) is halted as a cycle on its second
-///   firing even though each attempt is legitimate. A reaction that needs
-///   retries must make each attempt's intent distinct — carry the attempt
-///   count in the intent — so the chain is a recursion, not a cycle.
-/// - A reaction emitting a new-but-equal intent is caught as a cycle; one
-///   emitting a new instance of a type *without* `==` compares as
-///   always-different and is bounded by the depth guard alone.
+///   (poll-until-ready, backoff, re-fetch — the redesign's
+///   `ScrapeRunCompleted -> ScheduleNextRefresh` loop) would be halted as a
+///   cycle on its second firing even though each attempt is legitimate. It
+///   declares `retryKey: (intent, output) => output.attempt` — which field
+///   makes each attempt distinct — and the bus tracks `(reaction, retryKey)`
+///   instead, so the loop recurses to the reaction's own
+///   [ZfaReaction.maxDepth] and stops there (`zuraffa_core#155`). Without a
+///   `retryKey` the same reaction is halted on the second value-equal firing,
+///   exactly as before.
+/// - A reaction emitting a new-but-equal intent without a `retryKey` is caught
+///   as a cycle; one emitting a new instance of a type *without* `==` compares
+///   as always-different and is bounded by the depth guard alone.
 ///
 /// Cancellation, deadline and budget are enforced at every hop through
 /// [ZfaContext.throwIfCancelled]: a hop that would run through a done context is not
@@ -122,14 +160,33 @@ class ZfaReactionBus {
   ///
   /// [reactionId] names the hop; when omitted it defaults to
   /// `reaction-<registration index>`, so the ids of a fixed registration
-  /// sequence are deterministic.
+  /// sequence are deterministic. [maxDepth] bounds this reaction's own hops
+  /// (`null` inherits [maxCascadeDepth]) and [retryKey] declares which field
+  /// makes each attempt of a recursive reaction distinct — a refresh-style
+  /// reaction passes `retryKey: (run, out) => out.attempt` and is then no
+  /// longer halted as a cycle (zuraffa_core#155).
+  ///
+  /// [maxDepth] must allow at least one hop, for the same reason the bus
+  /// refuses a guard below `1`: it would refuse every firing of this reaction,
+  /// which is a wiring mistake rather than a bound.
   ZfaReaction<I, O> onSuccess<I extends Object, O extends Object>(
     Object? Function(I input, O output) toIntent, {
     String? reactionId,
+    int? maxDepth,
+    Object? Function(I input, O output)? retryKey,
   }) {
+    if (maxDepth != null && maxDepth < 1) {
+      throw ArgumentError.value(
+        maxDepth,
+        'maxDepth',
+        'must allow at least one reaction hop',
+      );
+    }
     final reaction = ZfaReaction<I, O>(
       reactionId: reactionId ?? 'reaction-${_reactions.length}',
       toIntent: toIntent,
+      maxDepth: maxDepth,
+      retryKey: retryKey,
     );
     _reactions.add(reaction);
     return reaction;
@@ -146,6 +203,7 @@ class ZfaReactionBus {
     required ZfaReactionRunner handler,
   }) async {
     final fired = <_Hop>[];
+    final firedByReaction = <ZfaReaction<Object, Object>, int>{};
     var current = intent;
     var currentContext = context;
     // The loop is bounded by the depth guard, never by the reaction graph:
@@ -162,15 +220,32 @@ class ZfaReactionBus {
       if (reaction == null) {
         return Ok<Object?, AppFailure>(output);
       }
-      // Count fired hops, not dispatches: the guard refuses the hop that would
-      // exceed it, so the handler's first run is never refused.
+      // Count fired hops, not dispatches: the guards refuse the hop that would
+      // exceed them, so the handler's first run is never refused.
       if (fired.length >= maxCascadeDepth) {
         return _halt(
           'Reaction chain exceeded maxCascadeDepth $maxCascadeDepth',
           'reaction.cycleDepth',
         );
       }
-      final hop = (reaction: reaction, intent: current);
+      // A reaction may declare a tighter bound than the chain it sits in; the
+      // halt names the reaction so a mis-wired refresh is locatable.
+      final reactionDepth = reaction.maxDepth ?? maxCascadeDepth;
+      if (_depthExhausted(firedByReaction, reaction, reactionDepth)) {
+        return _halt(
+          'Reaction ${reaction.reactionId} exceeded its maxDepth '
+              '$reactionDepth',
+          'reaction.cycleDepth',
+        );
+      }
+      final key = _guard(() => reaction.cycleKey(current, output));
+      if (key case Err<Object?, AppFailure>(:final failure)) {
+        return Err<Object?, AppFailure>(failure);
+      }
+      final hop = (
+        reaction: reaction,
+        key: (key as Ok<Object?, AppFailure>).value,
+      );
       if (_isCycle(fired, hop)) {
         return _halt(
           'Reaction cycle halted at ${reaction.reactionId}',
@@ -178,7 +253,12 @@ class ZfaReactionBus {
         );
       }
       fired.add(hop);
-      current = reaction.resolve(current, output);
+      firedByReaction.update(reaction, (count) => count + 1, ifAbsent: () => 1);
+      final next = _guard(() => reaction.resolve(current, output));
+      if (next case Err<Object?, AppFailure>(:final failure)) {
+        return Err<Object?, AppFailure>(failure);
+      }
+      current = (next as Ok<Object?, AppFailure>).value;
       currentContext = _childContext(currentContext, reaction.reactionId);
     }
   }
@@ -211,16 +291,46 @@ class ZfaReactionBus {
     return null;
   }
 
+  /// Whether [reaction] has already fired its last permitted hop.
+  ///
+  /// `count + 1 > depth` rather than `count >= depth`: the same verdict for
+  /// every count (the count grows by exactly one per firing), but the
+  /// comparison's own mutants stay distinguishable — `==` on the plain count
+  /// is equivalent and unkillable, while `==` here halts a hop early.
+  static bool _depthExhausted(
+    Map<ZfaReaction<Object, Object>, int> firedBy,
+    ZfaReaction<Object, Object> reaction,
+    int depth,
+  ) => (firedBy[reaction] ?? 0) + 1 > depth;
+
+  /// Runs a caller-supplied callback, normalizing a throw onto the result
+  /// channel.
+  ///
+  /// [ZfaReaction.retryKey] and [ZfaReaction.toIntent] are invoked outside
+  /// [_dispatch], the other normalizer in [run]; without this guard a throw
+  /// would complete [run]'s future with an error instead of the [Err] the
+  /// module promises.
+  static Result<T, AppFailure> _guard<T>(T Function() body) {
+    try {
+      return Ok<T, AppFailure>(body());
+    } on AppFailure catch (failure) {
+      return Err<T, AppFailure>(failure);
+    } on Object catch (error, stackTrace) {
+      return Err<T, AppFailure>(AppFailure.from(error, stackTrace));
+    }
+  }
+
   /// Whether [hop] re-enters a state the chain has already occupied.
   ///
   /// The reaction compares by identity — one registration is one node — and the
-  /// consumed intent by value (`==`), so the verdict depends on the intent
-  /// type's equality; the value-equality note on [run] spells out both
-  /// consequences.
+  /// hop by its cycle key: the consumed intent by value (`==`) unless the
+  /// reaction declared a [ZfaReaction.retryKey], in which case that field
+  /// decides what "the same attempt" means. The value-equality note on [run]
+  /// spells out both consequences.
   static bool _isCycle(List<_Hop> fired, _Hop hop) {
     for (final previous in fired) {
       if (!identical(previous.reaction, hop.reaction)) continue;
-      if (previous.intent != hop.intent) continue;
+      if (previous.key != hop.key) continue;
       return true;
     }
     return false;

@@ -302,9 +302,6 @@ void main() {
           'FileWalPersistenceDescriptor',
           'ZfaPool',
           'ZfaPoolStats',
-          'ZfaPoolFailure',
-          'ZfaPoolClosedFailure',
-          'ZfaPoolConfigurationFailure',
           // ZFC-004 signal primitives the store's watch signals are built on.
           'zfaBatch',
           'ZfaSignal',
