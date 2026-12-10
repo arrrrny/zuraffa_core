@@ -61,7 +61,7 @@ if [ -n "$PACKAGE_DIR" ]; then
         exit 2
     fi
     cd "$PACKAGE_DIR"
-    echo "local_ci: zuraffa_ci $(git -C "$PACKAGE_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)" >&2
+    echo "local_ci: zuraffa_ci $(GIT_CEILING_DIRECTORIES="$PWD/.." git rev-parse --short HEAD 2>/dev/null || echo unknown)" >&2
     exec dart run zuraffa_ci:local_ci --repo "$ROOT_DIR" "$@"
 fi
 
