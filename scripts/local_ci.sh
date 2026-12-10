@@ -10,7 +10,10 @@
 #   scripts/local_ci.sh                  every job of the pull_request workflow
 #   scripts/local_ci.sh --plan           the plan with cost hints, run nothing
 #   scripts/local_ci.sh --list           workflows, triggers and jobs in this repo
-#   scripts/local_ci.sh --job <id>       one job (repeatable, comma-separated)
+#   scripts/local_ci.sh --job test,format
+#                                        those jobs (comma-separated: the form
+#                                        every zuraffa_ci revision parses; newer
+#                                        ones also accept a repeated --job)
 #   scripts/local_ci.sh --event push     simulate the push-triggered workflows
 #   scripts/local_ci.sh --keep-going     do not stop at the first failing job
 #   scripts/local_ci.sh --merge-with origin/master
@@ -64,6 +67,10 @@ if [ -n "$PACKAGE_DIR" ]; then
         exit 2
     fi
     cd "$PACKAGE_DIR"
+    # Name the revision being run. The ceiling keeps `git rev-parse` inside the
+    # package: without it a package that is not its own checkout silently
+    # reports the consumer repository's HEAD.
+    echo "local_ci: zuraffa_ci $(GIT_CEILING_DIRECTORIES="$PWD/.." git rev-parse --short HEAD 2>/dev/null || echo unknown)" >&2
     exec dart run zuraffa_ci:local_ci --repo "$ROOT_DIR" "$@"
 fi
 
