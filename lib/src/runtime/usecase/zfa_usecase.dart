@@ -4,6 +4,45 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'package:zuraffa_core/runtime.dart';
 
+/// A `@ZorphyIntent` archetype that declares its own replay contract.
+///
+/// zorphy emits `bool get replaySafe` on every generated intent leaf, carrying
+/// the archetype's `@ZorphyIntent(replaySafe: …)` decision — the annotation is
+/// compile-time, so that getter is the only runtime form of it. This interface
+/// NAMES the getter, so a hand-written intent can state the contract nominally.
+///
+/// It exists so replay safety is READ from the intent, never passed beside it
+/// (zuraffa_core#154): the supervisor journals the decision
+/// [replaySafeOf] reads, so no call-site flag can widen an archetype that says
+/// `replaySafe: false` into a replay after a crash.
+abstract interface class ZfaReplayDeclaringIntent implements ZorphyIntentBase {
+  /// Whether replaying this intent after a crash is side-effect-safe.
+  bool get replaySafe;
+
+  /// The replay decision [intent] declares, or `false` — the crash-fence
+  /// default — when it declares none.
+  ///
+  /// The read is structural because a GENERATED intent cannot implement this
+  /// interface yet: the emitter drops an `implements` clause written on the `$`
+  /// declaration, so the generated class names only `ZorphyIntentBase`
+  /// (arrrrny/zorphy#864). What it does carry is the `bool get replaySafe`
+  /// getter — the archetype's own decision — so that is what is read here, in
+  /// one place, rather than a nominal check that a generated intent would fail.
+  ///
+  /// Fail-closed in both directions: an intent that declares nothing, and an
+  /// intent whose `replaySafe` is not a `bool`, are journaled
+  /// `replaySafe: false`, so an undeclared intent is never replayed.
+  static bool replaySafeOf(ZorphyIntentBase intent) {
+    try {
+      // ignore: avoid_dynamic_calls — the structural read the tracker owns.
+      final declared = (intent as dynamic).replaySafe;
+      return declared is bool && declared;
+    } on NoSuchMethodError {
+      return false;
+    }
+  }
+}
+
 /// The async request/response use case (ZFC-006).
 ///
 /// A use case is the kernel's single entry point for one unit of application

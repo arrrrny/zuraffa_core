@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import 'zfa_query.dart';
 import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
 
@@ -117,8 +120,22 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   );
 
   @override
-  Future<Result<T?, AppFailure>> read(Object key) async =>
-      Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+  Future<Result<T?, AppFailure>> read(Object key) async {
+    // `ZfaStore.read` digests the key, and the digest throws for a key kind the
+    // codec refuses; the adapter's contract is a `Result`, never a raw throw.
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _storageFailure(
+          'read failed',
+          error,
+          stackTrace,
+          code: 'store.read.unsupported',
+        ),
+      );
+    }
+  }
 
   @override
   Future<Result<List<T>, AppFailure>> readAll() async =>
@@ -179,6 +196,55 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   }
 
   @override
-  Future<Result<bool, AppFailure>> delete(Object key) async =>
-      Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+  Future<Result<bool, AppFailure>> delete(Object key) async {
+    // Same boundary guarantee as [read]: an unaddressable key is a typed
+    // failure, not a thrown digest.
+    try {
+      return Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+    } on Object catch (error, stackTrace) {
+      return Result<bool, AppFailure>.err(
+        _storageFailure(
+          'delete failed',
+          error,
+          stackTrace,
+          code: 'store.delete.unsupported',
+        ),
+      );
+    }
+  }
+
+  @override
+  ZfaQuery<T> query({ZorphyFilter<T>? where}) {
+    final base = _store.query<T>(_descriptor);
+    return where == null ? base : base.where(where);
+  }
+
+  @override
+  Stream<List<T>> watch({ZorphyFilter<T>? where}) {
+    late final StreamController<List<T>> controller;
+    void Function()? stop;
+    controller = StreamController<List<T>>(
+      onListen: () {
+        void emit() => controller.add(query(where: where).all());
+        stop = _store.onChange(emit);
+        emit();
+      },
+      onCancel: () {
+        stop?.call();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// The in-memory adapter's store is already the loaded state, so [load] is
+  /// [readAll]: every entity of [descriptor]'s type, typed as a [Result].
+  @override
+  Future<Result<List<T>, AppFailure>> load() => readAll();
+
+  /// No-op: an in-memory adapter owns no backing resource (the [ZfaStore] owns
+  /// the data and outlives it), and each [watch] subscription is owned by its
+  /// listener and detached when cancelled. It exists so a consumer can release
+  /// every adapter uniformly, and calling it twice is fine.
+  @override
+  Future<void> dispose() async {}
 }

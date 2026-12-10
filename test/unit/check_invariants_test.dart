@@ -193,108 +193,161 @@ class Grandfathered {
     });
   });
 
-  /// Rule 4 (issue #151): every catch names what it catches.
-  group('rule 4 untyped-catch scan (check_invariants)', () {
-    List<String> scan(String content) =>
-        checkUntypedCatches(path: 'lib/src/example.dart', content: content);
+  /// ZFC-B2: AGENTS.md rule 4 is "zero `catch (e)` without an `on` clause", and
+  /// a rule a gate cannot see is a rule that rots. The scan fails on a `catch`
+  /// whose clause names no type.
+  group('typed-catch scan (check_invariants)', () {
+    List<String> scan(String content, {String path = 'lib/src/example.dart'}) =>
+        checkTypedCatches(path: path, content: content);
 
-    test('a bare catch clause is flagged with its line', () {
+    test('a bare catch (error) is flagged', () {
       final violations = scan('''
-void f() {
+Future<void> run() async {
   try {
-    g();
+    await work();
   } catch (error) {
-    rethrow;
+    log(error);
   }
 }
 ''');
       expect(violations, hasLength(1));
-      // Dart strips the first newline of a `'''` literal, so `void f()` is
-      // line 1 and the catch clause is line 4.
-      expect(violations.single, contains('example.dart:4'));
+      expect(violations.single, contains('lib/src/example.dart:4'));
       expect(violations.single, contains('untyped catch'));
     });
 
-    test('a catch with a stack trace is still untyped', () {
-      expect(
-        scan('''
-void f() {
+    test('a bare catch with a stack trace is flagged', () {
+      final violations = scan('''
+Future<void> run() async {
   try {
-    g();
-  } catch (error, stack) {
-    rethrow;
+    await work();
+  } catch (error, stackTrace) {
+    log(error, stackTrace: stackTrace);
   }
 }
-'''),
-        hasLength(1),
-      );
+''');
+      expect(violations, hasLength(1));
     });
 
-    test('on Object catches are accepted', () {
-      expect(
-        scan('''
-void f() {
+    test('on AppFailure / on Object / on ZfaContextAbortedException pass', () {
+      final violations = scan('''
+Future<void> run() async {
   try {
-    g();
-  } on Object catch (error) {
-    rethrow;
+    await work();
+  } on AppFailure catch (failure) {
+    log(failure);
+  } on Object catch (error, stackTrace) {
+    log(error, stackTrace: stackTrace);
+  } on ZfaContextAbortedException catch (aborted) {
+    log(aborted);
   }
 }
-'''),
-        isEmpty,
-      );
+''');
+      expect(violations, isEmpty);
     });
 
-    test('a typed catch with a multi-word guard is accepted', () {
-      expect(
-        scan('''
-void f() {
+    test('an on clause wrapped over several lines still counts as typed', () {
+      // The window is the whole statement, not a fixed number of lines: a
+      // generic type broken across lines is legal typed code, and a false
+      // positive here would block a merge.
+      final violations = scan('''
+void run() {
   try {
-    g();
-  } on Map<String, Object?> catch (error) {
-    rethrow;
+    work();
+  } on SomeGeneric<
+      A,
+      B,
+      C> catch (error) {
+    log(error);
   }
 }
-'''),
-        isEmpty,
-      );
+''');
+      expect(violations, isEmpty);
     });
 
-    test('an on-guard wrapped onto the previous line is accepted', () {
-      expect(
-        scan('''
-void f() {
+    test('a function type is a type clause too', () {
+      // `on void Function()` is a legal `on` clause; its parentheses must not
+      // make the gate read it as untyped.
+      final violations = scan('''
+void run() {
   try {
-    g();
-  } on FormatException
-  catch (error) {
-    rethrow;
+    work();
+  } on void Function() catch (callback) {
+    log(callback);
   }
 }
-'''),
-        isEmpty,
-      );
+''');
+      expect(violations, isEmpty);
     });
 
-    test('a catch written in a comment or a string is not a handler', () {
-      expect(
-        scan('''
-// The breadth is deliberate, not a stray } catch (e) {
-/// Catch `catch (error)` carefully.
-const String note = '} catch (error) {';
-void f() {}
-'''),
-        isEmpty,
-      );
+    test('a bare catch after a multi-line try body is still flagged', () {
+      final violations = scan('''
+void run() {
+  try {
+    first();
+    second();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(1));
     });
 
-    test('checkFile reports the untyped catch beside the other invariants', () {
-      final violations = checkFile(
-        path: 'lib/src/example.dart',
-        content: 'class ThingImpl {}\nvoid f() {\n  try {\n    g();\n  } catch (e) {}\n}\n',
-        allowlist: const <String>{},
+    test('every untyped catch in one file is reported, not just the first', () {
+      final violations = scan('''
+void a() {
+  try {
+    work();
+  } catch (error) {
+    log(error);
+  }
+}
+
+void b() {
+  try {
+    work();
+  } catch (error) {
+    log(error);
+  }
+}
+''');
+      expect(violations, hasLength(2));
+    });
+
+    test('a catch inside a string or a comment is not a violation', () {
+      final violations = scan('''
+/// `catch (error)` in prose is not a catch clause.
+void a() {
+  // try {} catch (error) {}
+  final sample = 'try {} catch (error) {}';
+  log(sample);
+}
+''');
+      expect(violations, isEmpty);
+    });
+
+    test(
+      'a generated part is exempt — its bodies are emitted, never written',
+      () {
+        final violations = scan(
+          'void a() {\n  try {\n    work();\n  } catch (error) {\n'
+          '    log(error);\n  }\n}\n',
+          path: 'lib/src/durable/task/zfa_task_checkpoint.zorphy.dart',
+        );
+        expect(violations, isEmpty);
+      },
+    );
+
+    test('checkDirectory reports an untyped catch in a fixture under lib/', () {
+      final dir = Directory.systemTemp.createTempSync('zfc-b2');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final lib = Directory('${dir.path}/lib')..createSync(recursive: true);
+      File('${lib.path}/bad.dart').writeAsStringSync(
+        'void a() {\n  try {\n    work();\n  } catch (error) {\n'
+        '    log(error);\n  }\n}\n',
       );
-      expect(violations.join('\n'), contains('identifier ending in Impl'));
+      final violations = checkDirectory(lib, allowlist: const <String>{});
+      expect(violations.join('\n'), contains('untyped catch'));
       expect(violations.join('\n'), contains('untyped catch'));
     });
   });

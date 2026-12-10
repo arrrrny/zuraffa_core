@@ -187,20 +187,25 @@ final class ZfaTaskRegistry {
   }
 }
 
-/// The outcome of ONE recovery attempt — the typed seam a generated bootstrap
-/// folds into its own `ZfaStartupReport` archetype.
+/// The outcome of ONE resume attempt — what [ZfaTaskRunner.resumeOne] reports
+/// about the task it just re-drove.
+///
+/// It is not the wire row a bootstrap publishes: that is the Zorphy
+/// [ZfaTaskResumeOutcome] archetype, whose `failureWire` replaces the live
+/// [Result] here. This one carries the attempt's own [result] because the
+/// caller is the process that ran it.
 ///
 /// [status] is the task's status **after** the attempt, read back from storage,
 /// so a report never has to guess whether the attempt landed. [result] is the
 /// attempt's own result: `ok` only for a task that completed, `err` for an
 /// aborted/compensated/failed one.
-final class ZfaTaskRecoveryOutcome {
+final class ZfaTaskResumeOutcome {
   final String taskId;
   final String taskName;
   final ZfaTaskStatus status;
   final Result<Object?, AppFailure> result;
 
-  const ZfaTaskRecoveryOutcome({
+  const ZfaTaskResumeOutcome({
     required this.taskId,
     required this.taskName,
     required this.status,
@@ -234,13 +239,13 @@ final class ZfaTaskRunner {
     this.leaseDuration = const Duration(seconds: 30),
   });
 
-  /// Re-drives every incomplete task, one [ZfaTaskRecoveryOutcome] per task,
+  /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
   /// sorted by `taskId`.
   ///
   /// The fan-out is deliberately NOT here: the generated bootstrap owns the
   /// bounded/concurrent sweep and drives [resumeOne] through `ZfaPool`, so the
   /// kernel exposes the per-task entry point only.
-  Future<List<ZfaTaskRecoveryOutcome>> resumeAll(ZfaContext context) async {
+  Future<List<ZfaTaskResumeOutcome>> resumeAll(ZfaContext context) async {
     // Fail fast on a misconfigured runner: an empty store would otherwise
     // report a clean sweep while every future task silently finds no hydrator.
     _requireRegistry();
@@ -248,7 +253,7 @@ final class ZfaTaskRunner {
       await storage.listIncompleteTasks(),
     )..sort((a, b) => a.taskId.compareTo(b.taskId));
 
-    final outcomes = <ZfaTaskRecoveryOutcome>[];
+    final outcomes = <ZfaTaskResumeOutcome>[];
     for (final record in incomplete) {
       outcomes.add(await resumeOne(record, context));
     }
@@ -266,10 +271,10 @@ final class ZfaTaskRunner {
     return activeRegistry;
   }
 
-  /// Re-drives ONE persisted task and reports its [ZfaTaskRecoveryOutcome].
+  /// Re-drives ONE persisted task and reports its [ZfaTaskResumeOutcome].
   ///
   /// A hydrator that throws is reported as a retryable `err`, never rethrown.
-  Future<ZfaTaskRecoveryOutcome> resumeOne(
+  Future<ZfaTaskResumeOutcome> resumeOne(
     ZfaTaskRecord record,
     ZfaContext context,
   ) async {
@@ -297,7 +302,7 @@ final class ZfaTaskRunner {
     } on Object {
       settled = null;
     }
-    return ZfaTaskRecoveryOutcome(
+    return ZfaTaskResumeOutcome(
       taskId: record.taskId,
       taskName: record.taskName,
       status: settled?.status ?? record.status,

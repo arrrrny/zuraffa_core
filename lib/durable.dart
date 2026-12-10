@@ -22,6 +22,7 @@ export 'src/durable/idempotency/zfa_idempotency_store.dart'
 export 'src/durable/store/fault_injecting_store_adapter.dart';
 export 'src/durable/store/in_memory_zfa_store.dart';
 export 'src/durable/store/zfa_document.dart';
+export 'src/durable/store/zfa_principal_key.dart';
 export 'src/durable/store/zfa_query.dart';
 export 'src/durable/store/zfa_store.dart';
 export 'src/durable/store/zfa_store_adapter.dart';
@@ -39,6 +40,7 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaOutboxStorage,
         ZfaSyncOutbox,
         zfaDecodeOutboxEntry,
+        zfaDescriptorOutboxCodec,
         zfaMergeThreeWay,
         zfaOutboxKeyDigest;
 export 'src/durable/sync/zfa_sync_transport.dart' show ZfaSyncTransport;
@@ -57,8 +59,8 @@ export 'src/durable/task/zfa_task_runner.dart'
         ZfaPhaseRuntime,
         ZfaTask,
         ZfaTaskPhase,
-        ZfaTaskRecoveryOutcome,
         ZfaTaskRegistry,
+        ZfaTaskResumeOutcome,
         ZfaTaskRunner;
 export 'src/durable/task/zfa_task_storage.dart'
     show InMemoryTaskStorage, ZfaTaskStorage;

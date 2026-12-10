@@ -1,16 +1,12 @@
 import 'dart:io';
 
-/// ZFC-001 + ZFA010 invariant gate for the hand-written runtime kernel.
+/// ZFC-001 + ZFA010 + ZFC-B2 invariant gate for the hand-written runtime
+/// kernel.
 ///
 /// Exits non-zero (failing fast) when any file under `lib/`:
 ///   - imports `package:flutter`, `package:analyzer`, or `package:code_builder`
 ///   - contains any identifier whose name ends in `Impl` (type declarations,
 ///     top-level/ local variables, functions, getters/setters, or references).
-///   - catches without an `on` clause (rule 4, issue #151): `} catch (e) {`
-///     catches EVERYTHING, which is how a kernel boundary leaks a raw exception
-///     across the wire instead of converting it to a typed `AppFailure`. Write
-///     `on Object catch (e)` when the breadth is deliberate, so the intent is
-///     visible and a narrower `on <Type>` is the obvious improvement.
 ///   - declares a hand-rolled wire codec (ZFA010, issue #77): a **concrete**
 ///     class with a `toWire()` method or a static `fromWire(...)` in a library
 ///     WITHOUT a `part '<name>.zorphy.dart';` directive. Such a type must be an
@@ -18,6 +14,10 @@ import 'dart:io';
 ///     generates the concrete sibling, its wire codec, `copyWith`, value
 ///     equality and boundary validation. The only exceptions are the explicit
 ///     [zfa010Allowlist], each entry carrying its tracking issue and a date.
+///   - catches without naming a type (ZFC-B2, zuraffa_core#156): AGENTS.md
+///     rule 4 is "zero `catch (e)` without an `on` clause", so a bare
+///     `catch (error)` / `catch (error, stackTrace)` fails the gate. See
+///     [checkTypedCatches].
 ///
 ///   - declares a second canonical-JSON encoder (ZFC-B3, issue #152): the
 ///     persisted task id and the WAL intent digest are built from ONE encoder,
@@ -122,12 +122,6 @@ final RegExp _staticFromWireRe = RegExp(
   r'^\s*(?:static|factory)\b[^=;]*\bfromWire\s*\(',
 );
 
-/// A `catch (` clause, wherever it appears on the line.
-final RegExp _catchClauseRe = RegExp(r'\bcatch\s*\(');
-
-/// The `on <Type>` guard immediately preceding a catch clause.
-final RegExp _catchGuardRe = RegExp(r'\bon\s+[\w$<>?., ]+\s*$');
-
 /// A statement that begins with a keyword, never a method's return type — used
 /// to tell a declaration (`Map<…> toWire(…)`, `String _canonicalJson(…)`) from a
 /// call that happens to start a line (`return toWire();`,
@@ -230,8 +224,8 @@ List<String> checkDirectory(
 /// parent so an absolute temp path still reads as `…/lib/src/x.dart`).
 String _relative(String path) => path.replaceAll(r'\', '/');
 
-/// All ZFC-001 + ZFA010 violations in one source file. [path] is the file's
-/// path used both for the allowlist check and the violation message.
+/// All ZFC-001 + ZFA010 + ZFC-B2 violations in one source file. [path] is the
+/// file's path used both for the allowlist check and the violation message.
 List<String> checkFile({
   required String path,
   required String content,
@@ -259,45 +253,85 @@ List<String> checkFile({
       classAllowlist: classAllowlist,
     ),
   );
-  violations.addAll(checkUntypedCatches(path: path, content: content));
+  violations.addAll(checkTypedCatches(path: path, content: content));
   violations.addAll(checkCanonicalJsonEncoders(path: path, content: content));
   return violations;
 }
 
-/// The rule-4 violations in [content] (issue #151): one message per `catch (`
-/// clause that carries no `on <Type>` guard.
+/// A `catch` clause, with or without a bound identifier.
+final RegExp _catchClauseRe = RegExp(r'\bcatch\s*\(');
+
+/// An `on <Type>` clause immediately in front of a `catch` — the typed form
+/// AGENTS.md rule 4 requires. The character class covers a generic type
+/// (`on Result<T, AppFailure>`), a nullable one (`on Object?`), a dotted one
+/// (`on FormatException` / `on some_library.Error`) and a function type's
+/// parenthesised parameter list (`on void Function()`).
+final RegExp _typedCatchRe = RegExp(r'\bon\s+[A-Za-z_$][\w$.<>,?()\[\]{}\s]*$');
+
+/// The statement prefix in [code] before [end]: the text since the nearest
+/// unbalanced `{`, `}` or `;`. Bracketed groups (a function type's parameter
+/// list) are skipped as a unit, so their contents cannot end the scan.
+String _statementPrefix(String code, int end) {
+  var depth = 0;
+  var start = 0;
+  for (var i = end - 1; i >= 0; i--) {
+    final ch = code[i];
+    if (depth == 0 && (ch == '{' || ch == '}' || ch == ';')) {
+      start = i + 1;
+      break;
+    }
+    if (ch == ')' || ch == ']' || ch == '}') {
+      depth++;
+    } else if (ch == '(' || ch == '[' || ch == '{') {
+      depth--;
+    }
+  }
+  return code.substring(start, end);
+}
+
+/// The ZFC-B2 violations in [content] (zuraffa_core#156): one message per
+/// `catch` clause that names no type.
 ///
-/// Only CODE is scanned — a `catch (e)` written inside a string or a comment is
-/// documentation, not a handler.
-List<String> checkUntypedCatches({
+/// Rule 4 is "zero `catch (e)` without an `on` clause" — a bare catch swallows
+/// `ZfaContextAbortedException` (the cooperative abort), `Error`s and the
+/// storage layer's own bugs into one untyped branch that can only rethrow a
+/// raw exception across a boundary. The kernel's every catch states what it
+/// handles; this makes the rule visible to the gate instead of to review.
+///
+/// A generated `*.zorphy.dart` part is exempt: its bodies are emitted by
+/// zorphy, so a bare catch there is a generator finding, not a kernel one.
+List<String> checkTypedCatches({
   required String path,
   required String content,
 }) {
-  final violations = <String>[];
+  if (path.endsWith('.zorphy.dart')) return const <String>[];
   final code = _codeOnlyLines(content);
+  final joined = code.join('\n');
+  final violations = <String>[];
+  final whitespace = RegExp(r'\s+');
+  var lineStart = 0;
   for (var i = 0; i < code.length; i++) {
-    final line = code[i];
-    for (final match in _catchClauseRe.allMatches(line)) {
-      final prefix = line.substring(0, match.start);
-      // `on Object catch (e)` — typed, the breadth is deliberate.
-      if (_catchGuardRe.hasMatch(prefix)) continue;
-      // A guard may wrap: `} on Foo` ends the previous line and `catch (e)`
-      // opens this one. The guard is then the joined tail of both.
-      if (prefix.trim().isEmpty &&
-          i > 0 &&
-          _catchGuardRe.hasMatch('${code[i - 1]} $prefix')) {
-        continue;
-      }
+    for (final match in _catchClauseRe.allMatches(code[i])) {
+      // An `on <Type>` clause may wrap onto the line(s) above the `catch`
+      // keyword, and a function type carries a parenthesised parameter list,
+      // so the clause is read from the whole statement prefix rather than a
+      // fixed number of lines.
+      final window = _statementPrefix(
+        joined,
+        lineStart + match.start,
+      ).replaceAll(whitespace, ' ');
+      if (_typedCatchRe.hasMatch(window)) continue;
       violations.add(
-        '$path:${i + 1}: untyped catch — name what is caught '
-        '(`on Object catch (e)` if the breadth is deliberate)',
+        '$path:${i + 1}: untyped catch — name the type with an `on <Type>` '
+        'clause (AGENTS.md rule 4, ZFC-B2)',
       );
     }
+    lineStart += code[i].length + 1;
   }
   return violations;
 }
 
-/// The ZFA010 wire-codec violations in [content]: one message per concrete
+/// The ZFA010 wire-code violations in [content]: one message per concrete
 /// class that declares a `toWire()` method or a static `fromWire(...)` in a
 /// library without a `part '<name>.zorphy.dart';` directive. [path] is exempt
 /// when it is in [allowlist].

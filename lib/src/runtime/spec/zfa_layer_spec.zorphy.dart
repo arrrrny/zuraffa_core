@@ -3,6 +3,15 @@ part of 'zfa_layer_spec.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
+final class _ZorphyCopyWithSentinel {
+  const _ZorphyCopyWithSentinel();
+}
+
+const Object _sentinel = _ZorphyCopyWithSentinel();
+bool _zorphyCopyWithIdentical(Object? a, Object? b) {
+  return identical(a, b);
+}
+
 sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
   const ZfaPersistenceDescriptor();
 
@@ -1071,15 +1080,1128 @@ class FileWalPersistenceDescriptorMockData {
   }
 }
 
+sealed class ZfaSingletonPolicy implements ZorphyUnionBase {
+  const ZfaSingletonPolicy();
+
+  const factory ZfaSingletonPolicy.eager() = EagerSingletonPolicy.fromTrusted;
+
+  const factory ZfaSingletonPolicy.lazy() = LazySingletonPolicy.fromTrusted;
+
+  static ZorphyBoundaryResult<ZfaSingletonPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final Object? tag = raw['kind'];
+    if (tag is String) {
+      switch (tag) {
+        case 'eager_singleton_policy':
+          return EagerSingletonPolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<ZfaSingletonPolicy>>(
+            (value) => BoundaryOk<ZfaSingletonPolicy>(value),
+            (error) => BoundaryErr<ZfaSingletonPolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+        case 'lazy_singleton_policy':
+          return LazySingletonPolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<ZfaSingletonPolicy>>(
+            (value) => BoundaryOk<ZfaSingletonPolicy>(value),
+            (error) => BoundaryErr<ZfaSingletonPolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+      }
+    }
+    return BoundaryErr<ZfaSingletonPolicy>(
+      targetType: 'ZfaSingletonPolicy',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/kind',
+          expected:
+              'String (one of: eager_singleton_policy, lazy_singleton_policy)',
+          actual: _boundaryDescribe(tag),
+        ),
+      ],
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+  static ZorphyBoundaryResult<ZfaSingletonPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return ZfaSingletonPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [ZfaSingletonPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<ZfaSingletonPolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      _ => null,
+    };
+  }
+}
+
+final class EagerSingletonPolicy extends ZfaSingletonPolicy
+    implements ZorphyUnionBase {
+  const EagerSingletonPolicy.fromTrusted();
+
+  const EagerSingletonPolicy();
+
+  EagerSingletonPolicyCopyWith get copyWith =>
+      _EagerSingletonPolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is EagerSingletonPolicy;
+  }
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+
+  @override
+  String toString() => 'EagerSingletonPolicy';
+
+  static ZorphyBoundaryResult<EagerSingletonPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<EagerSingletonPolicy>(
+        targetType: 'EagerSingletonPolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<EagerSingletonPolicy>(
+        targetType: 'EagerSingletonPolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<EagerSingletonPolicy>(EagerSingletonPolicy.fromTrusted());
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding EagerSingletonPolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'eager_singleton_policy'};
+    return map;
+  }
+
+  static ZorphyBoundaryResult<EagerSingletonPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return EagerSingletonPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [EagerSingletonPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<EagerSingletonPolicy, Object?>? resolvePath(
+    String pointer,
+  ) {
+    return switch (pointer) {
+      _ => null,
+    };
+  }
+}
+
+abstract interface class EagerSingletonPolicyCopyWith {
+  EagerSingletonPolicy call();
+}
+
+final class _EagerSingletonPolicyCopyWith
+    implements EagerSingletonPolicyCopyWith {
+  const _EagerSingletonPolicyCopyWith(this._value);
+
+  final EagerSingletonPolicy _value;
+
+  @override
+  EagerSingletonPolicy call() {
+    _value;
+    return EagerSingletonPolicy.fromTrusted();
+  }
+}
+
+final class LazySingletonPolicy extends ZfaSingletonPolicy
+    implements ZorphyUnionBase {
+  const LazySingletonPolicy.fromTrusted();
+
+  const LazySingletonPolicy();
+
+  LazySingletonPolicyCopyWith get copyWith =>
+      _LazySingletonPolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is LazySingletonPolicy;
+  }
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+
+  @override
+  String toString() => 'LazySingletonPolicy';
+
+  static ZorphyBoundaryResult<LazySingletonPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<LazySingletonPolicy>(
+        targetType: 'LazySingletonPolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<LazySingletonPolicy>(
+        targetType: 'LazySingletonPolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<LazySingletonPolicy>(LazySingletonPolicy.fromTrusted());
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding LazySingletonPolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'lazy_singleton_policy'};
+    return map;
+  }
+
+  static ZorphyBoundaryResult<LazySingletonPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return LazySingletonPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [LazySingletonPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<LazySingletonPolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      _ => null,
+    };
+  }
+}
+
+abstract interface class LazySingletonPolicyCopyWith {
+  LazySingletonPolicy call();
+}
+
+final class _LazySingletonPolicyCopyWith
+    implements LazySingletonPolicyCopyWith {
+  const _LazySingletonPolicyCopyWith(this._value);
+
+  final LazySingletonPolicy _value;
+
+  @override
+  LazySingletonPolicy call() {
+    _value;
+    return LazySingletonPolicy.fromTrusted();
+  }
+}
+
+class ZfaSingletonPolicyMockData {
+  ZfaSingletonPolicyMockData._();
+
+  static ZfaSingletonPolicy single({int seed = 0}) {
+    return switch (seed % 2) {
+      0 => EagerSingletonPolicyMockData.single(seed: seed),
+      1 => LazySingletonPolicyMockData.single(seed: seed),
+      _ => throw StateError('seed outside the rotation'),
+    };
+  }
+
+  static List<ZfaSingletonPolicy> list({int count = 10}) {
+    return List<ZfaSingletonPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class EagerSingletonPolicyMockData {
+  EagerSingletonPolicyMockData._();
+
+  static EagerSingletonPolicy single({int seed = 0}) {
+    return const EagerSingletonPolicy();
+  }
+
+  static List<EagerSingletonPolicy> list({int count = 10}) {
+    return List<EagerSingletonPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class LazySingletonPolicyMockData {
+  LazySingletonPolicyMockData._();
+
+  static LazySingletonPolicy single({int seed = 0}) {
+    return const LazySingletonPolicy();
+  }
+
+  static List<LazySingletonPolicy> list({int count = 10}) {
+    return List<LazySingletonPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+sealed class ZfaRecoveryPolicy implements ZorphyUnionBase {
+  const ZfaRecoveryPolicy();
+
+  const factory ZfaRecoveryPolicy.recoverOnStartup() =
+      RecoverOnStartupPolicy.fromTrusted;
+
+  const factory ZfaRecoveryPolicy.deferRecovery() =
+      DeferRecoveryPolicy.fromTrusted;
+
+  static ZorphyBoundaryResult<ZfaRecoveryPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final Object? tag = raw['kind'];
+    if (tag is String) {
+      switch (tag) {
+        case 'recover_on_startup_policy':
+          return RecoverOnStartupPolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<ZfaRecoveryPolicy>>(
+            (value) => BoundaryOk<ZfaRecoveryPolicy>(value),
+            (error) => BoundaryErr<ZfaRecoveryPolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+        case 'defer_recovery_policy':
+          return DeferRecoveryPolicy.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<ZfaRecoveryPolicy>>(
+            (value) => BoundaryOk<ZfaRecoveryPolicy>(value),
+            (error) => BoundaryErr<ZfaRecoveryPolicy>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+      }
+    }
+    return BoundaryErr<ZfaRecoveryPolicy>(
+      targetType: 'ZfaRecoveryPolicy',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/kind',
+          expected: 'String (one of: recover_on_startup_policy, defer_recovery_policy)',
+          actual: _boundaryDescribe(tag),
+        ),
+      ],
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+  static ZorphyBoundaryResult<ZfaRecoveryPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return ZfaRecoveryPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [ZfaRecoveryPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<ZfaRecoveryPolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      _ => null,
+    };
+  }
+}
+
+final class RecoverOnStartupPolicy extends ZfaRecoveryPolicy
+    implements ZorphyUnionBase {
+  const RecoverOnStartupPolicy.fromTrusted();
+
+  const RecoverOnStartupPolicy();
+
+  RecoverOnStartupPolicyCopyWith get copyWith =>
+      _RecoverOnStartupPolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is RecoverOnStartupPolicy;
+  }
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+
+  @override
+  String toString() => 'RecoverOnStartupPolicy';
+
+  static ZorphyBoundaryResult<RecoverOnStartupPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<RecoverOnStartupPolicy>(
+        targetType: 'RecoverOnStartupPolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<RecoverOnStartupPolicy>(
+        targetType: 'RecoverOnStartupPolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<RecoverOnStartupPolicy>(
+      RecoverOnStartupPolicy.fromTrusted(),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding RecoverOnStartupPolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'recover_on_startup_policy'};
+    return map;
+  }
+
+  static ZorphyBoundaryResult<RecoverOnStartupPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return RecoverOnStartupPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [RecoverOnStartupPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<RecoverOnStartupPolicy, Object?>? resolvePath(
+    String pointer,
+  ) {
+    return switch (pointer) {
+      _ => null,
+    };
+  }
+}
+
+abstract interface class RecoverOnStartupPolicyCopyWith {
+  RecoverOnStartupPolicy call();
+}
+
+final class _RecoverOnStartupPolicyCopyWith
+    implements RecoverOnStartupPolicyCopyWith {
+  const _RecoverOnStartupPolicyCopyWith(this._value);
+
+  final RecoverOnStartupPolicy _value;
+
+  @override
+  RecoverOnStartupPolicy call() {
+    _value;
+    return RecoverOnStartupPolicy.fromTrusted();
+  }
+}
+
+final class DeferRecoveryPolicy extends ZfaRecoveryPolicy
+    implements ZorphyUnionBase {
+  const DeferRecoveryPolicy.fromTrusted();
+
+  const DeferRecoveryPolicy();
+
+  DeferRecoveryPolicyCopyWith get copyWith =>
+      _DeferRecoveryPolicyCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is DeferRecoveryPolicy;
+  }
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+
+  @override
+  String toString() => 'DeferRecoveryPolicy';
+
+  static ZorphyBoundaryResult<DeferRecoveryPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<DeferRecoveryPolicy>(
+        targetType: 'DeferRecoveryPolicy',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'kind'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<DeferRecoveryPolicy>(
+        targetType: 'DeferRecoveryPolicy',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<DeferRecoveryPolicy>(DeferRecoveryPolicy.fromTrusted());
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding DeferRecoveryPolicy',
+      );
+    }
+    final map = <String, Object?>{'kind': 'defer_recovery_policy'};
+    return map;
+  }
+
+  static ZorphyBoundaryResult<DeferRecoveryPolicy> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return DeferRecoveryPolicy.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [DeferRecoveryPolicy].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<DeferRecoveryPolicy, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      _ => null,
+    };
+  }
+}
+
+abstract interface class DeferRecoveryPolicyCopyWith {
+  DeferRecoveryPolicy call();
+}
+
+final class _DeferRecoveryPolicyCopyWith
+    implements DeferRecoveryPolicyCopyWith {
+  const _DeferRecoveryPolicyCopyWith(this._value);
+
+  final DeferRecoveryPolicy _value;
+
+  @override
+  DeferRecoveryPolicy call() {
+    _value;
+    return DeferRecoveryPolicy.fromTrusted();
+  }
+}
+
+class ZfaRecoveryPolicyMockData {
+  ZfaRecoveryPolicyMockData._();
+
+  static ZfaRecoveryPolicy single({int seed = 0}) {
+    return switch (seed % 2) {
+      0 => RecoverOnStartupPolicyMockData.single(seed: seed),
+      1 => DeferRecoveryPolicyMockData.single(seed: seed),
+      _ => throw StateError('seed outside the rotation'),
+    };
+  }
+
+  static List<ZfaRecoveryPolicy> list({int count = 10}) {
+    return List<ZfaRecoveryPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class RecoverOnStartupPolicyMockData {
+  RecoverOnStartupPolicyMockData._();
+
+  static RecoverOnStartupPolicy single({int seed = 0}) {
+    return const RecoverOnStartupPolicy();
+  }
+
+  static List<RecoverOnStartupPolicy> list({int count = 10}) {
+    return List<RecoverOnStartupPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class DeferRecoveryPolicyMockData {
+  DeferRecoveryPolicyMockData._();
+
+  static DeferRecoveryPolicy single({int seed = 0}) {
+    return const DeferRecoveryPolicy();
+  }
+
+  static List<DeferRecoveryPolicy> list({int count = 10}) {
+    return List<DeferRecoveryPolicy>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
+  ZfaTaskRecoveryOutcome.fromTrusted({
+    required this.taskId,
+    required this.taskName,
+    required this.durationMillis,
+    Map<String, Object?>? failureWire,
+  }) : failureWire = failureWire == null
+           ? null
+           : Map<String, Object?>.of(failureWire);
+
+  final String taskId;
+
+  final String taskName;
+
+  final int durationMillis;
+
+  final Map<String, Object?>? failureWire;
+
+  static const ZfaTaskRecoveryOutcomeLenses lenses =
+      ZfaTaskRecoveryOutcomeLenses();
+
+  ZfaTaskRecoveryOutcomeCopyWith get copyWith =>
+      _ZfaTaskRecoveryOutcomeCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is ZfaTaskRecoveryOutcome &&
+        this.taskId == other.taskId &&
+        this.taskName == other.taskName &&
+        this.durationMillis == other.durationMillis &&
+        ZorphyCollections.equals(this.failureWire, other.failureWire);
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    taskId,
+    taskName,
+    durationMillis,
+    ZorphyCollections.hash(failureWire),
+  ]);
+
+  @override
+  String toString() =>
+      'ZfaTaskRecoveryOutcome(taskId: ${taskId}, taskName: ${taskName}, durationMillis: ${durationMillis}, failureWire: ${failureWire})';
+
+  static ZorphyBoundaryResult<ZfaTaskRecoveryOutcome> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<ZfaTaskRecoveryOutcome>(
+        targetType: 'ZfaTaskRecoveryOutcome',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{
+          'taskId',
+          'taskName',
+          'durationMillis',
+          'failureWire',
+        }.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_taskId = rawMap['taskId'];
+    final String? _taskId = _boundaryAs<String>(
+      raw_taskId,
+      '/taskId',
+      violations,
+    );
+    final Object? raw_taskName = rawMap['taskName'];
+    final String? _taskName = _boundaryAs<String>(
+      raw_taskName,
+      '/taskName',
+      violations,
+    );
+    final Object? raw_durationMillis = rawMap['durationMillis'];
+    final int? _durationMillis = _boundaryAs<int>(
+      raw_durationMillis,
+      '/durationMillis',
+      violations,
+    );
+    final Object? raw_failureWire = rawMap['failureWire'];
+    Map<String, Object?>? _failureWire;
+    if (raw_failureWire != null) {
+      final map_failureWire = _boundaryObject(
+        raw_failureWire,
+        '/failureWire',
+        violations,
+      );
+      if (map_failureWire != null) {
+        final decoded_failureWire = <String, Object?>{};
+        for (final entry in map_failureWire.entries) {
+          final path_failureWire =
+              '/failureWire' + '/' + ZorphyPatchWire.pointerToken(entry.key);
+          if (map_failureWire[entry.key] == null) {
+            decoded_failureWire[entry.key] = null;
+          } else {
+            final element_failureWire = _boundaryAs<Object?>(
+              map_failureWire[entry.key],
+              path_failureWire,
+              violations,
+            );
+            if (element_failureWire != null) {
+              decoded_failureWire[entry.key] = element_failureWire;
+            }
+          }
+        }
+        _failureWire = decoded_failureWire;
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<ZfaTaskRecoveryOutcome>(
+        targetType: 'ZfaTaskRecoveryOutcome',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<ZfaTaskRecoveryOutcome>(
+      ZfaTaskRecoveryOutcome.fromTrusted(
+        taskId: _taskId!,
+        taskName: _taskName!,
+        durationMillis: _durationMillis!,
+        failureWire: _failureWire,
+      ),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaTaskRecoveryOutcome',
+      );
+    }
+    final map = <String, Object?>{};
+    map['taskId'] = this.taskId;
+    map['taskName'] = this.taskName;
+    map['durationMillis'] = this.durationMillis;
+    final _failureWire = this.failureWire;
+    if (_failureWire != null) {
+      map['failureWire'] = _failureWire;
+    }
+    return map;
+  }
+
+  static ZorphyBoundaryResult<ZfaTaskRecoveryOutcome> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return ZfaTaskRecoveryOutcome.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [ZfaTaskRecoveryOutcome].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<ZfaTaskRecoveryOutcome, Object?>? resolvePath(
+    String pointer,
+  ) {
+    return switch (pointer) {
+      '/taskId' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: '/taskId',
+        get: (root) => root.taskId,
+        set: (root, value) => root.copyWith(taskId: value as String),
+      ),
+      '/taskName' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: '/taskName',
+        get: (root) => root.taskName,
+        set: (root, value) => root.copyWith(taskName: value as String),
+      ),
+      '/durationMillis' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: '/durationMillis',
+        get: (root) => root.durationMillis,
+        set: (root, value) => root.copyWith(durationMillis: value as int),
+      ),
+      '/failureWire' => ZorphyLens<ZfaTaskRecoveryOutcome, Object?>(
+        path: '/failureWire',
+        get: (root) => root.failureWire,
+        set: (root, value) =>
+            root.copyWith(failureWire: value as Map<String, Object?>?),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class ZfaTaskRecoveryOutcomeCopyWith {
+  ZfaTaskRecoveryOutcome call({
+    String? taskId,
+    String? taskName,
+    int? durationMillis,
+    Map<String, Object?>? failureWire,
+  });
+}
+
+final class _ZfaTaskRecoveryOutcomeCopyWith
+    implements ZfaTaskRecoveryOutcomeCopyWith {
+  const _ZfaTaskRecoveryOutcomeCopyWith(this._value);
+
+  final ZfaTaskRecoveryOutcome _value;
+
+  @override
+  ZfaTaskRecoveryOutcome call({
+    Object? taskId,
+    Object? taskName,
+    Object? durationMillis,
+    Object? failureWire = _sentinel,
+  }) {
+    _value;
+    return ZfaTaskRecoveryOutcome.fromTrusted(
+      taskId: taskId == null ? _value.taskId : taskId as String,
+      taskName: taskName == null ? _value.taskName : taskName as String,
+      durationMillis: durationMillis == null
+          ? _value.durationMillis
+          : durationMillis as int,
+      failureWire: _zorphyCopyWithIdentical(failureWire, _sentinel)
+          ? _value.failureWire
+          : failureWire as Map<String, Object?>?,
+    );
+  }
+}
+
+class ZfaTaskRecoveryOutcomeMockData {
+  ZfaTaskRecoveryOutcomeMockData._();
+
+  static ZfaTaskRecoveryOutcome single({int seed = 0}) {
+    return ZfaTaskRecoveryOutcome.fromTrusted(
+      taskId: 'taskid-${seed}',
+      taskName: 'taskname-${seed}',
+      durationMillis: seed % 97 + 858,
+      failureWire: {},
+    );
+  }
+
+  static List<ZfaTaskRecoveryOutcome> list({int count = 10}) {
+    return List<ZfaTaskRecoveryOutcome>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
 final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
   const ZfaDiBootstrapDescriptor.fromTrusted({
     required this.entrypoint,
-    required this.eagerSingletons,
+    required this.singletonPolicy,
+    required this.recoveryPolicy,
   });
 
   final String entrypoint;
 
-  final bool eagerSingletons;
+  final ZfaSingletonPolicy singletonPolicy;
+
+  final ZfaRecoveryPolicy recoveryPolicy;
 
   static const ZfaDiBootstrapDescriptorLenses lenses =
       ZfaDiBootstrapDescriptorLenses();
@@ -1092,15 +2214,17 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
     if (identical(this, other)) return true;
     return other is ZfaDiBootstrapDescriptor &&
         this.entrypoint == other.entrypoint &&
-        this.eagerSingletons == other.eagerSingletons;
+        this.singletonPolicy == other.singletonPolicy &&
+        this.recoveryPolicy == other.recoveryPolicy;
   }
 
   @override
-  int get hashCode => Object.hashAll([entrypoint, eagerSingletons]);
+  int get hashCode =>
+      Object.hashAll([entrypoint, singletonPolicy, recoveryPolicy]);
 
   @override
   String toString() =>
-      'ZfaDiBootstrapDescriptor(entrypoint: ${entrypoint}, eagerSingletons: ${eagerSingletons})';
+      'ZfaDiBootstrapDescriptor(entrypoint: ${entrypoint}, singletonPolicy: ${singletonPolicy}, recoveryPolicy: ${recoveryPolicy})';
 
   static ZorphyBoundaryResult<ZfaDiBootstrapDescriptor> fromWire(
     Map<String, Object?> raw, {
@@ -1148,7 +2272,11 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
     }
     if (mode == ZorphyWireMode.strict) {
       for (final key in rawMap.keys) {
-        if (!<String>{'entrypoint', 'eagerSingletons'}.contains(key)) {
+        if (!<String>{
+          'entrypoint',
+          'singletonPolicy',
+          'recoveryPolicy',
+        }.contains(key)) {
           violations.add(
             FieldViolation(
               path: '/${ZorphyPatchWire.pointerToken(key)}',
@@ -1166,12 +2294,50 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
       '/entrypoint',
       violations,
     );
-    final Object? raw_eagerSingletons = rawMap['eagerSingletons'];
-    final bool? _eagerSingletons = _boundaryAs<bool>(
-      raw_eagerSingletons,
-      '/eagerSingletons',
+    final Object? raw_singletonPolicy = rawMap['singletonPolicy'];
+    ZfaSingletonPolicy? _singletonPolicy;
+    final map_singletonPolicy = _boundaryObject(
+      raw_singletonPolicy,
+      '/singletonPolicy',
       violations,
     );
+    if (map_singletonPolicy != null) {
+      ZfaSingletonPolicy.fromWire(
+        map_singletonPolicy,
+        mode: mode,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      ).fold(
+        (value) {
+          _singletonPolicy = value;
+        },
+        (error) => violations.addAll(
+          _boundaryPrefix(error.violations, '/singletonPolicy'),
+        ),
+      );
+    }
+    final Object? raw_recoveryPolicy = rawMap['recoveryPolicy'];
+    ZfaRecoveryPolicy? _recoveryPolicy;
+    final map_recoveryPolicy = _boundaryObject(
+      raw_recoveryPolicy,
+      '/recoveryPolicy',
+      violations,
+    );
+    if (map_recoveryPolicy != null) {
+      ZfaRecoveryPolicy.fromWire(
+        map_recoveryPolicy,
+        mode: mode,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      ).fold(
+        (value) {
+          _recoveryPolicy = value;
+        },
+        (error) => violations.addAll(
+          _boundaryPrefix(error.violations, '/recoveryPolicy'),
+        ),
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaDiBootstrapDescriptor>(
         targetType: 'ZfaDiBootstrapDescriptor',
@@ -1181,7 +2347,8 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
     return BoundaryOk<ZfaDiBootstrapDescriptor>(
       ZfaDiBootstrapDescriptor.fromTrusted(
         entrypoint: _entrypoint!,
-        eagerSingletons: _eagerSingletons!,
+        singletonPolicy: _singletonPolicy!,
+        recoveryPolicy: _recoveryPolicy!,
       ),
     );
   }
@@ -1194,7 +2361,14 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
     }
     final map = <String, Object?>{};
     map['entrypoint'] = this.entrypoint;
-    map['eagerSingletons'] = this.eagerSingletons;
+    map['singletonPolicy'] = this.singletonPolicy.toWire(
+      depth: depth + 1,
+      maxDepth: maxDepth,
+    );
+    map['recoveryPolicy'] = this.recoveryPolicy.toWire(
+      depth: depth + 1,
+      maxDepth: maxDepth,
+    );
     return map;
   }
 
@@ -1217,16 +2391,47 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
   static ZorphyLens<ZfaDiBootstrapDescriptor, Object?>? resolvePath(
     String pointer,
   ) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/singletonPolicy/')) {
+        final nested = ZfaSingletonPolicy.resolvePath(remainder);
+        if (nested == null) return null;
+        return ZorphyLens<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>(
+          path: '/singletonPolicy',
+          get: (root) => root.singletonPolicy,
+          set: (root, value) =>
+              root.copyWith(singletonPolicy: value as ZfaSingletonPolicy),
+        ).then(nested);
+      }
+      if (pointer.startsWith('/recoveryPolicy/')) {
+        final nested = ZfaRecoveryPolicy.resolvePath(remainder);
+        if (nested == null) return null;
+        return ZorphyLens<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>(
+          path: '/recoveryPolicy',
+          get: (root) => root.recoveryPolicy,
+          set: (root, value) =>
+              root.copyWith(recoveryPolicy: value as ZfaRecoveryPolicy),
+        ).then(nested);
+      }
+    }
     return switch (pointer) {
       '/entrypoint' => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
         path: '/entrypoint',
         get: (root) => root.entrypoint,
         set: (root, value) => root.copyWith(entrypoint: value as String),
       ),
-      '/eagerSingletons' => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
-        path: '/eagerSingletons',
-        get: (root) => root.eagerSingletons,
-        set: (root, value) => root.copyWith(eagerSingletons: value as bool),
+      '/singletonPolicy' => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
+        path: '/singletonPolicy',
+        get: (root) => root.singletonPolicy,
+        set: (root, value) =>
+            root.copyWith(singletonPolicy: value as ZfaSingletonPolicy),
+      ),
+      '/recoveryPolicy' => ZorphyLens<ZfaDiBootstrapDescriptor, Object?>(
+        path: '/recoveryPolicy',
+        get: (root) => root.recoveryPolicy,
+        set: (root, value) =>
+            root.copyWith(recoveryPolicy: value as ZfaRecoveryPolicy),
       ),
       _ => null,
     };
@@ -1234,7 +2439,11 @@ final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
 }
 
 abstract interface class ZfaDiBootstrapDescriptorCopyWith {
-  ZfaDiBootstrapDescriptor call({String? entrypoint, bool? eagerSingletons});
+  ZfaDiBootstrapDescriptor call({
+    String? entrypoint,
+    ZfaSingletonPolicy? singletonPolicy,
+    ZfaRecoveryPolicy? recoveryPolicy,
+  });
 }
 
 final class _ZfaDiBootstrapDescriptorCopyWith
@@ -1244,13 +2453,20 @@ final class _ZfaDiBootstrapDescriptorCopyWith
   final ZfaDiBootstrapDescriptor _value;
 
   @override
-  ZfaDiBootstrapDescriptor call({Object? entrypoint, Object? eagerSingletons}) {
+  ZfaDiBootstrapDescriptor call({
+    Object? entrypoint,
+    Object? singletonPolicy,
+    Object? recoveryPolicy,
+  }) {
     _value;
     return ZfaDiBootstrapDescriptor.fromTrusted(
       entrypoint: entrypoint == null ? _value.entrypoint : entrypoint as String,
-      eagerSingletons: eagerSingletons == null
-          ? _value.eagerSingletons
-          : eagerSingletons as bool,
+      singletonPolicy: singletonPolicy == null
+          ? _value.singletonPolicy
+          : singletonPolicy as ZfaSingletonPolicy,
+      recoveryPolicy: recoveryPolicy == null
+          ? _value.recoveryPolicy
+          : recoveryPolicy as ZfaRecoveryPolicy,
     );
   }
 }
@@ -1259,9 +2475,8 @@ class ZfaDiBootstrapDescriptorMockData {
   ZfaDiBootstrapDescriptorMockData._();
 
   static ZfaDiBootstrapDescriptor single({int seed = 0}) {
-    return ZfaDiBootstrapDescriptor.fromTrusted(
-      entrypoint: 'entrypoint-${seed}',
-      eagerSingletons: seed.isEven,
+    throw UnsupportedError(
+      'ZfaDiBootstrapDescriptorMockData has no seedable value: singletonPolicy is ZfaSingletonPolicy, which this emitter cannot seed',
     );
   }
 
@@ -2353,6 +3568,72 @@ final class FileWalPersistenceDescriptorLenses {
   ) => root.copyWith(schemaVersion: value);
 }
 
+/// Typed lenses over [ZfaTaskRecoveryOutcome] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `ZfaTaskRecoveryOutcome.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class ZfaTaskRecoveryOutcomeLenses {
+  const ZfaTaskRecoveryOutcomeLenses();
+
+  ZorphyLens<ZfaTaskRecoveryOutcome, String> get taskId =>
+      const ZorphyLens<ZfaTaskRecoveryOutcome, String>(
+        path: '/taskId',
+        get: _getTaskId,
+        set: _setTaskId,
+      );
+
+  static String _getTaskId(ZfaTaskRecoveryOutcome root) => root.taskId;
+
+  static ZfaTaskRecoveryOutcome _setTaskId(
+    ZfaTaskRecoveryOutcome root,
+    String value,
+  ) => root.copyWith(taskId: value);
+
+  ZorphyLens<ZfaTaskRecoveryOutcome, String> get taskName =>
+      const ZorphyLens<ZfaTaskRecoveryOutcome, String>(
+        path: '/taskName',
+        get: _getTaskName,
+        set: _setTaskName,
+      );
+
+  static String _getTaskName(ZfaTaskRecoveryOutcome root) => root.taskName;
+
+  static ZfaTaskRecoveryOutcome _setTaskName(
+    ZfaTaskRecoveryOutcome root,
+    String value,
+  ) => root.copyWith(taskName: value);
+
+  ZorphyLens<ZfaTaskRecoveryOutcome, int> get durationMillis =>
+      const ZorphyLens<ZfaTaskRecoveryOutcome, int>(
+        path: '/durationMillis',
+        get: _getDurationMillis,
+        set: _setDurationMillis,
+      );
+
+  static int _getDurationMillis(ZfaTaskRecoveryOutcome root) =>
+      root.durationMillis;
+
+  static ZfaTaskRecoveryOutcome _setDurationMillis(
+    ZfaTaskRecoveryOutcome root,
+    int value,
+  ) => root.copyWith(durationMillis: value);
+
+  ZorphyLens<ZfaTaskRecoveryOutcome, Map<String, Object?>?> get failureWire =>
+      const ZorphyLens<ZfaTaskRecoveryOutcome, Map<String, Object?>?>(
+        path: '/failureWire',
+        get: _getFailureWire,
+        set: _setFailureWire,
+      );
+
+  static Map<String, Object?>? _getFailureWire(ZfaTaskRecoveryOutcome root) =>
+      root.failureWire;
+
+  static ZfaTaskRecoveryOutcome _setFailureWire(
+    ZfaTaskRecoveryOutcome root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(failureWire: value);
+}
+
 /// Typed lenses over [ZfaDiBootstrapDescriptor] — one per writable field.
 ///
 /// Compose with `then` to reach a nested value:
@@ -2375,20 +3656,37 @@ final class ZfaDiBootstrapDescriptorLenses {
     String value,
   ) => root.copyWith(entrypoint: value);
 
-  ZorphyLens<ZfaDiBootstrapDescriptor, bool> get eagerSingletons =>
-      const ZorphyLens<ZfaDiBootstrapDescriptor, bool>(
-        path: '/eagerSingletons',
-        get: _getEagerSingletons,
-        set: _setEagerSingletons,
+  ZorphyLens<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>
+  get singletonPolicy =>
+      const ZorphyLens<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>(
+        path: '/singletonPolicy',
+        get: _getSingletonPolicy,
+        set: _setSingletonPolicy,
       );
 
-  static bool _getEagerSingletons(ZfaDiBootstrapDescriptor root) =>
-      root.eagerSingletons;
-
-  static ZfaDiBootstrapDescriptor _setEagerSingletons(
+  static ZfaSingletonPolicy _getSingletonPolicy(
     ZfaDiBootstrapDescriptor root,
-    bool value,
-  ) => root.copyWith(eagerSingletons: value);
+  ) => root.singletonPolicy;
+
+  static ZfaDiBootstrapDescriptor _setSingletonPolicy(
+    ZfaDiBootstrapDescriptor root,
+    ZfaSingletonPolicy value,
+  ) => root.copyWith(singletonPolicy: value);
+
+  ZorphyLens<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy> get recoveryPolicy =>
+      const ZorphyLens<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>(
+        path: '/recoveryPolicy',
+        get: _getRecoveryPolicy,
+        set: _setRecoveryPolicy,
+      );
+
+  static ZfaRecoveryPolicy _getRecoveryPolicy(ZfaDiBootstrapDescriptor root) =>
+      root.recoveryPolicy;
+
+  static ZfaDiBootstrapDescriptor _setRecoveryPolicy(
+    ZfaDiBootstrapDescriptor root,
+    ZfaRecoveryPolicy value,
+  ) => root.copyWith(recoveryPolicy: value);
 }
 
 /// Typed lenses over [ZfaTestingContract] — one per writable field.
@@ -2752,6 +4050,89 @@ abstract final class FileWalPersistenceDescriptorFields {
   ) => root.copyWith(schemaVersion: value);
 }
 
+/// Typed field descriptors over [ZfaTaskRecoveryOutcome] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `ZfaTaskRecoveryOutcomeFields.all`.
+abstract final class ZfaTaskRecoveryOutcomeFields {
+  static const ZorphyField<ZfaTaskRecoveryOutcome, String> taskId =
+      ZorphyField<ZfaTaskRecoveryOutcome, String>(
+        name: 'taskId',
+        jsonKey: 'taskId',
+        pointer: '/taskId',
+        get: _getTaskId,
+        set: _setTaskId,
+      );
+
+  static const ZorphyField<ZfaTaskRecoveryOutcome, String> taskName =
+      ZorphyField<ZfaTaskRecoveryOutcome, String>(
+        name: 'taskName',
+        jsonKey: 'taskName',
+        pointer: '/taskName',
+        get: _getTaskName,
+        set: _setTaskName,
+      );
+
+  static const ZorphyField<ZfaTaskRecoveryOutcome, int> durationMillis =
+      ZorphyField<ZfaTaskRecoveryOutcome, int>(
+        name: 'durationMillis',
+        jsonKey: 'durationMillis',
+        pointer: '/durationMillis',
+        get: _getDurationMillis,
+        set: _setDurationMillis,
+      );
+
+  static const ZorphyField<ZfaTaskRecoveryOutcome, Map<String, Object?>?>
+  failureWire = ZorphyField<ZfaTaskRecoveryOutcome, Map<String, Object?>?>(
+    name: 'failureWire',
+    jsonKey: 'failureWire',
+    pointer: '/failureWire',
+    get: _getFailureWire,
+    set: _setFailureWire,
+  );
+
+  static final List<ZorphyField<ZfaTaskRecoveryOutcome, Object?>> all =
+      List.unmodifiable([
+        taskId.asObject,
+        taskName.asObject,
+        durationMillis.asObject,
+        failureWire.asObject,
+      ]);
+
+  static String _getTaskId(ZfaTaskRecoveryOutcome root) => root.taskId;
+
+  static ZfaTaskRecoveryOutcome _setTaskId(
+    ZfaTaskRecoveryOutcome root,
+    String value,
+  ) => root.copyWith(taskId: value);
+
+  static String _getTaskName(ZfaTaskRecoveryOutcome root) => root.taskName;
+
+  static ZfaTaskRecoveryOutcome _setTaskName(
+    ZfaTaskRecoveryOutcome root,
+    String value,
+  ) => root.copyWith(taskName: value);
+
+  static int _getDurationMillis(ZfaTaskRecoveryOutcome root) =>
+      root.durationMillis;
+
+  static ZfaTaskRecoveryOutcome _setDurationMillis(
+    ZfaTaskRecoveryOutcome root,
+    int value,
+  ) => root.copyWith(durationMillis: value);
+
+  static Map<String, Object?>? _getFailureWire(ZfaTaskRecoveryOutcome root) =>
+      root.failureWire;
+
+  static ZfaTaskRecoveryOutcome _setFailureWire(
+    ZfaTaskRecoveryOutcome root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(failureWire: value);
+}
+
 /// Typed field descriptors over [ZfaDiBootstrapDescriptor] — one
 /// `ZorphyField` per payload field, inherited fields
 /// included (issue #247).
@@ -2769,17 +4150,30 @@ abstract final class ZfaDiBootstrapDescriptorFields {
         set: _setEntrypoint,
       );
 
-  static const ZorphyField<ZfaDiBootstrapDescriptor, bool> eagerSingletons =
-      ZorphyField<ZfaDiBootstrapDescriptor, bool>(
-        name: 'eagerSingletons',
-        jsonKey: 'eagerSingletons',
-        pointer: '/eagerSingletons',
-        get: _getEagerSingletons,
-        set: _setEagerSingletons,
-      );
+  static const ZorphyField<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>
+  singletonPolicy = ZorphyField<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>(
+    name: 'singletonPolicy',
+    jsonKey: 'singletonPolicy',
+    pointer: '/singletonPolicy',
+    get: _getSingletonPolicy,
+    set: _setSingletonPolicy,
+  );
+
+  static const ZorphyField<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>
+  recoveryPolicy = ZorphyField<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>(
+    name: 'recoveryPolicy',
+    jsonKey: 'recoveryPolicy',
+    pointer: '/recoveryPolicy',
+    get: _getRecoveryPolicy,
+    set: _setRecoveryPolicy,
+  );
 
   static final List<ZorphyField<ZfaDiBootstrapDescriptor, Object?>> all =
-      List.unmodifiable([entrypoint.asObject, eagerSingletons.asObject]);
+      List.unmodifiable([
+        entrypoint.asObject,
+        singletonPolicy.asObject,
+        recoveryPolicy.asObject,
+      ]);
 
   static String _getEntrypoint(ZfaDiBootstrapDescriptor root) =>
       root.entrypoint;
@@ -2789,13 +4183,22 @@ abstract final class ZfaDiBootstrapDescriptorFields {
     String value,
   ) => root.copyWith(entrypoint: value);
 
-  static bool _getEagerSingletons(ZfaDiBootstrapDescriptor root) =>
-      root.eagerSingletons;
-
-  static ZfaDiBootstrapDescriptor _setEagerSingletons(
+  static ZfaSingletonPolicy _getSingletonPolicy(
     ZfaDiBootstrapDescriptor root,
-    bool value,
-  ) => root.copyWith(eagerSingletons: value);
+  ) => root.singletonPolicy;
+
+  static ZfaDiBootstrapDescriptor _setSingletonPolicy(
+    ZfaDiBootstrapDescriptor root,
+    ZfaSingletonPolicy value,
+  ) => root.copyWith(singletonPolicy: value);
+
+  static ZfaRecoveryPolicy _getRecoveryPolicy(ZfaDiBootstrapDescriptor root) =>
+      root.recoveryPolicy;
+
+  static ZfaDiBootstrapDescriptor _setRecoveryPolicy(
+    ZfaDiBootstrapDescriptor root,
+    ZfaRecoveryPolicy value,
+  ) => root.copyWith(recoveryPolicy: value);
 }
 
 /// Typed field descriptors over [ZfaTestingContract] — one
@@ -3074,6 +4477,64 @@ extension ZfaPersistenceDescriptorWhenE on ZfaPersistenceDescriptor {
   }
 }
 
+extension ZfaSingletonPolicyWhenE on ZfaSingletonPolicy {
+  T when<T>({
+    required T Function(EagerSingletonPolicy) eagerSingletonPolicy,
+    required T Function(LazySingletonPolicy) lazySingletonPolicy,
+  }) {
+    return switch (this) {
+      EagerSingletonPolicy value => eagerSingletonPolicy(value),
+      LazySingletonPolicy value => lazySingletonPolicy(value),
+    };
+  }
+
+  T maybeWhen<T>({
+    T Function(EagerSingletonPolicy)? eagerSingletonPolicy,
+    T Function(LazySingletonPolicy)? lazySingletonPolicy,
+    required T Function() orElse,
+  }) {
+    final self = this;
+    if (self is EagerSingletonPolicy) {
+      final callback = eagerSingletonPolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is LazySingletonPolicy) {
+      final callback = lazySingletonPolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    return orElse();
+  }
+}
+
+extension ZfaRecoveryPolicyWhenE on ZfaRecoveryPolicy {
+  T when<T>({
+    required T Function(RecoverOnStartupPolicy) recoverOnStartupPolicy,
+    required T Function(DeferRecoveryPolicy) deferRecoveryPolicy,
+  }) {
+    return switch (this) {
+      RecoverOnStartupPolicy value => recoverOnStartupPolicy(value),
+      DeferRecoveryPolicy value => deferRecoveryPolicy(value),
+    };
+  }
+
+  T maybeWhen<T>({
+    T Function(RecoverOnStartupPolicy)? recoverOnStartupPolicy,
+    T Function(DeferRecoveryPolicy)? deferRecoveryPolicy,
+    required T Function() orElse,
+  }) {
+    final self = this;
+    if (self is RecoverOnStartupPolicy) {
+      final callback = recoverOnStartupPolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is DeferRecoveryPolicy) {
+      final callback = deferRecoveryPolicy;
+      return callback == null ? orElse() : callback(self);
+    }
+    return orElse();
+  }
+}
+
 extension InMemoryPersistenceDescriptorMorphing
     on InMemoryPersistenceDescriptor {
   HiveCePersistenceDescriptor changeToHiveCePersistenceDescriptor({
@@ -3188,5 +4649,29 @@ extension FileWalPersistenceDescriptorMorphing on FileWalPersistenceDescriptor {
       journalTable: journalTable,
       outboxTable: outboxTable,
     );
+  }
+}
+
+extension EagerSingletonPolicyMorphing on EagerSingletonPolicy {
+  LazySingletonPolicy changeToLazySingletonPolicy() {
+    return LazySingletonPolicy.fromTrusted();
+  }
+}
+
+extension LazySingletonPolicyMorphing on LazySingletonPolicy {
+  EagerSingletonPolicy changeToEagerSingletonPolicy() {
+    return EagerSingletonPolicy.fromTrusted();
+  }
+}
+
+extension RecoverOnStartupPolicyMorphing on RecoverOnStartupPolicy {
+  DeferRecoveryPolicy changeToDeferRecoveryPolicy() {
+    return DeferRecoveryPolicy.fromTrusted();
+  }
+}
+
+extension DeferRecoveryPolicyMorphing on DeferRecoveryPolicy {
+  RecoverOnStartupPolicy changeToRecoverOnStartupPolicy() {
+    return RecoverOnStartupPolicy.fromTrusted();
   }
 }

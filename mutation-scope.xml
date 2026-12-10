@@ -41,6 +41,7 @@
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_document.dart</file>
+    <file>lib/src/durable/store/zfa_principal_key.dart</file>
     <file>lib/src/durable/store/zfa_query.dart</file>
     <file>lib/src/durable/store/zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
@@ -79,6 +80,9 @@
     <file>lib/src/runtime/proof/zfa_signal_leak_detector.dart</file>
     <file>lib/src/runtime/proof/zfa_wire_boundary_proof.dart</file>
     <file>lib/src/runtime/proof/zfa_world_differential_gate.dart</file>
+    <file>lib/src/runtime/route/zfa_route_guard.dart</file>
+    <file>lib/src/runtime/route/zfa_route_params.dart</file>
+    <file>lib/src/runtime/route/zfa_route_state.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
@@ -87,9 +91,13 @@
     <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
     <file>lib/src/runtime/zfa_pool.dart</file>
     <file>lib/src/testing/conformance/harness.dart</file>
+    <file>lib/src/testing/conformance/idempotency/committed_records.dart</file>
+    <file>lib/src/testing/conformance/idempotency/lease_acquisition.dart</file>
+    <file>lib/src/testing/conformance/idempotency/lease_ownership.dart</file>
     <file>lib/src/testing/conformance/idempotency_suite.dart</file>
     <file>lib/src/testing/conformance/journal_suite.dart</file>
     <file>lib/src/testing/conformance/outbox_suite.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite.dart</file>
     <file>lib/src/testing/conformance/task_suite.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
     <file>lib/testing.dart</file>
@@ -134,8 +142,9 @@
     -->
     <regex pattern="\szfaDeepEquals\(\s*(world\.payload,\s*real\.payload|real\.payload,\s*world\.payload)\s*\)"/>
     <!--
-      Equivalent mutant (ZFC-017) in the idempotency conformance suite's renew
-      test (lib/src/testing/conformance/idempotency_suite.dart): the takeover probe
+      Equivalent mutant (ZFC-017) in the idempotency conformance suite's
+      renew test (lib/src/testing/conformance/idempotency/lease_ownership.dart):
+      the takeover probe
       `storage.tryAcquire(challenger, nowMillis: 5000)` against a record whose
       lease was renewed to 12000. The contract defines a safe in-flight
       takeover as exactly `existing.leaseExpiresAtMillis <= nowMillis`, so with

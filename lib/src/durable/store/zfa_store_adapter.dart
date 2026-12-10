@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import 'zfa_query.dart';
 
 /// The single-entity operations a [ZfaStoreAdapter] can fail (ZFC-012).
 ///
@@ -76,4 +79,36 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase> {
 
   /// Removes the entity stored under [key], reporting whether one was present.
   Future<Result<bool, AppFailure>> delete(Object key);
+
+  /// A typed query over this adapter's entity type, filtered by [where] when
+  /// one is given.
+  ///
+  /// The same query a consumer builds from [descriptor] on a [ZfaStore], so a
+  /// caller holding only the interface can filter and order without naming a
+  /// concrete adapter class.
+  ZfaQuery<T> query({ZorphyFilter<T>? where});
+
+  /// A live view of this adapter's entities, filtered by [where] when given.
+  ///
+  /// The stream emits the current matching list on listen and again after
+  /// every mutation of the backing store. Cancelling the subscription stops
+  /// the emissions and detaches from the store.
+  ///
+  /// **Noisy until the per-bucket signals land (A1, #149):** the kernel store
+  /// has one global revision, so every mutation of *every* entity type wakes
+  /// every watch. The emissions are always correct (a filtered re-read), just
+  /// more frequent than the changed bucket requires.
+  Stream<List<T>> watch({ZorphyFilter<T>? where});
+
+  /// Loads every entity of [descriptor]'s type.
+  ///
+  /// The async face of [readAll], typed like it: [Ok] carrying the entities,
+  /// or [Err] carrying the [AppFailure] the backing store answered with.
+  Future<Result<List<T>, AppFailure>> load();
+
+  /// Releases the resources this adapter holds.
+  ///
+  /// Idempotent: a second call is a no-op. A caller must not use the adapter
+  /// after it completes.
+  Future<void> dispose();
 }

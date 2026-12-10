@@ -17,4 +17,5 @@ export 'conformance/harness.dart';
 export 'conformance/idempotency_suite.dart';
 export 'conformance/journal_suite.dart';
 export 'conformance/outbox_suite.dart';
+export 'conformance/store_adapter_suite.dart';
 export 'conformance/task_suite.dart';
