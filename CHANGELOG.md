@@ -1,3 +1,19 @@
+## [8.0.0-dev.26] - 2026-12-11
+
+### Fixed
+
+- **An effect's own write no longer re-enters it (#271).** A write issued from a
+  reaction re-ran that same reaction, so one mutation could dispatch itself
+  again through the bus.
+- **The JSONL WAL journal reports a torn tail and a corrupted record (#274).**
+  The seam is byte-level: a half-written record and a mangled one are injected,
+  and the journal answers a typed failure naming the offset instead of a
+  silently truncated collection.
+
+### Changed
+
+- `zorphy` / `zorphy_annotation` move to `^3.6.0`.
+
 ## [8.0.0-dev.25] - 2026-12-11
 
 ### Changed
