@@ -5955,6 +5955,13 @@ final class _HidesPendingOnFirstRead implements ZfaOutboxStorage {
     if (_reads++ > 0 || pending.length < 2) return pending;
     return pending.skip(1).toList();
   }
+
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A REOPENED handle forgets the high-water mark: `maxSequence` restarts at 0
@@ -6052,6 +6059,12 @@ final class _DropsEnqueues implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `readPending` always answers an empty list.
@@ -6089,6 +6102,12 @@ final class _ForgetsPending implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `markDelivered` is a no-op.
@@ -6126,6 +6145,12 @@ final class _IgnoresMarkDelivered implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `markDelivered` throws on an id that is not pending (not idempotent).
@@ -6171,6 +6196,12 @@ final class _ThrowsOnDuplicateDelivery implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `compactDelivered` is a no-op.
@@ -6208,6 +6239,12 @@ final class _NeverCompactsTombstones implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() async {}
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `compactDelivered` also drops every pending entry.
@@ -6251,6 +6288,13 @@ final class _CompactsPending implements ZfaOutboxStorage {
     }
     await _inner.compactDelivered();
   }
+
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `readPending` serves entries newest-first instead of FIFO.
@@ -6292,6 +6336,12 @@ final class _ServesLifo implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// Ignores the entry's `createdAtMillis` and stamps the wall clock instead.
@@ -6331,6 +6381,12 @@ final class _RestampsCreatedAt implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// Stores every entry under the same request id.
@@ -6369,6 +6425,12 @@ final class _RewritesRequestId implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// Blanket-writes the entity type column.
@@ -6407,6 +6469,12 @@ final class _DropsEntityType implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// Stores the entry but empties its patch — the sync would ship a no-op.
@@ -6445,6 +6513,12 @@ final class _RewritesPatch implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `markDelivered` marks the id AND rewrites every entry still pending.
@@ -6492,6 +6566,12 @@ final class _RewritesOnDeliver implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `compactDelivered` drops tombstones AND rewrites what stays pending.
@@ -6538,6 +6618,13 @@ final class _RewritesOnOutboxCompact implements ZfaOutboxStorage {
       );
     }
   }
+
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// On a REOPENED handle, re-marking an id that was already delivered is not
@@ -6602,6 +6689,13 @@ final class _DisturbsPendingOnRedeliver implements ZfaOutboxStorage {
       }
     }
   }
+
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// On a REOPENED handle `compactDelivered` also drops the oldest pending
@@ -6653,6 +6747,13 @@ final class _CompactsPendingOnReopen implements ZfaOutboxStorage {
       await _inner.markDelivered(pending.first.entryId);
     }
   }
+
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// The reopened handle reads pending entries back without their key.
@@ -6702,6 +6803,12 @@ final class _LosesOutboxFieldOnReopen implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `findByKey` never finds the row that is queued.
@@ -6739,6 +6846,12 @@ final class _IgnoresFindByKey implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `findByKey` matches the key alone, ignoring the entry type it is scoped to.
@@ -6786,6 +6899,12 @@ final class _IgnoresFindByKeyEntityType implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `findByKey` serves the queued entry with its request id rewritten.
@@ -6828,6 +6947,12 @@ final class _RewritesOnFind implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `upsert` appends a second row for an entry it already holds.
@@ -6866,6 +6991,12 @@ final class _AppendsOnUpsert implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `stampAttempt` is a no-op.
@@ -6898,6 +7029,12 @@ final class _IgnoresStampAttempt implements ZfaOutboxStorage {
   }) async {}
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `stampAttempt` stamps every pending entry instead of the ids it was given.
@@ -6940,6 +7077,12 @@ final class _StampsEveryPending implements ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `readDue` ignores the due instant and serves the whole queue.
@@ -6981,6 +7124,12 @@ final class _IgnoresReadDueInstant implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// `readDue` ignores the limit and serves every due entry.
@@ -7018,6 +7167,12 @@ final class _IgnoresReadDueLimit implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// LIES from `tryAcquire`: reports `false` for a first-time acquisition while
@@ -8620,6 +8775,12 @@ final class _SeededOutbox implements ZfaOutboxStorage {
   );
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// Serves one stale entry from a never-written outbox, and behaves normally
@@ -8684,6 +8845,12 @@ final class _SeedsFreshOutbox implements ZfaOutboxStorage {
   Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 // ---------------------------------------------------------------------------

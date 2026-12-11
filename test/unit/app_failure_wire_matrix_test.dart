@@ -24,6 +24,7 @@ const Map<String, String> _variants = <String, String>{
   'policy_denied_failure': 'PolicyDeniedFailure',
   'storage_failure': 'StorageFailure',
   'unexpected_failure': 'UnexpectedFailure',
+  'sync_cursor_rejected_failure': 'SyncCursorRejectedFailure',
   'composite_abort_failure': 'CompositeAbortFailure',
 };
 
@@ -132,6 +133,12 @@ AppFailure _build(
     isRetryable: retry,
     code: code,
   ),
+  'sync_cursor_rejected_failure' => SyncCursorRejectedFailure.fromTrusted(
+    message: message,
+    traceId: traceId,
+    isRetryable: retry,
+    code: code,
+  ),
   _ => throw StateError('unknown AppFailure variant tag: $tag'),
 };
 
@@ -201,6 +208,10 @@ AppFailure _copyWith(
     message: message,
     isRetryable: isRetryable,
   ),
+  'SyncCursorRejectedFailure' => (value as SyncCursorRejectedFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
   _ => throw StateError('unknown AppFailure leaf type: $type'),
 };
 
@@ -218,7 +229,8 @@ void main() {
         'String (one of: network_failure, timeout_failure, '
         'boundary_violation_failure, cancelled_failure, interrupted_failure, '
         'composite_abort_failure, conflict_failure, not_found_failure, '
-        'policy_denied_failure, storage_failure, unexpected_failure)',
+        'policy_denied_failure, storage_failure, unexpected_failure, '
+        'sync_cursor_rejected_failure)',
       );
       expect(v.single.actual, 'String ("nope")');
     });
@@ -494,6 +506,7 @@ void main() {
           policyDeniedFailure: (_) => 'policy_denied_failure',
           storageFailure: (_) => 'storage_failure',
           unexpectedFailure: (_) => 'unexpected_failure',
+          syncCursorRejectedFailure: (_) => 'sync_cursor_rejected_failure',
           compositeAbortFailure: (_) => 'composite_abort_failure',
         );
         expect(label, entry.key);
@@ -509,6 +522,7 @@ void main() {
           policyDeniedFailure: (_) => 'policy_denied_failure',
           storageFailure: (_) => 'storage_failure',
           unexpectedFailure: (_) => 'unexpected_failure',
+          syncCursorRejectedFailure: (_) => 'sync_cursor_rejected_failure',
           compositeAbortFailure: (_) => 'composite_abort_failure',
         );
         expect(fallback, entry.key);
@@ -536,6 +550,9 @@ void main() {
             original.toJson(),
           ),
           'UnexpectedFailure' => UnexpectedFailure.fromJson(original.toJson()),
+          'SyncCursorRejectedFailure' => SyncCursorRejectedFailure.fromJson(
+            original.toJson(),
+          ),
           _ => throw StateError('unknown leaf type: $type'),
         };
         expect(back.valueOrNull, original);
@@ -601,6 +618,11 @@ void main() {
         depth: depth ?? 0,
       ),
       'UnexpectedFailure' => UnexpectedFailure.fromWire(
+        wire,
+        mode: mode,
+        depth: depth ?? 0,
+      ),
+      'SyncCursorRejectedFailure' => SyncCursorRejectedFailure.fromWire(
         wire,
         mode: mode,
         depth: depth ?? 0,
@@ -882,6 +904,7 @@ void main() {
         'NotFoundFailure': NotFoundFailure.resolvePath,
         'PolicyDeniedFailure': PolicyDeniedFailure.resolvePath,
         'StorageFailure': StorageFailure.resolvePath,
+        'SyncCursorRejectedFailure': SyncCursorRejectedFailure.resolvePath,
         'CompositeAbortFailure': CompositeAbortFailure.resolvePath,
         'UnexpectedFailure': UnexpectedFailure.resolvePath,
       };
@@ -950,6 +973,7 @@ void main() {
         'PolicyDeniedFailure': PolicyDeniedFailureFields.all,
         'StorageFailure': StorageFailureFields.all,
         'CompositeAbortFailure': CompositeAbortFailureFields.all,
+        'SyncCursorRejectedFailure': SyncCursorRejectedFailureFields.all,
         'UnexpectedFailure': UnexpectedFailureFields.all,
       };
       for (final entry in all.entries) {
@@ -1065,6 +1089,12 @@ void main() {
           UnexpectedFailure.lenses.traceId.path,
           UnexpectedFailure.lenses.isRetryable.path,
           UnexpectedFailure.lenses.code.path,
+        ],
+        'SyncCursorRejectedFailure': [
+          SyncCursorRejectedFailure.lenses.message.path,
+          SyncCursorRejectedFailure.lenses.traceId.path,
+          SyncCursorRejectedFailure.lenses.isRetryable.path,
+          SyncCursorRejectedFailure.lenses.code.path,
         ],
       };
       for (final entry in cases.entries) {
@@ -1330,6 +1360,8 @@ void main() {
             seed: 3,
           ),
           'unexpected_failure' => UnexpectedFailureMockData.single(seed: 3),
+          'sync_cursor_rejected_failure' =>
+            SyncCursorRejectedFailureMockData.single(seed: 3),
           _ => throw StateError('unknown variant tag: $tag'),
         };
         expect(single.message, 'message-3', reason: tag);
@@ -1365,12 +1397,12 @@ void main() {
       );
     });
 
-    test('the union mock rotates through all eleven variants', () {
-      final kinds = AppFailureMockData.list(count: 22)
+    test('the union mock rotates through all twelve variants', () {
+      final kinds = AppFailureMockData.list(count: 24)
           .map((f) => f.runtimeType)
           .toList();
-      expect(kinds.take(11).toSet(), hasLength(11));
-      expect(kinds.sublist(0, 11), kinds.sublist(11, 22));
+      expect(kinds.take(12).toSet(), hasLength(12));
+      expect(kinds.sublist(0, 12), kinds.sublist(12, 24));
     });
 
     test('list() defaults to ten entries and honours a count', () {
@@ -1391,6 +1423,7 @@ void main() {
         () => PolicyDeniedFailureMockData.list().length,
         () => StorageFailureMockData.list().length,
         () => UnexpectedFailureMockData.list().length,
+        () => SyncCursorRejectedFailureMockData.list().length,
         () => CompositeAbortFailureMockData.list().length,
       ]) {
         expect(leaf(), 10);

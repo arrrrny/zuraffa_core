@@ -20,6 +20,7 @@ extension AppFailureClassification on AppFailure {
     PolicyDeniedFailure() => 'policy_denied',
     StorageFailure() => 'storage',
     UnexpectedFailure() => 'unexpected',
+    SyncCursorRejectedFailure() => 'sync_cursor_rejected',
     CompositeAbortFailure() => 'composite_abort',
   };
 

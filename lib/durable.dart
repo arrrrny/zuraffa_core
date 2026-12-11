@@ -45,8 +45,10 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaSyncTick,
         zfaDecodeOutboxEntry,
         zfaDescriptorOutboxCodec,
-        zfaMergeThreeWay;
-export 'src/durable/sync/zfa_sync_transport.dart' show ZfaSyncTransport;
+        zfaMergeThreeWay,
+        zfaSyncIdempotencyKey;
+export 'src/durable/sync/zfa_sync_transport.dart'
+    show ZfaSyncPull, ZfaSyncTransport;
 export 'src/durable/sync/zfa_sync_worker.dart' show ZfaSyncWorker;
 export 'src/durable/task/zfa_memo.dart' show ZfaMemo;
 export 'src/durable/task/zfa_task_checkpoint.dart'

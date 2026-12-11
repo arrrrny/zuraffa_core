@@ -151,6 +151,15 @@ final class RecordingOutboxStorage implements ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A [ClockService] backed by [ZfaVirtualClock]: `sleep` advances simulated
@@ -179,9 +188,31 @@ final class RecordingTransport implements ZfaSyncTransport<Doc, String> {
     this.pushFailure,
     this.remoteFailure,
     this.pushGate,
-  }) : _remote = remote ?? (() async => <String, ZorphyPatch<Doc>>{});
+    this.remoteCursor,
+    List<AppFailure> remoteFailures = const <AppFailure>[],
+  }) : _remote = remote ?? (() async => <String, ZorphyPatch<Doc>>{}),
+       _remoteFailures = List<AppFailure>.of(remoteFailures);
 
   final Future<Map<String, ZorphyPatch<Doc>>> Function() _remote;
+
+  /// Failures [remotePatches] answers before it reads [_remote], consumed in
+  /// call order: a stale-cursor test rejects the delta and lets the full pull
+  /// succeed.
+  final List<AppFailure> _remoteFailures;
+
+  /// The cursors [remotePatches] was asked for, in call order (`null` is a
+  /// full pull).
+  final List<String?> requestedCursors = <String?>[];
+
+  /// The idempotency keys [push] was handed, in call order.
+  final List<String> idempotencyKeys = <String>[];
+
+  /// The pulls [remotePatches] answered, in call order, so a test counts the
+  /// keys a delta returned instead of trusting the worker's merge.
+  final List<ZfaSyncPull<Doc, String>> pulls = <ZfaSyncPull<Doc, String>>[];
+
+  /// The cursor [remotePatches] answers with, or `null` for a full answer.
+  String? remoteCursor;
 
   /// A push waits on this before answering, so a test can hold a drain
   /// in flight and enqueue behind it.
@@ -198,22 +229,34 @@ final class RecordingTransport implements ZfaSyncTransport<Doc, String> {
       <Map<String, ZorphyPatch<Doc>>>[];
 
   @override
-  Future<Result<Map<String, ZorphyPatch<Doc>>, AppFailure>>
-  remotePatches() async {
+  Future<Result<ZfaSyncPull<Doc, String>, AppFailure>> remotePatches({
+    String? cursor,
+  }) async {
+    requestedCursors.add(cursor);
+    if (_remoteFailures.isNotEmpty) {
+      return Result<ZfaSyncPull<Doc, String>, AppFailure>.err(
+        _remoteFailures.removeAt(0),
+      );
+    }
     final failure = remoteFailure;
     if (failure != null) {
-      return Result<Map<String, ZorphyPatch<Doc>>, AppFailure>.err(failure);
+      return Result<ZfaSyncPull<Doc, String>, AppFailure>.err(failure);
     }
-    return Result<Map<String, ZorphyPatch<Doc>>, AppFailure>.ok(
-      await _remote(),
+    final pull = ZfaSyncPull<Doc, String>(
+      patches: await _remote(),
+      cursor: remoteCursor,
     );
+    pulls.add(pull);
+    return Result<ZfaSyncPull<Doc, String>, AppFailure>.ok(pull);
   }
 
   @override
   Future<Result<void, AppFailure>> push(
-    Map<String, ZorphyPatch<Doc>> patches,
-  ) async {
+    Map<String, ZorphyPatch<Doc>> patches, {
+    required String idempotencyKey,
+  }) async {
     pushed.add(patches);
+    idempotencyKeys.add(idempotencyKey);
     final gate = pushGate;
     if (gate != null) await gate;
     final failure = pushFailure;
@@ -1622,6 +1665,232 @@ void main() {
       expect(await outbox.pendingCount, 0);
     });
   });
+
+  group('ZfaSyncWorker cursor and idempotent push', () {
+    test('a tick after a committed cursor pulls a delta from that cursor', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await storage.saveCursor('base-1');
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+          'd2': const DocPatch(<String, Object?>{'body': 'remote-2'}),
+        },
+        remoteCursor: 'base-2',
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final result = await worker.tick();
+
+      expect(result.isOk, isTrue);
+      // The committed base is the delta's only argument ...
+      expect(transport.requestedCursors, <String?>['base-1']);
+      // ... and the answer is the delta's two keys, not the whole remote state.
+      expect(transport.pulls.single.patches, hasLength(2));
+      // The new base is committed once the batch it covers was retired.
+      expect(await storage.loadCursor(), 'base-2');
+    });
+
+    test(
+      'a crash between push and retire replays the same idempotency key',
+      () async {
+        final inner = InMemoryOutboxStorage();
+        final storage = RetireCrashesOnce(inner);
+        final outbox = newOutbox(storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await storage.saveCursor('base-1');
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+          },
+          remoteCursor: 'base-2',
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+
+        // The process dies after the push was accepted but before the retire.
+        final crashed = await worker.tick();
+        expect(crashed.isErr, isTrue);
+        expect(transport.idempotencyKeys, hasLength(1));
+        expect(await outbox.pendingCount, 1);
+        expect(await storage.loadCursor(), 'base-1');
+
+        // The replay pushes the same batch under the SAME key (the server
+        // answers its stored result) and only then retires and advances.
+        final replayed = await worker.tick();
+        expect(replayed.isOk, isTrue);
+        expect(transport.idempotencyKeys, hasLength(2));
+        expect(transport.idempotencyKeys[1], transport.idempotencyKeys[0]);
+        expect(await outbox.pendingCount, 0);
+        expect(await storage.loadCursor(), 'base-2');
+      },
+    );
+
+    test(
+      'a rejected cursor does one full pull and commits a fresh cursor',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final outbox = newOutbox(storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await storage.saveCursor('stale-base');
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+          },
+          remoteCursor: 'fresh-base',
+          remoteFailures: <AppFailure>[
+            const SyncCursorRejectedFailure.fromTrusted(
+              message: 'base gone',
+              isRetryable: false,
+            ),
+          ],
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+
+        final result = await worker.tick();
+
+        expect(result.isOk, isTrue);
+        // Exactly one rejected delta, then exactly one full pull.
+        expect(transport.requestedCursors, <String?>['stale-base', null]);
+        expect(await storage.loadCursor(), 'fresh-base');
+        expect(await outbox.pendingCount, 0);
+      },
+    );
+
+    test('a full pull that is rejected too surfaces the failure', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await storage.saveCursor('stale-base');
+      final transport = RecordingTransport(
+        remoteFailures: <AppFailure>[
+          const SyncCursorRejectedFailure.fromTrusted(
+            message: 'base gone',
+            isRetryable: false,
+          ),
+          const SyncCursorRejectedFailure.fromTrusted(
+            message: 'still gone',
+            isRetryable: false,
+          ),
+        ],
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final result = await worker.tick();
+
+      expect(result.isErr, isTrue);
+      expect(transport.requestedCursors, <String?>['stale-base', null]);
+      // The stale base is not kept: it can never resolve.
+      expect(await storage.loadCursor(), isNull);
+      // A non-retryable rejection is not stamped into a backoff.
+      final entry = (await storage.readPending()).single;
+      expect(entry.attemptCount, 0);
+    });
+
+    test('the idempotency key is canonical over request ids and cursor', () {
+      expect(
+        zfaSyncIdempotencyKey(<String>['r1', 'r2'], 'c1'),
+        'm{"cursor":s"c1","requestIds":l[s"r1",s"r2"]}',
+      );
+      expect(
+        zfaSyncIdempotencyKey(<String>['r1', 'r2'], 'c2'),
+        isNot(zfaSyncIdempotencyKey(<String>['r1', 'r2'], 'c1')),
+      );
+      expect(
+        zfaSyncIdempotencyKey(<String>['r2'], 'c1'),
+        isNot(zfaSyncIdempotencyKey(<String>['r1'], 'c1')),
+      );
+      expect(
+        zfaSyncIdempotencyKey(<String>[], null),
+        'm{"cursor":n,"requestIds":l[]}',
+      );
+    });
+  });
+}
+
+/// A [ZfaOutboxStorage] whose next [markDelivered] throws, modelling a process
+/// dying between the push and the retire.
+final class RetireCrashesOnce implements ZfaOutboxStorage {
+  RetireCrashesOnce(this._inner);
+
+  final ZfaOutboxStorage _inner;
+  bool crashNext = true;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> markDelivered(String entryId) {
+    if (crashNext) {
+      crashNext = false;
+      throw StateError('process died before the retire');
+    }
+    return _inner.markDelivered(entryId);
+  }
+
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A [ZfaOutboxStorage] whose every read fails the way a broken handle would.
@@ -1659,4 +1928,10 @@ final class ThrowingPendingStorage implements ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() async {}
+  @override
+  Future<String?> loadCursor() async => null;
+  @override
+  Future<void> saveCursor(String cursor) async {}
+  @override
+  Future<void> clearCursor() async {}
 }

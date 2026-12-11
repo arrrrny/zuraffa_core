@@ -1152,6 +1152,12 @@ final class LateEnqueueStorage implements ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A [ZfaOutboxStorage] that counts the calls an enqueue makes, so the cost of
@@ -1232,6 +1238,12 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A codec whose [decodePatch] always fails at the boundary, so the outbox's

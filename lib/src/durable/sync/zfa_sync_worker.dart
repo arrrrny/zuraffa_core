@@ -239,21 +239,33 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
           ZfaSyncTick<T, K>(pushed: <K, ZorphyPatch<T>>{}),
         );
       }
-      final remote = await _transport.remotePatches();
+      // The base a previous pull committed, if any: a delta pull when it is
+      // set, a full pull when it is not.
+      var cursor = await _outbox.loadCursor();
+      var remote = await _transport.remotePatches(cursor: cursor);
+      if (remote case Err<ZfaSyncPull<T, K>, AppFailure>(
+        failure: SyncCursorRejectedFailure(),
+      )) {
+        // The server no longer holds that base, so retrying the delta can
+        // never resolve: drop the cursor and do exactly one full pull.
+        await _outbox.clearCursor();
+        cursor = null;
+        remote = await _transport.remotePatches();
+      }
       // Read the clock AFTER the load: the flush's due instant and the stamped
       // retry both start at the moment the drain decides, so an entry that fell
       // due while the load ran is drained now instead of waiting a whole
       // further interval, and the stamped backoff is not short by the load.
       final nowMillis = _clock.now().millisecondsSinceEpoch;
       switch (remote) {
-        case Err<Map<K, ZorphyPatch<T>>, AppFailure>(:final failure):
+        case Err<ZfaSyncPull<T, K>, AppFailure>(:final failure):
           // A transport that cannot say what the server holds is the same
           // failure class as a rejected push: nothing may be retired, and the
           // queue waits out a backoff instead of retrying in a tight loop.
           await _stampRetry(failure, nowMillis);
           return Result<ZfaSyncTick<T, K>, AppFailure>.err(failure);
-        case Ok<Map<K, ZorphyPatch<T>>, AppFailure>(:final value):
-          return await _pushResolved(value, nowMillis);
+        case Ok<ZfaSyncPull<T, K>, AppFailure>(:final value):
+          return await _pushResolved(value, cursor, nowMillis);
       }
     } on Object catch (error, stackTrace) {
       // A backend or transport that throws is a boundary, not an escape hatch:
@@ -265,14 +277,21 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     }
   }
 
-  /// Merges the queue against [remote], pushes the merged batch and retires it
+  /// Merges the queue against [pull], pushes the merged batch and retires it
   /// only once the push was accepted.
+  ///
+  /// [cursor] is the base the pull was made from (null after a rejected cursor
+  /// was cleared): it is half of the batch's idempotency key, so a retry of the
+  /// same batch against the same base re-sends the same key. The pull's new
+  /// cursor is committed only after the retire, so a crash between the push and
+  /// the retire replays the batch from the old base under the same key.
   Future<Result<ZfaSyncTick<T, K>, AppFailure>> _pushResolved(
-    Map<K, ZorphyPatch<T>> remote,
+    ZfaSyncPull<T, K> pull,
+    String? cursor,
     int nowMillis,
   ) async {
     final resolution = await _outbox.resolve(
-      remote,
+      pull.patches,
       dueAtMillis: nowMillis,
       limit: pageSize,
     );
@@ -285,7 +304,12 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
         // A drain that resolved only conflicts has nothing to push: the
         // conflicting entries stayed queued, so the transport is not called.
         if (value.patches.isNotEmpty) {
-          final pushed = await _transport.push(value.patches);
+          final pushed = await _transport.push(
+            value.patches,
+            idempotencyKey: zfaSyncIdempotencyKey(<String>[
+              for (final entry in value.entries) entry.requestId,
+            ], cursor),
+          );
           switch (pushed) {
             case Err<void, AppFailure>(:final failure):
               await _stampRetry(failure, nowMillis);
@@ -295,6 +319,11 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
               // leaves every patch queued, which is the difference between a
               // retry and silent data loss.
               await _outbox.retire(value);
+              // Commit the new base in the same step as the retire, AFTER it:
+              // a crash between the two leaves the old cursor beside the
+              // pending entries, so the replay re-pushes the same key.
+              final next = pull.cursor;
+              if (next != null) await _outbox.saveCursor(next);
           }
         }
         // Any clean keys were pushed and retired; every conflict is the
