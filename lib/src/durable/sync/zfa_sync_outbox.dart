@@ -477,6 +477,21 @@ final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
       List<String>.unmodifiable(<String>[for (final e in entries) e.entryId]);
 }
 
+/// The overlapping pointers [local] and [remote] set to DIFFERENT values, in
+/// stable sorted order.
+///
+/// An overlap both sides resolved to the same value is convergent, not a
+/// conflict, so it is excluded here and by every caller.
+List<String> _divergentPaths<T>(ZorphyPatch<T> local, ZorphyPatch<T> remote) {
+  final localWire = local.toWire();
+  final remoteWire = remote.toWire();
+  return <String>{
+    for (final pointer in local.conflictingPaths(remote))
+      if (localWire[pointer.substring(1)] != remoteWire[pointer.substring(1)])
+        pointer,
+  }.toList()..sort();
+}
+
 /// Three-way merge of two patches that diverged from a common base (ZFC-013).
 ///
 /// [local] and [remote] are the deltas each replica applied since the base
@@ -495,21 +510,6 @@ final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
 ///
 /// The merge is pure and reflection-free: it reads only the patches' changed
 /// paths, their wire values, and their composition.
-/// The overlapping pointers [local] and [remote] set to DIFFERENT values, in
-/// stable sorted order.
-///
-/// An overlap both sides resolved to the same value is convergent, not a
-/// conflict, so it is excluded here and by every caller.
-List<String> _divergentPaths<T>(ZorphyPatch<T> local, ZorphyPatch<T> remote) {
-  final localWire = local.toWire();
-  final remoteWire = remote.toWire();
-  return <String>{
-    for (final pointer in local.conflictingPaths(remote))
-      if (localWire[pointer.substring(1)] != remoteWire[pointer.substring(1)])
-        pointer,
-  }.toList()..sort();
-}
-
 Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
   required ZorphyPatch<T> local,
   required ZorphyPatch<T> remote,
