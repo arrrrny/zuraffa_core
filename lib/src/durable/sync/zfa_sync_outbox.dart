@@ -169,11 +169,15 @@ final class InMemoryOutboxStorage implements ZfaOutboxStorage {
     // the missing entry behind the stale row).
     final previous = _pending[entry.entryId];
     if (previous != null) {
-      final previousKeys = _entryIdByKey[previous.entityType];
-      previousKeys?.remove(zfaPrincipalKeyWireDigest(previous.entityKeyWire));
-      if (previousKeys != null && previousKeys.isEmpty) {
-        _entryIdByKey.remove(previous.entityType);
-      }
+      // Drop the row this entry was indexed under: the write may re-key it, and
+      // a stale row would make findByKey answer an entry that is not queued
+      // there any more. An emptied per-type map is deliberately LEFT in place —
+      // every read is a two-level lookup, so an empty map and an absent type key
+      // answer identically, and the branch that removed it was a mutant nothing
+      // could kill (#230 sweep, shard 0).
+      _entryIdByKey[previous.entityType]?.remove(
+        zfaPrincipalKeyWireDigest(previous.entityKeyWire),
+      );
     }
     _pending[entry.entryId] = entry;
     final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};

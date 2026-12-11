@@ -206,13 +206,20 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// start it itself.
   Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _drainOnce() async {
     try {
-      return await _runTick();
+      var result = await _runTick();
+      // An enqueue that landed while this drain ran asked for another one: it
+      // runs HERE, in a loop the flag bounds, rather than by re-entering
+      // `tick()` from a `finally`. The re-entrant call made "drain on request"
+      // unbounded — the gate's `if (!(_drainRequested))` mutant then spun
+      // forever and reported a timeout instead of a survivor, which is a
+      // source shape the gate cannot judge (#230 sweep, shard 2).
+      while (_drainRequested) {
+        _drainRequested = false;
+        result = await _runTick();
+      }
+      return result;
     } finally {
       _inFlight = null;
-      if (_drainRequested) {
-        _drainRequested = false;
-        unawaited(tick());
-      }
     }
   }
 
