@@ -309,6 +309,7 @@ void main() {
           'ZfaPoolStats',
           // ZFC-004 signal primitives the store's watch signals are built on.
           'zfaBatch',
+          'zfaUntracked',
           'ZfaSignal',
           'ZfaComputed',
           'ZfaEffect',
