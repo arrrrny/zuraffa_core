@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -180,16 +182,65 @@ final class KeyedDescriptor
   ) => base.compose(next);
 }
 
+/// The typed composite identity of [SellerProduct]: a `(sellerId, sku)` key
+/// that is also the kernel's persisted wire shape.
+///
+/// It is a `Map<String, Object?>` by construction, so [zfaEncodePrincipalKey]
+/// persists it as the composite envelope exactly as it persists the raw
+/// components map, while the named getters give callers a real type instead of
+/// `Object` — the shape a generated `SellerProductKey` record fills once the
+/// emitter ships one.
+final class SellerProductKey with MapMixin<String, Object?> {
+  const SellerProductKey({required this.sellerId, required this.sku});
+
+  final String sellerId;
+  final String sku;
+
+  @override
+  Iterable<String> get keys => const <String>['sellerId', 'sku'];
+
+  @override
+  Object? operator [](Object? key) => switch (key) {
+    'sellerId' => sellerId,
+    'sku' => sku,
+    _ => null,
+  };
+
+  @override
+  void operator []=(String key, Object? value) =>
+      throw UnsupportedError('SellerProductKey is immutable');
+
+  @override
+  int get length => 2;
+
+  @override
+  void clear() => throw UnsupportedError('SellerProductKey is immutable');
+
+  @override
+  Object? remove(Object? key) =>
+      throw UnsupportedError('SellerProductKey is immutable');
+
+  @override
+  bool operator ==(Object other) =>
+      other is SellerProductKey &&
+      other.sellerId == sellerId &&
+      other.sku == sku;
+
+  @override
+  int get hashCode => Object.hash(sellerId, sku);
+
+  @override
+  String toString() => 'SellerProductKey($sellerId, $sku)';
+}
+
 /// A seller-scoped product, the shape the v8 redesign's central identity rule
 /// describes (#150): a product is identified by the COMPOSITE
-/// `(sellerId, sku)` — one `Map<String, Object?>` key value whose entries are
-/// the key components in declaration order.
+/// `(sellerId, sku)`.
 ///
-/// `principalKey` is a single field because zorphy 3.3.1 has no multi-field
-/// composite key (`arrrrny/zorphy#843`, ZRP-W1); the composite value is the
-/// kernel's canonical composite form, so the round-trip this fixture exercises
-/// is the one the generated `encodeKey`/`decodeKey` will feed once that lands.
-final class SellerProduct implements ZorphyEntityBase<Map<String, Object?>> {
+/// The entity keeps its identity as a components map ([key]) because that is
+/// what a patch envelope and an outbox row persist; [SellerProductKey] is the
+/// typed value the descriptor decodes it to.
+final class SellerProduct implements ZorphyEntityBase<SellerProductKey> {
   const SellerProduct({required this.key, required this.title});
 
   /// `{'sellerId': …, 'sku': …}` — the composite principal key.
@@ -252,19 +303,30 @@ final class SellerProductPatch implements ZorphyPatch<SellerProduct> {
   Map<String, Object?> toWire() => changes;
 }
 
-/// The reflection-free descriptor test double for [SellerProduct].
+/// The reflection-free descriptor test double for [SellerProduct]: a genuine
+/// COMPOSITE descriptor over the ordered `(sellerId, sku)` identity.
 final class SellerProductDescriptor
-    with SingleKeyDescriptorDoubles<SellerProduct>
-    implements ZorphyEntityDescriptor<SellerProduct> {
+    implements ZorphyCompositeKeyDescriptor<SellerProduct, SellerProductKey> {
   const SellerProductDescriptor();
 
   static const SellerProductDescriptor instance = SellerProductDescriptor();
 
-  static final Field<SellerProduct, Object?> _key =
+  static final Field<SellerProduct, Object?> _sellerId =
       Field<SellerProduct, Object?>(
-        'key',
-        (entity) => entity.key,
-        (entity, value) => entity.copyWith(key: value as Map<String, Object?>),
+        'sellerId',
+        (entity) => entity.key['sellerId'],
+        (entity, value) => entity.copyWith(
+          key: <String, Object?>{...entity.key, 'sellerId': value},
+        ),
+      );
+
+  static final Field<SellerProduct, Object?> _sku =
+      Field<SellerProduct, Object?>(
+        'sku',
+        (entity) => entity.key['sku'],
+        (entity, value) => entity.copyWith(
+          key: <String, Object?>{...entity.key, 'sku': value},
+        ),
       );
 
   static final Field<SellerProduct, Object?> _title =
@@ -285,11 +347,16 @@ final class SellerProductDescriptor
   get migrateWire => null;
 
   @override
-  Field<SellerProduct, Object?> get principalKeyField => _key;
+  List<Field<SellerProduct, Object?>> get principalKeyFields =>
+      <Field<SellerProduct, Object?>>[_sellerId, _sku];
+
+  @override
+  List<ZorphyIndex<SellerProduct>> get indexes =>
+      const <ZorphyIndex<SellerProduct>>[];
 
   @override
   List<Field<SellerProduct, Object?>> get fields =>
-      <Field<SellerProduct, Object?>>[_key, _title];
+      <Field<SellerProduct, Object?>>[_sellerId, _sku, _title];
 
   @override
   ZorphyPatch<SellerProduct> diff(SellerProduct previous, SellerProduct next) =>
@@ -327,7 +394,66 @@ final class SellerProductDescriptor
   }
 
   @override
-  Object principalKeyOf(SellerProduct entity) => entity.key;
+  Map<String, Object?> encodeKey(SellerProduct entity) => <String, Object?>{
+    'sellerId': entity.key['sellerId'],
+    'sku': entity.key['sku'],
+  };
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(SellerProduct entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(SellerProduct entity) =>
+      '${_keySegment('sellerId', entity.key['sellerId'])}'
+      '${_keySegment('sku', entity.key['sku'])}';
+
+  @override
+  Object? keyComponent(SellerProduct entity, String field) =>
+      principalKeyFields.any((candidate) => candidate.name == field)
+      ? encodeKey(entity)[field]
+      : null;
+
+  /// The typed inverse of [encodeKey], component-validated like the generated
+  /// emitter: every missing or ill-typed component is a violation at its own
+  /// pointer, and the key is built only once they all pass.
+  @override
+  ZorphyBoundaryResult<SellerProductKey> decodeKey(Map<String, Object?> key) {
+    final violations = <FieldViolation>[];
+    final sellerId = key['sellerId'];
+    if (sellerId is! String) {
+      violations.add(
+        FieldViolation(
+          path: '/sellerId',
+          expected: 'String',
+          actual: sellerId == null ? 'null' : sellerId.runtimeType.toString(),
+          code: sellerId == null
+              ? 'missing_principal_key'
+              : 'invalid_principal_key',
+        ),
+      );
+    }
+    final sku = key['sku'];
+    if (sku is! String) {
+      violations.add(
+        FieldViolation(
+          path: '/sku',
+          expected: 'String',
+          actual: sku == null ? 'null' : sku.runtimeType.toString(),
+          code: sku == null ? 'missing_principal_key' : 'invalid_principal_key',
+        ),
+      );
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<SellerProductKey>(
+        targetType: 'SellerProduct',
+        violations: List<FieldViolation>.unmodifiable(violations),
+      );
+    }
+    return BoundaryOk<SellerProductKey>(
+      SellerProductKey(sellerId: sellerId as String, sku: sku as String),
+    );
+  }
 
   @override
   Field<SellerProduct, Object?>? fieldByPath(String jsonPointer) {
@@ -349,4 +475,42 @@ final class SellerProductDescriptor
     ZorphyPatch<SellerProduct> base,
     ZorphyPatch<SellerProduct> next,
   ) => base.compose(next);
+}
+
+/// One identity segment of the generated digest: `name^@tag value`.
+///
+/// Length-prefixed so `{'ab': 'c'}` and `{'a': 'bc'}` never collide, and tagged
+/// `=` / `~` so a null component cannot collide with the text `'~null'`. Mirrors
+/// the generator's private helper byte for byte.
+String _keySegment(String field, Object? value) {
+  final String text = value == null ? '' : value.toString();
+  final String tag = value == null ? '~' : '=';
+  return '${field.length}:$field^@$tag${text.length}:$text|';
+}
+
+/// A minimal entity whose declared key type is [String].
+final class LaxEntity implements ZorphyEntityBase<String> {
+  const LaxEntity({required this.id});
+
+  final String id;
+}
+
+/// A deliberately lax descriptor: [decodeKey] answers a value OUTSIDE
+/// [LaxEntity]'s declared key type. The kernel must turn that into a typed
+/// boundary violation, never an unchecked cast.
+final class LaxDescriptor implements ZorphyEntityDescriptor<LaxEntity> {
+  const LaxDescriptor();
+
+  static const LaxDescriptor instance = LaxDescriptor();
+
+  @override
+  String get typeName => 'Lax';
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>
+      const BoundaryOk<Object?>(7);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('LaxDescriptor only decodes a key');
 }

@@ -27,9 +27,10 @@
 /// which is the property an identity needs.
 ///
 /// The text is only as injective as the wire it renders, which is why
-/// [zfaEncodePrincipalKey] marks a composite key with a reserved envelope
-/// entry: a scalar `'x'` and the composite `{'key': 'x'}` on a descriptor
-/// whose key field is named `key` would otherwise encode to the same map.
+/// [zfaEncodePrincipalKey] shapes the wire by the descriptor's identity
+/// arity: a scalar descriptor wraps the key under its field name (so a
+/// Map-valued key field stays one component), while a composite one marks the
+/// components with a reserved envelope entry.
 /// `test/release/principal_key_identity_test.dart` enforces that no persisted
 /// identity path reaches for `.hashCode`.
 ///
@@ -161,22 +162,27 @@ Object? zfaPrincipalKeyWireValue(Object? value) {
 
 /// The canonical wire map of [key] for [descriptor].
 ///
-/// A **scalar** key (a `String`, `num`, `bool`, `DateTime`, enum or list) is
-/// wrapped under [ZorphyEntityDescriptor.zfaPrincipalKeyField]'s name, so every key
-/// wire is a map and the boundary validation stays strict and dynamic-free.
+/// The descriptor's declared identity arity decides the shape, never the key's
+/// runtime type:
 ///
-/// A **composite** key — a `Map<String, Object?>` whose entries are the
-/// components, e.g. `{'sellerId': 'acme', 'sku': 'A1'}` — is carried under the
-/// reserved `@key` envelope entry, in declaration order. The envelope is what
-/// keeps the encoding injective: a field name is a Dart identifier and can
-/// never be `@key`, so a scalar equal to a single-component map named after the
-/// key field cannot collapse onto the composite's wire. (The inner map is the
-/// shape `arrrrny/zorphy#843`'s generated `encodeKey` emits.)
+/// - a **composite** descriptor ([ZorphyEntityDescriptor.principalKeyFields]
+///   carries several components) envelopes [key]'s components under the
+///   reserved [ZorphyEntityDescriptor] entry `@key`, in declaration order. The
+///   envelope is what keeps the encoding injective: a field name is a Dart
+///   identifier and can never be `@key`, so a scalar equal to a
+///   single-component map named after the key field cannot collapse onto the
+///   composite's wire. The key must be the components map (what
+///   [zfaDecodePrincipalKey] hands back for a composite identity).
+/// - a **scalar** descriptor wraps [key] under its key field's name, so every
+///   key wire is a map and the boundary validation stays strict and
+///   dynamic-free. A Map-valued key field stays one component under its own
+///   name instead of being mistaken for a composite identity.
 Map<String, Object?> zfaEncodePrincipalKey(
   ZorphyEntityDescriptor descriptor,
   Object key,
 ) {
-  if (key is Map<String, Object?>) {
+  if (descriptor.principalKeyFields.length > 1) {
+    if (key is! Map<String, Object?>) throw _unsupportedPrincipalKey(key);
     return <String, Object?>{
       _compositeEnvelope: <String, Object?>{
         for (final entry in key.entries)
@@ -189,71 +195,69 @@ Map<String, Object?> zfaEncodePrincipalKey(
   };
 }
 
-/// Decodes a persisted principal-key [wire] back to a key value.
+/// Decodes a persisted principal-key [wire] back to the entity's typed key.
 ///
-/// The exact inverse of [zfaEncodePrincipalKey]:
+/// The descriptor is the single source of the key codec: the wire is unwrapped
+/// from [zfaEncodePrincipalKey]'s composite envelope when it carries one, and
+/// the components map (or the scalar wire) is handed to
+/// [ZorphyEntityDescriptor.decodeKey], which validates every component against
+/// its declared type and answers the entity's generated key type `K` (a record
+/// for a composite identity, the field's type for a scalar one).
 ///
-/// - a single entry named `@key` is a **composite** key and answers its
-///   components map;
-/// - a single entry named after [ZorphyEntityDescriptor.zfaPrincipalKeyField] is a
-///   **scalar** key and answers that value;
-/// - any other non-empty map is a legacy **composite** key (a wire written
-///   before the envelope existed) and answers the map itself;
-/// - an empty map, or a single entry holding `null`, is a violation — a
-///   principal key is never absent. A [BoundaryErr] is answered, never a throw,
-///   so a corrupt row cannot cross this boundary as a raw cast (AGENTS.md rule 4).
+/// The envelope stays a kernel concept: a descriptor knows nothing about
+/// `@key`, so [zfaEncodePrincipalKey]'s reserved entry is stripped here before
+/// the descriptor sees the map. A legacy unenveloped composite wire is the
+/// descriptor's own `encodeKey` shape and decodes unchanged.
 ///
-/// A raw (unenveloped) wire whose only component is named after the
-/// descriptor's key field is the one shape that still decodes as a scalar; it
-/// is pinned by test rather than left to chance, and an encoded composite never
-/// has that shape because it is enveloped.
-ZorphyBoundaryResult<Object> zfaDecodePrincipalKey(
-  ZorphyEntityDescriptor descriptor,
-  Map<String, Object?> wire,
-) {
-  final fieldName = descriptor.zfaPrincipalKeyField.name;
+/// An empty envelope, a non-map envelope, or any other violation is answered as
+/// a [BoundaryErr], never a throw, so a corrupt row cannot cross this boundary
+/// as a raw cast (AGENTS.md rule 4). A decoded value that is not a `K` (a scalar
+/// wire handed to a composite descriptor, say) is a violation too, never an
+/// unchecked cast.
+ZorphyBoundaryResult<K> zfaDecodePrincipalKey<
+  T extends ZorphyEntityBase<K>,
+  K extends Object
+>(ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> wire) {
+  final Map<String, Object?> encoded;
   if (wire.length == 1 && wire.containsKey(_compositeEnvelope)) {
     final components = wire[_compositeEnvelope];
-    if (components is Map<String, Object?> && components.isNotEmpty) {
-      return BoundaryOk<Object>(components);
+    if (components is! Map<String, Object?> || components.isEmpty) {
+      return BoundaryErr<K>(
+        targetType: descriptor.typeName,
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '/$_compositeEnvelope',
+            expected: 'a non-empty composite principal key',
+            actual: components == null
+                ? 'null'
+                : ZorphyPatchWire.describe(components),
+          ),
+        ],
+      );
     }
-    return BoundaryErr<Object>(
+    encoded = components;
+  } else {
+    encoded = wire;
+  }
+  final decoded = descriptor.decodeKey(encoded);
+  if (decoded is BoundaryOk<Object?>) {
+    final value = decoded.value;
+    if (value is K) return BoundaryOk<K>(value);
+    return BoundaryErr<K>(
       targetType: descriptor.typeName,
       violations: <FieldViolation>[
         FieldViolation(
-          path: '/$_compositeEnvelope',
-          expected: 'a non-empty composite principal key',
-          actual: components == null
-              ? 'null'
-              : ZorphyPatchWire.describe(components),
+          path: '',
+          expected: '$K',
+          actual: ZorphyPatchWire.describe(encoded),
         ),
       ],
     );
   }
-  if (wire.length == 1 && wire.containsKey(fieldName)) {
-    final value = wire[fieldName];
-    if (value != null) return BoundaryOk<Object>(value);
-    return BoundaryErr<Object>(
-      targetType: descriptor.typeName,
-      violations: <FieldViolation>[
-        FieldViolation(
-          path: '/$fieldName',
-          expected: 'a non-null principal key',
-          actual: 'null',
-        ),
-      ],
-    );
-  }
-  if (wire.isNotEmpty) return BoundaryOk<Object>(wire);
-  return BoundaryErr<Object>(
-    targetType: descriptor.typeName,
-    violations: <FieldViolation>[
-      FieldViolation(
-        path: '/$fieldName',
-        expected: 'a principal key',
-        actual: 'absent',
-      ),
-    ],
+  final error = decoded as BoundaryErr<Object?>;
+  return BoundaryErr<K>(
+    targetType: error.targetType,
+    violations: error.violations,
   );
 }
 
