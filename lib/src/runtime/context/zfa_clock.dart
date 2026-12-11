@@ -9,9 +9,10 @@ abstract interface class ZfaClock {
 
   /// Waits out [by] on this clock.
   ///
-  /// A real clock pauses for the duration; a virtual clock advances simulated
-  /// time instead, so a retry schedule driven by this seam runs with no real
-  /// sleep (zuraffa_core#241).
+  /// A retry layer waits through this seam, never through a bare timer: the
+  /// wall clock pauses for the duration, while a [ZfaVirtualClock] advances
+  /// simulated time and returns at once, so a proof of a backoff runs in
+  /// microseconds and replays exactly (zuraffa_core#241).
   Future<void> sleep(Duration by);
 }
 

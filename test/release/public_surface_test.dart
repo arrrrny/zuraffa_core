@@ -173,9 +173,13 @@ String? _resolveLibraryUriToPath({
 
 void main() {
   group('zuraffa_core public API surface contract (#73, #76, ZFC-024)', () {
-    test('AppFailure sealed union contains the exact 11 canonical variants across runtime and umbrella barrels', () {
+    test('AppFailure sealed union contains the exact 13 canonical variants across runtime and umbrella barrels', () {
       final samples = <runtime.AppFailure>[
         runtime.NetworkFailure.fromTrusted(message: 'net', isRetryable: true),
+        runtime.RateLimitFailure.fromTrusted(
+          message: 'rate_limit',
+          isRetryable: true,
+        ),
         runtime.TimeoutFailure.fromTrusted(
           message: 'timeout',
           isRetryable: true,
@@ -207,6 +211,10 @@ void main() {
           message: 'policy',
           isRetryable: false,
         ),
+        runtime.UnauthenticatedFailure.fromTrusted(
+          message: 'unauthenticated',
+          isRetryable: false,
+        ),
         runtime.StorageFailure.fromTrusted(
           message: 'storage',
           isRetryable: true,
@@ -231,6 +239,7 @@ void main() {
         for (final core.AppFailure f in samples)
           switch (f) {
             core.NetworkFailure() => 'NetworkFailure',
+            core.RateLimitFailure() => 'RateLimitFailure',
             core.TimeoutFailure() => 'TimeoutFailure',
             core.BoundaryViolationFailure() => 'BoundaryViolationFailure',
             core.CancelledFailure() => 'CancelledFailure',
@@ -238,6 +247,7 @@ void main() {
             core.ConflictFailure() => 'ConflictFailure',
             core.NotFoundFailure() => 'NotFoundFailure',
             core.PolicyDeniedFailure() => 'PolicyDeniedFailure',
+            core.UnauthenticatedFailure() => 'UnauthenticatedFailure',
             core.StorageFailure() => 'StorageFailure',
             core.UnexpectedFailure() => 'UnexpectedFailure',
             core.SyncCursorRejectedFailure() => 'SyncCursorRejectedFailure',
@@ -245,8 +255,8 @@ void main() {
           },
       ];
 
-      expect(tags, hasLength(12));
-      expect(tags.toSet(), hasLength(12));
+      expect(tags, hasLength(14));
+      expect(tags.toSet(), hasLength(14));
     });
 
     test('ZfaPersistenceDescriptor is a sealed class with 4 concrete metadata descriptors', () {

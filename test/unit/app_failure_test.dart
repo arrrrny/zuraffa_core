@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
@@ -8,6 +9,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// This fails to compile if a variant is missing from the sealed union.
 String _describe(AppFailure failure) => switch (failure) {
   NetworkFailure(:final message) => 'network:$message',
+  RateLimitFailure(:final message) => 'ratelimit:$message',
   TimeoutFailure(:final message) => 'timeout:$message',
   BoundaryViolationFailure(:final violations) =>
     'boundary:${violations.length}',
@@ -16,6 +18,7 @@ String _describe(AppFailure failure) => switch (failure) {
   ConflictFailure(:final message) => 'conflict:$message',
   NotFoundFailure(:final message) => 'notfound:$message',
   PolicyDeniedFailure(:final message) => 'policy:$message',
+  UnauthenticatedFailure(:final message) => 'unauthenticated:$message',
   StorageFailure(:final message) => 'storage:$message',
   UnexpectedFailure(:final message) => 'unexpected:$message',
   SyncCursorRejectedFailure(:final message) => 'cursor:$message',
@@ -33,6 +36,14 @@ void main() {
     test('every variant is reachable through an AppFailure factory', () {
       expect(AppFailure.timeout(message: 't'), isA<TimeoutFailure>());
       expect(
+        AppFailure.rateLimit(
+          message: 'r',
+          retryAfter: const Duration(seconds: 1),
+          scope: 'host',
+        ),
+        isA<RateLimitFailure>(),
+      );
+      expect(
         AppFailure.boundaryViolation(
           message: 'b',
           violations: const [
@@ -48,6 +59,10 @@ void main() {
       expect(
         AppFailure.policyDenied(message: 'pd'),
         isA<PolicyDeniedFailure>(),
+      );
+      expect(
+        AppFailure.unauthenticated(message: 'u', provider: 'github'),
+        isA<UnauthenticatedFailure>(),
       );
       expect(AppFailure.storage(message: 's'), isA<StorageFailure>());
       expect(AppFailure.unexpected(message: 'u'), isA<UnexpectedFailure>());
@@ -98,6 +113,10 @@ void main() {
         final unexpected = $AppFailure.from(FormatException('bad'));
         expect(unexpected, isA<$UnexpectedFailure>());
         expect(unexpected.isRetryable, isFalse);
+
+        final transport = $AppFailure.from(const SocketException('offline'));
+        expect(transport, isA<$NetworkFailure>());
+        expect(transport.isRetryable, isTrue);
 
         final passthrough = $NetworkFailure(message: 'm');
         expect($AppFailure.from(passthrough), same(passthrough));
@@ -159,6 +178,25 @@ void main() {
             traceId: 't',
             isRetryable: true,
             code: 'c',
+            statusCode: 503,
+            retryAfter: Duration(seconds: 2),
+            requestUri: Uri.parse('https://example.test/x'),
+          ),
+          $RateLimitFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: true,
+            code: 'c',
+            retryAfter: Duration(seconds: 2),
+            scope: 'host',
+          ),
+          $UnauthenticatedFailure(
+            message: 'm',
+            traceId: 't',
+            isRetryable: false,
+            code: 'c',
+            provider: 'github',
+            renewalHint: 'login',
           ),
           $TimeoutFailure(
             message: 'm',
@@ -259,6 +297,7 @@ void main() {
   group('exhaustive switch compiles with zero default arms', () {
     test('every variant maps to a distinct description', () {
       expect(_describe(AppFailure.network(message: 'x')), 'network:x');
+      expect(_describe(AppFailure.rateLimit(message: 'x')), 'ratelimit:x');
       expect(_describe(AppFailure.timeout(message: 'x')), 'timeout:x');
       expect(
         _describe(
@@ -276,6 +315,10 @@ void main() {
       expect(_describe(AppFailure.conflict(message: 'x')), 'conflict:x');
       expect(_describe(AppFailure.notFound(message: 'x')), 'notfound:x');
       expect(_describe(AppFailure.policyDenied(message: 'x')), 'policy:x');
+      expect(
+        _describe(AppFailure.unauthenticated(message: 'x')),
+        'unauthenticated:x',
+      );
       expect(_describe(AppFailure.storage(message: 'x')), 'storage:x');
       expect(_describe(AppFailure.unexpected(message: 'x')), 'unexpected:x');
     });
