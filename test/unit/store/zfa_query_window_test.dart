@@ -206,7 +206,11 @@ void main() {
       final ordered = base.orderBy(ProductFields.price.asc()).limit(3);
       final seen = <String>[];
       List<Product> page = ordered.all();
+      var pages = 0;
       while (page.isNotEmpty) {
+        // A cursor that does not advance would loop forever; bound the walk so
+        // the failure is an assertion, not a hang.
+        expect(pages++, lessThan(10), reason: 'the cursor must advance');
         seen.addAll(page.map((p) => p.id));
         page = ordered.after(page.last).all();
       }
