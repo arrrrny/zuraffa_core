@@ -1,6 +1,27 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+/// One pull of the remote side: the patches applied since the shared base, and
+/// the cursor that names the base they advanced to.
+///
+/// The cursor is opaque to the worker: a transport mints it, the worker stores
+/// it and hands it back on the next pull, and only the transport interprets it.
+/// A [patches] map without a cursor is a full answer the server cannot resume
+/// from, so the next pull is full too.
+///
+/// Hand-written because [patches] holds `ZorphyPatch`es, behaviour objects the
+/// wire codec cannot encode (AGENTS.md rule 7).
+final class ZfaSyncPull<T extends ZorphyEntityBase<K>, K> {
+  /// The patches the server applied since the shared base, keyed by the entity
+  /// key each one applies to.
+  final Map<K, ZorphyPatch<T>> patches;
+
+  /// The base the next pull advances from, or `null` when the answer is full.
+  final String? cursor;
+
+  const ZfaSyncPull({required this.patches, this.cursor});
+}
+
 /// The remote side of a sync loop, as a port (ZFC-C1, #153).
 ///
 /// `ZfaSyncWorker` drains a queue against two questions: what the server holds
@@ -15,15 +36,31 @@ import 'package:zuraffa_core/runtime.dart';
 /// (AGENTS.md rule 1): a transport that needs an HTTP client needs it in the
 /// layer that may import one.
 abstract interface class ZfaSyncTransport<T extends ZorphyEntityBase<K>, K> {
-  /// The patches the server applied since the shared base, keyed by the entity
-  /// key each one applies to. A key absent from the answer is untouched
-  /// remotely.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> remotePatches();
+  /// The patches the server applied since [cursor], keyed by the entity key
+  /// each one applies to, beside the cursor that names the new base.
+  ///
+  /// [cursor] is the base a previous pull committed; `null` asks for the whole
+  /// remote state. A key absent from the answer is untouched remotely.
+  ///
+  /// A server that no longer holds [cursor] answers a
+  /// [SyncCursorRejectedFailure]: the base is gone, so the worker clears its
+  /// cursor and does one full pull instead of retrying a delta that can never
+  /// resolve.
+  Future<Result<ZfaSyncPull<T, K>, AppFailure>> remotePatches({String? cursor});
 
-  /// Sends [patches] — the merged result of a drain — to the server.
+  /// Sends [patches] — the merged result of a drain — to the server under
+  /// [idempotencyKey].
+  ///
+  /// [idempotencyKey] names the batch, derived from the queued entries'
+  /// request ids and the base cursor they were merged against. A retry after a
+  /// crash re-sends the same key, so the server answers the stored result of
+  /// the first attempt instead of applying the patches twice.
   ///
   /// A retryable `Err` leaves the caller's queue intact and due again after its
   /// backoff; a non-retryable one is surfaced to the caller as-is, because the
   /// patches need a local decision rather than a longer wait.
-  Future<Result<void, AppFailure>> push(Map<K, ZorphyPatch<T>> patches);
+  Future<Result<void, AppFailure>> push(
+    Map<K, ZorphyPatch<T>> patches, {
+    required String idempotencyKey,
+  });
 }

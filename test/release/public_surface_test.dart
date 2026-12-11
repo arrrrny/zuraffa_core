@@ -215,6 +215,10 @@ void main() {
           message: 'unexpected',
           isRetryable: false,
         ),
+        runtime.SyncCursorRejectedFailure.fromTrusted(
+          message: 'cursor',
+          isRetryable: false,
+        ),
         runtime.CompositeAbortFailure.fromTrusted(
           message: 'abort',
           isRetryable: false,
@@ -236,12 +240,13 @@ void main() {
             core.PolicyDeniedFailure() => 'PolicyDeniedFailure',
             core.StorageFailure() => 'StorageFailure',
             core.UnexpectedFailure() => 'UnexpectedFailure',
+            core.SyncCursorRejectedFailure() => 'SyncCursorRejectedFailure',
             core.CompositeAbortFailure() => 'CompositeAbortFailure',
           },
       ];
 
-      expect(tags, hasLength(11));
-      expect(tags.toSet(), hasLength(11));
+      expect(tags, hasLength(12));
+      expect(tags.toSet(), hasLength(12));
     });
 
     test('ZfaPersistenceDescriptor is a sealed class with 4 concrete metadata descriptors', () {
@@ -976,16 +981,17 @@ final class _TestIntent implements ZfaReplayDeclaringIntent {
 /// `lib/` ships one, which is the point of the seam.
 final class _ProductTransport implements ZfaSyncTransport<Product, String> {
   @override
-  Future<Result<Map<String, ZorphyPatch<Product>>, AppFailure>>
-  remotePatches() async =>
-      Result<Map<String, ZorphyPatch<Product>>, AppFailure>.ok(
-        <String, ZorphyPatch<Product>>{},
-      );
+  Future<Result<ZfaSyncPull<Product, String>, AppFailure>> remotePatches({
+    String? cursor,
+  }) async => Result<ZfaSyncPull<Product, String>, AppFailure>.ok(
+    ZfaSyncPull<Product, String>(patches: <String, ZorphyPatch<Product>>{}),
+  );
 
   @override
   Future<Result<void, AppFailure>> push(
-    Map<String, ZorphyPatch<Product>> patches,
-  ) async => Result<void, AppFailure>.ok(null);
+    Map<String, ZorphyPatch<Product>> patches, {
+    required String idempotencyKey,
+  }) async => Result<void, AppFailure>.ok(null);
 }
 
 final class _ProductOutboxCodec

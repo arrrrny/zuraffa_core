@@ -388,6 +388,41 @@ void runOutboxStorageConformanceSuite<B>({
       );
     });
 
+    harness.test('round-trips the sync cursor and clears it', () async {
+      final storage = await openHandle(await createBackingStore());
+
+      // No pull has committed a base yet, so the next pull is full.
+      harness.expectEqual(
+        await storage.loadCursor(),
+        null,
+        reason: 'round-trips the sync cursor and clears it: initial',
+      );
+
+      await storage.saveCursor('cursor-1');
+      harness.expectEqual(
+        await storage.loadCursor(),
+        'cursor-1',
+        reason: 'round-trips the sync cursor and clears it: saved',
+      );
+
+      // A later pull advances the base: the cursor is replaced, never appended.
+      await storage.saveCursor('cursor-2');
+      harness.expectEqual(
+        await storage.loadCursor(),
+        'cursor-2',
+        reason: 'round-trips the sync cursor and clears it: advanced',
+      );
+
+      // A rejected cursor is cleared, so the next pull asks for the whole
+      // remote state instead of re-sending a base the server dropped.
+      await storage.clearCursor();
+      harness.expectEqual(
+        await storage.loadCursor(),
+        null,
+        reason: 'round-trips the sync cursor and clears it: cleared',
+      );
+    });
+
     if (closeHandle != null) {
       harness.test('persists pending entries and delivered tombstones across handle close and reopen', () async {
         final store = await createBackingStore();
@@ -424,6 +459,7 @@ void runOutboxStorageConformanceSuite<B>({
           reason: 'persists pending entries and delivered tombstones across handle close and reopen: beforeDelivery',
         );
         await h1.markDelivered('outdelivered');
+        await h1.saveCursor('base-1');
         await closeHandle(h1);
 
         final h2 = await openHandle(store);
@@ -443,6 +479,15 @@ void runOutboxStorageConformanceSuite<B>({
           reopened.single.nextRetryAtMillis,
           5100,
           reason: 'persists pending entries and delivered tombstones across handle close and reopen: reopened nextRetryAtMillis',
+        );
+        // The committed base survives the reopen beside the queue it describes:
+        // a cursor lost on restart would replay every delta from the beginning.
+        harness.expectEqual(
+          await h2.loadCursor(),
+          'base-1',
+          reason:
+              'persists pending entries and delivered tombstones across handle '
+              'close and reopen: cursor',
         );
         await h2.markDelivered('outdelivered');
         harness.expectEqual(await h2.readPending(), <ZfaOutboxEntry>[pending]);
