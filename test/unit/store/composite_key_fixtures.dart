@@ -182,14 +182,14 @@ final class KeyedDescriptor
   ) => base.compose(next);
 }
 
-/// The typed composite identity of [SellerProduct]: a `(sellerId, sku)` key
-/// that is also the kernel's persisted wire shape.
+/// The typed composite identity of [SellerProduct] as a MAP-shaped stand-in.
 ///
 /// It is a `Map<String, Object?>` by construction, so [zfaEncodePrincipalKey]
 /// persists it as the composite envelope exactly as it persists the raw
 /// components map, while the named getters give callers a real type instead of
-/// `Object` — the shape a generated `SellerProductKey` record fills once the
-/// emitter ships one.
+/// `Object`. A GENERATED composite key is not this shape: zorphy#997 emits a
+/// RECORD (`typedef CatalogItemKey = ({String sellerId, String? sku});`), which
+/// does not implement `Map` — [RecordKeyedDescriptor] is the fixture for that.
 final class SellerProductKey with MapMixin<String, Object?> {
   const SellerProductKey({required this.sellerId, required this.sku});
 
@@ -513,4 +513,85 @@ final class LaxDescriptor implements ZorphyEntityDescriptor<LaxEntity> {
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnsupportedError('LaxDescriptor only decodes a key');
+}
+
+/// The typed composite identity a GENERATED descriptor emits: a record
+/// (zorphy#997), never a `Map`.
+typedef RecordKeyedKey = ({String sellerId, String sku});
+
+/// A composite-key entity whose key type is [RecordKeyedKey].
+final class RecordKeyed implements ZorphyEntityBase<RecordKeyedKey> {
+  const RecordKeyed({required this.sellerId, required this.sku});
+
+  final String sellerId;
+  final String sku;
+
+  RecordKeyed copyWith({String? sellerId, String? sku}) =>
+      RecordKeyed(sellerId: sellerId ?? this.sellerId, sku: sku ?? this.sku);
+}
+
+/// A descriptor shaped like the generated composite one: its `decodeKey`
+/// answers the key RECORD.
+///
+/// It exists to pin the asymmetry [zfaEncodePrincipalKey] documents: a record
+/// is not a components map, and the kernel has no reflection to read one back,
+/// so re-encoding a decoded record is a typed refusal rather than a silent
+/// mis-key.
+final class RecordKeyedDescriptor
+    implements ZorphyEntityDescriptor<RecordKeyed> {
+  const RecordKeyedDescriptor();
+
+  static const RecordKeyedDescriptor instance = RecordKeyedDescriptor();
+
+  static final Field<RecordKeyed, Object?> _sellerId =
+      Field<RecordKeyed, Object?>(
+        'sellerId',
+        (entity) => entity.sellerId,
+        (entity, value) => entity.copyWith(sellerId: value as String),
+      );
+
+  static final Field<RecordKeyed, Object?> _sku = Field<RecordKeyed, Object?>(
+    'sku',
+    (entity) => entity.sku,
+    (entity, value) => entity.copyWith(sku: value as String),
+  );
+
+  @override
+  String get typeName => 'RecordKeyed';
+
+  @override
+  List<Field<RecordKeyed, Object?>> get principalKeyFields =>
+      <Field<RecordKeyed, Object?>>[_sellerId, _sku];
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final sellerId = key['sellerId'];
+    final sku = key['sku'];
+    if (sellerId is! String || sku is! String) {
+      return BoundaryErr<Object?>(
+        targetType: typeName,
+        violations: <FieldViolation>[
+          if (sellerId is! String)
+            FieldViolation(
+              path: '/sellerId',
+              expected: 'String',
+              actual: sellerId == null
+                  ? 'null'
+                  : sellerId.runtimeType.toString(),
+            ),
+          if (sku is! String)
+            FieldViolation(
+              path: '/sku',
+              expected: 'String',
+              actual: sku == null ? 'null' : sku.runtimeType.toString(),
+            ),
+        ],
+      );
+    }
+    return BoundaryOk<Object?>((sellerId: sellerId, sku: sku));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('RecordKeyedDescriptor only decodes a key');
 }

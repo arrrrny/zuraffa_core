@@ -159,6 +159,26 @@ void main() {
       );
     });
 
+    test('refuses the RECORD a generated composite descriptor decodes to', () {
+      // zorphy#997's composite key type is a record, and a record is not a Map:
+      // the kernel has no reflection to read its components back, so
+      // re-encoding a decoded key is a typed refusal. A caller keeps the wire it
+      // decoded from instead.
+      final decoded = zfaDecodePrincipalKey(
+        RecordKeyedDescriptor.instance,
+        const <String, Object?>{'sellerId': 'acme', 'sku': 'A1'},
+      );
+      expect(decoded, isA<BoundaryOk<RecordKeyedKey>>());
+      final record = (decoded as BoundaryOk<RecordKeyedKey>).value;
+      expect(record, (sellerId: 'acme', sku: 'A1'));
+      expect(
+        _caughtFailure(
+          () => zfaEncodePrincipalKey(RecordKeyedDescriptor.instance, record),
+        ).code,
+        'key.unsupported',
+      );
+    });
+
     test('keeps a scalar and a same-shaped map on distinct wires', () {
       // A Map-valued key field is ONE component under its own name, never a
       // composite identity: Keyed declares a single key field, so its arity
@@ -242,6 +262,38 @@ void main() {
       expect(digest, isNot('p1'.hashCode.toString()));
     });
 
+    test('keeps a single-key Map identity across the arity shaping', () {
+      // The wire is arity-shaped now, but the identity a pre-arity kernel
+      // persisted was the envelope's text: an outbox entry written before the
+      // upgrade must stay findable by the key computed after it.
+      const key = <String, Object?>{'x': 1};
+      expect(
+        zfaEncodePrincipalKey(KeyedDescriptor.instance, key),
+        <String, Object?>{'key': key},
+      );
+      expect(
+        zfaPrincipalKeyDigest(KeyedDescriptor.instance, key),
+        'm{"@key":m{"x":i1}}',
+      );
+      expect(
+        zfaPrincipalKeyWireDigest(const <String, Object?>{
+          '@key': <String, Object?>{'x': 1},
+        }),
+        zfaPrincipalKeyDigest(KeyedDescriptor.instance, key),
+      );
+      expect(
+        zfaPrincipalKeyWireDigest(const <String, Object?>{
+          'sellerId': 'acme',
+          'sku': 'A1',
+        }),
+        zfaCanonicalKeyText(const <String, Object?>{
+          'sellerId': 'acme',
+          'sku': 'A1',
+        }),
+        reason: 'a multi-entry wire carries no legacy alias to normalize',
+      );
+    });
+
     test('gives one digest to equal composite keys built separately', () {
       final a = zfaPrincipalKeyDigest(
         SellerProductDescriptor.instance,
@@ -314,6 +366,25 @@ void main() {
       expect(decoded, isA<BoundaryOk<Object>>());
       expect((decoded as BoundaryOk<Object>).value, 'p1');
     });
+
+    test(
+      'a legacy envelope on a single-key descriptor decodes its Map key',
+      () {
+        // Pre-arity, a Map-valued key field was enveloped: here the envelope
+        // wraps the key VALUE, not composite components, so a single-key
+        // descriptor rewraps it under the field name before decoding.
+        final decoded = zfaDecodePrincipalKey(
+          KeyedDescriptor.instance,
+          const <String, Object?>{
+            '@key': <String, Object?>{'x': 1},
+          },
+        );
+        expect(decoded, isA<BoundaryOk<Object>>());
+        expect((decoded as BoundaryOk<Object>).value, <String, Object?>{
+          'x': 1,
+        });
+      },
+    );
 
     test('answers the descriptor\'s typed key for a composite wire', () {
       final decoded = zfaDecodePrincipalKey(SellerProductDescriptor.instance, {

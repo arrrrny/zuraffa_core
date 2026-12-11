@@ -38,6 +38,19 @@
 
 ### Breaking
 
+- **A principal-key wire is shaped by the descriptor's identity arity (#244).**
+  A single-key descriptor wraps its key under the key field's name even when
+  the value is a `Map`, so it persists `{"key": {...}}` where it used to
+  persist `{"@key": {...}}`; the `@key` envelope is the composite shape only.
+  Both shapes still DECODE on a single-key descriptor, and
+  `zfaPrincipalKeyDigest` / `zfaPrincipalKeyWireDigest` normalize them onto one
+  identity text, so a store bucket, an outbox index row or an entry id
+  persisted before the upgrade addresses the same key after it.
+- **`zfaDescriptorOutboxCodec` drops `keyFromWire` (#244).** The descriptor is
+  the single source of the key codec: `decodeKey` delegates to
+  `zfaDecodePrincipalKey`, which answers the entity's typed key `K`. A caller
+  that passed `keyFromWire` for a richer key type no longer compiles; the
+  descriptor's own `decodeKey` supplies that type now.
 - **`ZfaClock` gains `sleep(Duration)` (#241).** The kernel clock seam now
   waits out a retry backoff: a real clock delays, and a `ZfaVirtualClock`
   advances simulated time instead. `ZfaClock` is exported from `runtime.dart`,

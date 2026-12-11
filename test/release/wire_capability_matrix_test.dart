@@ -760,9 +760,12 @@ const _keyMatrix = <KeyRow>[
   ),
   KeyRow(
     kind: 'Map<String, V>',
-    storeBucket: KeyEnforced('m{"key":m{"x":i1}}'),
+    // The WIRE is arity-shaped now, but the identity keeps its pre-arity text:
+    // zfaPrincipalKeyWireDigest normalizes the legacy envelope onto it, so an
+    // index row persisted before the shaping stays addressable (#244).
+    storeBucket: KeyEnforced('m{"@key":m{"x":i1}}'),
     outboxKeyWire: KeyEnforced('{"key":{"x":1}}'),
-    linkFrame: KeyEnforced('m{"key":m{"x":i1}}'),
+    linkFrame: KeyEnforced('m{"@key":m{"x":i1}}'),
     walTaskIdentity: KeyOmitted(
       reason:
           'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
@@ -846,9 +849,11 @@ const _keyMatrix = <KeyRow>[
   ),
   KeyRow(
     kind: 'Map<String, enum>',
-    storeBucket: KeyEnforced('m{"key":m{"tier":s"pro"}}'),
+    // Same dual-read as the Map<String, V> row: the persisted wire is shaped
+    // by arity, the identity text is the pre-arity one (#244).
+    storeBucket: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
     outboxKeyWire: KeyEnforced('{"key":{"tier":"pro"}}'),
-    linkFrame: KeyEnforced('m{"key":m{"tier":s"pro"}}'),
+    linkFrame: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
     walTaskIdentity: KeyOmitted(
       reason:
           'a WAL `recordId` is `wal-<sequence>-<intentDigest>` — a corruption '
