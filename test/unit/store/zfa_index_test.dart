@@ -588,6 +588,44 @@ void main() {
       );
     });
 
+    test('a descriptor hot-swapped to a different index set reconciles', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A', price: 1.0));
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      expect(
+        indexed
+            .query<Product>(priceDescriptor)
+            .where(ProductFields.price.equals(1.0))
+            .all(),
+        <Product>[product('p1', name: 'A', price: 1.0)],
+        reason: 'the cached handles must follow the descriptor declarations',
+      );
+    });
+
+    test('an unchanged index set is not rebuilt on every mutation', () {
+      final calls = <int>[0];
+      final counting = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          countingNameField(calls).asObject,
+        ],
+      );
+      final countingDescriptor = IndexedProductDescriptor(
+        <ZfaStoreIndex<Product>>[counting],
+      );
+      final store = newStore(<ZfaStoreIndex<Product>>[counting]);
+      store.upsert<Product>(countingDescriptor, product('p1', name: 'A'));
+      calls[0] = 0;
+      store.upsert<Product>(countingDescriptor, product('p2', name: 'B'));
+      expect(
+        calls[0],
+        2,
+        reason:
+            'only the new row is canonicalized (validate + record); a '
+            'rebuild would re-read the stored row too',
+      );
+    });
+
     test('a descriptor hot-swapped in populates from the stored rows', () {
       final plain = ZfaStore(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[

@@ -703,32 +703,47 @@ final class ZfaStore {
   }
 
   /// The indexes maintained for [descriptor]'s bucket, created from the
-  /// descriptor's declarations on first use.
+  /// descriptor's declarations on first use and reconciled with them on every
+  /// use.
   ///
   /// A bucket whose descriptor declares none keeps no entry, so a later
   /// descriptor (a registry hot-swap) that does declare indexes still finds the
-  /// stored rows and populates from them.
+  /// stored rows and populates from them. A hot-swap that CHANGES the declared
+  /// set rebuilds the handles and repopulates from [_data], because a stale
+  /// handle list would leave [_indexHandle] with no matching entry.
   List<_MaintainedIndex> _indexesFor<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     final bucketKey = _bucketKeyFor(descriptor);
-    final existing = _indexes[bucketKey];
-    if (existing != null) return existing;
-    final handles = <_MaintainedIndex>[
+    final declared = <_MaintainedIndex>[
       if (descriptor is ZfaIndexedDescriptor<T>)
         for (final index in descriptor.indexes) _MaintainedIndex.of<T>(index),
     ];
-    if (handles.isEmpty) return handles;
+    final existing = _indexes[bucketKey];
+    if (existing != null && _sameIndexes(existing, declared)) return existing;
+    if (declared.isEmpty) {
+      _indexes.remove(bucketKey);
+      return declared;
+    }
     final rows = _data[bucketKey];
     if (rows != null) {
       for (final row in rows.entries) {
-        for (final handle in handles) {
+        for (final handle in declared) {
           handle.record(row.value as ZorphyEntityBase, row.key);
         }
       }
     }
-    _indexes[bucketKey] = handles;
-    return handles;
+    _indexes[bucketKey] = declared;
+    return declared;
+  }
+
+  /// Whether [a] and [b] declare the same indexes, in order.
+  bool _sameIndexes(List<_MaintainedIndex> a, List<_MaintainedIndex> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].name != b[i].name) return false;
+    }
+    return true;
   }
 
   /// Canonicalizes the tuples index maintenance will touch, before a write.
