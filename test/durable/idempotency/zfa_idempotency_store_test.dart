@@ -25,8 +25,8 @@ final class _MutableClock implements ZfaClock {
   }
 
   @override
-  Future<void> sleep(Duration duration) async {
-    advance(duration);
+  Future<void> sleep(Duration by) async {
+    advance(by);
   }
 }
 

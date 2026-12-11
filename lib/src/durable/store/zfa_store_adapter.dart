@@ -5,6 +5,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import 'zfa_query.dart';
+import 'zfa_store.dart';
 
 /// The single-entity operations a [ZfaStoreAdapter] can fail (ZFC-012).
 ///
@@ -79,6 +80,17 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase> {
 
   /// Removes the entity stored under [key], reporting whether one was present.
   Future<Result<bool, AppFailure>> delete(Object key);
+
+  /// Applies [mutations] as one unit over the backing store.
+  ///
+  /// The callback stages [ZfaStoreBatch] operations; nothing is written until
+  /// the whole set validates, and a callback that throws discards it. The
+  /// answer is the [ZfaStoreMutation] that lists every applied write, so a
+  /// durable adapter persists exactly that set (and can flush it in one write)
+  /// instead of re-deriving what changed.
+  Future<Result<ZfaStoreMutation, AppFailure>> batch(
+    void Function(ZfaStoreBatch batch) mutations,
+  );
 
   /// A typed query over this adapter's entity type, filtered by [where] when
   /// one is given.

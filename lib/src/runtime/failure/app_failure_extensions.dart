@@ -22,6 +22,7 @@ extension AppFailureClassification on AppFailure {
     UnauthenticatedFailure() => 'unauthenticated',
     StorageFailure() => 'storage',
     UnexpectedFailure() => 'unexpected',
+    SyncCursorRejectedFailure() => 'sync_cursor_rejected',
     CompositeAbortFailure() => 'composite_abort',
   };
 

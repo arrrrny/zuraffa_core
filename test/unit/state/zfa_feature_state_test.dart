@@ -176,6 +176,101 @@ void main() {
       );
     });
 
+    test('structurally equal composite keys address one slice', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      final first = _ObjectKeyed(<String, Object?>{
+        'seller': 'acme',
+        'sku': 'A1',
+      });
+      // The same identity from a second decode: a fresh, equal map instance.
+      final second = _ObjectKeyed(<String, Object?>{
+        'sku': 'A1',
+        'seller': 'acme',
+      });
+
+      state.put(first, AsyncSlice<_ObjectKeyed>.loading());
+
+      expect(state.sliceFor(second), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(
+        state.get(<String, Object?>{'seller': 'acme', 'sku': 'A1'}),
+        isA<AsyncSliceLoading<_ObjectKeyed>>(),
+      );
+      expect(state.length, 1, reason: 'one identity, one slice');
+
+      expect(
+        state.remove(<String, Object?>{'sku': 'A1', 'seller': 'acme'}),
+        isTrue,
+      );
+      expect(state.length, 0);
+      expect(
+        state.get(<String, Object?>{'seller': 'acme', 'sku': 'A1'}),
+        isNull,
+      );
+    });
+
+    test('a list key keeps its order and compares structurally', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      state.put(
+        _ObjectKeyed(<Object>[1, 2]),
+        AsyncSlice<_ObjectKeyed>.loading(),
+      );
+
+      expect(state.get(<Object>[1, 2]), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.get(<Object>[2, 1]), isNull);
+    });
+
+    test('a delimiter-bearing string key does not collide with its split', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      final tricky = _ObjectKeyed(<String, Object?>{'a': 'x,"b":String:y'});
+      final split = _ObjectKeyed(<String, Object?>{'a': 'x', 'b': 'y'});
+
+      state.put(tricky, AsyncSlice<_ObjectKeyed>.loading());
+
+      // The canonical text is injective: the embedded delimiters cannot
+      // impersonate the two entries of `split`.
+      expect(state.get(split.key), isNull);
+      expect(state.get(tricky.key), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.length, 1);
+
+      final listTricky = _ObjectKeyed(<Object>['a,String:b']);
+      final listSplit = _ObjectKeyed(<Object>['a', 'b']);
+      state.put(listTricky, AsyncSlice<_ObjectKeyed>.loading());
+      expect(state.get(listSplit.key), isNull);
+      expect(state.get(listTricky.key), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.length, 2);
+    });
+
+    test('a map key with a non-String key type canonicalizes by entry', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      // `Map<Object, Object?>` is not a `Map<String, Object?>`, and its
+      // toString order is insertion order: both maps are one identity.
+      final first = _ObjectKeyed(<Object, Object?>{'b': 2, 'a': 1});
+      final second = _ObjectKeyed(<Object, Object?>{'a': 1, 'b': 2});
+
+      state.put(first, AsyncSlice<_ObjectKeyed>.loading());
+
+      expect(state.sliceFor(second), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.length, 1);
+    });
+
+    test('the keys iterable keeps the typed key, not the canonical text', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      final key = <String, Object?>{'seller': 'acme', 'sku': 'A1'};
+      state.put(_ObjectKeyed(key), AsyncSlice<_ObjectKeyed>.loading());
+
+      expect(state.keys.single, key);
+    });
+
     test('put replaces the slice for a key', () {
       final state = ZfaFeatureState<Product>(descriptor: descriptor);
       state.put(product, AsyncSlice<Product>.loading());

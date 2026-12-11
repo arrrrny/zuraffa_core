@@ -140,6 +140,22 @@ void zfaBatch(void Function() body) {
   }
 }
 
+/// Runs [body] without tracking its reads.
+///
+/// The observer that is tracking is suspended for the duration, so signals
+/// read inside [body] subscribe nothing, and restored afterwards (also when
+/// [body] throws). Use it to compute a value a caller needs now but does not
+/// want to become a dependency of the node it happens to run inside.
+T zfaUntracked<T>(T Function() body) {
+  final previous = _currentObserver;
+  _currentObserver = null;
+  try {
+    return body();
+  } finally {
+    _currentObserver = previous;
+  }
+}
+
 /// A mutable, owner-keyed reactive value (ZFC-004).
 ///
 /// Reading [value] inside a [ZfaComputed] or [ZfaEffect] subscribes that node to

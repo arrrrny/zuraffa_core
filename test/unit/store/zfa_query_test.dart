@@ -42,6 +42,16 @@ void main() {
       expect(query.all().map((p) => p.id), <String>['p2']);
     });
 
+    test('a second where conjoins with the first', () {
+      final query = store
+          .query<Product>(ProductDescriptor.instance)
+          .where(ProductFields.price.greaterThan(1))
+          .where(ProductFields.price.lessThan(3));
+      // The conjunction keeps only Cherry (2). A replacing `where` would drop
+      // the first filter and answer Banana (1).
+      expect(query.all().map((p) => p.id), <String>['p3']);
+    });
+
     test('where with a predicate that matches nothing is empty', () {
       final query = store
           .query<Product>(ProductDescriptor.instance)

@@ -159,6 +159,17 @@ abstract class $AppFailure {
     String? code,
   }) = $UnexpectedFailure;
 
+  /// The server no longer holds the sync cursor base the client pulled from.
+  ///
+  /// A stale cursor is a local decision, not a longer wait: the sync worker
+  /// clears its cursor and does one full pull, so this variant is never
+  /// retryable.
+  factory $AppFailure.syncCursorRejected({
+    required String message,
+    String? traceId,
+    String? code,
+  }) = $SyncCursorRejectedFailure;
+
   /// Normalizes an arbitrary [error] into a deterministic [AppFailure].
   ///
   /// The mapping is total and stable:
@@ -509,6 +520,26 @@ class $UnexpectedFailure implements $AppFailure {
   final String? code;
 
   const $UnexpectedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+  });
+}
+
+@ZorphyValue()
+@immutable
+class $SyncCursorRejectedFailure implements $AppFailure {
+  @override
+  final String message;
+  @override
+  final String? traceId;
+  @override
+  final bool isRetryable;
+  @override
+  final String? code;
+
+  const $SyncCursorRejectedFailure({
     required this.message,
     this.traceId,
     this.isRetryable = false,

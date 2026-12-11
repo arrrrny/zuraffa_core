@@ -137,6 +137,26 @@ abstract interface class ZfaOutboxStorage {
 
   /// Drops every delivered tombstone. Pending entries are never touched.
   Future<void> compactDelivered();
+
+  /// The base the last committed pull advanced to, or `null` when no pull has
+  /// committed a cursor yet (the next pull is full).
+  Future<String?> loadCursor();
+
+  /// Commits [cursor] as the base the next pull advances from.
+  ///
+  /// The worker writes it in the same step as the retire of the batch it
+  /// covers, after the push was accepted: a crash before that step leaves the
+  /// old cursor and the pending entries, so the next tick re-pushes the same
+  /// batch under the same idempotency key and the server answers its stored
+  /// result instead of applying it twice.
+  Future<void> saveCursor(String cursor);
+
+  /// Clears the stored cursor, so the next pull asks for the whole remote
+  /// state.
+  ///
+  /// A server that answered a [SyncCursorRejectedFailure] no longer holds the
+  /// base, and keeping it would reject every future delta.
+  Future<void> clearCursor();
 }
 
 /// Pure-Dart in-memory [ZfaOutboxStorage] for proofs, tests and the
@@ -157,6 +177,22 @@ final class InMemoryOutboxStorage implements ZfaOutboxStorage {
       <String, Map<String, String>>{};
 
   final Set<String> _delivered = <String>{};
+
+  /// The base the last committed pull advanced to, or `null` for a full pull.
+  String? _cursor;
+
+  @override
+  Future<String?> loadCursor() async => _cursor;
+
+  @override
+  Future<void> saveCursor(String cursor) async {
+    _cursor = cursor;
+  }
+
+  @override
+  Future<void> clearCursor() async {
+    _cursor = null;
+  }
 
   @override
   Future<void> enqueue(ZfaOutboxEntry entry) => upsert(entry);
@@ -481,6 +517,24 @@ final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
       List<String>.unmodifiable(<String>[for (final e in entries) e.entryId]);
 }
 
+/// The idempotency key of one pushed batch, derived from the queued entries'
+/// request ids and the cursor the batch was merged against.
+///
+/// The key is a canonical text, so it is stable across a process restart and
+/// injective over its inputs: a retry after a crash re-sends the same key, and
+/// the server answers the stored result of the first attempt instead of
+/// applying the patches twice. A batch merged against a different base, or
+/// carrying a different edit, is a different key.
+///
+/// The request ids are sorted first: the queue's drain order is by
+/// `createdAtMillis` alone, so equal timestamps can swap entries across a
+/// restart or a backend and the same batch would otherwise yield two keys.
+String zfaSyncIdempotencyKey(Iterable<String> requestIds, String? cursor) =>
+    zfaCanonicalKeyText(<String, Object?>{
+      'cursor': cursor,
+      'requestIds': requestIds.toList()..sort(),
+    });
+
 /// One drained pass: the patches the drain delivered and every conflict it
 /// reported.
 ///
@@ -684,6 +738,8 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     required String requestId,
     ZfaContext? context,
   }) async {
+    // A no-op patch changes nothing: no entry, no listener wake-up.
+    if (patch.isEmpty) return;
     final keyWire = _codec.encodeKey(key);
     final entityType = _entityTypeName(T);
     final queued = await _storage.findByKey(entityType, keyWire);
@@ -753,6 +809,20 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
       lastError: failure.message,
     );
   }
+
+  /// The base the next pull advances from, or `null` for a full pull.
+  ///
+  /// Delegates to [ZfaOutboxStorage.loadCursor]: the cursor lives beside the
+  /// queue it describes, so "what I pushed" and "the base I pushed from"
+  /// survive a restart together.
+  Future<String?> loadCursor() => _storage.loadCursor();
+
+  /// Commits [cursor] as the base the next pull advances from.
+  Future<void> saveCursor(String cursor) => _storage.saveCursor(cursor);
+
+  /// Clears the committed cursor, so the next pull asks for the whole remote
+  /// state.
+  Future<void> clearCursor() => _storage.clearCursor();
 
   /// Three-way merges the queued patches against [remotePatches] and returns
   /// the merged patch per key, marking the flushed entries delivered.
@@ -899,15 +969,29 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// delivered) entry is left pending for the next drain instead. The pending
   /// set is read once for the whole drain, so the check costs one read, not one
   /// per entry.
-  Future<void> retire(ZfaOutboxDrain<T, K> drain) async {
+  ///
+  /// Answers whether every drained entry was retired. A `false` says an entry
+  /// is still pending with an edit the push did not carry, so a caller holding
+  /// a cursor must not advance it past a remote delta this entry has not
+  /// merged yet.
+  Future<bool> retire(ZfaOutboxDrain<T, K> drain) async {
     final pending = <String, ZfaOutboxEntry>{
       for (final entry in await _storage.readPending()) entry.entryId: entry,
     };
+    var retiredAll = true;
     for (final entry in drain.entries) {
       final queued = pending[entry.entryId];
-      if (queued == null || queued != entry) continue;
+      // Already delivered: nothing is left for it to merge.
+      if (queued == null) continue;
+      if (queued != entry) {
+        // An enqueue composed onto it while the push was in flight: keep it
+        // pending for the next drain.
+        retiredAll = false;
+        continue;
+      }
       await _storage.markDelivered(entry.entryId);
     }
+    return retiredAll;
   }
 
   Result<K, AppFailure> _decodeKey(ZfaOutboxEntry entry) {

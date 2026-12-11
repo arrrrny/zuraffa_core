@@ -1,6 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../reaction/zfa_wal_reaction_dead_letter.dart';
 import '../wal/zfa_wal_journal.dart';
 
 /// Journals intents in a WAL, runs them through registered use cases, and
@@ -23,6 +24,7 @@ final class ZfaSupervisor {
     ZfaJournalStorage? storage,
     ZfaIntentRegistry? registry,
     ZfaWalJournal? journal,
+    ZfaReactionDeadLetter? reactionDeadLetter,
     int recoveryBound = 64,
   }) : this._(
          _Wiring.resolve(
@@ -30,16 +32,22 @@ final class ZfaSupervisor {
            registry: registry,
            journal: journal,
          ),
+         reactionDeadLetter,
          recoveryBound,
        );
 
-  ZfaSupervisor._(_Wiring wiring, int recoveryBound)
+  ZfaSupervisor._(_Wiring wiring, this.reactionDeadLetter, int recoveryBound)
     : journal = wiring.journal,
       registry = wiring.registry,
       _recoveryBound = recoveryBound;
 
   final ZfaWalJournal journal;
   final ZfaIntentRegistry registry;
+
+  /// The dead letter [recover] drains after the journal, or `null` when this
+  /// supervisor replays no reaction hops (zuraffa_core#241).
+  final ZfaReactionDeadLetter? reactionDeadLetter;
+
   final int _recoveryBound;
 
   /// The most pending records one [recover] attempts.
@@ -47,6 +55,9 @@ final class ZfaSupervisor {
 
   final Map<String, _RegisteredUseCase> _useCases =
       <String, _RegisteredUseCase>{};
+
+  final Map<String, ZfaReactionRunner> _reactionReplays =
+      <String, ZfaReactionRunner>{};
 
   /// Binds [useCase] to [intentName]: [decodeIntent] rehydrates the journaled
   /// payload.
@@ -64,6 +75,15 @@ final class ZfaSupervisor {
     _useCases[intentName] = _RegisteredUseCase(
       run: (intent, context) => useCase.call(intent as I, context),
     );
+  }
+
+  /// Binds [runner] to [intentName]: [recover] re-dispatches a dead-lettered
+  /// reaction hop of that intent through it (zuraffa_core#241).
+  void registerReactionReplay({
+    required String intentName,
+    required ZfaReactionRunner runner,
+  }) {
+    _reactionReplays[intentName] = runner;
   }
 
   /// Journals [wirePayload] for [intentName], runs its registered use case,
@@ -110,6 +130,17 @@ final class ZfaSupervisor {
     return outcome;
   }
 
+  /// Replays the pending journal records, then the reaction dead letter;
+  /// returns the number of records and reaction hops replayed.
+  ///
+  /// A journal failure ends the call before any dead letter is touched, so a
+  /// crash-fenced WAL is never replayed past.
+  Future<Result<int, AppFailure>> recover(ZfaContext context) async {
+    final swept = await _recoverJournal(context);
+    if (swept.isErr) return swept;
+    return _recoverReactions(context, swept.valueOrNull!);
+  }
+
   /// Replays the pending journal records, oldest first, through their
   /// registered use cases; returns the number committed.
   ///
@@ -117,9 +148,17 @@ final class ZfaSupervisor {
   /// (the crash-fence) before anything after it runs; a failing replay leaves
   /// its record pending and returns the failure. At most [recoveryBound]
   /// records are attempted per call.
-  Future<Result<int, AppFailure>> recover(ZfaContext context) async {
-    final pending = List<ZfaWalRecord>.of(await journal.readUncommitted())
-      ..sort((a, b) => a.sequence.compareTo(b.sequence));
+  ///
+  /// Records of [ZfaWalReactionDeadLetter.recordIntentName] are skipped: a
+  /// WAL-backed dead letter shares this journal, and its records are replayed
+  /// by [_recoverReactions], never by a use case (zuraffa_core#241).
+  Future<Result<int, AppFailure>> _recoverJournal(ZfaContext context) async {
+    final records = await journal.readUncommitted();
+    final pending = <ZfaWalRecord>[
+      for (final record in records)
+        if (record.intentName != ZfaWalReactionDeadLetter.recordIntentName)
+          record,
+    ]..sort((a, b) => a.sequence.compareTo(b.sequence));
     var replayed = 0;
     for (final record in pending.take(recoveryBound)) {
       if (!record.replaySafe) {
@@ -158,6 +197,54 @@ final class ZfaSupervisor {
       replayed++;
     }
     return Result<int, AppFailure>.ok(replayed);
+  }
+
+  /// Replays the dead-lettered reaction hops through their registered runners
+  /// and removes each entry that replays, so a later sweep never runs it again
+  /// (zuraffa_core#241).
+  ///
+  /// The bound is [recoveryBound] per call, but [ZfaReactionDeadLetter.readAll]
+  /// materializes and decodes the whole queue: on a large dead-letter queue
+  /// every call pays for every entry, not only the bound. A bounded read would
+  /// have to be added to the port.
+  ///
+  /// Replay is **at-least-once**: an entry is removed only after its runner
+  /// succeeded, so a crash in between replays the hop again on the next call
+  /// and a runner must be idempotent on the entry it replays.
+  ///
+  /// The sweep is head-of-line: an unregistered intent or a failing replay
+  /// leaves its entry in place and returns the failure, so later entries wait
+  /// until the head entry replays or is removed.
+  Future<Result<int, AppFailure>> _recoverReactions(
+    ZfaContext context,
+    int replayed,
+  ) async {
+    final deadLetter = reactionDeadLetter;
+    if (deadLetter == null) return Result<int, AppFailure>.ok(replayed);
+    final entries = await deadLetter.readAll();
+    var reactions = 0;
+    for (final entry in entries.take(_recoveryBound)) {
+      final runner = _reactionReplays[entry.intentName];
+      if (runner == null) {
+        return Result<int, AppFailure>.err(
+          NotFoundFailure.fromTrusted(
+            code: 'unregistered_reaction_replay',
+            isRetryable: false,
+            message:
+                'No reaction replay registered for "${entry.intentName}" --> '
+                'fix: call supervisor.registerReactionReplay(intentName: '
+                '"${entry.intentName}", ...) during bootstrap.',
+          ),
+        );
+      }
+      final outcome = await runner(entry.intent, context);
+      if (outcome.isErr) {
+        return Result<int, AppFailure>.err(outcome.errorOrNull!);
+      }
+      await deadLetter.remove(entry.entryId);
+      reactions++;
+    }
+    return Result<int, AppFailure>.ok(replayed + reactions);
   }
 }
 

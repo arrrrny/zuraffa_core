@@ -48,6 +48,16 @@ final class ZfaVirtualClock implements ZfaClock {
   @override
   int get nowMillis => _now.millisecondsSinceEpoch;
 
+  /// Advances simulated time by [by] instead of pausing: a retry schedule
+  /// driven by this clock costs no real wall time (zuraffa_core#241).
+  ///
+  /// This is what makes a retry backoff provable: the same wait a wall clock
+  /// would pay in real seconds is exact virtual time here, with no timer.
+  @override
+  Future<void> sleep(Duration by) async {
+    advance(by);
+  }
+
   /// Simulated time elapsed since the [epoch].
   Duration get elapsed => _now.difference(epoch);
 
@@ -60,14 +70,5 @@ final class ZfaVirtualClock implements ZfaClock {
       _now = _now.add(by);
     }
     return _now;
-  }
-
-  /// Advances simulated time by [duration] and completes at once.
-  ///
-  /// This is what makes a retry backoff provable: the same wait a wall clock
-  /// would pay in real seconds is exact virtual time here, with no timer.
-  @override
-  Future<void> sleep(Duration duration) async {
-    advance(duration);
   }
 }

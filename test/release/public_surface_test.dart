@@ -223,6 +223,10 @@ void main() {
           message: 'unexpected',
           isRetryable: false,
         ),
+        runtime.SyncCursorRejectedFailure.fromTrusted(
+          message: 'cursor',
+          isRetryable: false,
+        ),
         runtime.CompositeAbortFailure.fromTrusted(
           message: 'abort',
           isRetryable: false,
@@ -246,12 +250,13 @@ void main() {
             core.UnauthenticatedFailure() => 'UnauthenticatedFailure',
             core.StorageFailure() => 'StorageFailure',
             core.UnexpectedFailure() => 'UnexpectedFailure',
+            core.SyncCursorRejectedFailure() => 'SyncCursorRejectedFailure',
             core.CompositeAbortFailure() => 'CompositeAbortFailure',
           },
       ];
 
-      expect(tags, hasLength(13));
-      expect(tags.toSet(), hasLength(13));
+      expect(tags, hasLength(14));
+      expect(tags.toSet(), hasLength(14));
     });
 
     test('ZfaPersistenceDescriptor is a sealed class with 4 concrete metadata descriptors', () {
@@ -314,6 +319,7 @@ void main() {
           'ZfaPoolStats',
           // ZFC-004 signal primitives the store's watch signals are built on.
           'zfaBatch',
+          'zfaUntracked',
           'ZfaSignal',
           'ZfaComputed',
           'ZfaEffect',
@@ -420,6 +426,8 @@ void main() {
           'ZfaStoreIndex',
           'ZfaStoreBatch',
           'ZfaStoreMutation',
+          'ZfaStoreMutationEntry',
+          'ZfaStoreMutationKind',
           'ZfaWatch',
           // The kernel's single canonical-JSON encoder + digest (ZFC-B3, #152):
           // both the task id and the WAL replay identity derive from this pair,
@@ -676,7 +684,9 @@ void main() {
     });
 
     test('ZFC-008 store surface is exported', () {
-      final registry = ZfaTypeRegistry();
+      final registry = ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+        ProductDescriptor.instance,
+      ]);
       final store = ZfaStore(registry: registry);
       expect(registry, isA<ZfaTypeRegistry>());
       expect(store, isA<ZfaStore>());
@@ -986,16 +996,17 @@ final class _TestIntent implements ZfaReplayDeclaringIntent {
 /// `lib/` ships one, which is the point of the seam.
 final class _ProductTransport implements ZfaSyncTransport<Product, String> {
   @override
-  Future<Result<Map<String, ZorphyPatch<Product>>, AppFailure>>
-  remotePatches() async =>
-      Result<Map<String, ZorphyPatch<Product>>, AppFailure>.ok(
-        <String, ZorphyPatch<Product>>{},
-      );
+  Future<Result<ZfaSyncPull<Product, String>, AppFailure>> remotePatches({
+    String? cursor,
+  }) async => Result<ZfaSyncPull<Product, String>, AppFailure>.ok(
+    ZfaSyncPull<Product, String>(patches: <String, ZorphyPatch<Product>>{}),
+  );
 
   @override
   Future<Result<void, AppFailure>> push(
-    Map<String, ZorphyPatch<Product>> patches,
-  ) async => Result<void, AppFailure>.ok(null);
+    Map<String, ZorphyPatch<Product>> patches, {
+    required String idempotencyKey,
+  }) async => Result<void, AppFailure>.ok(null);
 }
 
 final class _ProductOutboxCodec

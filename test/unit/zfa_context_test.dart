@@ -814,10 +814,10 @@ final class _TickingClock implements ZfaClock {
   @override
   int get nowMillis => _advance().millisecondsSinceEpoch;
 
-  DateTime _advance() => _now = _now.add(const Duration(microseconds: 1));
-
   @override
-  Future<void> sleep(Duration duration) async {
-    _now = _now.add(duration);
+  Future<void> sleep(Duration by) async {
+    _now = _now.add(by);
   }
+
+  DateTime _advance() => _now = _now.add(const Duration(microseconds: 1));
 }

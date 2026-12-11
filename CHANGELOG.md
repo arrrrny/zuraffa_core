@@ -1,4 +1,39 @@
+## Unreleased
+
+### Breaking
+
+- **`ZfaClock` gains `sleep(Duration)` (#241).** The kernel clock seam now
+  waits out a retry backoff: a real clock delays, and a `ZfaVirtualClock`
+  advances simulated time instead. `ZfaClock` is exported from `runtime.dart`,
+  so every external implementer must add the member (`Future.delayed` is the
+  usual default). This lands on the `8.0.0-dev` line, where a breaking change
+  is allowed.
+- **`ZfaStoreAdapter` gained `batch(...)`, a breaking change for external
+  implementers (#243).** Every implementer must now provide it: the staged
+  `ZfaStoreBatch` commits as one change and answers the
+  `ZfaStoreMutation` that lists every applied write. `ZfaStoreMutation`'s
+  constructor takes that `entries` list (its `applied` is now a getter,
+  `entries.length`) and keeps it unmodifiable, so a consumer persists exactly
+  the reported set and cannot mutate it.
+- **`ZfaClock` gains `sleep` (#242).** `ZfaClock` is an `abstract interface
+  class`, so an external implementer must now provide `sleep` too; an
+  implementation with nothing to wait on can answer `Future<void>.value()`.
+  The retry layer waits through this seam instead of a bare timer, so a
+  `ZfaVirtualClock` drives a backoff without waiting in real time. An
+  extension method would not have kept the break avoidable: extensions are
+  statically dispatched, so a virtual clock could no longer override the wait.
+
 ## 8.0.0-dev.23
+
+- **`ZfaQuery` can bound and summarize its result (#237).** `limit` /
+  `offset` window a query and `after` is a keyset cursor on its effective
+  order, so rows upserted between pages cannot shift the window. A query
+  that applies an order gets the principal key appended as the final
+  tiebreaker (`sortKeys` names it), and a limited query keeps a bounded
+  top-k instead of sorting every candidate. `firstOrNull`, `count` and
+  `exists` answer without building an ordered result list, with
+  `watchFirst` / `watchCount` / `watchExists` as their reactive forms; with
+  an index plan they answer from the index's candidates.
 
 - **A retryable durable task failure retries instead of compensating (#240).**
   `ZfaTaskRunner` re-publishes the task under a new lease when the failure is
@@ -112,18 +147,6 @@
   whose purpose is to free starved concurrency slots had itself been starved.
   `test/release/workflow_cron_test.dart` now fails on any cron that is not five
   fields, naming the file, line and expression.
-
-## Unreleased
-
-### Breaking
-
-- **`ZfaClock` gains `sleep` (#242).** `ZfaClock` is an `abstract interface
-  class`, so an external implementer must now provide `sleep` too; an
-  implementation with nothing to wait on can answer `Future<void>.value()`.
-  The retry layer waits through this seam instead of a bare timer, so a
-  `ZfaVirtualClock` drives a backoff without waiting in real time. An
-  extension method would not have kept the break avoidable: extensions are
-  statically dispatched, so a virtual clock could no longer override the wait.
 
 ## 8.0.0-dev.16
 

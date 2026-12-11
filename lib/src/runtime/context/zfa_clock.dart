@@ -7,13 +7,13 @@ abstract interface class ZfaClock {
   /// (`leaseExpiresAtMillis`) and retention cutoff is expressed in.
   int get nowMillis;
 
-  /// Waits for [duration] of this clock's time.
+  /// Waits out [by] on this clock.
   ///
   /// A retry layer waits through this seam, never through a bare timer: the
-  /// wall clock really waits, while a [ZfaVirtualClock] advances simulated
-  /// time and returns at once, so a proof of a backoff runs in microseconds
-  /// and replays exactly.
-  Future<void> sleep(Duration duration);
+  /// wall clock pauses for the duration, while a [ZfaVirtualClock] advances
+  /// simulated time and returns at once, so a proof of a backoff runs in
+  /// microseconds and replays exactly (zuraffa_core#241).
+  Future<void> sleep(Duration by);
 }
 
 /// Wall-clock implementation for normal application contexts.
@@ -27,5 +27,5 @@ final class ZfaSystemClock implements ZfaClock {
   int get nowMillis => DateTime.now().millisecondsSinceEpoch;
 
   @override
-  Future<void> sleep(Duration duration) => Future<void>.delayed(duration);
+  Future<void> sleep(Duration by) => Future<void>.delayed(by);
 }

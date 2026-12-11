@@ -21,6 +21,7 @@ String _describe(AppFailure failure) => switch (failure) {
   UnauthenticatedFailure(:final message) => 'unauthenticated:$message',
   StorageFailure(:final message) => 'storage:$message',
   UnexpectedFailure(:final message) => 'unexpected:$message',
+  SyncCursorRejectedFailure(:final message) => 'cursor:$message',
   CompositeAbortFailure(:final message) => 'composite:$message',
 };
 
@@ -275,6 +276,7 @@ void main() {
           attemptedCompensations: 1,
         ): 'composite_abort',
         AppFailure.timeout(message: 't'): 'timeout',
+        AppFailure.syncCursorRejected(message: 'c'): 'sync_cursor_rejected',
       };
       for (final entry in cases.entries) {
         expect(entry.key.kind, entry.value, reason: '${entry.key.runtimeType}');

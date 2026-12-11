@@ -182,6 +182,17 @@ sealed class AppFailure implements ZorphyUnionBase {
     isRetryable: false,
   );
 
+  factory AppFailure.syncCursorRejected({
+    required String message,
+    String? traceId,
+    String? code,
+  }) => SyncCursorRejectedFailure.fromTrusted(
+    message: message,
+    traceId: traceId,
+    code: code,
+    isRetryable: false,
+  );
+
   factory AppFailure.from(Object error, [StackTrace? stackTrace]) {
     if (error is AppFailure) return error;
     final message = error.toString();
@@ -416,6 +427,19 @@ sealed class AppFailure implements ZorphyUnionBase {
               violations: error.violations,
             ),
           );
+        case 'sync_cursor_rejected_failure':
+          return SyncCursorRejectedFailure.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<AppFailure>>(
+            (value) => BoundaryOk<AppFailure>(value),
+            (error) => BoundaryErr<AppFailure>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
       }
     }
     return BoundaryErr<AppFailure>(
@@ -423,7 +447,7 @@ sealed class AppFailure implements ZorphyUnionBase {
       violations: <FieldViolation>[
         FieldViolation(
           path: '/kind',
-          expected: 'String (one of: network_failure, rate_limit_failure, timeout_failure, boundary_violation_failure, cancelled_failure, interrupted_failure, composite_abort_failure, conflict_failure, not_found_failure, policy_denied_failure, unauthenticated_failure, storage_failure, unexpected_failure)',
+          expected: 'String (one of: network_failure, rate_limit_failure, timeout_failure, boundary_violation_failure, cancelled_failure, interrupted_failure, composite_abort_failure, conflict_failure, not_found_failure, policy_denied_failure, unauthenticated_failure, storage_failure, unexpected_failure, sync_cursor_rejected_failure)',
           actual: _boundaryDescribe(tag),
         ),
       ],
@@ -470,6 +494,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           ),
           StorageFailure _node => _node.copyWith(message: value as String),
           UnexpectedFailure _node => _node.copyWith(message: value as String),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            message: value as String,
+          ),
         },
       ),
       traceIdPointer => ZorphyLens<AppFailure, Object?>(
@@ -497,6 +524,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           ),
           StorageFailure _node => _node.copyWith(traceId: value as String?),
           UnexpectedFailure _node => _node.copyWith(traceId: value as String?),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            traceId: value as String?,
+          ),
         },
       ),
       isRetryablePointer => ZorphyLens<AppFailure, Object?>(
@@ -526,6 +556,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           ),
           StorageFailure _node => _node.copyWith(isRetryable: value as bool),
           UnexpectedFailure _node => _node.copyWith(isRetryable: value as bool),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
         },
       ),
       codePointer => ZorphyLens<AppFailure, Object?>(
@@ -549,6 +582,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           ),
           StorageFailure _node => _node.copyWith(code: value as String?),
           UnexpectedFailure _node => _node.copyWith(code: value as String?),
+          SyncCursorRejectedFailure _node => _node.copyWith(
+            code: value as String?,
+          ),
         },
       ),
       statusCodePointer => ZorphyLens<AppFailure, Object?>(
@@ -4633,11 +4669,282 @@ final class _UnexpectedFailureCopyWith implements UnexpectedFailureCopyWith {
   }
 }
 
+final class SyncCursorRejectedFailure extends AppFailure
+    implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const SyncCursorRejectedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+  });
+
+  const SyncCursorRejectedFailure.fromTrusted({
+    required this.message,
+    this.traceId,
+    required this.isRetryable,
+    this.code,
+  });
+
+  @override
+  final String message;
+
+  @override
+  final String? traceId;
+
+  @override
+  final bool isRetryable;
+
+  @override
+  final String? code;
+
+  static const SyncCursorRejectedFailureLenses lenses =
+      SyncCursorRejectedFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
+
+  SyncCursorRejectedFailureCopyWith get copyWith =>
+      _SyncCursorRejectedFailureCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is SyncCursorRejectedFailure &&
+        this.message == other.message &&
+        this.traceId == other.traceId &&
+        this.isRetryable == other.isRetryable &&
+        this.code == other.code;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([message, traceId, isRetryable, code]);
+
+  @override
+  String toString() =>
+      'SyncCursorRejectedFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
+
+  static ZorphyBoundaryResult<SyncCursorRejectedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<SyncCursorRejectedFailure>(
+        targetType: 'SyncCursorRejectedFailure',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'kind',
+        }.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_message = rawMap['message'];
+    final String? _message = _boundaryAs<String>(
+      raw_message,
+      messagePointer,
+      violations,
+    );
+    final Object? raw_traceId = rawMap['traceId'];
+    String? _traceId;
+    if (raw_traceId != null) {
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
+    }
+    final Object? raw_isRetryable = rawMap['isRetryable'];
+    final bool? _isRetryable = _boundaryAs<bool>(
+      raw_isRetryable,
+      isRetryablePointer,
+      violations,
+    );
+    final Object? raw_code = rawMap['code'];
+    String? _code;
+    if (raw_code != null) {
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<SyncCursorRejectedFailure>(
+        targetType: 'SyncCursorRejectedFailure',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<SyncCursorRejectedFailure>(
+      SyncCursorRejectedFailure.fromTrusted(
+        message: _message!,
+        traceId: _traceId,
+        isRetryable: _isRetryable!,
+        code: _code,
+      ),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding SyncCursorRejectedFailure',
+      );
+    }
+    final map = <String, Object?>{'kind': 'sync_cursor_rejected_failure'};
+    map['message'] = this.message;
+    final _traceId = this.traceId;
+    if (_traceId != null) {
+      map['traceId'] = _traceId;
+    }
+    map['isRetryable'] = this.isRetryable;
+    final _code = this.code;
+    if (_code != null) {
+      map['code'] = _code;
+    }
+    return map;
+  }
+
+  static ZorphyBoundaryResult<SyncCursorRejectedFailure> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return SyncCursorRejectedFailure.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [SyncCursorRejectedFailure].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<SyncCursorRejectedFailure, Object?>? resolvePath(
+    String pointer,
+  ) {
+    return switch (pointer) {
+      messagePointer => ZorphyLens<SyncCursorRejectedFailure, Object?>(
+        path: messagePointer,
+        get: (root) => root.message,
+        set: (root, value) => root.copyWith(message: value as String),
+      ),
+      traceIdPointer => ZorphyLens<SyncCursorRejectedFailure, Object?>(
+        path: traceIdPointer,
+        get: (root) => root.traceId,
+        set: (root, value) => root.copyWith(traceId: value as String?),
+      ),
+      isRetryablePointer => ZorphyLens<SyncCursorRejectedFailure, Object?>(
+        path: isRetryablePointer,
+        get: (root) => root.isRetryable,
+        set: (root, value) => root.copyWith(isRetryable: value as bool),
+      ),
+      codePointer => ZorphyLens<SyncCursorRejectedFailure, Object?>(
+        path: codePointer,
+        get: (root) => root.code,
+        set: (root, value) => root.copyWith(code: value as String?),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class SyncCursorRejectedFailureCopyWith {
+  SyncCursorRejectedFailure call({
+    String? message,
+    String? traceId,
+    bool? isRetryable,
+    String? code,
+  });
+}
+
+final class _SyncCursorRejectedFailureCopyWith
+    implements SyncCursorRejectedFailureCopyWith {
+  const _SyncCursorRejectedFailureCopyWith(this._value);
+
+  final SyncCursorRejectedFailure _value;
+
+  @override
+  SyncCursorRejectedFailure call({
+    Object? message,
+    Object? traceId = _sentinel,
+    Object? isRetryable,
+    Object? code = _sentinel,
+  }) {
+    _value;
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message == null ? _value.message : message as String,
+      traceId: _zorphyCopyWithIdentical(traceId, _sentinel)
+          ? _value.traceId
+          : traceId as String?,
+      isRetryable: isRetryable == null
+          ? _value.isRetryable
+          : isRetryable as bool,
+      code: _zorphyCopyWithIdentical(code, _sentinel)
+          ? _value.code
+          : code as String?,
+    );
+  }
+}
+
 class AppFailureMockData {
   AppFailureMockData._();
 
   static AppFailure single({int seed = 0, int depth = 0}) {
-    return switch (seed % 13) {
+    return switch (seed % 14) {
       0 => NetworkFailureMockData.single(seed: seed, depth: depth),
       1 => RateLimitFailureMockData.single(seed: seed, depth: depth),
       2 => TimeoutFailureMockData.single(seed: seed, depth: depth),
@@ -4651,6 +4958,7 @@ class AppFailureMockData {
       10 => UnauthenticatedFailureMockData.single(seed: seed, depth: depth),
       11 => StorageFailureMockData.single(seed: seed, depth: depth),
       12 => UnexpectedFailureMockData.single(seed: seed, depth: depth),
+      13 => SyncCursorRejectedFailureMockData.single(seed: seed, depth: depth),
       _ => throw StateError('seed outside the rotation'),
     };
   }
@@ -5028,6 +5336,34 @@ class UnexpectedFailureMockData {
 
   static List<UnexpectedFailure> list({int count = 10}) {
     return List<UnexpectedFailure>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
+class SyncCursorRejectedFailureMockData {
+  SyncCursorRejectedFailureMockData._();
+
+  static SyncCursorRejectedFailure single({int seed = 0, int depth = 0}) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: 'message-${seed}',
+      traceId: 'traceid-${seed}',
+      isRetryable: seed.isEven,
+      code: 'code-${seed}',
+    );
+  }
+
+  static SyncCursorRejectedFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  static List<SyncCursorRejectedFailure> list({int count = 10}) {
+    return List<SyncCursorRejectedFailure>.generate(
       count,
       (index) => single(seed: index),
     );
@@ -6034,6 +6370,71 @@ final class UnexpectedFailureLenses {
 
   static UnexpectedFailure _setCode(UnexpectedFailure root, String? value) =>
       root.copyWith(code: value);
+}
+
+/// Typed lenses over [SyncCursorRejectedFailure] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `SyncCursorRejectedFailure.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class SyncCursorRejectedFailureLenses {
+  const SyncCursorRejectedFailureLenses();
+
+  ZorphyLens<SyncCursorRejectedFailure, String> get message =>
+      const ZorphyLens<SyncCursorRejectedFailure, String>(
+        path: SyncCursorRejectedFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static String _getMessage(SyncCursorRejectedFailure root) => root.message;
+
+  static SyncCursorRejectedFailure _setMessage(
+    SyncCursorRejectedFailure root,
+    String value,
+  ) => root.copyWith(message: value);
+
+  ZorphyLens<SyncCursorRejectedFailure, String?> get traceId =>
+      const ZorphyLens<SyncCursorRejectedFailure, String?>(
+        path: SyncCursorRejectedFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static String? _getTraceId(SyncCursorRejectedFailure root) => root.traceId;
+
+  static SyncCursorRejectedFailure _setTraceId(
+    SyncCursorRejectedFailure root,
+    String? value,
+  ) => root.copyWith(traceId: value);
+
+  ZorphyLens<SyncCursorRejectedFailure, bool> get isRetryable =>
+      const ZorphyLens<SyncCursorRejectedFailure, bool>(
+        path: SyncCursorRejectedFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static bool _getIsRetryable(SyncCursorRejectedFailure root) =>
+      root.isRetryable;
+
+  static SyncCursorRejectedFailure _setIsRetryable(
+    SyncCursorRejectedFailure root,
+    bool value,
+  ) => root.copyWith(isRetryable: value);
+
+  ZorphyLens<SyncCursorRejectedFailure, String?> get code =>
+      const ZorphyLens<SyncCursorRejectedFailure, String?>(
+        path: SyncCursorRejectedFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static String? _getCode(SyncCursorRejectedFailure root) => root.code;
+
+  static SyncCursorRejectedFailure _setCode(
+    SyncCursorRejectedFailure root,
+    String? value,
+  ) => root.copyWith(code: value);
 }
 
 /// Typed field descriptors over [NetworkFailure] — one
@@ -7227,6 +7628,88 @@ abstract final class UnexpectedFailureFields {
       root.copyWith(code: value);
 }
 
+/// Typed field descriptors over [SyncCursorRejectedFailure] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `SyncCursorRejectedFailureFields.all`.
+abstract final class SyncCursorRejectedFailureFields {
+  static const ZorphyField<SyncCursorRejectedFailure, String> message =
+      ZorphyField<SyncCursorRejectedFailure, String>(
+        name: 'message',
+        jsonKey: 'message',
+        pointer: SyncCursorRejectedFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static const ZorphyField<SyncCursorRejectedFailure, String?> traceId =
+      ZorphyField<SyncCursorRejectedFailure, String?>(
+        name: 'traceId',
+        jsonKey: 'traceId',
+        pointer: SyncCursorRejectedFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static const ZorphyField<SyncCursorRejectedFailure, bool> isRetryable =
+      ZorphyField<SyncCursorRejectedFailure, bool>(
+        name: 'isRetryable',
+        jsonKey: 'isRetryable',
+        pointer: SyncCursorRejectedFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static const ZorphyField<SyncCursorRejectedFailure, String?> code =
+      ZorphyField<SyncCursorRejectedFailure, String?>(
+        name: 'code',
+        jsonKey: 'code',
+        pointer: SyncCursorRejectedFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static final List<ZorphyField<SyncCursorRejectedFailure, Object?>> all =
+      List.unmodifiable([
+        message.asObject,
+        traceId.asObject,
+        isRetryable.asObject,
+        code.asObject,
+      ]);
+
+  static String _getMessage(SyncCursorRejectedFailure root) => root.message;
+
+  static SyncCursorRejectedFailure _setMessage(
+    SyncCursorRejectedFailure root,
+    String value,
+  ) => root.copyWith(message: value);
+
+  static String? _getTraceId(SyncCursorRejectedFailure root) => root.traceId;
+
+  static SyncCursorRejectedFailure _setTraceId(
+    SyncCursorRejectedFailure root,
+    String? value,
+  ) => root.copyWith(traceId: value);
+
+  static bool _getIsRetryable(SyncCursorRejectedFailure root) =>
+      root.isRetryable;
+
+  static SyncCursorRejectedFailure _setIsRetryable(
+    SyncCursorRejectedFailure root,
+    bool value,
+  ) => root.copyWith(isRetryable: value);
+
+  static String? _getCode(SyncCursorRejectedFailure root) => root.code;
+
+  static SyncCursorRejectedFailure _setCode(
+    SyncCursorRejectedFailure root,
+    String? value,
+  ) => root.copyWith(code: value);
+}
+
 extension AppFailureWhenE on AppFailure {
   T when<T>({
     required T Function(NetworkFailure) networkFailure,
@@ -7242,6 +7725,7 @@ extension AppFailureWhenE on AppFailure {
     required T Function(UnauthenticatedFailure) unauthenticatedFailure,
     required T Function(StorageFailure) storageFailure,
     required T Function(UnexpectedFailure) unexpectedFailure,
+    required T Function(SyncCursorRejectedFailure) syncCursorRejectedFailure,
   }) {
     return switch (this) {
       NetworkFailure value => networkFailure(value),
@@ -7257,6 +7741,7 @@ extension AppFailureWhenE on AppFailure {
       UnauthenticatedFailure value => unauthenticatedFailure(value),
       StorageFailure value => storageFailure(value),
       UnexpectedFailure value => unexpectedFailure(value),
+      SyncCursorRejectedFailure value => syncCursorRejectedFailure(value),
     };
   }
 
@@ -7274,6 +7759,7 @@ extension AppFailureWhenE on AppFailure {
     T Function(UnauthenticatedFailure)? unauthenticatedFailure,
     T Function(StorageFailure)? storageFailure,
     T Function(UnexpectedFailure)? unexpectedFailure,
+    T Function(SyncCursorRejectedFailure)? syncCursorRejectedFailure,
     required T Function() orElse,
   }) {
     final self = this;
@@ -7327,6 +7813,10 @@ extension AppFailureWhenE on AppFailure {
     }
     if (self is UnexpectedFailure) {
       final callback = unexpectedFailure;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is SyncCursorRejectedFailure) {
+      final callback = syncCursorRejectedFailure;
       return callback == null ? orElse() : callback(self);
     }
     return orElse();
@@ -7477,6 +7967,18 @@ extension NetworkFailureMorphing on NetworkFailure {
       code: code ?? this.code,
     );
   }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
 }
 
 extension RateLimitFailureMorphing on RateLimitFailure {
@@ -7619,6 +8121,18 @@ extension RateLimitFailureMorphing on RateLimitFailure {
 
   UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
     return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
@@ -7780,6 +8294,18 @@ extension TimeoutFailureMorphing on TimeoutFailure {
       code: code ?? this.code,
     );
   }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
 }
 
 extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
@@ -7924,6 +8450,18 @@ extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
 
   UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
     return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
@@ -8085,6 +8623,18 @@ extension CancelledFailureMorphing on CancelledFailure {
       code: code ?? this.code,
     );
   }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
 }
 
 extension InterruptedFailureMorphing on InterruptedFailure {
@@ -8233,6 +8783,18 @@ extension InterruptedFailureMorphing on InterruptedFailure {
       code: code ?? this.code,
     );
   }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
 }
 
 extension CompositeAbortFailureMorphing on CompositeAbortFailure {
@@ -8375,6 +8937,18 @@ extension CompositeAbortFailureMorphing on CompositeAbortFailure {
 
   UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
     return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
@@ -8536,6 +9110,18 @@ extension ConflictFailureMorphing on ConflictFailure {
       code: code ?? this.code,
     );
   }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
 }
 
 extension NotFoundFailureMorphing on NotFoundFailure {
@@ -8685,6 +9271,18 @@ extension NotFoundFailureMorphing on NotFoundFailure {
 
   UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
     return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
@@ -8843,6 +9441,18 @@ extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
       code: code ?? this.code,
     );
   }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
 }
 
 extension UnauthenticatedFailureMorphing on UnauthenticatedFailure {
@@ -8985,6 +9595,18 @@ extension UnauthenticatedFailureMorphing on UnauthenticatedFailure {
 
   UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
     return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
@@ -9146,6 +9768,18 @@ extension StorageFailureMorphing on StorageFailure {
       code: code ?? this.code,
     );
   }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
 }
 
 extension UnexpectedFailureMorphing on UnexpectedFailure {
@@ -9295,6 +9929,182 @@ extension UnexpectedFailureMorphing on UnexpectedFailure {
 
   StorageFailure changeToStorageFailure({String? traceId, String? code}) {
     return StorageFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+}
+
+extension SyncCursorRejectedFailureMorphing on SyncCursorRejectedFailure {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
+    return NetworkFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
+    );
+  }
+
+  TimeoutFailure changeToTimeoutFailure({String? traceId, String? code}) {
+    return TimeoutFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  BoundaryViolationFailure changeToBoundaryViolationFailure({
+    required List<FieldViolation> violations,
+    String? traceId,
+    String? code,
+  }) {
+    return BoundaryViolationFailure.fromTrusted(
+      message: message,
+      violations: violations,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  CancelledFailure changeToCancelledFailure({String? traceId, String? code}) {
+    return CancelledFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
+    );
+  }
+
+  CompositeAbortFailure changeToCompositeAbortFailure({
+    String? traceId,
+    String? code,
+    required List<AppFailure> failures,
+    required int attemptedCompensations,
+  }) {
+    return CompositeAbortFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      failures: failures,
+      attemptedCompensations: attemptedCompensations,
+    );
+  }
+
+  ConflictFailure changeToConflictFailure({String? traceId, String? code}) {
+    return ConflictFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
+    return NotFoundFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  PolicyDeniedFailure changeToPolicyDeniedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return PolicyDeniedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
+    );
+  }
+
+  StorageFailure changeToStorageFailure({String? traceId, String? code}) {
+    return StorageFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
+    return UnexpectedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
