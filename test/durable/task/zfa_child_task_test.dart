@@ -953,5 +953,29 @@ void main() {
         expect(parent.nextAttemptAtMillis, due);
       },
     );
+
+    test('a parent that re-enters a parked child reports the wait', () async {
+      final fixture = harness();
+      final context = ZfaContext.root(clock: fixture.clock);
+      await fixture.runner.runOrResume(fixture.parent, context);
+
+      final childId = fixture.childId();
+      final childDue = (await fixture.storage.loadTask(childId))!
+          .nextAttemptAtMillis;
+      expect(childDue, isNotNull);
+
+      // Make the parent due while the child is still parked, so the run
+      // reaches the child-level due check instead of the resume guard.
+      final parent = (await fixture.storage.loadTask(fixture.parent.taskId))!;
+      await fixture.storage.upsertTask(parent.copyWith(nextAttemptAtMillis: 0));
+
+      final early = await fixture.runner.runOrResume(fixture.parent, context);
+
+      expect(early.errorOrNull?.code, 'child_task_waiting');
+      expect(fixture.executed, hasLength(1));
+      final parked = (await fixture.storage.loadTask(fixture.parent.taskId))!;
+      expect(parked.status, ZfaTaskStatus.waiting);
+      expect(parked.nextAttemptAtMillis, childDue);
+    });
   });
 }
