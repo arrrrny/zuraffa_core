@@ -8,6 +8,13 @@
   so every external implementer must add the member (`Future.delayed` is the
   usual default). This lands on the `8.0.0-dev` line, where a breaking change
   is allowed.
+- **`ZfaStoreAdapter` gained `batch(...)`, a breaking change for external
+  implementers (#243).** Every implementer must now provide it: the staged
+  `ZfaStoreBatch` commits as one change and answers the
+  `ZfaStoreMutation` that lists every applied write. `ZfaStoreMutation`'s
+  constructor takes that `entries` list (its `applied` is now a getter,
+  `entries.length`) and keeps it unmodifiable, so a consumer persists exactly
+  the reported set and cannot mutate it.
 
 ## 8.0.0-dev.23
 

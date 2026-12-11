@@ -255,5 +255,15 @@ void main() {
       await adapter.dispose();
       await adapter.dispose();
     });
+
+    test('batch delegates un-faulted', () async {
+      const product = Product(id: 'p1', name: 'A', price: 1);
+      final result = await adapter.batch((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product);
+      });
+
+      expect(result.valueOrNull?.applied, 1);
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'), product);
+    });
   });
 }

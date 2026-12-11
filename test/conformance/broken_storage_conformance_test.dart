@@ -263,6 +263,9 @@ abstract final class _OnStore {
   static const delete =
       'ZfaStoreAdapter conformance suite delete reports presence and removes '
       'the entity';
+  static const batch =
+      'ZfaStoreAdapter conformance suite batch rolls back every staged write '
+      'when the callback throws';
   static const load =
       'ZfaStoreAdapter conformance suite load returns the stored entities';
   static const query =
@@ -1923,6 +1926,14 @@ void main() {
         await run(_StoreBreak.deleteKeeps),
         'reports a delete it did not perform',
         expected: [_OnStore.delete],
+      );
+    });
+
+    test('keeps the staged writes of a throwing callback', () async {
+      _expectRejected(
+        await run(_StoreBreak.batchKeepsWrites),
+        'keeps the staged writes of a throwing callback',
+        expected: [_OnStore.batch],
       );
     });
 
@@ -8873,6 +8884,7 @@ enum _StoreBreak {
   readAllEmpty,
   patchUnchanged,
   deleteKeeps,
+  batchKeepsWrites,
   loadEmpty,
   queryIgnoresFilter,
   watchInitialMissing,
@@ -8936,6 +8948,28 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase>
       return Result<bool, AppFailure>.ok(true);
     }
     return _inner.delete(key);
+  }
+
+  /// The single-entity breakages cannot be injected through a batch:
+  /// [ZfaStoreBatch] is final and its operations are not interposable, so
+  /// [patchUnchanged] / [deleteKeeps] are invisible here. The batch clause is
+  /// broken by [_StoreBreak.batchKeepsWrites] instead, which commits the staged
+  /// set before the callback's throw escapes.
+  @override
+  Future<Result<ZfaStoreMutation, AppFailure>> batch(
+    void Function(ZfaStoreBatch batch) mutations,
+  ) {
+    if (_breakage != _StoreBreak.batchKeepsWrites) {
+      return _inner.batch(mutations);
+    }
+    return _inner.batch((batch) {
+      try {
+        mutations(batch);
+      } on Object {
+        batch.commit();
+        rethrow;
+      }
+    });
   }
 
   @override

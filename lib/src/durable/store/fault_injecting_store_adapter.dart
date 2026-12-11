@@ -5,6 +5,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import 'zfa_query.dart';
+import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
 
 /// A [ZfaStoreAdapter] that surfaces queued faults as typed [AppFailure]s
@@ -85,6 +86,14 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase>
     if (fault != null) return Result<bool, AppFailure>.err(fault);
     return delegate.delete(key);
   }
+
+  /// Delegated unfaulted: [ZfaStoreOp] arms typed failures for the
+  /// single-entity operations, and a batch's own validation/rollback is the
+  /// failure seam it exposes.
+  @override
+  Future<Result<ZfaStoreMutation, AppFailure>> batch(
+    void Function(ZfaStoreBatch batch) mutations,
+  ) => delegate.batch(mutations);
 
   /// Delegated unfaulted: a query is a synchronous read handle, not a
   /// [Result]-returning operation, so [ZfaStoreOp] has nothing to arm.
