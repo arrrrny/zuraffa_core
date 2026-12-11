@@ -52,6 +52,14 @@ abstract interface class ZfaPhaseRuntime {
   /// The parent's lease is renewed before the child runs: a fan-out of N
   /// children outlives one lease, and a lapsed lease would let another owner
   /// take the parent mid-fan-out. A lost lease is a `ConflictFailure`.
+  ///
+  /// **A child's retry is the parent's wait.** When the child parks for a
+  /// retry, the parent parks with it at the child's due instant instead of
+  /// treating the answer as a phase failure: the child still owns scheduled
+  /// work, so compensating the parent would leave those side effects
+  /// orphaned. The parent resumes through the due sweep exactly when the
+  /// child does, and only a child that settles terminal reaches the parent's
+  /// failure path.
   Future<Result<O, AppFailure>> childTask<I, O>({
     required String childKey,
     required ZfaTask<I, O> Function(String parentId, String childKey) build,
@@ -594,6 +602,28 @@ final class ZfaTaskRunner {
       );
     }
 
+    // A parked retry is resumed by its due instant, never by an early caller:
+    // acquiring it clears `nextAttemptAtMillis` and would defeat the backoff.
+    // `resumeAll` skips it and `resumeDue` reads only due ones, but a parent
+    // re-entering its child calls straight in here.
+    if (existingTask != null &&
+        existingTask.status == ZfaTaskStatus.waiting &&
+        (existingTask.nextAttemptAtMillis ?? 0) > context.clock.nowMillis) {
+      return Result<O, AppFailure>.err(
+        ConflictFailure.fromTrusted(
+          code: 'task_waiting_not_due',
+          isRetryable: true,
+          traceId: context.traceId,
+          message:
+              'Task "${task.taskId}" is parked for a retry at '
+              '${existingTask.nextAttemptAtMillis} and is not due at '
+              '${context.clock.nowMillis} '
+              '--> fix: resume it through ZfaTaskRunner.resumeDue once it is '
+              'due, or leave it to the recovery sweep.',
+        ),
+      );
+    }
+
     // A completed task carries its answer in its final checkpoint: reading it
     // needs no ownership, so the replay runs before the lease is touched.
     // Every other status must win the lease first — that is what stops two
@@ -773,6 +803,30 @@ final class ZfaTaskRunner {
             isRetryable: false,
           ),
         );
+      }
+
+      // A child that parked for a retry did not fail this phase: it is
+      // still scheduled. The parent parks with it instead of compensating
+      // (which would orphan the child's later side effects), and the whole
+      // phase result is overridden so a phase that swallowed the child's
+      // error cannot complete the parent either.
+      final childWaitingDue = runtime._childWaitingDueMillis;
+      if (childWaitingDue != null) {
+        final childFailure = runtime._childWaitingFailure!;
+        final recorded = await storage.recordAttempt(
+          taskId: task.taskId,
+          ownerId: ownerId,
+          attemptCount: owned?.attemptCount ?? 0,
+          nextAttemptAtMillis: childWaitingDue,
+          lastFailure: childFailure.toWire(),
+          updatedAtMillis: context.clock.nowMillis,
+        );
+        if (!recorded) {
+          return Result<O, AppFailure>.err(
+            _leaseSuperseded(task.taskId, context),
+          );
+        }
+        return Result<O, AppFailure>.err(childFailure);
       }
 
       if (stepResult.isErr) {
@@ -1110,7 +1164,17 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
   final Future<bool> Function(int newLeaseExpiresAtMillis) renewLeaseAt;
   final ZfaTaskRunner runner;
 
-  const _BoundPhaseRuntime({
+  /// The instant a child parked at, or `null` when no child is waiting.
+  ///
+  /// The runner reads it after the phase returns and parks the parent at the
+  /// same instant: a waiting child still owns its scheduled work, so the
+  /// parent must not compensate while it can complete.
+  int? _childWaitingDueMillis;
+
+  /// The child's failure, stored on the parent while it waits.
+  AppFailure? _childWaitingFailure;
+
+  _BoundPhaseRuntime({
     required this.context,
     required this.taskId,
     required this.taskName,
@@ -1173,6 +1237,17 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
         return Result<O, AppFailure>.err(
           runner._leaseSuperseded(taskId, context),
         );
+      }
+      // A parked child answered an ordinary retryable `Err`, but it is not a
+      // failed child: its retry is scheduled. Record the wait so the parent
+      // parks with it rather than rolling back.
+      final childRecord = await runner.storage.loadTask(child.taskId);
+      if (childRecord?.status == ZfaTaskStatus.waiting) {
+        // An unschedulable wait (no due instant) is woken by the next sweep,
+        // so the parent is due immediately rather than never.
+        _childWaitingDueMillis =
+            childRecord!.nextAttemptAtMillis ?? context.clock.nowMillis;
+        _childWaitingFailure = childResult.errorOrNull;
       }
       return childResult;
     } finally {

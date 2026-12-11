@@ -86,19 +86,34 @@ final class ZfaTaskRetryPolicy {
     return Duration(microseconds: micros.round());
   }
 
-  /// One past the largest seed [_jitterSeed] can answer.
+  /// The 32-bit mask, also the largest seed [_jitterSeed] can answer.
   static const int _maxSeed = 0xffffffff;
 
   /// A stable 32-bit seed of `(taskId, attempt)`: FNV-1a over the id's code
   /// units, then the attempt folded in the same way.
   ///
-  /// Pure integer arithmetic, so it is identical across platforms, processes
-  /// and runs — the determinism the jitter needs.
+  /// Pure integer arithmetic that stays inside 32 bits, so it is identical
+  /// across platforms, processes and runs — the determinism the jitter needs.
   static int _jitterSeed(String taskId, int attempt) {
     var hash = 0x811c9dc5;
     for (final unit in taskId.codeUnits) {
-      hash = ((hash ^ unit) * 0x01000193) & _maxSeed;
+      hash = _fnvStep(hash ^ unit);
     }
-    return ((hash ^ attempt) * 0x01000193) & _maxSeed;
+    return _fnvStep(hash ^ attempt);
   }
+
+  /// One FNV-1a round: `hash * 0x01000193`, masked to 32 bits.
+  ///
+  /// The prime is written as a sum of shifts because dart2js has only 53-bit
+  /// exact integers: a 32-bit hash times the 24-bit prime reaches ~2^56 and is
+  /// rounded before the mask, while every shift term is a 32-bit operation on
+  /// both platforms.
+  static int _fnvStep(int hash) =>
+      (hash +
+          (hash << 1) +
+          (hash << 4) +
+          (hash << 7) +
+          (hash << 8) +
+          (hash << 24)) &
+      _maxSeed;
 }

@@ -60,6 +60,7 @@ export 'src/durable/task/zfa_task_checkpoint.dart'
         ZfaTaskRecord,
         ZfaTaskStatus,
         zfaDecodeTaskRecord;
+export 'src/runtime/zfa_task_retry_policy.dart' show ZfaTaskRetryPolicy;
 export 'src/durable/task/zfa_task_runner.dart'
     show
         ZfaDurableUseCase,

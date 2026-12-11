@@ -380,6 +380,7 @@ void main() {
           'ZfaMemo',
           'ZfaDurableUseCase',
           'ZfaPhaseRuntime',
+          'ZfaTaskRetryPolicy',
           'ZfaIdempotencyStore',
           'ZfaIdempotencyStorage',
           'InMemoryIdempotencyStorage',
@@ -542,6 +543,7 @@ void main() {
       expect(core.SocketZfaLink<String>, isNotNull);
       expect(core.InMemoryZfaStore, isNotNull);
       expect(durable.ZfaTaskRunner, isNotNull);
+      expect(durable.ZfaTaskRetryPolicy, isNotNull);
       expect(runtime.ZfaContext.root, isNotNull);
       expect(runtime.ZfaCostLedger, isNotNull);
     });

@@ -113,6 +113,42 @@ void main() {
       },
     );
 
+    test('the jitter seed is pinned: 32-bit-safe arithmetic only', () {
+      // dart2js has 53-bit exact integers, so the seed must be built from
+      // 32-bit-safe shifts, never a 32-bit hash times a 24-bit prime. These
+      // goldens are the contract: a change to the arithmetic that moves a
+      // seed is a change to every platform's retry instant.
+      final policy = ZfaTaskRetryPolicy(
+        maxAttempts: 3,
+        backoff: (_) => const Duration(microseconds: 1000000),
+        jitter: 1,
+      );
+      expect(
+        policy.delayFor(attempt: 1, taskId: 'task-a').inMicroseconds,
+        1090625,
+      );
+      expect(
+        policy.delayFor(attempt: 2, taskId: 'task-a').inMicroseconds,
+        1067187,
+      );
+      expect(
+        policy.delayFor(attempt: 1, taskId: 'task-b').inMicroseconds,
+        778049,
+      );
+      expect(
+        policy.delayFor(attempt: 2, taskId: 'task-b').inMicroseconds,
+        770236,
+      );
+      expect(
+        policy.delayFor(attempt: 1, taskId: 'checkout:42').inMicroseconds,
+        852349,
+      );
+      expect(
+        policy.delayFor(attempt: 2, taskId: 'checkout:42').inMicroseconds,
+        844537,
+      );
+    });
+
     test('a zero base delay is never jittered into a wait', () {
       final policy = ZfaTaskRetryPolicy(
         maxAttempts: 3,
