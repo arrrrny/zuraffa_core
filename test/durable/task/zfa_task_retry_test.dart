@@ -125,6 +125,43 @@ final class _Harness {
 
 void main() {
   group('a retryable phase failure', () {
+    test('a retry whose write is fenced out reports the lost lease', () async {
+      // The scheduled-retry write is the one place a runner can lose the task
+      // between "the phase failed retryably" and "park it": `recordAttempt`
+      // refuses a write whose owner no longer holds the record. That answer
+      // used to be swallowed, leaving a task parked under an owner that could
+      // never resume it, so it is asserted here rather than left uncovered.
+      late _Harness harness;
+      harness = _Harness(
+        runnerPolicy: ZfaTaskRetryPolicy.linear(
+          maxAttempts: 3,
+          retryBackoff: const Duration(seconds: 1),
+        ),
+        publish: () async {
+          // Fence this runner out mid-run: after this the record belongs to
+          // another owner, so its retry write is refused.
+          final current = await harness.storage.loadTask(harness.task.taskId);
+          await harness.storage.upsertTask(
+            current!.copyWith(ownerId: 'another-owner'),
+          );
+          return Err<Object?, AppFailure>(_networkFailure());
+        },
+      );
+
+      final outcome = await harness.run();
+
+      expect(
+        outcome.errorOrNull?.code,
+        'task_lease_superseded',
+        reason:
+            'a fenced retry write must surface as a lost lease, not as '
+            'a silently parked task',
+      );
+      // Nothing ran backwards: the retry was going to be scheduled, so the
+      // committed phases are not compensated.
+      expect(harness.compensated, isEmpty);
+    });
+
     test(
       'parks the task with the memo intact instead of compensating it',
       () async {
