@@ -61,6 +61,9 @@ ZfaTaskRecord _recordFor(
   String owner = _ownerA,
   int leaseExpiresAtMillis = 0,
 }) => ZfaTaskRecord.fromTrusted(
+  attemptCount: 0,
+  createdAtMillis: 0,
+  updatedAtMillis: 0,
   taskId: task.taskId,
   taskName: task.name,
   taskVersion: task.version,
@@ -92,6 +95,27 @@ final class _FlakyStorage implements ZfaTaskStorage {
   _FlakyStorage(this._inner);
 
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
 
   /// Statuses whose write is refused (the runner sees a fenced write).
   final Set<ZfaTaskStatus> failStatusFor = <ZfaTaskStatus>{};
@@ -1220,6 +1244,27 @@ final class _CompletingOnSecondLoad implements ZfaTaskStorage {
   _CompletingOnSecondLoad(this._inner, this._task);
 
   final _FlakyStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   final ZfaTask<_Intent, int> _task;
   int _loads = 0;
 

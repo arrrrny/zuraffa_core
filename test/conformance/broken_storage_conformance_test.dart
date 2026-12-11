@@ -187,6 +187,21 @@ abstract final class _On {
   static const taskRenew =
       'ZfaTaskStorage conformance suite renews a lease only for its owning, '
       'non-terminal task';
+  static const taskDue =
+      'ZfaTaskStorage conformance suite listDueTasks answers only due waiting '
+      'tasks, oldest due first';
+  static const taskAttemptPark =
+      'ZfaTaskStorage conformance suite recordAttempt parks a retry: waiting, '
+      'due instant stored, lease released';
+  static const taskAttemptTerminal =
+      'ZfaTaskStorage conformance suite recordAttempt on a terminal attempt '
+      'keeps status and lease, clears the due instant';
+  static const taskAttemptFence =
+      'ZfaTaskStorage conformance suite recordAttempt refuses an unknown task '
+      'or a superseded owner';
+  static const taskAcquireClearsWait =
+      'ZfaTaskStorage conformance suite tryAcquire clears a parked due instant '
+      'and keeps the attempt count';
 
   static const idemAcquire =
       'ZfaIdempotencyStorage conformance suite returns null for unknown '
@@ -563,6 +578,41 @@ void main() {
         await run(_RenewsForeignLease.new),
         'renews a foreign lease',
         expected: [_On.taskRenew],
+      );
+    });
+    test('lists every task as due', () async {
+      _expectRejected(
+        await run(_ListsEveryTaskAsDue.new),
+        'lists every task as due',
+        expected: [_On.taskDue],
+      );
+    });
+    test('answers a retry write it did not store', () async {
+      _expectRejected(
+        await run(_IgnoresRetryWrites.new),
+        'answers a retry write it did not store',
+        expected: [_On.taskAttemptPark, _On.taskAttemptTerminal],
+      );
+    });
+    test('parks a retry without recording its attempt', () async {
+      _expectRejected(
+        await run(_ParksWithoutRecording.new),
+        'parks a retry without recording its attempt',
+        expected: [_On.taskAttemptPark],
+      );
+    });
+    test('records an attempt for a superseded owner', () async {
+      _expectRejected(
+        await run(_RecordsAttemptWithoutFence.new),
+        'records an attempt for a superseded owner',
+        expected: [_On.taskAttemptFence],
+      );
+    });
+    test('keeps a parked due instant on acquire', () async {
+      _expectRejected(
+        await run(_KeepsParkedInstantOnAcquire.new),
+        'keeps a parked due instant on acquire',
+        expected: [_On.taskAcquireClearsWait],
       );
     });
     test('loses its state when the handle is reopened', () async {
@@ -1925,6 +1975,27 @@ void main() {
 final class _PhantomTaskForUnknown implements ZfaTaskStorage {
   _PhantomTaskForUnknown(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -1940,6 +2011,9 @@ final class _PhantomTaskForUnknown implements ZfaTaskStorage {
   );
 
   static final ZfaTaskRecord _phantom = ZfaTaskRecord.fromTrusted(
+    attemptCount: 0,
+    createdAtMillis: 0,
+    updatedAtMillis: 0,
     taskId: 'phantomtask',
     taskName: 'PhantomTask',
     taskVersion: 1,
@@ -1985,6 +2059,27 @@ final class _PhantomTaskForUnknown implements ZfaTaskStorage {
 final class _SeedsIncomplete implements ZfaTaskStorage {
   _SeedsIncomplete(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2000,6 +2095,9 @@ final class _SeedsIncomplete implements ZfaTaskStorage {
   );
 
   static final ZfaTaskRecord _seed = ZfaTaskRecord.fromTrusted(
+    attemptCount: 0,
+    createdAtMillis: 0,
+    updatedAtMillis: 0,
     taskId: 'seededtask',
     taskName: 'SeededTask',
     taskVersion: 1,
@@ -2047,6 +2145,27 @@ final class _SeedsIncomplete implements ZfaTaskStorage {
 final class _KeepsAbortedIncomplete implements ZfaTaskStorage {
   _KeepsAbortedIncomplete(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2108,6 +2227,27 @@ final class _KeepsAbortedIncomplete implements ZfaTaskStorage {
 final class _DropsTaskWrites implements ZfaTaskStorage {
   _DropsTaskWrites(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2152,6 +2292,27 @@ final class _DropsTaskWrites implements ZfaTaskStorage {
 final class _ForgetsTasks implements ZfaTaskStorage {
   _ForgetsTasks(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2196,6 +2357,27 @@ final class _ForgetsTasks implements ZfaTaskStorage {
 final class _IgnoresStatusUpdates implements ZfaTaskStorage {
   _IgnoresStatusUpdates(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2240,6 +2422,27 @@ final class _IgnoresStatusUpdates implements ZfaTaskStorage {
 final class _ListsTerminalAsIncomplete implements ZfaTaskStorage {
   _ListsTerminalAsIncomplete(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2298,6 +2501,27 @@ final class _ListsTerminalAsIncomplete implements ZfaTaskStorage {
 final class _DuplicatesCheckpoints implements ZfaTaskStorage {
   _DuplicatesCheckpoints(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2351,6 +2575,27 @@ final class _DuplicatesCheckpoints implements ZfaTaskStorage {
 final class _ForgetsCheckpoints implements ZfaTaskStorage {
   _ForgetsCheckpoints(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2395,6 +2640,27 @@ final class _ForgetsCheckpoints implements ZfaTaskStorage {
 final class _NeverCompacts implements ZfaTaskStorage {
   _NeverCompacts(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2442,6 +2708,27 @@ final class _NeverCompacts implements ZfaTaskStorage {
 final class _EvictsNewestFirst implements ZfaTaskStorage {
   _EvictsNewestFirst(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2545,6 +2832,27 @@ final class _EvictsNewestFirst implements ZfaTaskStorage {
 final class _DropsCheckpointTrace implements ZfaTaskStorage {
   _DropsCheckpointTrace(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2592,6 +2900,27 @@ final class _DropsCheckpointTrace implements ZfaTaskStorage {
 final class _RenumbersPhaseIndex implements ZfaTaskStorage {
   _RenumbersPhaseIndex(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2639,6 +2968,27 @@ final class _RenumbersPhaseIndex implements ZfaTaskStorage {
 final class _BumpsCheckpointVersion implements ZfaTaskStorage {
   _BumpsCheckpointVersion(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2687,6 +3037,27 @@ final class _BumpsCheckpointVersion implements ZfaTaskStorage {
 final class _RewritesTaskBody implements ZfaTaskStorage {
   _RewritesTaskBody(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2735,6 +3106,27 @@ final class _RewritesTaskBody implements ZfaTaskStorage {
 final class _ListsStaleBodies implements ZfaTaskStorage {
   _ListsStaleBodies(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2797,6 +3189,27 @@ final class _ListsStaleBodies implements ZfaTaskStorage {
 final class _ClobbersOnStatusUpdate implements ZfaTaskStorage {
   _ClobbersOnStatusUpdate(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2855,6 +3268,27 @@ final class _ClobbersOnStatusUpdate implements ZfaTaskStorage {
 final class _RewritesOnCompact implements ZfaTaskStorage {
   _RewritesOnCompact(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2909,6 +3343,27 @@ final class _RewritesOnCompact implements ZfaTaskStorage {
 final class _RewritesCheckpointTraceOnReopen implements ZfaTaskStorage {
   _RewritesCheckpointTraceOnReopen(this._inner, {required this.reopened});
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -2965,6 +3420,27 @@ final class _RewritesCheckpointTraceOnReopen implements ZfaTaskStorage {
 final class _ManglesResavedInput implements ZfaTaskStorage {
   _ManglesResavedInput(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -3027,6 +3503,27 @@ final class _ManglesResavedInput implements ZfaTaskStorage {
 final class _LosesFieldOnReopen implements ZfaTaskStorage {
   _LosesFieldOnReopen(this._inner, {required this.reopened});
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);
@@ -3082,6 +3579,27 @@ final class _LosesFieldOnReopen implements ZfaTaskStorage {
 abstract base class _TaskStorageDelegate implements ZfaTaskStorage {
   _TaskStorageDelegate(this.inner);
   final InMemoryTaskStorage inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => inner.upsertTask(record);
@@ -3183,6 +3701,99 @@ final class _RenewsForeignLease extends _TaskStorageDelegate {
       ownerId: stored?.ownerId ?? ownerId,
       newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
     );
+  }
+}
+
+/// Lists every incomplete task as due, whatever its status or next-attempt
+/// instant: the due filter and its ordering are the clauses this breaks.
+final class _ListsEveryTaskAsDue extends _TaskStorageDelegate {
+  _ListsEveryTaskAsDue(super.inner);
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      inner.listIncompleteTasks();
+}
+
+/// Answers a successful attempt write without storing anything.
+final class _IgnoresRetryWrites extends _TaskStorageDelegate {
+  _IgnoresRetryWrites(super.inner);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) async => true;
+}
+
+/// Parks the task by moving its status only: the attempt fields are dropped
+/// and the lease is kept.
+final class _ParksWithoutRecording extends _TaskStorageDelegate {
+  _ParksWithoutRecording(super.inner);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => inner.updateTaskStatus(taskId, ZfaTaskStatus.waiting, ownerId: ownerId);
+}
+
+/// Ignores the caller's owner when recording an attempt, so a superseded
+/// runner writes as if it still held the task.
+final class _RecordsAttemptWithoutFence extends _TaskStorageDelegate {
+  _RecordsAttemptWithoutFence(super.inner);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) async {
+    final stored = await inner.loadTask(taskId);
+    if (stored == null) return false;
+    return inner.recordAttempt(
+      taskId: taskId,
+      ownerId: stored.ownerId,
+      attemptCount: attemptCount,
+      nextAttemptAtMillis: nextAttemptAtMillis,
+      lastFailure: lastFailure,
+      updatedAtMillis: updatedAtMillis,
+    );
+  }
+}
+
+/// Keeps the parked due instant across acquisition, so a resumed task still
+/// looks due to the sweep.
+final class _KeepsParkedInstantOnAcquire extends _TaskStorageDelegate {
+  _KeepsParkedInstantOnAcquire(super.inner);
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaTaskRecord candidate, {
+    required int nowMillis,
+  }) async {
+    final parked = await inner.loadTask(candidate.taskId);
+    final parkedDue = parked?.nextAttemptAtMillis;
+    final acquired = await inner.tryAcquire(candidate, nowMillis: nowMillis);
+    if (acquired && parkedDue != null) {
+      final current = await inner.loadTask(candidate.taskId);
+      if (current != null) {
+        await inner.upsertTask(
+          current.copyWith(nextAttemptAtMillis: parkedDue),
+        );
+      }
+    }
+    return acquired;
   }
 }
 
@@ -6525,6 +7136,27 @@ final class _OverReportsRenew implements ZfaIdempotencyStorage {
 final class _PadsUnknownCheckpoints implements ZfaTaskStorage {
   _PadsUnknownCheckpoints(this._inner);
   final InMemoryTaskStorage _inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   @override
   Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
       _inner.tryAcquire(candidate, nowMillis: nowMillis);

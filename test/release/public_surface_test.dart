@@ -317,6 +317,7 @@ void main() {
           // execution.
           'ZfaDurableTask',
           'ZfaPhase',
+          'ZfaTaskRetryPolicy',
         ]),
       );
 

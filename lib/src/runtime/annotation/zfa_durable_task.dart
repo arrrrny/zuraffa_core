@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import '../zfa_task_retry_policy.dart';
+
 /// Layer 1's architectural decorator declaring a durable task (issue #216).
 ///
 /// A consumer library annotates one declaration with this decorator and the
@@ -29,10 +31,15 @@ final class ZfaDurableTask {
   /// (`#sellerId`). An empty list declares no identity fields.
   final List<Symbol> identity;
 
+  /// The retry schedule the emitted task declares, or `null` to run under the
+  /// runner registration's default.
+  final ZfaTaskRetryPolicy? retryPolicy;
+
   /// A durable-task declaration named [name] at [version].
   const ZfaDurableTask({
     required this.name,
     required this.version,
     this.identity = const <Symbol>[],
+    this.retryPolicy,
   });
 }

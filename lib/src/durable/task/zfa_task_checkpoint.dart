@@ -16,6 +16,15 @@ enum ZfaTaskStatus {
   failed,
   aborted,
   compensationFailed,
+
+  /// A retryable attempt failed and the next one is scheduled: the task is
+  /// parked with its committed checkpoints intact (no compensation ran), and
+  /// `ZfaTaskRecord.nextAttemptAtMillis` says when it is due again.
+  ///
+  /// Deliberately **non-terminal**: `listIncompleteTasks` returns it, a
+  /// recovery sweep skips it while it is not due, and `resumeDue` re-enters it
+  /// once it is.
+  waiting,
 }
 
 /// Where a single phase checkpoint stands.
@@ -52,6 +61,30 @@ class $ZfaTaskRecord {
   /// This task's stable key within [parentId], or `null` for a root task.
   final String? childKey;
 
+  /// How many attempts this task has made, the one that just failed included.
+  ///
+  /// A fresh record is `0`; every failed attempt (retried or terminal) records
+  /// its number here, so a task that exhausted its policy reads
+  /// `attemptCount == maxAttempts`.
+  final int attemptCount;
+
+  /// The instant the next attempt is due, or `null` when the task is not
+  /// waiting for one.
+  ///
+  /// Set together with [ZfaTaskStatus.waiting] and read by
+  /// `ZfaTaskStorage.listDueTasks`; a terminal attempt clears it.
+  final int? nextAttemptAtMillis;
+
+  /// The wire map (`AppFailure.toWire`) of the last failure recorded on this
+  /// record, or `null` when no attempt has failed.
+  final Map<String, Object?>? lastFailure;
+
+  /// When this record first appeared, in epoch millis.
+  final int createdAtMillis;
+
+  /// When this record last changed, in epoch millis.
+  final int updatedAtMillis;
+
   const $ZfaTaskRecord({
     required this.taskId,
     required this.taskName,
@@ -62,6 +95,11 @@ class $ZfaTaskRecord {
     required this.leaseExpiresAtMillis,
     this.parentId,
     this.childKey,
+    this.attemptCount = 0,
+    this.nextAttemptAtMillis,
+    this.lastFailure,
+    this.createdAtMillis = 0,
+    this.updatedAtMillis = 0,
   });
 }
 
@@ -80,6 +118,12 @@ class $ZfaTaskRecord {
 ZorphyBoundaryResult<ZfaTaskRecord> zfaDecodeTaskRecord(
   Map<String, Object?> wire,
 ) => ZfaTaskRecord.fromWire(<String, Object?>{
+  // The retry bookkeeping (#240) defaults first and the row overrides it:
+  // a row persisted before the fields existed attempted zero times and has
+  // no timestamps, and its absent keys must not turn into a BoundaryErr.
+  'attemptCount': 0,
+  'createdAtMillis': 0,
+  'updatedAtMillis': 0,
   ...wire,
   if (!wire.containsKey('ownerId')) 'ownerId': '',
   if (!wire.containsKey('leaseExpiresAtMillis')) 'leaseExpiresAtMillis': 0,

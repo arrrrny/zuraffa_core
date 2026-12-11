@@ -30,6 +30,11 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     required this.leaseExpiresAtMillis,
     this.parentId,
     this.childKey,
+    this.attemptCount = 0,
+    this.nextAttemptAtMillis,
+    this.lastFailure,
+    this.createdAtMillis = 0,
+    this.updatedAtMillis = 0,
   });
 
   ZfaTaskRecord.fromTrusted({
@@ -42,7 +47,15 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     required this.leaseExpiresAtMillis,
     this.parentId,
     this.childKey,
-  }) : initialWireInput = Map<String, Object?>.of(initialWireInput);
+    required this.attemptCount,
+    this.nextAttemptAtMillis,
+    Map<String, Object?>? lastFailure,
+    required this.createdAtMillis,
+    required this.updatedAtMillis,
+  }) : initialWireInput = Map<String, Object?>.of(initialWireInput),
+       lastFailure = lastFailure == null
+           ? null
+           : Map<String, Object?>.of(lastFailure);
 
   final String taskId;
 
@@ -61,6 +74,16 @@ final class ZfaTaskRecord implements ZorphyValueBase {
   final String? parentId;
 
   final String? childKey;
+
+  final int attemptCount;
+
+  final int? nextAttemptAtMillis;
+
+  final Map<String, Object?>? lastFailure;
+
+  final int createdAtMillis;
+
+  final int updatedAtMillis;
 
   static const ZfaTaskRecordLenses lenses = ZfaTaskRecordLenses();
 
@@ -82,6 +105,16 @@ final class ZfaTaskRecord implements ZorphyValueBase {
 
   static const String childKeyPointer = '/childKey';
 
+  static const String attemptCountPointer = '/attemptCount';
+
+  static const String nextAttemptAtMillisPointer = '/nextAttemptAtMillis';
+
+  static const String lastFailurePointer = '/lastFailure';
+
+  static const String createdAtMillisPointer = '/createdAtMillis';
+
+  static const String updatedAtMillisPointer = '/updatedAtMillis';
+
   ZfaTaskRecordCopyWith get copyWith => _ZfaTaskRecordCopyWith(this);
 
   @override
@@ -99,7 +132,12 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         this.ownerId == other.ownerId &&
         this.leaseExpiresAtMillis == other.leaseExpiresAtMillis &&
         this.parentId == other.parentId &&
-        this.childKey == other.childKey;
+        this.childKey == other.childKey &&
+        this.attemptCount == other.attemptCount &&
+        this.nextAttemptAtMillis == other.nextAttemptAtMillis &&
+        ZorphyCollections.equals(this.lastFailure, other.lastFailure) &&
+        this.createdAtMillis == other.createdAtMillis &&
+        this.updatedAtMillis == other.updatedAtMillis;
   }
 
   @override
@@ -113,11 +151,16 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     leaseExpiresAtMillis,
     parentId,
     childKey,
+    attemptCount,
+    nextAttemptAtMillis,
+    ZorphyCollections.hash(lastFailure),
+    createdAtMillis,
+    updatedAtMillis,
   ]);
 
   @override
   String toString() =>
-      'ZfaTaskRecord(taskId: ${taskId}, taskName: ${taskName}, taskVersion: ${taskVersion}, status: ${status}, initialWireInput: ${initialWireInput}, ownerId: ${ownerId}, leaseExpiresAtMillis: ${leaseExpiresAtMillis}, parentId: ${parentId}, childKey: ${childKey})';
+      'ZfaTaskRecord(taskId: ${taskId}, taskName: ${taskName}, taskVersion: ${taskVersion}, status: ${status}, initialWireInput: ${initialWireInput}, ownerId: ${ownerId}, leaseExpiresAtMillis: ${leaseExpiresAtMillis}, parentId: ${parentId}, childKey: ${childKey}, attemptCount: ${attemptCount}, nextAttemptAtMillis: ${nextAttemptAtMillis}, lastFailure: ${lastFailure}, createdAtMillis: ${createdAtMillis}, updatedAtMillis: ${updatedAtMillis})';
 
   static ZorphyBoundaryResult<ZfaTaskRecord> fromWire(
     Map<String, Object?> raw, {
@@ -175,6 +218,11 @@ final class ZfaTaskRecord implements ZorphyValueBase {
           'leaseExpiresAtMillis',
           'parentId',
           'childKey',
+          'attemptCount',
+          'nextAttemptAtMillis',
+          'lastFailure',
+          'createdAtMillis',
+          'updatedAtMillis',
         }.contains(key)) {
           violations.add(
             FieldViolation(
@@ -271,6 +319,64 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         violations,
       );
     }
+    final Object? raw_attemptCount = rawMap['attemptCount'];
+    final int? _attemptCount = _boundaryAs<int>(
+      raw_attemptCount,
+      attemptCountPointer,
+      violations,
+    );
+    final Object? raw_nextAttemptAtMillis = rawMap['nextAttemptAtMillis'];
+    int? _nextAttemptAtMillis;
+    if (raw_nextAttemptAtMillis != null) {
+      _nextAttemptAtMillis = _boundaryAs<int>(
+        raw_nextAttemptAtMillis,
+        nextAttemptAtMillisPointer,
+        violations,
+      );
+    }
+    final Object? raw_lastFailure = rawMap['lastFailure'];
+    Map<String, Object?>? _lastFailure;
+    if (raw_lastFailure != null) {
+      final map_lastFailure = _boundaryObject(
+        raw_lastFailure,
+        lastFailurePointer,
+        violations,
+      );
+      if (map_lastFailure != null) {
+        final decoded_lastFailure = <String, Object?>{};
+        for (final entry in map_lastFailure.entries) {
+          final path_lastFailure =
+              lastFailurePointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
+          if (map_lastFailure[entry.key] == null) {
+            decoded_lastFailure[entry.key] = null;
+          } else {
+            final element_lastFailure = _boundaryAs<Object?>(
+              map_lastFailure[entry.key],
+              path_lastFailure,
+              violations,
+            );
+            if (element_lastFailure != null) {
+              decoded_lastFailure[entry.key] = element_lastFailure;
+            }
+          }
+        }
+        _lastFailure = decoded_lastFailure;
+      }
+    }
+    final Object? raw_createdAtMillis = rawMap['createdAtMillis'];
+    final int? _createdAtMillis = _boundaryAs<int>(
+      raw_createdAtMillis,
+      createdAtMillisPointer,
+      violations,
+    );
+    final Object? raw_updatedAtMillis = rawMap['updatedAtMillis'];
+    final int? _updatedAtMillis = _boundaryAs<int>(
+      raw_updatedAtMillis,
+      updatedAtMillisPointer,
+      violations,
+    );
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaTaskRecord>(
         targetType: 'ZfaTaskRecord',
@@ -288,6 +394,11 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         leaseExpiresAtMillis: _leaseExpiresAtMillis!,
         parentId: _parentId,
         childKey: _childKey,
+        attemptCount: _attemptCount!,
+        nextAttemptAtMillis: _nextAttemptAtMillis,
+        lastFailure: _lastFailure,
+        createdAtMillis: _createdAtMillis!,
+        updatedAtMillis: _updatedAtMillis!,
       ),
     );
   }
@@ -314,6 +425,17 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     if (_childKey != null) {
       map['childKey'] = _childKey;
     }
+    map['attemptCount'] = this.attemptCount;
+    final _nextAttemptAtMillis = this.nextAttemptAtMillis;
+    if (_nextAttemptAtMillis != null) {
+      map['nextAttemptAtMillis'] = _nextAttemptAtMillis;
+    }
+    final _lastFailure = this.lastFailure;
+    if (_lastFailure != null) {
+      map['lastFailure'] = _lastFailure;
+    }
+    map['createdAtMillis'] = this.createdAtMillis;
+    map['updatedAtMillis'] = this.updatedAtMillis;
     return map;
   }
 
@@ -381,6 +503,32 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         get: (root) => root.childKey,
         set: (root, value) => root.copyWith(childKey: value as String?),
       ),
+      attemptCountPointer => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: attemptCountPointer,
+        get: (root) => root.attemptCount,
+        set: (root, value) => root.copyWith(attemptCount: value as int),
+      ),
+      nextAttemptAtMillisPointer => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: nextAttemptAtMillisPointer,
+        get: (root) => root.nextAttemptAtMillis,
+        set: (root, value) => root.copyWith(nextAttemptAtMillis: value as int?),
+      ),
+      lastFailurePointer => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: lastFailurePointer,
+        get: (root) => root.lastFailure,
+        set: (root, value) =>
+            root.copyWith(lastFailure: value as Map<String, Object?>?),
+      ),
+      createdAtMillisPointer => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: createdAtMillisPointer,
+        get: (root) => root.createdAtMillis,
+        set: (root, value) => root.copyWith(createdAtMillis: value as int),
+      ),
+      updatedAtMillisPointer => ZorphyLens<ZfaTaskRecord, Object?>(
+        path: updatedAtMillisPointer,
+        get: (root) => root.updatedAtMillis,
+        set: (root, value) => root.copyWith(updatedAtMillis: value as int),
+      ),
       _ => null,
     };
   }
@@ -397,6 +545,11 @@ abstract interface class ZfaTaskRecordCopyWith {
     int? leaseExpiresAtMillis,
     String? parentId,
     String? childKey,
+    int? attemptCount,
+    int? nextAttemptAtMillis,
+    Map<String, Object?>? lastFailure,
+    int? createdAtMillis,
+    int? updatedAtMillis,
   });
 }
 
@@ -416,6 +569,11 @@ final class _ZfaTaskRecordCopyWith implements ZfaTaskRecordCopyWith {
     Object? leaseExpiresAtMillis,
     Object? parentId = _sentinel,
     Object? childKey = _sentinel,
+    Object? attemptCount,
+    Object? nextAttemptAtMillis = _sentinel,
+    Object? lastFailure = _sentinel,
+    Object? createdAtMillis,
+    Object? updatedAtMillis,
   }) {
     _value;
     return ZfaTaskRecord.fromTrusted(
@@ -438,6 +596,22 @@ final class _ZfaTaskRecordCopyWith implements ZfaTaskRecordCopyWith {
       childKey: _zorphyCopyWithIdentical(childKey, _sentinel)
           ? _value.childKey
           : childKey as String?,
+      attemptCount: attemptCount == null
+          ? _value.attemptCount
+          : attemptCount as int,
+      nextAttemptAtMillis:
+          _zorphyCopyWithIdentical(nextAttemptAtMillis, _sentinel)
+          ? _value.nextAttemptAtMillis
+          : nextAttemptAtMillis as int?,
+      lastFailure: _zorphyCopyWithIdentical(lastFailure, _sentinel)
+          ? _value.lastFailure
+          : lastFailure as Map<String, Object?>?,
+      createdAtMillis: createdAtMillis == null
+          ? _value.createdAtMillis
+          : createdAtMillis as int,
+      updatedAtMillis: updatedAtMillis == null
+          ? _value.updatedAtMillis
+          : updatedAtMillis as int,
     );
   }
 }
@@ -456,6 +630,11 @@ class ZfaTaskRecordMockData {
       leaseExpiresAtMillis: seed % 97 + 427,
       parentId: 'parentid-${seed}',
       childKey: 'childkey-${seed}',
+      attemptCount: seed % 97 + 458,
+      nextAttemptAtMillis: seed % 97 + 931,
+      lastFailure: {},
+      createdAtMillis: seed % 97 + 537,
+      updatedAtMillis: seed % 97 + 372,
     );
   }
 
@@ -1106,6 +1285,72 @@ final class ZfaTaskRecordLenses {
 
   static ZfaTaskRecord _setChildKey(ZfaTaskRecord root, String? value) =>
       root.copyWith(childKey: value);
+
+  ZorphyLens<ZfaTaskRecord, int> get attemptCount =>
+      const ZorphyLens<ZfaTaskRecord, int>(
+        path: ZfaTaskRecord.attemptCountPointer,
+        get: _getAttemptCount,
+        set: _setAttemptCount,
+      );
+
+  static int _getAttemptCount(ZfaTaskRecord root) => root.attemptCount;
+
+  static ZfaTaskRecord _setAttemptCount(ZfaTaskRecord root, int value) =>
+      root.copyWith(attemptCount: value);
+
+  ZorphyLens<ZfaTaskRecord, int?> get nextAttemptAtMillis =>
+      const ZorphyLens<ZfaTaskRecord, int?>(
+        path: ZfaTaskRecord.nextAttemptAtMillisPointer,
+        get: _getNextAttemptAtMillis,
+        set: _setNextAttemptAtMillis,
+      );
+
+  static int? _getNextAttemptAtMillis(ZfaTaskRecord root) =>
+      root.nextAttemptAtMillis;
+
+  static ZfaTaskRecord _setNextAttemptAtMillis(
+    ZfaTaskRecord root,
+    int? value,
+  ) => root.copyWith(nextAttemptAtMillis: value);
+
+  ZorphyLens<ZfaTaskRecord, Map<String, Object?>?> get lastFailure =>
+      const ZorphyLens<ZfaTaskRecord, Map<String, Object?>?>(
+        path: ZfaTaskRecord.lastFailurePointer,
+        get: _getLastFailure,
+        set: _setLastFailure,
+      );
+
+  static Map<String, Object?>? _getLastFailure(ZfaTaskRecord root) =>
+      root.lastFailure;
+
+  static ZfaTaskRecord _setLastFailure(
+    ZfaTaskRecord root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(lastFailure: value);
+
+  ZorphyLens<ZfaTaskRecord, int> get createdAtMillis =>
+      const ZorphyLens<ZfaTaskRecord, int>(
+        path: ZfaTaskRecord.createdAtMillisPointer,
+        get: _getCreatedAtMillis,
+        set: _setCreatedAtMillis,
+      );
+
+  static int _getCreatedAtMillis(ZfaTaskRecord root) => root.createdAtMillis;
+
+  static ZfaTaskRecord _setCreatedAtMillis(ZfaTaskRecord root, int value) =>
+      root.copyWith(createdAtMillis: value);
+
+  ZorphyLens<ZfaTaskRecord, int> get updatedAtMillis =>
+      const ZorphyLens<ZfaTaskRecord, int>(
+        path: ZfaTaskRecord.updatedAtMillisPointer,
+        get: _getUpdatedAtMillis,
+        set: _setUpdatedAtMillis,
+      );
+
+  static int _getUpdatedAtMillis(ZfaTaskRecord root) => root.updatedAtMillis;
+
+  static ZfaTaskRecord _setUpdatedAtMillis(ZfaTaskRecord root, int value) =>
+      root.copyWith(updatedAtMillis: value);
 }
 
 /// Typed lenses over [ZfaTaskCheckpoint] — one per writable field.
@@ -1323,6 +1568,51 @@ abstract final class ZfaTaskRecordFields {
         set: _setChildKey,
       );
 
+  static const ZorphyField<ZfaTaskRecord, int> attemptCount =
+      ZorphyField<ZfaTaskRecord, int>(
+        name: 'attemptCount',
+        jsonKey: 'attemptCount',
+        pointer: ZfaTaskRecord.attemptCountPointer,
+        get: _getAttemptCount,
+        set: _setAttemptCount,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, int?> nextAttemptAtMillis =
+      ZorphyField<ZfaTaskRecord, int?>(
+        name: 'nextAttemptAtMillis',
+        jsonKey: 'nextAttemptAtMillis',
+        pointer: ZfaTaskRecord.nextAttemptAtMillisPointer,
+        get: _getNextAttemptAtMillis,
+        set: _setNextAttemptAtMillis,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, Map<String, Object?>?> lastFailure =
+      ZorphyField<ZfaTaskRecord, Map<String, Object?>?>(
+        name: 'lastFailure',
+        jsonKey: 'lastFailure',
+        pointer: ZfaTaskRecord.lastFailurePointer,
+        get: _getLastFailure,
+        set: _setLastFailure,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, int> createdAtMillis =
+      ZorphyField<ZfaTaskRecord, int>(
+        name: 'createdAtMillis',
+        jsonKey: 'createdAtMillis',
+        pointer: ZfaTaskRecord.createdAtMillisPointer,
+        get: _getCreatedAtMillis,
+        set: _setCreatedAtMillis,
+      );
+
+  static const ZorphyField<ZfaTaskRecord, int> updatedAtMillis =
+      ZorphyField<ZfaTaskRecord, int>(
+        name: 'updatedAtMillis',
+        jsonKey: 'updatedAtMillis',
+        pointer: ZfaTaskRecord.updatedAtMillisPointer,
+        get: _getUpdatedAtMillis,
+        set: _setUpdatedAtMillis,
+      );
+
   static final List<ZorphyField<ZfaTaskRecord, Object?>> all =
       List.unmodifiable([
         taskId.asObject,
@@ -1334,6 +1624,11 @@ abstract final class ZfaTaskRecordFields {
         leaseExpiresAtMillis.asObject,
         parentId.asObject,
         childKey.asObject,
+        attemptCount.asObject,
+        nextAttemptAtMillis.asObject,
+        lastFailure.asObject,
+        createdAtMillis.asObject,
+        updatedAtMillis.asObject,
       ]);
 
   static String _getTaskId(ZfaTaskRecord root) => root.taskId;
@@ -1386,6 +1681,37 @@ abstract final class ZfaTaskRecordFields {
 
   static ZfaTaskRecord _setChildKey(ZfaTaskRecord root, String? value) =>
       root.copyWith(childKey: value);
+
+  static int _getAttemptCount(ZfaTaskRecord root) => root.attemptCount;
+
+  static ZfaTaskRecord _setAttemptCount(ZfaTaskRecord root, int value) =>
+      root.copyWith(attemptCount: value);
+
+  static int? _getNextAttemptAtMillis(ZfaTaskRecord root) =>
+      root.nextAttemptAtMillis;
+
+  static ZfaTaskRecord _setNextAttemptAtMillis(
+    ZfaTaskRecord root,
+    int? value,
+  ) => root.copyWith(nextAttemptAtMillis: value);
+
+  static Map<String, Object?>? _getLastFailure(ZfaTaskRecord root) =>
+      root.lastFailure;
+
+  static ZfaTaskRecord _setLastFailure(
+    ZfaTaskRecord root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(lastFailure: value);
+
+  static int _getCreatedAtMillis(ZfaTaskRecord root) => root.createdAtMillis;
+
+  static ZfaTaskRecord _setCreatedAtMillis(ZfaTaskRecord root, int value) =>
+      root.copyWith(createdAtMillis: value);
+
+  static int _getUpdatedAtMillis(ZfaTaskRecord root) => root.updatedAtMillis;
+
+  static ZfaTaskRecord _setUpdatedAtMillis(ZfaTaskRecord root, int value) =>
+      root.copyWith(updatedAtMillis: value);
 }
 
 /// Typed field descriptors over [ZfaTaskCheckpoint] — one

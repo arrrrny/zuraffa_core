@@ -58,6 +58,36 @@ abstract interface class ZfaTaskStorage {
 
   Future<List<ZfaTaskRecord>> listIncompleteTasks();
 
+  /// The tasks parked in [ZfaTaskStatus.waiting] whose
+  /// [ZfaTaskRecord.nextAttemptAtMillis] is at or before [nowMillis], oldest
+  /// due instant first (ties by `taskId`).
+  ///
+  /// The due-read half of the retry schedule, mirroring
+  /// `ZfaOutboxStorage.readDue`: `ZfaTaskRunner.resumeDue` reads exactly this
+  /// list, so a backend that scans the whole store here costs every resume.
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis);
+
+  /// Owner-fenced attempt write: records the failed attempt on [taskId].
+  ///
+  /// Stores [attemptCount], [lastFailure] and [updatedAtMillis] on the record.
+  /// With a non-null [nextAttemptAtMillis] the task is parked for a retry: it
+  /// moves to [ZfaTaskStatus.waiting], the instant is stored, and its lease is
+  /// released (0) — a task that is not running is not owned, so a due retry is
+  /// never gated on the failed owner's lease. With a null instant the attempt
+  /// is recorded on the task as it stands, status and lease untouched: that is
+  /// the terminal path, about to be compensated.
+  ///
+  /// Returns `false` when [taskId] is unknown or not owned by [ownerId],
+  /// leaving the stored record untouched.
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  });
+
   /// Owner-fenced checkpoint write: returns `false` when [checkpoint]'s task is
   /// not owned by [ownerId], so a stale worker's checkpoint never lands.
   Future<bool> saveCheckpoint(
@@ -126,6 +156,10 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
       ownerId: candidate.ownerId,
       leaseExpiresAtMillis: candidate.leaseExpiresAtMillis,
       status: candidate.status,
+      // The wait is over the moment a runner owns the task again: keeping the
+      // instant would leave an acquired task looking parked to listDueTasks
+      // if it ever returned to waiting without a new attempt write.
+      nextAttemptAtMillis: null,
     );
     // A resurrected record (failed/aborted re-acquired as running) is live
     // again: it must leave the terminal order, or a later compaction evicts it
@@ -175,6 +209,48 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
   Future<List<ZfaTaskRecord>> listIncompleteTasks() async => _tasks.values
       .where((task) => !_isTerminal(task.status))
       .toList(growable: false);
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) async {
+    final due =
+        _tasks.values
+            .where((task) {
+              if (task.status != ZfaTaskStatus.waiting) return false;
+              final next = task.nextAttemptAtMillis;
+              return next != null && next <= nowMillis;
+            })
+            .toList(growable: false)
+          ..sort((a, b) {
+            final byDue = a.nextAttemptAtMillis!.compareTo(
+              b.nextAttemptAtMillis!,
+            );
+            return byDue != 0 ? byDue : a.taskId.compareTo(b.taskId);
+          });
+    return List<ZfaTaskRecord>.unmodifiable(due);
+  }
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) async {
+    final existing = _tasks[taskId];
+    if (existing == null || existing.ownerId != ownerId) return false;
+    final parked = nextAttemptAtMillis != null;
+    _tasks[taskId] = existing.copyWith(
+      attemptCount: attemptCount,
+      nextAttemptAtMillis: nextAttemptAtMillis,
+      lastFailure: lastFailure,
+      updatedAtMillis: updatedAtMillis,
+      status: parked ? ZfaTaskStatus.waiting : existing.status,
+      leaseExpiresAtMillis: parked ? 0 : existing.leaseExpiresAtMillis,
+    );
+    return true;
+  }
 
   @override
   Future<bool> saveCheckpoint(

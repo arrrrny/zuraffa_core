@@ -21,8 +21,8 @@ lib/src/durable/sync/zfa_sync_transport.dart 1
 lib/src/durable/sync/zfa_sync_worker.dart 13
 lib/src/durable/task/zfa_memo.dart 13
 lib/src/durable/task/zfa_task_checkpoint.dart 0
-lib/src/durable/task/zfa_task_runner.dart 163
-lib/src/durable/task/zfa_task_storage.dart 63
+lib/src/durable/task/zfa_task_runner.dart 181
+lib/src/durable/task/zfa_task_storage.dart 82
 lib/src/durable/wal/zfa_wal_journal.dart 28
 lib/src/runtime/annotation/zfa_durable_task.dart 0
 lib/src/runtime/annotation/zfa_phase.dart 0
@@ -61,6 +61,7 @@ lib/src/runtime/state/async_slice.dart 30
 lib/src/runtime/state/zfa_feature_state.dart 4
 lib/src/runtime/usecase/zfa_usecase.dart 27
 lib/src/runtime/zfa_pool.dart 30
+lib/src/runtime/zfa_task_retry_policy.dart 29
 lib/src/testing/conformance/harness.dart 13
 lib/src/testing/conformance/idempotency/committed_records.dart 32
 lib/src/testing/conformance/idempotency/lease_acquisition.dart 31
@@ -69,7 +70,7 @@ lib/src/testing/conformance/idempotency_suite.dart 2
 lib/src/testing/conformance/journal_suite.dart 28
 lib/src/testing/conformance/outbox_suite.dart 64
 lib/src/testing/conformance/store_adapter_suite.dart 41
-lib/src/testing/conformance/task_suite.dart 60
+lib/src/testing/conformance/task_suite.dart 62
 lib/src/testing/storage_conformance_suites.dart 0
 lib/testing.dart 2
 lib/zuraffa_core.dart 0

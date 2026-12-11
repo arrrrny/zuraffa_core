@@ -98,6 +98,9 @@ void main() {
   group('InMemoryTaskStorage', () {
     ZfaTaskRecord task(String id, ZfaTaskStatus status) =>
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: id,
           taskName: 'name-$id',
           taskVersion: 1,

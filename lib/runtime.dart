@@ -35,6 +35,7 @@ export 'src/runtime/route/zfa_route_state.dart' show ZfaRouteState;
 export 'src/runtime/service/zfa_services.dart';
 export 'src/runtime/signals/zfa_signals.dart';
 export 'src/runtime/zfa_pool.dart' show ZfaPool, ZfaPoolStats;
+export 'src/runtime/zfa_task_retry_policy.dart' show ZfaTaskRetryPolicy;
 export 'src/runtime/spec/zfa_layer_spec.dart';
 export 'src/runtime/state/async_slice.dart';
 export 'src/runtime/state/zfa_feature_state.dart';
