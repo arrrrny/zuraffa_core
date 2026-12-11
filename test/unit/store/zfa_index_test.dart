@@ -633,6 +633,59 @@ void main() {
       );
     });
 
+    test('a descriptor hot-swapped to a superset reconciles', () {
+      final name = nameIndex();
+      final narrow = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[name]);
+      final store = newStore(narrow.indexes);
+      store.upsert<Product>(narrow, product('p1', name: 'A', price: 1.0));
+      final wider = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIndex(),
+        priceIndex(),
+      ]);
+      expect(
+        store
+            .query<Product>(wider)
+            .where(ProductFields.price.equals(1.0))
+            .all(),
+        hasLength(1),
+        reason: 'a length-only difference must still rebuild the handles',
+      );
+    });
+
+    test('a descriptor hot-swapped to no indexes drops the handles', () {
+      final calls = <int>[0];
+      final counting = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          countingNameField(calls).asObject,
+        ],
+      );
+      final indexedDescriptor = IndexedProductDescriptor(
+        <ZfaStoreIndex<Product>>[counting],
+      );
+      final store = newStore(indexedDescriptor.indexes);
+      store.upsert<Product>(indexedDescriptor, product('p1', name: 'A'));
+      calls[0] = 0;
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p2', name: 'B'),
+      );
+      expect(
+        calls[0],
+        0,
+        reason: 'a descriptor declaring no index maintains none',
+      );
+      expect(
+        store
+            .query<Product>(indexedDescriptor)
+            .where(ProductFields.name.equals('B'))
+            .all(),
+        hasLength(1),
+        reason:
+            'swapping the index back repopulates from the stored rows '
+            'instead of reusing handles that missed the plain writes',
+      );
+    });
+
     test('a descriptor hot-swapped in populates from the stored rows', () {
       final plain = ZfaStore(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
