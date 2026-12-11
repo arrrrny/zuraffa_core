@@ -81,6 +81,15 @@ void main() {
     );
   });
 
+  group('JsonlJournalStorage', () {
+    runJournalStorageConformanceSuite<ZfaJournalSegment>(
+      harness: harness,
+      createBackingStore: () async => InMemoryJournalSegment(),
+      openHandle: (segment) async => JsonlJournalStorage(segment),
+      closeHandle: closeHandle,
+    );
+  });
+
   group('InMemoryOutboxStorage', () {
     runOutboxStorageConformanceSuite<InMemoryOutboxStorage>(
       harness: harness,
