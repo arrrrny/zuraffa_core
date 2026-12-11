@@ -481,6 +481,25 @@ final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
       List<String>.unmodifiable(<String>[for (final e in entries) e.entryId]);
 }
 
+/// One drained pass: the patches the drain delivered and every conflict it
+/// reported.
+///
+/// A conflict is an outcome with data, not a failure of the drain: an `Ok`
+/// carrying [conflicts] says the clean keys moved while the conflicting ones
+/// stayed queued. An `Err` from the drain means nothing moved at all.
+///
+/// Hand-written for the same reason as [ZfaOutboxDrain]: [pushed] holds
+/// `ZorphyPatch`es, behaviour objects the wire codec cannot encode.
+final class ZfaSyncTick<T extends ZorphyEntityBase<K>, K> {
+  /// The merged patches the drain delivered, keyed by the entity key.
+  final Map<K, ZorphyPatch<T>> pushed;
+
+  /// The keys that conflicted, in resolve order.
+  final List<ZfaSyncConflict<T, K>> conflicts;
+
+  const ZfaSyncTick({required this.pushed, this.conflicts = const []});
+}
+
 /// The overlapping pointers [local] and [remote] set to DIFFERENT values, in
 /// stable sorted order.
 ///
@@ -735,8 +754,8 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// shared base; a key absent from it is treated as untouched remotely. A
   /// codec boundary error is atomic: it returns an `Err` and keeps the whole
   /// queue for a later retry. A `failOnConflict` conflict is not: the clean
-  /// keys are retired, the conflicting keys stay queued, and the first
-  /// conflict's typed failure is returned.
+  /// keys are retired, the conflicting keys stay queued, and every conflict is
+  /// reported on the `Ok` beside the delivered patches.
   ///
   /// [dueAtMillis] is the one exception to "every queued patch": when it is
   /// given, only the entries due at that instant are drained — through
@@ -751,7 +770,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// transport: it retires the batch before anything has pushed it, so a caller
   /// whose push can fail must use the two phases instead and retire only after
   /// the push landed.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> flush(
+  Future<Result<ZfaSyncTick<T, K>, AppFailure>> flush(
     Map<K, ZorphyPatch<T>> remotePatches, {
     ZfaContext? context,
     int? dueAtMillis,
@@ -765,15 +784,11 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     switch (resolution) {
       case Ok<ZfaOutboxDrain<T, K>, AppFailure>(:final value):
         await retire(value);
-        final conflicts = value.conflicts;
-        if (conflicts.isNotEmpty) {
-          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
-            conflicts.first.failure,
-          );
-        }
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
+        return Result<ZfaSyncTick<T, K>, AppFailure>.ok(
+          ZfaSyncTick<T, K>(pushed: value.patches, conflicts: value.conflicts),
+        );
       case Err<ZfaOutboxDrain<T, K>, AppFailure>(:final failure):
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+        return Result<ZfaSyncTick<T, K>, AppFailure>.err(failure);
     }
   }
 

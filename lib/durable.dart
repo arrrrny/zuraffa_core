@@ -40,6 +40,7 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaOutboxStorage,
         ZfaSyncConflict,
         ZfaSyncOutbox,
+        ZfaSyncTick,
         zfaDecodeOutboxEntry,
         zfaDescriptorOutboxCodec,
         zfaMergeThreeWay;

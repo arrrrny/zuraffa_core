@@ -395,8 +395,8 @@ void main() {
         (value) => value,
         (failure) => fail('expected Ok, got $failure'),
       );
-      expect(merged.keys, <String>['d1']);
-      final queued = (merged['d1']! as DocPatch).changes;
+      expect(merged.pushed.keys, <String>['d1']);
+      final queued = (merged.pushed['d1']! as DocPatch).changes;
       expect(queued, <String, Object?>{'title': 'A'});
       // The patch the worker reports is the one durable storage was drained of.
       expect(await outbox.pendingCount, 0);
@@ -408,8 +408,8 @@ void main() {
       expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
     });
 
-    test('a failing flush keeps the pending set intact and returns the typed '
-        'AppFailure instead of throwing', () async {
+    test('a conflicting drain answers Ok with the conflict and keeps the '
+        'pending set intact', () async {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
       final clock = VirtualClockService(ZfaVirtualClock(1));
@@ -433,24 +433,25 @@ void main() {
 
       final outcome = await worker.tick();
 
-      expect(outcome.isErr, isTrue);
-      final failure = outcome.fold(
-        (_) => fail('expected Err'),
-        (failure) => failure,
+      // A conflict is an outcome with data, not a failure of the drain.
+      expect(outcome.isOk, isTrue);
+      final tick = outcome.fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
       );
-      expect(failure, isA<ConflictFailure>());
-      expect(failure.isRetryable, isFalse);
-      // Not one queued patch was lost: the entry is still pending, now carrying
-      // the failed attempt's persisted retry state.
+      expect(tick.pushed, isEmpty);
+      expect(tick.conflicts, hasLength(1));
+      expect(tick.conflicts.single.failure, isA<ConflictFailure>());
+      expect(tick.conflicts.single.failure.isRetryable, isFalse);
+      // Not one queued patch was lost: the entry is still pending.
       expect(await outbox.pendingCount, 1);
       expect(storage.deliveredEntryIds, isEmpty);
       final afterTick = (await storage.readPending()).single;
       expect(afterTick.entryId, beforeTick.entryId);
       expect(afterTick.patchWire, beforeTick.patchWire);
-      // A permanent failure gets no backoff: `isRetryable` is false, so nothing
-      // is stamped and the queue stays due now. A stamped retry instant would
-      // gate every healthy entry queued behind this one, because `flush` is
-      // batch-atomic.
+      // A conflict is not a transport failure: nothing is stamped, so the
+      // queue stays due now. A stamped retry instant would gate every healthy
+      // entry queued behind this one, because the drain is batch-atomic.
       expect(afterTick.attemptCount, 0);
       expect(afterTick.lastError, isNull);
       expect(afterTick.nextRetryAtMillis, isNull);
@@ -490,9 +491,15 @@ void main() {
           requestId: 'r3',
         );
 
-        final failure = errFailure(await worker.tick());
+        final tick = (await worker.tick()).fold(
+          (value) => value,
+          (failure) => fail('expected Ok, got $failure'),
+        );
 
-        expect(failure, isA<ConflictFailure>());
+        // One value for one drain: the delivered patches AND the conflict.
+        expect(tick.pushed.keys, unorderedEquals(<String>['d1', 'd2']));
+        expect(tick.conflicts, hasLength(1));
+        expect(tick.conflicts.single.failure, isA<ConflictFailure>());
         // The clean keys were pushed and retired despite the conflict.
         expect(transport.pushed, hasLength(1));
         expect(
@@ -518,14 +525,55 @@ void main() {
 
         // A second tick over the same remote state reports the same conflict
         // again, pushes nothing further, and leaves the queue untouched.
-        final again = errFailure(await worker.tick());
-        expect(again, isA<ConflictFailure>());
+        final again = (await worker.tick()).fold(
+          (value) => value,
+          (failure) => fail('expected Ok, got $failure'),
+        );
+        expect(again.pushed, isEmpty);
+        expect(again.conflicts, hasLength(1));
         expect(transport.pushed, hasLength(1));
         expect(worker.lastConflicts.single.key, 'd3');
         expect(seen, hasLength(2));
         expect(await outbox.pendingCount, 1);
       },
     );
+
+    test('a drain with three conflicts reports three, not the first', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'title': 'R1'}),
+          'd2': const DocPatch(<String, Object?>{'title': 'R2'}),
+          'd3': const DocPatch(<String, Object?>{'title': 'R3'}),
+        },
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      for (final id in <String>['d1', 'd2', 'd3']) {
+        await outbox.enqueue(
+          id,
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'r-$id',
+        );
+      }
+
+      final tick = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+
+      expect(tick.pushed, isEmpty);
+      expect(<String>[
+        for (final conflict in tick.conflicts) conflict.key,
+      ], unorderedEquals(<String>['d1', 'd2', 'd3']));
+      expect(worker.lastConflicts, hasLength(3));
+      expect(await outbox.pendingCount, 3);
+      expect(storage.deliveredEntryIds, isEmpty);
+    });
 
     test('onConflict unsubscribe stops the notifications', () async {
       final outbox = newOutbox(RecordingOutboxStorage(InMemoryOutboxStorage()));
@@ -668,7 +716,7 @@ void main() {
       final skipped = await worker.tick();
       expect(skipped.isOk, isTrue);
       expect(
-        skipped.fold((value) => value, (_) => fail('expected Ok')),
+        skipped.fold((value) => value.pushed, (_) => fail('expected Ok')),
         isEmpty,
       );
       expect(await outbox.pendingCount, 1);
@@ -678,7 +726,10 @@ void main() {
       clock.clock.advance(const Duration(seconds: 10));
       final drained = await worker.tick();
       expect(drained.isOk, isTrue);
-      final merged = drained.fold((value) => value, (_) => fail('expected Ok'));
+      final merged = drained.fold(
+        (value) => value.pushed,
+        (_) => fail('expected Ok'),
+      );
       expect(merged.keys, <String>['d1']);
       expect(await outbox.pendingCount, 0);
       expect(storage.deliveredEntryIds, hasLength(1));
@@ -754,7 +805,7 @@ void main() {
 
       expect(outcome.isOk, isTrue);
       expect(
-        outcome.fold((value) => value, (_) => fail('expected Ok')),
+        outcome.fold((value) => value.pushed, (_) => fail('expected Ok')),
         isEmpty,
       );
       // A scheduled tick fires on a timer whether or not anything is queued, so
@@ -797,7 +848,7 @@ void main() {
       final outcome = await worker.tick();
 
       final merged = outcome.fold(
-        (value) => value,
+        (value) => value.pushed,
         (failure) => fail('expected Ok, got $failure'),
       );
       expect(merged.keys, <String>['d1']);
@@ -907,8 +958,11 @@ void main() {
       final outcome = await worker.tick();
 
       expect(
-        outcome.fold((_) => true, (f) => fail('expected Ok, got $f')),
-        isTrue,
+        outcome.fold(
+          (value) => value.pushed.keys,
+          (f) => fail('expected Ok, got $f'),
+        ),
+        <String>['d1'],
       );
       // The worker is the whole loop: it pushed the three-way merge, not the
       // local patch alone, so the caller has no second half to hand-write.
@@ -1171,13 +1225,13 @@ void main() {
       // Two entries leave the queue and one waits: a queue of thousands drains
       // in bounded pages instead of one unbounded decode.
       expect(
-        firstPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        firstPage.fold((tick) => tick.pushed.keys.toList(), (f) => fail('$f')),
         <String>['d1', 'd2'],
       );
       expect(await outbox.pendingCount, 1);
       final secondPage = await worker.tick();
       expect(
-        secondPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        secondPage.fold((tick) => tick.pushed.keys.toList(), (f) => fail('$f')),
         <String>['d3'],
       );
       expect(await outbox.pendingCount, 0);
@@ -1322,7 +1376,7 @@ void main() {
       );
       expect(premature.isOk, isTrue);
       expect(
-        premature.fold((value) => value, (_) => fail('expected Ok')),
+        premature.fold((value) => value.pushed, (_) => fail('expected Ok')),
         isEmpty,
       );
       expect(await outbox.pendingCount, 1);
@@ -1331,7 +1385,10 @@ void main() {
         <String, ZorphyPatch<Doc>>{},
         dueAtMillis: 500,
       );
-      final merged = due.fold((value) => value, (_) => fail('expected Ok'));
+      final merged = due.fold(
+        (value) => value.pushed,
+        (_) => fail('expected Ok'),
+      );
       expect(merged.keys, <String>['d1']);
       expect(await outbox.pendingCount, 0);
     });
@@ -1354,7 +1411,9 @@ void main() {
 
       final merged = await outbox.flush(<String, ZorphyPatch<Doc>>{});
       expect(
-        merged.fold((value) => value, (f) => fail('expected Ok, got $f')).keys,
+        merged
+            .fold((value) => value.pushed, (f) => fail('expected Ok, got $f'))
+            .keys,
         <String>['d1'],
       );
       expect(await outbox.pendingCount, 0);
