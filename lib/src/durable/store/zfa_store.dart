@@ -541,7 +541,7 @@ final class ZfaStore {
     _disposed = true;
     _data.clear();
     _indexes.clear();
-    final next = _revision.value + 1;
+    final next = zfaUntracked(() => _revision.value) + 1;
     zfaBatch(() {
       for (final signal in _typeRevisions.values) {
         signal.value = next;
@@ -600,11 +600,17 @@ final class ZfaStore {
   /// listener that throws is reported to the current zone rather than escaping:
   /// the mutation it observed has already been applied, so failing the mutating
   /// call would report a failure that did not happen.
+  ///
+  /// Each listener runs through [zfaUntracked]: it is an observer, not part of
+  /// the node that happens to be processing. That also gives its writes the
+  /// right provenance — a listener mutating the store while an effect's own
+  /// write is being dispatched is a nested writer, so the effect is re-queued
+  /// for it instead of being mistaken for the effect's own self-write (#271).
   void _dispatchChangeListeners() {
     if (_changeListeners.isEmpty) return;
     for (final listener in List<void Function()>.of(_changeListeners)) {
       try {
-        listener();
+        zfaUntracked(listener);
       } on Object catch (error, stackTrace) {
         Zone.current.handleUncaughtError(error, stackTrace);
       }
@@ -904,7 +910,10 @@ final class ZfaStore {
   /// store-wide and a scoped read now recomputes once per mutation instead of
   /// once on the stale signal value and again on the fresh one.
   void _notify((String, String) bucket, Object key) {
-    final next = _revision.value + 1;
+    // Untracked: a mutation performed inside a reactive node (an effect that
+    // writes to the store) must not subscribe that node to the very revision
+    // it is about to bump, or its own write re-enters it forever (#271).
+    final next = zfaUntracked(() => _revision.value) + 1;
     zfaBatch(() {
       _touchType(bucket.$1, next);
       _touchKey((bucket.$1, bucket.$2, key), next);
@@ -1114,7 +1123,9 @@ final class ZfaStoreBatch {
         ),
       );
     }
-    final next = _store._revision.value + 1;
+    // Untracked for the same reason as [_notify]: the batch's own bump must
+    // not subscribe an effect that committed it to the store revision (#271).
+    final next = zfaUntracked(() => _store._revision.value) + 1;
     final typeNames = _buckets.map((bucket) => bucket.$1).toSet();
     zfaBatch(() {
       for (final typeName in typeNames) {

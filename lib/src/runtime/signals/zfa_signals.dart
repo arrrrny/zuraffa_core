@@ -75,6 +75,26 @@ mixin _Node {
   final Set<_Dependency> _dependencies = <_Dependency>{};
   bool _queued = false;
 
+  /// Whether this node is inside [_process] right now.
+  ///
+  /// A node that writes a dependency it read while running would otherwise
+  /// schedule itself from its own write and re-enter forever (#271): an
+  /// effect that writes to a store subscribes to the revision it bumps. The
+  /// guard drops exactly that self-schedule; every other subscriber of the
+  /// written signal is still notified, and the node re-subscribes to its
+  /// dependencies afresh on the next run.
+  bool _processing = false;
+
+  /// Whether a write by someone else landed while this node was processing.
+  ///
+  /// The self-write guard must not swallow a *nested* writer's change: a
+  /// change listener that mutates the store while the effect's own write is
+  /// being dispatched is external to that effect, and the effect has not read
+  /// its result yet. Such a schedule is recorded here and re-queued once the
+  /// run returns, so the node converges on the nested write instead of
+  /// silently missing it.
+  bool _rerunRequested = false;
+
   void _addDependency(_Dependency dependency) {
     if (_dependencies.add(dependency)) {
       dependency._subscribers.add(this);
@@ -88,8 +108,19 @@ mixin _Node {
     _dependencies.clear();
   }
 
-  void _schedule() {
+  /// Queues this node, unless it is already queued, or it is running.
+  ///
+  /// [writer] is the node whose run performed the write that raised this
+  /// schedule (`null` when no node was running, e.g. a plain mutation or a
+  /// change listener). A schedule raised during this node's own run is
+  /// dropped when [writer] is this node — that is the #271 self-write loop —
+  /// and recorded as a rerun request otherwise.
+  void _schedule([_Node? writer]) {
     if (_queued) return;
+    if (_processing) {
+      if (writer != this) _rerunRequested = true;
+      return;
+    }
     _queued = true;
     _queue.add(this);
     if (_batchDepth == 0) _drain();
@@ -120,7 +151,18 @@ void _drain() {
     while (_queue.isNotEmpty) {
       final node = _queue.removeFirst();
       node._queued = false;
-      node._process();
+      node._processing = true;
+      try {
+        node._process();
+      } finally {
+        node._processing = false;
+      }
+      // A nested writer scheduled this node while it ran; run it again now
+      // that its turn is over so it reads what the writer changed.
+      if (node._rerunRequested) {
+        node._rerunRequested = false;
+        node._schedule();
+      }
     }
   } finally {
     _draining = false;
@@ -183,8 +225,13 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
   set value(T value) {
     if (_value == value) return;
     _value = value;
+    // The node whose run performs this write, if any: a subscriber that is
+    // that same node is being re-entered by its own write (#271), while a
+    // write from anywhere else (a change listener, an external caller) is a
+    // change it must still observe.
+    final writer = _currentObserver;
     for (final subscriber in List<_Node>.of(_subscribers)) {
-      subscriber._schedule();
+      subscriber._schedule(writer);
     }
   }
 }
@@ -264,6 +311,7 @@ final class ZfaEffect extends _Owned with _Node {
     _disposed = true;
     _clearDependencies();
     _queue.remove(this);
+    _rerunRequested = false;
   }
 
   @override
