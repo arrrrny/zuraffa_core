@@ -558,6 +558,43 @@ void main() {
       expect(worker.lastConflicts, hasLength(1));
     });
 
+    test('an undecodable queued key is a typed failure and retires nothing', () async {
+      // `ZfaSyncOutbox.resolve` answers `Err` when a queued row cannot be
+      // decoded, and the worker must pass that failure through instead of
+      // pushing a partial batch: the entry was never resolved, so nothing may
+      // be retired and the transport must not be called. That branch was the
+      // only uncovered path in the worker (coverage 99.94%, issue #231).
+      final storage = InMemoryOutboxStorage();
+      await storage.enqueue(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: 'bad-key',
+          entityType: 'Doc',
+          // `DocOutboxCodec.decodeKey` refuses a non-String id, which is what a
+          // row written by an older wire format looks like at the boundary.
+          entityKeyWire: const <String, Object?>{'id': 42},
+          requestId: 'r-bad',
+          patchWire: const <String, Object?>{'title': 'x'},
+          createdAtMillis: 1,
+          attemptCount: 0,
+        ),
+      );
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{},
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: newOutbox(storage),
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final failure = errFailure(await worker.tick());
+
+      expect(failure, isA<BoundaryViolationFailure>());
+      expect(transport.pushed, isEmpty);
+      expect((await storage.readPending()).single.entryId, 'bad-key');
+      expect(worker.lastConflicts, isEmpty);
+    });
+
     test('lastConflicts is cleared by a tick without a conflict', () async {
       final outbox = newOutbox(RecordingOutboxStorage(InMemoryOutboxStorage()));
       final remote = <String, ZorphyPatch<Doc>>{
