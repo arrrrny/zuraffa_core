@@ -608,6 +608,13 @@ void main() {
         expected: [_On.taskAttemptFence],
       );
     });
+    test('keeps a parked due instant on acquire', () async {
+      _expectRejected(
+        await run(_KeepsParkedInstantOnAcquire.new),
+        'keeps a parked due instant on acquire',
+        expected: [_On.taskAcquireClearsWait],
+      );
+    });
     test('loses its state when the handle is reopened', () async {
       // The suite opens a handle, writes, closes it and opens a second handle
       // on the same backing store. A backend that hands back a FRESH store on
@@ -3762,6 +3769,31 @@ final class _RecordsAttemptWithoutFence extends _TaskStorageDelegate {
       lastFailure: lastFailure,
       updatedAtMillis: updatedAtMillis,
     );
+  }
+}
+
+/// Keeps the parked due instant across acquisition, so a resumed task still
+/// looks due to the sweep.
+final class _KeepsParkedInstantOnAcquire extends _TaskStorageDelegate {
+  _KeepsParkedInstantOnAcquire(super.inner);
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaTaskRecord candidate, {
+    required int nowMillis,
+  }) async {
+    final parked = await inner.loadTask(candidate.taskId);
+    final parkedDue = parked?.nextAttemptAtMillis;
+    final acquired = await inner.tryAcquire(candidate, nowMillis: nowMillis);
+    if (acquired && parkedDue != null) {
+      final current = await inner.loadTask(candidate.taskId);
+      if (current != null) {
+        await inner.upsertTask(
+          current.copyWith(nextAttemptAtMillis: parkedDue),
+        );
+      }
+    }
+    return acquired;
   }
 }
 
