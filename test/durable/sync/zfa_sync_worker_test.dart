@@ -1812,8 +1812,9 @@ void main() {
 
       expect(result.isErr, isTrue);
       expect(transport.requestedCursors, <String?>['stale-base', null]);
-      // The stale base is not kept: it can never resolve.
-      expect(await storage.loadCursor(), isNull);
+      // The stale base stays committed as the batch's key base until the batch
+      // retires: a replay after a crash must re-send the same idempotency key.
+      expect(await storage.loadCursor(), 'stale-base');
       // A non-retryable rejection is not stamped into a backoff.
       final entry = (await storage.readPending()).single;
       expect(entry.attemptCount, 0);
@@ -1837,6 +1838,192 @@ void main() {
         'm{"cursor":n,"requestIds":l[]}',
       );
     });
+
+    test(
+      'the idempotency key does not depend on the drain order of the ids',
+      () {
+        // `_fifo` orders by `createdAtMillis` alone and `List.sort` is not
+        // stable, so equal timestamps can swap entries across a restart or a
+        // backend: the key must not change with them.
+        expect(
+          zfaSyncIdempotencyKey(<String>['r2', 'r1'], 'c1'),
+          zfaSyncIdempotencyKey(<String>['r1', 'r2'], 'c1'),
+        );
+      },
+    );
+
+    test('a rejected cursor is not retried when there was no base', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      final transport = RecordingTransport(
+        remoteFailures: <AppFailure>[
+          const SyncCursorRejectedFailure.fromTrusted(
+            message: 'no base to reject',
+            isRetryable: false,
+          ),
+        ],
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final result = await worker.tick();
+
+      expect(result.isErr, isTrue);
+      // With no base there is nothing to clear: exactly one pull, never a
+      // second full one in the same tick.
+      expect(transport.requestedCursors, <String?>[null]);
+    });
+
+    test('a cursorless answer clears the committed base', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await storage.saveCursor('base-1');
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+        },
+        // No cursor: the server cannot resume, so the next pull is full too.
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final result = await worker.tick();
+
+      expect(result.isOk, isTrue);
+      expect(await storage.loadCursor(), isNull);
+    });
+
+    test(
+      'a replay after a rejected base keeps the base as its idempotency key',
+      () async {
+        final inner = InMemoryOutboxStorage();
+        final storage = RetireCrashesOnce(inner);
+        final outbox = newOutbox(storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await storage.saveCursor('base-1');
+        final firstTransport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+          },
+          remoteCursor: 'base-2',
+        );
+        final firstWorker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: firstTransport,
+        );
+
+        // The process dies after the push was accepted but before the retire.
+        final crashed = await firstWorker.tick();
+        expect(crashed.isErr, isTrue);
+        expect(await storage.loadCursor(), 'base-1');
+
+        // The replay's delta is rejected, so it does one full pull: the batch
+        // is pushed under the SAME key as the crashed attempt, so the server
+        // answers its stored result instead of applying the patches twice.
+        final secondTransport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+          },
+          remoteCursor: 'base-2',
+          remoteFailures: <AppFailure>[
+            const SyncCursorRejectedFailure.fromTrusted(
+              message: 'base gone',
+              isRetryable: false,
+            ),
+          ],
+        );
+        final secondWorker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(2)),
+          transport: secondTransport,
+        );
+
+        final replayed = await secondWorker.tick();
+
+        expect(replayed.isOk, isTrue);
+        expect(secondTransport.requestedCursors, <String?>['base-1', null]);
+        expect(
+          secondTransport.idempotencyKeys.single,
+          firstTransport.idempotencyKeys.single,
+        );
+        expect(await outbox.pendingCount, 0);
+        expect(await storage.loadCursor(), 'base-2');
+      },
+    );
+
+    test(
+      'a retire that leaves an entry pending does not advance the cursor',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final outbox = newOutbox(storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await storage.saveCursor('base-1');
+        final gate = Completer<void>();
+        var remoteCalls = 0;
+        final transport = RecordingTransport(
+          remote: () async {
+            remoteCalls++;
+            // The drain requested by the mid-push enqueue must fail, so the
+            // tick's final cursor shows whether the first retire advanced it.
+            if (remoteCalls > 1) throw StateError('the replay pull failed');
+            return <String, ZorphyPatch<Doc>>{
+              'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
+            };
+          },
+          remoteCursor: 'base-2',
+          pushGate: gate.future,
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          policy: const ZfaSyncDrainPolicy.onEnqueue(),
+          transport: transport,
+        );
+        addTearDown(worker.dispose);
+
+        final ticking = worker.tick();
+        await pumpEventQueue();
+        expect(transport.pushed, hasLength(1));
+        // The enqueue composes onto the entry the push carried: the retire must
+        // leave it pending and the cursor must not move past its remote delta.
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'B'}),
+          requestId: 'r2',
+        );
+        gate.complete();
+        final result = await ticking;
+
+        expect(result.isErr, isTrue);
+        expect(await storage.loadCursor(), 'base-1');
+        expect(await outbox.pendingCount, 1);
+      },
+    );
   });
 }
 

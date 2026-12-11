@@ -525,10 +525,14 @@ final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
 /// the server answers the stored result of the first attempt instead of
 /// applying the patches twice. A batch merged against a different base, or
 /// carrying a different edit, is a different key.
+///
+/// The request ids are sorted first: the queue's drain order is by
+/// `createdAtMillis` alone, so equal timestamps can swap entries across a
+/// restart or a backend and the same batch would otherwise yield two keys.
 String zfaSyncIdempotencyKey(Iterable<String> requestIds, String? cursor) =>
     zfaCanonicalKeyText(<String, Object?>{
       'cursor': cursor,
-      'requestIds': requestIds.toList(),
+      'requestIds': requestIds.toList()..sort(),
     });
 
 /// One drained pass: the patches the drain delivered and every conflict it
@@ -963,15 +967,29 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// delivered) entry is left pending for the next drain instead. The pending
   /// set is read once for the whole drain, so the check costs one read, not one
   /// per entry.
-  Future<void> retire(ZfaOutboxDrain<T, K> drain) async {
+  ///
+  /// Answers whether every drained entry was retired. A `false` says an entry
+  /// is still pending with an edit the push did not carry, so a caller holding
+  /// a cursor must not advance it past a remote delta this entry has not
+  /// merged yet.
+  Future<bool> retire(ZfaOutboxDrain<T, K> drain) async {
     final pending = <String, ZfaOutboxEntry>{
       for (final entry in await _storage.readPending()) entry.entryId: entry,
     };
+    var retiredAll = true;
     for (final entry in drain.entries) {
       final queued = pending[entry.entryId];
-      if (queued == null || queued != entry) continue;
+      // Already delivered: nothing is left for it to merge.
+      if (queued == null) continue;
+      if (queued != entry) {
+        // An enqueue composed onto it while the push was in flight: keep it
+        // pending for the next drain.
+        retiredAll = false;
+        continue;
+      }
       await _storage.markDelivered(entry.entryId);
     }
+    return retiredAll;
   }
 
   Result<K, AppFailure> _decodeKey(ZfaOutboxEntry entry) {

@@ -241,16 +241,22 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
       }
       // The base a previous pull committed, if any: a delta pull when it is
       // set, a full pull when it is not.
-      var cursor = await _outbox.loadCursor();
+      final cursor = await _outbox.loadCursor();
+      // The base the batch's idempotency key is derived from. A rejected base
+      // is kept here (and stays committed) until the batch it covered retired:
+      // clearing it first would re-key a replay after a crash as `K(null)` and
+      // let the server apply patches it already stored the result of.
+      final keyBase = cursor;
       var remote = await _transport.remotePatches(cursor: cursor);
-      if (remote case Err<ZfaSyncPull<T, K>, AppFailure>(
-        failure: SyncCursorRejectedFailure(),
-      )) {
-        // The server no longer holds that base, so retrying the delta can
-        // never resolve: drop the cursor and do exactly one full pull.
-        await _outbox.clearCursor();
-        cursor = null;
-        remote = await _transport.remotePatches();
+      if (cursor != null) {
+        if (remote case Err<ZfaSyncPull<T, K>, AppFailure>(
+          failure: SyncCursorRejectedFailure(),
+        )) {
+          // The server no longer holds that base, so retrying the delta can
+          // never resolve: do exactly one full pull instead. The rejected base
+          // remains the key base for this batch.
+          remote = await _transport.remotePatches();
+        }
       }
       // Read the clock AFTER the load: the flush's due instant and the stamped
       // retry both start at the moment the drain decides, so an entry that fell
@@ -265,7 +271,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
           await _stampRetry(failure, nowMillis);
           return Result<ZfaSyncTick<T, K>, AppFailure>.err(failure);
         case Ok<ZfaSyncPull<T, K>, AppFailure>(:final value):
-          return await _pushResolved(value, cursor, nowMillis);
+          return await _pushResolved(value, keyBase, nowMillis);
       }
     } on Object catch (error, stackTrace) {
       // A backend or transport that throws is a boundary, not an escape hatch:
@@ -280,14 +286,16 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// Merges the queue against [pull], pushes the merged batch and retires it
   /// only once the push was accepted.
   ///
-  /// [cursor] is the base the pull was made from (null after a rejected cursor
-  /// was cleared): it is half of the batch's idempotency key, so a retry of the
+  /// [keyBase] is the base the pull attempt was made from (the rejected base
+  /// when the delta was refused, never null merely because the cursor was
+  /// dropped): it is half of the batch's idempotency key, so a retry of the
   /// same batch against the same base re-sends the same key. The pull's new
-  /// cursor is committed only after the retire, so a crash between the push and
-  /// the retire replays the batch from the old base under the same key.
+  /// cursor is committed only after every drained entry retired, so a crash
+  /// between the push and the retire replays the batch from the old base under
+  /// the same key.
   Future<Result<ZfaSyncTick<T, K>, AppFailure>> _pushResolved(
     ZfaSyncPull<T, K> pull,
-    String? cursor,
+    String? keyBase,
     int nowMillis,
   ) async {
     final resolution = await _outbox.resolve(
@@ -308,7 +316,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
             value.patches,
             idempotencyKey: zfaSyncIdempotencyKey(<String>[
               for (final entry in value.entries) entry.requestId,
-            ], cursor),
+            ], keyBase),
           );
           switch (pushed) {
             case Err<void, AppFailure>(:final failure):
@@ -318,12 +326,24 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
               // Retire only what the transport accepted: a rejected push above
               // leaves every patch queued, which is the difference between a
               // retry and silent data loss.
-              await _outbox.retire(value);
-              // Commit the new base in the same step as the retire, AFTER it:
-              // a crash between the two leaves the old cursor beside the
-              // pending entries, so the replay re-pushes the same key.
-              final next = pull.cursor;
-              if (next != null) await _outbox.saveCursor(next);
+              final retired = await _outbox.retire(value);
+              // Commit the new base in the same step as the retire, AFTER it,
+              // and only when every drained entry retired: an entry an enqueue
+              // changed mid-push is still pending, and its remote delta must be
+              // offered again for the next three-way merge. A crash in between
+              // leaves the old cursor beside the pending entries, so the replay
+              // re-pushes the same key.
+              if (retired) {
+                final next = pull.cursor;
+                if (next != null) {
+                  await _outbox.saveCursor(next);
+                } else {
+                  // A cursorless answer is a full one the server cannot resume
+                  // from: keeping the old base would ask for a delta it cannot
+                  // serve. Drop it so the next pull is full too.
+                  await _outbox.clearCursor();
+                }
+              }
           }
         }
         // Any clean keys were pushed and retired; every conflict is the
