@@ -5,10 +5,10 @@ partition) and `scripts/mutation_gate.sh` (the gate). The engine is
 `mutation_test`; this document records what is in scope, what is deliberately
 out of it and why, and the ledger of how each row closed.
 
-## Scope: 61 hand-written sources, 1,097 mutants, no exempt registry
+## Scope: 74 hand-written sources, 1,575 mutants, no exempt registry
 
-`mutation-scope.xml` lists every hand-written `lib/**/*.dart` source — 61 files
-carrying 1,097 mutants — and the kernel's floor is 100% of them. There is no
+`mutation-scope.xml` lists every hand-written `lib/**/*.dart` source — 74 files
+carrying 1,575 mutants — and the kernel's floor is 100% of them. There is no
 `mutation-scope-exempt.txt`: `test/release/mutation_scope_inventory_test.dart`
 fails if that file appears, if a hand-written source is missing from the
 manifest, and if a generated part is a member of it.
@@ -16,7 +16,7 @@ manifest, and if a generated part is a member of it.
 A new hand-written source is added to the manifest in the same PR. The gate that
 catches an omission is the inventory test, not a reviewer's memory.
 
-## Out of scope by decision: the 14 generated `*.zorphy.dart` parts
+## Out of scope by decision: the 15 generated `*.zorphy.dart` parts
 
 `mutation_test` mutates exactly the files a manifest lists, so a `part` file
 never rides along with its library (measured on `8f7315c`: a sweep of
@@ -41,7 +41,7 @@ The replacement is structural and enforced:
 ## Partition: measured mass, twelve shards, no local timeout
 
 `mutation-weights.txt` is the committed `<repo-relative path> <mutant count>`
-table (61 rows, 1,097 mutants), produced by
+table (74 rows, 1,575 mutants), produced by
 `scripts/mutation_gate.sh --measure-weights` and consumed by
 `--emit-shard-plan` / `--emit-shard-config`. `ci.yaml` runs twelve shards, each
 one a slice of comparable mass rather than an alphabetic twelfth. A PR that
@@ -69,7 +69,7 @@ What follows records how each row closed between `8f7315c` and the cutover to a
 generated-part-excluded scope: per-row kill sets, the census counts the gate
 climbed through, and the conformance suites' own mutant ledger. Those numbers
 describe master as it stood then (448 mutants across 33 files, rising to 1,293);
-the current figure is the 1,097 / 61 pair above. Read them as the reasoning
+the current figure is the 1,575 / 74 pair above. Read them as the reasoning
 behind each kill set, not as the state of the gate.
 
 ## Rows

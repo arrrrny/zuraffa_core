@@ -184,6 +184,21 @@ void main() {
       );
       expect(errFailure(merged), isA<ConflictFailure>());
     });
+
+    test('the failure type is ConflictFailure by signature, so resolve cannot '
+        'misclassify a non-conflict error as a conflict', () {
+      // #247: the Err branch in ZfaSyncOutbox.resolve reports its failure as a
+      // conflict. That stays sound only while this signature is
+      // ConflictFailure: widening it to AppFailure makes resolve's switch
+      // non-exhaustive, and this declared type stops compiling, forcing the
+      // type guard to be added together with the new error path.
+      final Result<ZorphyPatch<Doc>, ConflictFailure> merged =
+          zfaMergeThreeWay<Doc>(
+            local: const DocPatch(<String, Object?>{'title': 'L'}),
+            remote: const DocPatch(<String, Object?>{'title': 'R'}),
+          );
+      expect(errFailure(merged), isA<ConflictFailure>());
+    });
   });
 
   group('the outbox key digest (zfaPrincipalKeyWireDigest)', () {
