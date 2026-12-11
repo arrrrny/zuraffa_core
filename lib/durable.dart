@@ -71,6 +71,8 @@ export 'src/durable/task/zfa_task_runner.dart'
         ZfaTaskRunner;
 export 'src/durable/task/zfa_task_storage.dart'
     show InMemoryTaskStorage, ZfaTaskStorage;
+export 'src/durable/wal/jsonl_journal_storage.dart'
+    show InMemoryJournalSegment, JsonlJournalStorage, ZfaJournalSegment;
 export 'src/durable/wal/zfa_wal_journal.dart'
     show
         InMemoryJournalStorage,
