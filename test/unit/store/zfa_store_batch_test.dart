@@ -271,5 +271,83 @@ void main() {
       expect(store.read<Product>(ProductDescriptor.instance, 'p2'), isNull);
       expect(captured, isNotNull);
     });
+
+    test('a throw after an explicit commit keeps the committed writes', () {
+      final store = newStore();
+
+      expect(
+        () => store.batch((batch) {
+          batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+          batch.commit();
+          throw StateError('the caller failed after committing');
+        }),
+        throwsStateError,
+      );
+
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        product('p1'),
+        reason: 'a commit is final: the exception cannot unapply it',
+      );
+    });
+
+    test('batchResult answers Err but keeps an explicit commit', () {
+      final store = newStore();
+
+      final result = store.batchResult((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        batch.commit();
+        throw StateError('the caller failed after committing');
+      });
+
+      expect(result.isErr, isTrue);
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        product('p1'),
+        reason: 'a commit is final: the Err cannot unapply it',
+      );
+    });
+
+    test('a patch entry reports the entity the store applied', () {
+      final store = newStore();
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+
+      final mutation = store.batch((batch) {
+        batch.patch<Product>(
+          ProductDescriptor.instance,
+          'p1',
+          const ProductPatch(<String, Object?>{'price': 5.0}),
+        );
+        // A direct write moves the target after the patch was staged.
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          Product(id: 'p1', name: 'B', price: 9.0),
+        );
+      });
+
+      expect(
+        mutation.entries.single.entity,
+        Product(id: 'p1', name: 'B', price: 5.0),
+        reason: 'the entry must name the entity the store wrote',
+      );
+    });
+
+    test('the mutation report is unmodifiable', () {
+      final store = newStore();
+      final mutation = store.batch((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      });
+
+      expect(
+        () => mutation.entries.add(
+          const ZfaStoreMutationEntry(
+            kind: ZfaStoreMutationKind.upsert,
+            typeName: 'Product',
+            key: 'p2',
+          ),
+        ),
+        throwsUnsupportedError,
+      );
+    });
   });
 }

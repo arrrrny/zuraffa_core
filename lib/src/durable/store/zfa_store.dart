@@ -363,15 +363,20 @@ final class ZfaStore {
   /// The batch is STAGED: [mutations] records operations and applies nothing.
   /// When it returns, [ZfaStoreBatch.commit] validates every operation and
   /// applies the whole set as one change. An exception thrown by [mutations]
-  /// discards the staged operations and propagates unchanged — no write, no
-  /// notification. A failed validation is thrown as the [AppFailure] the
-  /// commit answers; use [batchResult] to fold it instead.
+  /// before it commits discards the staged operations and propagates unchanged
+  /// — no write, no notification. A commit is final: when [mutations] committed
+  /// the batch and then threw, the applied writes stay applied and the
+  /// exception still propagates, because a rollback can no longer be claimed.
+  /// A failed validation is thrown as the [AppFailure] the commit answers; use
+  /// [batchResult] to fold it instead.
   ZfaStoreMutation batch(void Function(ZfaStoreBatch batch) mutations) {
     _ensureOpen();
     final batch = ZfaStoreBatch._(this);
     try {
       mutations(batch);
     } on Object catch (error, stackTrace) {
+      // A commit is final: once the callback committed, discarding is a no-op
+      // and the writes it applied cannot be rolled back here.
       batch._discard();
       Error.throwWithStackTrace(error, stackTrace);
     }
@@ -386,8 +391,10 @@ final class ZfaStore {
   ///
   /// A failed validation answers `Err` carrying the
   /// `BoundaryViolationFailure` that names every rejected operation, and
-  /// applies nothing. A callback that throws discards the staged operations
-  /// and answers `Err` carrying the normalized failure.
+  /// applies nothing. A callback that throws before it commits discards the
+  /// staged operations and answers `Err` carrying the normalized failure; a
+  /// throw after a commit still answers `Err`, but the committed writes stay
+  /// applied.
   Result<ZfaStoreMutation, AppFailure> batchResult(
     void Function(ZfaStoreBatch batch) mutations,
   ) {
@@ -396,6 +403,8 @@ final class ZfaStore {
     try {
       mutations(batch);
     } on Object catch (error, stackTrace) {
+      // A commit is final: once the callback committed, discarding is a no-op
+      // and the writes it applied cannot be rolled back here.
       batch._discard();
       return Result<ZfaStoreMutation, AppFailure>.err(
         AppFailure.from(error, stackTrace),
@@ -861,9 +870,10 @@ final class ZfaWatch<T> {
 /// A batch is minted by [ZfaStore.batch] / [ZfaStore.batchResult] and STAGES
 /// every write: [upsert], [patch] and [delete] record an operation and touch
 /// neither the store's data nor its reactive graph. [commit] validates the
-/// whole set and applies it as one change; a callback that throws leaves the
-/// batch uncommitted, so nothing is applied. Writing through a settled batch
-/// throws a [StateError].
+/// whole set and applies it as one change; a callback that throws before it
+/// commits leaves the batch uncommitted, so nothing is applied, while a commit
+/// is final and a throw after one leaves its writes applied. Writing through a
+/// settled batch throws a [StateError].
 final class ZfaStoreBatch {
   ZfaStoreBatch._(this._store);
 
@@ -934,7 +944,9 @@ final class ZfaStoreBatch {
   /// upserted entity passes `descriptor.validateKey`, and that every patch
   /// still targets an entity. A failed validation applies NOTHING and answers
   /// an `Err` carrying a `BoundaryViolationFailure` whose violations name the
-  /// operation index (`/operations/<i>`) and the reason.
+  /// operation index (`/operations/<i>`) and the reason; a principal-key
+  /// violation is nested under it as `/operations/<i><violation.path>` (for
+  /// example `/operations/1/id`).
   ///
   /// Settles the batch: a second call answers the same result, and writing
   /// through the batch afterwards throws a [StateError].
@@ -1001,13 +1013,18 @@ final class ZfaStoreBatch {
   }
 
   /// Applies one validated operation to the store, answering its entry.
+  ///
+  /// The entry reports what the store APPLIED, not what was staged: a patch
+  /// resolves against the store's current entity at apply time, which a direct
+  /// write made after staging can have moved.
   ZfaStoreMutationEntry _apply(_ZfaStoreOperation operation) {
     final descriptor = operation.descriptor;
+    var entity = operation.entity;
     switch (operation.kind) {
       case ZfaStoreMutationKind.upsert:
         _store._putRaw(descriptor, operation.key, operation.entity!);
       case ZfaStoreMutationKind.patch:
-        _store._patchRaw(descriptor, operation.key, operation.patch!);
+        entity = _store._patchRaw(descriptor, operation.key, operation.patch!);
       case ZfaStoreMutationKind.delete:
         _store._deleteRaw(descriptor, operation.key);
     }
@@ -1015,7 +1032,7 @@ final class ZfaStoreBatch {
       kind: operation.kind,
       typeName: descriptor.typeName,
       key: operation.key,
-      entity: operation.entity,
+      entity: entity,
     );
   }
 
@@ -1201,18 +1218,21 @@ final class ZfaStoreMutationEntry {
 /// What a [ZfaStore.batch] changed — the report a caller can assert on.
 final class ZfaStoreMutation {
   /// Creates the report for a settled batch.
-  const ZfaStoreMutation({
+  ///
+  /// [entries] is copied into an unmodifiable list, so neither the caller's
+  /// list nor a reader of [entries] can mutate the report.
+  ZfaStoreMutation({
     required this.revision,
-    required this.entries,
+    required List<ZfaStoreMutationEntry> entries,
     required this.touchedTypes,
     required this.touchedKeys,
-  });
+  }) : entries = List<ZfaStoreMutationEntry>.unmodifiable(entries);
 
   /// The store-wide revision after the batch (unchanged from before it when
   /// nothing was applied).
   final int revision;
 
-  /// Every write the batch applied, in staged order.
+  /// Every write the batch applied, in staged order. Unmodifiable.
   final List<ZfaStoreMutationEntry> entries;
 
   /// How many distinct `typeName`s the batch touched — each notified once,

@@ -1,3 +1,13 @@
+## Unreleased
+
+- **`ZfaStoreAdapter` gained `batch(...)`, a breaking change for external
+  implementers (#243).** Every implementer must now provide it: the staged
+  `ZfaStoreBatch` commits as one change and answers the
+  `ZfaStoreMutation` that lists every applied write. `ZfaStoreMutation`'s
+  constructor takes that `entries` list (its `applied` is now a getter,
+  `entries.length`) and keeps it unmodifiable, so a consumer persists exactly
+  the reported set and cannot mutate it.
+
 ## 8.0.0-dev.23
 
 - **A retryable durable task failure retries instead of compensating (#240).**
