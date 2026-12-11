@@ -47,11 +47,14 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   ///
   /// [clock] supplies "now" for TTL / maxAge checks when provided; otherwise
   /// each pass reads [ZfaContext.clock], so a virtual clock drives expiry.
+  /// [onRefreshError] observes a background revalidation failure; omitted, the
+  /// failure stays quiet.
   ZfaStoreCacheMiddleware({
     required this.policy,
     required this.decode,
     this.mode = ZorphyWireMode.tolerant,
     this.clock,
+    this.onRefreshError,
     String Function(I intent)? digest,
   }) : _digest = digest ?? intentDigest;
 
@@ -67,9 +70,20 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// An explicitly injected "now" source, or `null` to read the context clock.
   final DateTime Function()? clock;
 
+  /// Observes a background revalidation failure, or `null` to keep it quiet.
+  ///
+  /// The hook sees the thrown error (a `StateError` from a bad decode, not
+  /// only a transport failure), so a permanently failing refresh can be
+  /// logged instead of looking exactly like a healthy one.
+  final void Function(Object error, StackTrace stack)? onRefreshError;
+
   final String Function(I intent) _digest;
 
   final Map<String, _CacheEntry<O>> _cache = <String, _CacheEntry<O>>{};
+
+  /// Keys with a background revalidation in flight, so concurrent stale reads
+  /// of one key share a single refresh instead of fanning out.
+  final Set<String> _refreshing = <String>{};
 
   /// Decodes untrusted [raw] wire data into [I] under the configured [mode].
   ///
@@ -127,14 +141,35 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
           return result;
         }
         // Serve the cached value at once, then revalidate in the background.
-        // The refresh never escapes as an unhandled error: a thrown load is
-        // swallowed, and an Err is not cached, so the stale entry survives.
-        unawaited(
-          next(input, context)
-              .then((result) => _remember(key, result, now()))
-              .catchError((Object _) {}),
-        );
+        // One refresh per key is in flight at a time, so N concurrent stale
+        // reads fan out one refresh, not N. A failure is routed to
+        // [onRefreshError] instead of escaping as an unhandled error, and an
+        // Err is not cached, so the stale entry survives.
+        if (_refreshing.add(key)) {
+          unawaited(_refresh(key, input, context, next, now));
+        }
         return Ok<O, AppFailure>(cached.value);
+    }
+  }
+
+  /// Revalidates [key] in the background, then releases its in-flight slot.
+  ///
+  /// The whole call sits inside the `try`, so a synchronous throw from [next]
+  /// is reported like an asynchronous one instead of escaping the stale serve.
+  Future<void> _refresh(
+    String key,
+    I input,
+    ZfaContext context,
+    ZfaNext<I, O> next,
+    DateTime Function() now,
+  ) async {
+    try {
+      final result = await next(input, context);
+      _remember(key, result, now());
+    } on Object catch (error, stack) {
+      onRefreshError?.call(error, stack);
+    } finally {
+      _refreshing.remove(key);
     }
   }
 

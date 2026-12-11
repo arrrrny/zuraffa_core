@@ -223,6 +223,44 @@ void main() {
       expect(state.get(<Object>[2, 1]), isNull);
     });
 
+    test('a delimiter-bearing string key does not collide with its split', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      final tricky = _ObjectKeyed(<String, Object?>{'a': 'x,"b":String:y'});
+      final split = _ObjectKeyed(<String, Object?>{'a': 'x', 'b': 'y'});
+
+      state.put(tricky, AsyncSlice<_ObjectKeyed>.loading());
+
+      // The canonical text is injective: the embedded delimiters cannot
+      // impersonate the two entries of `split`.
+      expect(state.get(split.key), isNull);
+      expect(state.get(tricky.key), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.length, 1);
+
+      final listTricky = _ObjectKeyed(<Object>['a,String:b']);
+      final listSplit = _ObjectKeyed(<Object>['a', 'b']);
+      state.put(listTricky, AsyncSlice<_ObjectKeyed>.loading());
+      expect(state.get(listSplit.key), isNull);
+      expect(state.get(listTricky.key), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.length, 2);
+    });
+
+    test('a map key with a non-String key type canonicalizes by entry', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      // `Map<Object, Object?>` is not a `Map<String, Object?>`, and its
+      // toString order is insertion order: both maps are one identity.
+      final first = _ObjectKeyed(<Object, Object?>{'b': 2, 'a': 1});
+      final second = _ObjectKeyed(<Object, Object?>{'a': 1, 'b': 2});
+
+      state.put(first, AsyncSlice<_ObjectKeyed>.loading());
+
+      expect(state.sliceFor(second), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.length, 1);
+    });
+
     test('the keys iterable keeps the typed key, not the canonical text', () {
       final state = ZfaFeatureState<_ObjectKeyed>(
         descriptor: const _ObjectKeyedDescriptor(),

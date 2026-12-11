@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 // 3.3.4's deprecated scalar shim collides with core's fail-closed
 // ZfaDescriptorPrincipalKey; core keeps its own.
 import 'package:zorphy_annotation/zorphy_annotation.dart'
@@ -84,21 +82,42 @@ final class ZfaFeatureState<T extends ZorphyEntityBase> {
 /// A `Map`/`List` key compares by identity in Dart, so a composite identity
 /// from two decodes would be two entries and [ZfaFeatureState.get] would miss
 /// the slice [ZfaFeatureState.put] stored. This renders the value
-/// deterministically instead: map entries sorted by key, list order preserved,
-/// every other kind tagged by its runtime type so `1` and `'1'` never collide.
+/// deterministically instead: map entries sorted by their rendered text, list
+/// order preserved, every other kind tagged by its runtime type so `1` and
+/// `'1'` never collide.
+///
+/// Every component is [_framed] before it is joined, so the text is injective:
+/// a string carrying the delimiters of the encoding (`'x,"b":String:y'`) can
+/// never render like the two components it imitates.
 ///
 /// It mirrors the kernel's durable key codec
 /// (`zfaCanonicalKeyText`) for the kinds a descriptor emits, but stays local
 /// on purpose: a runtime source must not import the durable domain
 /// (`test/release/durable_runtime_boundary_test.dart`).
 String _keyText(Object? value) {
-  if (value is Map<String, Object?>) {
-    final keys = value.keys.toList()..sort();
-    return 'm{${keys.map((key) => '${jsonEncode(key)}:${_keyText(value[key])}').join(',')}}';
+  if (value is Map) {
+    // Any Map, not only Map<String, Object?>: a key decoded as
+    // Map<Object, Object?> is the same identity, and its toString order is
+    // insertion order.
+    final entries =
+        value.entries
+            .map(
+              (entry) =>
+                  '${_framed(_keyText(entry.key))}${_framed(_keyText(entry.value))}',
+            )
+            .toList()
+          ..sort();
+    return 'm{${entries.join()}}';
   }
-  if (value is List) return 'l[${value.map(_keyText).join(',')}]';
-  return '${value.runtimeType}:$value';
+  if (value is List) {
+    return 'l[${value.map((element) => _framed(_keyText(element))).join()}]';
+  }
+  return _framed('${value.runtimeType}:$value');
 }
+
+/// [text] made self-delimiting: a reader recovers the exact component from the
+/// length prefix, so concatenated components can never be ambiguous.
+String _framed(String text) => '${text.length}:$text';
 
 /// An in-progress, composable patch draft over an entity of type [T] (ZFC-010).
 ///
