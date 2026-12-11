@@ -127,6 +127,13 @@ void main() {
       expect(query.plan.toString(), 'scan');
     });
 
+    test('a scan plan scores 0 instead of throwing', () {
+      // The scan constructor is public, so `score` cannot assume an index.
+      final scan = ZfaQueryPlan<Product>.scan(ProductDescriptor.instance);
+      expect(scan.isScan, isTrue);
+      expect(scan.score, 0);
+    });
+
     test('a filter over a descriptor with no indexes is a scan', () {
       final plain = ZfaStore(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[

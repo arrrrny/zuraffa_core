@@ -107,8 +107,9 @@ String _zfaIndexComponentText(Object? value) {
     // `0.0`, `-0.0` and `0` are one equality class; the integral text is the
     // int form so both numeric types agree.
     if (value == 0) return 'i0';
-    if (value == value.truncateToDouble())
+    if (value == value.truncateToDouble()) {
       return 'i${value.toStringAsFixed(0)}';
+    }
     return 'd$value';
   }
   return zfaCanonicalKeyText(value);
@@ -178,14 +179,17 @@ final class ZfaQueryPlan<T extends ZorphyEntityBase> {
   /// How selective this plan is; the planner keeps the highest score.
   ///
   /// The kind dominates (a full equality beats a prefix beats a range), then
-  /// the number of constrained components, then uniqueness.
+  /// the number of constrained components, then uniqueness. A scan scores 0:
+  /// the scan constructor is public, so this cannot assume an index.
   int get score {
+    final used = index;
+    if (used == null) return 0;
     final base = switch (kind!) {
       ZfaIndexPlanKind.equality => 300,
       ZfaIndexPlanKind.prefix => 200,
       ZfaIndexPlanKind.range => 100,
     };
-    return base + values.length * 10 + (index!.unique ? 1 : 0);
+    return base + values.length * 10 + (used.unique ? 1 : 0);
   }
 
   /// A one-line account of the plan, naming the index or stating the scan.

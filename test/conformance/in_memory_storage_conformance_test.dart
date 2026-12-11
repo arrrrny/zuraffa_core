@@ -4,6 +4,7 @@ import 'package:zuraffa_core/testing.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../unit/store/fixtures.dart';
+import '../unit/store/indexed_fixtures.dart';
 
 /// The `package:test` adapter for the shared conformance harness: registration
 /// and assertion delegate straight to the framework, so the suites under
@@ -107,12 +108,40 @@ void main() {
   ZorphyPatch<Product> productPatch(Product entity) =>
       ProductPatch(<String, Object?>{'name': '${entity.name}-patched'});
   ZorphyFilter<Product> productFilter(Product entity) =>
-      ProductFields.id.equals(entity.id);
+      ProductFields.name.equals(entity.name);
+
+  // The same suite over an INDEXED descriptor: the patch stage of the drift
+  // case only exposes a stale index when the filter reads a field the patch
+  // moves, and this run is what pins that the suite can actually catch it.
+  ZfaStoreIndex<Product> productNameIndex() => ZfaStoreIndex<Product>(
+    fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+  );
+  InMemoryZfaStore<Product> newIndexedInMemory() {
+    final descriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+      productNameIndex(),
+    ]);
+    return InMemoryZfaStore<Product>(
+      store: ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+      ),
+      descriptor: descriptor,
+    );
+  }
 
   group('InMemoryZfaStore', () {
     runStoreAdapterConformanceSuite<Product>(
       harness: harness,
       createAdapter: newInMemory,
+      buildEntity: product,
+      buildPatch: productPatch,
+      buildFilter: productFilter,
+    );
+  });
+
+  group('InMemoryZfaStore (indexed)', () {
+    runStoreAdapterConformanceSuite<Product>(
+      harness: harness,
+      createAdapter: newIndexedInMemory,
       buildEntity: product,
       buildPatch: productPatch,
       buildFilter: productFilter,

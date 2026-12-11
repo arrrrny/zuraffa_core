@@ -21,7 +21,9 @@ import '../../durable/store/zfa_principal_key.dart';
 ///  * [createAdapter] builds a fresh, empty adapter per test case;
 ///  * [buildEntity] builds an entity for a seed, distinct seeds being distinct
 ///    entities (distinct principal keys);
-///  * [buildPatch] builds a non-empty patch over the entity it receives;
+///  * [buildPatch] builds a non-empty patch over the entity it receives; for
+///    the drift case below to expose a stale index after a patch it should
+///    change a field [buildFilter] reads;
 ///  * [buildFilter] builds a filter matching exactly the entity it receives.
 void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
   required ZfaConformanceHarness harness,
@@ -234,9 +236,8 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       final adapter = create();
       final first = buildEntity(0);
       final second = buildEntity(1);
-      final filter = buildFilter(first);
 
-      Future<void> assertAgrees(String stage) async {
+      Future<void> assertAgrees(ZorphyFilter<T> filter, String stage) async {
         final all = _value(harness, await adapter.readAll(), 'readAll');
         harness.expectEqual(
           sorted(adapter, adapter.query(where: filter).all()),
@@ -247,14 +248,22 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
 
       await adapter.upsert(first);
       await adapter.upsert(second);
-      await assertAgrees('seed');
+      await assertAgrees(buildFilter(first), 'seed');
 
       final key = adapter.descriptor.zfaPrincipalKeyOf(first);
       await adapter.patch(key, buildPatch(first));
-      await assertAgrees('patch');
+      // Re-read the patched entity and query by ITS filter too: a filter built
+      // from the pre-patch entity can read a field the patch did not touch, and
+      // then the patch stage could never expose a stale index tuple.
+      final patched = _value(harness, await adapter.read(key), 'read');
+      harness.expectNotNull(patched, reason: 'the patched entity must be read');
+      final patchedEntity = patched!;
+      await assertAgrees(buildFilter(first), 'patch');
+      await assertAgrees(buildFilter(patchedEntity), 'patch (patched entity)');
 
       await adapter.delete(key);
-      await assertAgrees('delete');
+      await assertAgrees(buildFilter(first), 'delete');
+      await assertAgrees(buildFilter(patchedEntity), 'delete (patched entity)');
     });
 
     harness.test('watch agrees with a scan across mutations', () async {
