@@ -558,6 +558,173 @@ void main() {
       expect(worker.lastConflicts, hasLength(1));
     });
 
+    test(
+      'a listener that unsubscribes inside its callback does not disturb the '
+      'walk: the second listener still fires, and both rules hold next tick',
+      () async {
+        final outbox = newOutbox(
+          RecordingOutboxStorage(InMemoryOutboxStorage()),
+        );
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'title': 'R'}),
+          },
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+        final fired = <String>[];
+        late void Function() stopFirst;
+        stopFirst = worker.onConflict((conflict) {
+          fired.add('first');
+          // Removing itself mid-walk must not skip the listener queued behind
+          // it: `_recordConflicts` walks a copy of the list.
+          stopFirst();
+        });
+        final stopSecond = worker.onConflict((conflict) {
+          fired.add('second');
+        });
+        addTearDown(stopSecond);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'r1',
+        );
+
+        await worker.tick();
+        expect(fired, <String>['first', 'second']);
+
+        // The first listener stays removed on the following drain; the second
+        // is still registered for it.
+        await worker.tick();
+        expect(fired, <String>['first', 'second', 'second']);
+      },
+    );
+
+    test(
+      'a drain that resolves only conflicts never calls the transport push',
+      () async {
+        final outbox = newOutbox(
+          RecordingOutboxStorage(InMemoryOutboxStorage()),
+        );
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'title': 'R'}),
+          },
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'r1',
+        );
+
+        final failure = errFailure(await worker.tick());
+
+        expect(failure, isA<ConflictFailure>());
+        // Nothing clean resolved, so there is no batch to push: the
+        // conflicting entry stayed queued and the transport was never handed
+        // one.
+        expect(transport.pushed, isEmpty);
+        expect(await outbox.pendingCount, 1);
+      },
+    );
+
+    test('a push failure with a conflict present answers the push failure and '
+        'keeps the clean entries queued', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      const pushFailure = NetworkFailure.fromTrusted(
+        message: 'push rejected',
+        isRetryable: true,
+      );
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+        },
+        pushFailure: pushFailure,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'r2',
+      );
+
+      final failure = errFailure(await worker.tick());
+
+      // The rejected push is the outcome, not the conflict behind it.
+      expect(failure, same(pushFailure));
+      // The conflict was still recorded for the accessor...
+      expect(worker.lastConflicts.single.key, 'd2');
+      // ...and a rejected push retires nothing: both keys stay queued.
+      expect(storage.deliveredEntryIds, isEmpty);
+      expect(await outbox.pendingKeys, unorderedEquals(<String>['d1', 'd2']));
+    });
+
+    test(
+      'a throwing listener does not abort the drain: the clean patch is still '
+      'pushed and retired',
+      () async {
+        final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+        final outbox = newOutbox(storage);
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+          },
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+        worker.onConflict((conflict) {
+          throw StateError('listener bug');
+        });
+        final seen = <String>[];
+        final stop = worker.onConflict((conflict) {
+          seen.add(conflict.key);
+        });
+        addTearDown(stop);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await outbox.enqueue(
+          'd2',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'r2',
+        );
+
+        final failure = errFailure(await worker.tick());
+
+        // The conflict is still the caller's outcome, and the throwing
+        // listener did not stop the one behind it...
+        expect(failure, isA<ConflictFailure>());
+        expect(seen, <String>['d2']);
+        // ...nor the push and retire of the clean key resolved beside it.
+        expect(transport.pushed.single.keys, unorderedEquals(<String>['d1']));
+        expect(storage.deliveredEntryIds, hasLength(1));
+        expect(await outbox.pendingKeys, <String>['d2']);
+      },
+    );
+
     test('an undecodable queued key is a typed failure and retires nothing', () async {
       // `ZfaSyncOutbox.resolve` answers `Err` when a queued row cannot be
       // decoded, and the worker must pass that failure through instead of

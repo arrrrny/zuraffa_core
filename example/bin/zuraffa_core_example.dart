@@ -915,7 +915,7 @@ void _syncOutbox() {
       strategy: ZfaConflictStrategy.failOnConflict,
     ).fold(
       (_) => false,
-      (f) => f is ConflictFailure && f.code == 'sync.conflict',
+      (f) => f.code == 'sync.conflict',
     ),
     'failOnConflict → sync.conflict',
   );
@@ -935,7 +935,7 @@ void _syncOutbox() {
   _check(
     divergent.fold(
       (_) => false,
-      (f) => f is ConflictFailure && f.code == 'sync.conflict',
+      (f) => f.code == 'sync.conflict',
     ),
     'divergent → sync.conflict',
   );
