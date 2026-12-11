@@ -119,27 +119,61 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       );
     });
 
+    // One staged write per case, not two in one: a backend that keeps the
+    // staged set on a throw is only pinned write-by-write when each case
+    // stages exactly the write its assertion is about. With both staged in
+    // one case, keeping either one alone is enough to fail it, and the other
+    // write's rollback is never observed.
     harness.test(
-      'batch rolls back every staged write when the callback throws',
+      'batch rolls back a staged upsert when the callback throws',
       () async {
         final adapter = create();
-        final kept = buildEntity(0);
-        await adapter.upsert(kept);
         final before = _value(harness, await adapter.readAll(), 'readAll');
 
         final result = await adapter.batch((batch) {
           batch.upsert(adapter.descriptor, buildEntity(1));
+          throw StateError('the caller threw inside the batch');
+        });
+
+        final failure = result.errorOrNull as AppFailure;
+        harness.expectTrue(
+          failure.message.contains('the caller threw inside the batch'),
+          reason:
+              'the callback error is carried into the failure, '
+              'got $failure',
+        );
+        final after = _value(harness, await adapter.readAll(), 'readAll');
+        harness.expectEqual(
+          sorted(adapter, after),
+          sorted(adapter, before),
+          reason: 'a throwing callback must leave the store exactly as it was',
+        );
+      },
+    );
+
+    harness.test(
+      'batch rolls back a staged patch when the callback throws',
+      () async {
+        final adapter = create();
+        final kept = buildEntity(0);
+        _value(harness, await adapter.upsert(kept), 'upsert');
+        final before = _value(harness, await adapter.readAll(), 'readAll');
+
+        final result = await adapter.batch((batch) {
           batch.patch(
             adapter.descriptor,
             adapter.descriptor.zfaPrincipalKeyOf(kept),
             buildPatch(kept),
           );
-          throw StateError('the caller failed mid-batch');
+          throw StateError('the caller threw inside the batch');
         });
 
+        final failure = result.errorOrNull as AppFailure;
         harness.expectTrue(
-          result.isErr,
-          reason: 'a throwing callback must answer an Err, got $result',
+          failure.message.contains('the caller threw inside the batch'),
+          reason:
+              'the callback error is carried into the failure, '
+              'got $failure',
         );
         final after = _value(harness, await adapter.readAll(), 'readAll');
         harness.expectEqual(
@@ -256,7 +290,8 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       // from the pre-patch entity can read a field the patch did not touch, and
       // then the patch stage could never expose a stale index tuple.
       final patched = _value(harness, await adapter.read(key), 'read');
-      harness.expectNotNull(patched, reason: 'the patched entity must be read');
+      // `patched!` is the assertion: a backend answering null here throws, and
+      // the index cases below then run against a patched entity that exists.
       final patchedEntity = patched!;
       await assertAgrees(buildFilter(first), 'patch');
       await assertAgrees(buildFilter(patchedEntity), 'patch (patched entity)');

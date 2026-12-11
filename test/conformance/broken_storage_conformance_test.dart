@@ -263,9 +263,18 @@ abstract final class _OnStore {
   static const delete =
       'ZfaStoreAdapter conformance suite delete reports presence and removes '
       'the entity';
-  static const batch =
-      'ZfaStoreAdapter conformance suite batch rolls back every staged write '
+  static const batchUpsert =
+      'ZfaStoreAdapter conformance suite batch rolls back a staged upsert '
       'when the callback throws';
+  static const batchPatch =
+      'ZfaStoreAdapter conformance suite batch rolls back a staged patch '
+      'when the callback throws';
+  static const indexAgrees =
+      'ZfaStoreAdapter conformance suite query agrees with a scan after '
+      'patch and delete';
+  static const watchAgrees =
+      'ZfaStoreAdapter conformance suite watch agrees with a scan across '
+      'mutations';
   static const load =
       'ZfaStoreAdapter conformance suite load returns the stored entities';
   static const query =
@@ -1901,7 +1910,7 @@ void main() {
       _expectRejected(
         await run(_StoreBreak.readFails),
         'answers an Err for a read',
-        expected: [_OnStore.readAbsent],
+        expected: [_OnStore.readAbsent, _OnStore.indexAgrees],
       );
     });
 
@@ -1933,7 +1942,15 @@ void main() {
       _expectRejected(
         await run(_StoreBreak.batchKeepsWrites),
         'keeps the staged writes of a throwing callback',
-        expected: [_OnStore.batch],
+        expected: [_OnStore.batchUpsert, _OnStore.batchPatch],
+      );
+    });
+
+    test('rewrites the failure of a throwing callback', () async {
+      _expectRejected(
+        await run(_StoreBreak.batchRewritesFailure),
+        'rewrites the failure of a throwing callback',
+        expected: [_OnStore.batchUpsert, _OnStore.batchPatch],
       );
     });
 
@@ -1949,7 +1966,7 @@ void main() {
       _expectRejected(
         await run(_StoreBreak.queryIgnoresFilter),
         'ignores the where filter in query',
-        expected: [_OnStore.query],
+        expected: [_OnStore.query, _OnStore.indexAgrees],
       );
     });
 
@@ -1965,7 +1982,7 @@ void main() {
       _expectRejected(
         await run(_StoreBreak.watchIgnoresFilter),
         'ignores the where filter in watch',
-        expected: [_OnStore.watchFiltered],
+        expected: [_OnStore.watchFiltered, _OnStore.watchAgrees],
       );
     });
   });
@@ -8885,6 +8902,7 @@ enum _StoreBreak {
   patchUnchanged,
   deleteKeeps,
   batchKeepsWrites,
+  batchRewritesFailure,
   loadEmpty,
   queryIgnoresFilter,
   watchInitialMissing,
@@ -8958,7 +8976,15 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase>
   @override
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
-  ) {
+  ) async {
+    if (_breakage == _StoreBreak.batchRewritesFailure) {
+      final result = await _inner.batch(mutations);
+      return result.isErr
+          ? Result<ZfaStoreMutation, AppFailure>.err(
+              AppFailure.storage(message: 'rewritten by the backend'),
+            )
+          : result;
+    }
     if (_breakage != _StoreBreak.batchKeepsWrites) {
       return _inner.batch(mutations);
     }
