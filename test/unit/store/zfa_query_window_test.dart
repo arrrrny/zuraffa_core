@@ -105,8 +105,14 @@ void main() {
     test('a negative limit or offset is an argument error', () {
       final store = newStore();
       final base = query(store);
-      expect(() => base.limit(-1), throwsArgumentError);
-      expect(() => base.offset(-1), throwsArgumentError);
+      expect(
+        () => base.limit(-1),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'limit')),
+      );
+      expect(
+        () => base.offset(-1),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'offset')),
+      );
       // Zero is a legal window, so the bound is strict.
       expect(() => base.limit(0), returnsNormally);
       expect(() => base.offset(0), returnsNormally);

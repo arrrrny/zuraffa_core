@@ -254,7 +254,12 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   /// soon as the window is full.
   List<T> _stream(Iterable<T> candidates) {
     final limit = _limit;
-    final out = <T>[];
+    final window = _window(candidates);
+    return List<T>.unmodifiable(limit == null ? window : window.take(limit));
+  }
+
+  /// Every match past [offset], in candidate order, lazily.
+  Iterable<T> _window(Iterable<T> candidates) sync* {
     var skipped = 0;
     for (final entity in candidates) {
       if (!_matches(entity)) continue;
@@ -262,10 +267,8 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
         skipped++;
         continue;
       }
-      out.add(entity);
-      if (limit != null && out.length >= limit) break;
+      yield entity;
     }
-    return List<T>.unmodifiable(out);
   }
 
   /// The first [capacity] matches in effective order (every match when
@@ -296,13 +299,7 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
     final limit = _limit;
     if (limit == 0) return null;
     if (!_ordered) {
-      var skipped = 0;
-      for (final entity in candidates) {
-        if (!_matches(entity)) continue;
-        if (skipped < _offset) {
-          skipped++;
-          continue;
-        }
+      for (final entity in _window(candidates)) {
         return entity;
       }
       return null;
@@ -314,29 +311,12 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   int _countOf(Iterable<T> candidates) {
     final limit = _limit;
     if (limit == 0) return 0;
-    final offset = _offset;
-    var counted = 0;
-    var skipped = 0;
-    for (final entity in candidates) {
-      if (!_matches(entity)) continue;
-      if (skipped < offset) {
-        skipped++;
-        continue;
-      }
-      counted++;
-      if (limit != null && counted >= limit) break;
-    }
-    return counted;
+    final window = _window(candidates);
+    return (limit == null ? window : window.take(limit)).length;
   }
 
   bool _existsOf(Iterable<T> candidates) {
     if (_limit == 0) return false;
-    var matched = 0;
-    for (final entity in candidates) {
-      if (!_matches(entity)) continue;
-      matched++;
-      if (matched > _offset) return true;
-    }
-    return false;
+    return _window(candidates).isNotEmpty;
   }
 }
