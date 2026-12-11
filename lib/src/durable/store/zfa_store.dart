@@ -645,6 +645,10 @@ final class ZfaStore {
     final bucket = _data.putIfAbsent(bucketKey, () => <String, Object>{});
     final storedKey = _storedKeyFor(descriptor, key);
     final previous = bucket[storedKey] as T?;
+    // Canonicalize (and so validate) the tuples index maintenance below will
+    // read BEFORE the row lands: a refused value kind must be a no-op, not a
+    // write that never notifies (see [_validateIndexTuples]).
+    _validateIndexTuples(indexes, previous, entity);
     bucket[storedKey] = entity;
     _recordIndexChanges(bucketKey, indexes, storedKey, previous, entity);
   }
@@ -664,6 +668,12 @@ final class ZfaStore {
     if (patch.isEmpty) return current;
     final indexes = _indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
+    _validateIndexTuples(
+      indexes,
+      current,
+      next,
+      changedPaths: patch.changedPaths,
+    );
     bucket[storedKey] = next;
     _recordPatchedIndexes(
       bucketKey,
@@ -719,6 +729,32 @@ final class ZfaStore {
     }
     _indexes[bucketKey] = handles;
     return handles;
+  }
+
+  /// Canonicalizes the tuples index maintenance will touch, before a write.
+  ///
+  /// [zfaCanonicalKeyText] refuses a value kind with no canonical form (an
+  /// opaque object, bytes, a non-finite double) with a typed [AppFailure], and
+  /// index maintenance runs AFTER the bucket write: without this check a
+  /// refused value leaves the row stored, the mutation never reaches
+  /// [_notify], and the caller is told the write failed although it landed.
+  /// Reading the tuples first makes the refusal a no-op. [changedPaths]
+  /// narrows the check to the indexes a patch can move, mirroring
+  /// [_recordPatchedIndexes].
+  void _validateIndexTuples(
+    List<_MaintainedIndex> indexes,
+    ZorphyEntityBase? previous,
+    ZorphyEntityBase next, {
+    Set<String>? changedPaths,
+  }) {
+    for (final index in indexes) {
+      if (changedPaths != null &&
+          index.paths.intersection(changedPaths).isEmpty) {
+        continue;
+      }
+      index.tupleOf(next);
+      if (previous != null) index.tupleOf(previous);
+    }
   }
 
   /// Updates every index after [next] replaced [previous] under [storedKey].
@@ -786,6 +822,18 @@ final class ZfaStore {
     for (final scope in _pendingTupleTouches) {
       _tupleRevisions[scope]?.value = revision;
     }
+    _pendingIndexTouches.clear();
+    _pendingTupleTouches.clear();
+  }
+
+  /// Drops index touches queued by a mutation that never reached [_notify].
+  ///
+  /// A batch applies its operations before notifying them; when one throws
+  /// mid-apply, the writes before it stay applied but the batch never
+  /// publishes. Leaving their touches queued would let the NEXT successful
+  /// mutation flush them, notifying scopes of a change this batch never
+  /// announced.
+  void _discardIndexTouches() {
     _pendingIndexTouches.clear();
     _pendingTupleTouches.clear();
   }
@@ -1012,9 +1060,18 @@ final class ZfaStoreBatch {
         ),
       );
     }
-    final entries = <ZfaStoreMutationEntry>[
-      for (final operation in _operations) _apply(operation),
-    ];
+    final entries = <ZfaStoreMutationEntry>[];
+    try {
+      for (final operation in _operations) {
+        entries.add(_apply(operation));
+      }
+    } on Object {
+      // The batch aborted after some writes landed: those writes will never
+      // be notified by this batch, so their queued touches must not be
+      // flushed by a later mutation as spurious notifications.
+      _store._discardIndexTouches();
+      rethrow;
+    }
     if (_operations.isEmpty) {
       return Result<ZfaStoreMutation, AppFailure>.ok(
         ZfaStoreMutation(

@@ -511,6 +511,83 @@ void main() {
       );
     });
 
+    test('a refused index value leaves the row unwritten and un-notified', () {
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      final store = newStore(priceDescriptor.indexes);
+      expect(
+        () => store.upsert<Product>(
+          priceDescriptor,
+          product('p1', price: double.nan),
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(
+        store.read<Product>(priceDescriptor, 'p1'),
+        isNull,
+        reason: 'a refused value must not leave the row stored',
+      );
+      expect(store.revision, 0, reason: 'nothing was applied or notified');
+    });
+
+    test('a refused patched index value leaves the row and revision', () {
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      final store = newStore(priceDescriptor.indexes);
+      final original = product('p1', price: 1.0);
+      store.upsert<Product>(priceDescriptor, original);
+      final revision = store.revision;
+      expect(
+        () => store.patch<Product>(
+          priceDescriptor,
+          'p1',
+          const ProductPatch(<String, Object?>{'price': double.nan}),
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(
+        store.read<Product>(priceDescriptor, 'p1'),
+        original,
+        reason: 'a refused patch must not leave the row written',
+      );
+      expect(store.revision, revision, reason: 'nothing was notified');
+    });
+
+    test('a batch that fails mid-apply does not flush its touches later', () {
+      final two = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIndex(),
+        priceIndex(),
+      ]);
+      final store = newStore(two.indexes);
+      final plan = store
+          .query<Product>(two)
+          .where(ProductFields.name.equals('A'))
+          .plan;
+      final runs = track(() => store.watchPlan(plan));
+      expect(runs.count, 1);
+      expect(
+        () => store.batch((batch) {
+          batch.upsert<Product>(two, product('p1', name: 'A', price: 1.0));
+          batch.upsert<Product>(
+            two,
+            product('p2', name: 'B', price: double.nan),
+          );
+        }),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(runs.count, 1, reason: 'a failed batch notifies nothing');
+      store.upsert<Product>(two, product('p3', name: 'C', price: 2.0));
+      expect(
+        runs.count,
+        1,
+        reason:
+            'touches queued by the failed batch must not flush later as '
+            'spurious notifications',
+      );
+    });
+
     test('a descriptor hot-swapped in populates from the stored rows', () {
       final plain = ZfaStore(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
