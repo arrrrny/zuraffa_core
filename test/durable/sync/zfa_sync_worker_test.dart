@@ -607,6 +607,36 @@ void main() {
     });
 
     test(
+      'two listeners on one drain both fire, in registration order',
+      () async {
+        final outbox = newOutbox(
+          RecordingOutboxStorage(InMemoryOutboxStorage()),
+        );
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'title': 'R'}),
+          },
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+        final fired = <String>[];
+        addTearDown(worker.onConflict((_) => fired.add('first')));
+        addTearDown(worker.onConflict((_) => fired.add('second')));
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'r1',
+        );
+
+        await worker.tick();
+        expect(fired, <String>['first', 'second']);
+      },
+    );
+
+    test(
       'a listener that unsubscribes inside its callback does not disturb the '
       'walk: the second listener still fires, and both rules hold next tick',
       () async {
