@@ -1,3 +1,23 @@
+## [8.0.0-dev.25] - 2026-12-11
+
+### Changed
+
+- **The descriptor's index declaration is zorphy's (#996, zorphy 3.5.0).**
+  `ZorphyEntityDescriptor.indexes` now answers the declaration, so the kernel
+  declares no sibling: `ZfaStoreIndex` is an alias of `ZorphyIndex`, the tuple
+  helpers a store reads move to `ZfaStoreIndexTuple`, and `zfaStoreIndex` is the
+  one constructor that refuses an empty field list and names the index after its
+  joined pointers. `ZfaIndexedDescriptor` is gone with the opt-in it existed for
+  — a descriptor that declares nothing answers an empty list, so the planner and
+  the store read `indexes` directly instead of skipping a descriptor that never
+  opted in.
+- **A staged batch keeps the index handles it was staged with.** Operations are
+  staged through a descriptor whose entity type is concrete but applied through
+  the base one; rebuilding the handles at apply time widened the index's field
+  accessors to `ZorphyEntityBase` and the runtime rejected the covariant read.
+- `zorphy` and `zorphy_annotation` are pinned to `^3.5.0`, the line whose patch
+  API the generated codecs call (`PatchValue.changedPaths`, #1001).
+
 ## [8.0.0-dev.24] - 2026-12-11
 
 ### Added
