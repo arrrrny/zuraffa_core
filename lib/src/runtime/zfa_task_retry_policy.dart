@@ -80,7 +80,7 @@ final class ZfaTaskRetryPolicy {
     final scheduled = backoff(attempt);
     final cap = maxDelay;
     final capped = cap != null && scheduled > cap ? cap : scheduled;
-    if (jitter <= 0 || capped == Duration.zero) return capped;
+    if (jitter == 0 || capped == Duration.zero) return capped;
     final fraction = _jitterSeed(taskId, attempt) / _seedMask;
     final micros = capped.inMicroseconds * (1 + jitter * (fraction * 2 - 1));
     return Duration(microseconds: micros.round());

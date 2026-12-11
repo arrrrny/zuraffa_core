@@ -67,7 +67,7 @@ lib/src/runtime/state/async_slice.dart 30
 lib/src/runtime/state/zfa_feature_state.dart 4
 lib/src/runtime/usecase/zfa_usecase.dart 27
 lib/src/runtime/zfa_pool.dart 30
-lib/src/runtime/zfa_task_retry_policy.dart 29
+lib/src/runtime/zfa_task_retry_policy.dart 32
 lib/src/testing/conformance/harness.dart 13
 lib/src/testing/conformance/idempotency/committed_records.dart 32
 lib/src/testing/conformance/idempotency/lease_acquisition.dart 31
@@ -75,7 +75,7 @@ lib/src/testing/conformance/idempotency/lease_ownership.dart 56
 lib/src/testing/conformance/idempotency_suite.dart 2
 lib/src/testing/conformance/journal_suite.dart 28
 lib/src/testing/conformance/outbox_suite.dart 64
-lib/src/testing/conformance/store_adapter_suite.dart 56
+lib/src/testing/conformance/store_adapter_suite.dart 62
 lib/src/testing/conformance/task_suite.dart 62
 lib/src/testing/storage_conformance_suites.dart 0
 lib/testing.dart 2

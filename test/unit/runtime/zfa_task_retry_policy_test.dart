@@ -156,6 +156,19 @@ void main() {
       );
     });
 
+    test('zero jitter is exact where a double is not', () {
+      // 2^53 + 1 microseconds is the first duration a double cannot hold:
+      // routing it through `x * 1.0` rounds it down. Zero jitter must be a
+      // no-op on the scheduled duration, never a round trip through a double.
+      const scheduled = Duration(microseconds: 9007199254740993);
+      final policy = ZfaTaskRetryPolicy(
+        maxAttempts: 3,
+        backoff: (_) => scheduled,
+        jitter: 0,
+      );
+      expect(policy.delayFor(attempt: 1, taskId: 't'), scheduled);
+    });
+
     test('jitter outside 0..1 is refused, the boundaries are accepted', () {
       ZfaTaskRetryPolicy withJitter(double jitter) => ZfaTaskRetryPolicy(
         maxAttempts: 1,
