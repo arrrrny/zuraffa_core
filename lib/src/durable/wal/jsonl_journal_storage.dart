@@ -12,6 +12,19 @@ import 'zfa_wal_journal.dart';
 /// segment over its own file system, a test supplies [InMemoryJournalSegment].
 /// One segment is one journal, and a fresh [JsonlJournalStorage] over the same
 /// segment reopens the same journal.
+///
+/// The journal's crash safety rests on two assumptions a host implementation
+/// must keep:
+/// - [writeBytes] persists in order: a torn write may leave only a prefix of
+///   the new bytes, never a later byte without the earlier ones. Replay
+///   discards an unterminated tail on that premise; a non-atomic replace that
+///   reorders bytes would lose complete records, not just the tail.
+/// - One writer owns a segment at a time. The journal appends and commits with
+///   read-modify-write, so a second concurrent writer would lose updates.
+///
+/// The segment is intentionally whole-file: every append reads and rewrites
+/// it, so journaling n records costs O(n²) bytes copied. Compaction is what
+/// keeps that cost bounded.
 abstract interface class ZfaJournalSegment {
   /// The whole segment, exactly as persisted.
   Future<List<int>> readBytes();
@@ -162,14 +175,10 @@ final class JsonlJournalStorage implements ZfaJournalStorage {
     if (lastLineFeed < 0) {
       return const _JournalContents(<ZfaWalRecord>[], 0);
     }
-    final text = utf8.decode(
-      bytes.sublist(0, lastLineFeed),
-      allowMalformed: true,
-    );
     final records = <String, ZfaWalRecord>{};
     var maxSequence = 0;
     var lineNumber = 0;
-    for (final line in text.split('\n')) {
+    for (final line in _decodeLines(bytes, lastLineFeed)) {
       lineNumber += 1;
       if (line.isEmpty) {
         continue;
@@ -223,6 +232,34 @@ final class JsonlJournalStorage implements ZfaJournalStorage {
     );
   }
 
+  /// Decodes the complete lines in `bytes[0..end)` strictly.
+  ///
+  /// A line that is not valid UTF-8 is corruption, not a torn write: decoding
+  /// it malformed would let a damaged byte inside a JSON string survive as
+  /// U+FFFD and be read back as ALTERED data instead of failing closed. The
+  /// first such line throws with its line number and, when the damaged line
+  /// still exposes one, its record id.
+  List<String> _decodeLines(List<int> bytes, int end) {
+    final lines = <String>[];
+    var start = 0;
+    for (var index = 0; index <= end; index += 1) {
+      if (index < end && bytes[index] != _lineFeed) {
+        continue;
+      }
+      final lineBytes = bytes.sublist(start, index);
+      try {
+        lines.add(utf8.decode(lineBytes));
+      } on FormatException {
+        throw _corrupt(
+          lines.length + 1,
+          _recordIdIn(utf8.decode(lineBytes, allowMalformed: true)),
+        );
+      }
+      start = index + 1;
+    }
+    return lines;
+  }
+
   Object? _tryDecode(String line) {
     try {
       return jsonDecode(line);
@@ -232,6 +269,12 @@ final class JsonlJournalStorage implements ZfaJournalStorage {
   }
 
   /// The record id a line still exposes after its JSON stopped decoding.
+  ///
+  /// Best effort by design: it assumes the compact encoding `jsonEncode`
+  /// emits (`"recordId":"…"`, no spaces) and takes the FIRST match, so a line
+  /// whose top-level recordId is missing but whose nested payload carries one
+  /// may report the nested id. It only enriches an error message; nothing
+  /// keys off it.
   String? _recordIdIn(String line) =>
       RegExp(r'"recordId":"([^"]+)"').firstMatch(line)?.group(1);
 

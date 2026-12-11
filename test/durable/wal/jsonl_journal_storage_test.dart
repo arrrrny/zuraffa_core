@@ -140,6 +140,30 @@ void main() {
       },
     );
 
+    test(
+      'a committed record retained by compaction stays committed after reopen',
+      () async {
+        final segment = InMemoryJournalSegment();
+        final storage = JsonlJournalStorage(segment);
+        final first = _record(1);
+        final second = _record(2, digest: 'e');
+        final third = _record(3, digest: 'f');
+        await storage.append(first);
+        await storage.append(second);
+        await storage.append(third);
+        await storage.markCommitted(third.recordId);
+        await storage.compactThrough(1);
+        // A reopen must still see r3 committed: compaction rewrites retained
+        // records, so their status has to survive the rewrite.
+        final reader = JsonlJournalStorage(segment);
+        expect(await reader.readAll(), <ZfaWalRecord>[
+          second,
+          third.copyWith(status: ZfaWalStatus.committed),
+        ]);
+        expect(await reader.readUncommitted(), <ZfaWalRecord>[second]);
+      },
+    );
+
     test('a segment with no complete line reads as empty', () async {
       final storage = JsonlJournalStorage(
         InMemoryJournalSegment(utf8.encode('{"kind":')),
@@ -362,6 +386,32 @@ void main() {
           InMemoryJournalSegment(<int>[0xFF, 0x0A]),
         );
         await expectLater(storage.readAll(), throwsA(isA<StorageFailure>()));
+      },
+    );
+
+    test(
+      'invalid UTF-8 inside a JSON string is corruption, not altered data',
+      () async {
+        // 0xFF inside the note string decodes to U+FFFD under allowMalformed,
+        // leaving valid JSON: the payload would read back altered instead of
+        // failing closed.
+        final storage = JsonlJournalStorage(
+          InMemoryJournalSegment(<int>[
+            ...utf8.encode('{"kind":"meta","maxSequence":1,"note":"'),
+            0xFF,
+            ...utf8.encode('"}\n'),
+          ]),
+        );
+        await expectLater(
+          storage.readAll(),
+          throwsA(
+            isA<StorageFailure>().having(
+              (StorageFailure failure) => failure.message,
+              'message',
+              contains('line 1'),
+            ),
+          ),
+        );
       },
     );
   });
