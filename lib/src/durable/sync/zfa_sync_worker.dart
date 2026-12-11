@@ -297,7 +297,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
               await _outbox.retire(value);
           }
         }
-        // The clean keys were pushed and retired; every conflict is the
+        // Any clean keys were pushed and retired; every conflict is the
         // outcome the caller gets beside them, not a failure of the drain.
         return Result<ZfaSyncTick<T, K>, AppFailure>.ok(
           ZfaSyncTick<T, K>(pushed: value.patches, conflicts: value.conflicts),
