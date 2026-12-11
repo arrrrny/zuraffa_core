@@ -107,6 +107,41 @@ void main() {
       );
     });
 
+    test('a refused child key names the exact rule it breaks', () {
+      // The message is the whole diagnostic: a bare ArgumentError tells the
+      // caller nothing about which key shape is refused or why the id would be
+      // ambiguous, so the sentence itself is pinned rather than its type.
+      ZfaTask<int, int> half(String childKey) => ZfaTask<int, int>(
+        name: 'Half',
+        version: 1,
+        input: 1,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: const <ZfaTaskPhase<Object?, Object?>>[],
+        parentId: 'parent',
+        childKey: childKey,
+      );
+      Object? refusal(String childKey) {
+        try {
+          half(childKey);
+        } on ArgumentError catch (error) {
+          return error;
+        }
+        return fail('the constructor must refuse childKey "$childKey"');
+      }
+
+      expect(
+        (refusal('')! as ArgumentError).message,
+        'a child task needs a non-empty childKey',
+      );
+      expect(
+        (refusal('a/b')! as ArgumentError).message,
+        'must not contain "/": the child id is "<parentId>/<childKey>" and '
+        'a slash makes it ambiguous with a nested child',
+      );
+    });
+
     test(
       'a child key containing "/" is refused, not silently ambiguous',
       () async {
@@ -152,6 +187,13 @@ void main() {
 
         expect(outcomes.single.result.isErr, isTrue);
         expect(outcomes.single.result.errorOrNull!.code, 'child_key_invalid');
+        expect(
+          outcomes.single.result.errorOrNull!.message,
+          'Child record "Parent@v1#{}/a/b" carries childKey "a/b", which is '
+          'not one id segment '
+          '--> fix: use a childKey without "/" so a nested child cannot '
+          'share the record.',
+        );
       },
     );
 
