@@ -181,6 +181,23 @@ void runOutboxStorageConformanceSuite<B>({
       await storage.upsert(queued);
       await storage.upsert(sibling);
 
+      // The stored rows carry the fixture's own fields: a backend that
+      // normalises a request id or drops the creation instant still
+      // round-trips against the record it was handed, so each field is read
+      // back and compared to a literal rather than to the fixture itself.
+      final storedQueued = await storage.findByKey(
+        'Order',
+        const <String, Object?>{'tenantId': 't1', 'id': 'ord1'},
+      );
+      harness.expectEqual(storedQueued!.requestId, 'req-key');
+      final storedSibling = await storage.findByKey(
+        'Order',
+        const <String, Object?>{'tenantId': 't1', 'id': 'ord2'},
+      );
+      harness.expectEqual(storedSibling!.entryId, 'keyed-sibling');
+      harness.expectEqual(storedSibling.requestId, 'req-sibling');
+      harness.expectEqual(storedSibling.createdAtMillis, 10);
+
       // The same key spelled with its fields in the other order is the same
       // key: the lookup is a set comparison, so key-map order cannot miss it.
       harness.expectEqual(
@@ -249,6 +266,13 @@ void runOutboxStorageConformanceSuite<B>({
       );
       await storage.upsert(first);
       await storage.upsert(second);
+      harness.expectEqual(
+        (await storage.findByKey('Order', const <String, Object?>{
+          'id': 'ord2',
+        }))!.nextRetryAtMillis,
+        100,
+        reason: 'the queued instant is the fixture literal, not a default',
+      );
 
       // The entry an enqueue queues AFTER the stamp named its ids is not one of
       // them: the stamp must leave it untouched instead of reaching it.
@@ -266,8 +290,16 @@ void runOutboxStorageConformanceSuite<B>({
       // `stamp-unknown` sits BETWEEN two queued ids: an id the backend does not
       // hold is skipped and the iteration continues, never created — and never a
       // reason to stop stamping the ids that follow it.
+      // The id list IS the probe: an id the backend does not hold sits between
+      // two it does, so the list is named and pinned instead of inline.
+      const stampedIds = <String>['stamp1', 'stamp-unknown', 'stamp2'];
+      harness.expectEqual(stampedIds, <String>[
+        'stamp1',
+        'stamp-unknown',
+        'stamp2',
+      ]);
       await storage.stampAttempt(
-        const <String>['stamp1', 'stamp-unknown', 'stamp2'],
+        stampedIds,
         attemptDelta: 1,
         nextRetryAtMillis: 900,
         lastError: 'offline',
