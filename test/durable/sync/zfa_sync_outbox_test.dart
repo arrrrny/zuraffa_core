@@ -661,33 +661,32 @@ void main() {
       },
     );
 
-    test(
-      'flush retires the clean keys and answers the first conflict',
-      () async {
-        final storage = InMemoryOutboxStorage();
-        final outbox = newOutbox(storage: storage);
-        await outbox.enqueue(
-          'd1',
-          const DocPatch(<String, Object?>{'title': 'A'}),
-          requestId: 'req-1',
-        );
-        await outbox.enqueue(
-          'd2',
-          const DocPatch(<String, Object?>{'title': 'L'}),
-          requestId: 'req-2',
-        );
+    test('flush keeps the whole queue when the drain carries a conflict and '
+        'answers the first conflict', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'req-2',
+      );
 
-        final flushed = await outbox.flush(<String, ZorphyPatch<Doc>>{
-          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
-        });
-        final failure = errFailure(flushed);
-        expect(failure, isA<ConflictFailure>());
-        expect(failure.code, 'sync.conflict');
-        // The clean key was retired by the flush; the conflicting one stays
-        // queued for a later retry.
-        expect(await outbox.pendingKeys, <String>['d2']);
-      },
-    );
+      final flushed = await outbox.flush(<String, ZorphyPatch<Doc>>{
+        'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+      });
+      final failure = errFailure(flushed);
+      expect(failure, isA<ConflictFailure>());
+      expect(failure.code, 'sync.conflict');
+      // Nothing was retired: d1's patch never reached the caller on the Err,
+      // so marking it delivered would silently drop that edit. Both keys
+      // stay queued for the next flush to re-resolve.
+      expect(await outbox.pendingKeys, <String>['d1', 'd2']);
+    });
 
     test('localWins resolves a divergent key with the local value', () async {
       final outbox = newOutbox(strategy: ZfaConflictStrategy.localWins);

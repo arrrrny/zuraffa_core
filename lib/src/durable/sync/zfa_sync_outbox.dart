@@ -510,26 +510,33 @@ List<String> _divergentPaths<T>(ZorphyPatch<T> local, ZorphyPatch<T> remote) {
 ///
 /// The merge is pure and reflection-free: it reads only the patches' changed
 /// paths, their wire values, and their composition.
-Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
+///
+/// The failure type is [ConflictFailure], not the wider [AppFailure]: a
+/// divergent overlap is the only way this merge can fail, and saying so in the
+/// signature means a caller cannot misclassify some future error as a conflict
+/// with an empty path list.
+Result<ZorphyPatch<T>, ConflictFailure> zfaMergeThreeWay<T>({
   required ZorphyPatch<T> local,
   required ZorphyPatch<T> remote,
   ZfaConflictStrategy strategy = ZfaConflictStrategy.failOnConflict,
 }) {
   final divergent = _divergentPaths(local, remote);
   if (divergent.isEmpty) {
-    return Result<ZorphyPatch<T>, AppFailure>.ok(local.composePatches(remote));
+    return Result<ZorphyPatch<T>, ConflictFailure>.ok(
+      local.composePatches(remote),
+    );
   }
   switch (strategy) {
     case ZfaConflictStrategy.localWins:
-      return Result<ZorphyPatch<T>, AppFailure>.ok(
+      return Result<ZorphyPatch<T>, ConflictFailure>.ok(
         remote.composePatches(local),
       );
     case ZfaConflictStrategy.remoteWins:
-      return Result<ZorphyPatch<T>, AppFailure>.ok(
+      return Result<ZorphyPatch<T>, ConflictFailure>.ok(
         local.composePatches(remote),
       );
     case ZfaConflictStrategy.failOnConflict:
-      return Result<ZorphyPatch<T>, AppFailure>.err(
+      return Result<ZorphyPatch<T>, ConflictFailure>.err(
         ConflictFailure.fromTrusted(
           message: 'Three-way merge conflict on: ${divergent.join(', ')}',
           code: 'sync.conflict',
@@ -730,9 +737,11 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// [remotePatches] maps a key to the patch the server applied since the
   /// shared base; a key absent from it is treated as untouched remotely. A
   /// codec boundary error is atomic: it returns an `Err` and keeps the whole
-  /// queue for a later retry. A `failOnConflict` conflict is not: the clean
-  /// keys are retired, the conflicting keys stay queued, and the first
-  /// conflict's typed failure is returned.
+  /// queue for a later retry. A `failOnConflict` conflict keeps the whole queue
+  /// too: the first conflict's typed failure is returned, and the clean keys
+  /// stay queued beside the conflicting ones, because their patches never reach
+  /// the caller on an `Err` and retiring them would mark edits delivered that
+  /// nobody received.
   ///
   /// [dueAtMillis] is the one exception to "every queued patch": when it is
   /// given, only the entries due at that instant are drained — through
@@ -760,13 +769,16 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     );
     switch (resolution) {
       case Ok<ZfaOutboxDrain<T, K>, AppFailure>(:final value):
-        await retire(value);
         final conflicts = value.conflicts;
         if (conflicts.isNotEmpty) {
+          // Nothing is retired: the clean patches never reach the caller on the
+          // `Err` below, so retiring them would drop every edit they carry. The
+          // whole batch stays queued and the next flush re-resolves it.
           return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
             conflicts.first.failure,
           );
         }
+        await retire(value);
         return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
       case Err<ZfaOutboxDrain<T, K>, AppFailure>(:final failure):
         return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
@@ -824,17 +836,21 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
           strategy: _conflictStrategy,
         );
         switch (outcome) {
-          case Ok<ZorphyPatch<T>, AppFailure>(:final value):
+          case Ok<ZorphyPatch<T>, ConflictFailure>(:final value):
             resolved = value;
-          case Err<ZorphyPatch<T>, AppFailure>():
-            // The merge only fails on a `failOnConflict` divergence: keep the
-            // entry queued (it is not added to `resolvedEntries`) and report
-            // the conflict beside the drain instead of aborting the batch.
+          case Err<ZorphyPatch<T>, ConflictFailure>():
+            // The merge's only failure is a conflict, and the signature says
+            // so, so nothing else can be misreported here: keep the entry
+            // queued (it is not added to `resolvedEntries`) and report the
+            // conflict beside the drain instead of aborting the batch.
             conflicts.add(
               ZfaSyncConflict<T, K>(
                 key: key,
                 local: local,
                 remote: theirPatch,
+                // Recomputed from the two patches: the merge's failure carries
+                // the pointers only inside its message, and parsing a message
+                // back is exactly what `ZfaSyncConflict` exists to avoid.
                 conflictingPaths: List<String>.unmodifiable(
                   _divergentPaths(local, theirPatch),
                 ),
