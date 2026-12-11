@@ -194,6 +194,64 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       await subscription.cancel();
     });
 
+    // Index cases (ZFC-A2, #236): a query that is answered from an index the
+    // adapter maintains must agree with a plain scan of the same rows, at every
+    // mutation. A stale index (a patch that moved a tuple but did not update
+    // it, a delete that left its key behind) shows up here as a disagreement,
+    // for the in-memory store and for any persisted adapter alike.
+    harness.test('query agrees with a scan after patch and delete', () async {
+      final adapter = create();
+      final first = buildEntity(0);
+      final second = buildEntity(1);
+      final filter = buildFilter(first);
+
+      Future<void> assertAgrees(String stage) async {
+        final all = _value(harness, await adapter.readAll(), 'readAll');
+        harness.expectEqual(
+          sorted(adapter, adapter.query(where: filter).all()),
+          sorted(adapter, all.where(filter.matches)),
+          reason: 'the query must agree with a scan at $stage',
+        );
+      }
+
+      await adapter.upsert(first);
+      await adapter.upsert(second);
+      await assertAgrees('seed');
+
+      final key = adapter.descriptor.zfaPrincipalKeyOf(first);
+      await adapter.patch(key, buildPatch(first));
+      await assertAgrees('patch');
+
+      await adapter.delete(key);
+      await assertAgrees('delete');
+    });
+
+    harness.test('watch agrees with a scan across mutations', () async {
+      final adapter = create();
+      final first = buildEntity(0);
+      final second = buildEntity(1);
+      final filter = buildFilter(first);
+      await adapter.upsert(first);
+      await adapter.upsert(second);
+
+      final events = <List<T>>[];
+      final subscription = adapter.watch(where: filter).listen(events.add);
+      await adapter.patch(
+        adapter.descriptor.zfaPrincipalKeyOf(second),
+        buildPatch(second),
+      );
+      await adapter.delete(adapter.descriptor.zfaPrincipalKeyOf(first));
+      final _ = await Future<void>.delayed(Duration.zero);
+
+      final all = _value(harness, await adapter.readAll(), 'readAll');
+      harness.expectEqual(
+        sorted(adapter, events.last),
+        sorted(adapter, all.where(filter.matches)),
+        reason: 'the last watch emission must agree with the current scan',
+      );
+      await subscription.cancel();
+    });
+
     harness.test('dispose completes and is idempotent', () async {
       final adapter = create();
       await adapter.dispose();

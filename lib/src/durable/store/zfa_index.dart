@@ -1,0 +1,314 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import 'zfa_principal_key.dart';
+
+/// The kernel half of the store index contract (ZFC-A2, #236).
+///
+/// `zorphy_annotation` does not yet expose indexes on
+/// [ZorphyEntityDescriptor] (the paired zorphy issue owns the descriptor half),
+/// so a descriptor opts in by implementing this interface beside it:
+///
+/// ```dart
+/// final class ListingDescriptor
+///     implements ZorphyEntityDescriptor<Listing>, ZfaIndexedDescriptor<Listing> {
+///   @override
+///   List<ZfaStoreIndex<Listing>> get indexes => <ZfaStoreIndex<Listing>>[
+///     ZfaStoreIndex<Listing>(
+///       fields: <ZorphyField<Listing, Object?>>[
+///         ListingFields.sellerId.asObject,
+///         ListingFields.sku.asObject,
+///       ],
+///     ),
+///   ];
+/// }
+/// ```
+///
+/// A [ZfaStore] maintains every declared index for its type on each mutation,
+/// and a [ZfaQuery] plans against them instead of always scanning. When the
+/// zorphy half lands, its `indexes` list feeds this same seam.
+abstract interface class ZfaIndexedDescriptor<T extends ZorphyEntityBase>
+    implements ZorphyEntityDescriptor<T> {
+  /// The indexes declared over this entity type, in declaration order.
+  List<ZfaStoreIndex<T>> get indexes;
+}
+
+/// One declared index over an entity type: an ordered tuple of fields, and
+/// whether the tuple is unique.
+///
+/// The tuple is encoded with [zfaCanonicalKeyText] component by component (see
+/// [zfaIndexTupleKey]), so it is stable across insertion order and process and
+/// a leading-prefix lookup is a plain text-prefix test.
+final class ZfaStoreIndex<T extends ZorphyEntityBase> {
+  /// Creates an index over [fields] (in order), unique when [unique] is set.
+  ///
+  /// Throws an [ArgumentError] for an empty field list: an index with no
+  /// component selects nothing, and treating it as "equality on every
+  /// component" would make it match every entity.
+  ZfaStoreIndex({
+    required List<ZorphyField<T, Object?>> fields,
+    this.unique = false,
+  }) : fields = List<ZorphyField<T, Object?>>.unmodifiable(fields) {
+    if (this.fields.isEmpty) {
+      throw ArgumentError.value(
+        fields,
+        'fields',
+        'An index needs at least one field',
+      );
+    }
+  }
+
+  /// The indexed fields, in tuple order.
+  final List<ZorphyField<T, Object?>> fields;
+
+  /// Whether the tuple is unique. A unique index is preferred by the planner
+  /// when two indexes are equally selective.
+  final bool unique;
+
+  /// Stable identity of this index within its type: the field pointers joined.
+  String get name => fields.map((field) => field.pointer).join('+');
+
+  /// The JSON pointers this index is built from.
+  Set<String> get paths => <String>{for (final field in fields) field.pointer};
+
+  /// The tuple of [entity] as raw values, in field order.
+  List<Object?> valuesOf(T entity) => <Object?>[
+    for (final field in fields) field.get(entity),
+  ];
+
+  /// The canonical text of [entity]'s tuple.
+  String tupleOf(T entity) => zfaIndexTupleKey(valuesOf(entity));
+}
+
+/// The canonical text of one index tuple.
+///
+/// Each component is rendered by [zfaCanonicalKeyText] and the components are
+/// joined by a NUL. A canonical text never contains a raw NUL (a string is
+/// JSON-encoded, so a NUL in a value is escaped), so the join is injective: two
+/// different tuples can never share a text, and a leading-prefix lookup is a
+/// plain [String.startsWith] on the [zfaIndexPrefixKey] form.
+String zfaIndexTupleKey(List<Object?> values) =>
+    values.map(zfaCanonicalKeyText).join('\u0000');
+
+/// The text every tuple beginning with [values] starts with.
+String zfaIndexPrefixKey(List<Object?> values) =>
+    '${zfaIndexTupleKey(values)}\u0000';
+
+/// How a query reaches its candidates through an index.
+enum ZfaIndexPlanKind {
+  /// Every index component is constrained by an equality.
+  equality,
+
+  /// A leading run of components is constrained by equalities.
+  prefix,
+
+  /// The first component is constrained by a range.
+  range,
+}
+
+/// How a [ZfaQuery] is evaluated: through an index, or by scanning its type.
+///
+/// A query with no usable index keeps the scan and says so in [describe], so a
+/// missing index is visible rather than merely slow.
+final class ZfaQueryPlan<T extends ZorphyEntityBase> {
+  /// The plan for a query with no usable index: every entity of the type is a
+  /// candidate and the filter runs on all of them.
+  const ZfaQueryPlan.scan(this.descriptor)
+    : index = null,
+      kind = null,
+      values = const <Object?>[],
+      _lower = null,
+      _upper = null;
+
+  const ZfaQueryPlan._index(this.descriptor, this.index, this.kind, this.values)
+    : _lower = null,
+      _upper = null;
+
+  const ZfaQueryPlan._range(
+    this.descriptor,
+    this.index,
+    this._lower,
+    this._upper,
+  ) : kind = ZfaIndexPlanKind.range,
+      values = const <Object?>[];
+
+  /// The descriptor whose type this plan reads.
+  final ZorphyEntityDescriptor<T> descriptor;
+
+  /// The index this plan uses, or `null` for a scan.
+  final ZfaStoreIndex<T>? index;
+
+  /// The kind of index use, or `null` for a scan.
+  final ZfaIndexPlanKind? kind;
+
+  /// The equality values constraining the leading components (a full tuple for
+  /// [ZfaIndexPlanKind.equality], the prefix for [ZfaIndexPlanKind.prefix]).
+  final List<Object?> values;
+
+  final _Bound? _lower;
+  final _Bound? _upper;
+
+  /// Whether this plan falls back to a full scan.
+  bool get isScan => index == null;
+
+  /// How selective this plan is; the planner keeps the highest score.
+  ///
+  /// The kind dominates (a full equality beats a prefix beats a range), then
+  /// the number of constrained components, then uniqueness.
+  int get score {
+    final base = switch (kind!) {
+      ZfaIndexPlanKind.equality => 300,
+      ZfaIndexPlanKind.prefix => 200,
+      ZfaIndexPlanKind.range => 100,
+    };
+    return base + values.length * 10 + (index!.unique ? 1 : 0);
+  }
+
+  /// A one-line account of the plan, naming the index or stating the scan.
+  String describe() {
+    final used = index;
+    if (used == null) return 'scan';
+    final fields = used.fields.map((field) => field.name).join(', ');
+    return 'index $fields (${kind!.name})';
+  }
+
+  @override
+  String toString() => describe();
+
+  /// Whether [value] satisfies this plan's range bounds.
+  ///
+  /// Always `true` for a non-range plan. An incomparable value never satisfies
+  /// a bound, matching [ZorphyFilter]'s ordering semantics (a `null` is
+  /// absence, not a value that compares equal to the bound).
+  bool acceptsRangeValue(Object? value) {
+    final lower = _lower;
+    if (lower != null) {
+      final order = _compareValues(value, lower.value);
+      if (order == null) return false;
+      if (lower.inclusive ? order < 0 : order <= 0) return false;
+    }
+    final upper = _upper;
+    if (upper != null) {
+      final order = _compareValues(value, upper.value);
+      if (order == null) return false;
+      if (upper.inclusive ? order > 0 : order >= 0) return false;
+    }
+    return true;
+  }
+}
+
+/// Plans [filter] over [descriptor]'s declared indexes.
+///
+/// The most selective usable index wins: a full equality first, then an
+/// equality on a leading prefix, then a range on the first component. With no
+/// filter, no declared index or no usable constraint, the answer is a scan.
+ZfaQueryPlan<T> zfaPlanQuery<T extends ZorphyEntityBase>(
+  ZorphyEntityDescriptor<T> descriptor,
+  ZorphyFilter<T>? filter,
+) {
+  final indexes = descriptor is ZfaIndexedDescriptor<T>
+      ? descriptor.indexes
+      : <ZfaStoreIndex<T>>[];
+  if (filter == null || indexes.isEmpty) {
+    return ZfaQueryPlan<T>.scan(descriptor);
+  }
+  final constraints = _Constraints<T>.of(filter);
+  ZfaQueryPlan<T>? best;
+  for (final index in indexes) {
+    final plan = constraints._planFor(descriptor, index);
+    if (plan == null) continue;
+    if (best == null || plan.score > best.score) best = plan;
+  }
+  return best ?? ZfaQueryPlan<T>.scan(descriptor);
+}
+
+/// The equality and range constraints a filter states.
+final class _Constraints<T extends ZorphyEntityBase> {
+  _Constraints(this.equals, this.lower, this.upper);
+
+  factory _Constraints.of(ZorphyFilter<T> filter) {
+    final equals = <String, Object?>{};
+    final lower = <String, _Bound>{};
+    final upper = <String, _Bound>{};
+    void walk(ZorphyFilter<T> filter) {
+      if (filter is ZorphyAnd<T>) {
+        for (final child in filter.filters) {
+          walk(child);
+        }
+      } else if (filter is ZorphyEquals<T, Object?>) {
+        equals[filter.field.pointer] = filter.value;
+      } else if (filter is ZorphyGreaterThan<T, Object?>) {
+        lower[filter.field.pointer] = _Bound(filter.value, inclusive: false);
+      } else if (filter is ZorphyGreaterThanOrEqual<T, Object?>) {
+        lower[filter.field.pointer] = _Bound(filter.value, inclusive: true);
+      } else if (filter is ZorphyLessThan<T, Object?>) {
+        upper[filter.field.pointer] = _Bound(filter.value, inclusive: false);
+      } else if (filter is ZorphyLessThanOrEqual<T, Object?>) {
+        upper[filter.field.pointer] = _Bound(filter.value, inclusive: true);
+      }
+    }
+
+    walk(filter);
+    return _Constraints<T>(equals, lower, upper);
+  }
+
+  final Map<String, Object?> equals;
+  final Map<String, _Bound> lower;
+  final Map<String, _Bound> upper;
+
+  ZfaQueryPlan<T>? _planFor(
+    ZorphyEntityDescriptor<T> descriptor,
+    ZfaStoreIndex<T> index,
+  ) {
+    final equalityValues = <Object?>[];
+    for (final field in index.fields) {
+      if (!equals.containsKey(field.pointer)) break;
+      equalityValues.add(equals[field.pointer]);
+    }
+    if (equalityValues.length == index.fields.length) {
+      return ZfaQueryPlan<T>._index(
+        descriptor,
+        index,
+        ZfaIndexPlanKind.equality,
+        List<Object?>.unmodifiable(equalityValues),
+      );
+    }
+    if (equalityValues.isNotEmpty) {
+      return ZfaQueryPlan<T>._index(
+        descriptor,
+        index,
+        ZfaIndexPlanKind.prefix,
+        List<Object?>.unmodifiable(equalityValues),
+      );
+    }
+    final pointer = index.fields.first.pointer;
+    final low = lower[pointer];
+    final high = upper[pointer];
+    if (low == null && high == null) return null;
+    return ZfaQueryPlan<T>._range(descriptor, index, low, high);
+  }
+}
+
+/// One open or closed end of a range plan.
+final class _Bound {
+  const _Bound(this.value, {required this.inclusive});
+
+  final Object? value;
+  final bool inclusive;
+}
+
+/// Both operands Comparable and comparable to each other: their ordering,
+/// otherwise `null`.
+///
+/// A `String` and an `int` are both [Comparable] yet `compareTo` throws on the
+/// mismatched pair, so the refusal is caught and answered as "no ordering" —
+/// the same meaning [ZorphyFilter] gives a value it cannot order: no match.
+int? _compareValues(Object? a, Object? b) {
+  if (a is Comparable && b is Comparable) {
+    try {
+      return a.compareTo(b);
+    } on TypeError {
+      return null;
+    }
+  }
+  return null;
+}
