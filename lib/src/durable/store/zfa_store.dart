@@ -273,6 +273,23 @@ final class ZfaStore {
     return ZfaWatch<List<T>>._(signal, effect);
   }
 
+  /// A cancellable watch over a value derived from this store.
+  ///
+  /// [read] computes the current value once, untracked. [tracked] recomputes
+  /// it inside the watch's effect, so it must read through the scoped store
+  /// apis ([readScoped], [watchCandidates], …) and never the store-wide
+  /// [revision] unless a store-wide subscription is what it wants. The
+  /// aggregate watches of a [ZfaQuery] ([ZfaQuery.watchFirst],
+  /// [ZfaQuery.watchCount], [ZfaQuery.watchExists]) are built on it.
+  ZfaWatch<R> watchValue<R>(R Function() read, R Function() tracked) {
+    _ensureOpen();
+    final signal = ZfaSignal<R>(_owner, read());
+    final effect = ZfaEffect(_owner, () {
+      signal.value = tracked();
+    });
+    return ZfaWatch<R>._(signal, effect);
+  }
+
   /// Subscribes the current reactive node to [descriptor]'s type revision.
   void subscribeType<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
@@ -280,29 +297,40 @@ final class ZfaStore {
     _typeRevisionFor(descriptor.typeName).value;
   }
 
-  /// The entities [plan] selects, without subscribing anything.
-  List<T> readCandidates<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) {
-    if (plan.isScan) return _rawReadAll<T>(plan.descriptor);
-    final keys = _candidateKeys(plan);
-    final rows = _data[_bucketKeyFor(plan.descriptor)];
-    final out = <T>[];
-    if (rows == null) return out;
-    for (final key in keys) {
-      final entity = rows[key];
-      if (entity is T) out.add(entity);
+  /// The entities [plan] selects, lazily, without subscribing anything.
+  ///
+  /// The candidate source every read builds on: a scan walks the buckets of
+  /// the plan's `typeName`, an index plan walks that index's candidate keys.
+  /// [readCandidates] materializes it; a query's aggregates consume it
+  /// without materializing a result list.
+  Iterable<T> candidatesOf<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) {
+    if (plan.isScan) {
+      final typeName = plan.descriptor.typeName;
+      return _data.entries
+          .where((entry) => entry.key.$1 == typeName)
+          .expand((entry) => entry.value.values)
+          .whereType<T>();
     }
-    return out;
+    final rows = _data[_bucketKeyFor(plan.descriptor)];
+    if (rows == null) return <T>[];
+    return _candidateKeys(plan).map((key) => rows[key]).whereType<T>();
   }
+
+  /// The entities [plan] selects, without subscribing anything.
+  List<T> readCandidates<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) =>
+      candidatesOf<T>(plan).toList(growable: true);
 
   /// The entities [plan] selects, subscribing the current reactive node to the
   /// scopes a mutation of which can change that set: the plan's index scope and
   /// every candidate key.
-  List<T> watchPlan<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) {
+  Iterable<T> watchCandidates<T extends ZorphyEntityBase>(
+    ZfaQueryPlan<T> plan,
+  ) {
     final descriptor = plan.descriptor;
     final bucket = _bucketKeyFor(descriptor);
     if (plan.isScan) {
       _typeRevisionFor(descriptor.typeName).value;
-      return _rawReadAll<T>(descriptor);
+      return candidatesOf<T>(plan);
     }
     final index = plan.index!;
     if (plan.kind == ZfaIndexPlanKind.equality) {
@@ -314,16 +342,15 @@ final class ZfaStore {
     } else {
       _indexRevisionFor(bucket, index.name).value;
     }
-    final rows = _data[bucket];
-    final out = <T>[];
-    if (rows == null) return out;
     for (final key in _candidateKeys(plan)) {
       _keyRevisionFor(bucket, key).value;
-      final entity = rows[key];
-      if (entity is T) out.add(entity);
     }
-    return out;
+    return candidatesOf<T>(plan);
   }
+
+  /// The entities [plan] selects, subscribing as [watchCandidates] does.
+  List<T> watchPlan<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) =>
+      watchCandidates<T>(plan).toList(growable: true);
 
   /// Applies [patch] to the entity stored under [key] and returns the result,
   /// or `null` when the type bucket or key is absent.
