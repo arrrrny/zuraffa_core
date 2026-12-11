@@ -61,13 +61,18 @@ final class ZfaReactionDeadLetterEntry {
 /// good (zuraffa_core#241).
 ///
 /// A hop is written once when it is not retried further, and removed once a
-/// replay succeeds, so a later [ZfaSupervisor.recover] can drive it exactly
-/// once.
+/// replay succeeds. Removal follows the replay, so a crash in between replays
+/// the hop again: recovery is at-least-once, and a runner must be idempotent on
+/// the entry it replays.
 abstract interface class ZfaReactionDeadLetter {
   /// Writes [entry] and answers its storage id.
   Future<String> write(ZfaReactionDeadLetterEntry entry);
 
   /// Every entry still waiting to be replayed, oldest first.
+  ///
+  /// The whole queue is materialized and decoded: a caller that needs only a
+  /// prefix still pays for every entry, so a very large queue is a cost a
+  /// bounded implementation would have to add to this port.
   Future<List<ZfaReactionDeadLetterEntry>> readAll();
 
   /// Removes the entry stored under [entryId] (a replay succeeded).

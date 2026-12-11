@@ -8,8 +8,10 @@ import '../wal/zfa_wal_journal.dart';
 /// One entry is one pending [ZfaWalRecord] under [recordIntentName]; the
 /// intent is persisted through the caller's [ZfaReactionIntentCodec], and the
 /// failure through its own generated wire codec. [remove] commits the record,
-/// which is what makes a replay exactly-once: a committed record is never read
-/// back.
+/// so a replayed entry is never read back. The removal follows the replay: a
+/// crash in between replays the hop again on the next
+/// [ZfaSupervisor.recover], so replay is at-least-once and the runner must be
+/// idempotent on the entry.
 final class ZfaWalReactionDeadLetter implements ZfaReactionDeadLetter {
   ZfaWalReactionDeadLetter(this.journal, {required this.intentCodec});
 
@@ -56,25 +58,43 @@ final class ZfaWalReactionDeadLetter implements ZfaReactionDeadLetter {
   /// Rebuilds one entry from its journaled [record].
   ///
   /// The WAL digest already proved the payload was not corrupted in flight; a
-  /// failure wire that still does not decode is reported as an
-  /// [AppFailure.unexpected] rather than thrown, so one bad record cannot stop
-  /// the replay of the others.
+  /// record that still does not decode (a legacy shape, a field of the wrong
+  /// type, an intent the codec refuses) is reported as an entry carrying an
+  /// [AppFailure.unexpected], never thrown, so one bad record cannot stop the
+  /// replay of the others. A field that cannot be read falls back to a safe
+  /// default (empty intent name, `null` intent, one attempt).
   ZfaReactionDeadLetterEntry _decode(ZfaWalRecord record) {
     final wire = record.wirePayload;
-    final intentName = wire['intentName']! as String;
-    return ZfaReactionDeadLetterEntry(
-      entryId: record.recordId,
-      intentName: intentName,
-      intent: intentCodec.decode(
-        intentName,
-        wire['intent']! as Map<String, Object?>,
-      ),
-      failure:
-          AppFailure.fromWire(wire['failure']! as Map<String, Object?>)
-              .valueOrNull ??
-          AppFailure.unexpected(message: 'corrupt reaction dead letter'),
-      reactionId: wire['reactionId'] as String?,
-      attempts: wire['attempts']! as int,
-    );
+    final intentName = wire['intentName'];
+    final reactionId = wire['reactionId'];
+    final attempts = wire['attempts'];
+    final name = intentName is String ? intentName : '';
+    final safeReactionId = reactionId is String ? reactionId : null;
+    final safeAttempts = attempts is int ? attempts : 1;
+    try {
+      return ZfaReactionDeadLetterEntry(
+        entryId: record.recordId,
+        intentName: name,
+        intent: intentCodec.decode(
+          name,
+          wire['intent']! as Map<String, Object?>,
+        ),
+        failure:
+            AppFailure.fromWire(wire['failure']! as Map<String, Object?>)
+                .valueOrNull ??
+            AppFailure.unexpected(message: 'corrupt reaction dead letter'),
+        reactionId: safeReactionId,
+        attempts: safeAttempts,
+      );
+    } on Object catch (error, stackTrace) {
+      return ZfaReactionDeadLetterEntry(
+        entryId: record.recordId,
+        intentName: name,
+        intent: null,
+        failure: AppFailure.from(error, stackTrace),
+        reactionId: safeReactionId,
+        attempts: safeAttempts,
+      );
+    }
   }
 }

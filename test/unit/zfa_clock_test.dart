@@ -6,9 +6,11 @@ void main() {
     test('sleep waits out the duration', () async {
       final stopwatch = Stopwatch()..start();
 
-      await const ZfaSystemClock().sleep(const Duration(milliseconds: 10));
+      await const ZfaSystemClock().sleep(const Duration(milliseconds: 25));
 
-      expect(stopwatch.elapsedMilliseconds, greaterThanOrEqualTo(5));
+      // A real sleep is timing-based by nature; the margin is wide enough that
+      // a fast host cannot pass it without actually waiting.
+      expect(stopwatch.elapsedMilliseconds, greaterThanOrEqualTo(15));
     });
   });
 

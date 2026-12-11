@@ -49,6 +49,7 @@ void main() {
       expect(report.failure, same(failure));
       expect(report.output, isNull);
       expect(report.failedHop!.attempts, 1);
+      expect(report.hasFailure, isTrue);
     });
 
     test('a root failure reports one hop with no reaction id', () async {
@@ -86,6 +87,7 @@ void main() {
       expect(report.failedIntent, isNull);
       expect(report.fired, hasLength(2));
       expect(report.fired.last.reactionId, 'reaction-0');
+      expect(report.hasFailure, isFalse);
     });
 
     test('the fired list is an unmodifiable snapshot', () async {
@@ -233,6 +235,24 @@ void main() {
         clock.elapsed,
         const Duration(seconds: 1),
         reason: 'only the wait between the two attempts is scheduled',
+      );
+    });
+
+    test('a retry policy must allow at least one attempt', () {
+      final bus = ZfaReactionBus();
+
+      expect(
+        () => bus.onSuccess<int, int>(
+          (n, _) => n + 1,
+          retryPolicy: const ZfaReactionRetryPolicy(maxAttempts: 0),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.name,
+            'name',
+            'retryPolicy.maxAttempts',
+          ),
+        ),
       );
     });
 

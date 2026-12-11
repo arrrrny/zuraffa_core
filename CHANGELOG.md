@@ -1,3 +1,14 @@
+## Unreleased
+
+### Breaking
+
+- **`ZfaClock` gains `sleep(Duration)` (#241).** The kernel clock seam now
+  waits out a retry backoff: a real clock delays, and a `ZfaVirtualClock`
+  advances simulated time instead. `ZfaClock` is exported from `runtime.dart`,
+  so every external implementer must add the member (`Future.delayed` is the
+  usual default). This lands on the `8.0.0-dev` line, where a breaking change
+  is allowed.
+
 ## 8.0.0-dev.23
 
 - **A retryable durable task failure retries instead of compensating (#240).**
@@ -112,8 +123,6 @@
   whose purpose is to free starved concurrency slots had itself been starved.
   `test/release/workflow_cron_test.dart` now fails on any cron that is not five
   fields, naming the file, line and expression.
-
-## Unreleased
 
 ## 8.0.0-dev.16
 

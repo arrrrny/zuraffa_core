@@ -1,6 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../reaction/zfa_wal_reaction_dead_letter.dart';
 import '../wal/zfa_wal_journal.dart';
 
 /// Journals intents in a WAL, runs them through registered use cases, and
@@ -147,9 +148,17 @@ final class ZfaSupervisor {
   /// (the crash-fence) before anything after it runs; a failing replay leaves
   /// its record pending and returns the failure. At most [recoveryBound]
   /// records are attempted per call.
+  ///
+  /// Records of [ZfaWalReactionDeadLetter.recordIntentName] are skipped: a
+  /// WAL-backed dead letter shares this journal, and its records are replayed
+  /// by [_recoverReactions], never by a use case (zuraffa_core#241).
   Future<Result<int, AppFailure>> _recoverJournal(ZfaContext context) async {
-    final pending = List<ZfaWalRecord>.of(await journal.readUncommitted())
-      ..sort((a, b) => a.sequence.compareTo(b.sequence));
+    final records = await journal.readUncommitted();
+    final pending = <ZfaWalRecord>[
+      for (final record in records)
+        if (record.intentName != ZfaWalReactionDeadLetter.recordIntentName)
+          record,
+    ]..sort((a, b) => a.sequence.compareTo(b.sequence));
     var replayed = 0;
     for (final record in pending.take(recoveryBound)) {
       if (!record.replaySafe) {
@@ -194,9 +203,18 @@ final class ZfaSupervisor {
   /// and removes each entry that replays, so a later sweep never runs it again
   /// (zuraffa_core#241).
   ///
-  /// The bound is [recoveryBound] per call, like the journal sweep. An
-  /// unregistered intent or a failing replay leaves its entry in place and
-  /// returns the failure.
+  /// The bound is [recoveryBound] per call, but [ZfaReactionDeadLetter.readAll]
+  /// materializes and decodes the whole queue: on a large dead-letter queue
+  /// every call pays for every entry, not only the bound. A bounded read would
+  /// have to be added to the port.
+  ///
+  /// Replay is **at-least-once**: an entry is removed only after its runner
+  /// succeeded, so a crash in between replays the hop again on the next call
+  /// and a runner must be idempotent on the entry it replays.
+  ///
+  /// The sweep is head-of-line: an unregistered intent or a failing replay
+  /// leaves its entry in place and returns the failure, so later entries wait
+  /// until the head entry replays or is removed.
   Future<Result<int, AppFailure>> _recoverReactions(
     ZfaContext context,
     int replayed,

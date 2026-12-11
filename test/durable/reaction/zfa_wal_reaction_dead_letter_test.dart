@@ -134,10 +134,40 @@ void main() {
         ),
       );
     });
+    test(
+      'a corrupt record decodes as an entry instead of aborting the read',
+      () async {
+        final journal = ZfaWalJournal(InMemoryJournalStorage());
+        final deadLetter = ZfaWalReactionDeadLetter(
+          journal,
+          intentCodec: _IntentCodec(),
+        );
+        await journal.appendWire(
+          intentName: ZfaWalReactionDeadLetter.recordIntentName,
+          wirePayload: <String, Object?>{
+            'intentName': 42,
+            'intent': 'not-a-map',
+            'failure': AppFailure.storage(message: 'disk').toWire(),
+            'attempts': 'many',
+          },
+        );
+        await deadLetter.write(_entry());
+
+        final entries = await deadLetter.readAll();
+
+        expect(entries, hasLength(2), reason: 'the good entry still reads');
+        expect(entries.first.intentName, '');
+        expect(entries.first.intent, isNull);
+        expect(entries.first.reactionId, isNull);
+        expect(entries.first.attempts, 1);
+        expect(entries.first.failure, isA<UnexpectedFailure>());
+        expect(entries.last.intent, const _Intent('a'));
+      },
+    );
   });
 
   group('ZfaSupervisor reaction recovery', () {
-    test('recover replays a dead-lettered hop exactly once', () async {
+    test('recover replays a dead-lettered hop and removes it', () async {
       final deadLetter = InMemoryReactionDeadLetter();
       final replayed = <Object?>[];
       final supervisor =
@@ -162,6 +192,34 @@ void main() {
       expect(second.valueOrNull, 0);
       expect(replayed, hasLength(1), reason: 'a replayed entry is removed');
     });
+
+    test(
+      'recover drains a WAL-backed dead letter sharing the journal',
+      () async {
+        final journal = ZfaWalJournal(InMemoryJournalStorage());
+        final deadLetter = ZfaWalReactionDeadLetter(
+          journal,
+          intentCodec: _IntentCodec(),
+        );
+        final replayed = <Object?>[];
+        final supervisor =
+            ZfaSupervisor(journal: journal, reactionDeadLetter: deadLetter)
+              ..registerReactionReplay(
+                intentName: 'Intent',
+                runner: (intent, _) async {
+                  replayed.add(intent);
+                  return Result<Object?, AppFailure>.ok(null);
+                },
+              );
+        await deadLetter.write(_entry());
+
+        final outcome = await supervisor.recover(ZfaContext.root());
+
+        expect(outcome.valueOrNull, 1);
+        expect(replayed, <Object?>[const _Intent('a')]);
+        expect(await deadLetter.readAll(), isEmpty);
+      },
+    );
 
     test('recover without a dead letter answers the journal count', () async {
       final supervisor = ZfaSupervisor(storage: InMemoryJournalStorage());

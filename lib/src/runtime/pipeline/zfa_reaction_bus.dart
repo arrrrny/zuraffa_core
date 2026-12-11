@@ -32,6 +32,9 @@ final class ZfaReactionRetryPolicy {
   });
 
   /// The most dispatches a hop may make, counting the first.
+  ///
+  /// Must be at least `1`; [ZfaReactionBus.onSuccess] rejects a policy below
+  /// that, the way it rejects a `maxDepth` below one.
   final int maxAttempts;
 
   /// The wait before the next attempt, as a pure function of the 1-based
@@ -167,6 +170,13 @@ final class ZfaReactionRun {
 
   /// The chain's terminal output on success.
   final Object? output;
+
+  /// Whether the chain ended in failure.
+  ///
+  /// [ZfaReactionBus.run] answers `Ok` whenever it produced a report, even for
+  /// a failed chain: the report carries the failure. A caller written as
+  /// `if (result.isErr)` must therefore also check this getter.
+  bool get hasFailure => failure != null;
 }
 
 /// A reaction that fired, together with the identity it re-enters on.
@@ -267,7 +277,8 @@ class ZfaReactionBus {
   ///
   /// [maxDepth] must allow at least one hop, for the same reason the bus
   /// refuses a guard below `1`: it would refuse every firing of this reaction,
-  /// which is a wiring mistake rather than a bound.
+  /// which is a wiring mistake rather than a bound. A [retryPolicy] must allow
+  /// at least one attempt for the same reason.
   ZfaReaction<I, O> onSuccess<I extends Object, O extends Object>(
     Object? Function(I input, O output) toIntent, {
     String? reactionId,
@@ -280,6 +291,13 @@ class ZfaReactionBus {
         maxDepth,
         'maxDepth',
         'must allow at least one reaction hop',
+      );
+    }
+    if (retryPolicy != null && retryPolicy.maxAttempts < 1) {
+      throw ArgumentError.value(
+        retryPolicy.maxAttempts,
+        'retryPolicy.maxAttempts',
+        'must allow at least one attempt',
       );
     }
     final reaction = ZfaReaction<I, O>(
@@ -297,9 +315,12 @@ class ZfaReactionBus {
   ///
   /// The returned report names every hop the chain dispatched, and carries the
   /// failure (with the failed hop and its intent) when the chain ended badly:
-  /// a hop failure, a callback failure, or a cycle-guard halt. A context that is
-  /// already done before a hop is dispatched ends the chain with its typed
-  /// failure rather than running it.
+  /// a hop failure, a callback failure, or a cycle-guard halt. The outer
+  /// result is `Ok` whenever a report was produced, even for a failed chain —
+  /// read [ZfaReactionRun.hasFailure] (or the report's [ZfaReactionRun.failure])
+  /// rather than the result's `isErr`. A context that is already done before a
+  /// hop is dispatched ends the chain with its typed failure rather than
+  /// running it.
   ///
   /// A hop whose dispatch fails with a retryable failure is retried under the
   /// [ZfaReaction.retryPolicy] of the reaction that resolved its intent, waiting
@@ -536,7 +557,9 @@ class ZfaReactionBus {
   );
 
   /// Wraps a terminal report in the success channel: the report itself carries
-  /// the failure, so a caller always sees how far the chain got.
+  /// the failure, so a caller always sees how far the chain got. This is why
+  /// [ZfaReactionRun.hasFailure] exists: `Ok` here means "the chain reported",
+  /// not "the chain succeeded".
   static Result<ZfaReactionRun, AppFailure> _report(ZfaReactionRun run) =>
       Result<ZfaReactionRun, AppFailure>.ok(run);
 
