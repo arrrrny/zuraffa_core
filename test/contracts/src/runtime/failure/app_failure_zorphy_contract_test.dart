@@ -43,51 +43,59 @@ void main() {
         message: 'message-alpha-0',
         isRetryable: true,
       );
-      final variant1 = TimeoutFailure.fromTrusted(
+      final variant1 = RateLimitFailure.fromTrusted(
         message: 'message-alpha-10',
         isRetryable: true,
       );
-      final variant2 = CancelledFailure.fromTrusted(
+      final variant2 = UnauthenticatedFailure.fromTrusted(
         message: 'message-alpha-20',
         isRetryable: true,
       );
-      final variant3 = InterruptedFailure.fromTrusted(
+      final variant3 = TimeoutFailure.fromTrusted(
         message: 'message-alpha-30',
         isRetryable: true,
       );
-      final variant4 = CompositeAbortFailure.fromTrusted(
+      final variant4 = CancelledFailure.fromTrusted(
         message: 'message-alpha-40',
         isRetryable: true,
-        failures: <AppFailure>[
-          NetworkFailure.fromTrusted(
-            message: 'message-alpha-46',
-            isRetryable: true,
-          ),
-        ],
-        attemptedCompensations: 145,
       );
-      final variant5 = ConflictFailure.fromTrusted(
+      final variant5 = InterruptedFailure.fromTrusted(
         message: 'message-alpha-50',
         isRetryable: true,
       );
-      final variant6 = NotFoundFailure.fromTrusted(
+      final variant6 = CompositeAbortFailure.fromTrusted(
         message: 'message-alpha-60',
         isRetryable: true,
+        failures: <AppFailure>[
+          NetworkFailure.fromTrusted(
+            message: 'message-alpha-66',
+            isRetryable: true,
+          ),
+        ],
+        attemptedCompensations: 165,
       );
-      final variant7 = PolicyDeniedFailure.fromTrusted(
+      final variant7 = ConflictFailure.fromTrusted(
         message: 'message-alpha-70',
         isRetryable: true,
       );
-      final variant8 = StorageFailure.fromTrusted(
+      final variant8 = NotFoundFailure.fromTrusted(
         message: 'message-alpha-80',
         isRetryable: true,
       );
-      final variant9 = UnexpectedFailure.fromTrusted(
+      final variant9 = PolicyDeniedFailure.fromTrusted(
         message: 'message-alpha-90',
         isRetryable: true,
       );
-      final variant10 = SyncCursorRejectedFailure.fromTrusted(
+      final variant10 = StorageFailure.fromTrusted(
         message: 'message-alpha-100',
+        isRetryable: true,
+      );
+      final variant11 = UnexpectedFailure.fromTrusted(
+        message: 'message-alpha-110',
+        isRetryable: true,
+      );
+      final variant12 = SyncCursorRejectedFailure.fromTrusted(
+        message: 'message-alpha-120',
         isRetryable: true,
       );
       expect(variant0, isNot(equals(variant1)));
@@ -100,6 +108,8 @@ void main() {
       expect(variant0, isNot(equals(variant8)));
       expect(variant0, isNot(equals(variant9)));
       expect(variant0, isNot(equals(variant10)));
+      expect(variant0, isNot(equals(variant11)));
+      expect(variant0, isNot(equals(variant12)));
       expect(variant1, isNot(equals(variant2)));
       expect(variant1, isNot(equals(variant3)));
       expect(variant1, isNot(equals(variant4)));
@@ -109,6 +119,8 @@ void main() {
       expect(variant1, isNot(equals(variant8)));
       expect(variant1, isNot(equals(variant9)));
       expect(variant1, isNot(equals(variant10)));
+      expect(variant1, isNot(equals(variant11)));
+      expect(variant1, isNot(equals(variant12)));
       expect(variant2, isNot(equals(variant3)));
       expect(variant2, isNot(equals(variant4)));
       expect(variant2, isNot(equals(variant5)));
@@ -117,6 +129,8 @@ void main() {
       expect(variant2, isNot(equals(variant8)));
       expect(variant2, isNot(equals(variant9)));
       expect(variant2, isNot(equals(variant10)));
+      expect(variant2, isNot(equals(variant11)));
+      expect(variant2, isNot(equals(variant12)));
       expect(variant3, isNot(equals(variant4)));
       expect(variant3, isNot(equals(variant5)));
       expect(variant3, isNot(equals(variant6)));
@@ -124,27 +138,44 @@ void main() {
       expect(variant3, isNot(equals(variant8)));
       expect(variant3, isNot(equals(variant9)));
       expect(variant3, isNot(equals(variant10)));
+      expect(variant3, isNot(equals(variant11)));
+      expect(variant3, isNot(equals(variant12)));
       expect(variant4, isNot(equals(variant5)));
       expect(variant4, isNot(equals(variant6)));
       expect(variant4, isNot(equals(variant7)));
       expect(variant4, isNot(equals(variant8)));
       expect(variant4, isNot(equals(variant9)));
       expect(variant4, isNot(equals(variant10)));
+      expect(variant4, isNot(equals(variant11)));
+      expect(variant4, isNot(equals(variant12)));
       expect(variant5, isNot(equals(variant6)));
       expect(variant5, isNot(equals(variant7)));
       expect(variant5, isNot(equals(variant8)));
       expect(variant5, isNot(equals(variant9)));
       expect(variant5, isNot(equals(variant10)));
+      expect(variant5, isNot(equals(variant11)));
+      expect(variant5, isNot(equals(variant12)));
       expect(variant6, isNot(equals(variant7)));
       expect(variant6, isNot(equals(variant8)));
       expect(variant6, isNot(equals(variant9)));
       expect(variant6, isNot(equals(variant10)));
+      expect(variant6, isNot(equals(variant11)));
+      expect(variant6, isNot(equals(variant12)));
       expect(variant7, isNot(equals(variant8)));
       expect(variant7, isNot(equals(variant9)));
       expect(variant7, isNot(equals(variant10)));
+      expect(variant7, isNot(equals(variant11)));
+      expect(variant7, isNot(equals(variant12)));
       expect(variant8, isNot(equals(variant9)));
       expect(variant8, isNot(equals(variant10)));
+      expect(variant8, isNot(equals(variant11)));
+      expect(variant8, isNot(equals(variant12)));
       expect(variant9, isNot(equals(variant10)));
+      expect(variant9, isNot(equals(variant11)));
+      expect(variant9, isNot(equals(variant12)));
+      expect(variant10, isNot(equals(variant11)));
+      expect(variant10, isNot(equals(variant12)));
+      expect(variant11, isNot(equals(variant12)));
     });
   });
   group('NetworkFailure generated contract', () {
@@ -178,6 +209,9 @@ void main() {
       expect(rendered, contains('traceId'));
       expect(rendered, contains('isRetryable'));
       expect(rendered, contains('code'));
+      expect(rendered, contains('statusCode'));
+      expect(rendered, contains('retryAfter'));
+      expect(rendered, contains('requestUri'));
     });
     test('resolves every declared JSON pointer', () {
       final lensMessage = NetworkFailure.resolvePath('/message');
@@ -192,6 +226,15 @@ void main() {
       final lensCode = NetworkFailure.resolvePath('/code');
       expect(lensCode, isNotNull);
       expect(lensCode!.path, equals('/code'));
+      final lensStatusCode = NetworkFailure.resolvePath('/statusCode');
+      expect(lensStatusCode, isNotNull);
+      expect(lensStatusCode!.path, equals('/statusCode'));
+      final lensRetryAfter = NetworkFailure.resolvePath('/retryAfter');
+      expect(lensRetryAfter, isNotNull);
+      expect(lensRetryAfter!.path, equals('/retryAfter'));
+      final lensRequestUri = NetworkFailure.resolvePath('/requestUri');
+      expect(lensRequestUri, isNotNull);
+      expect(lensRequestUri!.path, equals('/requestUri'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -234,6 +277,44 @@ void main() {
       expect(cleared3.code, isNull);
       expect(cleared3 != updated3, isTrue);
       expect(cleared3, isNot(equals(updated3)));
+      final updated4 = baseline.copyWith(statusCode: 204);
+      expect(updated4.statusCode, equals(204));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared4 = updated4.copyWith(statusCode: null);
+      expect(cleared4.statusCode, isNull);
+      expect(cleared4 != updated4, isTrue);
+      expect(cleared4, isNot(equals(updated4)));
+      final updated5 = baseline.copyWith(retryAfter: Duration(seconds: 95));
+      expect(updated5.retryAfter, equals(Duration(seconds: 95)));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared5 = updated5.copyWith(retryAfter: null);
+      expect(cleared5.retryAfter, isNull);
+      expect(cleared5 != updated5, isTrue);
+      expect(cleared5, isNot(equals(updated5)));
+      final updated6 = baseline.copyWith(
+        requestUri: Uri.parse('https://example.test/b/7'),
+      );
+      expect(
+        updated6.requestUri,
+        equals(Uri.parse('https://example.test/b/7')),
+      );
+      expect(updated6, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated6)));
+      expect(updated6 != baseline, isTrue);
+      expect(baseline != updated6, isTrue);
+      expect(updated6.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared6 = updated6.copyWith(requestUri: null);
+      expect(cleared6.requestUri, isNull);
+      expect(cleared6 != updated6, isTrue);
+      expect(cleared6, isNot(equals(updated6)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -319,6 +400,81 @@ void main() {
       final nullNullable_3 = NetworkFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['statusCode'] = Object();
+      final bad4 = NetworkFailure.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad4 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/statusCode' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final omittedNullable_4Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_4Wire.remove('statusCode');
+      final omittedNullable_4 = NetworkFailure.fromWire(omittedNullable_4Wire);
+      expect(omittedNullable_4.isOk, isTrue);
+      expect(omittedNullable_4.valueOrNull?.statusCode, isNull);
+      final nullNullable_4Wire = Map<String, Object?>.of(validWire);
+      nullNullable_4Wire['statusCode'] = null;
+      final nullNullable_4 = NetworkFailure.fromWire(nullNullable_4Wire);
+      expect(nullNullable_4.isOk, isTrue);
+      expect(nullNullable_4.valueOrNull?.statusCode, isNull);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['retryAfter'] = Object();
+      final bad5 = NetworkFailure.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad5 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/retryAfter' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final omittedNullable_5Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_5Wire.remove('retryAfter');
+      final omittedNullable_5 = NetworkFailure.fromWire(omittedNullable_5Wire);
+      expect(omittedNullable_5.isOk, isTrue);
+      expect(omittedNullable_5.valueOrNull?.retryAfter, isNull);
+      final nullNullable_5Wire = Map<String, Object?>.of(validWire);
+      nullNullable_5Wire['retryAfter'] = null;
+      final nullNullable_5 = NetworkFailure.fromWire(nullNullable_5Wire);
+      expect(nullNullable_5.isOk, isTrue);
+      expect(nullNullable_5.valueOrNull?.retryAfter, isNull);
+      final bad6Wire = Map<String, Object?>.of(validWire);
+      bad6Wire['requestUri'] = Object();
+      final bad6 = NetworkFailure.fromWire(bad6Wire);
+      expect(bad6.isOk, isFalse);
+      expect(bad6, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad6 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/requestUri' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad6.getOrThrow(), throwsStateError);
+      final omittedNullable_6Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_6Wire.remove('requestUri');
+      final omittedNullable_6 = NetworkFailure.fromWire(omittedNullable_6Wire);
+      expect(omittedNullable_6.isOk, isTrue);
+      expect(omittedNullable_6.valueOrNull?.requestUri, isNull);
+      final nullNullable_6Wire = Map<String, Object?>.of(validWire);
+      nullNullable_6Wire['requestUri'] = null;
+      final nullNullable_6 = NetworkFailure.fromWire(nullNullable_6Wire);
+      expect(nullNullable_6.isOk, isTrue);
+      expect(nullNullable_6.valueOrNull?.requestUri, isNull);
     });
     test('seeds deterministic, list-agreeing mock fixtures', () {
       final seededOnce = NetworkFailureMockData.single(seed: 3);
@@ -344,6 +500,599 @@ void main() {
       expect(
         NetworkFailureMockData.single(seed: 3),
         isNot(equals(NetworkFailureMockData.single(seed: 9))),
+      );
+    });
+  });
+  group('RateLimitFailure generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final clone = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = RateLimitFailure.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(trusted, isA<RateLimitFailure>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('RateLimitFailure'));
+      expect(rendered, contains('message'));
+      expect(rendered, contains('traceId'));
+      expect(rendered, contains('isRetryable'));
+      expect(rendered, contains('code'));
+      expect(rendered, contains('retryAfter'));
+      expect(rendered, contains('scope'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensMessage = RateLimitFailure.resolvePath('/message');
+      expect(lensMessage, isNotNull);
+      expect(lensMessage!.path, equals('/message'));
+      final lensTraceId = RateLimitFailure.resolvePath('/traceId');
+      expect(lensTraceId, isNotNull);
+      expect(lensTraceId!.path, equals('/traceId'));
+      final lensIsRetryable = RateLimitFailure.resolvePath('/isRetryable');
+      expect(lensIsRetryable, isNotNull);
+      expect(lensIsRetryable!.path, equals('/isRetryable'));
+      final lensCode = RateLimitFailure.resolvePath('/code');
+      expect(lensCode, isNotNull);
+      expect(lensCode!.path, equals('/code'));
+      final lensRetryAfter = RateLimitFailure.resolvePath('/retryAfter');
+      expect(lensRetryAfter, isNotNull);
+      expect(lensRetryAfter!.path, equals('/retryAfter'));
+      final lensScope = RateLimitFailure.resolvePath('/scope');
+      expect(lensScope, isNotNull);
+      expect(lensScope!.path, equals('/scope'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final updated0 = baseline.copyWith(message: 'message-beta-1');
+      expect(updated0.message, equals('message-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(traceId: 'traceId-beta-2');
+      expect(updated1.traceId, equals('traceId-beta-2'));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared1 = updated1.copyWith(traceId: null);
+      expect(cleared1.traceId, isNull);
+      expect(cleared1 != updated1, isTrue);
+      expect(cleared1, isNot(equals(updated1)));
+      final updated2 = baseline.copyWith(isRetryable: false);
+      expect(updated2.isRetryable, equals(false));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+      final updated3 = baseline.copyWith(code: 'code-beta-4');
+      expect(updated3.code, equals('code-beta-4'));
+      expect(updated3, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated3)));
+      expect(updated3 != baseline, isTrue);
+      expect(baseline != updated3, isTrue);
+      expect(updated3.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared3 = updated3.copyWith(code: null);
+      expect(cleared3.code, isNull);
+      expect(cleared3 != updated3, isTrue);
+      expect(cleared3, isNot(equals(updated3)));
+      final updated4 = baseline.copyWith(retryAfter: Duration(seconds: 94));
+      expect(updated4.retryAfter, equals(Duration(seconds: 94)));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared4 = updated4.copyWith(retryAfter: null);
+      expect(cleared4.retryAfter, isNull);
+      expect(cleared4 != updated4, isTrue);
+      expect(cleared4, isNot(equals(updated4)));
+      final updated5 = baseline.copyWith(scope: 'scope-beta-6');
+      expect(updated5.scope, equals('scope-beta-6'));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared5 = updated5.copyWith(scope: null);
+      expect(cleared5.scope, isNull);
+      expect(cleared5 != updated5, isTrue);
+      expect(cleared5, isNot(equals(updated5)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['message'] = Object();
+      final bad0 = RateLimitFailure.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad0 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/message' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['traceId'] = Object();
+      final bad1 = RateLimitFailure.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad1 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/traceId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final omittedNullable_1Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_1Wire.remove('traceId');
+      final omittedNullable_1 = RateLimitFailure.fromWire(
+        omittedNullable_1Wire,
+      );
+      expect(omittedNullable_1.isOk, isTrue);
+      expect(omittedNullable_1.valueOrNull?.traceId, isNull);
+      final nullNullable_1Wire = Map<String, Object?>.of(validWire);
+      nullNullable_1Wire['traceId'] = null;
+      final nullNullable_1 = RateLimitFailure.fromWire(nullNullable_1Wire);
+      expect(nullNullable_1.isOk, isTrue);
+      expect(nullNullable_1.valueOrNull?.traceId, isNull);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['isRetryable'] = Object();
+      final bad2 = RateLimitFailure.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad2 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/isRetryable' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+      final bad3Wire = Map<String, Object?>.of(validWire);
+      bad3Wire['code'] = Object();
+      final bad3 = RateLimitFailure.fromWire(bad3Wire);
+      expect(bad3.isOk, isFalse);
+      expect(bad3, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad3 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/code' && v.expected.isNotEmpty && v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad3.getOrThrow(), throwsStateError);
+      final omittedNullable_3Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_3Wire.remove('code');
+      final omittedNullable_3 = RateLimitFailure.fromWire(
+        omittedNullable_3Wire,
+      );
+      expect(omittedNullable_3.isOk, isTrue);
+      expect(omittedNullable_3.valueOrNull?.code, isNull);
+      final nullNullable_3Wire = Map<String, Object?>.of(validWire);
+      nullNullable_3Wire['code'] = null;
+      final nullNullable_3 = RateLimitFailure.fromWire(nullNullable_3Wire);
+      expect(nullNullable_3.isOk, isTrue);
+      expect(nullNullable_3.valueOrNull?.code, isNull);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['retryAfter'] = Object();
+      final bad4 = RateLimitFailure.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad4 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/retryAfter' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final omittedNullable_4Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_4Wire.remove('retryAfter');
+      final omittedNullable_4 = RateLimitFailure.fromWire(
+        omittedNullable_4Wire,
+      );
+      expect(omittedNullable_4.isOk, isTrue);
+      expect(omittedNullable_4.valueOrNull?.retryAfter, isNull);
+      final nullNullable_4Wire = Map<String, Object?>.of(validWire);
+      nullNullable_4Wire['retryAfter'] = null;
+      final nullNullable_4 = RateLimitFailure.fromWire(nullNullable_4Wire);
+      expect(nullNullable_4.isOk, isTrue);
+      expect(nullNullable_4.valueOrNull?.retryAfter, isNull);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['scope'] = Object();
+      final bad5 = RateLimitFailure.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad5 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/scope' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final omittedNullable_5Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_5Wire.remove('scope');
+      final omittedNullable_5 = RateLimitFailure.fromWire(
+        omittedNullable_5Wire,
+      );
+      expect(omittedNullable_5.isOk, isTrue);
+      expect(omittedNullable_5.valueOrNull?.scope, isNull);
+      final nullNullable_5Wire = Map<String, Object?>.of(validWire);
+      nullNullable_5Wire['scope'] = null;
+      final nullNullable_5 = RateLimitFailure.fromWire(nullNullable_5Wire);
+      expect(nullNullable_5.isOk, isTrue);
+      expect(nullNullable_5.valueOrNull?.scope, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = RateLimitFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(RateLimitFailureMockData.single(seed: 3)));
+      final seededList = RateLimitFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(RateLimitFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(RateLimitFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(RateLimitFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(RateLimitFailureMockData.single(seed: 3)),
+      );
+      expect(
+        RateLimitFailureMockData.single(seed: 3),
+        isNot(equals(RateLimitFailureMockData.single(seed: 9))),
+      );
+    });
+  });
+  group('UnauthenticatedFailure generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final clone = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = UnauthenticatedFailure.fromWire(
+        Map<String, Object?>.of(wire),
+      );
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(trusted, isA<UnauthenticatedFailure>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('UnauthenticatedFailure'));
+      expect(rendered, contains('message'));
+      expect(rendered, contains('traceId'));
+      expect(rendered, contains('isRetryable'));
+      expect(rendered, contains('code'));
+      expect(rendered, contains('provider'));
+      expect(rendered, contains('renewalHint'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensMessage = UnauthenticatedFailure.resolvePath('/message');
+      expect(lensMessage, isNotNull);
+      expect(lensMessage!.path, equals('/message'));
+      final lensTraceId = UnauthenticatedFailure.resolvePath('/traceId');
+      expect(lensTraceId, isNotNull);
+      expect(lensTraceId!.path, equals('/traceId'));
+      final lensIsRetryable = UnauthenticatedFailure.resolvePath(
+        '/isRetryable',
+      );
+      expect(lensIsRetryable, isNotNull);
+      expect(lensIsRetryable!.path, equals('/isRetryable'));
+      final lensCode = UnauthenticatedFailure.resolvePath('/code');
+      expect(lensCode, isNotNull);
+      expect(lensCode!.path, equals('/code'));
+      final lensProvider = UnauthenticatedFailure.resolvePath('/provider');
+      expect(lensProvider, isNotNull);
+      expect(lensProvider!.path, equals('/provider'));
+      final lensRenewalHint = UnauthenticatedFailure.resolvePath(
+        '/renewalHint',
+      );
+      expect(lensRenewalHint, isNotNull);
+      expect(lensRenewalHint!.path, equals('/renewalHint'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final updated0 = baseline.copyWith(message: 'message-beta-1');
+      expect(updated0.message, equals('message-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(traceId: 'traceId-beta-2');
+      expect(updated1.traceId, equals('traceId-beta-2'));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared1 = updated1.copyWith(traceId: null);
+      expect(cleared1.traceId, isNull);
+      expect(cleared1 != updated1, isTrue);
+      expect(cleared1, isNot(equals(updated1)));
+      final updated2 = baseline.copyWith(isRetryable: false);
+      expect(updated2.isRetryable, equals(false));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+      final updated3 = baseline.copyWith(code: 'code-beta-4');
+      expect(updated3.code, equals('code-beta-4'));
+      expect(updated3, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated3)));
+      expect(updated3 != baseline, isTrue);
+      expect(baseline != updated3, isTrue);
+      expect(updated3.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared3 = updated3.copyWith(code: null);
+      expect(cleared3.code, isNull);
+      expect(cleared3 != updated3, isTrue);
+      expect(cleared3, isNot(equals(updated3)));
+      final updated4 = baseline.copyWith(provider: 'provider-beta-5');
+      expect(updated4.provider, equals('provider-beta-5'));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared4 = updated4.copyWith(provider: null);
+      expect(cleared4.provider, isNull);
+      expect(cleared4 != updated4, isTrue);
+      expect(cleared4, isNot(equals(updated4)));
+      final updated5 = baseline.copyWith(renewalHint: 'renewalHint-beta-6');
+      expect(updated5.renewalHint, equals('renewalHint-beta-6'));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared5 = updated5.copyWith(renewalHint: null);
+      expect(cleared5.renewalHint, isNull);
+      expect(cleared5 != updated5, isTrue);
+      expect(cleared5, isNot(equals(updated5)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['message'] = Object();
+      final bad0 = UnauthenticatedFailure.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad0 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/message' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['traceId'] = Object();
+      final bad1 = UnauthenticatedFailure.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad1 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/traceId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final omittedNullable_1Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_1Wire.remove('traceId');
+      final omittedNullable_1 = UnauthenticatedFailure.fromWire(
+        omittedNullable_1Wire,
+      );
+      expect(omittedNullable_1.isOk, isTrue);
+      expect(omittedNullable_1.valueOrNull?.traceId, isNull);
+      final nullNullable_1Wire = Map<String, Object?>.of(validWire);
+      nullNullable_1Wire['traceId'] = null;
+      final nullNullable_1 = UnauthenticatedFailure.fromWire(
+        nullNullable_1Wire,
+      );
+      expect(nullNullable_1.isOk, isTrue);
+      expect(nullNullable_1.valueOrNull?.traceId, isNull);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['isRetryable'] = Object();
+      final bad2 = UnauthenticatedFailure.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad2 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/isRetryable' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+      final bad3Wire = Map<String, Object?>.of(validWire);
+      bad3Wire['code'] = Object();
+      final bad3 = UnauthenticatedFailure.fromWire(bad3Wire);
+      expect(bad3.isOk, isFalse);
+      expect(bad3, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad3 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/code' && v.expected.isNotEmpty && v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad3.getOrThrow(), throwsStateError);
+      final omittedNullable_3Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_3Wire.remove('code');
+      final omittedNullable_3 = UnauthenticatedFailure.fromWire(
+        omittedNullable_3Wire,
+      );
+      expect(omittedNullable_3.isOk, isTrue);
+      expect(omittedNullable_3.valueOrNull?.code, isNull);
+      final nullNullable_3Wire = Map<String, Object?>.of(validWire);
+      nullNullable_3Wire['code'] = null;
+      final nullNullable_3 = UnauthenticatedFailure.fromWire(
+        nullNullable_3Wire,
+      );
+      expect(nullNullable_3.isOk, isTrue);
+      expect(nullNullable_3.valueOrNull?.code, isNull);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['provider'] = Object();
+      final bad4 = UnauthenticatedFailure.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad4 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/provider' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final omittedNullable_4Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_4Wire.remove('provider');
+      final omittedNullable_4 = UnauthenticatedFailure.fromWire(
+        omittedNullable_4Wire,
+      );
+      expect(omittedNullable_4.isOk, isTrue);
+      expect(omittedNullable_4.valueOrNull?.provider, isNull);
+      final nullNullable_4Wire = Map<String, Object?>.of(validWire);
+      nullNullable_4Wire['provider'] = null;
+      final nullNullable_4 = UnauthenticatedFailure.fromWire(
+        nullNullable_4Wire,
+      );
+      expect(nullNullable_4.isOk, isTrue);
+      expect(nullNullable_4.valueOrNull?.provider, isNull);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['renewalHint'] = Object();
+      final bad5 = UnauthenticatedFailure.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad5 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/renewalHint' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final omittedNullable_5Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_5Wire.remove('renewalHint');
+      final omittedNullable_5 = UnauthenticatedFailure.fromWire(
+        omittedNullable_5Wire,
+      );
+      expect(omittedNullable_5.isOk, isTrue);
+      expect(omittedNullable_5.valueOrNull?.renewalHint, isNull);
+      final nullNullable_5Wire = Map<String, Object?>.of(validWire);
+      nullNullable_5Wire['renewalHint'] = null;
+      final nullNullable_5 = UnauthenticatedFailure.fromWire(
+        nullNullable_5Wire,
+      );
+      expect(nullNullable_5.isOk, isTrue);
+      expect(nullNullable_5.valueOrNull?.renewalHint, isNull);
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = UnauthenticatedFailureMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(UnauthenticatedFailureMockData.single(seed: 3)),
+      );
+      final seededList = UnauthenticatedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(UnauthenticatedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(UnauthenticatedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(UnauthenticatedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(UnauthenticatedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        UnauthenticatedFailureMockData.single(seed: 3),
+        isNot(equals(UnauthenticatedFailureMockData.single(seed: 9))),
       );
     });
   });
@@ -2669,6 +3418,9 @@ void main() {
       expect(rendered, contains('traceId'));
       expect(rendered, contains('isRetryable'));
       expect(rendered, contains('code'));
+      expect(rendered, contains('statusCode'));
+      expect(rendered, contains('retryAfter'));
+      expect(rendered, contains('requestUri'));
     });
     test('resolves every declared JSON pointer', () {
       final lensMessage = NetworkFailure.resolvePath('/message');
@@ -2683,6 +3435,15 @@ void main() {
       final lensCode = NetworkFailure.resolvePath('/code');
       expect(lensCode, isNotNull);
       expect(lensCode!.path, equals('/code'));
+      final lensStatusCode = NetworkFailure.resolvePath('/statusCode');
+      expect(lensStatusCode, isNotNull);
+      expect(lensStatusCode!.path, equals('/statusCode'));
+      final lensRetryAfter = NetworkFailure.resolvePath('/retryAfter');
+      expect(lensRetryAfter, isNotNull);
+      expect(lensRetryAfter!.path, equals('/retryAfter'));
+      final lensRequestUri = NetworkFailure.resolvePath('/requestUri');
+      expect(lensRequestUri, isNotNull);
+      expect(lensRequestUri!.path, equals('/requestUri'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -2725,6 +3486,44 @@ void main() {
       expect(cleared3.code, isNull);
       expect(cleared3 != updated3, isTrue);
       expect(cleared3, isNot(equals(updated3)));
+      final updated4 = baseline.copyWith(statusCode: 204);
+      expect(updated4.statusCode, equals(204));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared4 = updated4.copyWith(statusCode: null);
+      expect(cleared4.statusCode, isNull);
+      expect(cleared4 != updated4, isTrue);
+      expect(cleared4, isNot(equals(updated4)));
+      final updated5 = baseline.copyWith(retryAfter: Duration(seconds: 95));
+      expect(updated5.retryAfter, equals(Duration(seconds: 95)));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared5 = updated5.copyWith(retryAfter: null);
+      expect(cleared5.retryAfter, isNull);
+      expect(cleared5 != updated5, isTrue);
+      expect(cleared5, isNot(equals(updated5)));
+      final updated6 = baseline.copyWith(
+        requestUri: Uri.parse('https://example.test/b/7'),
+      );
+      expect(
+        updated6.requestUri,
+        equals(Uri.parse('https://example.test/b/7')),
+      );
+      expect(updated6, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated6)));
+      expect(updated6 != baseline, isTrue);
+      expect(baseline != updated6, isTrue);
+      expect(updated6.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared6 = updated6.copyWith(requestUri: null);
+      expect(cleared6.requestUri, isNull);
+      expect(cleared6 != updated6, isTrue);
+      expect(cleared6, isNot(equals(updated6)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -2810,6 +3609,81 @@ void main() {
       final nullNullable_3 = NetworkFailure.fromWire(nullNullable_3Wire);
       expect(nullNullable_3.isOk, isTrue);
       expect(nullNullable_3.valueOrNull?.code, isNull);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['statusCode'] = Object();
+      final bad4 = NetworkFailure.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad4 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/statusCode' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final omittedNullable_4Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_4Wire.remove('statusCode');
+      final omittedNullable_4 = NetworkFailure.fromWire(omittedNullable_4Wire);
+      expect(omittedNullable_4.isOk, isTrue);
+      expect(omittedNullable_4.valueOrNull?.statusCode, isNull);
+      final nullNullable_4Wire = Map<String, Object?>.of(validWire);
+      nullNullable_4Wire['statusCode'] = null;
+      final nullNullable_4 = NetworkFailure.fromWire(nullNullable_4Wire);
+      expect(nullNullable_4.isOk, isTrue);
+      expect(nullNullable_4.valueOrNull?.statusCode, isNull);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['retryAfter'] = Object();
+      final bad5 = NetworkFailure.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad5 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/retryAfter' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final omittedNullable_5Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_5Wire.remove('retryAfter');
+      final omittedNullable_5 = NetworkFailure.fromWire(omittedNullable_5Wire);
+      expect(omittedNullable_5.isOk, isTrue);
+      expect(omittedNullable_5.valueOrNull?.retryAfter, isNull);
+      final nullNullable_5Wire = Map<String, Object?>.of(validWire);
+      nullNullable_5Wire['retryAfter'] = null;
+      final nullNullable_5 = NetworkFailure.fromWire(nullNullable_5Wire);
+      expect(nullNullable_5.isOk, isTrue);
+      expect(nullNullable_5.valueOrNull?.retryAfter, isNull);
+      final bad6Wire = Map<String, Object?>.of(validWire);
+      bad6Wire['requestUri'] = Object();
+      final bad6 = NetworkFailure.fromWire(bad6Wire);
+      expect(bad6.isOk, isFalse);
+      expect(bad6, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad6 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/requestUri' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad6.getOrThrow(), throwsStateError);
+      final omittedNullable_6Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_6Wire.remove('requestUri');
+      final omittedNullable_6 = NetworkFailure.fromWire(omittedNullable_6Wire);
+      expect(omittedNullable_6.isOk, isTrue);
+      expect(omittedNullable_6.valueOrNull?.requestUri, isNull);
+      final nullNullable_6Wire = Map<String, Object?>.of(validWire);
+      nullNullable_6Wire['requestUri'] = null;
+      final nullNullable_6 = NetworkFailure.fromWire(nullNullable_6Wire);
+      expect(nullNullable_6.isOk, isTrue);
+      expect(nullNullable_6.valueOrNull?.requestUri, isNull);
     });
     test('describes every field with its own wire key and pointer', () {
       expect(NetworkFailureFields.message.name, equals('message'));
@@ -2824,11 +3698,28 @@ void main() {
       expect(NetworkFailureFields.code.name, equals('code'));
       expect(NetworkFailureFields.code.jsonKey, equals('code'));
       expect(NetworkFailureFields.code.pointer, equals('/code'));
-      expect(NetworkFailureFields.all.length, 4);
+      expect(NetworkFailureFields.statusCode.name, equals('statusCode'));
+      expect(NetworkFailureFields.statusCode.jsonKey, equals('statusCode'));
+      expect(NetworkFailureFields.statusCode.pointer, equals('/statusCode'));
+      expect(NetworkFailureFields.retryAfter.name, equals('retryAfter'));
+      expect(NetworkFailureFields.retryAfter.jsonKey, equals('retryAfter'));
+      expect(NetworkFailureFields.retryAfter.pointer, equals('/retryAfter'));
+      expect(NetworkFailureFields.requestUri.name, equals('requestUri'));
+      expect(NetworkFailureFields.requestUri.jsonKey, equals('requestUri'));
+      expect(NetworkFailureFields.requestUri.pointer, equals('/requestUri'));
+      expect(NetworkFailureFields.all.length, 7);
       expect(NetworkFailureFields.all.first.name, equals('message'));
       expect(
         NetworkFailureFields.all.map((f) => f.name).toSet(),
-        equals(<String>{'message', 'traceId', 'isRetryable', 'code'}),
+        equals(<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'statusCode',
+          'retryAfter',
+          'requestUri',
+        }),
       );
     });
     test('seeds deterministic, list-agreeing mock fixtures', () {
@@ -2855,6 +3746,689 @@ void main() {
       expect(
         NetworkFailureMockData.single(seed: 3),
         isNot(equals(NetworkFailureMockData.single(seed: 9))),
+      );
+    });
+  });
+  group('RateLimitFailure generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final clone = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = RateLimitFailure.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(trusted, isA<RateLimitFailure>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('RateLimitFailure'));
+      expect(rendered, contains('message'));
+      expect(rendered, contains('traceId'));
+      expect(rendered, contains('isRetryable'));
+      expect(rendered, contains('code'));
+      expect(rendered, contains('retryAfter'));
+      expect(rendered, contains('scope'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensMessage = RateLimitFailure.resolvePath('/message');
+      expect(lensMessage, isNotNull);
+      expect(lensMessage!.path, equals('/message'));
+      final lensTraceId = RateLimitFailure.resolvePath('/traceId');
+      expect(lensTraceId, isNotNull);
+      expect(lensTraceId!.path, equals('/traceId'));
+      final lensIsRetryable = RateLimitFailure.resolvePath('/isRetryable');
+      expect(lensIsRetryable, isNotNull);
+      expect(lensIsRetryable!.path, equals('/isRetryable'));
+      final lensCode = RateLimitFailure.resolvePath('/code');
+      expect(lensCode, isNotNull);
+      expect(lensCode!.path, equals('/code'));
+      final lensRetryAfter = RateLimitFailure.resolvePath('/retryAfter');
+      expect(lensRetryAfter, isNotNull);
+      expect(lensRetryAfter!.path, equals('/retryAfter'));
+      final lensScope = RateLimitFailure.resolvePath('/scope');
+      expect(lensScope, isNotNull);
+      expect(lensScope!.path, equals('/scope'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final updated0 = baseline.copyWith(message: 'message-beta-1');
+      expect(updated0.message, equals('message-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(traceId: 'traceId-beta-2');
+      expect(updated1.traceId, equals('traceId-beta-2'));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared1 = updated1.copyWith(traceId: null);
+      expect(cleared1.traceId, isNull);
+      expect(cleared1 != updated1, isTrue);
+      expect(cleared1, isNot(equals(updated1)));
+      final updated2 = baseline.copyWith(isRetryable: false);
+      expect(updated2.isRetryable, equals(false));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+      final updated3 = baseline.copyWith(code: 'code-beta-4');
+      expect(updated3.code, equals('code-beta-4'));
+      expect(updated3, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated3)));
+      expect(updated3 != baseline, isTrue);
+      expect(baseline != updated3, isTrue);
+      expect(updated3.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared3 = updated3.copyWith(code: null);
+      expect(cleared3.code, isNull);
+      expect(cleared3 != updated3, isTrue);
+      expect(cleared3, isNot(equals(updated3)));
+      final updated4 = baseline.copyWith(retryAfter: Duration(seconds: 94));
+      expect(updated4.retryAfter, equals(Duration(seconds: 94)));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared4 = updated4.copyWith(retryAfter: null);
+      expect(cleared4.retryAfter, isNull);
+      expect(cleared4 != updated4, isTrue);
+      expect(cleared4, isNot(equals(updated4)));
+      final updated5 = baseline.copyWith(scope: 'scope-beta-6');
+      expect(updated5.scope, equals('scope-beta-6'));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared5 = updated5.copyWith(scope: null);
+      expect(cleared5.scope, isNull);
+      expect(cleared5 != updated5, isTrue);
+      expect(cleared5, isNot(equals(updated5)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = RateLimitFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['message'] = Object();
+      final bad0 = RateLimitFailure.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad0 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/message' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['traceId'] = Object();
+      final bad1 = RateLimitFailure.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad1 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/traceId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final omittedNullable_1Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_1Wire.remove('traceId');
+      final omittedNullable_1 = RateLimitFailure.fromWire(
+        omittedNullable_1Wire,
+      );
+      expect(omittedNullable_1.isOk, isTrue);
+      expect(omittedNullable_1.valueOrNull?.traceId, isNull);
+      final nullNullable_1Wire = Map<String, Object?>.of(validWire);
+      nullNullable_1Wire['traceId'] = null;
+      final nullNullable_1 = RateLimitFailure.fromWire(nullNullable_1Wire);
+      expect(nullNullable_1.isOk, isTrue);
+      expect(nullNullable_1.valueOrNull?.traceId, isNull);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['isRetryable'] = Object();
+      final bad2 = RateLimitFailure.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad2 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/isRetryable' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+      final bad3Wire = Map<String, Object?>.of(validWire);
+      bad3Wire['code'] = Object();
+      final bad3 = RateLimitFailure.fromWire(bad3Wire);
+      expect(bad3.isOk, isFalse);
+      expect(bad3, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad3 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/code' && v.expected.isNotEmpty && v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad3.getOrThrow(), throwsStateError);
+      final omittedNullable_3Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_3Wire.remove('code');
+      final omittedNullable_3 = RateLimitFailure.fromWire(
+        omittedNullable_3Wire,
+      );
+      expect(omittedNullable_3.isOk, isTrue);
+      expect(omittedNullable_3.valueOrNull?.code, isNull);
+      final nullNullable_3Wire = Map<String, Object?>.of(validWire);
+      nullNullable_3Wire['code'] = null;
+      final nullNullable_3 = RateLimitFailure.fromWire(nullNullable_3Wire);
+      expect(nullNullable_3.isOk, isTrue);
+      expect(nullNullable_3.valueOrNull?.code, isNull);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['retryAfter'] = Object();
+      final bad4 = RateLimitFailure.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad4 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/retryAfter' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final omittedNullable_4Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_4Wire.remove('retryAfter');
+      final omittedNullable_4 = RateLimitFailure.fromWire(
+        omittedNullable_4Wire,
+      );
+      expect(omittedNullable_4.isOk, isTrue);
+      expect(omittedNullable_4.valueOrNull?.retryAfter, isNull);
+      final nullNullable_4Wire = Map<String, Object?>.of(validWire);
+      nullNullable_4Wire['retryAfter'] = null;
+      final nullNullable_4 = RateLimitFailure.fromWire(nullNullable_4Wire);
+      expect(nullNullable_4.isOk, isTrue);
+      expect(nullNullable_4.valueOrNull?.retryAfter, isNull);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['scope'] = Object();
+      final bad5 = RateLimitFailure.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<RateLimitFailure>>());
+      expect(
+        (bad5 as BoundaryErr<RateLimitFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/scope' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final omittedNullable_5Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_5Wire.remove('scope');
+      final omittedNullable_5 = RateLimitFailure.fromWire(
+        omittedNullable_5Wire,
+      );
+      expect(omittedNullable_5.isOk, isTrue);
+      expect(omittedNullable_5.valueOrNull?.scope, isNull);
+      final nullNullable_5Wire = Map<String, Object?>.of(validWire);
+      nullNullable_5Wire['scope'] = null;
+      final nullNullable_5 = RateLimitFailure.fromWire(nullNullable_5Wire);
+      expect(nullNullable_5.isOk, isTrue);
+      expect(nullNullable_5.valueOrNull?.scope, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(RateLimitFailureFields.message.name, equals('message'));
+      expect(RateLimitFailureFields.message.jsonKey, equals('message'));
+      expect(RateLimitFailureFields.message.pointer, equals('/message'));
+      expect(RateLimitFailureFields.traceId.name, equals('traceId'));
+      expect(RateLimitFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(RateLimitFailureFields.traceId.pointer, equals('/traceId'));
+      expect(RateLimitFailureFields.isRetryable.name, equals('isRetryable'));
+      expect(RateLimitFailureFields.isRetryable.jsonKey, equals('isRetryable'));
+      expect(
+        RateLimitFailureFields.isRetryable.pointer,
+        equals('/isRetryable'),
+      );
+      expect(RateLimitFailureFields.code.name, equals('code'));
+      expect(RateLimitFailureFields.code.jsonKey, equals('code'));
+      expect(RateLimitFailureFields.code.pointer, equals('/code'));
+      expect(RateLimitFailureFields.retryAfter.name, equals('retryAfter'));
+      expect(RateLimitFailureFields.retryAfter.jsonKey, equals('retryAfter'));
+      expect(RateLimitFailureFields.retryAfter.pointer, equals('/retryAfter'));
+      expect(RateLimitFailureFields.scope.name, equals('scope'));
+      expect(RateLimitFailureFields.scope.jsonKey, equals('scope'));
+      expect(RateLimitFailureFields.scope.pointer, equals('/scope'));
+      expect(RateLimitFailureFields.all.length, 6);
+      expect(RateLimitFailureFields.all.first.name, equals('message'));
+      expect(
+        RateLimitFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'retryAfter',
+          'scope',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = RateLimitFailureMockData.single(seed: 3);
+      expect(seededOnce, equals(RateLimitFailureMockData.single(seed: 3)));
+      final seededList = RateLimitFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(RateLimitFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(RateLimitFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(RateLimitFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(RateLimitFailureMockData.single(seed: 3)),
+      );
+      expect(
+        RateLimitFailureMockData.single(seed: 3),
+        isNot(equals(RateLimitFailureMockData.single(seed: 9))),
+      );
+    });
+  });
+  group('UnauthenticatedFailure generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final clone = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = UnauthenticatedFailure.fromWire(
+        Map<String, Object?>.of(wire),
+      );
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      expect(trusted, isA<UnauthenticatedFailure>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('UnauthenticatedFailure'));
+      expect(rendered, contains('message'));
+      expect(rendered, contains('traceId'));
+      expect(rendered, contains('isRetryable'));
+      expect(rendered, contains('code'));
+      expect(rendered, contains('provider'));
+      expect(rendered, contains('renewalHint'));
+    });
+    test('resolves every declared JSON pointer', () {
+      final lensMessage = UnauthenticatedFailure.resolvePath('/message');
+      expect(lensMessage, isNotNull);
+      expect(lensMessage!.path, equals('/message'));
+      final lensTraceId = UnauthenticatedFailure.resolvePath('/traceId');
+      expect(lensTraceId, isNotNull);
+      expect(lensTraceId!.path, equals('/traceId'));
+      final lensIsRetryable = UnauthenticatedFailure.resolvePath(
+        '/isRetryable',
+      );
+      expect(lensIsRetryable, isNotNull);
+      expect(lensIsRetryable!.path, equals('/isRetryable'));
+      final lensCode = UnauthenticatedFailure.resolvePath('/code');
+      expect(lensCode, isNotNull);
+      expect(lensCode!.path, equals('/code'));
+      final lensProvider = UnauthenticatedFailure.resolvePath('/provider');
+      expect(lensProvider, isNotNull);
+      expect(lensProvider!.path, equals('/provider'));
+      final lensRenewalHint = UnauthenticatedFailure.resolvePath(
+        '/renewalHint',
+      );
+      expect(lensRenewalHint, isNotNull);
+      expect(lensRenewalHint!.path, equals('/renewalHint'));
+    });
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final updated0 = baseline.copyWith(message: 'message-beta-1');
+      expect(updated0.message, equals('message-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(traceId: 'traceId-beta-2');
+      expect(updated1.traceId, equals('traceId-beta-2'));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared1 = updated1.copyWith(traceId: null);
+      expect(cleared1.traceId, isNull);
+      expect(cleared1 != updated1, isTrue);
+      expect(cleared1, isNot(equals(updated1)));
+      final updated2 = baseline.copyWith(isRetryable: false);
+      expect(updated2.isRetryable, equals(false));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+      final updated3 = baseline.copyWith(code: 'code-beta-4');
+      expect(updated3.code, equals('code-beta-4'));
+      expect(updated3, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated3)));
+      expect(updated3 != baseline, isTrue);
+      expect(baseline != updated3, isTrue);
+      expect(updated3.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared3 = updated3.copyWith(code: null);
+      expect(cleared3.code, isNull);
+      expect(cleared3 != updated3, isTrue);
+      expect(cleared3, isNot(equals(updated3)));
+      final updated4 = baseline.copyWith(provider: 'provider-beta-5');
+      expect(updated4.provider, equals('provider-beta-5'));
+      expect(updated4, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated4)));
+      expect(updated4 != baseline, isTrue);
+      expect(baseline != updated4, isTrue);
+      expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared4 = updated4.copyWith(provider: null);
+      expect(cleared4.provider, isNull);
+      expect(cleared4 != updated4, isTrue);
+      expect(cleared4, isNot(equals(updated4)));
+      final updated5 = baseline.copyWith(renewalHint: 'renewalHint-beta-6');
+      expect(updated5.renewalHint, equals('renewalHint-beta-6'));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared5 = updated5.copyWith(renewalHint: null);
+      expect(cleared5.renewalHint, isNull);
+      expect(cleared5 != updated5, isTrue);
+      expect(cleared5, isNot(equals(updated5)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = UnauthenticatedFailure.fromTrusted(
+        message: 'message-alpha-0',
+        isRetryable: true,
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['message'] = Object();
+      final bad0 = UnauthenticatedFailure.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad0 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/message' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['traceId'] = Object();
+      final bad1 = UnauthenticatedFailure.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad1 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/traceId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final omittedNullable_1Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_1Wire.remove('traceId');
+      final omittedNullable_1 = UnauthenticatedFailure.fromWire(
+        omittedNullable_1Wire,
+      );
+      expect(omittedNullable_1.isOk, isTrue);
+      expect(omittedNullable_1.valueOrNull?.traceId, isNull);
+      final nullNullable_1Wire = Map<String, Object?>.of(validWire);
+      nullNullable_1Wire['traceId'] = null;
+      final nullNullable_1 = UnauthenticatedFailure.fromWire(
+        nullNullable_1Wire,
+      );
+      expect(nullNullable_1.isOk, isTrue);
+      expect(nullNullable_1.valueOrNull?.traceId, isNull);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['isRetryable'] = Object();
+      final bad2 = UnauthenticatedFailure.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad2 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/isRetryable' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+      final bad3Wire = Map<String, Object?>.of(validWire);
+      bad3Wire['code'] = Object();
+      final bad3 = UnauthenticatedFailure.fromWire(bad3Wire);
+      expect(bad3.isOk, isFalse);
+      expect(bad3, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad3 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/code' && v.expected.isNotEmpty && v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad3.getOrThrow(), throwsStateError);
+      final omittedNullable_3Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_3Wire.remove('code');
+      final omittedNullable_3 = UnauthenticatedFailure.fromWire(
+        omittedNullable_3Wire,
+      );
+      expect(omittedNullable_3.isOk, isTrue);
+      expect(omittedNullable_3.valueOrNull?.code, isNull);
+      final nullNullable_3Wire = Map<String, Object?>.of(validWire);
+      nullNullable_3Wire['code'] = null;
+      final nullNullable_3 = UnauthenticatedFailure.fromWire(
+        nullNullable_3Wire,
+      );
+      expect(nullNullable_3.isOk, isTrue);
+      expect(nullNullable_3.valueOrNull?.code, isNull);
+      final bad4Wire = Map<String, Object?>.of(validWire);
+      bad4Wire['provider'] = Object();
+      final bad4 = UnauthenticatedFailure.fromWire(bad4Wire);
+      expect(bad4.isOk, isFalse);
+      expect(bad4, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad4 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/provider' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad4.getOrThrow(), throwsStateError);
+      final omittedNullable_4Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_4Wire.remove('provider');
+      final omittedNullable_4 = UnauthenticatedFailure.fromWire(
+        omittedNullable_4Wire,
+      );
+      expect(omittedNullable_4.isOk, isTrue);
+      expect(omittedNullable_4.valueOrNull?.provider, isNull);
+      final nullNullable_4Wire = Map<String, Object?>.of(validWire);
+      nullNullable_4Wire['provider'] = null;
+      final nullNullable_4 = UnauthenticatedFailure.fromWire(
+        nullNullable_4Wire,
+      );
+      expect(nullNullable_4.isOk, isTrue);
+      expect(nullNullable_4.valueOrNull?.provider, isNull);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['renewalHint'] = Object();
+      final bad5 = UnauthenticatedFailure.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<UnauthenticatedFailure>>());
+      expect(
+        (bad5 as BoundaryErr<UnauthenticatedFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/renewalHint' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final omittedNullable_5Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_5Wire.remove('renewalHint');
+      final omittedNullable_5 = UnauthenticatedFailure.fromWire(
+        omittedNullable_5Wire,
+      );
+      expect(omittedNullable_5.isOk, isTrue);
+      expect(omittedNullable_5.valueOrNull?.renewalHint, isNull);
+      final nullNullable_5Wire = Map<String, Object?>.of(validWire);
+      nullNullable_5Wire['renewalHint'] = null;
+      final nullNullable_5 = UnauthenticatedFailure.fromWire(
+        nullNullable_5Wire,
+      );
+      expect(nullNullable_5.isOk, isTrue);
+      expect(nullNullable_5.valueOrNull?.renewalHint, isNull);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(UnauthenticatedFailureFields.message.name, equals('message'));
+      expect(UnauthenticatedFailureFields.message.jsonKey, equals('message'));
+      expect(UnauthenticatedFailureFields.message.pointer, equals('/message'));
+      expect(UnauthenticatedFailureFields.traceId.name, equals('traceId'));
+      expect(UnauthenticatedFailureFields.traceId.jsonKey, equals('traceId'));
+      expect(UnauthenticatedFailureFields.traceId.pointer, equals('/traceId'));
+      expect(
+        UnauthenticatedFailureFields.isRetryable.name,
+        equals('isRetryable'),
+      );
+      expect(
+        UnauthenticatedFailureFields.isRetryable.jsonKey,
+        equals('isRetryable'),
+      );
+      expect(
+        UnauthenticatedFailureFields.isRetryable.pointer,
+        equals('/isRetryable'),
+      );
+      expect(UnauthenticatedFailureFields.code.name, equals('code'));
+      expect(UnauthenticatedFailureFields.code.jsonKey, equals('code'));
+      expect(UnauthenticatedFailureFields.code.pointer, equals('/code'));
+      expect(UnauthenticatedFailureFields.provider.name, equals('provider'));
+      expect(UnauthenticatedFailureFields.provider.jsonKey, equals('provider'));
+      expect(
+        UnauthenticatedFailureFields.provider.pointer,
+        equals('/provider'),
+      );
+      expect(
+        UnauthenticatedFailureFields.renewalHint.name,
+        equals('renewalHint'),
+      );
+      expect(
+        UnauthenticatedFailureFields.renewalHint.jsonKey,
+        equals('renewalHint'),
+      );
+      expect(
+        UnauthenticatedFailureFields.renewalHint.pointer,
+        equals('/renewalHint'),
+      );
+      expect(UnauthenticatedFailureFields.all.length, 6);
+      expect(UnauthenticatedFailureFields.all.first.name, equals('message'));
+      expect(
+        UnauthenticatedFailureFields.all.map((f) => f.name).toSet(),
+        equals(<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'provider',
+          'renewalHint',
+        }),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = UnauthenticatedFailureMockData.single(seed: 3);
+      expect(
+        seededOnce,
+        equals(UnauthenticatedFailureMockData.single(seed: 3)),
+      );
+      final seededList = UnauthenticatedFailureMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(UnauthenticatedFailureMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(UnauthenticatedFailureMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(UnauthenticatedFailureMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(UnauthenticatedFailureMockData.single(seed: 3)),
+      );
+      expect(
+        UnauthenticatedFailureMockData.single(seed: 3),
+        isNot(equals(UnauthenticatedFailureMockData.single(seed: 9))),
       );
     });
   });

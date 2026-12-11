@@ -50,6 +50,9 @@ final class ZfaVirtualClock implements ZfaClock {
 
   /// Advances simulated time by [by] instead of pausing: a retry schedule
   /// driven by this clock costs no real wall time (zuraffa_core#241).
+  ///
+  /// This is what makes a retry backoff provable: the same wait a wall clock
+  /// would pay in real seconds is exact virtual time here, with no timer.
   @override
   Future<void> sleep(Duration by) async {
     advance(by);

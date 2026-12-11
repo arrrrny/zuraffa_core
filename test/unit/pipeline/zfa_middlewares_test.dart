@@ -193,6 +193,66 @@ void main() {
       expect(result, Err<String, AppFailure>(failure));
       expect(calls, 2, reason: 'the budget allows exactly maxAttempts calls');
     });
+
+    test('a context cancelled during the attempt does not wait', () async {
+      final clock = ZfaVirtualClock(1);
+      final cancellation = CancellationToken();
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          RetryMiddleware<String, String>(
+            maxAttempts: 2,
+            backoff: (_) => const Duration(seconds: 10),
+            clock: clock,
+          ),
+        ],
+      );
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(clock: clock, cancellation: cancellation),
+        handler: (_, _) async {
+          cancellation.cancel();
+          return Result<String, AppFailure>.err(
+            AppFailure.network(message: 'n'),
+          );
+        },
+      );
+      expect(_failureOf(result), isA<CancelledFailure>());
+      expect(
+        clock.elapsed,
+        Duration.zero,
+        reason: 'the abort is observed before the backoff',
+      );
+    });
+
+    test('the wait is capped by the context deadline', () async {
+      final clock = ZfaVirtualClock(1);
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          RetryMiddleware<String, String>(
+            maxAttempts: 2,
+            backoff: (_) => const Duration(seconds: 10),
+            clock: clock,
+          ),
+        ],
+      );
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(
+          clock: clock,
+          deadline: clock.now.add(const Duration(seconds: 3)),
+        ),
+        handler: (_, _) async =>
+            Result<String, AppFailure>.err(AppFailure.network(message: 'n')),
+      );
+      expect(_failureOf(result), isA<TimeoutFailure>());
+      expect(
+        clock.elapsed,
+        const Duration(seconds: 3),
+        reason: 'the server-asked backoff is capped by the remaining deadline',
+      );
+    });
   });
 
   group('TelemetryMiddleware', () {

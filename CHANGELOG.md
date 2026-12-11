@@ -1,3 +1,19 @@
+## [8.0.0-dev.24] - 2026-12-11
+
+### Added
+
+- **Staged store batches (#243).** `ZfaStoreAdapter.batch(...)` commits a set of writes as one change and answers the `ZfaStoreMutation` that lists them, so a consumer persists exactly the reported set.
+- **Bounded, summarised queries (#237).** `ZfaQuery` can bound its result and answer an aggregate without materialising the set.
+- **Reaction reporting (#257).** A failed reaction hop reports, retries and dead-letters through the WAL reaction store.
+- **Cursor-based sync (#256).** Pulls cursor instead of re-reading, pushes carry an idempotency key, and both answer typed failures.
+- **Two new failure kinds (#242).** `rateLimit` and `unauthenticated` join the boundary set with their own retry advice.
+
+### Changed
+
+- **No-op patches are not writes (#248).** An empty patch stages nothing, counts nothing and touches no scope; feature-state keys are canonical and the cache reads the context clock.
+- **A parent suspends behind a parked child (#249).** Requeue jitter is platform-identical, so a replay decides the same way everywhere.
+- `lib/src/testing/conformance/*` now runs against the kernel's own in-memory backends (17 tests), which is what turned 40 sweep survivors into assertions: a suite that ships to consumers had never been executed here.
+
 ## Unreleased
 
 ### Breaking
@@ -15,6 +31,13 @@
   constructor takes that `entries` list (its `applied` is now a getter,
   `entries.length`) and keeps it unmodifiable, so a consumer persists exactly
   the reported set and cannot mutate it.
+- **`ZfaClock` gains `sleep` (#242).** `ZfaClock` is an `abstract interface
+  class`, so an external implementer must now provide `sleep` too; an
+  implementation with nothing to wait on can answer `Future<void>.value()`.
+  The retry layer waits through this seam instead of a bare timer, so a
+  `ZfaVirtualClock` drives a backoff without waiting in real time. An
+  extension method would not have kept the break avoidable: extensions are
+  statically dispatched, so a virtual clock could no longer override the wait.
 
 ## 8.0.0-dev.23
 
