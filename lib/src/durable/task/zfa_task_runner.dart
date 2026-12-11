@@ -599,6 +599,28 @@ final class ZfaTaskRunner {
       );
     }
 
+    // A parked retry is resumed by its due instant, never by an early caller:
+    // acquiring it clears `nextAttemptAtMillis` and would defeat the backoff.
+    // `resumeAll` skips it and `resumeDue` reads only due ones, but a parent
+    // re-entering its child calls straight in here.
+    if (existingTask != null &&
+        existingTask.status == ZfaTaskStatus.waiting &&
+        (existingTask.nextAttemptAtMillis ?? 0) > context.clock.nowMillis) {
+      return Result<O, AppFailure>.err(
+        ConflictFailure.fromTrusted(
+          code: 'task_waiting_not_due',
+          isRetryable: true,
+          traceId: context.traceId,
+          message:
+              'Task "${task.taskId}" is parked for a retry at '
+              '${existingTask.nextAttemptAtMillis} and is not due at '
+              '${context.clock.nowMillis} '
+              '--> fix: resume it through ZfaTaskRunner.resumeDue once it is '
+              'due, or leave it to the recovery sweep.',
+        ),
+      );
+    }
+
     // A completed task carries its answer in its final checkpoint: reading it
     // needs no ownership, so the replay runs before the lease is touched.
     // Every other status must win the lease first — that is what stops two
