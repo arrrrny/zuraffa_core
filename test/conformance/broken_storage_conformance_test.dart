@@ -245,6 +245,9 @@ abstract final class _On {
   static const outboxDue =
       'ZfaOutboxStorage conformance suite serves the due entries in FIFO order '
       'and caps them at the limit';
+  static const outboxCursor =
+      'ZfaOutboxStorage conformance suite round-trips the sync cursor and '
+      'clears it';
   static const outboxReopen =
       'ZfaOutboxStorage conformance suite persists pending entries and '
       'delivered tombstones across handle close and reopen';
@@ -1784,6 +1787,13 @@ void main() {
         await run(_RewritesOnFind.new),
         'rewrites an entry on findByKey',
         expected: [_On.outboxFind],
+      );
+    });
+    test('forgets the saved cursor', () async {
+      _expectRejected(
+        await run(_ForgetsCursor.new),
+        'forgets the saved cursor',
+        expected: [_On.outboxCursor],
       );
     });
     test('disturbs pending entries when a delivered id is re-marked on a '
@@ -6979,6 +6989,49 @@ final class _RewritesOnFind implements ZfaOutboxStorage {
   Future<String?> loadCursor() => _inner.loadCursor();
   @override
   Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
+}
+
+/// `saveCursor` is a no-op: the committed base never survives its own write.
+final class _ForgetsCursor implements ZfaOutboxStorage {
+  _ForgetsCursor(this._inner);
+  final InMemoryOutboxStorage _inner;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+  @override
+  Future<void> markDelivered(String entryId) => _inner.markDelivered(entryId);
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) => _inner.upsert(entry);
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) => _inner.stampAttempt(
+    entryIds,
+    attemptDelta: attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) async {}
   @override
   Future<void> clearCursor() => _inner.clearCursor();
 }

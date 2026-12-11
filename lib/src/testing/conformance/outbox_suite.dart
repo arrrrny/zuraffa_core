@@ -189,14 +189,30 @@ void runOutboxStorageConformanceSuite<B>({
         'Order',
         const <String, Object?>{'tenantId': 't1', 'id': 'ord1'},
       );
-      harness.expectEqual(storedQueued!.requestId, 'req-key');
+      harness.expectEqual(
+        storedQueued!.requestId,
+        'req-key',
+        reason: 'the stored request id is the enqueued one',
+      );
       final storedSibling = await storage.findByKey(
         'Order',
         const <String, Object?>{'tenantId': 't1', 'id': 'ord2'},
       );
-      harness.expectEqual(storedSibling!.entryId, 'keyed-sibling');
-      harness.expectEqual(storedSibling.requestId, 'req-sibling');
-      harness.expectEqual(storedSibling.createdAtMillis, 10);
+      harness.expectEqual(
+        storedSibling!.entryId,
+        'keyed-sibling',
+        reason: 'the stored entry id is the enqueued one',
+      );
+      harness.expectEqual(
+        storedSibling.requestId,
+        'req-sibling',
+        reason: 'the stored sibling request id is the enqueued one',
+      );
+      harness.expectEqual(
+        storedSibling.createdAtMillis,
+        10,
+        reason: 'the stored creation stamp is the enqueued one',
+      );
 
       // The same key spelled with its fields in the other order is the same
       // key: the lookup is a set comparison, so key-map order cannot miss it.
@@ -324,10 +340,13 @@ void runOutboxStorageConformanceSuite<B>({
       );
 
       // A delivered id is not pending any more, so naming it stamps nothing
-      // and never resurrects the entry.
+      // and never resurrects the entry. The pending id named BESIDE it in the
+      // same call IS stamped, so the stamp's own arguments are read back
+      // instead of being inert: a flipped instant or error label lands on
+      // `late` and disagrees with the expectation.
       await storage.markDelivered('stamp1');
       await storage.stampAttempt(
-        const <String>['stamp1'],
+        <String>['stamp1', late.entryId],
         attemptDelta: 5,
         nextRetryAtMillis: 1,
         lastError: 'after-delivery',
@@ -340,7 +359,11 @@ void runOutboxStorageConformanceSuite<B>({
             nextRetryAtMillis: 900,
             lastError: 'offline',
           ),
-          late,
+          late.copyWith(
+            attemptCount: 5,
+            nextRetryAtMillis: 1,
+            lastError: 'after-delivery',
+          ),
         ],
         reason: 'stamps retry state on the named ids only, carrying a late entry over: delivered id skipped',
       );
@@ -355,8 +378,23 @@ void runOutboxStorageConformanceSuite<B>({
         entityKeyWire: const <String, Object?>{'id': 'ord1'},
         requestId: 'req1',
         patchWire: const <String, Object?>{'status': 'paid'},
-        createdAtMillis: 0,
+        createdAtMillis: 30,
         attemptCount: 0,
+      );
+      // One entry a drain failed on, due between the epoch and the boundary:
+      // it is what tells `readDue(499)` apart from `readDue(-499)` (the
+      // negative is below every retry instant, so only a sign-blind
+      // comparison answers the same list for both).
+      final retrying = ZfaOutboxEntry.fromTrusted(
+        entryId: 'dueRetrying',
+        entityType: 'Order',
+        entityKeyWire: const <String, Object?>{'id': 'ord4'},
+        requestId: 'req4',
+        patchWire: const <String, Object?>{'status': 'pending'},
+        createdAtMillis: 5,
+        attemptCount: 1,
+        nextRetryAtMillis: 450,
+        lastError: 'offline',
       );
       final boundary = ZfaOutboxEntry.fromTrusted(
         entryId: 'due2',
@@ -382,35 +420,43 @@ void runOutboxStorageConformanceSuite<B>({
       );
       await storage.upsert(boundary);
       await storage.upsert(later);
+      await storage.upsert(retrying);
       await storage.upsert(immediate);
 
       // An entry no drain has failed on carries no retry instant and is due
       // immediately; one whose instant has arrived is due AT that instant.
+      // The entries are read in creation order, so the FIFO expectation is
+      // spelled by the createdAt stamps, not by the upsert order.
       harness.expectEqual(
         await storage.readDue(500),
-        <ZfaOutboxEntry>[immediate, boundary],
+        <ZfaOutboxEntry>[retrying, boundary, immediate],
         reason: 'serves the due entries in FIFO order and caps them at the limit: at the boundary',
       );
       harness.expectEqual(
         await storage.readDue(499),
-        <ZfaOutboxEntry>[immediate],
+        <ZfaOutboxEntry>[retrying, immediate],
         reason: 'serves the due entries in FIFO order and caps them at the limit: before the boundary',
       );
       harness.expectEqual(
+        await storage.readDue(0),
+        <ZfaOutboxEntry>[immediate],
+        reason: 'serves the due entries in FIFO order and caps them at the limit: at the epoch',
+      );
+      harness.expectEqual(
         await storage.readDue(501),
-        <ZfaOutboxEntry>[immediate, boundary, later],
+        <ZfaOutboxEntry>[retrying, boundary, later, immediate],
         reason: 'serves the due entries in FIFO order and caps them at the limit: past every instant',
       );
       // The cap takes the OLDEST due entries: a drain pages forward through the
       // queue instead of restarting at its tail.
       harness.expectEqual(
         await storage.readDue(501, limit: 1),
-        <ZfaOutboxEntry>[immediate],
+        <ZfaOutboxEntry>[retrying],
         reason: 'serves the due entries in FIFO order and caps them at the limit: limit 1',
       );
       harness.expectEqual(
         await storage.readDue(501, limit: 2),
-        <ZfaOutboxEntry>[immediate, boundary],
+        <ZfaOutboxEntry>[retrying, boundary],
         reason: 'serves the due entries in FIFO order and caps them at the limit: limit 2',
       );
       harness.expectEqual(
