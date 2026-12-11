@@ -168,31 +168,51 @@ void runTaskStorageConformanceSuite<B>({
           await storage.tryAcquire(candidate(_suiteOwner, 1000), nowMillis: 0),
         );
         final acquired = await storage.loadTask('LeasedTask:1');
-        harness.expectEqual(acquired!.ownerId, _suiteOwner);
-        harness.expectEqual(acquired.leaseExpiresAtMillis, 1000);
-
-        // An active lease is strictly greater than `nowMillis`.
-        harness.expectFalse(
-          await storage.tryAcquire(
-            candidate('other-owner', 2000),
-            nowMillis: 999,
-          ),
+        harness.expectEqual(
+          acquired!.ownerId,
+          _suiteOwner,
+          reason: 'the acquired owner is the suite owner',
         );
         harness.expectEqual(
-          (await storage.loadTask('LeasedTask:1'))!.ownerId,
+          acquired.leaseExpiresAtMillis,
+          1000,
+          reason: 'the acquired lease is the granted one',
+        );
+
+        // An active lease is strictly greater than `nowMillis`. The SAME
+        // challenger is offered again at the expiry instant below, so its
+        // owner and lease literals are the ones the granted write stores.
+        final challenger = candidate('other-owner', 2000);
+        harness.expectFalse(
+          await storage.tryAcquire(challenger, nowMillis: 999),
+        );
+        final stillOwned = (await storage.loadTask('LeasedTask:1'))!;
+        harness.expectEqual(
+          stillOwned.ownerId,
           _suiteOwner,
+          reason: 'a refused acquire leaves the owner in place',
+        );
+        harness.expectEqual(
+          stillOwned.leaseExpiresAtMillis,
+          1000,
+          reason: 'a refused acquire leaves the lease in place',
         );
 
         // Exactly at expiry the lease is free again.
         harness.expectTrue(
-          await storage.tryAcquire(
-            candidate('other-owner', 2000),
-            nowMillis: 1000,
-          ),
+          await storage.tryAcquire(challenger, nowMillis: 1000),
         );
         final superseded = await storage.loadTask('LeasedTask:1');
-        harness.expectEqual(superseded!.ownerId, 'other-owner');
-        harness.expectEqual(superseded.leaseExpiresAtMillis, 2000);
+        harness.expectEqual(
+          superseded!.ownerId,
+          'other-owner',
+          reason: 'the superseding owner is the challenger',
+        );
+        harness.expectEqual(
+          superseded.leaseExpiresAtMillis,
+          2000,
+          reason: 'the superseding lease is the challenger lease',
+        );
       },
     );
 
@@ -219,6 +239,11 @@ void runTaskStorageConformanceSuite<B>({
             ),
             nowMillis: 0,
           ),
+        );
+        harness.expectEqual(
+          (await storage.loadTask(taskId))!.leaseExpiresAtMillis,
+          1000,
+          reason: 'the acquire stores the lease it was offered',
         );
         harness.expectTrue(
           await storage.saveCheckpoint(
@@ -252,6 +277,17 @@ void runTaskStorageConformanceSuite<B>({
             ),
             nowMillis: 1000,
           ),
+        );
+        final takenOver = (await storage.loadTask(taskId))!;
+        harness.expectEqual(
+          takenOver.ownerId,
+          'other-owner',
+          reason: 'the takeover installs its owner',
+        );
+        harness.expectEqual(
+          takenOver.leaseExpiresAtMillis,
+          2000,
+          reason: 'the takeover installs its lease',
         );
 
         harness.expectFalse(
@@ -320,6 +356,11 @@ void runTaskStorageConformanceSuite<B>({
             ),
             nowMillis: 0,
           ),
+        );
+        harness.expectEqual(
+          (await storage.loadTask(taskId))!.leaseExpiresAtMillis,
+          1000,
+          reason: 'the acquire stores the lease it was offered',
         );
         harness.expectFalse(
           await storage.renewLease(
@@ -881,6 +922,16 @@ void runTaskStorageConformanceSuite<B>({
             reopenedTask,
             task,
             reason: 'persists tasks and checkpoints across handle close and reopen: reopenedTask',
+          );
+          harness.expectEqual(
+            reopenedTask!.createdAtMillis,
+            10,
+            reason: 'the creation stamp survives the reopen',
+          );
+          harness.expectEqual(
+            reopenedTask.updatedAtMillis,
+            20,
+            reason: 'the update stamp survives the reopen',
           );
           harness.expectEqual(
             checkpoints.single,

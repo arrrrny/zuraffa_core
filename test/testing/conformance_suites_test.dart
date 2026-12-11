@@ -60,9 +60,9 @@ void main() {
     // change, and a suite that silently loses a check fails.
     expect(
       assertions,
-      108,
+      114,
       reason:
-          'the two suites make 108 comparisons; a deleted assertion is a '
+          'the two suites make 114 comparisons; a deleted assertion is a '
           'deleted check, so the count is pinned',
     );
 
@@ -95,6 +95,23 @@ void main() {
         joined,
         contains(fragment),
         reason: 'the key-map-order case "$fragment" is one of the five probes',
+      );
+    }
+
+    // The cursor round-trip's probes: each saved base is read back by name, so
+    // a flipped label is a probe the pin loses. The cursor case has no broken
+    // backend entry in the rejection suite of its own beyond
+    // `_ForgetsCursor`, which is why the reasons are pinned here.
+    for (final fragment in <String>[
+      'round-trips the sync cursor and clears it: initial',
+      'round-trips the sync cursor and clears it: saved',
+      'round-trips the sync cursor and clears it: advanced',
+      'round-trips the sync cursor and clears it: cleared',
+    ]) {
+      expect(
+        joined,
+        contains(fragment),
+        reason: 'the cursor round-trip "$fragment" is a probe',
       );
     }
   });

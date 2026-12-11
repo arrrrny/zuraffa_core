@@ -290,6 +290,36 @@
       the async body of that one method, so no other deleted statement is masked.
     -->
     <regex pattern="async \{\n    _delivered\.add\(entryId\)" dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the task conformance suite's lease test:
+      the refused acquire `tryAcquire(challenger, nowMillis: 999)` against a
+      live lease of 1000. An active lease is refused for EVERY instant below
+      it, and a refusal writes nothing, so 999 and -999 are indistinguishable.
+      The boundary that matters (grant exactly at 1000) is asserted right
+      after, on the stored owner and lease of the SAME challenger, so the
+      acquire's owner and lease literals stay fully mutable.
+    -->
+    <regex pattern="tryAcquire\(challenger, nowMillis: 999\)"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the task conformance suite's renew test:
+      the REFUSED foreign renew with `ownerId: 'other-owner'` and
+      `newLeaseExpiresAtMillis: 5000`. The owner mismatch decides the refusal,
+      a refused renew writes nothing and reads neither argument, so a flipped
+      separator in the owner or a negated lease cannot be observed. The
+      granted renew right after stores 5000 and the suite pins it
+      (`leaseExpiresAtMillis, 5000`), so the lease literal that does land stays
+      fully mutable.
+    -->
+    <regex pattern="ownerId: 'other-owner',\n\s+newLeaseExpiresAtMillis: 5000," dotAll="true"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the task conformance suite's renew test:
+      `newLeaseExpiresAtMillis: 9000` on the renew of a TERMINAL task. The
+      terminal status decides the refusal, the argument is never read and a
+      refusal writes nothing. The terminal refusal itself stays asserted
+      (`expectFalse` with its reason), and the stored lease is pinned by the
+      granted renew above.
+    -->
+    <regex pattern="newLeaseExpiresAtMillis: 9000,"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test</command>
