@@ -433,6 +433,49 @@ void main() {
     });
   });
 
+  group('an effect that writes does not re-enter itself (#271)', () {
+    test('a write-only effect does not re-run from its own revision bump', () {
+      var runs = 0;
+      ZfaEffect(owner, () {
+        runs++;
+        // Bounded: with the defect this re-enters until the guard trips.
+        if (runs < 10) {
+          store.upsert<Product>(ProductDescriptor.instance, product('p$runs'));
+        }
+      });
+      expect(runs, 1, reason: 'its own write must not re-enter it');
+      expect(store.revision, 1);
+    });
+
+    test('an effect that reads then writes does not re-enter itself', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      var runs = 0;
+      ZfaEffect(owner, () {
+        runs++;
+        store.read<Product>(ProductDescriptor.instance, 'p1');
+        // Bounded: with the defect the read subscribes and the write re-enters.
+        if (runs < 10) {
+          store.upsert<Product>(
+            ProductDescriptor.instance,
+            product('p1', price: runs.toDouble()),
+          );
+        }
+      });
+      expect(runs, 1, reason: 'a write from an effect must not re-enter it');
+    });
+
+    test('an effect still re-runs for another writer', () {
+      var runs = 0;
+      ZfaEffect(owner, () {
+        runs++;
+        store.read<Product>(ProductDescriptor.instance, 'p1');
+      });
+      expect(runs, 1);
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      expect(runs, 2, reason: 'an external mutation still notifies');
+    });
+  });
+
   group('batch', () {
     test('applies upsert, patch and delete and reports the mutation', () {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));

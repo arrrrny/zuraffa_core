@@ -75,6 +75,16 @@ mixin _Node {
   final Set<_Dependency> _dependencies = <_Dependency>{};
   bool _queued = false;
 
+  /// Whether this node is inside [_process] right now.
+  ///
+  /// A node that writes a dependency it read while running would otherwise
+  /// schedule itself from its own write and re-enter forever (#271): an
+  /// effect that writes to a store subscribes to the revision it bumps. The
+  /// guard drops exactly that self-schedule; every other subscriber of the
+  /// written signal is still notified, and the node re-subscribes to its
+  /// dependencies afresh on the next run.
+  bool _processing = false;
+
   void _addDependency(_Dependency dependency) {
     if (_dependencies.add(dependency)) {
       dependency._subscribers.add(this);
@@ -89,7 +99,7 @@ mixin _Node {
   }
 
   void _schedule() {
-    if (_queued) return;
+    if (_queued || _processing) return;
     _queued = true;
     _queue.add(this);
     if (_batchDepth == 0) _drain();
@@ -120,7 +130,12 @@ void _drain() {
     while (_queue.isNotEmpty) {
       final node = _queue.removeFirst();
       node._queued = false;
-      node._process();
+      node._processing = true;
+      try {
+        node._process();
+      } finally {
+        node._processing = false;
+      }
     }
   } finally {
     _draining = false;

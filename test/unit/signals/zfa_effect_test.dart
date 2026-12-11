@@ -108,5 +108,32 @@ void main() {
       final e = ZfaEffect(owner, () {});
       expect(e.isOwnerAlive, isTrue);
     });
+
+    test('a write from an effect does not re-enter that effect (#271)', () {
+      final owner = Object();
+      final source = ZfaSignal<int>(owner, 0);
+      var runs = 0;
+      ZfaEffect(owner, () {
+        runs++;
+        final value = source.value;
+        // Bounded: without the self-schedule guard this runs until the guard.
+        if (runs < 10) source.value = value + 1;
+      });
+      expect(runs, 1, reason: 'its own write must not re-enter it');
+      expect(source.value, 1, reason: 'the write still landed');
+    });
+
+    test('an effect still re-runs for another writer (#271)', () {
+      final owner = Object();
+      final source = ZfaSignal<int>(owner, 0);
+      var runs = 0;
+      ZfaEffect(owner, () {
+        source.value;
+        runs++;
+      });
+      expect(runs, 1);
+      source.value = 5;
+      expect(runs, 2, reason: 'self-suppression is not a general mute');
+    });
   });
 }
