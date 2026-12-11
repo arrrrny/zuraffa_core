@@ -55,12 +55,20 @@ final class PolicyMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
 /// A retry layer that re-runs `next` only on retryable failures (ZFC-007).
 ///
-/// The gate is [AppFailure.isRetryable]: an [Ok] is returned at once, and an
-/// [Err] is retried **only** when its failure is retryable. A non-retryable
-/// failure is returned immediately — the layer never re-runs an operation that
-/// cannot succeed on a second attempt. Retries are bounded by [maxAttempts]
-/// (the total number of calls, the first included): the last failure is
-/// returned once the budget is spent.
+/// The gate is [AppFailure.isRetryable], optionally narrowed by [retryOn]: an
+/// [Ok] is returned at once, and an [Err] is retried **only** when its failure
+/// is retryable and [retryOn] accepts it. A failure that is refused is returned
+/// immediately — the layer never re-runs an operation that cannot succeed on a
+/// second attempt. Retries are bounded by [maxAttempts] (the total number of
+/// calls, the first included): the last failure is returned once the budget is
+/// spent.
+///
+/// Between attempts the layer **waits**: [backoff] maps the attempt that just
+/// failed (1-based) to a delay, [jitter] spreads that delay deterministically,
+/// and a [RateLimitFailure] carrying a `retryAfter` overrides both with the
+/// wait the server asked for. The wait runs on [clock] when one is given, and
+/// on [ZfaContext.clock] otherwise, through [ZfaClock.sleep] — so a
+/// [ZfaVirtualClock] drives a proof with no real timer.
 ///
 /// The cooperative checkpoint [ZfaContext.throwIfCancelled] runs before every
 /// attempt, so a cancelled, past-deadline or out-of-budget context unwinds with
@@ -68,11 +76,20 @@ final class PolicyMiddleware<I, O> implements ZfaMiddleware<I, O> {
 @immutable
 final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a retry layer with the given total attempt [maxAttempts] (default
-  /// `3`).
+  /// `3`), an optional [backoff] schedule, jitter fraction, [clock] and
+  /// [retryOn] gate.
   ///
   /// A budget below `1` would refuse even the first attempt, which is a wiring
   /// mistake, so it is rejected here rather than silently never calling `next`.
-  RetryMiddleware({this.maxAttempts = 3}) {
+  /// [jitter] is a fraction in `0..1`, rejected outside that range for the same
+  /// reason: a spread wider than the delay it spreads is not a jitter.
+  RetryMiddleware({
+    this.maxAttempts = 3,
+    this.backoff,
+    this.jitter = 0,
+    this.clock,
+    this.retryOn,
+  }) {
     if (maxAttempts < 1) {
       throw ArgumentError.value(
         maxAttempts,
@@ -80,10 +97,30 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
         'must allow at least one attempt',
       );
     }
+    if (jitter < 0 || jitter > 1) {
+      throw ArgumentError.value(jitter, 'jitter', 'must be a fraction in 0..1');
+    }
   }
 
   /// The total number of attempts, the first included.
   final int maxAttempts;
+
+  /// The wait after attempt `n` (1-based) failed, or `null` for no wait.
+  final Duration Function(int attempt)? backoff;
+
+  /// How much of the [backoff] delay may be jittered, as a fraction in `0..1`.
+  ///
+  /// The spread is derived from the attempt number, never from `Random()`, so
+  /// two runs of the same schedule wait at the same instants and a proof can
+  /// pin them.
+  final double jitter;
+
+  /// The clock the wait runs on; [ZfaContext.clock] when `null`.
+  final ZfaClock? clock;
+
+  /// An optional narrowing of [AppFailure.isRetryable]: a failure is retried
+  /// only when it is retryable **and** this returns `true`.
+  final bool Function(AppFailure failure)? retryOn;
 
   @override
   Future<Result<O, AppFailure>> intercept(
@@ -101,10 +138,45 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
           return current;
         case Err<O, AppFailure>(:final failure):
           if (!failure.isRetryable) return current;
+          final narrowed = retryOn;
+          if (narrowed != null && !narrowed(failure)) return current;
+          if (attempt + 1 < maxAttempts) {
+            await (clock ?? context.clock).sleep(
+              _delayFor(failure, attempt + 1),
+            );
+          }
       }
     }
     return last!;
   }
+
+  /// The wait before the next attempt, after [attempt] (1-based) failed.
+  ///
+  /// A rate limit that names a `retryAfter` wins over the schedule: the server's
+  /// answer is the wait. Otherwise [backoff] is asked, then spread by [jitter].
+  Duration _delayFor(AppFailure failure, int attempt) {
+    if (failure is RateLimitFailure) {
+      final asked = failure.retryAfter;
+      if (asked != null) return asked;
+    }
+    final base = backoff?.call(attempt) ?? Duration.zero;
+    if (jitter <= 0) return base;
+    final fraction = _jitterFraction(attempt);
+    final micros = base.inMicroseconds * (1 + jitter * (fraction * 2 - 1));
+    return Duration(microseconds: micros.round());
+  }
+
+  /// One past the largest seed [_jitterSeed] can answer.
+  static const int _maxSeed = 0xffffffff;
+
+  /// A stable fraction in `0..1` for [attempt]: pure integer arithmetic, so it
+  /// is identical across platforms, processes and runs.
+  static double _jitterFraction(int attempt) => _jitterSeed(attempt) / _maxSeed;
+
+  /// A stable 32-bit seed of [attempt] (FNV-1a), the determinism the jitter
+  /// needs.
+  static int _jitterSeed(int attempt) =>
+      ((0x811c9dc5 ^ attempt) * 0x01000193) & _maxSeed;
 }
 
 /// A telemetry tap that reports the outcome of every pass (ZFC-007).

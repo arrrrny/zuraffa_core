@@ -15,6 +15,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 /// excluding them.
 const Map<String, String> _variants = <String, String>{
   'network_failure': 'NetworkFailure',
+  'rate_limit_failure': 'RateLimitFailure',
   'timeout_failure': 'TimeoutFailure',
   'boundary_violation_failure': 'BoundaryViolationFailure',
   'cancelled_failure': 'CancelledFailure',
@@ -22,6 +23,7 @@ const Map<String, String> _variants = <String, String>{
   'conflict_failure': 'ConflictFailure',
   'not_found_failure': 'NotFoundFailure',
   'policy_denied_failure': 'PolicyDeniedFailure',
+  'unauthenticated_failure': 'UnauthenticatedFailure',
   'storage_failure': 'StorageFailure',
   'unexpected_failure': 'UnexpectedFailure',
   'composite_abort_failure': 'CompositeAbortFailure',
@@ -69,6 +71,12 @@ AppFailure _build(
     isRetryable: retry,
     code: code,
   ),
+  'rate_limit_failure' => RateLimitFailure.fromTrusted(
+    message: message,
+    traceId: traceId,
+    isRetryable: retry,
+    code: code,
+  ),
   'timeout_failure' => TimeoutFailure.fromTrusted(
     message: message,
     traceId: traceId,
@@ -107,6 +115,12 @@ AppFailure _build(
     code: code,
   ),
   'policy_denied_failure' => PolicyDeniedFailure.fromTrusted(
+    message: message,
+    traceId: traceId,
+    isRetryable: retry,
+    code: code,
+  ),
+  'unauthenticated_failure' => UnauthenticatedFailure.fromTrusted(
     message: message,
     traceId: traceId,
     isRetryable: retry,
@@ -161,6 +175,10 @@ AppFailure _copyWith(
     message: message,
     isRetryable: isRetryable,
   ),
+  'RateLimitFailure' => (value as RateLimitFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
   'TimeoutFailure' => (value as TimeoutFailure).copyWith(
     message: message,
     isRetryable: isRetryable,
@@ -186,6 +204,10 @@ AppFailure _copyWith(
     isRetryable: isRetryable,
   ),
   'PolicyDeniedFailure' => (value as PolicyDeniedFailure).copyWith(
+    message: message,
+    isRetryable: isRetryable,
+  ),
+  'UnauthenticatedFailure' => (value as UnauthenticatedFailure).copyWith(
     message: message,
     isRetryable: isRetryable,
   ),
@@ -215,10 +237,11 @@ void main() {
       expect(v.single.path, '/kind');
       expect(
         v.single.expected,
-        'String (one of: network_failure, timeout_failure, '
-        'boundary_violation_failure, cancelled_failure, interrupted_failure, '
-        'composite_abort_failure, conflict_failure, not_found_failure, '
-        'policy_denied_failure, storage_failure, unexpected_failure)',
+        'String (one of: network_failure, rate_limit_failure, '
+        'timeout_failure, boundary_violation_failure, cancelled_failure, '
+        'interrupted_failure, composite_abort_failure, conflict_failure, '
+        'not_found_failure, policy_denied_failure, unauthenticated_failure, '
+        'storage_failure, unexpected_failure)',
       );
       expect(v.single.actual, 'String ("nope")');
     });
@@ -485,6 +508,7 @@ void main() {
         final value = _build(entry.key, message: 'm');
         final label = value.when(
           networkFailure: (_) => 'network_failure',
+          rateLimitFailure: (_) => 'rate_limit_failure',
           timeoutFailure: (_) => 'timeout_failure',
           boundaryViolationFailure: (_) => 'boundary_violation_failure',
           cancelledFailure: (_) => 'cancelled_failure',
@@ -492,6 +516,7 @@ void main() {
           conflictFailure: (_) => 'conflict_failure',
           notFoundFailure: (_) => 'not_found_failure',
           policyDeniedFailure: (_) => 'policy_denied_failure',
+          unauthenticatedFailure: (_) => 'unauthenticated_failure',
           storageFailure: (_) => 'storage_failure',
           unexpectedFailure: (_) => 'unexpected_failure',
           compositeAbortFailure: (_) => 'composite_abort_failure',
@@ -500,6 +525,7 @@ void main() {
         final fallback = value.maybeWhen(
           orElse: () => 'unhandled',
           networkFailure: (_) => 'network_failure',
+          rateLimitFailure: (_) => 'rate_limit_failure',
           timeoutFailure: (_) => 'timeout_failure',
           boundaryViolationFailure: (_) => 'boundary_violation_failure',
           cancelledFailure: (_) => 'cancelled_failure',
@@ -507,6 +533,7 @@ void main() {
           conflictFailure: (_) => 'conflict_failure',
           notFoundFailure: (_) => 'not_found_failure',
           policyDeniedFailure: (_) => 'policy_denied_failure',
+          unauthenticatedFailure: (_) => 'unauthenticated_failure',
           storageFailure: (_) => 'storage_failure',
           unexpectedFailure: (_) => 'unexpected_failure',
           compositeAbortFailure: (_) => 'composite_abort_failure',
@@ -518,6 +545,7 @@ void main() {
         final original = _build(entry.key, message: 'json', retry: true);
         final back = switch (type) {
           'NetworkFailure' => NetworkFailure.fromJson(original.toJson()),
+          'RateLimitFailure' => RateLimitFailure.fromJson(original.toJson()),
           'TimeoutFailure' => TimeoutFailure.fromJson(original.toJson()),
           'BoundaryViolationFailure' => BoundaryViolationFailure.fromJson(
             original.toJson(),
@@ -529,6 +557,9 @@ void main() {
           'ConflictFailure' => ConflictFailure.fromJson(original.toJson()),
           'NotFoundFailure' => NotFoundFailure.fromJson(original.toJson()),
           'PolicyDeniedFailure' => PolicyDeniedFailure.fromJson(
+            original.toJson(),
+          ),
+          'UnauthenticatedFailure' => UnauthenticatedFailure.fromJson(
             original.toJson(),
           ),
           'StorageFailure' => StorageFailure.fromJson(original.toJson()),
@@ -551,6 +582,11 @@ void main() {
       int? depth,
     }) => switch (type) {
       'NetworkFailure' => NetworkFailure.fromWire(
+        wire,
+        mode: mode,
+        depth: depth ?? 0,
+      ),
+      'RateLimitFailure' => RateLimitFailure.fromWire(
         wire,
         mode: mode,
         depth: depth ?? 0,
@@ -586,6 +622,11 @@ void main() {
         depth: depth ?? 0,
       ),
       'PolicyDeniedFailure' => PolicyDeniedFailure.fromWire(
+        wire,
+        mode: mode,
+        depth: depth ?? 0,
+      ),
+      'UnauthenticatedFailure' => UnauthenticatedFailure.fromWire(
         wire,
         mode: mode,
         depth: depth ?? 0,
@@ -941,6 +982,7 @@ void main() {
     test('field descriptors agree on name, jsonKey and pointer', () {
       final all = <String, List<ZorphyField<Object?, Object?>>>{
         'NetworkFailure': NetworkFailureFields.all,
+        'RateLimitFailure': RateLimitFailureFields.all,
         'TimeoutFailure': TimeoutFailureFields.all,
         'BoundaryViolationFailure': BoundaryViolationFailureFields.all,
         'CancelledFailure': CancelledFailureFields.all,
@@ -948,6 +990,7 @@ void main() {
         'ConflictFailure': ConflictFailureFields.all,
         'NotFoundFailure': NotFoundFailureFields.all,
         'PolicyDeniedFailure': PolicyDeniedFailureFields.all,
+        'UnauthenticatedFailure': UnauthenticatedFailureFields.all,
         'StorageFailure': StorageFailureFields.all,
         'CompositeAbortFailure': CompositeAbortFailureFields.all,
         'UnexpectedFailure': UnexpectedFailureFields.all,
@@ -956,19 +999,26 @@ void main() {
         final tag = _variants.entries
             .firstWhere((e) => e.value == entry.key)
             .key;
+        // Every field a leaf declares beyond the shared four, in declaration
+        // order (required and optional alike).
+        const leafExtras = <String, List<String>>{
+          'network_failure': <String>['statusCode', 'retryAfter', 'requestUri'],
+          'rate_limit_failure': <String>['retryAfter', 'scope'],
+          'unauthenticated_failure': <String>['provider', 'renewalHint'],
+          'boundary_violation_failure': <String>['violations'],
+          'interrupted_failure': <String>['requestId', 'partialOutput'],
+          'composite_abort_failure': <String>[
+            'failures',
+            'attemptedCompensations',
+          ],
+        };
         expect(entry.value.map((f) => f.pointer).toSet(), {
           '/message',
           '/traceId',
           '/isRetryable',
           '/code',
-          if (entry.key == 'InterruptedFailure') ...{
-            '/requestId',
-            '/partialOutput',
-          },
-          for (final field
-              in (_extraRequired[tag] ?? const <String, Object?>{}).keys)
-            '/$field',
-        }, reason: '${entry.key} exposes the shared pointers');
+          for (final field in leafExtras[tag] ?? const <String>[]) '/$field',
+        }, reason: '${entry.key} exposes every declared pointer');
         for (final field in entry.value) {
           expect(field.pointer, '/${field.name}', reason: entry.key);
           expect(field.jsonKey, field.name, reason: entry.key);
@@ -1000,6 +1050,17 @@ void main() {
           NetworkFailure.lenses.traceId.path,
           NetworkFailure.lenses.isRetryable.path,
           NetworkFailure.lenses.code.path,
+          NetworkFailure.lenses.statusCode.path,
+          NetworkFailure.lenses.retryAfter.path,
+          NetworkFailure.lenses.requestUri.path,
+        ],
+        'RateLimitFailure': [
+          RateLimitFailure.lenses.message.path,
+          RateLimitFailure.lenses.traceId.path,
+          RateLimitFailure.lenses.isRetryable.path,
+          RateLimitFailure.lenses.code.path,
+          RateLimitFailure.lenses.retryAfter.path,
+          RateLimitFailure.lenses.scope.path,
         ],
         'TimeoutFailure': [
           TimeoutFailure.lenses.message.path,
@@ -1046,6 +1107,14 @@ void main() {
           PolicyDeniedFailure.lenses.isRetryable.path,
           PolicyDeniedFailure.lenses.code.path,
         ],
+        'UnauthenticatedFailure': [
+          UnauthenticatedFailure.lenses.message.path,
+          UnauthenticatedFailure.lenses.traceId.path,
+          UnauthenticatedFailure.lenses.isRetryable.path,
+          UnauthenticatedFailure.lenses.code.path,
+          UnauthenticatedFailure.lenses.provider.path,
+          UnauthenticatedFailure.lenses.renewalHint.path,
+        ],
         'StorageFailure': [
           StorageFailure.lenses.message.path,
           StorageFailure.lenses.traceId.path,
@@ -1070,6 +1139,14 @@ void main() {
       for (final entry in cases.entries) {
         expect(entry.value.take(4).toList(), shared, reason: entry.key);
         expect(entry.value, switch (entry.key) {
+          'NetworkFailure' => [
+            ...shared,
+            '/statusCode',
+            '/retryAfter',
+            '/requestUri',
+          ],
+          'RateLimitFailure' => [...shared, '/retryAfter', '/scope'],
+          'UnauthenticatedFailure' => [...shared, '/provider', '/renewalHint'],
           'BoundaryViolationFailure' => [...shared, '/violations'],
           'InterruptedFailure' => [...shared, '/requestId', '/partialOutput'],
           'CompositeAbortFailure' => [
@@ -1315,6 +1392,7 @@ void main() {
       for (final tag in _variants.keys) {
         final single = switch (tag) {
           'network_failure' => NetworkFailureMockData.single(seed: 3),
+          'rate_limit_failure' => RateLimitFailureMockData.single(seed: 3),
           'timeout_failure' => TimeoutFailureMockData.single(seed: 3),
           'boundary_violation_failure' =>
             BoundaryViolationFailureMockData.single(seed: 3),
@@ -1323,6 +1401,9 @@ void main() {
           'conflict_failure' => ConflictFailureMockData.single(seed: 3),
           'not_found_failure' => NotFoundFailureMockData.single(seed: 3),
           'policy_denied_failure' => PolicyDeniedFailureMockData.single(
+            seed: 3,
+          ),
+          'unauthenticated_failure' => UnauthenticatedFailureMockData.single(
             seed: 3,
           ),
           'storage_failure' => StorageFailureMockData.single(seed: 3),
@@ -1365,12 +1446,12 @@ void main() {
       );
     });
 
-    test('the union mock rotates through all eleven variants', () {
-      final kinds = AppFailureMockData.list(count: 22)
+    test('the union mock rotates through all thirteen variants', () {
+      final kinds = AppFailureMockData.list(count: 26)
           .map((f) => f.runtimeType)
           .toList();
-      expect(kinds.take(11).toSet(), hasLength(11));
-      expect(kinds.sublist(0, 11), kinds.sublist(11, 22));
+      expect(kinds.take(13).toSet(), hasLength(13));
+      expect(kinds.sublist(0, 13), kinds.sublist(13, 26));
     });
 
     test('list() defaults to ten entries and honours a count', () {
@@ -1389,6 +1470,8 @@ void main() {
         () => ConflictFailureMockData.list().length,
         () => NotFoundFailureMockData.list().length,
         () => PolicyDeniedFailureMockData.list().length,
+        () => RateLimitFailureMockData.list().length,
+        () => UnauthenticatedFailureMockData.list().length,
         () => StorageFailureMockData.list().length,
         () => UnexpectedFailureMockData.list().length,
         () => CompositeAbortFailureMockData.list().length,
@@ -1421,6 +1504,9 @@ void main() {
     // The fields each leaf declares BEYOND the shared four, in declaration
     // order (required and optional alike), mirroring `app_failure.dart`.
     const leafExtras = <String, List<String>>{
+      'network_failure': <String>['statusCode', 'retryAfter', 'requestUri'],
+      'rate_limit_failure': <String>['retryAfter', 'scope'],
+      'unauthenticated_failure': <String>['provider', 'renewalHint'],
       'boundary_violation_failure': <String>['violations'],
       'interrupted_failure': <String>['requestId', 'partialOutput'],
       'composite_abort_failure': <String>['failures', 'attemptedCompensations'],

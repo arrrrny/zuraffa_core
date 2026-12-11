@@ -11,6 +11,7 @@ extension AppFailureClassification on AppFailure {
   /// The stable variant tag of this failure.
   String get kind => switch (this) {
     NetworkFailure() => 'network',
+    RateLimitFailure() => 'rate_limit',
     TimeoutFailure() => 'timeout',
     BoundaryViolationFailure() => 'boundary_violation',
     CancelledFailure() => 'cancelled',
@@ -18,6 +19,7 @@ extension AppFailureClassification on AppFailure {
     ConflictFailure() => 'conflict',
     NotFoundFailure() => 'not_found',
     PolicyDeniedFailure() => 'policy_denied',
+    UnauthenticatedFailure() => 'unauthenticated',
     StorageFailure() => 'storage',
     UnexpectedFailure() => 'unexpected',
     CompositeAbortFailure() => 'composite_abort',

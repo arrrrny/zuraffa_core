@@ -19,10 +19,31 @@ sealed class AppFailure implements ZorphyUnionBase {
     required String message,
     String? traceId,
     String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
   }) => NetworkFailure.fromTrusted(
     message: message,
     traceId: traceId,
     code: code,
+    statusCode: statusCode,
+    retryAfter: retryAfter,
+    requestUri: requestUri,
+    isRetryable: true,
+  );
+
+  factory AppFailure.rateLimit({
+    required String message,
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) => RateLimitFailure.fromTrusted(
+    message: message,
+    traceId: traceId,
+    code: code,
+    retryAfter: retryAfter,
+    scope: scope,
     isRetryable: true,
   );
 
@@ -124,6 +145,21 @@ sealed class AppFailure implements ZorphyUnionBase {
     isRetryable: false,
   );
 
+  factory AppFailure.unauthenticated({
+    required String message,
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) => UnauthenticatedFailure.fromTrusted(
+    message: message,
+    traceId: traceId,
+    code: code,
+    provider: provider,
+    renewalHint: renewalHint,
+    isRetryable: false,
+  );
+
   factory AppFailure.storage({
     required String message,
     String? traceId,
@@ -157,6 +193,9 @@ sealed class AppFailure implements ZorphyUnionBase {
     if (error is TimeoutException) {
       return TimeoutFailure.fromTrusted(message: message, isRetryable: true);
     }
+    if (_isTransportError(error)) {
+      return NetworkFailure.fromTrusted(message: message, isRetryable: true);
+    }
     return UnexpectedFailure.fromTrusted(message: message, isRetryable: false);
   }
 
@@ -168,6 +207,14 @@ sealed class AppFailure implements ZorphyUnionBase {
 
   static const String codePointer = '/code';
 
+  static const String statusCodePointer = '/statusCode';
+
+  static const String retryAfterPointer = '/retryAfter';
+
+  static const String requestUriPointer = '/requestUri';
+
+  static const String scopePointer = '/scope';
+
   static const String violationsPointer = '/violations';
 
   static const String requestIdPointer = '/requestId';
@@ -178,10 +225,19 @@ sealed class AppFailure implements ZorphyUnionBase {
 
   static const String attemptedCompensationsPointer = '/attemptedCompensations';
 
+  static const String providerPointer = '/provider';
+
+  static const String renewalHintPointer = '/renewalHint';
+
   String get message;
   String? get traceId;
   bool get isRetryable;
   String? get code;
+  static bool _isTransportError(Object error) {
+    final type = error.runtimeType.toString();
+    return type == 'SocketException' || type == 'ClientException';
+  }
+
   static ZorphyBoundaryResult<AppFailure> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -193,6 +249,19 @@ sealed class AppFailure implements ZorphyUnionBase {
       switch (tag) {
         case 'network_failure':
           return NetworkFailure.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<AppFailure>>(
+            (value) => BoundaryOk<AppFailure>(value),
+            (error) => BoundaryErr<AppFailure>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
+        case 'rate_limit_failure':
+          return RateLimitFailure.fromWire(
             raw,
             mode: mode,
             depth: depth,
@@ -308,6 +377,19 @@ sealed class AppFailure implements ZorphyUnionBase {
               violations: error.violations,
             ),
           );
+        case 'unauthenticated_failure':
+          return UnauthenticatedFailure.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<AppFailure>>(
+            (value) => BoundaryOk<AppFailure>(value),
+            (error) => BoundaryErr<AppFailure>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
         case 'storage_failure':
           return StorageFailure.fromWire(
             raw,
@@ -341,7 +423,7 @@ sealed class AppFailure implements ZorphyUnionBase {
       violations: <FieldViolation>[
         FieldViolation(
           path: '/kind',
-          expected: 'String (one of: network_failure, timeout_failure, boundary_violation_failure, cancelled_failure, interrupted_failure, composite_abort_failure, conflict_failure, not_found_failure, policy_denied_failure, storage_failure, unexpected_failure)',
+          expected: 'String (one of: network_failure, rate_limit_failure, timeout_failure, boundary_violation_failure, cancelled_failure, interrupted_failure, composite_abort_failure, conflict_failure, not_found_failure, policy_denied_failure, unauthenticated_failure, storage_failure, unexpected_failure)',
           actual: _boundaryDescribe(tag),
         ),
       ],
@@ -370,6 +452,7 @@ sealed class AppFailure implements ZorphyUnionBase {
         get: (root) => root.message,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(message: value as String),
+          RateLimitFailure _node => _node.copyWith(message: value as String),
           TimeoutFailure _node => _node.copyWith(message: value as String),
           BoundaryViolationFailure _node => _node.copyWith(
             message: value as String,
@@ -382,6 +465,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           ConflictFailure _node => _node.copyWith(message: value as String),
           NotFoundFailure _node => _node.copyWith(message: value as String),
           PolicyDeniedFailure _node => _node.copyWith(message: value as String),
+          UnauthenticatedFailure _node => _node.copyWith(
+            message: value as String,
+          ),
           StorageFailure _node => _node.copyWith(message: value as String),
           UnexpectedFailure _node => _node.copyWith(message: value as String),
         },
@@ -391,6 +477,7 @@ sealed class AppFailure implements ZorphyUnionBase {
         get: (root) => root.traceId,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(traceId: value as String?),
+          RateLimitFailure _node => _node.copyWith(traceId: value as String?),
           TimeoutFailure _node => _node.copyWith(traceId: value as String?),
           BoundaryViolationFailure _node => _node.copyWith(
             traceId: value as String?,
@@ -405,6 +492,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           PolicyDeniedFailure _node => _node.copyWith(
             traceId: value as String?,
           ),
+          UnauthenticatedFailure _node => _node.copyWith(
+            traceId: value as String?,
+          ),
           StorageFailure _node => _node.copyWith(traceId: value as String?),
           UnexpectedFailure _node => _node.copyWith(traceId: value as String?),
         },
@@ -414,6 +504,7 @@ sealed class AppFailure implements ZorphyUnionBase {
         get: (root) => root.isRetryable,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(isRetryable: value as bool),
+          RateLimitFailure _node => _node.copyWith(isRetryable: value as bool),
           TimeoutFailure _node => _node.copyWith(isRetryable: value as bool),
           BoundaryViolationFailure _node => _node.copyWith(
             isRetryable: value as bool,
@@ -430,6 +521,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           PolicyDeniedFailure _node => _node.copyWith(
             isRetryable: value as bool,
           ),
+          UnauthenticatedFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
           StorageFailure _node => _node.copyWith(isRetryable: value as bool),
           UnexpectedFailure _node => _node.copyWith(isRetryable: value as bool),
         },
@@ -439,6 +533,7 @@ sealed class AppFailure implements ZorphyUnionBase {
         get: (root) => root.code,
         set: (root, value) => switch (root) {
           NetworkFailure _node => _node.copyWith(code: value as String?),
+          RateLimitFailure _node => _node.copyWith(code: value as String?),
           TimeoutFailure _node => _node.copyWith(code: value as String?),
           BoundaryViolationFailure _node => _node.copyWith(
             code: value as String?,
@@ -449,8 +544,61 @@ sealed class AppFailure implements ZorphyUnionBase {
           ConflictFailure _node => _node.copyWith(code: value as String?),
           NotFoundFailure _node => _node.copyWith(code: value as String?),
           PolicyDeniedFailure _node => _node.copyWith(code: value as String?),
+          UnauthenticatedFailure _node => _node.copyWith(
+            code: value as String?,
+          ),
           StorageFailure _node => _node.copyWith(code: value as String?),
           UnexpectedFailure _node => _node.copyWith(code: value as String?),
+        },
+      ),
+      statusCodePointer => ZorphyLens<AppFailure, Object?>(
+        path: statusCodePointer,
+        get: (root) => switch (root) {
+          NetworkFailure _node => _node.statusCode,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          NetworkFailure _node => _node.copyWith(statusCode: value as int?),
+          _ => root,
+        },
+      ),
+      retryAfterPointer => ZorphyLens<AppFailure, Object?>(
+        path: retryAfterPointer,
+        get: (root) => switch (root) {
+          NetworkFailure _node => _node.retryAfter,
+          RateLimitFailure _node => _node.retryAfter,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          NetworkFailure _node => _node.copyWith(
+            retryAfter: value as Duration?,
+          ),
+          RateLimitFailure _node => _node.copyWith(
+            retryAfter: value as Duration?,
+          ),
+          _ => root,
+        },
+      ),
+      requestUriPointer => ZorphyLens<AppFailure, Object?>(
+        path: requestUriPointer,
+        get: (root) => switch (root) {
+          NetworkFailure _node => _node.requestUri,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          NetworkFailure _node => _node.copyWith(requestUri: value as Uri?),
+          _ => root,
+        },
+      ),
+      scopePointer => ZorphyLens<AppFailure, Object?>(
+        path: scopePointer,
+        get: (root) => switch (root) {
+          RateLimitFailure _node => _node.scope,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          RateLimitFailure _node => _node.copyWith(scope: value as String?),
+          _ => root,
         },
       ),
       violationsPointer => ZorphyLens<AppFailure, Object?>(
@@ -518,6 +666,32 @@ sealed class AppFailure implements ZorphyUnionBase {
           _ => root,
         },
       ),
+      providerPointer => ZorphyLens<AppFailure, Object?>(
+        path: providerPointer,
+        get: (root) => switch (root) {
+          UnauthenticatedFailure _node => _node.provider,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          UnauthenticatedFailure _node => _node.copyWith(
+            provider: value as String?,
+          ),
+          _ => root,
+        },
+      ),
+      renewalHintPointer => ZorphyLens<AppFailure, Object?>(
+        path: renewalHintPointer,
+        get: (root) => switch (root) {
+          UnauthenticatedFailure _node => _node.renewalHint,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          UnauthenticatedFailure _node => _node.copyWith(
+            renewalHint: value as String?,
+          ),
+          _ => root,
+        },
+      ),
       _ => null,
     };
   }
@@ -536,6 +710,9 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     this.traceId,
     this.isRetryable = true,
     this.code,
+    this.statusCode,
+    this.retryAfter,
+    this.requestUri,
   });
 
   const NetworkFailure.fromTrusted({
@@ -543,6 +720,9 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     this.traceId,
     required this.isRetryable,
     this.code,
+    this.statusCode,
+    this.retryAfter,
+    this.requestUri,
   });
 
   @override
@@ -557,6 +737,12 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
   @override
   final String? code;
 
+  final int? statusCode;
+
+  final Duration? retryAfter;
+
+  final Uri? requestUri;
+
   static const NetworkFailureLenses lenses = NetworkFailureLenses();
 
   static const String messagePointer = '/message';
@@ -567,6 +753,12 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
 
   static const String codePointer = '/code';
 
+  static const String statusCodePointer = '/statusCode';
+
+  static const String retryAfterPointer = '/retryAfter';
+
+  static const String requestUriPointer = '/requestUri';
+
   NetworkFailureCopyWith get copyWith => _NetworkFailureCopyWith(this);
 
   @override
@@ -576,15 +768,26 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         this.message == other.message &&
         this.traceId == other.traceId &&
         this.isRetryable == other.isRetryable &&
-        this.code == other.code;
+        this.code == other.code &&
+        this.statusCode == other.statusCode &&
+        this.retryAfter == other.retryAfter &&
+        this.requestUri == other.requestUri;
   }
 
   @override
-  int get hashCode => Object.hashAll([message, traceId, isRetryable, code]);
+  int get hashCode => Object.hashAll([
+    message,
+    traceId,
+    isRetryable,
+    code,
+    statusCode,
+    retryAfter,
+    requestUri,
+  ]);
 
   @override
   String toString() =>
-      'NetworkFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code})';
+      'NetworkFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, statusCode: ${statusCode}, retryAfter: ${retryAfter}, requestUri: ${requestUri})';
 
   static ZorphyBoundaryResult<NetworkFailure> fromWire(
     Map<String, Object?> raw, {
@@ -637,6 +840,9 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
           'traceId',
           'isRetryable',
           'code',
+          'statusCode',
+          'retryAfter',
+          'requestUri',
           'kind',
         }.contains(key)) {
           violations.add(
@@ -672,6 +878,33 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     if (raw_code != null) {
       _code = _boundaryAs<String>(raw_code, codePointer, violations);
     }
+    final Object? raw_statusCode = rawMap['statusCode'];
+    int? _statusCode;
+    if (raw_statusCode != null) {
+      _statusCode = _boundaryAs<int>(
+        raw_statusCode,
+        statusCodePointer,
+        violations,
+      );
+    }
+    final Object? raw_retryAfter = rawMap['retryAfter'];
+    Duration? _retryAfter;
+    if (raw_retryAfter != null) {
+      _retryAfter = _boundaryAs<Duration>(
+        raw_retryAfter,
+        retryAfterPointer,
+        violations,
+      );
+    }
+    final Object? raw_requestUri = rawMap['requestUri'];
+    Uri? _requestUri;
+    if (raw_requestUri != null) {
+      _requestUri = _boundaryAs<Uri>(
+        raw_requestUri,
+        requestUriPointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<NetworkFailure>(
         targetType: 'NetworkFailure',
@@ -684,6 +917,9 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         traceId: _traceId,
         isRetryable: _isRetryable!,
         code: _code,
+        statusCode: _statusCode,
+        retryAfter: _retryAfter,
+        requestUri: _requestUri,
       ),
     );
   }
@@ -704,6 +940,18 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     final _code = this.code;
     if (_code != null) {
       map['code'] = _code;
+    }
+    final _statusCode = this.statusCode;
+    if (_statusCode != null) {
+      map['statusCode'] = _statusCode;
+    }
+    final _retryAfter = this.retryAfter;
+    if (_retryAfter != null) {
+      map['retryAfter'] = _retryAfter;
+    }
+    final _requestUri = this.requestUri;
+    if (_requestUri != null) {
+      map['requestUri'] = _requestUri;
     }
     return map;
   }
@@ -746,6 +994,21 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String?),
       ),
+      statusCodePointer => ZorphyLens<NetworkFailure, Object?>(
+        path: statusCodePointer,
+        get: (root) => root.statusCode,
+        set: (root, value) => root.copyWith(statusCode: value as int?),
+      ),
+      retryAfterPointer => ZorphyLens<NetworkFailure, Object?>(
+        path: retryAfterPointer,
+        get: (root) => root.retryAfter,
+        set: (root, value) => root.copyWith(retryAfter: value as Duration?),
+      ),
+      requestUriPointer => ZorphyLens<NetworkFailure, Object?>(
+        path: requestUriPointer,
+        get: (root) => root.requestUri,
+        set: (root, value) => root.copyWith(requestUri: value as Uri?),
+      ),
       _ => null,
     };
   }
@@ -757,6 +1020,9 @@ abstract interface class NetworkFailureCopyWith {
     String? traceId,
     bool? isRetryable,
     String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
   });
 }
 
@@ -771,6 +1037,9 @@ final class _NetworkFailureCopyWith implements NetworkFailureCopyWith {
     Object? traceId = _sentinel,
     Object? isRetryable,
     Object? code = _sentinel,
+    Object? statusCode = _sentinel,
+    Object? retryAfter = _sentinel,
+    Object? requestUri = _sentinel,
   }) {
     _value;
     return NetworkFailure.fromTrusted(
@@ -784,6 +1053,341 @@ final class _NetworkFailureCopyWith implements NetworkFailureCopyWith {
       code: _zorphyCopyWithIdentical(code, _sentinel)
           ? _value.code
           : code as String?,
+      statusCode: _zorphyCopyWithIdentical(statusCode, _sentinel)
+          ? _value.statusCode
+          : statusCode as int?,
+      retryAfter: _zorphyCopyWithIdentical(retryAfter, _sentinel)
+          ? _value.retryAfter
+          : retryAfter as Duration?,
+      requestUri: _zorphyCopyWithIdentical(requestUri, _sentinel)
+          ? _value.requestUri
+          : requestUri as Uri?,
+    );
+  }
+}
+
+final class RateLimitFailure extends AppFailure implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const RateLimitFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+    this.retryAfter,
+    this.scope,
+  });
+
+  const RateLimitFailure.fromTrusted({
+    required this.message,
+    this.traceId,
+    required this.isRetryable,
+    this.code,
+    this.retryAfter,
+    this.scope,
+  });
+
+  @override
+  final String message;
+
+  @override
+  final String? traceId;
+
+  @override
+  final bool isRetryable;
+
+  @override
+  final String? code;
+
+  final Duration? retryAfter;
+
+  final String? scope;
+
+  static const RateLimitFailureLenses lenses = RateLimitFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
+
+  static const String retryAfterPointer = '/retryAfter';
+
+  static const String scopePointer = '/scope';
+
+  RateLimitFailureCopyWith get copyWith => _RateLimitFailureCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is RateLimitFailure &&
+        this.message == other.message &&
+        this.traceId == other.traceId &&
+        this.isRetryable == other.isRetryable &&
+        this.code == other.code &&
+        this.retryAfter == other.retryAfter &&
+        this.scope == other.scope;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hashAll([message, traceId, isRetryable, code, retryAfter, scope]);
+
+  @override
+  String toString() =>
+      'RateLimitFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, retryAfter: ${retryAfter}, scope: ${scope})';
+
+  static ZorphyBoundaryResult<RateLimitFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<RateLimitFailure>(
+        targetType: 'RateLimitFailure',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'retryAfter',
+          'scope',
+          'kind',
+        }.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_message = rawMap['message'];
+    final String? _message = _boundaryAs<String>(
+      raw_message,
+      messagePointer,
+      violations,
+    );
+    final Object? raw_traceId = rawMap['traceId'];
+    String? _traceId;
+    if (raw_traceId != null) {
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
+    }
+    final Object? raw_isRetryable = rawMap['isRetryable'];
+    final bool? _isRetryable = _boundaryAs<bool>(
+      raw_isRetryable,
+      isRetryablePointer,
+      violations,
+    );
+    final Object? raw_code = rawMap['code'];
+    String? _code;
+    if (raw_code != null) {
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
+    }
+    final Object? raw_retryAfter = rawMap['retryAfter'];
+    Duration? _retryAfter;
+    if (raw_retryAfter != null) {
+      _retryAfter = _boundaryAs<Duration>(
+        raw_retryAfter,
+        retryAfterPointer,
+        violations,
+      );
+    }
+    final Object? raw_scope = rawMap['scope'];
+    String? _scope;
+    if (raw_scope != null) {
+      _scope = _boundaryAs<String>(raw_scope, scopePointer, violations);
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<RateLimitFailure>(
+        targetType: 'RateLimitFailure',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<RateLimitFailure>(
+      RateLimitFailure.fromTrusted(
+        message: _message!,
+        traceId: _traceId,
+        isRetryable: _isRetryable!,
+        code: _code,
+        retryAfter: _retryAfter,
+        scope: _scope,
+      ),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding RateLimitFailure',
+      );
+    }
+    final map = <String, Object?>{'kind': 'rate_limit_failure'};
+    map['message'] = this.message;
+    final _traceId = this.traceId;
+    if (_traceId != null) {
+      map['traceId'] = _traceId;
+    }
+    map['isRetryable'] = this.isRetryable;
+    final _code = this.code;
+    if (_code != null) {
+      map['code'] = _code;
+    }
+    final _retryAfter = this.retryAfter;
+    if (_retryAfter != null) {
+      map['retryAfter'] = _retryAfter;
+    }
+    final _scope = this.scope;
+    if (_scope != null) {
+      map['scope'] = _scope;
+    }
+    return map;
+  }
+
+  static ZorphyBoundaryResult<RateLimitFailure> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return RateLimitFailure.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [RateLimitFailure].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<RateLimitFailure, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      messagePointer => ZorphyLens<RateLimitFailure, Object?>(
+        path: messagePointer,
+        get: (root) => root.message,
+        set: (root, value) => root.copyWith(message: value as String),
+      ),
+      traceIdPointer => ZorphyLens<RateLimitFailure, Object?>(
+        path: traceIdPointer,
+        get: (root) => root.traceId,
+        set: (root, value) => root.copyWith(traceId: value as String?),
+      ),
+      isRetryablePointer => ZorphyLens<RateLimitFailure, Object?>(
+        path: isRetryablePointer,
+        get: (root) => root.isRetryable,
+        set: (root, value) => root.copyWith(isRetryable: value as bool),
+      ),
+      codePointer => ZorphyLens<RateLimitFailure, Object?>(
+        path: codePointer,
+        get: (root) => root.code,
+        set: (root, value) => root.copyWith(code: value as String?),
+      ),
+      retryAfterPointer => ZorphyLens<RateLimitFailure, Object?>(
+        path: retryAfterPointer,
+        get: (root) => root.retryAfter,
+        set: (root, value) => root.copyWith(retryAfter: value as Duration?),
+      ),
+      scopePointer => ZorphyLens<RateLimitFailure, Object?>(
+        path: scopePointer,
+        get: (root) => root.scope,
+        set: (root, value) => root.copyWith(scope: value as String?),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class RateLimitFailureCopyWith {
+  RateLimitFailure call({
+    String? message,
+    String? traceId,
+    bool? isRetryable,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  });
+}
+
+final class _RateLimitFailureCopyWith implements RateLimitFailureCopyWith {
+  const _RateLimitFailureCopyWith(this._value);
+
+  final RateLimitFailure _value;
+
+  @override
+  RateLimitFailure call({
+    Object? message,
+    Object? traceId = _sentinel,
+    Object? isRetryable,
+    Object? code = _sentinel,
+    Object? retryAfter = _sentinel,
+    Object? scope = _sentinel,
+  }) {
+    _value;
+    return RateLimitFailure.fromTrusted(
+      message: message == null ? _value.message : message as String,
+      traceId: _zorphyCopyWithIdentical(traceId, _sentinel)
+          ? _value.traceId
+          : traceId as String?,
+      isRetryable: isRetryable == null
+          ? _value.isRetryable
+          : isRetryable as bool,
+      code: _zorphyCopyWithIdentical(code, _sentinel)
+          ? _value.code
+          : code as String?,
+      retryAfter: _zorphyCopyWithIdentical(retryAfter, _sentinel)
+          ? _value.retryAfter
+          : retryAfter as Duration?,
+      scope: _zorphyCopyWithIdentical(scope, _sentinel)
+          ? _value.scope
+          : scope as String?,
     );
   }
 }
@@ -3157,6 +3761,348 @@ final class _PolicyDeniedFailureCopyWith
   }
 }
 
+final class UnauthenticatedFailure extends AppFailure
+    implements ZorphyUnionBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const UnauthenticatedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+    this.provider,
+    this.renewalHint,
+  });
+
+  const UnauthenticatedFailure.fromTrusted({
+    required this.message,
+    this.traceId,
+    required this.isRetryable,
+    this.code,
+    this.provider,
+    this.renewalHint,
+  });
+
+  @override
+  final String message;
+
+  @override
+  final String? traceId;
+
+  @override
+  final bool isRetryable;
+
+  @override
+  final String? code;
+
+  final String? provider;
+
+  final String? renewalHint;
+
+  static const UnauthenticatedFailureLenses lenses =
+      UnauthenticatedFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
+
+  static const String providerPointer = '/provider';
+
+  static const String renewalHintPointer = '/renewalHint';
+
+  UnauthenticatedFailureCopyWith get copyWith =>
+      _UnauthenticatedFailureCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is UnauthenticatedFailure &&
+        this.message == other.message &&
+        this.traceId == other.traceId &&
+        this.isRetryable == other.isRetryable &&
+        this.code == other.code &&
+        this.provider == other.provider &&
+        this.renewalHint == other.renewalHint;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    message,
+    traceId,
+    isRetryable,
+    code,
+    provider,
+    renewalHint,
+  ]);
+
+  @override
+  String toString() =>
+      'UnauthenticatedFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, provider: ${provider}, renewalHint: ${renewalHint})';
+
+  static ZorphyBoundaryResult<UnauthenticatedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<UnauthenticatedFailure>(
+        targetType: 'UnauthenticatedFailure',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'provider',
+          'renewalHint',
+          'kind',
+        }.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_message = rawMap['message'];
+    final String? _message = _boundaryAs<String>(
+      raw_message,
+      messagePointer,
+      violations,
+    );
+    final Object? raw_traceId = rawMap['traceId'];
+    String? _traceId;
+    if (raw_traceId != null) {
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
+    }
+    final Object? raw_isRetryable = rawMap['isRetryable'];
+    final bool? _isRetryable = _boundaryAs<bool>(
+      raw_isRetryable,
+      isRetryablePointer,
+      violations,
+    );
+    final Object? raw_code = rawMap['code'];
+    String? _code;
+    if (raw_code != null) {
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
+    }
+    final Object? raw_provider = rawMap['provider'];
+    String? _provider;
+    if (raw_provider != null) {
+      _provider = _boundaryAs<String>(
+        raw_provider,
+        providerPointer,
+        violations,
+      );
+    }
+    final Object? raw_renewalHint = rawMap['renewalHint'];
+    String? _renewalHint;
+    if (raw_renewalHint != null) {
+      _renewalHint = _boundaryAs<String>(
+        raw_renewalHint,
+        renewalHintPointer,
+        violations,
+      );
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<UnauthenticatedFailure>(
+        targetType: 'UnauthenticatedFailure',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<UnauthenticatedFailure>(
+      UnauthenticatedFailure.fromTrusted(
+        message: _message!,
+        traceId: _traceId,
+        isRetryable: _isRetryable!,
+        code: _code,
+        provider: _provider,
+        renewalHint: _renewalHint,
+      ),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding UnauthenticatedFailure',
+      );
+    }
+    final map = <String, Object?>{'kind': 'unauthenticated_failure'};
+    map['message'] = this.message;
+    final _traceId = this.traceId;
+    if (_traceId != null) {
+      map['traceId'] = _traceId;
+    }
+    map['isRetryable'] = this.isRetryable;
+    final _code = this.code;
+    if (_code != null) {
+      map['code'] = _code;
+    }
+    final _provider = this.provider;
+    if (_provider != null) {
+      map['provider'] = _provider;
+    }
+    final _renewalHint = this.renewalHint;
+    if (_renewalHint != null) {
+      map['renewalHint'] = _renewalHint;
+    }
+    return map;
+  }
+
+  static ZorphyBoundaryResult<UnauthenticatedFailure> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return UnauthenticatedFailure.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [UnauthenticatedFailure].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<UnauthenticatedFailure, Object?>? resolvePath(
+    String pointer,
+  ) {
+    return switch (pointer) {
+      messagePointer => ZorphyLens<UnauthenticatedFailure, Object?>(
+        path: messagePointer,
+        get: (root) => root.message,
+        set: (root, value) => root.copyWith(message: value as String),
+      ),
+      traceIdPointer => ZorphyLens<UnauthenticatedFailure, Object?>(
+        path: traceIdPointer,
+        get: (root) => root.traceId,
+        set: (root, value) => root.copyWith(traceId: value as String?),
+      ),
+      isRetryablePointer => ZorphyLens<UnauthenticatedFailure, Object?>(
+        path: isRetryablePointer,
+        get: (root) => root.isRetryable,
+        set: (root, value) => root.copyWith(isRetryable: value as bool),
+      ),
+      codePointer => ZorphyLens<UnauthenticatedFailure, Object?>(
+        path: codePointer,
+        get: (root) => root.code,
+        set: (root, value) => root.copyWith(code: value as String?),
+      ),
+      providerPointer => ZorphyLens<UnauthenticatedFailure, Object?>(
+        path: providerPointer,
+        get: (root) => root.provider,
+        set: (root, value) => root.copyWith(provider: value as String?),
+      ),
+      renewalHintPointer => ZorphyLens<UnauthenticatedFailure, Object?>(
+        path: renewalHintPointer,
+        get: (root) => root.renewalHint,
+        set: (root, value) => root.copyWith(renewalHint: value as String?),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class UnauthenticatedFailureCopyWith {
+  UnauthenticatedFailure call({
+    String? message,
+    String? traceId,
+    bool? isRetryable,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  });
+}
+
+final class _UnauthenticatedFailureCopyWith
+    implements UnauthenticatedFailureCopyWith {
+  const _UnauthenticatedFailureCopyWith(this._value);
+
+  final UnauthenticatedFailure _value;
+
+  @override
+  UnauthenticatedFailure call({
+    Object? message,
+    Object? traceId = _sentinel,
+    Object? isRetryable,
+    Object? code = _sentinel,
+    Object? provider = _sentinel,
+    Object? renewalHint = _sentinel,
+  }) {
+    _value;
+    return UnauthenticatedFailure.fromTrusted(
+      message: message == null ? _value.message : message as String,
+      traceId: _zorphyCopyWithIdentical(traceId, _sentinel)
+          ? _value.traceId
+          : traceId as String?,
+      isRetryable: isRetryable == null
+          ? _value.isRetryable
+          : isRetryable as bool,
+      code: _zorphyCopyWithIdentical(code, _sentinel)
+          ? _value.code
+          : code as String?,
+      provider: _zorphyCopyWithIdentical(provider, _sentinel)
+          ? _value.provider
+          : provider as String?,
+      renewalHint: _zorphyCopyWithIdentical(renewalHint, _sentinel)
+          ? _value.renewalHint
+          : renewalHint as String?,
+    );
+  }
+}
+
 final class StorageFailure extends AppFailure implements ZorphyUnionBase {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
@@ -3691,18 +4637,20 @@ class AppFailureMockData {
   AppFailureMockData._();
 
   static AppFailure single({int seed = 0, int depth = 0}) {
-    return switch (seed % 11) {
+    return switch (seed % 13) {
       0 => NetworkFailureMockData.single(seed: seed, depth: depth),
-      1 => TimeoutFailureMockData.single(seed: seed, depth: depth),
-      2 => BoundaryViolationFailureMockData.single(seed: seed, depth: depth),
-      3 => CancelledFailureMockData.single(seed: seed, depth: depth),
-      4 => InterruptedFailureMockData.single(seed: seed, depth: depth),
-      5 => CompositeAbortFailureMockData.single(seed: seed, depth: depth),
-      6 => ConflictFailureMockData.single(seed: seed, depth: depth),
-      7 => NotFoundFailureMockData.single(seed: seed, depth: depth),
-      8 => PolicyDeniedFailureMockData.single(seed: seed, depth: depth),
-      9 => StorageFailureMockData.single(seed: seed, depth: depth),
-      10 => UnexpectedFailureMockData.single(seed: seed, depth: depth),
+      1 => RateLimitFailureMockData.single(seed: seed, depth: depth),
+      2 => TimeoutFailureMockData.single(seed: seed, depth: depth),
+      3 => BoundaryViolationFailureMockData.single(seed: seed, depth: depth),
+      4 => CancelledFailureMockData.single(seed: seed, depth: depth),
+      5 => InterruptedFailureMockData.single(seed: seed, depth: depth),
+      6 => CompositeAbortFailureMockData.single(seed: seed, depth: depth),
+      7 => ConflictFailureMockData.single(seed: seed, depth: depth),
+      8 => NotFoundFailureMockData.single(seed: seed, depth: depth),
+      9 => PolicyDeniedFailureMockData.single(seed: seed, depth: depth),
+      10 => UnauthenticatedFailureMockData.single(seed: seed, depth: depth),
+      11 => StorageFailureMockData.single(seed: seed, depth: depth),
+      12 => UnexpectedFailureMockData.single(seed: seed, depth: depth),
       _ => throw StateError('seed outside the rotation'),
     };
   }
@@ -3729,6 +4677,8 @@ class NetworkFailureMockData {
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
+      statusCode: seed % 97 + 535,
+      retryAfter: Duration(hours: seed + 84),
     );
   }
 
@@ -3742,6 +4692,36 @@ class NetworkFailureMockData {
 
   static List<NetworkFailure> list({int count = 10}) {
     return List<NetworkFailure>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RateLimitFailureMockData {
+  RateLimitFailureMockData._();
+
+  static RateLimitFailure single({int seed = 0, int depth = 0}) {
+    return RateLimitFailure.fromTrusted(
+      message: 'message-${seed}',
+      traceId: 'traceid-${seed}',
+      isRetryable: seed.isEven,
+      code: 'code-${seed}',
+      retryAfter: Duration(hours: seed + 84),
+      scope: 'scope-${seed}',
+    );
+  }
+
+  static RateLimitFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  static List<RateLimitFailure> list({int count = 10}) {
+    return List<RateLimitFailure>.generate(
+      count,
+      (index) => single(seed: index),
+    );
   }
 }
 
@@ -3971,6 +4951,36 @@ class PolicyDeniedFailureMockData {
   }
 }
 
+class UnauthenticatedFailureMockData {
+  UnauthenticatedFailureMockData._();
+
+  static UnauthenticatedFailure single({int seed = 0, int depth = 0}) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: 'message-${seed}',
+      traceId: 'traceid-${seed}',
+      isRetryable: seed.isEven,
+      code: 'code-${seed}',
+      provider: 'provider-${seed}',
+      renewalHint: 'renewalhint-${seed}',
+    );
+  }
+
+  static UnauthenticatedFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  static List<UnauthenticatedFailure> list({int count = 10}) {
+    return List<UnauthenticatedFailure>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
 class StorageFailureMockData {
   StorageFailureMockData._();
 
@@ -4146,6 +5156,124 @@ final class NetworkFailureLenses {
 
   static NetworkFailure _setCode(NetworkFailure root, String? value) =>
       root.copyWith(code: value);
+
+  ZorphyLens<NetworkFailure, int?> get statusCode =>
+      const ZorphyLens<NetworkFailure, int?>(
+        path: NetworkFailure.statusCodePointer,
+        get: _getStatusCode,
+        set: _setStatusCode,
+      );
+
+  static int? _getStatusCode(NetworkFailure root) => root.statusCode;
+
+  static NetworkFailure _setStatusCode(NetworkFailure root, int? value) =>
+      root.copyWith(statusCode: value);
+
+  ZorphyLens<NetworkFailure, Duration?> get retryAfter =>
+      const ZorphyLens<NetworkFailure, Duration?>(
+        path: NetworkFailure.retryAfterPointer,
+        get: _getRetryAfter,
+        set: _setRetryAfter,
+      );
+
+  static Duration? _getRetryAfter(NetworkFailure root) => root.retryAfter;
+
+  static NetworkFailure _setRetryAfter(NetworkFailure root, Duration? value) =>
+      root.copyWith(retryAfter: value);
+
+  ZorphyLens<NetworkFailure, Uri?> get requestUri =>
+      const ZorphyLens<NetworkFailure, Uri?>(
+        path: NetworkFailure.requestUriPointer,
+        get: _getRequestUri,
+        set: _setRequestUri,
+      );
+
+  static Uri? _getRequestUri(NetworkFailure root) => root.requestUri;
+
+  static NetworkFailure _setRequestUri(NetworkFailure root, Uri? value) =>
+      root.copyWith(requestUri: value);
+}
+
+/// Typed lenses over [RateLimitFailure] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `RateLimitFailure.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class RateLimitFailureLenses {
+  const RateLimitFailureLenses();
+
+  ZorphyLens<RateLimitFailure, String> get message =>
+      const ZorphyLens<RateLimitFailure, String>(
+        path: RateLimitFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static String _getMessage(RateLimitFailure root) => root.message;
+
+  static RateLimitFailure _setMessage(RateLimitFailure root, String value) =>
+      root.copyWith(message: value);
+
+  ZorphyLens<RateLimitFailure, String?> get traceId =>
+      const ZorphyLens<RateLimitFailure, String?>(
+        path: RateLimitFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static String? _getTraceId(RateLimitFailure root) => root.traceId;
+
+  static RateLimitFailure _setTraceId(RateLimitFailure root, String? value) =>
+      root.copyWith(traceId: value);
+
+  ZorphyLens<RateLimitFailure, bool> get isRetryable =>
+      const ZorphyLens<RateLimitFailure, bool>(
+        path: RateLimitFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static bool _getIsRetryable(RateLimitFailure root) => root.isRetryable;
+
+  static RateLimitFailure _setIsRetryable(RateLimitFailure root, bool value) =>
+      root.copyWith(isRetryable: value);
+
+  ZorphyLens<RateLimitFailure, String?> get code =>
+      const ZorphyLens<RateLimitFailure, String?>(
+        path: RateLimitFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static String? _getCode(RateLimitFailure root) => root.code;
+
+  static RateLimitFailure _setCode(RateLimitFailure root, String? value) =>
+      root.copyWith(code: value);
+
+  ZorphyLens<RateLimitFailure, Duration?> get retryAfter =>
+      const ZorphyLens<RateLimitFailure, Duration?>(
+        path: RateLimitFailure.retryAfterPointer,
+        get: _getRetryAfter,
+        set: _setRetryAfter,
+      );
+
+  static Duration? _getRetryAfter(RateLimitFailure root) => root.retryAfter;
+
+  static RateLimitFailure _setRetryAfter(
+    RateLimitFailure root,
+    Duration? value,
+  ) => root.copyWith(retryAfter: value);
+
+  ZorphyLens<RateLimitFailure, String?> get scope =>
+      const ZorphyLens<RateLimitFailure, String?>(
+        path: RateLimitFailure.scopePointer,
+        get: _getScope,
+        set: _setScope,
+      );
+
+  static String? _getScope(RateLimitFailure root) => root.scope;
+
+  static RateLimitFailure _setScope(RateLimitFailure root, String? value) =>
+      root.copyWith(scope: value);
 }
 
 /// Typed lenses over [TimeoutFailure] — one per writable field.
@@ -4701,6 +5829,99 @@ final class PolicyDeniedFailureLenses {
   ) => root.copyWith(code: value);
 }
 
+/// Typed lenses over [UnauthenticatedFailure] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `UnauthenticatedFailure.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class UnauthenticatedFailureLenses {
+  const UnauthenticatedFailureLenses();
+
+  ZorphyLens<UnauthenticatedFailure, String> get message =>
+      const ZorphyLens<UnauthenticatedFailure, String>(
+        path: UnauthenticatedFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static String _getMessage(UnauthenticatedFailure root) => root.message;
+
+  static UnauthenticatedFailure _setMessage(
+    UnauthenticatedFailure root,
+    String value,
+  ) => root.copyWith(message: value);
+
+  ZorphyLens<UnauthenticatedFailure, String?> get traceId =>
+      const ZorphyLens<UnauthenticatedFailure, String?>(
+        path: UnauthenticatedFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static String? _getTraceId(UnauthenticatedFailure root) => root.traceId;
+
+  static UnauthenticatedFailure _setTraceId(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(traceId: value);
+
+  ZorphyLens<UnauthenticatedFailure, bool> get isRetryable =>
+      const ZorphyLens<UnauthenticatedFailure, bool>(
+        path: UnauthenticatedFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static bool _getIsRetryable(UnauthenticatedFailure root) => root.isRetryable;
+
+  static UnauthenticatedFailure _setIsRetryable(
+    UnauthenticatedFailure root,
+    bool value,
+  ) => root.copyWith(isRetryable: value);
+
+  ZorphyLens<UnauthenticatedFailure, String?> get code =>
+      const ZorphyLens<UnauthenticatedFailure, String?>(
+        path: UnauthenticatedFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static String? _getCode(UnauthenticatedFailure root) => root.code;
+
+  static UnauthenticatedFailure _setCode(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(code: value);
+
+  ZorphyLens<UnauthenticatedFailure, String?> get provider =>
+      const ZorphyLens<UnauthenticatedFailure, String?>(
+        path: UnauthenticatedFailure.providerPointer,
+        get: _getProvider,
+        set: _setProvider,
+      );
+
+  static String? _getProvider(UnauthenticatedFailure root) => root.provider;
+
+  static UnauthenticatedFailure _setProvider(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(provider: value);
+
+  ZorphyLens<UnauthenticatedFailure, String?> get renewalHint =>
+      const ZorphyLens<UnauthenticatedFailure, String?>(
+        path: UnauthenticatedFailure.renewalHintPointer,
+        get: _getRenewalHint,
+        set: _setRenewalHint,
+      );
+
+  static String? _getRenewalHint(UnauthenticatedFailure root) =>
+      root.renewalHint;
+
+  static UnauthenticatedFailure _setRenewalHint(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(renewalHint: value);
+}
+
 /// Typed lenses over [StorageFailure] — one per writable field.
 ///
 /// Compose with `then` to reach a nested value:
@@ -4859,12 +6080,42 @@ abstract final class NetworkFailureFields {
         set: _setCode,
       );
 
+  static const ZorphyField<NetworkFailure, int?> statusCode =
+      ZorphyField<NetworkFailure, int?>(
+        name: 'statusCode',
+        jsonKey: 'statusCode',
+        pointer: NetworkFailure.statusCodePointer,
+        get: _getStatusCode,
+        set: _setStatusCode,
+      );
+
+  static const ZorphyField<NetworkFailure, Duration?> retryAfter =
+      ZorphyField<NetworkFailure, Duration?>(
+        name: 'retryAfter',
+        jsonKey: 'retryAfter',
+        pointer: NetworkFailure.retryAfterPointer,
+        get: _getRetryAfter,
+        set: _setRetryAfter,
+      );
+
+  static const ZorphyField<NetworkFailure, Uri?> requestUri =
+      ZorphyField<NetworkFailure, Uri?>(
+        name: 'requestUri',
+        jsonKey: 'requestUri',
+        pointer: NetworkFailure.requestUriPointer,
+        get: _getRequestUri,
+        set: _setRequestUri,
+      );
+
   static final List<ZorphyField<NetworkFailure, Object?>> all =
       List.unmodifiable([
         message.asObject,
         traceId.asObject,
         isRetryable.asObject,
         code.asObject,
+        statusCode.asObject,
+        retryAfter.asObject,
+        requestUri.asObject,
       ]);
 
   static String _getMessage(NetworkFailure root) => root.message;
@@ -4886,6 +6137,126 @@ abstract final class NetworkFailureFields {
 
   static NetworkFailure _setCode(NetworkFailure root, String? value) =>
       root.copyWith(code: value);
+
+  static int? _getStatusCode(NetworkFailure root) => root.statusCode;
+
+  static NetworkFailure _setStatusCode(NetworkFailure root, int? value) =>
+      root.copyWith(statusCode: value);
+
+  static Duration? _getRetryAfter(NetworkFailure root) => root.retryAfter;
+
+  static NetworkFailure _setRetryAfter(NetworkFailure root, Duration? value) =>
+      root.copyWith(retryAfter: value);
+
+  static Uri? _getRequestUri(NetworkFailure root) => root.requestUri;
+
+  static NetworkFailure _setRequestUri(NetworkFailure root, Uri? value) =>
+      root.copyWith(requestUri: value);
+}
+
+/// Typed field descriptors over [RateLimitFailure] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `RateLimitFailureFields.all`.
+abstract final class RateLimitFailureFields {
+  static const ZorphyField<RateLimitFailure, String> message =
+      ZorphyField<RateLimitFailure, String>(
+        name: 'message',
+        jsonKey: 'message',
+        pointer: RateLimitFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static const ZorphyField<RateLimitFailure, String?> traceId =
+      ZorphyField<RateLimitFailure, String?>(
+        name: 'traceId',
+        jsonKey: 'traceId',
+        pointer: RateLimitFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static const ZorphyField<RateLimitFailure, bool> isRetryable =
+      ZorphyField<RateLimitFailure, bool>(
+        name: 'isRetryable',
+        jsonKey: 'isRetryable',
+        pointer: RateLimitFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static const ZorphyField<RateLimitFailure, String?> code =
+      ZorphyField<RateLimitFailure, String?>(
+        name: 'code',
+        jsonKey: 'code',
+        pointer: RateLimitFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static const ZorphyField<RateLimitFailure, Duration?> retryAfter =
+      ZorphyField<RateLimitFailure, Duration?>(
+        name: 'retryAfter',
+        jsonKey: 'retryAfter',
+        pointer: RateLimitFailure.retryAfterPointer,
+        get: _getRetryAfter,
+        set: _setRetryAfter,
+      );
+
+  static const ZorphyField<RateLimitFailure, String?> scope =
+      ZorphyField<RateLimitFailure, String?>(
+        name: 'scope',
+        jsonKey: 'scope',
+        pointer: RateLimitFailure.scopePointer,
+        get: _getScope,
+        set: _setScope,
+      );
+
+  static final List<ZorphyField<RateLimitFailure, Object?>> all =
+      List.unmodifiable([
+        message.asObject,
+        traceId.asObject,
+        isRetryable.asObject,
+        code.asObject,
+        retryAfter.asObject,
+        scope.asObject,
+      ]);
+
+  static String _getMessage(RateLimitFailure root) => root.message;
+
+  static RateLimitFailure _setMessage(RateLimitFailure root, String value) =>
+      root.copyWith(message: value);
+
+  static String? _getTraceId(RateLimitFailure root) => root.traceId;
+
+  static RateLimitFailure _setTraceId(RateLimitFailure root, String? value) =>
+      root.copyWith(traceId: value);
+
+  static bool _getIsRetryable(RateLimitFailure root) => root.isRetryable;
+
+  static RateLimitFailure _setIsRetryable(RateLimitFailure root, bool value) =>
+      root.copyWith(isRetryable: value);
+
+  static String? _getCode(RateLimitFailure root) => root.code;
+
+  static RateLimitFailure _setCode(RateLimitFailure root, String? value) =>
+      root.copyWith(code: value);
+
+  static Duration? _getRetryAfter(RateLimitFailure root) => root.retryAfter;
+
+  static RateLimitFailure _setRetryAfter(
+    RateLimitFailure root,
+    Duration? value,
+  ) => root.copyWith(retryAfter: value);
+
+  static String? _getScope(RateLimitFailure root) => root.scope;
+
+  static RateLimitFailure _setScope(RateLimitFailure root, String? value) =>
+      root.copyWith(scope: value);
 }
 
 /// Typed field descriptors over [TimeoutFailure] — one
@@ -5592,6 +6963,122 @@ abstract final class PolicyDeniedFailureFields {
   ) => root.copyWith(code: value);
 }
 
+/// Typed field descriptors over [UnauthenticatedFailure] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `UnauthenticatedFailureFields.all`.
+abstract final class UnauthenticatedFailureFields {
+  static const ZorphyField<UnauthenticatedFailure, String> message =
+      ZorphyField<UnauthenticatedFailure, String>(
+        name: 'message',
+        jsonKey: 'message',
+        pointer: UnauthenticatedFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static const ZorphyField<UnauthenticatedFailure, String?> traceId =
+      ZorphyField<UnauthenticatedFailure, String?>(
+        name: 'traceId',
+        jsonKey: 'traceId',
+        pointer: UnauthenticatedFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static const ZorphyField<UnauthenticatedFailure, bool> isRetryable =
+      ZorphyField<UnauthenticatedFailure, bool>(
+        name: 'isRetryable',
+        jsonKey: 'isRetryable',
+        pointer: UnauthenticatedFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static const ZorphyField<UnauthenticatedFailure, String?> code =
+      ZorphyField<UnauthenticatedFailure, String?>(
+        name: 'code',
+        jsonKey: 'code',
+        pointer: UnauthenticatedFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static const ZorphyField<UnauthenticatedFailure, String?> provider =
+      ZorphyField<UnauthenticatedFailure, String?>(
+        name: 'provider',
+        jsonKey: 'provider',
+        pointer: UnauthenticatedFailure.providerPointer,
+        get: _getProvider,
+        set: _setProvider,
+      );
+
+  static const ZorphyField<UnauthenticatedFailure, String?> renewalHint =
+      ZorphyField<UnauthenticatedFailure, String?>(
+        name: 'renewalHint',
+        jsonKey: 'renewalHint',
+        pointer: UnauthenticatedFailure.renewalHintPointer,
+        get: _getRenewalHint,
+        set: _setRenewalHint,
+      );
+
+  static final List<ZorphyField<UnauthenticatedFailure, Object?>> all =
+      List.unmodifiable([
+        message.asObject,
+        traceId.asObject,
+        isRetryable.asObject,
+        code.asObject,
+        provider.asObject,
+        renewalHint.asObject,
+      ]);
+
+  static String _getMessage(UnauthenticatedFailure root) => root.message;
+
+  static UnauthenticatedFailure _setMessage(
+    UnauthenticatedFailure root,
+    String value,
+  ) => root.copyWith(message: value);
+
+  static String? _getTraceId(UnauthenticatedFailure root) => root.traceId;
+
+  static UnauthenticatedFailure _setTraceId(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(traceId: value);
+
+  static bool _getIsRetryable(UnauthenticatedFailure root) => root.isRetryable;
+
+  static UnauthenticatedFailure _setIsRetryable(
+    UnauthenticatedFailure root,
+    bool value,
+  ) => root.copyWith(isRetryable: value);
+
+  static String? _getCode(UnauthenticatedFailure root) => root.code;
+
+  static UnauthenticatedFailure _setCode(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(code: value);
+
+  static String? _getProvider(UnauthenticatedFailure root) => root.provider;
+
+  static UnauthenticatedFailure _setProvider(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(provider: value);
+
+  static String? _getRenewalHint(UnauthenticatedFailure root) =>
+      root.renewalHint;
+
+  static UnauthenticatedFailure _setRenewalHint(
+    UnauthenticatedFailure root,
+    String? value,
+  ) => root.copyWith(renewalHint: value);
+}
+
 /// Typed field descriptors over [StorageFailure] — one
 /// `ZorphyField` per payload field, inherited fields
 /// included (issue #247).
@@ -5743,6 +7230,7 @@ abstract final class UnexpectedFailureFields {
 extension AppFailureWhenE on AppFailure {
   T when<T>({
     required T Function(NetworkFailure) networkFailure,
+    required T Function(RateLimitFailure) rateLimitFailure,
     required T Function(TimeoutFailure) timeoutFailure,
     required T Function(BoundaryViolationFailure) boundaryViolationFailure,
     required T Function(CancelledFailure) cancelledFailure,
@@ -5751,11 +7239,13 @@ extension AppFailureWhenE on AppFailure {
     required T Function(ConflictFailure) conflictFailure,
     required T Function(NotFoundFailure) notFoundFailure,
     required T Function(PolicyDeniedFailure) policyDeniedFailure,
+    required T Function(UnauthenticatedFailure) unauthenticatedFailure,
     required T Function(StorageFailure) storageFailure,
     required T Function(UnexpectedFailure) unexpectedFailure,
   }) {
     return switch (this) {
       NetworkFailure value => networkFailure(value),
+      RateLimitFailure value => rateLimitFailure(value),
       TimeoutFailure value => timeoutFailure(value),
       BoundaryViolationFailure value => boundaryViolationFailure(value),
       CancelledFailure value => cancelledFailure(value),
@@ -5764,6 +7254,7 @@ extension AppFailureWhenE on AppFailure {
       ConflictFailure value => conflictFailure(value),
       NotFoundFailure value => notFoundFailure(value),
       PolicyDeniedFailure value => policyDeniedFailure(value),
+      UnauthenticatedFailure value => unauthenticatedFailure(value),
       StorageFailure value => storageFailure(value),
       UnexpectedFailure value => unexpectedFailure(value),
     };
@@ -5771,6 +7262,7 @@ extension AppFailureWhenE on AppFailure {
 
   T maybeWhen<T>({
     T Function(NetworkFailure)? networkFailure,
+    T Function(RateLimitFailure)? rateLimitFailure,
     T Function(TimeoutFailure)? timeoutFailure,
     T Function(BoundaryViolationFailure)? boundaryViolationFailure,
     T Function(CancelledFailure)? cancelledFailure,
@@ -5779,6 +7271,7 @@ extension AppFailureWhenE on AppFailure {
     T Function(ConflictFailure)? conflictFailure,
     T Function(NotFoundFailure)? notFoundFailure,
     T Function(PolicyDeniedFailure)? policyDeniedFailure,
+    T Function(UnauthenticatedFailure)? unauthenticatedFailure,
     T Function(StorageFailure)? storageFailure,
     T Function(UnexpectedFailure)? unexpectedFailure,
     required T Function() orElse,
@@ -5786,6 +7279,10 @@ extension AppFailureWhenE on AppFailure {
     final self = this;
     if (self is NetworkFailure) {
       final callback = networkFailure;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is RateLimitFailure) {
+      final callback = rateLimitFailure;
       return callback == null ? orElse() : callback(self);
     }
     if (self is TimeoutFailure) {
@@ -5820,6 +7317,10 @@ extension AppFailureWhenE on AppFailure {
       final callback = policyDeniedFailure;
       return callback == null ? orElse() : callback(self);
     }
+    if (self is UnauthenticatedFailure) {
+      final callback = unauthenticatedFailure;
+      return callback == null ? orElse() : callback(self);
+    }
     if (self is StorageFailure) {
       final callback = storageFailure;
       return callback == null ? orElse() : callback(self);
@@ -5833,6 +7334,22 @@ extension AppFailureWhenE on AppFailure {
 }
 
 extension NetworkFailureMorphing on NetworkFailure {
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter ?? this.retryAfter,
+      scope: scope,
+    );
+  }
+
   TimeoutFailure changeToTimeoutFailure({String? traceId, String? code}) {
     return TimeoutFailure.fromTrusted(
       message: message,
@@ -5924,6 +7441,170 @@ extension NetworkFailureMorphing on NetworkFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
+    );
+  }
+
+  StorageFailure changeToStorageFailure({String? traceId, String? code}) {
+    return StorageFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
+    return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+}
+
+extension RateLimitFailureMorphing on RateLimitFailure {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
+    return NetworkFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter ?? this.retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  TimeoutFailure changeToTimeoutFailure({String? traceId, String? code}) {
+    return TimeoutFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  BoundaryViolationFailure changeToBoundaryViolationFailure({
+    required List<FieldViolation> violations,
+    String? traceId,
+    String? code,
+  }) {
+    return BoundaryViolationFailure.fromTrusted(
+      message: message,
+      violations: violations,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  CancelledFailure changeToCancelledFailure({String? traceId, String? code}) {
+    return CancelledFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
+    );
+  }
+
+  CompositeAbortFailure changeToCompositeAbortFailure({
+    String? traceId,
+    String? code,
+    required List<AppFailure> failures,
+    required int attemptedCompensations,
+  }) {
+    return CompositeAbortFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      failures: failures,
+      attemptedCompensations: attemptedCompensations,
+    );
+  }
+
+  ConflictFailure changeToConflictFailure({String? traceId, String? code}) {
+    return ConflictFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
+    return NotFoundFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  PolicyDeniedFailure changeToPolicyDeniedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return PolicyDeniedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -5947,12 +7628,37 @@ extension NetworkFailureMorphing on NetworkFailure {
 }
 
 extension TimeoutFailureMorphing on TimeoutFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6038,6 +7744,22 @@ extension TimeoutFailureMorphing on TimeoutFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -6061,12 +7783,37 @@ extension TimeoutFailureMorphing on TimeoutFailure {
 }
 
 extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6147,6 +7894,22 @@ extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -6170,12 +7933,37 @@ extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
 }
 
 extension CancelledFailureMorphing on CancelledFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6261,6 +8049,22 @@ extension CancelledFailureMorphing on CancelledFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -6284,12 +8088,37 @@ extension CancelledFailureMorphing on CancelledFailure {
 }
 
 extension InterruptedFailureMorphing on InterruptedFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6368,6 +8197,22 @@ extension InterruptedFailureMorphing on InterruptedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -6391,12 +8236,37 @@ extension InterruptedFailureMorphing on InterruptedFailure {
 }
 
 extension CompositeAbortFailureMorphing on CompositeAbortFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6475,6 +8345,22 @@ extension CompositeAbortFailureMorphing on CompositeAbortFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -6498,12 +8384,37 @@ extension CompositeAbortFailureMorphing on CompositeAbortFailure {
 }
 
 extension ConflictFailureMorphing on ConflictFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6589,6 +8500,22 @@ extension ConflictFailureMorphing on ConflictFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -6612,12 +8539,37 @@ extension ConflictFailureMorphing on ConflictFailure {
 }
 
 extension NotFoundFailureMorphing on NotFoundFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6706,6 +8658,22 @@ extension NotFoundFailureMorphing on NotFoundFailure {
     );
   }
 
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
+    );
+  }
+
   StorageFailure changeToStorageFailure({String? traceId, String? code}) {
     return StorageFailure.fromTrusted(
       message: message,
@@ -6726,12 +8694,37 @@ extension NotFoundFailureMorphing on NotFoundFailure {
 }
 
 extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6810,6 +8803,170 @@ extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
 
   NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
     return NotFoundFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
+    );
+  }
+
+  StorageFailure changeToStorageFailure({String? traceId, String? code}) {
+    return StorageFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
+    return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+}
+
+extension UnauthenticatedFailureMorphing on UnauthenticatedFailure {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
+    return NetworkFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
+    );
+  }
+
+  TimeoutFailure changeToTimeoutFailure({String? traceId, String? code}) {
+    return TimeoutFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  BoundaryViolationFailure changeToBoundaryViolationFailure({
+    required List<FieldViolation> violations,
+    String? traceId,
+    String? code,
+  }) {
+    return BoundaryViolationFailure.fromTrusted(
+      message: message,
+      violations: violations,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  CancelledFailure changeToCancelledFailure({String? traceId, String? code}) {
+    return CancelledFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
+    );
+  }
+
+  CompositeAbortFailure changeToCompositeAbortFailure({
+    String? traceId,
+    String? code,
+    required List<AppFailure> failures,
+    required int attemptedCompensations,
+  }) {
+    return CompositeAbortFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      failures: failures,
+      attemptedCompensations: attemptedCompensations,
+    );
+  }
+
+  ConflictFailure changeToConflictFailure({String? traceId, String? code}) {
+    return ConflictFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
+    return NotFoundFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  PolicyDeniedFailure changeToPolicyDeniedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return PolicyDeniedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
@@ -6837,12 +8994,37 @@ extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
 }
 
 extension StorageFailureMorphing on StorageFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -6937,6 +9119,22 @@ extension StorageFailureMorphing on StorageFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 
@@ -6951,12 +9149,37 @@ extension StorageFailureMorphing on StorageFailure {
 }
 
 extension UnexpectedFailureMorphing on UnexpectedFailure {
-  NetworkFailure changeToNetworkFailure({String? traceId, String? code}) {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+  }) {
     return NetworkFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
     );
   }
 
@@ -7051,6 +9274,22 @@ extension UnexpectedFailureMorphing on UnexpectedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
     );
   }
 

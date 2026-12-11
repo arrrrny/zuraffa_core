@@ -45,11 +45,32 @@ abstract class $AppFailure {
   String? get code;
 
   /// A transport / connectivity failure (offline, DNS, reset).
+  ///
+  /// [statusCode], [retryAfter] and [requestUri] carry what the response told
+  /// the caller: the HTTP status, the `Retry-After` wait, and the URI the
+  /// request went to. They are `null` when the failure never reached a
+  /// response (a socket error, a DNS failure).
   factory $AppFailure.network({
     required String message,
     String? traceId,
     String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
   }) = $NetworkFailure;
+
+  /// The server said to wait: a rate limit was hit.
+  ///
+  /// [retryAfter] is the wait the server asked for (`Retry-After`), when it
+  /// said one, and [scope] names what was limited (a host, a token, a key) so
+  /// a caller can pause only that one. Retryable by default.
+  factory $AppFailure.rateLimit({
+    required String message,
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) = $RateLimitFailure;
 
   /// An operation exceeded its deadline.
   factory $AppFailure.timeout({
@@ -112,6 +133,18 @@ abstract class $AppFailure {
     String? code,
   }) = $PolicyDeniedFailure;
 
+  /// The caller is not authenticated: log in again.
+  ///
+  /// [provider] names who rejected the session and [renewalHint] says how to
+  /// renew it. Not retryable until the session is renewed.
+  factory $AppFailure.unauthenticated({
+    required String message,
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) = $UnauthenticatedFailure;
+
   /// A storage / persistence failure.
   factory $AppFailure.storage({
     required String message,
@@ -131,6 +164,8 @@ abstract class $AppFailure {
   /// The mapping is total and stable:
   /// - an existing [AppFailure] is returned unchanged (idempotent);
   /// - a [TimeoutException] becomes a retryable [TimeoutFailure];
+  /// - a transport error (`dart:io`'s `SocketException`, `package:http`'s
+  ///   `ClientException`) becomes a retryable [NetworkFailure];
   /// - a [FormatException] / [StateError] becomes a non-retryable
   ///   [UnexpectedFailure] carrying the error text;
   /// - any other [error] becomes a non-retryable [UnexpectedFailure].
@@ -151,7 +186,22 @@ abstract class $AppFailure {
     if (error is TimeoutException) {
       return $TimeoutFailure(message: message, isRetryable: true);
     }
+    if (_isTransportError(error)) {
+      return $NetworkFailure(message: message, isRetryable: true);
+    }
     return $UnexpectedFailure(message: message, isRetryable: false);
+  }
+
+  /// Whether [error] is a transport error from a library the kernel cannot
+  /// import.
+  ///
+  /// `SocketException` lives in `dart:io` (allowed only in the link tier by
+  /// the boundary gate) and `ClientException` in `package:http` (not a kernel
+  /// dependency), so neither can be named with an `is` check here. The runtime
+  /// type name is the one identity both expose without an import.
+  static bool _isTransportError(Object error) {
+    final type = error.runtimeType.toString();
+    return type == 'SocketException' || type == 'ClientException';
   }
 }
 
@@ -167,11 +217,81 @@ class $NetworkFailure implements $AppFailure {
   @override
   final String? code;
 
+  /// The HTTP status of the response that failed, when one arrived.
+  final int? statusCode;
+
+  /// The wait the server asked for (`Retry-After`), when it said one.
+  final Duration? retryAfter;
+
+  /// The URI the request went to, when the caller knew it.
+  final Uri? requestUri;
+
   const $NetworkFailure({
     required this.message,
     this.traceId,
     this.isRetryable = true,
     this.code,
+    this.statusCode,
+    this.retryAfter,
+    this.requestUri,
+  });
+}
+
+/// The server said to wait: a rate limit was hit.
+///
+/// [scope] names what was limited (a host, a token, a key), so a caller can
+/// pause only that one; [retryAfter] is the wait the server asked for.
+@ZorphyValue()
+@immutable
+class $RateLimitFailure implements $AppFailure {
+  @override
+  final String message;
+  @override
+  final String? traceId;
+  @override
+  final bool isRetryable;
+  @override
+  final String? code;
+
+  final Duration? retryAfter;
+  final String? scope;
+
+  const $RateLimitFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+    this.retryAfter,
+    this.scope,
+  });
+}
+
+/// The caller is not authenticated: log in again.
+///
+/// [provider] names who rejected the session and [renewalHint] says how to
+/// renew it. Not retryable until the session is renewed.
+@ZorphyValue()
+@immutable
+class $UnauthenticatedFailure implements $AppFailure {
+  @override
+  final String message;
+  @override
+  final String? traceId;
+  @override
+  final bool isRetryable;
+  @override
+  final String? code;
+
+  final String? provider;
+  final String? renewalHint;
+
+  const $UnauthenticatedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = false,
+    this.code,
+    this.provider,
+    this.renewalHint,
   });
 }
 

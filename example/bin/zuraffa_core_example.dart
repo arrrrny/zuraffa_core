@@ -257,6 +257,7 @@ void _resultAndFailure() {
   for (final f in failures) {
     retryable.add(switch (f) {
       NetworkFailure() ||
+      RateLimitFailure() ||
       TimeoutFailure() ||
       InterruptedFailure() ||
       ConflictFailure() ||
@@ -265,6 +266,7 @@ void _resultAndFailure() {
       CancelledFailure() ||
       NotFoundFailure() ||
       PolicyDeniedFailure() ||
+      UnauthenticatedFailure() ||
       UnexpectedFailure() ||
       CompositeAbortFailure() => false,
     });

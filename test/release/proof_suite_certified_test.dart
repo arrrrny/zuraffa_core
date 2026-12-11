@@ -16,7 +16,7 @@ void main() {
       ).certifyAll();
 
       expect(report.flows, <String>['wire-boundary']);
-      expect(report.totalMutants, 3);
+      expect(report.totalMutants, 10);
       expect(report.emptyFlows, isEmpty);
       expect(report.survivingIds, isEmpty);
       expect(report.certified, isTrue);
@@ -31,7 +31,7 @@ void main() {
       ).certifyAll();
 
       expect(report.flows, <String>['wire-boundary', 'extra']);
-      expect(report.totalMutants, 4);
+      expect(report.totalMutants, 11);
       expect(report.certified, isTrue);
     });
 
@@ -41,6 +41,13 @@ void main() {
         'WB-TYPE',
         'WB-PATH',
         'WB-KIND',
+        'WB-NET-STATUS',
+        'WB-NET-RETRY-AFTER',
+        'WB-NET-REQUEST-URI',
+        'WB-RATE-RETRY-AFTER',
+        'WB-RATE-SCOPE',
+        'WB-AUTH-PROVIDER',
+        'WB-AUTH-RENEWAL-HINT',
       ]);
 
       Map<String, Object?> observed(String id, ZfaMutantVariant variant) =>
@@ -84,6 +91,27 @@ void main() {
         'paths': <String>[],
         'actuals': <String>[],
       });
+
+      final fieldMutants = <String, Object?>{
+        'WB-NET-STATUS': 503,
+        'WB-NET-RETRY-AFTER': const Duration(seconds: 12),
+        'WB-NET-REQUEST-URI': Uri.parse('https://api.example.test/items'),
+        'WB-RATE-RETRY-AFTER': const Duration(seconds: 30),
+        'WB-RATE-SCOPE': 'api.github.com',
+        'WB-AUTH-PROVIDER': 'github',
+        'WB-AUTH-RENEWAL-HINT': 'gh auth login',
+      };
+      for (final entry in fieldMutants.entries) {
+        expect(
+          observed(entry.key, ZfaMutantVariant.original),
+          <String, Object?>{'ok': true, 'field': entry.value},
+          reason: entry.key,
+        );
+        expect(observed(entry.key, ZfaMutantVariant.mutant), <String, Object?>{
+          'ok': true,
+          'field': null,
+        }, reason: entry.key);
+      }
     });
   });
 

@@ -27,6 +27,85 @@ final class ZfaWireBoundaryProof {
         const _TypeCorruptionMutant(),
         const _DroppedPathMutant(),
         const _DiscriminatorFlipMutant(),
+        // One per field the richer vocabulary added: a decode that loses the
+        // field is the defect, and the probe reads the field back.
+        _FieldLossMutant(
+          id: 'WB-NET-STATUS',
+          description: 'drops NetworkFailure.statusCode',
+          wire: <String, Object?>{
+            'kind': 'network_failure',
+            'message': 'm',
+            'isRetryable': true,
+            'statusCode': 503,
+          },
+          probe: (failure) => (failure as NetworkFailure).statusCode,
+        ),
+        _FieldLossMutant(
+          id: 'WB-NET-RETRY-AFTER',
+          description: 'drops NetworkFailure.retryAfter',
+          wire: <String, Object?>{
+            'kind': 'network_failure',
+            'message': 'm',
+            'isRetryable': true,
+            'retryAfter': const Duration(seconds: 12),
+          },
+          probe: (failure) => (failure as NetworkFailure).retryAfter,
+        ),
+        _FieldLossMutant(
+          id: 'WB-NET-REQUEST-URI',
+          description: 'drops NetworkFailure.requestUri',
+          wire: <String, Object?>{
+            'kind': 'network_failure',
+            'message': 'm',
+            'isRetryable': true,
+            'requestUri': Uri.parse('https://api.example.test/items'),
+          },
+          probe: (failure) => (failure as NetworkFailure).requestUri,
+        ),
+        _FieldLossMutant(
+          id: 'WB-RATE-RETRY-AFTER',
+          description: 'drops RateLimitFailure.retryAfter',
+          wire: <String, Object?>{
+            'kind': 'rate_limit_failure',
+            'message': 'm',
+            'isRetryable': true,
+            'retryAfter': const Duration(seconds: 30),
+          },
+          probe: (failure) => (failure as RateLimitFailure).retryAfter,
+        ),
+        _FieldLossMutant(
+          id: 'WB-RATE-SCOPE',
+          description: 'drops RateLimitFailure.scope',
+          wire: <String, Object?>{
+            'kind': 'rate_limit_failure',
+            'message': 'm',
+            'isRetryable': true,
+            'scope': 'api.github.com',
+          },
+          probe: (failure) => (failure as RateLimitFailure).scope,
+        ),
+        _FieldLossMutant(
+          id: 'WB-AUTH-PROVIDER',
+          description: 'drops UnauthenticatedFailure.provider',
+          wire: <String, Object?>{
+            'kind': 'unauthenticated_failure',
+            'message': 'm',
+            'isRetryable': false,
+            'provider': 'github',
+          },
+          probe: (failure) => (failure as UnauthenticatedFailure).provider,
+        ),
+        _FieldLossMutant(
+          id: 'WB-AUTH-RENEWAL-HINT',
+          description: 'drops UnauthenticatedFailure.renewalHint',
+          wire: <String, Object?>{
+            'kind': 'unauthenticated_failure',
+            'message': 'm',
+            'isRetryable': false,
+            'renewalHint': 'gh auth login',
+          },
+          probe: (failure) => (failure as UnauthenticatedFailure).renewalHint,
+        ),
       ]);
 }
 
@@ -121,5 +200,36 @@ final class _DiscriminatorFlipMutant implements ZfaSeededMutant {
       };
     }
     return _summarize(AppFailure.fromWire(<String, Object?>{'kind': 'nope'}));
+  }
+}
+
+/// A field a decode boundary silently drops: the probe reads it back from the
+/// decoded failure, and the mutant variant reports it as `null`.
+final class _FieldLossMutant implements ZfaSeededMutant {
+  _FieldLossMutant({
+    required this.id,
+    required this.description,
+    required Map<String, Object?> wire,
+    required this.probe,
+  }) : _wire = Map<String, Object?>.unmodifiable(wire);
+
+  @override
+  final String id;
+
+  @override
+  final String description;
+
+  final Map<String, Object?> _wire;
+  final Object? Function(AppFailure failure) probe;
+
+  @override
+  Map<String, Object?> observe(ZfaMutantVariant variant) {
+    final decoded = AppFailure.fromWire(_wire).valueOrNull;
+    return <String, Object?>{
+      'ok': decoded != null,
+      'field': decoded == null || variant == ZfaMutantVariant.mutant
+          ? null
+          : probe(decoded),
+    };
   }
 }

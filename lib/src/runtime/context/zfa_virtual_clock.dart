@@ -61,4 +61,13 @@ final class ZfaVirtualClock implements ZfaClock {
     }
     return _now;
   }
+
+  /// Advances simulated time by [duration] and completes at once.
+  ///
+  /// This is what makes a retry backoff provable: the same wait a wall clock
+  /// would pay in real seconds is exact virtual time here, with no timer.
+  @override
+  Future<void> sleep(Duration duration) async {
+    advance(duration);
+  }
 }
