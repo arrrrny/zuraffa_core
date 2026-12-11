@@ -257,7 +257,7 @@ void main() {
 
       final flushed = await outbox.flush(const <String, ZorphyPatch<Doc>>{});
       final merged = flushed.fold(
-        (m) => m,
+        (tick) => tick.pushed,
         (f) => fail('expected flush Ok, got $f'),
       );
       expect(merged['d1']!.toWire(), <String, Object?>{'title': 'A'});
@@ -325,7 +325,7 @@ void main() {
       // A bounded flush drains the oldest page and leaves the tail queued, so a
       // caller pages forward instead of retiring a queue it never decoded.
       expect(
-        firstPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        firstPage.fold((tick) => tick.pushed.keys.toList(), (f) => fail('$f')),
         <String>['d1', 'd2'],
       );
       expect(await outbox.pendingCount, 1);
@@ -334,7 +334,7 @@ void main() {
         limit: 5,
       );
       expect(
-        secondPage.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+        secondPage.fold((tick) => tick.pushed.keys.toList(), (f) => fail('$f')),
         <String>['d3'],
       );
       expect(await outbox.isEmpty, isTrue);
@@ -379,7 +379,7 @@ void main() {
         // Nothing is due, so nothing is decoded, nothing is merged and no patch
         // is retired — and the due read is the paged one, not the whole queue.
         expect(
-          early.fold((merged) => merged.isEmpty, (f) => fail('$f')),
+          early.fold((tick) => tick.pushed.isEmpty, (f) => fail('$f')),
           isTrue,
         );
         expect(storage.readDueCalls, 1);
@@ -391,7 +391,7 @@ void main() {
           dueAtMillis: now,
         );
         expect(
-          due.fold((merged) => merged.keys.toList(), (f) => fail('$f')),
+          due.fold((tick) => tick.pushed.keys.toList(), (f) => fail('$f')),
           <String>['d1', 'd2'],
         );
         expect(await outbox.isEmpty, isTrue);
@@ -506,7 +506,7 @@ void main() {
           'd1': const DocPatch(<String, Object?>{'body': 'R'}),
         });
         final merged = flushed.fold(
-          (m) => m,
+          (tick) => tick.pushed,
           (f) => fail('expected flush Ok, got $f'),
         );
         expect(merged['d1']!.toWire(), <String, Object?>{
@@ -530,11 +530,18 @@ void main() {
         final flushed = await outbox.flush(<String, ZorphyPatch<Doc>>{
           'd1': const DocPatch(<String, Object?>{'title': 'R'}),
         });
-        final failure = errFailure(flushed);
-        expect(failure, isA<ConflictFailure>());
-        expect(failure.code, 'sync.conflict');
+        // A conflict is an Ok carrying conflicts, not a failure of the drain.
+        final tick = flushed.fold(
+          (value) => value,
+          (failure) => fail('expected flush Ok, got $failure'),
+        );
+        expect(tick.pushed, isEmpty);
+        expect(tick.conflicts, hasLength(1));
+        final conflict = tick.conflicts.single;
+        expect(conflict.failure, isA<ConflictFailure>());
+        expect(conflict.failure.code, 'sync.conflict');
         expect(
-          failure.message,
+          conflict.failure.message,
           'Three-way merge conflict on: /title',
           reason: 'the message names the diverging paths',
         );
@@ -662,7 +669,7 @@ void main() {
     );
 
     test(
-      'flush retires the clean keys and answers the first conflict',
+      'flush retires the clean keys and returns them beside every conflict',
       () async {
         final storage = InMemoryOutboxStorage();
         final outbox = newOutbox(storage: storage);
@@ -680,9 +687,16 @@ void main() {
         final flushed = await outbox.flush(<String, ZorphyPatch<Doc>>{
           'd2': const DocPatch(<String, Object?>{'title': 'R'}),
         });
-        final failure = errFailure(flushed);
-        expect(failure, isA<ConflictFailure>());
-        expect(failure.code, 'sync.conflict');
+        final tick = flushed.fold(
+          (value) => value,
+          (failure) => fail('expected flush Ok, got $failure'),
+        );
+        // The clean patches are returned, not dropped: one value for one
+        // drain carries both the deliveries and the conflicts.
+        expect(tick.pushed.keys, <String>['d1']);
+        expect(tick.conflicts, hasLength(1));
+        expect(tick.conflicts.single.key, 'd2');
+        expect(tick.conflicts.single.failure.code, 'sync.conflict');
         // The clean key was retired by the flush; the conflicting one stays
         // queued for a later retry.
         expect(await outbox.pendingKeys, <String>['d2']);
@@ -700,7 +714,7 @@ void main() {
         'd1': const DocPatch(<String, Object?>{'title': 'R', 'note': 'y'}),
       });
       final merged = flushed.fold(
-        (m) => m,
+        (tick) => tick.pushed,
         (f) => fail('expected flush Ok, got $f'),
       );
       expect(merged['d1']!.toWire(), <String, Object?>{
@@ -720,7 +734,7 @@ void main() {
         'd1': const DocPatch(<String, Object?>{'title': 'R', 'note': 'y'}),
       });
       final merged = flushed.fold(
-        (m) => m,
+        (tick) => tick.pushed,
         (f) => fail('expected flush Ok, got $f'),
       );
       expect(merged['d1']!.toWire(), <String, Object?>{
@@ -938,7 +952,7 @@ void main() {
         );
         final outbox = newOutbox(storage: storage);
         final merged = (await outbox.flush(const <String, ZorphyPatch<Doc>>{}))
-            .fold((m) => m, (f) => fail('expected Ok, got $f'));
+            .fold((tick) => tick.pushed, (f) => fail('expected Ok, got $f'));
         // One key, carrying both changes (the second composed onto the first).
         expect(merged.keys, <String>['d1']);
         final patch = merged['d1']! as DocPatch;

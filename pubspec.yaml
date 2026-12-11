@@ -1,12 +1,12 @@
 name: zuraffa_core
 description: The hand-written runtime kernel of the Zuraffa v8 framework — Result/AppFailure, UseCase, ZfaStore (ZorphyEntityDescriptor), Signals, ZfaReactionBus, ZfaSyncOutbox, ZfaSupervisor WAL, wire codecs, ZfaLink. Zero tool-time dependencies; the only hand-written runtime layer.
-version: 8.0.0-dev.21
+version: 8.0.0-dev.22
 
 environment:
   sdk: ^3.13.0
 
 dependencies:
-  zorphy_annotation: ^3.3.6
+  zorphy_annotation: ^3.3.7
   meta: ^1.19.0
   logging: ^1.3.0
 

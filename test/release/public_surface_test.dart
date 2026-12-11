@@ -396,6 +396,7 @@ void main() {
           'ZfaConflictStrategy',
           'ZfaOutboxDrain',
           'ZfaSyncConflict',
+          'ZfaSyncTick',
           'ZfaSyncTransport',
           'ZfaSyncWorker',
           'ZfaSyncDrainPolicy',
@@ -756,7 +757,7 @@ void main() {
         requestId: 'r1',
       );
       final outcome = await worker.tick();
-      expect(outcome, isA<Ok<Map<String, ZorphyPatch<Product>>, AppFailure>>());
+      expect(outcome, isA<Ok<ZfaSyncTick<Product, String>, AppFailure>>());
     });
 
     test('ZFC-013 conflict strategy enum is exported', () {

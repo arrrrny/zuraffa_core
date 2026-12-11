@@ -913,10 +913,7 @@ void _syncOutbox() {
       local: local,
       remote: remote,
       strategy: ZfaConflictStrategy.failOnConflict,
-    ).fold(
-      (_) => false,
-      (f) => f is ConflictFailure && f.code == 'sync.conflict',
-    ),
+    ).fold((_) => false, (f) => f.code == 'sync.conflict'),
     'failOnConflict → sync.conflict',
   );
 
@@ -933,10 +930,7 @@ void _syncOutbox() {
     remote: ProductPatch().withName('B'),
   );
   _check(
-    divergent.fold(
-      (_) => false,
-      (f) => f is ConflictFailure && f.code == 'sync.conflict',
-    ),
+    divergent.fold((_) => false, (f) => f.code == 'sync.conflict'),
     'divergent → sync.conflict',
   );
 }
