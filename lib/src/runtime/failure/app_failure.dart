@@ -199,6 +199,12 @@ abstract class $AppFailure {
   /// the boundary gate) and `ClientException` in `package:http` (not a kernel
   /// dependency), so neither can be named with an `is` check here. The runtime
   /// type name is the one identity both expose without an import.
+  ///
+  /// The match is on the EXACT runtime type name, so only those two concrete
+  /// types are recognized. Other `dart:io` transport failures (`TlsException`,
+  /// `HandshakeException`, `HttpException`) and subclasses (package:http's
+  /// `RedirectException` extends `ClientException` but reports its own name)
+  /// fall through to a non-retryable [UnexpectedFailure].
   static bool _isTransportError(Object error) {
     final type = error.runtimeType.toString();
     return type == 'SocketException' || type == 'ClientException';

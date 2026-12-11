@@ -759,6 +759,19 @@ void main() {
       );
     });
 
+    test('rate-limit extras survive the round-trip', () {
+      final original = RateLimitFailure.fromTrusted(
+        message: 'm',
+        isRetryable: true,
+        retryAfter: const Duration(seconds: 30),
+        scope: 'api.github.com',
+      );
+      final wire = original.toWire();
+      expect(wire['retryAfter'], const Duration(seconds: 30));
+      expect(wire['scope'], 'api.github.com');
+      expect(AppFailure.fromWire(wire).valueOrNull, original);
+    });
+
     test('nested violations round-trip through the union', () {
       final inner = FieldViolation(
         path: '/x',

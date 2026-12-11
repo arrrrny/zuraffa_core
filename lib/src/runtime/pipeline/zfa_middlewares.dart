@@ -141,9 +141,16 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
           final narrowed = retryOn;
           if (narrowed != null && !narrowed(failure)) return current;
           if (attempt + 1 < maxAttempts) {
-            await (clock ?? context.clock).sleep(
-              _delayFor(failure, attempt + 1),
-            );
+            context.throwIfCancelled();
+            final delay = _delayFor(failure, attempt + 1);
+            final deadline = context.deadline;
+            final remaining = deadline == null
+                ? delay
+                : deadline.difference(context.clock.now);
+            final wait = remaining < delay ? remaining : delay;
+            if (wait > Duration.zero) {
+              await (clock ?? context.clock).sleep(wait);
+            }
           }
       }
     }
@@ -166,11 +173,16 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
     return Duration(microseconds: micros.round());
   }
 
-  /// One past the largest seed [_jitterSeed] can answer.
+  /// The largest seed [_jitterSeed] can answer.
   static const int _maxSeed = 0xffffffff;
 
-  /// A stable fraction in `0..1` for [attempt]: pure integer arithmetic, so it
-  /// is identical across platforms, processes and runs.
+  /// A stable fraction in `0..1` for [attempt]: 32-bit integer arithmetic, so
+  /// it is identical across processes and runs on a runtime.
+  ///
+  /// On the web `int` is a JS number and the FNV product below exceeds 2^53,
+  /// so the product rounds: the seed is still stable there, but not guaranteed
+  /// to equal the VM's. The jitter needs stability across runs, which this
+  /// keeps; it does not need one seed shared by every platform.
   static double _jitterFraction(int attempt) => _jitterSeed(attempt) / _maxSeed;
 
   /// A stable 32-bit seed of [attempt] (FNV-1a), the determinism the jitter

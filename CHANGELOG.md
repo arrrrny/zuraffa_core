@@ -115,6 +115,16 @@
 
 ## Unreleased
 
+### Breaking
+
+- **`ZfaClock` gains `sleep` (#242).** `ZfaClock` is an `abstract interface
+  class`, so an external implementer must now provide `sleep` too; an
+  implementation with nothing to wait on can answer `Future<void>.value()`.
+  The retry layer waits through this seam instead of a bare timer, so a
+  `ZfaVirtualClock` drives a backoff without waiting in real time. An
+  extension method would not have kept the break avoidable: extensions are
+  statically dispatched, so a virtual clock could no longer override the wait.
+
 ## 8.0.0-dev.16
 
 ### Dependencies
