@@ -71,9 +71,28 @@ final class ProductPatch implements ZorphyPatch<Product> {
 final class ProductDescriptor
     with SingleKeyDescriptorDoubles<Product>
     implements ZorphyEntityDescriptor<Product> {
-  const ProductDescriptor();
+  const ProductDescriptor({this.invalidKey = false});
 
   static const ProductDescriptor instance = ProductDescriptor();
+
+  /// When set, [validateKey] answers a boundary error for `/id` instead of the
+  /// mixin's always-valid answer, so a batch's validation rollback is testable.
+  final bool invalidKey;
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(Product entity) => invalidKey
+      ? BoundaryErr<void>(
+          targetType: 'Product',
+          violations: const <FieldViolation>[
+            FieldViolation(
+              path: '/id',
+              expected: 'String',
+              actual: 'null',
+              code: 'missing_principal_key',
+            ),
+          ],
+        )
+      : const BoundaryOk<void>(null);
 
   static final Field<Product, Object?> _id = Field<Product, Object?>(
     'id',

@@ -224,6 +224,31 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
     }
   }
 
+  /// Stages [mutations] on the backing store and commits them as one change.
+  ///
+  /// The store's own [ZfaStore.batchResult] is the unit: a failed validation
+  /// answers its `Err` with nothing applied, and a callback that throws is
+  /// folded into an `Err` here. A durable adapter persists
+  /// [ZfaStoreMutation.entries] after the commit; this in-memory one has
+  /// nothing to flush.
+  @override
+  Future<Result<ZfaStoreMutation, AppFailure>> batch(
+    void Function(ZfaStoreBatch batch) mutations,
+  ) async {
+    try {
+      return _store.batchResult(mutations);
+    } on Object catch (error, stackTrace) {
+      return Result<ZfaStoreMutation, AppFailure>.err(
+        _storageFailure(
+          'batch failed',
+          error,
+          stackTrace,
+          code: 'store.batch.failed',
+        ),
+      );
+    }
+  }
+
   @override
   ZfaQuery<T> query({ZorphyFilter<T>? where}) {
     final base = _store.query<T>(_descriptor);

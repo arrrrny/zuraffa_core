@@ -8772,6 +8772,11 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase>
   }
 
   @override
+  Future<Result<ZfaStoreMutation, AppFailure>> batch(
+    void Function(ZfaStoreBatch batch) mutations,
+  ) => _inner.batch(mutations);
+
+  @override
   Future<Result<List<T>, AppFailure>> load() async {
     if (_breakage == _StoreBreak.loadEmpty) {
       return Result<List<T>, AppFailure>.ok(<T>[]);
