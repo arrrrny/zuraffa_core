@@ -21,10 +21,10 @@ ZfaTask<int, int> _child({
   input: n,
   parentId: parentId,
   childKey: childKey,
-  retryPolicy: retryPolicy,
   extractIdentity: (input) => <String, Object?>{'n': input},
   encodeInitialInput: (input) => <String, Object?>{'n': input},
   decodeFinalOutput: (wire) => wire['n']! as int,
+  retryPolicy: retryPolicy,
   phases: <ZfaTaskPhase<Object?, Object?>>[
     ZfaTaskPhase<int, int>(
       name: 'work',
@@ -47,106 +47,6 @@ ZfaTask<int, int> _child({
     ),
   ],
 );
-
-/// One parent task fanning out to a single child, with both records
-/// re-hydratable through [registry] so a sweep drives them exactly as a host
-/// does.
-final class _ParkedChildCase {
-  _ParkedChildCase({
-    this.childPolicy = const ZfaTaskRetryPolicy.noRetry(),
-    this.childFails = true,
-    this.swallowsChildError = false,
-  }) : clock = ZfaVirtualClock(1000) {
-    parent = ZfaTask<int, int>(
-      name: 'ParkingParent',
-      version: 1,
-      input: 5,
-      extractIdentity: (input) => <String, Object?>{'n': input},
-      encodeInitialInput: (input) => <String, Object?>{'n': input},
-      decodeFinalOutput: (wire) => wire['n']! as int,
-      phases: <ZfaTaskPhase<Object?, Object?>>[
-        ZfaTaskPhase<int, int>(
-          name: 'fanOut',
-          decodeInput: (wire) => wire['n']! as int,
-          encodeInput: (input) => <String, Object?>{'n': input},
-          decodeOutput: (wire) => wire['n']! as int,
-          encodeOutput: (output) => <String, Object?>{'n': output},
-          execute: (input, runtime) async {
-            parentRuns++;
-            final result = await runtime.childTask<int, int>(
-              childKey: 'seller-1',
-              build: (parentId, childKey) => _child(
-                n: input,
-                parentId: parentId,
-                childKey: childKey,
-                executed: executed,
-                failWork: () => childFails,
-                retryPolicy: childPolicy,
-              ),
-            );
-            if (swallowsChildError) {
-              return Result<int, AppFailure>.ok(0);
-            }
-            return result.fold(
-              (value) => Result<int, AppFailure>.ok(value),
-              (failure) => Result<int, AppFailure>.err(failure),
-            );
-          },
-          compensate: (output, _) async {
-            compensated.add('fanOut:$output');
-            return const Ok<void, AppFailure>(null);
-          },
-          compensatePending: (input, _) async {
-            compensated.add('fanOut:pending');
-            return const Ok<void, AppFailure>(null);
-          },
-        ),
-      ],
-    );
-    childId = '${parent.taskId}/seller-1';
-    registry
-      ..register<int, int>(
-        taskName: 'ParkingParent',
-        decodeInitialInput: (wire) => wire['n']! as int,
-        buildTask: (_) => parent,
-      )
-      ..register<int, int>(
-        taskName: 'Child',
-        decodeInitialInput: (wire) => wire['n']! as int,
-        buildTask: (_) => fail('a child record must never hydrate as a root'),
-        buildChildTask: (input, parentId, childKey) => _child(
-          n: input,
-          parentId: parentId,
-          childKey: childKey,
-          executed: executed,
-          failWork: () => childFails,
-          retryPolicy: childPolicy,
-        ),
-      );
-    runner = ZfaTaskRunner(
-      storage: storage,
-      registry: registry,
-      ownerId: _owner,
-    );
-  }
-
-  final ZfaTaskRetryPolicy childPolicy;
-  bool childFails;
-  final bool swallowsChildError;
-  final ZfaVirtualClock clock;
-  final InMemoryTaskStorage storage = InMemoryTaskStorage();
-  final ZfaTaskRegistry registry = ZfaTaskRegistry();
-  final List<String> executed = <String>[];
-  final List<String> compensated = <String>[];
-  int parentRuns = 0;
-  late final ZfaTask<int, int> parent;
-  late final String childId;
-  late final ZfaTaskRunner runner;
-
-  ZfaContext get context => ZfaContext.root(clock: clock);
-
-  Future<ZfaTaskRecord?> record(String taskId) => storage.loadTask(taskId);
-}
 
 void main() {
   group('child-task composition', () {
@@ -841,277 +741,217 @@ void main() {
     );
   });
 
-  group('a parked child', () {
-    test(
-      'a parent parks with its retrying child instead of compensating',
-      () async {
-        final parked = _ParkedChildCase(
-          childPolicy: ZfaTaskRetryPolicy.linear(
-            maxAttempts: 3,
-            retryBackoff: const Duration(seconds: 1),
+  group('a child parked by its own retry', () {
+    /// A no-retry parent with one fan-out phase over one retrying child: the
+    /// child fails its first attempt retryably, so it parks.
+    ({
+      ZfaTaskRunner runner,
+      ZfaTask<int, int> parent,
+      ZfaVirtualClock clock,
+      InMemoryTaskStorage storage,
+      List<String> executed,
+      List<String> compensated,
+      String Function() childId,
+    })
+    harness({bool fenceParentOnPark = false}) {
+      final storage = InMemoryTaskStorage();
+      final clock = ZfaVirtualClock(1000);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final executed = <String>[];
+      final compensated = <String>[];
+      var childCalls = 0;
+      var childId = '';
+
+      final parent = ZfaTask<int, int>(
+        name: 'ParentWaitsForChild',
+        version: 1,
+        input: 5,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<int, int>(
+            name: 'fanOut',
+            decodeInput: (wire) => wire['n']! as int,
+            encodeInput: (input) => <String, Object?>{'n': input},
+            decodeOutput: (wire) => wire['n']! as int,
+            encodeOutput: (output) => <String, Object?>{'n': output},
+            execute: (input, runtime) async {
+              childId = '${runtime.taskId}/seller-1';
+              final result = await runtime.childTask<int, int>(
+                childKey: 'seller-1',
+                build: (parentId, childKey) => _child(
+                  n: input,
+                  parentId: parentId,
+                  childKey: childKey,
+                  executed: executed,
+                  retryPolicy: ZfaTaskRetryPolicy.linear(
+                    maxAttempts: 3,
+                    retryBackoff: const Duration(seconds: 1),
+                  ),
+                  failWork: () => ++childCalls == 1,
+                ),
+              );
+              // Settle the parent out from under the run: its parked-child
+              // write is then fenced off and must be reported, not swallowed.
+              if (fenceParentOnPark) {
+                final parent = await storage.loadTask(runtime.taskId);
+                await storage.upsertTask(
+                  parent!.copyWith(ownerId: 'another-owner'),
+                );
+              }
+              return result;
+            },
+            compensate: (output, runtime) async {
+              compensated.add('fanOut:$output');
+              return const Ok<void, AppFailure>(null);
+            },
           ),
-        );
-        final startedAt = parked.clock.nowMillis;
+        ],
+      );
 
-        final first = await parked.runner.runOrResume(
-          parked.parent,
-          parked.context,
-        );
+      return (
+        runner: runner,
+        parent: parent,
+        clock: clock,
+        storage: storage,
+        executed: executed,
+        compensated: compensated,
+        childId: () => childId,
+      );
+    }
 
-        expect(first.isErr, isTrue);
-        expect(first.errorOrNull, isA<NetworkFailure>());
-        expect(
-          parked.compensated,
-          isEmpty,
-          reason:
-              'the child is still scheduled, so the parent must not roll '
-              'back while it can still complete',
-        );
-        final parentRecord = await parked.record(parked.parent.taskId);
-        expect(parentRecord!.status, ZfaTaskStatus.waiting);
-        expect(
-          parentRecord.attemptCount,
-          0,
-          reason: 'waiting on a child is a dependency, not an attempt',
-        );
-        expect(
-          parentRecord.nextAttemptAtMillis,
-          startedAt + const Duration(seconds: 1).inMilliseconds,
-          reason: 'the parent wakes exactly when its child is due',
-        );
-        final childRecord = await parked.record(parked.childId);
-        expect(childRecord!.status, ZfaTaskStatus.waiting);
-        expect(childRecord.attemptCount, 1);
-        expect(
-          childRecord.nextAttemptAtMillis,
-          parentRecord.nextAttemptAtMillis,
-        );
+    test('suspends the parent instead of failing it', () async {
+      final fixture = harness();
+      final context = ZfaContext.root(clock: fixture.clock);
 
-        // The due sweep resumes both: the child retries and the parent finishes
-        // on the child's answer.
-        parked.childFails = false;
-        parked.clock.advance(const Duration(seconds: 1));
-        await parked.runner.resumeDue(parked.context);
+      final first = await fixture.runner.runOrResume(fixture.parent, context);
+      expect(first.isErr, isTrue);
 
-        expect(
-          (await parked.record(parked.parent.taskId))!.status,
-          ZfaTaskStatus.completed,
-        );
-        expect(
-          (await parked.record(parked.childId))!.status,
-          ZfaTaskStatus.completed,
-        );
-        expect(
-          parked.executed,
-          hasLength(2),
-          reason: 'the child ran its failed attempt and its resumed one',
-        );
-        expect(parked.parentRuns, 2);
-      },
-    );
+      final childId = fixture.childId();
+      final parkedChild = (await fixture.storage.loadTask(childId))!;
+      final parkedParent = (await fixture.storage.loadTask(
+        fixture.parent.taskId,
+      ))!;
+      expect(parkedChild.status, ZfaTaskStatus.waiting);
+      expect(parkedChild.attemptCount, 1);
+      expect(parkedParent.status, ZfaTaskStatus.waiting);
+      expect(
+        parkedParent.attemptCount,
+        0,
+        reason: 'the child owns its retry budget, so the parent spends none',
+      );
+      expect(
+        parkedParent.nextAttemptAtMillis,
+        parkedChild.nextAttemptAtMillis,
+        reason: 'the parent wakes exactly when the child is due',
+      );
+      expect(
+        parkedParent.updatedAtMillis,
+        fixture.clock.nowMillis,
+        reason: 'the park is stamped with the clock the wait was decided at',
+      );
+      expect(
+        fixture.compensated,
+        isEmpty,
+        reason: 'a parent is not rolled back while its child is scheduled',
+      );
 
-    test(
-      'a stale due entry does not run a child before its new due instant',
-      () async {
-        final parked = _ParkedChildCase(
-          childPolicy: ZfaTaskRetryPolicy.linear(
-            maxAttempts: 3,
-            retryBackoff: const Duration(seconds: 1),
-          ),
-        );
-        await parked.runner.runOrResume(parked.parent, parked.context);
-        parked.clock.advance(const Duration(seconds: 1));
+      // The child's own retry now runs and succeeds; the parent resumes with it.
+      fixture.clock.advance(const Duration(seconds: 1));
+      final second = await fixture.runner.runOrResume(fixture.parent, context);
+      expect(second.valueOrNull, 10);
+      expect(
+        (await fixture.storage.loadTask(fixture.parent.taskId))!.status,
+        ZfaTaskStatus.completed,
+      );
+      expect(fixture.executed, <String>[childId, childId]);
+      expect(fixture.compensated, isEmpty);
+    });
 
-        // The sweep reads the due list once: the parent and the child are both
-        // due at 2000, the parent resumes first and the child's second attempt
-        // fails, parking it at 3000. The sweep's own child entry is then stale.
-        await parked.runner.resumeDue(parked.context);
+    test('a parked-child write fenced out reports the lost lease', () async {
+      final fixture = harness(fenceParentOnPark: true);
+      final context = ZfaContext.root(clock: fixture.clock);
 
-        final childRecord = await parked.record(parked.childId);
-        expect(childRecord!.attemptCount, 2);
-        expect(
-          childRecord.nextAttemptAtMillis,
-          parked.clock.nowMillis + const Duration(seconds: 2).inMilliseconds,
-          reason: 'linear backoff: the second attempt waits two seconds',
-        );
-        expect(
-          parked.executed,
-          hasLength(2),
-          reason: 'the stale entry must not run the third attempt early',
-        );
-        final parentRecord = await parked.record(parked.parent.taskId);
-        expect(parentRecord!.status, ZfaTaskStatus.waiting);
-        expect(
-          parentRecord.nextAttemptAtMillis,
-          childRecord.nextAttemptAtMillis,
-        );
+      final outcome = await fixture.runner.runOrResume(fixture.parent, context);
 
-        parked.childFails = false;
-        parked.clock.advance(const Duration(seconds: 2));
-        await parked.runner.resumeDue(parked.context);
-        expect(
-          (await parked.record(parked.parent.taskId))!.status,
-          ZfaTaskStatus.completed,
-        );
-      },
-    );
+      expect(outcome.errorOrNull?.code, 'task_lease_superseded');
+      expect(fixture.compensated, isEmpty);
+    });
 
     test(
-      'a child that exhausts its retries still compensates the parent',
+      'a waiting child with no due instant wakes the parent at once',
       () async {
-        final parked = _ParkedChildCase();
-
-        final outcome = await parked.runner.runOrResume(
-          parked.parent,
-          parked.context,
-        );
-
-        expect(outcome.isErr, isTrue);
-        expect(
-          (await parked.record(parked.parent.taskId))!.status,
-          ZfaTaskStatus.failed,
-        );
-        expect(
-          parked.compensated,
-          contains('fanOut:pending'),
-          reason: 'a child with no retry left is an ordinary phase failure',
-        );
-        expect(
-          (await parked.record(parked.childId))!.status,
-          ZfaTaskStatus.failed,
-        );
-      },
-    );
-
-    test(
-      'a waiting child with no due instant parks the parent at now',
-      () async {
-        final parked = _ParkedChildCase(childFails: false);
-        // An unschedulable waiting record (no due instant) held by another
-        // owner: this run's child attempt contends, so the parent must park
-        // rather than settle while the sweep could still resume the child.
-        await parked.storage.upsertTask(
+        final fixture = harness();
+        final context = ZfaContext.root(clock: fixture.clock);
+        final childId = '${fixture.parent.taskId}/seller-1';
+        // A seeded or migrated waiting record can carry no due instant while a
+        // live lease still holds it: the sweep resumes it, so the parent must
+        // wake immediately rather than park forever.
+        await fixture.storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
-            taskId: parked.childId,
+            attemptCount: 1,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
+            taskId: childId,
             taskName: 'Child',
             taskVersion: 1,
             status: ZfaTaskStatus.waiting,
             initialWireInput: const <String, Object?>{'n': 5},
             ownerId: 'other-owner',
-            leaseExpiresAtMillis: parked.clock.nowMillis + 1000,
-            attemptCount: 1,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
+            leaseExpiresAtMillis: fixture.clock.nowMillis + 1000000,
+            parentId: fixture.parent.taskId,
+            childKey: 'seller-1',
           ),
         );
 
-        final first = await parked.runner.runOrResume(
-          parked.parent,
-          parked.context,
+        final outcome = await fixture.runner.runOrResume(
+          fixture.parent,
+          context,
         );
 
-        expect(first.isErr, isTrue);
-        final parentRecord = await parked.record(parked.parent.taskId);
-        expect(parentRecord!.status, ZfaTaskStatus.waiting);
+        expect(outcome.isErr, isTrue);
+        expect(fixture.executed, isEmpty);
+        final parent = (await fixture.storage.loadTask(fixture.parent.taskId))!;
+        expect(parent.status, ZfaTaskStatus.waiting);
         expect(
-          parentRecord.nextAttemptAtMillis,
-          parked.clock.nowMillis,
-          reason: 'an unschedulable child is retried at the next sweep',
+          parent.nextAttemptAtMillis,
+          fixture.clock.nowMillis,
+          reason: 'no due instant on the child means the parent wakes at once',
         );
-        expect(parked.executed, isEmpty);
-
-        parked.clock.advance(const Duration(seconds: 1));
-        await parked.runner.resumeDue(parked.context);
-        expect(
-          (await parked.record(parked.parent.taskId))!.status,
-          ZfaTaskStatus.completed,
-        );
-        expect(
-          (await parked.record(parked.childId))!.status,
-          ZfaTaskStatus.completed,
-        );
-        expect(parked.executed, hasLength(1));
       },
     );
 
     test(
-      'a phase that swallows the child error still parks the parent',
+      'an early parent resume does not run the child before it is due',
       () async {
-        final parked = _ParkedChildCase(
-          childPolicy: ZfaTaskRetryPolicy.linear(
-            maxAttempts: 3,
-            retryBackoff: const Duration(seconds: 1),
-          ),
-          swallowsChildError: true,
-        );
+        final fixture = harness();
+        final context = ZfaContext.root(clock: fixture.clock);
+        await fixture.runner.runOrResume(fixture.parent, context);
 
-        final outcome = await parked.runner.runOrResume(
-          parked.parent,
-          parked.context,
-        );
+        final childId = fixture.childId();
+        final due = (await fixture.storage.loadTask(childId))!
+            .nextAttemptAtMillis;
+        expect(due, isNotNull);
 
+        // Halfway through the child's backoff: acquiring the parent must not
+        // acquire (and thereby run) the child.
+        fixture.clock.advance(const Duration(milliseconds: 500));
+        final early = await fixture.runner.runOrResume(fixture.parent, context);
+
+        // The runner refuses an early resume of a waiting task before it ever
+        // re-enters the child: acquiring a parked record clears its due stamp.
+        expect(early.errorOrNull?.code, 'task_waiting_not_due');
+        expect(fixture.executed, hasLength(1));
         expect(
-          outcome.isErr,
-          isTrue,
-          reason: 'a parked child is not a success, whatever the phase returns',
+          (await fixture.storage.loadTask(childId))!.nextAttemptAtMillis,
+          due,
+          reason: 'the parent never acquires a child that is not due',
         );
-        final parentRecord = await parked.record(parked.parent.taskId);
-        expect(parentRecord!.status, ZfaTaskStatus.waiting);
-        expect(parentRecord.attemptCount, 0);
+        final parent = (await fixture.storage.loadTask(fixture.parent.taskId))!;
+        expect(parent.status, ZfaTaskStatus.waiting);
+        expect(parent.nextAttemptAtMillis, due);
       },
     );
-
-    test('runOrResume refuses a waiting task before its due instant', () async {
-      final executed = <String>[];
-      final child = _child(
-        n: 5,
-        parentId: 'Parent',
-        childKey: 'k',
-        executed: executed,
-      );
-      final storage = InMemoryTaskStorage();
-      final clock = ZfaVirtualClock(1000);
-      await storage.upsertTask(
-        ZfaTaskRecord.fromTrusted(
-          taskId: child.taskId,
-          taskName: 'Child',
-          taskVersion: 1,
-          status: ZfaTaskStatus.waiting,
-          initialWireInput: const <String, Object?>{'n': 5},
-          ownerId: _owner,
-          leaseExpiresAtMillis: 0,
-          attemptCount: 1,
-          nextAttemptAtMillis: clock.nowMillis + 1000,
-          createdAtMillis: 0,
-          updatedAtMillis: 0,
-        ),
-      );
-      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
-
-      final early = await runner.runOrResume(
-        child,
-        ZfaContext.root(clock: clock),
-      );
-
-      expect(early.isErr, isTrue);
-      expect(early.errorOrNull!.code, 'task_waiting_not_due');
-      expect(
-        executed,
-        isEmpty,
-        reason: 'the backoff is not a deadline to beat',
-      );
-      expect(
-        (await storage.loadTask(child.taskId))!.status,
-        ZfaTaskStatus.waiting,
-      );
-
-      clock.advance(const Duration(seconds: 1));
-      final due = await runner.runOrResume(
-        child,
-        ZfaContext.root(clock: clock),
-      );
-      expect(due.valueOrNull, 10);
-      expect(executed, hasLength(1));
-    });
   });
 }

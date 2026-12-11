@@ -148,6 +148,74 @@ void main() {
       );
     });
 
+    test(
+      'an empty patch is a no-op: same entity, no revision bump, no notify',
+      () {
+        final store = newStore();
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+        var calls = 0;
+        store.onChange(() => calls++);
+        final revision = store.revision;
+
+        final next = store.patch<Product>(
+          ProductDescriptor.instance,
+          'p1',
+          const ProductPatch(<String, Object?>{}),
+        );
+
+        expect(next, const Product(id: 'p1', name: 'A', price: 1));
+        expect(store.revision, revision, reason: 'zorphy W4: no revision bump');
+        expect(calls, 0, reason: 'nothing changed, so nothing is notified');
+      },
+    );
+
+    test('an empty patch on an absent key still reads as null', () {
+      final store = newStore();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      expect(
+        store.patch<Product>(
+          ProductDescriptor.instance,
+          'nope',
+          const ProductPatch(<String, Object?>{}),
+        ),
+        isNull,
+      );
+    });
+
+    test(
+      'an empty patch inside a batch reports applied 0 and never notifies',
+      () {
+        final store = newStore();
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+        var calls = 0;
+        store.onChange(() => calls++);
+        final revision = store.revision;
+
+        final mutation = store.batch((batch) {
+          final next = batch.patch<Product>(
+            ProductDescriptor.instance,
+            'p1',
+            const ProductPatch(<String, Object?>{}),
+          );
+          expect(next, const Product(id: 'p1', name: 'A', price: 1));
+        });
+
+        expect(mutation.applied, 0);
+        expect(mutation.revision, revision);
+        expect(store.revision, revision);
+        expect(calls, 0);
+      },
+    );
+
     test('query and document are wired to the store', () {
       final store = newStore();
       store.upsert<Product>(

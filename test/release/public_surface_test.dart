@@ -309,6 +309,7 @@ void main() {
           'ZfaPoolStats',
           // ZFC-004 signal primitives the store's watch signals are built on.
           'zfaBatch',
+          'zfaUntracked',
           'ZfaSignal',
           'ZfaComputed',
           'ZfaEffect',
@@ -416,6 +417,8 @@ void main() {
           'ZfaStoreIndex',
           'ZfaStoreBatch',
           'ZfaStoreMutation',
+          'ZfaStoreMutationEntry',
+          'ZfaStoreMutationKind',
           'ZfaWatch',
           // The kernel's single canonical-JSON encoder + digest (ZFC-B3, #152):
           // both the task id and the WAL replay identity derive from this pair,
@@ -673,7 +676,9 @@ void main() {
     });
 
     test('ZFC-008 store surface is exported', () {
-      final registry = ZfaTypeRegistry();
+      final registry = ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+        ProductDescriptor.instance,
+      ]);
       final store = ZfaStore(registry: registry);
       expect(registry, isA<ZfaTypeRegistry>());
       expect(store, isA<ZfaStore>());

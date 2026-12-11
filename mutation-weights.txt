@@ -1,6 +1,6 @@
 # Mutant-mass weights for zmutation_gate
 # <repo-relative path> <mutant count>
-lib/durable.dart 32
+lib/durable.dart 30
 lib/runtime.dart 0
 lib/src/durable/cache/cache_policy.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 29
@@ -12,18 +12,21 @@ lib/src/durable/store/in_memory_zfa_store.dart 9
 lib/src/durable/store/zfa_document.dart 3
 lib/src/durable/store/zfa_index.dart 73
 lib/src/durable/store/zfa_principal_key.dart 52
+lib/src/durable/store/zfa_query.dart 51
 lib/src/durable/store/zfa_query.dart 6
-lib/src/durable/store/zfa_store.dart 116
+lib/src/durable/store/zfa_store.dart 115
+lib/src/durable/store/zfa_store.dart 143
 lib/src/durable/store/zfa_store_adapter.dart 2
+lib/src/durable/store/zfa_store_adapter.dart 3
 lib/src/durable/store/zfa_type_registry.dart 2
 lib/src/durable/supervisor/zfa_supervisor.dart 28
 lib/src/durable/sync/zfa_sync_drain_policy.dart 24
-lib/src/durable/sync/zfa_sync_outbox.dart 71
-lib/src/durable/sync/zfa_sync_transport.dart 0
-lib/src/durable/sync/zfa_sync_worker.dart 19
+lib/src/durable/sync/zfa_sync_outbox.dart 76
+lib/src/durable/sync/zfa_sync_transport.dart 1
+lib/src/durable/sync/zfa_sync_worker.dart 13
 lib/src/durable/task/zfa_memo.dart 13
 lib/src/durable/task/zfa_task_checkpoint.dart 0
-lib/src/durable/task/zfa_task_runner.dart 196
+lib/src/durable/task/zfa_task_runner.dart 181
 lib/src/durable/task/zfa_task_storage.dart 82
 lib/src/durable/wal/zfa_wal_journal.dart 28
 lib/src/runtime/annotation/zfa_durable_task.dart 0
@@ -43,7 +46,7 @@ lib/src/runtime/failure/result.dart 16
 lib/src/runtime/link/zfa_link.dart 18
 lib/src/runtime/pipeline/zfa_middleware.dart 7
 lib/src/runtime/pipeline/zfa_middlewares.dart 17
-lib/src/runtime/pipeline/zfa_reaction_bus.dart 69
+lib/src/runtime/pipeline/zfa_reaction_bus.dart 58
 lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 7
 lib/src/runtime/plugin/zfa_plugin_contract.dart 7
 lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart 27
@@ -64,15 +67,15 @@ lib/src/runtime/state/async_slice.dart 30
 lib/src/runtime/state/zfa_feature_state.dart 4
 lib/src/runtime/usecase/zfa_usecase.dart 27
 lib/src/runtime/zfa_pool.dart 30
-lib/src/runtime/zfa_task_retry_policy.dart 33
+lib/src/runtime/zfa_task_retry_policy.dart 29
 lib/src/testing/conformance/harness.dart 13
 lib/src/testing/conformance/idempotency/committed_records.dart 32
 lib/src/testing/conformance/idempotency/lease_acquisition.dart 31
 lib/src/testing/conformance/idempotency/lease_ownership.dart 56
 lib/src/testing/conformance/idempotency_suite.dart 2
 lib/src/testing/conformance/journal_suite.dart 28
-lib/src/testing/conformance/outbox_suite.dart 95
-lib/src/testing/conformance/store_adapter_suite.dart 47
+lib/src/testing/conformance/outbox_suite.dart 64
+lib/src/testing/conformance/store_adapter_suite.dart 56
 lib/src/testing/conformance/task_suite.dart 62
 lib/src/testing/storage_conformance_suites.dart 0
 lib/testing.dart 2

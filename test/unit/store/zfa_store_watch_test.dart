@@ -526,6 +526,38 @@ void main() {
       expect(store.revision, 3, reason: 'one store-wide bump for the batch');
     });
 
+    test('a valid batch of 300 upserts notifies each type and the revision '
+        'once', () {
+      final all = store.watchAll<Product>(ProductDescriptor.instance);
+      final allRuns = track(() => all.value);
+      final one = store.watchDocument<Product>(
+        ProductDescriptor.instance,
+        'p0',
+      );
+      final oneRuns = track(() => one.value);
+      expect(allRuns.count, 1);
+      expect(oneRuns.count, 1);
+      final revision = store.revision;
+
+      final mutation = store.batch((batch) {
+        for (var index = 0; index < 300; index++) {
+          batch.upsert<Product>(ProductDescriptor.instance, product('p$index'));
+        }
+      });
+
+      expect(mutation.applied, 300);
+      expect(mutation.touchedKeys, 300);
+      expect(mutation.touchedTypes, 1);
+      expect(mutation.revision, revision + 1);
+      expect(store.revision, revision + 1);
+      expect(allRuns.count, 2, reason: 'ONE type notification for 300 writes');
+      expect(oneRuns.count, 2, reason: 'ONE key notification for its write');
+      expect(
+        store.readAll<Product>(ProductDescriptor.instance),
+        hasLength(300),
+      );
+    });
+
     test('a delete-only batch notifies the deleted key', () {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       final watched = store.watchDocument<Product>(
@@ -557,7 +589,7 @@ void main() {
       expect(runs.count, 1);
     });
 
-    test('a throwing batch notifies what landed, then rethrows', () {
+    test('a throwing batch discards every staged write, then rethrows', () {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       final watched = store.watchAll<Product>(ProductDescriptor.instance);
       final runs = track(() => watched.value);
@@ -571,14 +603,11 @@ void main() {
         throwsStateError,
       );
 
-      // There is no rollback: the write that landed is notified once, so the
-      // store's data and its reactive graph still agree.
-      expect(runs.count, 2);
-      expect(
-        store.read<Product>(ProductDescriptor.instance, 'p2'),
-        product('p2'),
-      );
-      expect(store.revision, 2);
+      // The batch is staged, so the throw discarded the upsert: no write, no
+      // notification, and the store's data and reactive graph still agree.
+      expect(runs.count, 1);
+      expect(store.read<Product>(ProductDescriptor.instance, 'p2'), isNull);
+      expect(store.revision, 1);
     });
 
     test(

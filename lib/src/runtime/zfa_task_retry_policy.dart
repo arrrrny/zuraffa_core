@@ -81,39 +81,48 @@ final class ZfaTaskRetryPolicy {
     final cap = maxDelay;
     final capped = cap != null && scheduled > cap ? cap : scheduled;
     if (jitter <= 0 || capped == Duration.zero) return capped;
-    final fraction = _jitterSeed(taskId, attempt) / _maxSeed;
+    final fraction = _jitterSeed(taskId, attempt) / _seedMask;
     final micros = capped.inMicroseconds * (1 + jitter * (fraction * 2 - 1));
     return Duration(microseconds: micros.round());
   }
 
-  /// The 32-bit mask, also the largest seed [_jitterSeed] can answer.
-  static const int _maxSeed = 0xffffffff;
+  /// The mask every FNV-1a step is reduced by: also the largest seed
+  /// [_jitterSeed] can answer, so [delayFor]'s fraction reaches exactly `1`.
+  ///
+  /// 31 bits, not 32, because dart2js evaluates bitwise operators as SIGNED
+  /// 32-bit ints: a 32-bit seed could come back negative there and make the
+  /// fraction negative, while a 31-bit one is non-negative on every platform.
+  static const int _seedMask = 0x7fffffff;
 
-  /// A stable 32-bit seed of `(taskId, attempt)`: FNV-1a over the id's code
+  /// A stable 31-bit seed of `(taskId, attempt)`: FNV-1a over the id's code
   /// units, then the attempt folded in the same way.
   ///
-  /// Pure integer arithmetic that stays inside 32 bits, so it is identical
-  /// across platforms, processes and runs — the determinism the jitter needs.
+  /// Pure integer arithmetic, so it is identical across platforms, processes
+  /// and runs — the determinism the jitter needs.
   static int _jitterSeed(String taskId, int attempt) {
     var hash = 0x811c9dc5;
     for (final unit in taskId.codeUnits) {
-      hash = _fnvStep(hash ^ unit);
+      hash = _fnv1aStep(hash ^ unit);
     }
-    return _fnvStep(hash ^ attempt);
+    return _fnv1aStep(hash ^ attempt);
   }
 
-  /// One FNV-1a round: `hash * 0x01000193`, masked to 32 bits.
+  /// One FNV-1a step: `value * 0x01000193`, modulo 2^31.
   ///
-  /// The prime is written as a sum of shifts because dart2js has only 53-bit
-  /// exact integers: a 32-bit hash times the 24-bit prime reaches ~2^56 and is
-  /// rounded before the mask, while every shift term is a 32-bit operation on
-  /// both platforms.
-  static int _fnvStep(int hash) =>
-      (hash +
-          (hash << 1) +
-          (hash << 4) +
-          (hash << 7) +
-          (hash << 8) +
-          (hash << 24)) &
-      _maxSeed;
+  /// The prime is written as a sum of shifts because the plain product is not
+  /// platform-identical: a 32-bit value times 16777619 reaches ~2^56, past the
+  /// 2^53 doubles dart2js uses, so the web rounds the product before the mask
+  /// while the VM stays exact. Each shift term is a 32-bit operation on the
+  /// web and the sum of the terms is below 2^53, so every partial result is
+  /// exact on both platforms; the final mask is what makes the residue equal.
+  static int _fnv1aStep(int value) {
+    final product =
+        value +
+        (value << 1) +
+        (value << 4) +
+        (value << 7) +
+        (value << 8) +
+        (value << 24);
+    return product & _seedMask;
+  }
 }

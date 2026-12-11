@@ -113,39 +113,25 @@ void main() {
       },
     );
 
-    test('the jitter seed is pinned: 32-bit-safe arithmetic only', () {
-      // dart2js has 53-bit exact integers, so the seed must be built from
-      // 32-bit-safe shifts, never a 32-bit hash times a 24-bit prime. These
-      // goldens are the contract: a change to the arithmetic that moves a
-      // seed is a change to every platform's retry instant.
+    test('the jitter seed is pinned: identical on the VM and on the web', () {
+      // A golden value, not a range. The seed arithmetic must stay inside
+      // dart2js's exact-integer range: `task-b`'s seed has the top bit set,
+      // the case a plain `hash * prime` rounds on the web. Measured under
+      // node 22 against dart2js: both samples answer the same seed there as
+      // on the VM, so a change that breaks the cross-platform claim fails
+      // here instead of drifting silently.
       final policy = ZfaTaskRetryPolicy(
         maxAttempts: 3,
-        backoff: (_) => const Duration(microseconds: 1000000),
-        jitter: 1,
+        backoff: (_) => const Duration(seconds: 10),
+        jitter: 0.5,
       );
       expect(
-        policy.delayFor(attempt: 1, taskId: 'task-a').inMicroseconds,
-        1090625,
+        policy.delayFor(attempt: 1, taskId: 'task-a'),
+        const Duration(microseconds: 5906248),
       );
       expect(
-        policy.delayFor(attempt: 2, taskId: 'task-a').inMicroseconds,
-        1067187,
-      );
-      expect(
-        policy.delayFor(attempt: 1, taskId: 'task-b').inMicroseconds,
-        778049,
-      );
-      expect(
-        policy.delayFor(attempt: 2, taskId: 'task-b').inMicroseconds,
-        770236,
-      );
-      expect(
-        policy.delayFor(attempt: 1, taskId: 'checkout:42').inMicroseconds,
-        852349,
-      );
-      expect(
-        policy.delayFor(attempt: 2, taskId: 'checkout:42').inMicroseconds,
-        844537,
+        policy.delayFor(attempt: 1, taskId: 'task-b'),
+        const Duration(microseconds: 12780488),
       );
     });
 

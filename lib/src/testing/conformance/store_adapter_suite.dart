@@ -117,6 +117,37 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
       );
     });
 
+    harness.test(
+      'batch rolls back every staged write when the callback throws',
+      () async {
+        final adapter = create();
+        final kept = buildEntity(0);
+        await adapter.upsert(kept);
+        final before = _value(harness, await adapter.readAll(), 'readAll');
+
+        final result = await adapter.batch((batch) {
+          batch.upsert(adapter.descriptor, buildEntity(1));
+          batch.patch(
+            adapter.descriptor,
+            adapter.descriptor.zfaPrincipalKeyOf(kept),
+            buildPatch(kept),
+          );
+          throw StateError('the caller failed mid-batch');
+        });
+
+        harness.expectTrue(
+          result.isErr,
+          reason: 'a throwing callback must answer an Err, got $result',
+        );
+        final after = _value(harness, await adapter.readAll(), 'readAll');
+        harness.expectEqual(
+          sorted(adapter, after),
+          sorted(adapter, before),
+          reason: 'a throwing callback must leave the store exactly as it was',
+        );
+      },
+    );
+
     harness.test('load returns the stored entities', () async {
       final adapter = create();
       final first = buildEntity(0);

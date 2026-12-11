@@ -430,6 +430,70 @@ void main() {
         const Product(id: 'p1', name: 'A', price: 1),
       );
     });
+
+    test('batch commits the staged writes as one store change', () async {
+      final result = await adapter.batch((batch) {
+        batch.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'A', price: 1),
+        );
+        batch.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p2', name: 'B', price: 2),
+        );
+      });
+
+      final mutation = result.fold(
+        (value) => value,
+        (failure) => fail('batch failed: $failure'),
+      );
+      expect(mutation.applied, 2);
+      expect(mutation.entries.map((entry) => entry.key), <Object>['p1', 'p2']);
+      expect(store.readAll<Product>(ProductDescriptor.instance), hasLength(2));
+      expect(store.revision, 1, reason: 'one bump for the whole batch');
+    });
+
+    test(
+      'batch applies nothing when a staged operation fails validation',
+      () async {
+        final result = await adapter.batch((batch) {
+          batch.upsert<Product>(
+            ProductDescriptor.instance,
+            const Product(id: 'p1', name: 'A', price: 1),
+          );
+          batch.upsert<Product>(
+            const ProductDescriptor(invalidKey: true),
+            const Product(id: 'p2', name: 'B', price: 2),
+          );
+        });
+
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull?.code, 'store.batch.invalid');
+        expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+        expect(store.revision, 0);
+      },
+    );
+
+    test(
+      'batch answers a typed failure, never a throw, on a disposed store',
+      () async {
+        store.dispose();
+
+        final result = await adapter.batch((batch) {
+          batch.upsert<Product>(
+            ProductDescriptor.instance,
+            const Product(id: 'p1', name: 'A', price: 1),
+          );
+        });
+
+        final failure = result.fold(
+          (value) => fail('a disposed store must not accept a batch: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.batch.failed');
+      },
+    );
   });
 
   group('InMemoryZfaStore — query, watch, load and dispose', () {
