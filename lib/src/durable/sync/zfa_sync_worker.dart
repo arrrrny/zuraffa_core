@@ -310,13 +310,22 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   ///
   /// A copy of the listener list is iterated, so a listener that unsubscribes
   /// inside the callback cannot mutate the list being walked.
+  ///
+  /// A listener that throws is contained here: it observes the drain, so its
+  /// failure must not abort the push and retire of the clean patches resolved
+  /// beside the conflict it was told about (nor hide them behind an `Err` that
+  /// has nothing to do with the sync).
   void _recordConflicts(List<ZfaSyncConflict<T, K>> conflicts) {
     _conflicts.addAll(conflicts);
     for (final conflict in conflicts) {
       for (final listener in List<void Function(ZfaSyncConflict<T, K>)>.of(
         _conflictListeners,
       )) {
-        listener(conflict);
+        try {
+          listener(conflict);
+        } on Object {
+          // Contained by design: see the method doc.
+        }
       }
     }
   }

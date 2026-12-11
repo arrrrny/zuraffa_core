@@ -597,10 +597,10 @@ packages:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "78050edc534f62e88ff4ba48b3e110a19aa3924c8b54394fcae20eb6ee62ee2d"
+      sha256: "62ae084b23d9acdd34ee61095c7529468cfbb0e1c8a2e9110d967818e7b3ba06"
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.6"
+    version: "3.3.7"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:

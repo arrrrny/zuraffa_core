@@ -1,3 +1,13 @@
+## 8.0.0-dev.22
+
+- **Sync conflict reporting (#231, #233).** `ZfaSyncWorker` no longer aborts the
+  drain when a conflict strategy rejects an entry: it reports the conflict
+  beside the drain and keeps the remaining outbox entries moving, so one
+  `failOnConflict` listing no longer starves every other synced entity. The
+  drain loop is bounded by an explicit flag rather than recursing, so a mutation
+  of its exit condition fails a test instead of hanging the sweep.
+- Parity release for `zorphy_annotation: ^3.3.7`.
+
 ## 8.0.0-dev.21
 
 - Parity release: no kernel change. The `zorphy_annotation` floor moves to
