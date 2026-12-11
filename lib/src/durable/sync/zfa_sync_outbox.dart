@@ -553,8 +553,10 @@ Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
 /// - a key both sides touched merges when the edits are disjoint or the
 ///   strategy resolves the overlap;
 /// - under [ZfaConflictStrategy.failOnConflict] a divergent key is reported as
-///   a [ZfaSyncConflict] and left queued while the other keys still drain, so
-///   one conflict neither loses the clean keys nor the conflict's identity.
+///   a [ZfaSyncConflict] and left queued. [resolve] keeps draining the other
+///   keys; [flush] retires nothing, because the clean patches never reach the
+///   caller on the conflict's `Err`, so they stay queued too. Either way one
+///   conflict loses neither the clean keys nor its own identity.
 ///
 /// [T] is the entity type the queued patches apply to; [K] is that entity's
 /// principal-key type, so the queue cannot mix keys of different types. Each
@@ -834,7 +836,11 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
           case Err<ZorphyPatch<T>, AppFailure>(:final failure):
             // Only a divergence is a conflict: any other merge failure is a
             // real error, and reporting it as a conflict (with an empty path
-            // list) would leave the entry queued under a false story.
+            // list) would leave the entry queued under a false story. This is
+            // defensive future-proofing today: zfaMergeThreeWay's only `Err`
+            // is a ConflictFailure, so no test can drive another merge failure
+            // through the public API; the check keeps a future merge failure
+            // reported as itself instead of as a conflict.
             if (failure is! ConflictFailure) return Result.err(failure);
             // Keep the entry queued (it is not added to `resolvedEntries`)
             // and report the conflict beside the drain instead of aborting

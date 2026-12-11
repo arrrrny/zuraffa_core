@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:logging/logging.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
 import 'zfa_sync_drain_policy.dart';
 import 'zfa_sync_outbox.dart';
 import 'zfa_sync_transport.dart';
+
+/// Structured log for a conflict listener that threw and was dropped.
+final Logger _syncLog = Logger('zuraffa_core.sync.worker');
 
 /// The driver a [ZfaSyncOutbox] was missing (ZFC-013, issue #110).
 ///
@@ -301,22 +305,29 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// Records [conflicts] on the worker and notifies every listener, in resolve
   /// order.
   ///
-  /// A copy of the listener list is iterated, so a listener that unsubscribes
-  /// inside the callback cannot mutate the list being walked. Each callback is
-  /// isolated: a listener is an observer, so a throwing one is dropped instead
-  /// of aborting the drain before the clean patches are pushed.
+  /// A copy of the listener list is taken per conflict, so a listener that
+  /// unsubscribes inside one callback is not called for the next conflict of
+  /// the same drain. Each callback is isolated and logged: a listener is an
+  /// observer, so a throwing one is dropped instead of aborting the drain
+  /// before the clean patches are pushed, and the drop leaves a record instead
+  /// of vanishing.
   void _recordConflicts(List<ZfaSyncConflict<T, K>> conflicts) {
     _conflicts.addAll(conflicts);
-    final listeners = List<void Function(ZfaSyncConflict<T, K>)>.of(
-      _conflictListeners,
-    );
     for (final conflict in conflicts) {
+      final listeners = List<void Function(ZfaSyncConflict<T, K>)>.of(
+        _conflictListeners,
+      );
       for (final listener in listeners) {
         try {
           listener(conflict);
-        } on Object {
+        } on Object catch (error, stackTrace) {
           // Dropped by design: the drain's outcome must not depend on an
-          // observer's failure.
+          // observer's failure. Logged so a broken observer stays observable.
+          _syncLog.warning(
+            'A conflict listener threw and was dropped.',
+            error,
+            stackTrace,
+          );
         }
       }
     }

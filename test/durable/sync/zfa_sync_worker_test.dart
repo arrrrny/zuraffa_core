@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
@@ -625,6 +626,45 @@ void main() {
       expect(second, <String>['d1', 'd1']);
     });
 
+    test('a listener that unsubscribes inside its callback is not called for '
+        'the next conflict of the same drain', () async {
+      final outbox = newOutbox(RecordingOutboxStorage(InMemoryOutboxStorage()));
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'title': 'R'}),
+          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+        },
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      final seen = <String>[];
+      late void Function() stop;
+      stop = worker.onConflict((conflict) {
+        seen.add(conflict.key);
+        stop();
+      });
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'r1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'r2',
+      );
+
+      errFailure(await worker.tick());
+
+      // Both keys conflict in the one drain, and the listener removed during
+      // the first callback is not called for the second conflict.
+      expect(worker.lastConflicts, hasLength(2));
+      expect(seen, hasLength(1));
+    });
+
     test('a throwing onConflict listener does not abort the drain', () async {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
       final outbox = newOutbox(storage);
@@ -639,6 +679,10 @@ void main() {
         transport: transport,
       );
       final seen = <String>[];
+      final records = <LogRecord>[];
+      final logSub = Logger('zuraffa_core.sync.worker').onRecord
+          .listen(records.add);
+      addTearDown(logSub.cancel);
       addTearDown(
         worker.onConflict((conflict) => throw StateError('bad listener')),
       );
@@ -663,6 +707,11 @@ void main() {
       expect(storage.deliveredEntryIds, hasLength(1));
       expect(await outbox.pendingKeys, <String>['d2']);
       expect(seen, <String>['d2']);
+
+      // The dropped listener is observable: one warning carries its error.
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+      expect(records.single.error, isA<StateError>());
     });
 
     test(
