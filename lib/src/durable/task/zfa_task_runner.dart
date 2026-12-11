@@ -179,6 +179,13 @@ final class ZfaTask<I, O> {
   /// This task's stable key within [parentId], or `null` for a root task.
   final String? childKey;
 
+  /// The retry schedule this task declares, or `null` to run under the
+  /// runner's registered default ([ZfaTaskRunner.retryPolicy]).
+  ///
+  /// Codegen emits it from the `@ZfaDurableTask` decorator, so a task's
+  /// declaration is the one place its retry shape is decided.
+  final ZfaTaskRetryPolicy? retryPolicy;
+
   /// [phases] may hold typed phases (`ZfaTaskPhase<Map<String, Object?>, …>`):
   /// each one is erased once here, so the runner only ever invokes callbacks
   /// whose argument types match the values they receive.
@@ -196,6 +203,7 @@ final class ZfaTask<I, O> {
     required List<ZfaTaskPhase<Object?, Object?>> phases,
     this.parentId,
     this.childKey,
+    this.retryPolicy,
   }) : phases = List<ZfaTaskPhase<Object?, Object?>>.unmodifiable(
          phases.map((phase) => phase.erased),
        ) {
@@ -404,6 +412,10 @@ final class ZfaTaskRunner {
   /// [ZfaPhaseRuntime.renewLease], by a phase that runs long.
   final Duration leaseDuration;
 
+  /// The retry schedule a task that declares none runs under: the runner
+  /// registration's default, overridden per task by [ZfaTask.retryPolicy].
+  final ZfaTaskRetryPolicy retryPolicy;
+
   late final ZfaMemo memo = ZfaMemo(storage, ownerId: ownerId);
 
   /// One tail future per taskId, so concurrent [runOrResume] calls on THIS
@@ -425,6 +437,7 @@ final class ZfaTaskRunner {
     required this.ownerId,
     this.registry,
     this.leaseDuration = const Duration(seconds: 30),
+    this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
   });
 
   /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
@@ -441,11 +454,49 @@ final class ZfaTaskRunner {
       await storage.listIncompleteTasks(),
     )..sort((a, b) => a.taskId.compareTo(b.taskId));
 
+    final nowMillis = context.clock.nowMillis;
     final outcomes = <ZfaTaskResumeOutcome>[];
     for (final record in incomplete) {
+      // A parked retry is resumed by its due instant, not by the sweep: the
+      // sweep would otherwise retry it immediately and defeat the backoff.
+      // Every other incomplete status is resumed regardless of any stale
+      // attempt stamp.
+      if (record.status == ZfaTaskStatus.waiting &&
+          (record.nextAttemptAtMillis ?? 0) > nowMillis) {
+        continue;
+      }
       outcomes.add(await resumeOne(record, context));
     }
     return outcomes;
+  }
+
+  /// Resumes every waiting task whose next attempt is due, one
+  /// [ZfaTaskResumeOutcome] per task, in [ZfaTaskStorage.listDueTasks] order.
+  ///
+  /// The scheduled half of the retry loop: [resumeAll] skips a waiting task
+  /// that is not due yet, and this reads exactly the due ones. [pool] bounds
+  /// how many resume at once; without one they resume one at a time. A closed
+  /// pool resumes nothing and answers an empty list.
+  Future<List<ZfaTaskResumeOutcome>> resumeDue(
+    ZfaContext context, {
+    ZfaPool? pool,
+  }) async {
+    _requireRegistry();
+    final due = await storage.listDueTasks(context.clock.nowMillis);
+    if (pool == null) {
+      final outcomes = <ZfaTaskResumeOutcome>[];
+      for (final record in due) {
+        outcomes.add(await resumeOne(record, context));
+      }
+      return outcomes;
+    }
+    final pooled = await pool.withResources<ZfaTaskResumeOutcome>(
+      due.map(
+        (record) =>
+            () => resumeOne(record, context),
+      ),
+    );
+    return pooled.valueOrNull ?? const <ZfaTaskResumeOutcome>[];
   }
 
   ZfaTaskRegistry _requireRegistry() {
@@ -726,6 +777,32 @@ final class ZfaTaskRunner {
 
       if (stepResult.isErr) {
         final failure = stepResult.errorOrNull!;
+        final policy = task.retryPolicy ?? retryPolicy;
+        final attempt = (owned?.attemptCount ?? 0) + 1;
+        final canRetry = failure.isRetryable && attempt < policy.maxAttempts;
+        final nowMillis = context.clock.nowMillis;
+        final recorded = await storage.recordAttempt(
+          taskId: task.taskId,
+          ownerId: ownerId,
+          attemptCount: attempt,
+          nextAttemptAtMillis: canRetry
+              ? nowMillis +
+                    policy
+                        .delayFor(attempt: attempt, taskId: task.taskId)
+                        .inMilliseconds
+              : null,
+          lastFailure: failure.toWire(),
+          updatedAtMillis: nowMillis,
+        );
+        if (!recorded) {
+          return Result<O, AppFailure>.err(
+            _leaseSuperseded(task.taskId, context),
+          );
+        }
+        // A retry is scheduled, not rolled back: the committed checkpoints
+        // (the memo) stay intact, nothing is compensated, and the caller
+        // receives the failure the next attempt will re-enter from.
+        if (canRetry) return Result<O, AppFailure>.err(failure);
         final abortOutcome = await _compensateReverse(
           task: task,
           checkpointsByIndex: byIndex,
@@ -801,6 +878,9 @@ final class ZfaTaskRunner {
       leaseExpiresAtMillis: nowMillis + leaseDuration.inMilliseconds,
       parentId: task.parentId,
       childKey: task.childKey,
+      attemptCount: 0,
+      createdAtMillis: nowMillis,
+      updatedAtMillis: nowMillis,
     );
 
     if (await storage.tryAcquire(candidate, nowMillis: nowMillis)) {
