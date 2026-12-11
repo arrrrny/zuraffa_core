@@ -134,7 +134,7 @@ void main() {
       final failure = errFailure(merged);
       expect(failure, isA<ConflictFailure>());
       expect(failure.code, 'sync.conflict');
-      expect(failure.message, contains('/title'));
+      expect(failure.message, 'Three-way merge conflict on: /title');
     });
 
     test('composes non-overlapping edits under every strategy', () {
