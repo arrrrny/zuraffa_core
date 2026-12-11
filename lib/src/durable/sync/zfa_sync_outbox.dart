@@ -339,14 +339,10 @@ abstract interface class ZfaOutboxCodec<T extends ZorphyEntityBase<K>, K> {
 ///   declaration order.
 /// - [encodePatch] is the patch's own `toWire()`; [decodePatch] is
 ///   [patchFromWire], the seam a generated `<Entity>Patch.fromWire` plugs into.
-/// - [decodeKey] undoes [encodeKey] and answers a typed boundary failure when
-///   the wire does not decode to a `K` — never a raw cast.
-///
-/// Pass [keyFromWire] when `K` is a richer key type than the wire carries (a
-/// value object, or the composite `(sellerId, sku)` type `arrrrny/zorphy#843`
-/// will generate a `decodeKey` for); the default reconstructs a `K` from the
-/// canonical wire, which is exact for `String`, `num`, `bool` and a
-/// `Map<String, Object?>` composite key.
+/// - [decodeKey] undoes [encodeKey] through [zfaDecodePrincipalKey] and answers
+///   the descriptor's typed key `K` (or a typed boundary failure) — never a raw
+///   cast. The descriptor is the single source of the key codec, so no caller
+///   supplies a key decoder.
 ZfaOutboxCodec<T, K>
 zfaDescriptorOutboxCodec<T extends ZorphyEntityBase<K>, K extends Object>(
   ZorphyEntityDescriptor<T> descriptor, {
@@ -354,12 +350,7 @@ zfaDescriptorOutboxCodec<T extends ZorphyEntityBase<K>, K extends Object>(
     Map<String, Object?> wire,
   )
   patchFromWire,
-  ZorphyBoundaryResult<K> Function(Map<String, Object?> wire)? keyFromWire,
-}) => _ZfaDescriptorOutboxCodec<T, K>(
-  descriptor,
-  patchFromWire: patchFromWire,
-  keyFromWire: keyFromWire,
-);
+}) => _ZfaDescriptorOutboxCodec<T, K>(descriptor, patchFromWire: patchFromWire);
 
 /// The [zfaDescriptorOutboxCodec] implementation: every member delegates to the
 /// descriptor (or the generated patch decoder it was handed), so there is no
@@ -372,14 +363,11 @@ final class _ZfaDescriptorOutboxCodec<
   const _ZfaDescriptorOutboxCodec(
     this._descriptor, {
     required this._patchFromWire,
-    required this._keyFromWire,
   });
 
   final ZorphyEntityDescriptor<T> _descriptor;
   final ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?> wire)
   _patchFromWire;
-  final ZorphyBoundaryResult<K> Function(Map<String, Object?> wire)?
-  _keyFromWire;
 
   @override
   Map<String, Object?> encodeKey(K key) =>
@@ -389,25 +377,8 @@ final class _ZfaDescriptorOutboxCodec<
   Map<String, Object?> encodePatch(ZorphyPatch<T> patch) => patch.toWire();
 
   @override
-  ZorphyBoundaryResult<K> decodeKey(Map<String, Object?> wire) {
-    final fromWire = _keyFromWire;
-    if (fromWire != null) return fromWire(wire);
-    final decoded = zfaDecodePrincipalKey(_descriptor, wire);
-    if (decoded is BoundaryOk<Object>) {
-      final value = decoded.value;
-      if (value is K) return BoundaryOk<K>(value);
-    }
-    return BoundaryErr<K>(
-      targetType: _descriptor.typeName,
-      violations: <FieldViolation>[
-        FieldViolation(
-          path: '',
-          expected: '$K',
-          actual: ZorphyPatchWire.describe(wire),
-        ),
-      ],
-    );
-  }
+  ZorphyBoundaryResult<K> decodeKey(Map<String, Object?> wire) =>
+      zfaDecodePrincipalKey<T, K>(_descriptor, wire);
 
   @override
   ZorphyBoundaryResult<ZorphyPatch<T>> decodePatch(Map<String, Object?> wire) =>

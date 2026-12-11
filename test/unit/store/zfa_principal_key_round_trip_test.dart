@@ -48,17 +48,17 @@ void main() {
 
     // ── outbox ────────────────────────────────────────────────────────
     final storage = InMemoryOutboxStorage();
-    final codec = zfaDescriptorOutboxCodec<SellerProduct, Map<String, Object?>>(
+    final codec = zfaDescriptorOutboxCodec<SellerProduct, SellerProductKey>(
       descriptor,
       patchFromWire: (wire) => BoundaryOk(SellerProductPatch(wire)),
     );
-    final outbox = ZfaSyncOutbox<SellerProduct, Map<String, Object?>>(
+    final outbox = ZfaSyncOutbox<SellerProduct, SellerProductKey>(
       storage: storage,
       codec: codec,
       createdAtMillis: () => 1,
     );
     await outbox.enqueue(
-      compositeKey(),
+      const SellerProductKey(sellerId: 'acme', sku: 'A1'),
       const SellerProductPatch(<String, Object?>{'title': 'Shade'}),
       requestId: 'req-1',
     );
@@ -106,7 +106,7 @@ void main() {
     // through the origin.
     final replicaDigest = zfaPrincipalKeyDigest(
       descriptor,
-      descriptor.principalKeyOf(applied),
+      descriptor.zfaPrincipalKeyOf(applied),
     );
     expect(replicaDigest, storeDigest);
     expect(
@@ -117,7 +117,7 @@ void main() {
     // And the key the outbox would hand a consumer decodes back to a key
     // that digests to the same identity — the whole pipeline is one digest.
     final decoded = codec.decodeKey(entry.entityKeyWire);
-    final decodedKey = (decoded as BoundaryOk<Map<String, Object?>>).value;
+    final decodedKey = (decoded as BoundaryOk<SellerProductKey>).value;
     expect(zfaPrincipalKeyDigest(descriptor, decodedKey), storeDigest);
   });
 

@@ -29,9 +29,9 @@ extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase>
   /// The first identity component — the field a single-key descriptor names
   /// `principalKeyField`, and the component a scalar key wire is wrapped under.
   ///
-  /// A composite identity never takes the scalar wrap ([zfaEncodePrincipalKey]
-  /// checks for a `Map` key first), so reading `first` here stays honest for
-  /// both shapes.
+  /// The wire shape is decided by the descriptor's identity arity, never by the
+  /// key's runtime type ([zfaEncodePrincipalKey]), so reading `first` here stays
+  /// honest for both shapes.
   Field<T, Object?> get zfaPrincipalKeyField => principalKeyFields.first;
 
   /// The ordered identity of [entity]: the single component's value when the

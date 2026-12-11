@@ -760,8 +760,11 @@ const _keyMatrix = <KeyRow>[
   ),
   KeyRow(
     kind: 'Map<String, V>',
+    // The WIRE is arity-shaped now, but the identity keeps its pre-arity text:
+    // zfaPrincipalKeyWireDigest normalizes the legacy envelope onto it, so an
+    // index row persisted before the shaping stays addressable (#244).
     storeBucket: KeyEnforced('m{"@key":m{"x":i1}}'),
-    outboxKeyWire: KeyEnforced('{"@key":{"x":1}}'),
+    outboxKeyWire: KeyEnforced('{"key":{"x":1}}'),
     linkFrame: KeyEnforced('m{"@key":m{"x":i1}}'),
     walTaskIdentity: KeyOmitted(
       reason:
@@ -846,8 +849,10 @@ const _keyMatrix = <KeyRow>[
   ),
   KeyRow(
     kind: 'Map<String, enum>',
+    // Same dual-read as the Map<String, V> row: the persisted wire is shaped
+    // by arity, the identity text is the pre-arity one (#244).
     storeBucket: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
-    outboxKeyWire: KeyEnforced('{"@key":{"tier":"pro"}}'),
+    outboxKeyWire: KeyEnforced('{"key":{"tier":"pro"}}'),
     linkFrame: KeyEnforced('m{"@key":m{"tier":s"pro"}}'),
     walTaskIdentity: KeyOmitted(
       reason:
@@ -940,7 +945,9 @@ void _expectWireForm(Enforced cell, Object? wire, String label) {
 /// `null` means the kind cannot be a principal key, and every cell of its row
 /// must then be [KeyOmitted] — a row may never claim an enforcement the tests
 /// do not actually run.
-(ZorphyEntityDescriptor, Object)? _keyProbe(String kind) {
+(ZorphyEntityDescriptor<ZorphyEntityBase<Object>>, Object)? _keyProbe(
+  String kind,
+) {
   switch (kind) {
     case 'String':
       return (KeyedDescriptor.instance, 'x');
@@ -966,10 +973,10 @@ void _expectWireForm(Enforced cell, Object? wire, String label) {
     case 'List<enum>':
       return (KeyedDescriptor.instance, <AccountTier>[AccountTier.pro]);
     case 'Map<String, V>':
-      return (SellerProductDescriptor.instance, <String, Object?>{'x': 1});
+      return (KeyedDescriptor.instance, <String, Object?>{'x': 1});
     case 'Map<String, enum>':
       return (
-        SellerProductDescriptor.instance,
+        KeyedDescriptor.instance,
         <String, Object?>{'tier': AccountTier.pro},
       );
     default:

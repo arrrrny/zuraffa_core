@@ -6,6 +6,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'composite_key_fixtures.dart';
+import '../../release/fixtures/zfa_wire_patch_fixture.dart';
 
 /// An enum key kind — the canonical wire form of an enum is its `name`.
 enum TicketTier { free, pro }
@@ -149,17 +150,46 @@ void main() {
       );
     });
 
-    test('keeps a scalar and a same-shaped composite on distinct wires', () {
-      // The ambiguity the envelope exists for: on Keyed the key field IS
-      // `key`, so without a shape marker `'x'` and `{'key': 'x'}` encode to
-      // the same map and address one row.
+    test('a composite descriptor refuses a non-components key', () {
+      // The envelope's inner value is the components map; a composite identity
+      // has no other encodable shape the kernel can derive from the descriptor.
+      expect(
+        () => zfaEncodePrincipalKey(SellerProductDescriptor.instance, 'scalar'),
+        throwsA(isA<AppFailure>()),
+      );
+    });
+
+    test('refuses the RECORD a generated composite descriptor decodes to', () {
+      // zorphy#997's composite key type is a record, and a record is not a Map:
+      // the kernel has no reflection to read its components back, so
+      // re-encoding a decoded key is a typed refusal. A caller keeps the wire it
+      // decoded from instead.
+      final decoded = zfaDecodePrincipalKey(
+        RecordKeyedDescriptor.instance,
+        const <String, Object?>{'sellerId': 'acme', 'sku': 'A1'},
+      );
+      expect(decoded, isA<BoundaryOk<RecordKeyedKey>>());
+      final record = (decoded as BoundaryOk<RecordKeyedKey>).value;
+      expect(record, (sellerId: 'acme', sku: 'A1'));
+      expect(
+        _caughtFailure(
+          () => zfaEncodePrincipalKey(RecordKeyedDescriptor.instance, record),
+        ).code,
+        'key.unsupported',
+      );
+    });
+
+    test('keeps a scalar and a same-shaped map on distinct wires', () {
+      // A Map-valued key field is ONE component under its own name, never a
+      // composite identity: Keyed declares a single key field, so its arity
+      // decides the shape and `'x'` and `{'key': 'x'}` stay distinct wires.
       final scalar = zfaEncodePrincipalKey(KeyedDescriptor.instance, 'x');
       final composite = zfaEncodePrincipalKey(KeyedDescriptor.instance, {
         'key': 'x',
       });
       expect(scalar, <String, Object?>{'key': 'x'});
       expect(composite, <String, Object?>{
-        '@key': <String, Object?>{'key': 'x'},
+        'key': <String, Object?>{'key': 'x'},
       });
       expect(
         zfaPrincipalKeyDigest(KeyedDescriptor.instance, 'x'),
@@ -232,6 +262,38 @@ void main() {
       expect(digest, isNot('p1'.hashCode.toString()));
     });
 
+    test('keeps a single-key Map identity across the arity shaping', () {
+      // The wire is arity-shaped now, but the identity a pre-arity kernel
+      // persisted was the envelope's text: an outbox entry written before the
+      // upgrade must stay findable by the key computed after it.
+      const key = <String, Object?>{'x': 1};
+      expect(
+        zfaEncodePrincipalKey(KeyedDescriptor.instance, key),
+        <String, Object?>{'key': key},
+      );
+      expect(
+        zfaPrincipalKeyDigest(KeyedDescriptor.instance, key),
+        'm{"@key":m{"x":i1}}',
+      );
+      expect(
+        zfaPrincipalKeyWireDigest(const <String, Object?>{
+          '@key': <String, Object?>{'x': 1},
+        }),
+        zfaPrincipalKeyDigest(KeyedDescriptor.instance, key),
+      );
+      expect(
+        zfaPrincipalKeyWireDigest(const <String, Object?>{
+          'sellerId': 'acme',
+          'sku': 'A1',
+        }),
+        zfaCanonicalKeyText(const <String, Object?>{
+          'sellerId': 'acme',
+          'sku': 'A1',
+        }),
+        reason: 'a multi-entry wire carries no legacy alias to normalize',
+      );
+    });
+
     test('gives one digest to equal composite keys built separately', () {
       final a = zfaPrincipalKeyDigest(
         SellerProductDescriptor.instance,
@@ -288,6 +350,15 @@ void main() {
   });
 
   group('zfaDecodePrincipalKey', () {
+    test('a scalar-keyed entity decodes to its scalar type, not Object', () {
+      final decoded = zfaDecodePrincipalKey(
+        ZfaWireDraft.descriptor,
+        const <String, Object?>{'id': 'draft-1'},
+      );
+      expect(decoded, isA<BoundaryOk<String>>());
+      expect((decoded as BoundaryOk<String>).value, 'draft-1');
+    });
+
     test('unwraps a scalar key from its single-field wire', () {
       final decoded = zfaDecodePrincipalKey(KeyedDescriptor.instance, {
         'key': 'p1',
@@ -296,15 +367,35 @@ void main() {
       expect((decoded as BoundaryOk<Object>).value, 'p1');
     });
 
-    test('answers the composite map for a multi-component wire', () {
+    test(
+      'a legacy envelope on a single-key descriptor decodes its Map key',
+      () {
+        // Pre-arity, a Map-valued key field was enveloped: here the envelope
+        // wraps the key VALUE, not composite components, so a single-key
+        // descriptor rewraps it under the field name before decoding.
+        final decoded = zfaDecodePrincipalKey(
+          KeyedDescriptor.instance,
+          const <String, Object?>{
+            '@key': <String, Object?>{'x': 1},
+          },
+        );
+        expect(decoded, isA<BoundaryOk<Object>>());
+        expect((decoded as BoundaryOk<Object>).value, <String, Object?>{
+          'x': 1,
+        });
+      },
+    );
+
+    test('answers the descriptor\'s typed key for a composite wire', () {
       final decoded = zfaDecodePrincipalKey(SellerProductDescriptor.instance, {
         'sellerId': 'acme',
         'sku': 'A1',
       });
-      expect((decoded as BoundaryOk<Object>).value, <String, Object?>{
-        'sellerId': 'acme',
-        'sku': 'A1',
-      });
+      expect(decoded, isA<BoundaryOk<SellerProductKey>>());
+      expect(
+        (decoded as BoundaryOk<SellerProductKey>).value,
+        const SellerProductKey(sellerId: 'acme', sku: 'A1'),
+      );
     });
 
     test('a lone component named like the key field decodes as a scalar', () {
@@ -321,31 +412,32 @@ void main() {
     });
 
     test(
-      'a single-entry wire NOT named after the key field is a composite',
+      'a single-entry wire NOT named after the key field is a descriptor error',
       () {
-        // `length == 1` alone must not make a composite a scalar: only the
-        // descriptor's own field name unwraps.
+        // The descriptor owns the decision now: a composite wire missing one
+        // of its declared components is a violation naming that component.
         final decoded = zfaDecodePrincipalKey(
           SellerProductDescriptor.instance,
           {'sellerId': 'acme'},
         );
-        expect((decoded as BoundaryOk<Object>).value, <String, Object?>{
-          'sellerId': 'acme',
-        });
+        expect(decoded, isA<BoundaryErr<SellerProductKey>>());
+        expect(
+          (decoded as BoundaryErr<SellerProductKey>).violations.single.path,
+          '/sku',
+        );
       },
     );
 
     test(
-      'a wire carrying the key field among other components is a composite',
+      'a wire carrying the key field among other components decodes the field',
       () {
+        // The descriptor reads its declared key field; unknown components are
+        // not the kernel's to reinterpret.
         final decoded = zfaDecodePrincipalKey(KeyedDescriptor.instance, {
           'key': 'p1',
           'extra': 1,
         });
-        expect((decoded as BoundaryOk<Object>).value, <String, Object?>{
-          'key': 'p1',
-          'extra': 1,
-        });
+        expect((decoded as BoundaryOk<Object>).value, 'p1');
       },
     );
 
@@ -357,7 +449,8 @@ void main() {
       expect(empty, isA<BoundaryErr<Object>>());
       expect((empty as BoundaryErr<Object>).targetType, 'Keyed');
       expect(empty.violations.single.path, '/key');
-      expect(empty.violations.single.actual, 'absent');
+      expect(empty.violations.single.actual, 'null');
+      expect(empty.violations.single.code, 'missing_principal_key');
     });
 
     test('is a violation for a single field holding null', () {
@@ -367,7 +460,7 @@ void main() {
       expect(nullKey, isA<BoundaryErr<Object>>());
       final violation = (nullKey as BoundaryErr<Object>).violations.single;
       expect(violation.path, '/key');
-      expect(violation.expected, 'a non-null principal key');
+      expect(violation.expected, 'key');
     });
 
     test('is a violation for a composite envelope holding no components', () {
@@ -407,17 +500,47 @@ void main() {
         reason: 'the actual runtime type is what makes the finding actionable',
       );
     });
+
+    test('is a violation for a composite envelope holding null', () {
+      final nullEnvelope = zfaDecodePrincipalKey(
+        KeyedDescriptor.instance,
+        const <String, Object?>{'@key': null},
+      );
+
+      expect(nullEnvelope, isA<BoundaryErr<Object>>());
+      final violation = (nullEnvelope as BoundaryErr<Object>).violations.single;
+      expect(violation.path, '/@key');
+      expect(violation.actual, 'null');
+    });
+
+    test(
+      'a decoded value outside the typed key is a violation, never a cast',
+      () {
+        // The descriptor is the source of the key codec, but a descriptor that
+        // answers something outside its entity's key type must not crash the
+        // boundary: the kernel reports it as a typed violation.
+        final decoded = zfaDecodePrincipalKey(
+          LaxDescriptor.instance,
+          const <String, Object?>{'id': 'x'},
+        );
+
+        expect(decoded, isA<BoundaryErr<String>>());
+        final error = decoded as BoundaryErr<String>;
+        expect(error.targetType, 'Lax');
+        expect(error.violations.single.expected, 'String');
+      },
+    );
   });
 
   group('zfaDescriptorOutboxCodec', () {
     test('encodes the key through the descriptor and the patch through its own codec', () {
-      final codec =
-          zfaDescriptorOutboxCodec<SellerProduct, Map<String, Object?>>(
-            SellerProductDescriptor.instance,
-            patchFromWire: (wire) => BoundaryOk(SellerProductPatch(wire)),
-          );
-      expect(codec.encodeKey(<String, Object?>{'sellerId': 'acme'}), {
-        '@key': <String, Object?>{'sellerId': 'acme'},
+      final codec = zfaDescriptorOutboxCodec<SellerProduct, SellerProductKey>(
+        SellerProductDescriptor.instance,
+        patchFromWire: (wire) => BoundaryOk(SellerProductPatch(wire)),
+      );
+      const key = SellerProductKey(sellerId: 'acme', sku: 'A1');
+      expect(codec.encodeKey(key), {
+        '@key': <String, Object?>{'sellerId': 'acme', 'sku': 'A1'},
       });
       expect(
         codec.encodePatch(
@@ -429,10 +552,7 @@ void main() {
         'sellerId': 'acme',
         'sku': 'A1',
       });
-      expect((decoded as BoundaryOk<Map<String, Object?>>).value, {
-        'sellerId': 'acme',
-        'sku': 'A1',
-      });
+      expect((decoded as BoundaryOk<SellerProductKey>).value, key);
     });
 
     test('decodePatch delegates to the generated Patch.fromWire seam', () {
@@ -447,35 +567,19 @@ void main() {
       );
     });
 
-    test('a supplied keyFromWire replaces the default decode', () {
-      final codec =
-          zfaDescriptorOutboxCodec<SellerProduct, Map<String, Object?>>(
-            SellerProductDescriptor.instance,
-            patchFromWire: (wire) => BoundaryOk(SellerProductPatch(wire)),
-            keyFromWire: (wire) =>
-                BoundaryOk(<String, Object?>{'custom': wire['sellerId']}),
-          );
+    test('answers a typed boundary error when a component is missing', () {
+      final codec = zfaDescriptorOutboxCodec<SellerProduct, SellerProductKey>(
+        SellerProductDescriptor.instance,
+        patchFromWire: (wire) => BoundaryOk(SellerProductPatch(wire)),
+      );
+      // The descriptor validates each component, so a partial composite wire is
+      // a violation at the missing component's own pointer.
       final decoded = codec.decodeKey(<String, Object?>{'sellerId': 'acme'});
-      expect((decoded as BoundaryOk<Map<String, Object?>>).value, {
-        'custom': 'acme',
-      });
-    });
-
-    test('answers a typed boundary error when the wire is not a key of K', () {
-      final codec =
-          zfaDescriptorOutboxCodec<SellerProduct, Map<String, Object?>>(
-            SellerProductDescriptor.instance,
-            patchFromWire: (wire) => BoundaryOk(SellerProductPatch(wire)),
-          );
-      // A scalar-shaped wire decodes to a `String`, which is not the
-      // composite `Map<String, Object?>` key type K.
-      final decoded = codec.decodeKey(<String, Object?>{'key': 'scalar'});
-      expect(decoded, isA<BoundaryErr<Map<String, Object?>>>());
-      final error = decoded as BoundaryErr<Map<String, Object?>>;
+      expect(decoded, isA<BoundaryErr<SellerProductKey>>());
+      final error = decoded as BoundaryErr<SellerProductKey>;
       expect(error.targetType, 'SellerProduct');
-      expect(error.violations.single.path, '');
-      expect(error.violations.single.expected, 'Map<String, Object?>');
-      expect(error.violations.single.actual, isNotEmpty);
+      expect(error.violations.single.path, '/sku');
+      expect(error.violations.single.code, 'missing_principal_key');
     });
   });
 
