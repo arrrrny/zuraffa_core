@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/src/durable/store/zfa_index.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'fixtures.dart';
@@ -89,9 +90,29 @@ void main() {
       final index = compositeIndex();
       final entity = product('p1', name: 'A', price: 2);
       expect(index.valuesOf(entity), <Object?>['A', 2.0]);
+      expect(index.tupleOf(entity), zfaIndexTupleKey(index.valuesOf(entity)));
+    });
+
+    test('numeric components share one namespace, matching ==', () {
+      // The index is a candidate NARROW for a filter that compares with `==`,
+      // so it must never be FINER than that comparison: `2 == 2.0` holds, and
+      // an equality plan probing the int text would drop a stored double row.
+      expect(zfaIndexTupleKey(<Object?>[2]), zfaIndexTupleKey(<Object?>[2.0]));
+      expect(zfaIndexTupleKey(<Object?>[-0.0]), zfaIndexTupleKey(<Object?>[0]));
       expect(
-        index.tupleOf(entity),
-        '${zfaCanonicalKeyText('A')}\u0000${zfaCanonicalKeyText(2.0)}',
+        zfaIndexTupleKey(<Object?>[2]),
+        isNot(zfaIndexTupleKey(<Object?>[2.5])),
+        reason: 'a non-integral double is not equal to any int',
+      );
+      expect(
+        zfaIndexTupleKey(<Object?>[2]),
+        isNot(zfaIndexTupleKey(<Object?>['2'])),
+        reason: 'the numeric namespace must not swallow a string',
+      );
+      expect(
+        () => zfaIndexTupleKey(<Object?>[double.nan]),
+        throwsA(isA<AppFailure>()),
+        reason: 'a non-finite double still has no canonical form',
       );
     });
   });
@@ -350,6 +371,31 @@ void main() {
             .where(ProductFields.name.equals('A'))
             .all(),
         <Product>[product('p1', name: 'A')],
+      );
+    });
+
+    test('an equality probe of the other numeric type finds the row', () {
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      final priceStore = newStore(priceDescriptor.indexes);
+      final stored = product('p1', price: 2.0);
+      priceStore.upsert<Product>(priceDescriptor, stored);
+      // The filter compares with `==` (2 == 2.0), so the index probe must too.
+      final filter = ZorphyEquals<Product, Object?>(
+        ProductFields.price.asObject,
+        2,
+      );
+      expect(
+        priceStore.query<Product>(priceDescriptor).where(filter).all(),
+        <Product>[stored],
+      );
+      expect(
+        priceStore
+            .query<Product>(priceDescriptor)
+            .where(ProductFields.price.equals(2.0))
+            .all(),
+        <Product>[stored],
       );
     });
 
