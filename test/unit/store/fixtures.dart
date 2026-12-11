@@ -49,6 +49,11 @@ final class ProductPatch implements ZorphyPatch<Product> {
   bool get isNotEmpty => !isEmpty;
 
   @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
+
+  @override
   Product apply(Product target) => Product(
     id: changes['id'] as String? ?? target.id,
     name: changes['name'] as String? ?? target.name,
@@ -299,6 +304,11 @@ final class GadgetPatch implements ZorphyPatch<Gadget> {
 
   @override
   bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   Gadget apply(Gadget target) => Gadget(

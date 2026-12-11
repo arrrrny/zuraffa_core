@@ -113,7 +113,7 @@ void main() {
   // The same suite over an INDEXED descriptor: the patch stage of the drift
   // case only exposes a stale index when the filter reads a field the patch
   // moves, and this run is what pins that the suite can actually catch it.
-  ZfaStoreIndex<Product> productNameIndex() => ZfaStoreIndex<Product>(
+  ZfaStoreIndex<Product> productNameIndex() => zfaStoreIndex<Product>(
     fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
   );
   InMemoryZfaStore<Product> newIndexedInMemory() {

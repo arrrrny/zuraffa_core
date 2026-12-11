@@ -27,7 +27,7 @@ import 'zfa_store.dart';
 ///
 /// ## Planning
 ///
-/// When the descriptor declares indexes ([ZfaIndexedDescriptor]), [plan]
+/// When the descriptor declares indexes (`ZorphyEntityDescriptor.indexes`), [plan]
 /// picks the most selective one for the filter and evaluation runs the filter
 /// and the sorts only over that index's candidates. A query with no usable
 /// index keeps the full scan, and [ZfaQueryPlan.describe] says so.

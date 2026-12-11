@@ -329,6 +329,11 @@ final class NotePatch implements ZorphyPatch<Note> {
   bool get isNotEmpty => !isEmpty;
 
   @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
+
+  @override
   Note apply(Note target) => Note(
     id: changes['id'] as String? ?? target.id,
     body: changes.containsKey('body')
@@ -445,6 +450,11 @@ final class BundlePatch implements ZorphyPatch<Bundle> {
 
   @override
   bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   Bundle apply(Bundle target) => Bundle(
@@ -597,6 +607,11 @@ final class ReadingPatch implements ZorphyPatch<Reading> {
 
   @override
   bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   Reading apply(Reading target) => Reading(

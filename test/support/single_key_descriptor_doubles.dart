@@ -22,6 +22,10 @@ mixin SingleKeyDescriptorDoubles<T extends ZorphyEntityBase>
   @override
   Field<T, Object?> get principalKeyField;
 
+  /// The descriptor's type name, named by [decodeKey]'s fail-closed diagnostic.
+  @override
+  String get typeName;
+
   /// The principal-key value of [entity] — the double's own answer.
   @override
   Object principalKeyOf(T entity);
@@ -31,6 +35,11 @@ mixin SingleKeyDescriptorDoubles<T extends ZorphyEntityBase>
     principalKeyField,
   ];
 
+  /// No declared index, which is what the generator emits for an entity whose
+  /// `@ZorphyEntity` carries no `@ZorphyIndex` (#996).
+  @override
+  List<ZorphyIndex<T>> get indexes => <ZorphyIndex<T>>[];
+
   // Every derived body routes through [principalKeyOf], never through the
   // field's getter: a double whose identity is unresolvable throws from
   // `principalKeyOf`, and that is the fail-closed seam a store has to see. A
@@ -39,6 +48,28 @@ mixin SingleKeyDescriptorDoubles<T extends ZorphyEntityBase>
   Map<String, Object?> encodeKey(T entity) => <String, Object?>{
     principalKeyField.name: principalKeyOf(entity),
   };
+
+  /// The inverse of [encodeKey] for a scalar identity: the one component, and a
+  /// typed [FieldViolation] naming the pointer when it is absent — the shape the
+  /// generator emits (`decodeKey`, zorphy#997).
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final value = key[principalKeyField.name];
+    if (value == null) {
+      return BoundaryErr<Object?>(
+        targetType: typeName,
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '/${principalKeyField.name}',
+            expected: principalKeyField.name,
+            actual: 'null',
+            code: 'missing_principal_key',
+          ),
+        ],
+      );
+    }
+    return BoundaryOk<Object?>(value);
+  }
 
   @override
   ZorphyBoundaryResult<void> validateKey(T entity) =>

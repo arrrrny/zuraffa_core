@@ -40,6 +40,11 @@ final class DocPatch implements ZorphyPatch<Doc> {
   bool get isNotEmpty => !isEmpty;
 
   @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
+
+  @override
   Doc apply(Doc target) => Doc(
     id: changes['id'] as String? ?? target.id,
     title: changes['title'] as String? ?? target.title,

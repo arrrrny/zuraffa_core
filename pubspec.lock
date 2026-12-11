@@ -588,19 +588,17 @@ packages:
   zorphy:
     dependency: "direct dev"
     description:
-      name: zorphy
-      sha256: db92fcdefbad2beeecf34ef119861ed111ec46491abe408632613a1cd4c23b80
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.3.6"
+      path: "/Users/arrrrny/Developer/zorphy/zorphy"
+      relative: false
+    source: path
+    version: "3.5.0"
   zorphy_annotation:
     dependency: "direct main"
     description:
-      name: zorphy_annotation
-      sha256: "62ae084b23d9acdd34ee61095c7529468cfbb0e1c8a2e9110d967818e7b3ba06"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.3.7"
+      path: "/Users/arrrrny/Developer/zorphy/zorphy_annotation"
+      relative: false
+    source: path
+    version: "3.5.0"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:

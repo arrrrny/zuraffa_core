@@ -25,7 +25,12 @@ export 'src/durable/store/fault_injecting_store_adapter.dart';
 export 'src/durable/store/in_memory_zfa_store.dart';
 export 'src/durable/store/zfa_document.dart';
 export 'src/durable/store/zfa_index.dart'
-    show ZfaIndexedDescriptor, ZfaIndexPlanKind, ZfaQueryPlan, ZfaStoreIndex;
+    show
+        ZfaIndexPlanKind,
+        ZfaQueryPlan,
+        ZfaStoreIndex,
+        ZfaStoreIndexTuple,
+        zfaStoreIndex;
 export 'src/durable/store/zfa_principal_key.dart';
 export 'src/durable/store/zfa_query.dart';
 export 'src/durable/store/zfa_store.dart';

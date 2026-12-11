@@ -1,23 +1,22 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../support/single_key_descriptor_doubles.dart';
 import 'fixtures.dart';
 
 /// The reflection-free descriptor double for [Product] that DECLARES indexes
-/// (ZFC-A2, #236) — the shape a generated descriptor takes once it implements
-/// [ZfaIndexedDescriptor].
+/// (ZFC-A2, #236) — the shape a generated descriptor takes now that
+/// `ZorphyEntityDescriptor.indexes` carries the declaration.
 ///
 /// Every non-index member delegates to [ProductDescriptor], so the entity,
 /// its principal key and its patch semantics are the ones the rest of the
 /// store tests already pin.
 final class IndexedProductDescriptor
     with SingleKeyDescriptorDoubles<Product>
-    implements ZfaIndexedDescriptor<Product> {
+    implements ZorphyEntityDescriptor<Product> {
   const IndexedProductDescriptor(this.indexes);
 
   @override
-  final List<ZfaStoreIndex<Product>> indexes;
+  final List<ZorphyIndex<Product>> indexes;
 
   ProductDescriptor get _base => ProductDescriptor.instance;
 

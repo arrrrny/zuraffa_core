@@ -589,7 +589,7 @@ void main() {
 
     test('a top-k with an index plan still orders', () {
       final descriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
-        ZfaStoreIndex<Product>(
+        zfaStoreIndex<Product>(
           fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
         ),
       ]);

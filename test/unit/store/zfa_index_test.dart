@@ -20,18 +20,18 @@ void main() {
       Product(id: id, name: name, price: price);
 
   ZfaStoreIndex<Product> nameIndex({bool unique = false}) =>
-      ZfaStoreIndex<Product>(
+      zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
         unique: unique,
       );
 
   ZfaStoreIndex<Product> priceIndex({bool unique = false}) =>
-      ZfaStoreIndex<Product>(
+      zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[ProductFields.price.asObject],
         unique: unique,
       );
 
-  ZfaStoreIndex<Product> compositeIndex() => ZfaStoreIndex<Product>(
+  ZfaStoreIndex<Product> compositeIndex() => zfaStoreIndex<Product>(
     fields: <ZorphyField<Product, Object?>>[
       ProductFields.name.asObject,
       ProductFields.price.asObject,
@@ -62,7 +62,7 @@ void main() {
   group('ZfaStoreIndex', () {
     test('refuses an empty field list', () {
       expect(
-        () => ZfaStoreIndex<Product>(fields: const []),
+        () => zfaStoreIndex<Product>(fields: const []),
         throwsA(
           isA<ArgumentError>()
               .having((error) => error.name, 'name', 'fields')
@@ -76,7 +76,7 @@ void main() {
     });
 
     test('name and paths follow the declared field order', () {
-      final index = ZfaStoreIndex<Product>(
+      final index = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[
           ProductFields.price.asObject,
           ProductFields.name.asObject,
@@ -229,13 +229,13 @@ void main() {
     });
 
     test('a longer prefix beats a shorter one', () {
-      final shortPrefix = ZfaStoreIndex<Product>(
+      final shortPrefix = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[
           ProductFields.name.asObject,
           ProductFields.id.asObject,
         ],
       );
-      final longPrefix = ZfaStoreIndex<Product>(
+      final longPrefix = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[
           ProductFields.name.asObject,
           ProductFields.price.asObject,
@@ -462,7 +462,7 @@ void main() {
 
     test('a patch of an unindexed field updates no index', () {
       final calls = <int>[0];
-      final counting = ZfaStoreIndex<Product>(
+      final counting = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[
           countingNameField(calls).asObject,
         ],
@@ -612,7 +612,7 @@ void main() {
 
     test('an unchanged index set is not rebuilt on every mutation', () {
       final calls = <int>[0];
-      final counting = ZfaStoreIndex<Product>(
+      final counting = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[
           countingNameField(calls).asObject,
         ],
@@ -654,7 +654,7 @@ void main() {
 
     test('a descriptor hot-swapped to no indexes drops the handles', () {
       final calls = <int>[0];
-      final counting = ZfaStoreIndex<Product>(
+      final counting = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[
           countingNameField(calls).asObject,
         ],
@@ -785,7 +785,7 @@ void main() {
 
     test('a point query over 100,000 entities matches only the candidate', () {
       final calls = <int>[0];
-      final counting = ZfaStoreIndex<Product>(
+      final counting = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[
           countingNameField(calls).asObject,
         ],

@@ -103,7 +103,7 @@ final class ZfaStore {
   /// Indexes maintained per bucket, keyed by [_bucketKeyFor] (ZFC-A2, #236).
   ///
   /// A bucket with no declared index keeps no entry, so a descriptor that
-  /// never opts into [ZfaIndexedDescriptor] costs nothing.
+  /// declares none costs nothing.
   final Map<(String, String), List<_MaintainedIndex>> _indexes =
       <(String, String), List<_MaintainedIndex>>{};
 
@@ -638,26 +638,28 @@ final class ZfaStore {
   void _putRaw<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
-    T entity,
-  ) {
+    T entity, {
+    List<_MaintainedIndex>? indexes,
+  }) {
     final bucketKey = _bucketKeyFor(descriptor);
-    final indexes = _indexesFor<T>(descriptor);
+    final handles = indexes ?? _indexesFor<T>(descriptor);
     final bucket = _data.putIfAbsent(bucketKey, () => <String, Object>{});
     final storedKey = _storedKeyFor(descriptor, key);
     final previous = bucket[storedKey] as T?;
     // Canonicalize (and so validate) the tuples index maintenance below will
     // read BEFORE the row lands: a refused value kind must be a no-op, not a
     // write that never notifies (see [_validateIndexTuples]).
-    _validateIndexTuples(indexes, previous, entity);
+    _validateIndexTuples(handles, previous, entity);
     bucket[storedKey] = entity;
-    _recordIndexChanges(bucketKey, indexes, storedKey, previous, entity);
+    _recordIndexChanges(bucketKey, handles, storedKey, previous, entity);
   }
 
   T? _patchRaw<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
-    ZorphyPatch<T> patch,
-  ) {
+    ZorphyPatch<T> patch, {
+    List<_MaintainedIndex>? indexes,
+  }) {
     final bucketKey = _bucketKeyFor(descriptor);
     final bucket = _data[bucketKey];
     if (bucket == null) return null;
@@ -666,10 +668,10 @@ final class ZfaStore {
     if (current == null) return null;
     // A no-op patch leaves the row, its indexes and the revision untouched.
     if (patch.isEmpty) return current;
-    final indexes = _indexesFor<T>(descriptor);
+    final handles = indexes ?? _indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
     _validateIndexTuples(
-      indexes,
+      handles,
       current,
       next,
       changedPaths: patch.changedPaths,
@@ -677,7 +679,7 @@ final class ZfaStore {
     bucket[storedKey] = next;
     _recordPatchedIndexes(
       bucketKey,
-      indexes,
+      handles,
       storedKey,
       current,
       next,
@@ -688,17 +690,18 @@ final class ZfaStore {
 
   bool _deleteRaw<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
-    Object key,
-  ) {
+    Object key, {
+    List<_MaintainedIndex>? indexes,
+  }) {
     final bucketKey = _bucketKeyFor(descriptor);
     final bucket = _data[bucketKey];
     if (bucket == null) return false;
     final storedKey = _storedKeyFor(descriptor, key);
     final removed = bucket[storedKey] as T?;
     if (removed == null) return false;
-    final indexes = _indexesFor<T>(descriptor);
+    final handles = indexes ?? _indexesFor<T>(descriptor);
     bucket.remove(storedKey);
-    _forgetIndexChanges(bucketKey, indexes, storedKey, removed);
+    _forgetIndexChanges(bucketKey, handles, storedKey, removed);
     return true;
   }
 
@@ -716,8 +719,7 @@ final class ZfaStore {
   ) {
     final bucketKey = _bucketKeyFor(descriptor);
     final declared = <_MaintainedIndex>[
-      if (descriptor is ZfaIndexedDescriptor<T>)
-        for (final index in descriptor.indexes) _MaintainedIndex.of<T>(index),
+      for (final index in descriptor.indexes) _MaintainedIndex.of<T>(index),
     ];
     final existing = _indexes[bucketKey];
     if (existing != null && _sameIndexes(existing, declared)) return existing;
@@ -993,6 +995,7 @@ final class ZfaStoreBatch {
         descriptor,
         descriptor.zfaPrincipalKeyOf(entity),
         entity,
+        _store._indexesFor<T>(descriptor),
       ),
     );
   }
@@ -1018,7 +1021,15 @@ final class ZfaStoreBatch {
     // and touches no scope. The batch's staged view is what the caller reads
     // back, so the answer still has to be the patched entity.
     if (patch.isEmpty) return next;
-    _stage(_ZfaStoreOperation.patch(descriptor, key, patch, next));
+    _stage(
+      _ZfaStoreOperation.patch(
+        descriptor,
+        key,
+        patch,
+        next,
+        _store._indexesFor<T>(descriptor),
+      ),
+    );
     return next;
   }
 
@@ -1031,7 +1042,13 @@ final class ZfaStoreBatch {
     _ensureOpen();
     _store._ensureOpen();
     if (_current<T>(descriptor, key) == null) return false;
-    _stage(_ZfaStoreOperation.delete(descriptor, key));
+    _stage(
+      _ZfaStoreOperation.delete(
+        descriptor,
+        key,
+        _store._indexesFor<T>(descriptor),
+      ),
+    );
     return true;
   }
 
@@ -1130,11 +1147,25 @@ final class ZfaStoreBatch {
     var entity = operation.entity;
     switch (operation.kind) {
       case ZfaStoreMutationKind.upsert:
-        _store._putRaw(descriptor, operation.key, operation.entity!);
+        _store._putRaw(
+          descriptor,
+          operation.key,
+          operation.entity!,
+          indexes: operation.indexes,
+        );
       case ZfaStoreMutationKind.patch:
-        entity = _store._patchRaw(descriptor, operation.key, operation.patch!);
+        entity = _store._patchRaw(
+          descriptor,
+          operation.key,
+          operation.patch!,
+          indexes: operation.indexes,
+        );
       case ZfaStoreMutationKind.delete:
-        _store._deleteRaw(descriptor, operation.key);
+        _store._deleteRaw(
+          descriptor,
+          operation.key,
+          indexes: operation.indexes,
+        );
     }
     return ZfaStoreMutationEntry(
       kind: operation.kind,
@@ -1260,8 +1291,12 @@ final class ZfaStoreBatch {
 
 /// One staged write inside a [ZfaStoreBatch].
 final class _ZfaStoreOperation {
-  const _ZfaStoreOperation.upsert(this.descriptor, this.key, this.entity)
-    : kind = ZfaStoreMutationKind.upsert,
+  const _ZfaStoreOperation.upsert(
+    this.descriptor,
+    this.key,
+    this.entity,
+    this.indexes,
+  ) : kind = ZfaStoreMutationKind.upsert,
       patch = null;
 
   const _ZfaStoreOperation.patch(
@@ -1269,9 +1304,10 @@ final class _ZfaStoreOperation {
     this.key,
     this.patch,
     this.entity,
+    this.indexes,
   ) : kind = ZfaStoreMutationKind.patch;
 
-  const _ZfaStoreOperation.delete(this.descriptor, this.key)
+  const _ZfaStoreOperation.delete(this.descriptor, this.key, this.indexes)
     : kind = ZfaStoreMutationKind.delete,
       patch = null,
       entity = null;
@@ -1281,6 +1317,15 @@ final class _ZfaStoreOperation {
   final Object key;
   final ZorphyPatch<ZorphyEntityBase>? patch;
   final ZorphyEntityBase? entity;
+
+  /// The index handles this write maintains, resolved where the entity type is
+  /// still CONCRETE.
+  ///
+  /// [_apply] holds only the base descriptor (a batch stages operations without
+  /// its own type parameter), and building handles from it would widen the
+  /// index's field accessors to `ZorphyEntityBase` — a covariant read the
+  /// runtime rejects.
+  final List<_MaintainedIndex> indexes;
 }
 
 /// The kind of write a [ZfaStoreMutationEntry] records.

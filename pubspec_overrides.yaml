@@ -1,0 +1,9 @@
+# Dev-only (gitignored): resolve zorphy and zorphy_annotation from the local
+# checkout so the emitted descriptor parts carry the 3.5.0 members (indexes,
+# PatchValue.changedPaths) before the family reaches pub.dev. Deleted once the
+# hosted release resolves.
+dependency_overrides:
+  zorphy:
+    path: /Users/arrrrny/Developer/zorphy/zorphy
+  zorphy_annotation:
+    path: /Users/arrrrny/Developer/zorphy/zorphy_annotation

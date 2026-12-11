@@ -2,71 +2,50 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_principal_key.dart';
 
-/// The kernel half of the store index contract (ZFC-A2, #236).
+/// The kernel's name for one declared index over an entity type (ZFC-A2, #236).
 ///
-/// `zorphy_annotation` does not yet expose indexes on
-/// [ZorphyEntityDescriptor] (the paired zorphy issue owns the descriptor half),
-/// so a descriptor opts in by implementing this interface beside it:
-///
-/// ```dart
-/// final class ListingDescriptor
-///     implements ZorphyEntityDescriptor<Listing>, ZfaIndexedDescriptor<Listing> {
-///   @override
-///   List<ZfaStoreIndex<Listing>> get indexes => <ZfaStoreIndex<Listing>>[
-///     ZfaStoreIndex<Listing>(
-///       fields: <ZorphyField<Listing, Object?>>[
-///         ListingFields.sellerId.asObject,
-///         ListingFields.sku.asObject,
-///       ],
-///     ),
-///   ];
-/// }
-/// ```
+/// `zorphy_annotation` 3.4.0 owns the type: `ZorphyEntityDescriptor.indexes`
+/// answers [ZorphyIndex] declarations (#996), so the kernel declares no sibling
+/// and this alias is the seam a [ZfaStore] and a [ZfaQueryPlan] read them
+/// through. The tuple helpers a store needs live on
+/// [ZfaStoreIndexTuple].
 ///
 /// A [ZfaStore] maintains every declared index for its type on each mutation,
-/// and a [ZfaQuery] plans against them instead of always scanning. When the
-/// zorphy half lands, its `indexes` list feeds this same seam.
-abstract interface class ZfaIndexedDescriptor<T extends ZorphyEntityBase>
-    implements ZorphyEntityDescriptor<T> {
-  /// The indexes declared over this entity type, in declaration order.
-  List<ZfaStoreIndex<T>> get indexes;
+/// and a [ZfaQuery] plans against them instead of always scanning.
+typedef ZfaStoreIndex<T extends ZorphyEntityBase> = ZorphyIndex<T>;
+
+/// Declares one index over [fields], in tuple order, named after the joined
+/// field pointers and unique when [unique] is set.
+///
+/// Throws an [ArgumentError] for an empty field list: an index with no
+/// component selects nothing, and treating it as "equality on every component"
+/// would make it match every entity.
+ZorphyIndex<T> zfaStoreIndex<T extends ZorphyEntityBase>({
+  required List<ZorphyField<T, Object?>> fields,
+  bool unique = false,
+}) {
+  final components = List<ZorphyField<T, Object?>>.unmodifiable(fields);
+  if (components.isEmpty) {
+    throw ArgumentError.value(
+      fields,
+      'fields',
+      'An index needs at least one field',
+    );
+  }
+  return ZorphyIndex<T>.define(
+    name: components.map((field) => field.pointer).join('+'),
+    fields: components,
+    unique: unique,
+  );
 }
 
-/// One declared index over an entity type: an ordered tuple of fields, and
-/// whether the tuple is unique.
+/// What a [ZfaStore] needs to read off a declared [ZorphyIndex]: the paths it
+/// covers, and the tuple of an entity as raw values and as canonical text.
 ///
 /// The tuple is encoded with [zfaCanonicalKeyText] component by component (see
 /// [zfaIndexTupleKey]), so it is stable across insertion order and process and
 /// a leading-prefix lookup is a plain text-prefix test.
-final class ZfaStoreIndex<T extends ZorphyEntityBase> {
-  /// Creates an index over [fields] (in order), unique when [unique] is set.
-  ///
-  /// Throws an [ArgumentError] for an empty field list: an index with no
-  /// component selects nothing, and treating it as "equality on every
-  /// component" would make it match every entity.
-  ZfaStoreIndex({
-    required List<ZorphyField<T, Object?>> fields,
-    this.unique = false,
-  }) : fields = List<ZorphyField<T, Object?>>.unmodifiable(fields) {
-    if (this.fields.isEmpty) {
-      throw ArgumentError.value(
-        fields,
-        'fields',
-        'An index needs at least one field',
-      );
-    }
-  }
-
-  /// The indexed fields, in tuple order.
-  final List<ZorphyField<T, Object?>> fields;
-
-  /// Whether the tuple is unique. A unique index is preferred by the planner
-  /// when two indexes are equally selective.
-  final bool unique;
-
-  /// Stable identity of this index within its type: the field pointers joined.
-  String get name => fields.map((field) => field.pointer).join('+');
-
+extension ZfaStoreIndexTuple<T extends ZorphyEntityBase> on ZorphyIndex<T> {
   /// The JSON pointers this index is built from.
   Set<String> get paths => <String>{for (final field in fields) field.pointer};
 
@@ -234,9 +213,7 @@ ZfaQueryPlan<T> zfaPlanQuery<T extends ZorphyEntityBase>(
   ZorphyEntityDescriptor<T> descriptor,
   ZorphyFilter<T>? filter,
 ) {
-  final indexes = descriptor is ZfaIndexedDescriptor<T>
-      ? descriptor.indexes
-      : <ZfaStoreIndex<T>>[];
+  final indexes = descriptor.indexes;
   if (filter == null || indexes.isEmpty) {
     return ZfaQueryPlan<T>.scan(descriptor);
   }

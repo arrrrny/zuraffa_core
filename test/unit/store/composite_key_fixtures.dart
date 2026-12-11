@@ -67,6 +67,11 @@ final class KeyedPatch implements ZorphyPatch<Keyed> {
   bool get isNotEmpty => !isEmpty;
 
   @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
+
+  @override
   Keyed apply(Keyed target) => Keyed(
     key: changes['key'] ?? target.key,
     label: changes['label'] as String? ?? target.label,
@@ -219,6 +224,11 @@ final class SellerProductPatch implements ZorphyPatch<SellerProduct> {
 
   @override
   bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   SellerProduct apply(SellerProduct target) => SellerProduct(
