@@ -474,6 +474,64 @@ void main() {
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
       expect(runs, 2, reason: 'an external mutation still notifies');
     });
+
+    test('an effect re-runs for a nested writer during its own turn', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      var runs = 0;
+      var listenerRuns = 0;
+      store.onChange(() {
+        listenerRuns++;
+        // Mutates once, from inside the dispatch of the effect's own write:
+        // the effect must observe it, unlike its own bump.
+        if (listenerRuns == 1) {
+          store.upsert<Product>(
+            ProductDescriptor.instance,
+            product('p1', price: 2),
+          );
+        }
+      });
+      ZfaEffect(owner, () {
+        runs++;
+        store.read<Product>(ProductDescriptor.instance, 'p1');
+        if (runs == 1) {
+          store.upsert<Product>(
+            ProductDescriptor.instance,
+            product('p1', price: 1),
+          );
+        }
+      });
+      expect(runs, 2, reason: 'a nested writer is not the effect itself');
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1')?.price,
+        2,
+        reason: 'the effect observed the listener mutation',
+      );
+    });
+
+    test('an effect that commits a batch does not re-enter or stay '
+        'subscribed', () {
+      var runs = 0;
+      ZfaEffect(owner, () {
+        runs++;
+        // Bounded: with the defect this re-enters until the guard trips.
+        if (runs < 10) {
+          store.batch((batch) {
+            batch.upsert<Product>(
+              ProductDescriptor.instance,
+              product('b$runs'),
+            );
+          });
+        }
+      });
+      expect(runs, 1, reason: 'its own commit must not re-enter it');
+      expect(store.revision, 1);
+      store.upsert<Product>(ProductDescriptor.instance, product('external'));
+      expect(
+        runs,
+        1,
+        reason: 'a write-only effect is not subscribed by its commit',
+      );
+    });
   });
 
   group('batch', () {

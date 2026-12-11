@@ -600,11 +600,17 @@ final class ZfaStore {
   /// listener that throws is reported to the current zone rather than escaping:
   /// the mutation it observed has already been applied, so failing the mutating
   /// call would report a failure that did not happen.
+  ///
+  /// Each listener runs through [zfaUntracked]: it is an observer, not part of
+  /// the node that happens to be processing. That also gives its writes the
+  /// right provenance — a listener mutating the store while an effect's own
+  /// write is being dispatched is a nested writer, so the effect is re-queued
+  /// for it instead of being mistaken for the effect's own self-write (#271).
   void _dispatchChangeListeners() {
     if (_changeListeners.isEmpty) return;
     for (final listener in List<void Function()>.of(_changeListeners)) {
       try {
-        listener();
+        zfaUntracked(listener);
       } on Object catch (error, stackTrace) {
         Zone.current.handleUncaughtError(error, stackTrace);
       }
