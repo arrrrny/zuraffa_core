@@ -9,9 +9,10 @@ lib/src/durable/idempotency/zfa_idempotency_store.dart 64
 lib/src/durable/store/fault_injecting_store_adapter.dart 11
 lib/src/durable/store/in_memory_zfa_store.dart 9
 lib/src/durable/store/zfa_document.dart 3
+lib/src/durable/store/zfa_index.dart 73
 lib/src/durable/store/zfa_principal_key.dart 52
-lib/src/durable/store/zfa_query.dart 3
-lib/src/durable/store/zfa_store.dart 71
+lib/src/durable/store/zfa_query.dart 6
+lib/src/durable/store/zfa_store.dart 116
 lib/src/durable/store/zfa_store_adapter.dart 2
 lib/src/durable/store/zfa_type_registry.dart 2
 lib/src/durable/supervisor/zfa_supervisor.dart 20
@@ -69,7 +70,7 @@ lib/src/testing/conformance/idempotency/lease_ownership.dart 56
 lib/src/testing/conformance/idempotency_suite.dart 2
 lib/src/testing/conformance/journal_suite.dart 28
 lib/src/testing/conformance/outbox_suite.dart 64
-lib/src/testing/conformance/store_adapter_suite.dart 41
+lib/src/testing/conformance/store_adapter_suite.dart 47
 lib/src/testing/conformance/task_suite.dart 62
 lib/src/testing/storage_conformance_suites.dart 0
 lib/testing.dart 2

@@ -41,6 +41,7 @@
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_document.dart</file>
+    <file>lib/src/durable/store/zfa_index.dart</file>
     <file>lib/src/durable/store/zfa_principal_key.dart</file>
     <file>lib/src/durable/store/zfa_query.dart</file>
     <file>lib/src/durable/store/zfa_store.dart</file>

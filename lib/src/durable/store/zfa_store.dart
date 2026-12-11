@@ -9,6 +9,7 @@ import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/signals/zfa_signals.dart';
 import 'zfa_document.dart';
+import 'zfa_index.dart';
 import 'zfa_principal_key.dart';
 import 'zfa_query.dart';
 import 'zfa_type_registry.dart';
@@ -98,6 +99,32 @@ final class ZfaStore {
   /// the first scoped read/watch of that key.
   final Map<(String, String, Object), ZfaSignal<int>> _keyRevisions =
       <(String, String, Object), ZfaSignal<int>>{};
+
+  /// Indexes maintained per bucket, keyed by [_bucketKeyFor] (ZFC-A2, #236).
+  ///
+  /// A bucket with no declared index keeps no entry, so a descriptor that
+  /// never opts into [ZfaIndexedDescriptor] costs nothing.
+  final Map<(String, String), List<_MaintainedIndex>> _indexes =
+      <(String, String), List<_MaintainedIndex>>{};
+
+  /// Per-(bucket, index) revisions, minted lazily by a prefix/range watch: any
+  /// tuple change of that index notifies them.
+  final Map<(String, String, String), ZfaSignal<int>> _indexRevisions =
+      <(String, String, String), ZfaSignal<int>>{};
+
+  /// Per-(bucket, index, tuple) revisions, minted lazily by an equality watch:
+  /// only a key entering or leaving THAT tuple notifies them, so a key moving
+  /// between two tuples outside a query's candidate set wakes nothing.
+  final Map<(String, String, String, String), ZfaSignal<int>> _tupleRevisions =
+      <(String, String, String, String), ZfaSignal<int>>{};
+
+  /// Index-map changes made by the mutation in flight, applied inside the
+  /// mutation's own [zfaBatch] by [_flushIndexTouches] so no watcher can run
+  /// between the write and its notification.
+  final List<(String, String, String)> _pendingIndexTouches =
+      <(String, String, String)>[];
+  final List<(String, String, String, String)> _pendingTupleTouches =
+      <(String, String, String, String)>[];
 
   bool _disposed = false;
 
@@ -229,19 +256,73 @@ final class ZfaStore {
     return ZfaWatch<List<T>>._(signal, effect);
   }
 
-  /// A cancellable watch over [query]'s result, recomputed only when the query's
-  /// **type** changes.
+  /// A cancellable watch over [query]'s result, recomputed only when a change
+  /// can alter that result.
   ///
-  /// A query is type-scoped, not key-scoped: filtering and ordering are applied
-  /// to the whole type, so any mutation of that type can change the result and
-  /// a mutation of another type never can.
+  /// With a usable index the watch subscribes to the query's index scope (its
+  /// exact tuple, or the index for a prefix/range plan) and to every candidate
+  /// key: a mutation that touches none of those scopes does not re-evaluate
+  /// it. Without one it falls back to the query's **type** scope, because a
+  /// scan's result can change on any mutation of that type (ZFC-A2, #236).
   ZfaWatch<List<T>> watchQuery<T extends ZorphyEntityBase>(ZfaQuery<T> query) {
     _ensureOpen();
     final signal = ZfaSignal<List<T>>(_owner, query.allScoped());
     final effect = ZfaEffect(_owner, () {
-      signal.value = query.allScoped();
+      signal.value = query.watched();
     });
     return ZfaWatch<List<T>>._(signal, effect);
+  }
+
+  /// Subscribes the current reactive node to [descriptor]'s type revision.
+  void subscribeType<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+  ) {
+    _typeRevisionFor(descriptor.typeName).value;
+  }
+
+  /// The entities [plan] selects, without subscribing anything.
+  List<T> readCandidates<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) {
+    if (plan.isScan) return _rawReadAll<T>(plan.descriptor);
+    final keys = _candidateKeys(plan);
+    final rows = _data[_bucketKeyFor(plan.descriptor)];
+    final out = <T>[];
+    if (rows == null) return out;
+    for (final key in keys) {
+      final entity = rows[key];
+      if (entity is T) out.add(entity);
+    }
+    return out;
+  }
+
+  /// The entities [plan] selects, subscribing the current reactive node to the
+  /// scopes a mutation of which can change that set: the plan's index scope and
+  /// every candidate key.
+  List<T> watchPlan<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) {
+    final descriptor = plan.descriptor;
+    final bucket = _bucketKeyFor(descriptor);
+    if (plan.isScan) {
+      _typeRevisionFor(descriptor.typeName).value;
+      return _rawReadAll<T>(descriptor);
+    }
+    final index = plan.index!;
+    if (plan.kind == ZfaIndexPlanKind.equality) {
+      _tupleRevisionFor(
+        bucket,
+        index.name,
+        zfaIndexTupleKey(plan.values),
+      ).value;
+    } else {
+      _indexRevisionFor(bucket, index.name).value;
+    }
+    final rows = _data[bucket];
+    final out = <T>[];
+    if (rows == null) return out;
+    for (final key in _candidateKeys(plan)) {
+      _keyRevisionFor(bucket, key).value;
+      final entity = rows[key];
+      if (entity is T) out.add(entity);
+    }
+    return out;
   }
 
   /// Applies [patch] to the entity stored under [key] and returns the result,
@@ -393,12 +474,19 @@ final class ZfaStore {
     if (_disposed) return;
     _disposed = true;
     _data.clear();
+    _indexes.clear();
     final next = _revision.value + 1;
     zfaBatch(() {
       for (final signal in _typeRevisions.values) {
         signal.value = next;
       }
       for (final signal in _keyRevisions.values) {
+        signal.value = next;
+      }
+      for (final signal in _indexRevisions.values) {
+        signal.value = next;
+      }
+      for (final signal in _tupleRevisions.values) {
         signal.value = next;
       }
       _revision.value = next;
@@ -486,10 +574,13 @@ final class ZfaStore {
     Object key,
     T entity,
   ) {
-    _data.putIfAbsent(
-      _bucketKeyFor(descriptor),
-      () => <String, Object>{},
-    )[_storedKeyFor(descriptor, key)] = entity;
+    final bucketKey = _bucketKeyFor(descriptor);
+    final indexes = _indexesFor<T>(descriptor);
+    final bucket = _data.putIfAbsent(bucketKey, () => <String, Object>{});
+    final storedKey = _storedKeyFor(descriptor, key);
+    final previous = bucket[storedKey] as T?;
+    bucket[storedKey] = entity;
+    _recordIndexChanges(bucketKey, indexes, storedKey, previous, entity);
   }
 
   T? _patchRaw<T extends ZorphyEntityBase>(
@@ -497,13 +588,23 @@ final class ZfaStore {
     Object key,
     ZorphyPatch<T> patch,
   ) {
-    final bucket = _data[_bucketKeyFor(descriptor)];
+    final bucketKey = _bucketKeyFor(descriptor);
+    final bucket = _data[bucketKey];
     if (bucket == null) return null;
     final storedKey = _storedKeyFor(descriptor, key);
     final current = bucket[storedKey] as T?;
     if (current == null) return null;
+    final indexes = _indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
     bucket[storedKey] = next;
+    _recordPatchedIndexes(
+      bucketKey,
+      indexes,
+      storedKey,
+      current,
+      next,
+      patch.changedPaths,
+    );
     return next;
   }
 
@@ -511,10 +612,153 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) {
-    final bucket = _data[_bucketKeyFor(descriptor)];
+    final bucketKey = _bucketKeyFor(descriptor);
+    final bucket = _data[bucketKey];
     if (bucket == null) return false;
-    return bucket.remove(_storedKeyFor(descriptor, key)) != null;
+    final storedKey = _storedKeyFor(descriptor, key);
+    final removed = bucket[storedKey] as T?;
+    if (removed == null) return false;
+    final indexes = _indexesFor<T>(descriptor);
+    bucket.remove(storedKey);
+    _forgetIndexChanges(bucketKey, indexes, storedKey, removed);
+    return true;
   }
+
+  /// The indexes maintained for [descriptor]'s bucket, created from the
+  /// descriptor's declarations on first use.
+  ///
+  /// A bucket whose descriptor declares none keeps no entry, so a later
+  /// descriptor (a registry hot-swap) that does declare indexes still finds the
+  /// stored rows and populates from them.
+  List<_MaintainedIndex> _indexesFor<T extends ZorphyEntityBase>(
+    ZorphyEntityDescriptor<T> descriptor,
+  ) {
+    final bucketKey = _bucketKeyFor(descriptor);
+    final existing = _indexes[bucketKey];
+    if (existing != null) return existing;
+    final handles = <_MaintainedIndex>[
+      if (descriptor is ZfaIndexedDescriptor<T>)
+        for (final index in descriptor.indexes) _MaintainedIndex.of<T>(index),
+    ];
+    if (handles.isEmpty) return handles;
+    final rows = _data[bucketKey];
+    if (rows != null) {
+      for (final row in rows.entries) {
+        for (final handle in handles) {
+          handle.record(row.value as ZorphyEntityBase, row.key);
+        }
+      }
+    }
+    _indexes[bucketKey] = handles;
+    return handles;
+  }
+
+  /// Updates every index after [next] replaced [previous] under [storedKey].
+  void _recordIndexChanges(
+    (String, String) bucket,
+    List<_MaintainedIndex> indexes,
+    String storedKey,
+    ZorphyEntityBase? previous,
+    ZorphyEntityBase next,
+  ) {
+    for (final index in indexes) {
+      if (previous != null) {
+        if (index.tupleOf(previous) == index.tupleOf(next)) continue;
+        final removed = index.forget(previous, storedKey);
+        if (removed != null) _touchIndex(bucket, index.name, removed);
+      }
+      final added = index.record(next, storedKey);
+      if (added != null) _touchIndex(bucket, index.name, added);
+    }
+  }
+
+  /// Updates only the indexes [changedPaths] touches after a patch.
+  void _recordPatchedIndexes(
+    (String, String) bucket,
+    List<_MaintainedIndex> indexes,
+    String storedKey,
+    ZorphyEntityBase current,
+    ZorphyEntityBase next,
+    Set<String> changedPaths,
+  ) {
+    for (final index in indexes) {
+      if (index.paths.intersection(changedPaths).isEmpty) continue;
+      if (index.tupleOf(current) == index.tupleOf(next)) continue;
+      final removed = index.forget(current, storedKey);
+      if (removed != null) _touchIndex(bucket, index.name, removed);
+      final added = index.record(next, storedKey);
+      if (added != null) _touchIndex(bucket, index.name, added);
+    }
+  }
+
+  /// Removes [removed] from every index.
+  void _forgetIndexChanges(
+    (String, String) bucket,
+    List<_MaintainedIndex> indexes,
+    String storedKey,
+    ZorphyEntityBase removed,
+  ) {
+    for (final index in indexes) {
+      final tuple = index.forget(removed, storedKey);
+      if (tuple != null) _touchIndex(bucket, index.name, tuple);
+    }
+  }
+
+  /// Queues a tuple change for the mutation's signal batch.
+  void _touchIndex((String, String) bucket, String indexName, String tuple) {
+    _pendingIndexTouches.add((bucket.$1, bucket.$2, indexName));
+    _pendingTupleTouches.add((bucket.$1, bucket.$2, indexName, tuple));
+  }
+
+  /// Stamps every queued index change with [revision].
+  void _flushIndexTouches(int revision) {
+    for (final scope in _pendingIndexTouches) {
+      _indexRevisions[scope]?.value = revision;
+    }
+    for (final scope in _pendingTupleTouches) {
+      _tupleRevisions[scope]?.value = revision;
+    }
+    _pendingIndexTouches.clear();
+    _pendingTupleTouches.clear();
+  }
+
+  /// The index handle [plan] names, resolved against the maintained indexes.
+  _MaintainedIndex _indexHandle<T extends ZorphyEntityBase>(
+    ZfaQueryPlan<T> plan,
+  ) =>
+      _indexesFor<T>(plan.descriptor)
+          .firstWhere((index) => index.name == plan.index!.name);
+
+  /// The stored keys [plan]'s index constraint selects.
+  Set<String> _candidateKeys<T extends ZorphyEntityBase>(ZfaQueryPlan<T> plan) {
+    final handle = _indexHandle(plan);
+    return switch (plan.kind!) {
+      ZfaIndexPlanKind.equality => handle.exact(plan.values),
+      ZfaIndexPlanKind.prefix => handle.prefix(plan.values),
+      ZfaIndexPlanKind.range => handle.range(plan.acceptsRangeValue),
+    };
+  }
+
+  /// The per-index revision for [bucket]'s [indexName], minted on first use
+  /// (the same `0` baseline and reason as [_keyRevisionFor]).
+  ZfaSignal<int> _indexRevisionFor((String, String) bucket, String indexName) =>
+      _indexRevisions.putIfAbsent((
+        bucket.$1,
+        bucket.$2,
+        indexName,
+      ), () => ZfaSignal<int>(_owner, 0));
+
+  /// The per-tuple revision for [tuple] of [indexName], minted on first use.
+  ZfaSignal<int> _tupleRevisionFor(
+    (String, String) bucket,
+    String indexName,
+    String tuple,
+  ) => _tupleRevisions.putIfAbsent((
+    bucket.$1,
+    bucket.$2,
+    indexName,
+    tuple,
+  ), () => ZfaSignal<int>(_owner, 0));
 
   /// Notifies [key]'s revision, its type's revision and the store-wide counter,
   /// stamping each with the revision value the mutation produced.
@@ -531,6 +775,7 @@ final class ZfaStore {
     zfaBatch(() {
       _touchType(bucket.$1, next);
       _touchKey((bucket.$1, bucket.$2, key), next);
+      _flushIndexTouches(next);
       _revision.value = next;
     });
     _dispatchChangeListeners();
@@ -572,6 +817,7 @@ final class ZfaStore {
       for (final key in batch._keys) {
         _touchKey(key, next);
       }
+      _flushIndexTouches(next);
       _revision.value = next;
     });
     _dispatchChangeListeners();
@@ -717,4 +963,85 @@ final class ZfaStoreMutation {
   /// How many keys the batch touched — each notified once, however many writes
   /// landed on it.
   final int touchedKeys;
+}
+
+/// One type's maintained index: the declaration, plus the tuple → keys map.
+///
+/// The declaration is generic over the entity type, but the store holds every
+/// index of a bucket in one list, so the handle captures the typed accessors as
+/// closures and stays non-generic. The casts inside them are checked at
+/// runtime and always hold: a bucket is keyed by `(typeName, principal-key
+/// field)`, so every entity written through the descriptor that declared this
+/// index IS its `T`.
+final class _MaintainedIndex {
+  _MaintainedIndex._(this.name, this.paths, this._tupleOf, this._valuesOf);
+
+  static _MaintainedIndex of<T extends ZorphyEntityBase>(
+    ZfaStoreIndex<T> index,
+  ) => _MaintainedIndex._(
+    index.name,
+    index.paths,
+    (entity) => index.tupleOf(entity as T),
+    (entity) => index.valuesOf(entity as T),
+  );
+
+  final String name;
+  final Set<String> paths;
+  final String Function(ZorphyEntityBase entity) _tupleOf;
+  final List<Object?> Function(ZorphyEntityBase entity) _valuesOf;
+  final Map<String, _IndexEntry> _byTuple = <String, _IndexEntry>{};
+
+  String tupleOf(ZorphyEntityBase entity) => _tupleOf(entity);
+
+  /// Adds [key] under [entity]'s tuple, answering the tuple whose key set
+  /// changed, or `null` when it already held the key.
+  String? record(ZorphyEntityBase entity, String key) {
+    final values = _valuesOf(entity);
+    final tuple = zfaIndexTupleKey(values);
+    final entry = _byTuple.putIfAbsent(tuple, () => _IndexEntry(values));
+    return entry.keys.add(key) ? tuple : null;
+  }
+
+  /// Removes [key] from [entity]'s tuple, answering the tuple whose key set
+  /// changed, or `null` when it held none.
+  String? forget(ZorphyEntityBase entity, String key) {
+    final tuple = _tupleOf(entity);
+    final entry = _byTuple[tuple];
+    if (entry == null) return null;
+    if (!entry.keys.remove(key)) return null;
+    if (entry.keys.isEmpty) _byTuple.remove(tuple);
+    return tuple;
+  }
+
+  /// The keys stored under exactly [values].
+  Set<String> exact(List<Object?> values) =>
+      _byTuple[zfaIndexTupleKey(values)]?.keys ?? const <String>{};
+
+  /// The keys stored under any tuple beginning with [values].
+  Set<String> prefix(List<Object?> values) {
+    final prefix = zfaIndexPrefixKey(values);
+    final out = <String>{};
+    for (final entry in _byTuple.entries) {
+      if (entry.key.startsWith(prefix)) out.addAll(entry.value.keys);
+    }
+    return out;
+  }
+
+  /// The keys whose tuple's first component satisfies [accepts].
+  Set<String> range(bool Function(Object? value) accepts) {
+    final out = <String>{};
+    for (final entry in _byTuple.values) {
+      if (accepts(entry.values.first)) out.addAll(entry.keys);
+    }
+    return out;
+  }
+}
+
+/// One tuple's row in a [_MaintainedIndex]: the component values (kept for
+/// range comparisons, which the canonical text cannot order) and its keys.
+final class _IndexEntry {
+  _IndexEntry(this.values);
+
+  final List<Object?> values;
+  final Set<String> keys = <String>{};
 }

@@ -1,0 +1,771 @@
+import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import 'fixtures.dart';
+import 'indexed_fixtures.dart';
+
+/// A live evaluation counter for an effect: [count] is how many times the
+/// node ran.
+final class _Runs {
+  int count = 0;
+}
+
+void main() {
+  final owner = Object();
+  late ZfaStore store;
+
+  Product product(String id, {String name = 'A', double price = 1}) =>
+      Product(id: id, name: name, price: price);
+
+  ZfaStoreIndex<Product> nameIndex({bool unique = false}) =>
+      ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+        unique: unique,
+      );
+
+  ZfaStoreIndex<Product> priceIndex({bool unique = false}) =>
+      ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.price.asObject],
+        unique: unique,
+      );
+
+  ZfaStoreIndex<Product> compositeIndex() => ZfaStoreIndex<Product>(
+    fields: <ZorphyField<Product, Object?>>[
+      ProductFields.name.asObject,
+      ProductFields.price.asObject,
+    ],
+  );
+
+  ZfaStore newStore([List<ZfaStoreIndex<Product>> indexes = const []]) =>
+      ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          IndexedProductDescriptor(indexes),
+        ]),
+        owner: owner,
+      );
+
+  _Runs track(void Function() read) {
+    final runs = _Runs();
+    ZfaEffect(owner, () {
+      read();
+      runs.count++;
+    });
+    return runs;
+  }
+
+  setUp(() {
+    store = newStore();
+  });
+
+  group('ZfaStoreIndex', () {
+    test('refuses an empty field list', () {
+      expect(
+        () => ZfaStoreIndex<Product>(fields: const []),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'fields')
+              .having(
+                (error) => error.message,
+                'message',
+                'An index needs at least one field',
+              ),
+        ),
+      );
+    });
+
+    test('name and paths follow the declared field order', () {
+      final index = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          ProductFields.price.asObject,
+          ProductFields.name.asObject,
+        ],
+      );
+      expect(index.name, '/price+/name');
+      expect(index.paths, <String>{'/price', '/name'});
+    });
+
+    test('valuesOf and tupleOf are the canonical component text', () {
+      final index = compositeIndex();
+      final entity = product('p1', name: 'A', price: 2);
+      expect(index.valuesOf(entity), <Object?>['A', 2.0]);
+      expect(
+        index.tupleOf(entity),
+        '${zfaCanonicalKeyText('A')}\u0000${zfaCanonicalKeyText(2.0)}',
+      );
+    });
+  });
+
+  group('ZfaQuery.plan', () {
+    test('an unfiltered query is a scan', () {
+      final query = store.query<Product>(
+        IndexedProductDescriptor([nameIndex()]),
+      );
+      expect(query.plan.isScan, isTrue);
+      expect(query.plan.describe(), 'scan');
+      expect(query.plan.toString(), 'scan');
+    });
+
+    test('a filter over a descriptor with no indexes is a scan', () {
+      final plain = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+        owner: owner,
+      );
+      final query = plain
+          .query<Product>(ProductDescriptor.instance)
+          .where(ProductFields.name.equals('A'));
+      expect(query.plan.isScan, isTrue);
+    });
+
+    test('a filter no index can serve is a scan', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([nameIndex()]))
+          .where(ProductFields.name.startsWith('A'));
+      expect(query.plan.isScan, isTrue);
+    });
+
+    test('an equality on every component plans an equality index', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([compositeIndex()]))
+          .where(
+            ProductFields.name.equals('A').and(ProductFields.price.equals(2)),
+          );
+      expect(query.plan.isScan, isFalse);
+      expect(query.plan.kind, ZfaIndexPlanKind.equality);
+      expect(query.plan.values, <Object?>['A', 2.0]);
+      expect(query.plan.describe(), 'index name, price (equality)');
+    });
+
+    test('an equality on a leading prefix plans a prefix index', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([compositeIndex()]))
+          .where(ProductFields.name.equals('A'));
+      expect(query.plan.kind, ZfaIndexPlanKind.prefix);
+      expect(query.plan.values, <Object?>['A']);
+      expect(query.plan.describe(), 'index name, price (prefix)');
+    });
+
+    test('a range on the first component plans a range index', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([priceIndex()]))
+          .where(ProductFields.price.greaterThan(2));
+      expect(query.plan.kind, ZfaIndexPlanKind.range);
+      expect(query.plan.values, isEmpty);
+      expect(query.plan.describe(), 'index price (range)');
+    });
+
+    test('a prefix index beats a range index', () {
+      final query = store
+          .query<Product>(
+            IndexedProductDescriptor([priceIndex(), compositeIndex()]),
+          )
+          .where(
+            ProductFields.name
+                .equals('A')
+                .and(ProductFields.price.greaterThan(1)),
+          );
+      expect(query.plan.kind, ZfaIndexPlanKind.prefix);
+      expect(query.plan.describe(), 'index name, price (prefix)');
+    });
+
+    test('a plan score ranks kind, then components, then uniqueness', () {
+      final equality = store
+          .query<Product>(IndexedProductDescriptor([nameIndex()]))
+          .where(ProductFields.name.equals('A'))
+          .plan;
+      final prefix = store
+          .query<Product>(IndexedProductDescriptor([compositeIndex()]))
+          .where(ProductFields.name.equals('A'))
+          .plan;
+      final range = store
+          .query<Product>(IndexedProductDescriptor([priceIndex()]))
+          .where(ProductFields.price.greaterThan(1))
+          .plan;
+      expect(equality.score, 310);
+      expect(prefix.score, 210);
+      expect(range.score, 100);
+    });
+
+    test('an equality index beats a range index', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([priceIndex(), nameIndex()]))
+          .where(
+            ProductFields.name
+                .equals('A')
+                .and(ProductFields.price.greaterThan(1)),
+          );
+      expect(query.plan.kind, ZfaIndexPlanKind.equality);
+      expect(query.plan.describe(), 'index name (equality)');
+    });
+
+    test('a longer prefix beats a shorter one', () {
+      final shortPrefix = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          ProductFields.name.asObject,
+          ProductFields.id.asObject,
+        ],
+      );
+      final longPrefix = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          ProductFields.name.asObject,
+          ProductFields.price.asObject,
+          ProductFields.id.asObject,
+        ],
+      );
+      final query = store
+          .query<Product>(IndexedProductDescriptor([shortPrefix, longPrefix]))
+          .where(
+            ProductFields.name.equals('A').and(ProductFields.price.equals(2)),
+          );
+      expect(query.plan.kind, ZfaIndexPlanKind.prefix);
+      expect(query.plan.values, <Object?>['A', 2.0]);
+      expect(query.plan.describe(), 'index name, price, id (prefix)');
+    });
+
+    test('a unique index wins an otherwise equal tie', () {
+      final query = store
+          .query<Product>(
+            IndexedProductDescriptor([nameIndex(), nameIndex(unique: true)]),
+          )
+          .where(ProductFields.name.equals('A'));
+      expect(query.plan.index!.unique, isTrue);
+    });
+
+    test('the first of two equally selective indexes wins', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([nameIndex(), priceIndex()]))
+          .where(
+            ProductFields.name.equals('A').and(ProductFields.price.equals(2)),
+          );
+      expect(query.plan.describe(), 'index name (equality)');
+    });
+
+    // ZorphyFilter is sealed, so an OR can only be built through its own
+    // combinator; the planner must refuse it rather than narrow on one side.
+    test('an OR is not narrowed', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([nameIndex()]))
+          .where(
+            ProductFields.name.equals('A').or(ProductFields.name.equals('B')),
+          );
+      expect(query.plan.isScan, isTrue);
+    });
+
+    test('an equality to null is still an equality', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([nameIndex()]))
+          .where(
+            ZorphyEquals<Product, Object?>(ProductFields.name.asObject, null),
+          );
+      expect(query.plan.kind, ZfaIndexPlanKind.equality);
+      expect(query.plan.values, <Object?>[null]);
+    });
+
+    test('a later range bound overwrites an earlier one', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([priceIndex()]))
+          .where(
+            ProductFields.price
+                .greaterThan(1)
+                .and(ProductFields.price.greaterThan(5)),
+          );
+      expect(query.plan.acceptsRangeValue(3), isFalse);
+      expect(query.plan.acceptsRangeValue(6), isTrue);
+    });
+  });
+
+  group('ZfaQueryPlan.acceptsRangeValue', () {
+    ZfaQueryPlan<Product> rangePlan(ZorphyFilter<Product> filter) => store
+        .query<Product>(IndexedProductDescriptor([priceIndex()]))
+        .where(filter)
+        .plan;
+
+    test('a scan accepts every value', () {
+      final plan = ZfaQueryPlan<Product>.scan(
+        IndexedProductDescriptor(const []),
+      );
+      expect(plan.acceptsRangeValue('anything'), isTrue);
+    });
+
+    test('an exclusive lower bound rejects its own value', () {
+      final plan = rangePlan(ProductFields.price.greaterThan(2));
+      expect(plan.acceptsRangeValue(2), isFalse);
+      expect(plan.acceptsRangeValue(3), isTrue);
+    });
+
+    test('an inclusive lower bound accepts its own value', () {
+      final plan = rangePlan(ProductFields.price.greaterThanOrEqual(2));
+      expect(plan.acceptsRangeValue(2), isTrue);
+      expect(plan.acceptsRangeValue(1), isFalse);
+    });
+
+    test('an exclusive upper bound rejects its own value', () {
+      final plan = rangePlan(ProductFields.price.lessThan(5));
+      expect(plan.acceptsRangeValue(6), isFalse);
+      expect(plan.acceptsRangeValue(5), isFalse);
+      expect(plan.acceptsRangeValue(4), isTrue);
+    });
+
+    test('an inclusive upper bound accepts its own value', () {
+      final plan = rangePlan(ProductFields.price.lessThanOrEqual(5));
+      expect(plan.acceptsRangeValue(5), isTrue);
+      expect(plan.acceptsRangeValue(6), isFalse);
+    });
+
+    test('both bounds apply together', () {
+      final plan = rangePlan(
+        ProductFields.price
+            .greaterThanOrEqual(2)
+            .and(ProductFields.price.lessThan(5)),
+      );
+      expect(plan.acceptsRangeValue(1), isFalse);
+      expect(plan.acceptsRangeValue(2), isTrue);
+      expect(plan.acceptsRangeValue(4), isTrue);
+      expect(plan.acceptsRangeValue(5), isFalse);
+    });
+
+    test('an incomparable value matches no bound', () {
+      final plan = rangePlan(ProductFields.price.greaterThan(2));
+      expect(plan.acceptsRangeValue(null), isFalse);
+      expect(plan.acceptsRangeValue('x'), isFalse);
+    });
+  });
+
+  group('store-maintained indexes', () {
+    late ZfaStore indexed;
+    late IndexedProductDescriptor descriptor;
+
+    setUp(() {
+      descriptor = IndexedProductDescriptor([nameIndex()]);
+      indexed = newStore(descriptor.indexes);
+    });
+
+    test('an upsert is visible to an equality query', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A'))
+            .all(),
+        <Product>[product('p1', name: 'A')],
+      );
+    });
+
+    test('re-upserting the same key moves its tuple', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+      indexed.upsert<Product>(descriptor, product('p1', name: 'B'));
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A'))
+            .all(),
+        isEmpty,
+      );
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('B'))
+            .all(),
+        hasLength(1),
+      );
+    });
+
+    test('a delete removes the key from the index', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+      expect(indexed.delete<Product>(descriptor, 'p1'), isTrue);
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A'))
+            .all(),
+        isEmpty,
+      );
+    });
+
+    test('a patch of an indexed field moves the tuple', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+      indexed.patch<Product>(
+        descriptor,
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'B'}),
+      );
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A'))
+            .all(),
+        isEmpty,
+      );
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('B'))
+            .all(),
+        <Product>[product('p1', name: 'B')],
+      );
+    });
+
+    test('a patch of an unindexed field updates no index', () {
+      final calls = <int>[0];
+      final counting = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          countingNameField(calls).asObject,
+        ],
+      );
+      final watcherStore = newStore(<ZfaStoreIndex<Product>>[counting]);
+      final countingDescriptor = IndexedProductDescriptor(
+        <ZfaStoreIndex<Product>>[counting],
+      );
+      watcherStore.upsert<Product>(
+        countingDescriptor,
+        product('p1', name: 'A'),
+      );
+      calls[0] = 0;
+      watcherStore.patch<Product>(
+        countingDescriptor,
+        'p1',
+        const ProductPatch(<String, Object?>{'price': 4.0}),
+      );
+      expect(calls[0], 0, reason: 'an untouched index is never read');
+    });
+
+    test('a batch keeps every index consistent', () {
+      indexed.batch((batch) {
+        batch.upsert<Product>(descriptor, product('p1', name: 'A'));
+        batch.upsert<Product>(descriptor, product('p2', name: 'B'));
+        batch.patch<Product>(
+          descriptor,
+          'p1',
+          const ProductPatch(<String, Object?>{'name': 'C'}),
+        );
+        batch.delete<Product>(descriptor, 'p2');
+      });
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A'))
+            .all(),
+        isEmpty,
+      );
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('C'))
+            .all(),
+        <Product>[product('p1', name: 'C')],
+      );
+      expect(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('B'))
+            .all(),
+        isEmpty,
+      );
+    });
+
+    test('a descriptor hot-swapped in populates from the stored rows', () {
+      final plain = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+        owner: owner,
+      );
+      plain.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p1', name: 'A'),
+      );
+      final query = plain
+          .query<Product>(IndexedProductDescriptor([nameIndex()]))
+          .where(ProductFields.name.equals('A'));
+      expect(query.all(), <Product>[product('p1', name: 'A')]);
+    });
+
+    test('a composite index serves an exact tuple and a prefix', () {
+      final composite = IndexedProductDescriptor([compositeIndex()]);
+      final compositeStore = newStore(composite.indexes);
+      compositeStore.upsert<Product>(
+        composite,
+        product('p1', name: 'A', price: 1),
+      );
+      compositeStore.upsert<Product>(
+        composite,
+        product('p2', name: 'A', price: 2),
+      );
+      compositeStore.upsert<Product>(
+        composite,
+        product('p3', name: 'B', price: 1),
+      );
+
+      List<String> ids(List<Product> rows) =>
+          rows.map((row) => row.id).toList()..sort();
+
+      expect(
+        ids(
+          compositeStore
+              .query<Product>(composite)
+              .where(
+                ProductFields.name
+                    .equals('A')
+                    .and(ProductFields.price.equals(2)),
+              )
+              .all(),
+        ),
+        <String>['p2'],
+      );
+      expect(
+        ids(
+          compositeStore
+              .query<Product>(composite)
+              .where(ProductFields.name.equals('A'))
+              .all(),
+        ),
+        <String>['p1', 'p2'],
+      );
+    });
+
+    test('a range query returns only the rows inside its bounds', () {
+      final ranged = IndexedProductDescriptor([priceIndex()]);
+      final rangedStore = newStore(ranged.indexes);
+      for (final price in <double>[1, 2, 3, 4]) {
+        rangedStore.upsert<Product>(ranged, product('p$price', price: price));
+      }
+      final rows = rangedStore
+          .query<Product>(ranged)
+          .where(
+            ProductFields.price
+                .greaterThanOrEqual(2)
+                .and(ProductFields.price.lessThan(4)),
+          )
+          .all();
+      expect(rows.map((row) => row.price).toList()..sort(), <double>[2, 3]);
+    });
+
+    test('two indexes on one type both stay current', () {
+      final both = IndexedProductDescriptor([nameIndex(), priceIndex()]);
+      final bothStore = newStore(both.indexes);
+      bothStore.upsert<Product>(both, product('p1', name: 'A', price: 1));
+      bothStore.patch<Product>(
+        both,
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'B', 'price': 2.0}),
+      );
+      expect(
+        bothStore
+            .query<Product>(both)
+            .where(
+              ProductFields.name.equals('B').and(ProductFields.price.equals(2)),
+            )
+            .all(),
+        hasLength(1),
+      );
+    });
+
+    test('a point query over 100,000 entities matches only the candidate', () {
+      final calls = <int>[0];
+      final counting = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          countingNameField(calls).asObject,
+        ],
+      );
+      final big = newStore(<ZfaStoreIndex<Product>>[counting]);
+      final bigDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        counting,
+      ]);
+      for (var i = 0; i < 100000; i++) {
+        big.upsert<Product>(
+          bigDescriptor,
+          Product(id: 'p$i', name: 'n$i', price: 1),
+        );
+      }
+      calls[0] = 0;
+      final matches = big
+          .query<Product>(bigDescriptor)
+          .where(countingNameField(calls).equals('n500'))
+          .all();
+      expect(matches, hasLength(1));
+      expect(matches.single.id, 'p500');
+      expect(calls[0], 1, reason: 'filter.matches runs on the match only');
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('all and allScoped agree with the indexed evaluation', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+      indexed.upsert<Product>(descriptor, product('p2', name: 'B'));
+      final query = indexed
+          .query<Product>(descriptor)
+          .where(ProductFields.name.equals('A'));
+      expect(query.all(), <Product>[product('p1', name: 'A')]);
+      expect(query.allScoped(), <Product>[product('p1', name: 'A')]);
+    });
+  });
+
+  group('narrowed watchQuery', () {
+    late ZfaStore indexed;
+    late IndexedProductDescriptor descriptor;
+
+    setUp(() {
+      descriptor = IndexedProductDescriptor([nameIndex()]);
+      indexed = newStore(descriptor.indexes);
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+    });
+
+    test('ignores mutations outside its candidate set', () {
+      final watched = indexed.watchQuery(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A')),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+
+      indexed.upsert<Product>(descriptor, product('p2', name: 'B'));
+      expect(runs.count, 1, reason: 'an outside key must not re-evaluate');
+
+      indexed.patch<Product>(
+        descriptor,
+        'p2',
+        const ProductPatch(<String, Object?>{'price': 2.0}),
+      );
+      expect(
+        runs.count,
+        1,
+        reason: 'an outside non-indexed change is invisible',
+      );
+
+      indexed.patch<Product>(
+        descriptor,
+        'p1',
+        const ProductPatch(<String, Object?>{'price': 3.0}),
+      );
+      expect(runs.count, 2, reason: 'a candidate key change re-evaluates');
+    });
+
+    test('re-evaluates when a key enters or leaves the candidate set', () {
+      final watched = indexed.watchQuery(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A')),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+
+      indexed.upsert<Product>(descriptor, product('p2', name: 'A'));
+      expect(runs.count, 2, reason: 'entering the tuple re-evaluates');
+      expect(watched.value, hasLength(2));
+
+      indexed.patch<Product>(
+        descriptor,
+        'p2',
+        const ProductPatch(<String, Object?>{'name': 'B'}),
+      );
+      expect(runs.count, 3, reason: 'leaving the tuple re-evaluates');
+      expect(watched.value, <Product>[product('p1', name: 'A')]);
+    });
+
+    test('starts empty and follows the first insert', () {
+      final empty = newStore(descriptor.indexes);
+      final watched = empty.watchQuery(
+        empty.query<Product>(descriptor).where(ProductFields.name.equals('A')),
+      );
+      expect(watched.value, isEmpty);
+      empty.upsert<Product>(descriptor, product('p1', name: 'A'));
+      expect(watched.value, hasLength(1));
+    });
+
+    test('a prefix plan follows the index scope', () {
+      final composite = IndexedProductDescriptor([compositeIndex()]);
+      final compositeStore = newStore(composite.indexes);
+      compositeStore.upsert<Product>(
+        composite,
+        product('p1', name: 'A', price: 1),
+      );
+      final watched = compositeStore.watchQuery(
+        compositeStore
+            .query<Product>(composite)
+            .where(ProductFields.name.equals('A')),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+
+      compositeStore.upsert<Product>(
+        composite,
+        product('p2', name: 'A', price: 2),
+      );
+      expect(runs.count, 2);
+      expect(watched.value, hasLength(2));
+    });
+
+    test('a scan watch keeps the type scope', () {
+      final plain = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+        owner: owner,
+      );
+      plain.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      final watched = plain.watchQuery(
+        plain.query<Product>(ProductDescriptor.instance),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+      plain.upsert<Product>(ProductDescriptor.instance, product('p2'));
+      expect(runs.count, 2);
+    });
+
+    test('a batch that moves a key into the candidate set re-evaluates', () {
+      final watched = indexed.watchQuery(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A')),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+
+      indexed.batch((batch) {
+        batch.upsert<Product>(descriptor, product('p2', name: 'A'));
+      });
+      expect(runs.count, 2, reason: 'the batch tuple change must notify');
+      expect(watched.value, hasLength(2));
+    });
+
+    test('allScoped stays type-scoped even when the plan uses an index', () {
+      final query = indexed
+          .query<Product>(descriptor)
+          .where(ProductFields.name.equals('A'));
+      final runs = track(() => query.allScoped());
+      expect(runs.count, 1);
+
+      // An outside key of the same type: the candidate set does not move, but
+      // allScoped is documented as type-scoped, so it must still recompute.
+      indexed.upsert<Product>(descriptor, product('p2', name: 'B'));
+      expect(runs.count, 2);
+    });
+
+    test('dispose publishes the emptied store to an indexed watch', () {
+      final watched = indexed.watchQuery(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A')),
+      );
+      indexed.dispose();
+      expect(watched.value, isEmpty);
+    });
+
+    test('dispose publishes to a prefix-plan watch too', () {
+      final composite = IndexedProductDescriptor([compositeIndex()]);
+      final compositeStore = newStore(composite.indexes);
+      compositeStore.upsert<Product>(
+        composite,
+        product('p1', name: 'A', price: 1),
+      );
+      final watched = compositeStore.watchQuery(
+        compositeStore
+            .query<Product>(composite)
+            .where(ProductFields.name.equals('A')),
+      );
+      compositeStore.dispose();
+      expect(watched.value, isEmpty);
+    });
+  });
+}
