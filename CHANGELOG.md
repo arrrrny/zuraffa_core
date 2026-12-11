@@ -1,3 +1,30 @@
+## 8.0.0-dev.23
+
+- **A retryable durable task failure retries instead of compensating (#240).**
+  `ZfaTaskRunner` re-publishes the task under a new lease when the failure is
+  retryable, so a transient engine error no longer runs the compensation path
+  and abandons the work. The fenced retry write is proven: `recordAttempt`
+  refuses a write whose owner no longer holds the record, so the run fences
+  itself from its own publish callback and asserts `task_lease_superseded`
+  instead of parking a task under an owner that can never resume it. Coverage is
+  3403/3403 (100%).
+- **One value per drain, every conflict reported (#239).** `ZfaSyncOutbox.flush`
+  answers `ZfaSyncTick{pushed, conflicts}`: the drain reports the conflicts it
+  resolved beside the values it pushed, so a consumer reads one tick per flush
+  and cannot mistake a conflicted entry for a delivered one. A conflict `Err`
+  no longer retires the clean entries — the whole batch stays queued and the
+  next flush re-resolves it, and a throwing `onConflict` listener no longer
+  aborts the drain before the clean patches are pushed and retired.
+- **`zfaMergeThreeWay` returns `Result<ZorphyPatch<T>, ConflictFailure>`
+  (#232).** The only way the merge can fail is a divergence, so `resolve` cannot
+  misreport a future failure as a conflict with an empty path list.
+- **An index seam for `ZfaQuery` (#236).** A store declares the secondary index a
+  query needs instead of scanning, so a filtered listing stays O(index) as the
+  collection grows.
+- Parity release for the `zorphy` 3.3.8 line: the existing
+  `zorphy_annotation: ^3.3.7` / `zorphy: ^3.3.6` floors already admit it, so the
+  constraint is unchanged.
+
 ## 8.0.0-dev.22
 
 - **Sync conflict reporting (#231, #233).** `ZfaSyncWorker` no longer aborts the
