@@ -645,6 +645,10 @@ final class ZfaStore {
     final bucket = _data.putIfAbsent(bucketKey, () => <String, Object>{});
     final storedKey = _storedKeyFor(descriptor, key);
     final previous = bucket[storedKey] as T?;
+    // Canonicalize (and so validate) the tuples index maintenance below will
+    // read BEFORE the row lands: a refused value kind must be a no-op, not a
+    // write that never notifies (see [_validateIndexTuples]).
+    _validateIndexTuples(indexes, previous, entity);
     bucket[storedKey] = entity;
     _recordIndexChanges(bucketKey, indexes, storedKey, previous, entity);
   }
@@ -664,6 +668,12 @@ final class ZfaStore {
     if (patch.isEmpty) return current;
     final indexes = _indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
+    _validateIndexTuples(
+      indexes,
+      current,
+      next,
+      changedPaths: patch.changedPaths,
+    );
     bucket[storedKey] = next;
     _recordPatchedIndexes(
       bucketKey,
@@ -693,32 +703,73 @@ final class ZfaStore {
   }
 
   /// The indexes maintained for [descriptor]'s bucket, created from the
-  /// descriptor's declarations on first use.
+  /// descriptor's declarations on first use and reconciled with them on every
+  /// use.
   ///
   /// A bucket whose descriptor declares none keeps no entry, so a later
   /// descriptor (a registry hot-swap) that does declare indexes still finds the
-  /// stored rows and populates from them.
+  /// stored rows and populates from them. A hot-swap that CHANGES the declared
+  /// set rebuilds the handles and repopulates from [_data], because a stale
+  /// handle list would leave [_indexHandle] with no matching entry.
   List<_MaintainedIndex> _indexesFor<T extends ZorphyEntityBase>(
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     final bucketKey = _bucketKeyFor(descriptor);
-    final existing = _indexes[bucketKey];
-    if (existing != null) return existing;
-    final handles = <_MaintainedIndex>[
+    final declared = <_MaintainedIndex>[
       if (descriptor is ZfaIndexedDescriptor<T>)
         for (final index in descriptor.indexes) _MaintainedIndex.of<T>(index),
     ];
-    if (handles.isEmpty) return handles;
+    final existing = _indexes[bucketKey];
+    if (existing != null && _sameIndexes(existing, declared)) return existing;
+    if (declared.isEmpty) {
+      _indexes.remove(bucketKey);
+      return declared;
+    }
     final rows = _data[bucketKey];
     if (rows != null) {
       for (final row in rows.entries) {
-        for (final handle in handles) {
+        for (final handle in declared) {
           handle.record(row.value as ZorphyEntityBase, row.key);
         }
       }
     }
-    _indexes[bucketKey] = handles;
-    return handles;
+    _indexes[bucketKey] = declared;
+    return declared;
+  }
+
+  /// Whether [a] and [b] declare the same indexes, in order.
+  bool _sameIndexes(List<_MaintainedIndex> a, List<_MaintainedIndex> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].name != b[i].name) return false;
+    }
+    return true;
+  }
+
+  /// Canonicalizes the tuples index maintenance will touch, before a write.
+  ///
+  /// [zfaCanonicalKeyText] refuses a value kind with no canonical form (an
+  /// opaque object, bytes, a non-finite double) with a typed [AppFailure], and
+  /// index maintenance runs AFTER the bucket write: without this check a
+  /// refused value leaves the row stored, the mutation never reaches
+  /// [_notify], and the caller is told the write failed although it landed.
+  /// Reading the tuples first makes the refusal a no-op. [changedPaths]
+  /// narrows the check to the indexes a patch can move, mirroring
+  /// [_recordPatchedIndexes].
+  void _validateIndexTuples(
+    List<_MaintainedIndex> indexes,
+    ZorphyEntityBase? previous,
+    ZorphyEntityBase next, {
+    Set<String>? changedPaths,
+  }) {
+    for (final index in indexes) {
+      if (changedPaths != null &&
+          index.paths.intersection(changedPaths).isEmpty) {
+        continue;
+      }
+      index.tupleOf(next);
+      if (previous != null) index.tupleOf(previous);
+    }
   }
 
   /// Updates every index after [next] replaced [previous] under [storedKey].
@@ -786,6 +837,18 @@ final class ZfaStore {
     for (final scope in _pendingTupleTouches) {
       _tupleRevisions[scope]?.value = revision;
     }
+    _pendingIndexTouches.clear();
+    _pendingTupleTouches.clear();
+  }
+
+  /// Drops index touches queued by a mutation that never reached [_notify].
+  ///
+  /// A batch applies its operations before notifying them; when one throws
+  /// mid-apply, the writes before it stay applied but the batch never
+  /// publishes. Leaving their touches queued would let the NEXT successful
+  /// mutation flush them, notifying scopes of a change this batch never
+  /// announced.
+  void _discardIndexTouches() {
     _pendingIndexTouches.clear();
     _pendingTupleTouches.clear();
   }
@@ -1012,9 +1075,18 @@ final class ZfaStoreBatch {
         ),
       );
     }
-    final entries = <ZfaStoreMutationEntry>[
-      for (final operation in _operations) _apply(operation),
-    ];
+    final entries = <ZfaStoreMutationEntry>[];
+    try {
+      for (final operation in _operations) {
+        entries.add(_apply(operation));
+      }
+    } on Object {
+      // The batch aborted after some writes landed: those writes will never
+      // be notified by this batch, so their queued touches must not be
+      // flushed by a later mutation as spurious notifications.
+      _store._discardIndexTouches();
+      rethrow;
+    }
     if (_operations.isEmpty) {
       return Result<ZfaStoreMutation, AppFailure>.ok(
         ZfaStoreMutation(

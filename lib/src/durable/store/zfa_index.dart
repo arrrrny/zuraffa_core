@@ -81,13 +81,39 @@ final class ZfaStoreIndex<T extends ZorphyEntityBase> {
 
 /// The canonical text of one index tuple.
 ///
-/// Each component is rendered by [zfaCanonicalKeyText] and the components are
-/// joined by a NUL. A canonical text never contains a raw NUL (a string is
+/// Each component is rendered by [_zfaIndexComponentText] and the components
+/// are joined by a NUL. A canonical text never contains a raw NUL (a string is
 /// JSON-encoded, so a NUL in a value is escaped), so the join is injective: two
 /// different tuples can never share a text, and a leading-prefix lookup is a
 /// plain [String.startsWith] on the [zfaIndexPrefixKey] form.
 String zfaIndexTupleKey(List<Object?> values) =>
-    values.map(zfaCanonicalKeyText).join('\u0000');
+    values.map(_zfaIndexComponentText).join('\u0000');
+
+/// The canonical text of one index component.
+///
+/// Numerics share ONE namespace because an index is a candidate NARROW for a
+/// filter that compares with `==`, and under `==` `2 == 2.0`: a probe for the
+/// int form must find a stored double form (and the reverse), or the index
+/// silently drops a row the filter accepts. [zfaCanonicalKeyText] keeps the
+/// int/double distinction for principal-key identity, where it is deliberate;
+/// every other component form is already coarser than `==` (lists and maps
+/// compare structurally), so only numerics need the normalization here.
+String _zfaIndexComponentText(Object? value) {
+  if (value is int) return 'i$value';
+  if (value is double) {
+    // A non-finite double has no canonical form: hand it to
+    // [zfaCanonicalKeyText] so the refusal stays the one typed failure.
+    if (!value.isFinite) return zfaCanonicalKeyText(value);
+    // `0.0`, `-0.0` and `0` are one equality class; the integral text is the
+    // int form so both numeric types agree.
+    if (value == 0) return 'i0';
+    if (value == value.truncateToDouble()) {
+      return 'i${value.toStringAsFixed(0)}';
+    }
+    return 'd$value';
+  }
+  return zfaCanonicalKeyText(value);
+}
 
 /// The text every tuple beginning with [values] starts with.
 String zfaIndexPrefixKey(List<Object?> values) =>
@@ -153,14 +179,17 @@ final class ZfaQueryPlan<T extends ZorphyEntityBase> {
   /// How selective this plan is; the planner keeps the highest score.
   ///
   /// The kind dominates (a full equality beats a prefix beats a range), then
-  /// the number of constrained components, then uniqueness.
+  /// the number of constrained components, then uniqueness. A scan scores 0:
+  /// the scan constructor is public, so this cannot assume an index.
   int get score {
+    final used = index;
+    if (used == null) return 0;
     final base = switch (kind!) {
       ZfaIndexPlanKind.equality => 300,
       ZfaIndexPlanKind.prefix => 200,
       ZfaIndexPlanKind.range => 100,
     };
-    return base + values.length * 10 + (index!.unique ? 1 : 0);
+    return base + values.length * 10 + (used.unique ? 1 : 0);
   }
 
   /// A one-line account of the plan, naming the index or stating the scan.

@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/src/durable/store/zfa_index.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'fixtures.dart';
@@ -89,9 +90,29 @@ void main() {
       final index = compositeIndex();
       final entity = product('p1', name: 'A', price: 2);
       expect(index.valuesOf(entity), <Object?>['A', 2.0]);
+      expect(index.tupleOf(entity), zfaIndexTupleKey(index.valuesOf(entity)));
+    });
+
+    test('numeric components share one namespace, matching ==', () {
+      // The index is a candidate NARROW for a filter that compares with `==`,
+      // so it must never be FINER than that comparison: `2 == 2.0` holds, and
+      // an equality plan probing the int text would drop a stored double row.
+      expect(zfaIndexTupleKey(<Object?>[2]), zfaIndexTupleKey(<Object?>[2.0]));
+      expect(zfaIndexTupleKey(<Object?>[-0.0]), zfaIndexTupleKey(<Object?>[0]));
       expect(
-        index.tupleOf(entity),
-        '${zfaCanonicalKeyText('A')}\u0000${zfaCanonicalKeyText(2.0)}',
+        zfaIndexTupleKey(<Object?>[2]),
+        isNot(zfaIndexTupleKey(<Object?>[2.5])),
+        reason: 'a non-integral double is not equal to any int',
+      );
+      expect(
+        zfaIndexTupleKey(<Object?>[2]),
+        isNot(zfaIndexTupleKey(<Object?>['2'])),
+        reason: 'the numeric namespace must not swallow a string',
+      );
+      expect(
+        () => zfaIndexTupleKey(<Object?>[double.nan]),
+        throwsA(isA<AppFailure>()),
+        reason: 'a non-finite double still has no canonical form',
       );
     });
   });
@@ -104,6 +125,13 @@ void main() {
       expect(query.plan.isScan, isTrue);
       expect(query.plan.describe(), 'scan');
       expect(query.plan.toString(), 'scan');
+    });
+
+    test('a scan plan scores 0 instead of throwing', () {
+      // The scan constructor is public, so `score` cannot assume an index.
+      final scan = ZfaQueryPlan<Product>.scan(ProductDescriptor.instance);
+      expect(scan.isScan, isTrue);
+      expect(scan.score, 0);
     });
 
     test('a filter over a descriptor with no indexes is a scan', () {
@@ -353,6 +381,31 @@ void main() {
       );
     });
 
+    test('an equality probe of the other numeric type finds the row', () {
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      final priceStore = newStore(priceDescriptor.indexes);
+      final stored = product('p1', price: 2.0);
+      priceStore.upsert<Product>(priceDescriptor, stored);
+      // The filter compares with `==` (2 == 2.0), so the index probe must too.
+      final filter = ZorphyEquals<Product, Object?>(
+        ProductFields.price.asObject,
+        2,
+      );
+      expect(
+        priceStore.query<Product>(priceDescriptor).where(filter).all(),
+        <Product>[stored],
+      );
+      expect(
+        priceStore
+            .query<Product>(priceDescriptor)
+            .where(ProductFields.price.equals(2.0))
+            .all(),
+        <Product>[stored],
+      );
+    });
+
     test('re-upserting the same key moves its tuple', () {
       indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
       indexed.upsert<Product>(descriptor, product('p1', name: 'B'));
@@ -462,6 +515,174 @@ void main() {
             .where(ProductFields.name.equals('B'))
             .all(),
         isEmpty,
+      );
+    });
+
+    test('a refused index value leaves the row unwritten and un-notified', () {
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      final store = newStore(priceDescriptor.indexes);
+      expect(
+        () => store.upsert<Product>(
+          priceDescriptor,
+          product('p1', price: double.nan),
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(
+        store.read<Product>(priceDescriptor, 'p1'),
+        isNull,
+        reason: 'a refused value must not leave the row stored',
+      );
+      expect(store.revision, 0, reason: 'nothing was applied or notified');
+    });
+
+    test('a refused patched index value leaves the row and revision', () {
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      final store = newStore(priceDescriptor.indexes);
+      final original = product('p1', price: 1.0);
+      store.upsert<Product>(priceDescriptor, original);
+      final revision = store.revision;
+      expect(
+        () => store.patch<Product>(
+          priceDescriptor,
+          'p1',
+          const ProductPatch(<String, Object?>{'price': double.nan}),
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(
+        store.read<Product>(priceDescriptor, 'p1'),
+        original,
+        reason: 'a refused patch must not leave the row written',
+      );
+      expect(store.revision, revision, reason: 'nothing was notified');
+    });
+
+    test('a batch that fails mid-apply does not flush its touches later', () {
+      final two = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIndex(),
+        priceIndex(),
+      ]);
+      final store = newStore(two.indexes);
+      final plan = store
+          .query<Product>(two)
+          .where(ProductFields.name.equals('A'))
+          .plan;
+      final runs = track(() => store.watchPlan(plan));
+      expect(runs.count, 1);
+      expect(
+        () => store.batch((batch) {
+          batch.upsert<Product>(two, product('p1', name: 'A', price: 1.0));
+          batch.upsert<Product>(
+            two,
+            product('p2', name: 'B', price: double.nan),
+          );
+        }),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(runs.count, 1, reason: 'a failed batch notifies nothing');
+      store.upsert<Product>(two, product('p3', name: 'C', price: 2.0));
+      expect(
+        runs.count,
+        1,
+        reason:
+            'touches queued by the failed batch must not flush later as '
+            'spurious notifications',
+      );
+    });
+
+    test('a descriptor hot-swapped to a different index set reconciles', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A', price: 1.0));
+      final priceDescriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      expect(
+        indexed
+            .query<Product>(priceDescriptor)
+            .where(ProductFields.price.equals(1.0))
+            .all(),
+        <Product>[product('p1', name: 'A', price: 1.0)],
+        reason: 'the cached handles must follow the descriptor declarations',
+      );
+    });
+
+    test('an unchanged index set is not rebuilt on every mutation', () {
+      final calls = <int>[0];
+      final counting = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          countingNameField(calls).asObject,
+        ],
+      );
+      final countingDescriptor = IndexedProductDescriptor(
+        <ZfaStoreIndex<Product>>[counting],
+      );
+      final store = newStore(<ZfaStoreIndex<Product>>[counting]);
+      store.upsert<Product>(countingDescriptor, product('p1', name: 'A'));
+      calls[0] = 0;
+      store.upsert<Product>(countingDescriptor, product('p2', name: 'B'));
+      expect(
+        calls[0],
+        2,
+        reason:
+            'only the new row is canonicalized (validate + record); a '
+            'rebuild would re-read the stored row too',
+      );
+    });
+
+    test('a descriptor hot-swapped to a superset reconciles', () {
+      final name = nameIndex();
+      final narrow = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[name]);
+      final store = newStore(narrow.indexes);
+      store.upsert<Product>(narrow, product('p1', name: 'A', price: 1.0));
+      final wider = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIndex(),
+        priceIndex(),
+      ]);
+      expect(
+        store
+            .query<Product>(wider)
+            .where(ProductFields.price.equals(1.0))
+            .all(),
+        hasLength(1),
+        reason: 'a length-only difference must still rebuild the handles',
+      );
+    });
+
+    test('a descriptor hot-swapped to no indexes drops the handles', () {
+      final calls = <int>[0];
+      final counting = ZfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          countingNameField(calls).asObject,
+        ],
+      );
+      final indexedDescriptor = IndexedProductDescriptor(
+        <ZfaStoreIndex<Product>>[counting],
+      );
+      final store = newStore(indexedDescriptor.indexes);
+      store.upsert<Product>(indexedDescriptor, product('p1', name: 'A'));
+      calls[0] = 0;
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p2', name: 'B'),
+      );
+      expect(
+        calls[0],
+        0,
+        reason: 'a descriptor declaring no index maintains none',
+      );
+      expect(
+        store
+            .query<Product>(indexedDescriptor)
+            .where(ProductFields.name.equals('B'))
+            .all(),
+        hasLength(1),
+        reason:
+            'swapping the index back repopulates from the stored rows '
+            'instead of reusing handles that missed the plain writes',
       );
     });
 
