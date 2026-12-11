@@ -315,14 +315,18 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
     final limit = _limit;
     if (limit == 0) return 0;
     final offset = _offset;
-    var matched = 0;
+    var counted = 0;
+    var skipped = 0;
     for (final entity in candidates) {
       if (!_matches(entity)) continue;
-      matched++;
-      if (limit != null && matched >= offset + limit) break;
+      if (skipped < offset) {
+        skipped++;
+        continue;
+      }
+      counted++;
+      if (limit != null && counted >= limit) break;
     }
-    final windowed = matched - offset;
-    return windowed < 0 ? 0 : windowed;
+    return counted;
   }
 
   bool _existsOf(Iterable<T> candidates) {
