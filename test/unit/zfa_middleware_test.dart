@@ -105,8 +105,8 @@ final class _Sent {
 }
 
 /// The typed failure of an [Err], or `null` for an [Ok].
-AppFailure? _failureOf(Result<Object?, AppFailure> result) =>
-    result.fold((_) => null, (failure) => failure);
+AppFailure? _failureOf(Result<ZfaReactionRun, AppFailure> result) =>
+    result.fold((run) => run.failure, (failure) => failure);
 
 /// A top-level int→int identity, so the unmodifiable-view test can build a
 /// reaction literal without registering one on the bus.
@@ -345,7 +345,11 @@ void main() {
       );
 
       expect(visited, <Object?>[1, 'next:11']);
-      expect(result, Ok<Object?, AppFailure>('next:11'));
+      final report = result.valueOrNull!;
+      expect(report.output, 'next:11');
+      expect(report.failure, isNull);
+      expect(report.fired, hasLength(2));
+      expect(report.fired.last.reactionId, 'reaction-0');
     });
 
     test('stops when no reaction matches the handler output', () async {
@@ -358,7 +362,7 @@ void main() {
         handler: (input, _) async => Result<Object?, AppFailure>.ok(input),
       );
 
-      expect(result, Ok<Object?, AppFailure>(1));
+      expect(result.valueOrNull!.output, 1);
     });
 
     test(
@@ -374,7 +378,12 @@ void main() {
           handler: (_, _) async => Result<Object?, AppFailure>.err(failure),
         );
 
-        expect(result, Err<Object?, AppFailure>(failure));
+        final report = result.valueOrNull!;
+        expect(report.failure, same(failure));
+        expect(report.failedIntent, 1);
+        expect(report.failedHop, isNotNull);
+        expect(report.failedHop!.intent, 1);
+        expect(report.failedHop!.failure, same(failure));
       },
     );
 
@@ -406,7 +415,7 @@ void main() {
       );
 
       expect(visited, <Object?>[_Import, _CheckPrice, _Notify]);
-      expect(result, Ok<Object?, AppFailure>(const _Sent('order-1', 9.99)));
+      expect(result.valueOrNull!.output, const _Sent('order-1', 9.99));
     });
   });
 
@@ -444,6 +453,14 @@ void main() {
         isA<PolicyDeniedFailure>()
             .having((f) => f.code, 'code', 'reaction.cycle')
             .having((f) => f.message, 'message', contains('reaction-0')),
+      );
+      final report = result.valueOrNull!;
+      expect(report.failure, same(_failureOf(result)));
+      expect(report.fired, hasLength(2), reason: 'both hops are reported');
+      expect(
+        report.failedHop,
+        isNull,
+        reason: 'the guard refused the next hop',
       );
     });
 
@@ -483,6 +500,9 @@ void main() {
           'reaction.cycleDepth',
         ),
       );
+      final report = result.valueOrNull!;
+      expect(report.failure, same(_failureOf(result)));
+      expect(report.fired, hasLength(2));
     });
 
     test('rejects a depth guard below one hop', () {
@@ -528,7 +548,7 @@ void main() {
         0,
         'hop',
       ], reason: 'one hop is allowed at the guard, then the chain ends');
-      expect(result, Ok<Object?, AppFailure>('hop'));
+      expect(result.valueOrNull!.output, 'hop');
     });
 
     test('a terminating recursion is not a cycle', () async {
@@ -549,7 +569,7 @@ void main() {
         },
       );
 
-      expect(result, Ok<Object?, AppFailure>('last:3'));
+      expect(result.valueOrNull!.output, 'last:3');
     });
   });
 

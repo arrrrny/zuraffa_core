@@ -113,6 +113,28 @@ void main() {
       },
     );
 
+    test('the jitter seed is pinned: identical on the VM and on the web', () {
+      // A golden value, not a range. The seed arithmetic must stay inside
+      // dart2js's exact-integer range: `task-b`'s seed has the top bit set,
+      // the case a plain `hash * prime` rounds on the web. Measured under
+      // node 22 against dart2js: both samples answer the same seed there as
+      // on the VM, so a change that breaks the cross-platform claim fails
+      // here instead of drifting silently.
+      final policy = ZfaTaskRetryPolicy(
+        maxAttempts: 3,
+        backoff: (_) => const Duration(seconds: 10),
+        jitter: 0.5,
+      );
+      expect(
+        policy.delayFor(attempt: 1, taskId: 'task-a'),
+        const Duration(microseconds: 5906248),
+      );
+      expect(
+        policy.delayFor(attempt: 1, taskId: 'task-b'),
+        const Duration(microseconds: 12780488),
+      );
+    });
+
     test('a zero base delay is never jittered into a wait', () {
       final policy = ZfaTaskRetryPolicy(
         maxAttempts: 3,

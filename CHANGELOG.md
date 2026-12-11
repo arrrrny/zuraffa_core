@@ -1,5 +1,13 @@
 ## Unreleased
 
+### Breaking
+
+- **`ZfaClock` gains `sleep(Duration)` (#241).** The kernel clock seam now
+  waits out a retry backoff: a real clock delays, and a `ZfaVirtualClock`
+  advances simulated time instead. `ZfaClock` is exported from `runtime.dart`,
+  so every external implementer must add the member (`Future.delayed` is the
+  usual default). This lands on the `8.0.0-dev` line, where a breaking change
+  is allowed.
 - **`ZfaStoreAdapter` gained `batch(...)`, a breaking change for external
   implementers (#243).** Every implementer must now provide it: the staged
   `ZfaStoreBatch` commits as one change and answers the
@@ -9,6 +17,16 @@
   the reported set and cannot mutate it.
 
 ## 8.0.0-dev.23
+
+- **`ZfaQuery` can bound and summarize its result (#237).** `limit` /
+  `offset` window a query and `after` is a keyset cursor on its effective
+  order, so rows upserted between pages cannot shift the window. A query
+  that applies an order gets the principal key appended as the final
+  tiebreaker (`sortKeys` names it), and a limited query keeps a bounded
+  top-k instead of sorting every candidate. `firstOrNull`, `count` and
+  `exists` answer without building an ordered result list, with
+  `watchFirst` / `watchCount` / `watchExists` as their reactive forms; with
+  an index plan they answer from the index's candidates.
 
 - **A retryable durable task failure retries instead of compensating (#240).**
   `ZfaTaskRunner` re-publishes the task under a new lease when the failure is
@@ -122,8 +140,6 @@
   whose purpose is to free starved concurrency slots had itself been starved.
   `test/release/workflow_cron_test.dart` now fails on any cron that is not five
   fields, naming the file, line and expression.
-
-## Unreleased
 
 ## 8.0.0-dev.16
 

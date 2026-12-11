@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -361,6 +363,9 @@ void main() {
         reason: 'the stale value is served first',
       );
       expect(calls, 2, reason: 'revalidation ran the handler');
+      // The refresh is unawaited, so let its microtasks settle before the
+      // next read observes the refreshed entry.
+      await pumpEventQueue();
 
       // The revalidation refreshed the cache, so the next read serves v2.
       final refreshed = await pipeline.run(
@@ -431,6 +436,233 @@ void main() {
         reason: 'beyond maxAge the value is reloaded, not served stale',
       );
       expect(calls, 2);
+    });
+
+    test(
+      'expiry follows the context clock when no clock is injected',
+      () async {
+        final clock = ZfaVirtualClock(0);
+        final context = ZfaContext.root(clock: clock);
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            ZfaStoreCacheMiddleware<String, String>(
+              policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+              decode: _okDecoder,
+            ),
+          ],
+        );
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext ctx,
+        ) {
+          calls++;
+          return _handler('v')(input, ctx);
+        }
+
+        await pipeline.run('a', context, handler: handler);
+        await pipeline.run('a', context, handler: handler);
+        expect(calls, 1, reason: 'the entry is fresh under the virtual clock');
+
+        clock.advance(const Duration(seconds: 11));
+        await pipeline.run('a', context, handler: handler);
+        expect(calls, 2, reason: 'the virtual clock expired the entry');
+      },
+    );
+
+    test(
+      'staleWhileRevalidate returns stale without awaiting the refresh',
+      () async {
+        final clock = ZfaVirtualClock(0);
+        final context = ZfaContext.root(clock: clock);
+        final refresh = Completer<Result<String, AppFailure>>();
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            ZfaStoreCacheMiddleware<String, String>(
+              policy: CachePolicy.staleWhileRevalidate(
+                maxAge: const Duration(seconds: 10),
+              ),
+              decode: _okDecoder,
+            ),
+          ],
+        );
+
+        Future<Result<String, AppFailure>> load(
+          String input,
+          ZfaContext ctx,
+        ) async => Result<String, AppFailure>.ok('v1:$input');
+
+        await pipeline.run('a', context, handler: load);
+
+        Future<Result<String, AppFailure>> slow(String _, ZfaContext _) =>
+            refresh.future;
+
+        final stale = await pipeline
+            .run('a', context, handler: slow)
+            .timeout(const Duration(seconds: 1));
+        expect(stale, Ok<String, AppFailure>('v1:a'));
+
+        refresh.complete(Ok<String, AppFailure>('v2:a'));
+        await pumpEventQueue();
+
+        final refreshed = await pipeline.run('a', context, handler: load);
+        expect(
+          refreshed,
+          Ok<String, AppFailure>('v2:a'),
+          reason: 'the refresh result replaced the cached entry',
+        );
+      },
+    );
+
+    test('staleWhileRevalidate swallows a throwing refresh', () async {
+      final clock = ZfaVirtualClock(0);
+      final context = ZfaContext.root(clock: clock);
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> load(
+        String input,
+        ZfaContext ctx,
+      ) async => Result<String, AppFailure>.ok('v1:$input');
+
+      await pipeline.run('a', context, handler: load);
+
+      Future<Result<String, AppFailure>> boom(String _, ZfaContext _) async {
+        throw StateError('refresh boom');
+      }
+
+      final stale = await pipeline.run('a', context, handler: boom);
+      expect(stale, Ok<String, AppFailure>('v1:a'));
+      // An uncaught refresh error would surface here as a zone error.
+      await pumpEventQueue();
+    });
+
+    test('staleWhileRevalidate coalesces concurrent refreshes per key', () async {
+      final clock = ZfaVirtualClock(0);
+      final context = ZfaContext.root(clock: clock);
+      final refresh = Completer<Result<String, AppFailure>>();
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> load(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        return Result<String, AppFailure>.ok('v$calls:$input');
+      }
+
+      await pipeline.run('a', context, handler: load);
+
+      Future<Result<String, AppFailure>> slow(String _, ZfaContext _) {
+        calls++;
+        return refresh.future;
+      }
+
+      // Two stale reads while the refresh is in flight: one refresh, not two.
+      await pipeline.run('a', context, handler: slow);
+      await pipeline.run('a', context, handler: slow);
+      expect(calls, 2, reason: 'one in-flight refresh per key');
+
+      refresh.complete(Ok<String, AppFailure>('fresh:a'));
+      await pumpEventQueue();
+
+      // The slot is released once the refresh completes, so a later stale read
+      // revalidates again.
+      await pipeline.run('a', context, handler: slow);
+      expect(calls, 3, reason: 'the completed refresh released the key');
+    });
+
+    test(
+      'staleWhileRevalidate reports a refresh failure to the hook',
+      () async {
+        final clock = ZfaVirtualClock(0);
+        final context = ZfaContext.root(clock: clock);
+        final failures = <Object>[];
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            ZfaStoreCacheMiddleware<String, String>(
+              policy: CachePolicy.staleWhileRevalidate(
+                maxAge: const Duration(seconds: 10),
+              ),
+              decode: _okDecoder,
+              onRefreshError: (error, stack) {
+                failures.add(error);
+                expect(stack, isA<StackTrace>());
+              },
+            ),
+          ],
+        );
+
+        Future<Result<String, AppFailure>> load(
+          String input,
+          ZfaContext ctx,
+        ) async => Result<String, AppFailure>.ok('v1:$input');
+
+        await pipeline.run('a', context, handler: load);
+
+        Future<Result<String, AppFailure>> boom(String _, ZfaContext _) async {
+          throw StateError('refresh boom');
+        }
+
+        final stale = await pipeline.run('a', context, handler: boom);
+        expect(stale, Ok<String, AppFailure>('v1:a'));
+        await pumpEventQueue();
+
+        expect(failures.single, isA<StateError>());
+      },
+    );
+
+    test('staleWhileRevalidate reports a synchronous refresh throw', () async {
+      final clock = ZfaVirtualClock(0);
+      final context = ZfaContext.root(clock: clock);
+      final failures = <Object>[];
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+            onRefreshError: (error, stack) => failures.add(error),
+          ),
+        ],
+      );
+
+      Future<Result<String, AppFailure>> load(
+        String input,
+        ZfaContext ctx,
+      ) async => Result<String, AppFailure>.ok('v1:$input');
+
+      await pipeline.run('a', context, handler: load);
+
+      Future<Result<String, AppFailure>> boom(String _, ZfaContext _) {
+        throw StateError('sync boom');
+      }
+
+      final stale = await pipeline.run('a', context, handler: boom);
+      expect(stale, Ok<String, AppFailure>('v1:a'));
+      await pumpEventQueue();
+
+      expect(failures.single, isA<StateError>());
     });
   });
 }

@@ -38,6 +38,7 @@
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/durable/canonical_json.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
+    <file>lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart</file>
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_document.dart</file>
@@ -75,6 +76,7 @@
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_bus.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart</file>
     <file>lib/src/runtime/plugin/zfa_plugin_contract.dart</file>
     <file>lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart</file>
     <file>lib/src/runtime/proof/zfa_deep_equals.dart</file>
@@ -109,17 +111,6 @@
     <file>lib/zuraffa_core.dart</file>
   </files>
   <exclude>
-    <!--
-      Equivalent mutant (ZFC-017): in ZfaReactionBus.run the depth guard is
-      `fired.length >= maxCascadeDepth`. `fired` starts empty and grows by
-      exactly one hop per iteration, so `fired.length` takes every integer
-      0,1,2,… and first reaches `maxCascadeDepth` on the very iteration the
-      `>=` guard fires. The `>=`→`==` mutant therefore halts on the identical
-      iteration for every input — no test can distinguish it. Excluded with
-      this proof rather than left as a permanent survivor; the `>` mutant is
-      still killed (the "outruns maxCascadeDepth" test pins calls==2).
-    -->
-    <regex pattern="fired\.length &gt;= maxCascadeDepth"/>
     <!--
       Equivalent mutant (ZFC-017): the regex-based `function.arg4` mutator
       matches a 4-argument call and rewrites the 4th argument, but for the

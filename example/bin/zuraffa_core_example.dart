@@ -251,6 +251,7 @@ void _resultAndFailure() {
     AppFailure.notFound(message: 'nf'),
     AppFailure.policyDenied(message: 'pd'),
     AppFailure.storage(message: 's'),
+    AppFailure.syncCursorRejected(message: 'sc'),
     AppFailure.unexpected(message: 'u'),
   ];
   final retryable = <bool>[];
@@ -265,6 +266,7 @@ void _resultAndFailure() {
       CancelledFailure() ||
       NotFoundFailure() ||
       PolicyDeniedFailure() ||
+      SyncCursorRejectedFailure() ||
       UnexpectedFailure() ||
       CompositeAbortFailure() => false,
     });
@@ -1045,7 +1047,12 @@ Future<void> _reactionBus() async {
       return Result<Object?, AppFailure>.ok(hops == 1 ? 'done' : 42);
     },
   );
-  _check(result is Ok<Object?, AppFailure>, 'reaction ok');
+  // `run` answers a report, not the terminal output: a chain that fails still
+  // answers `Ok`, carrying the failure on `run.failure` (zuraffa_core#241).
+  _check(result is Ok<ZfaReactionRun, AppFailure>, 'reaction ok');
+  final run = result.valueOrNull!;
+  _check(!run.hasFailure, 'a matching chain reports no failure');
+  _check(run.fired.length == 2, 'the report counts the hops it dispatched');
   _check(seen.length == 2, 'chain ends when no reaction matches');
 
   // Cycle detection. `LoadPriceIntent` has no `==`, so a self-emitting reaction
@@ -1058,11 +1065,11 @@ Future<void> _reactionBus() async {
     ZfaContext.root(),
     handler: (intent, _) async => Result<Object?, AppFailure>.ok('same'),
   );
+  final cycleReport = looped.valueOrNull!;
+  _check(cycleReport.hasFailure, 'a halted cycle is a failed run');
   _check(
-    looped.fold(
-      (_) => false,
-      (f) => f is PolicyDeniedFailure && f.code == 'reaction.cycle',
-    ),
+    cycleReport.failure is PolicyDeniedFailure &&
+        cycleReport.failure!.code == 'reaction.cycle',
     'cycle → reaction.cycle',
   );
 
@@ -1081,11 +1088,10 @@ Future<void> _reactionBus() async {
     ZfaContext.root(),
     handler: (intent, _) async => Result<Object?, AppFailure>.ok('x'),
   );
+  final depthReport = tooDeep.valueOrNull!;
   _check(
-    tooDeep.fold(
-      (_) => false,
-      (f) => f is PolicyDeniedFailure && f.code == 'reaction.cycleDepth',
-    ),
+    depthReport.failure is PolicyDeniedFailure &&
+        depthReport.failure!.code == 'reaction.cycleDepth',
     'depth → reaction.cycleDepth',
   );
 }

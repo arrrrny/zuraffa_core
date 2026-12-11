@@ -137,6 +137,11 @@ final class _FlakyStorage implements ZfaTaskStorage {
   int loadCalls = 0;
   final List<int> renewedExpiries = <int>[];
 
+  /// The deadline each acquisition proposed, before any renewal overwrites it:
+  /// the acquisition is what publishes ownership, so its deadline is the one
+  /// that decides whether a second runner may enter.
+  final List<int> acquiredExpiries = <int>[];
+
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
 
@@ -151,8 +156,10 @@ final class _FlakyStorage implements ZfaTaskStorage {
   }
 
   @override
-  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
-      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) {
+    acquiredExpiries.add(candidate.leaseExpiresAtMillis);
+    return _inner.tryAcquire(candidate, nowMillis: nowMillis);
+  }
 
   @override
   Future<bool> renewLease({
@@ -504,6 +511,31 @@ void main() {
       expect(failures.single.code, 'task_lease_contention');
       expect(failures.single.isRetryable, isTrue);
       expect(outcomes.where((outcome) => outcome.isOk), hasLength(1));
+    });
+
+    test('an acquired lease expires one leaseDuration after now', () async {
+      // The deadline the acquisition publishes is what every other runner
+      // reads to decide whether the task is live: `now + leaseDuration`, never
+      // `now - leaseDuration`, which would announce an already-expired lease
+      // and let a second runner own the task while phase 0 is still running.
+      final storage = _FlakyStorage(InMemoryTaskStorage());
+      final clock = ZfaVirtualClock(11);
+      final task = _task('lease-span', <ZfaTaskPhase<Object?, Object?>>[
+        _phase('only', body: (_) async => const Ok<Object?, AppFailure>(1)),
+      ]);
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        ownerId: _ownerA,
+        leaseDuration: const Duration(seconds: 45),
+      );
+
+      final outcome = await runner.runOrResume(
+        task,
+        ZfaContext.root(clock: clock),
+      );
+
+      expect(outcome.isOk, isTrue);
+      expect(storage.acquiredExpiries, <int>[clock.nowMillis + 45000]);
     });
 
     test(

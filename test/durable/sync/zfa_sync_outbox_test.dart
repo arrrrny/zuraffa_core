@@ -279,6 +279,50 @@ void main() {
       expect(await outbox.isEmpty, isTrue);
     });
 
+    test('an empty patch enqueues nothing and notifies no listener', () async {
+      final outbox = newOutbox();
+      var notified = 0;
+      outbox.onEnqueued(() => notified++);
+
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{}),
+        requestId: 'req-1',
+      );
+
+      expect(await outbox.pendingCount, 0);
+      expect(notified, 0, reason: 'a no-op enqueue must not wake a drainer');
+    });
+
+    test(
+      'an empty patch never rewrites a queued entry or renotifies',
+      () async {
+        final outbox = newOutbox();
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        );
+        var notified = 0;
+        outbox.onEnqueued(() => notified++);
+
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{}),
+          requestId: 'req-2',
+        );
+
+        expect(notified, 0);
+        expect(await outbox.pendingCount, 1);
+        final flushed = await outbox.flush(const <String, ZorphyPatch<Doc>>{});
+        final merged = flushed.fold(
+          (tick) => tick.pushed,
+          (f) => fail('expected flush Ok, got $f'),
+        );
+        expect(merged['d1']!.toWire(), <String, Object?>{'title': 'A'});
+      },
+    );
+
     test('retire keeps an entry an enqueue recomposed after resolve read it '
         '(ZFC-C1, #153)', () async {
       final storage = InMemoryOutboxStorage();
@@ -614,6 +658,37 @@ void main() {
       // Retiring the drain leaves exactly the conflicting key queued.
       await outbox.retire(drain);
       expect(await outbox.pendingKeys, <String>['d3']);
+    });
+
+    test('retire answers whether every drained entry was retired', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+      final drain = (await outbox.resolve(<String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+
+      // An enqueue composes onto the drained entry while its push is in
+      // flight: it keeps the entry id but carries an edit the push did not,
+      // so the retire must leave it pending and answer false.
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'B'}),
+        requestId: 'req-2',
+      );
+      expect(await outbox.retire(drain), isFalse);
+      expect(await outbox.pendingCount, 1);
+
+      // A drain whose entries were already delivered retires as a no-op: an
+      // id absent from the pending set is not a mid-push edit.
+      final second = (await outbox.resolve(<String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+      expect(await outbox.retire(second), isTrue);
+      expect(await outbox.retire(second), isTrue);
+      expect(await outbox.pendingCount, 0);
     });
 
     test(
@@ -1152,6 +1227,12 @@ final class LateEnqueueStorage implements ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A [ZfaOutboxStorage] that counts the calls an enqueue makes, so the cost of
@@ -1232,6 +1313,12 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A codec whose [decodePatch] always fails at the boundary, so the outbox's

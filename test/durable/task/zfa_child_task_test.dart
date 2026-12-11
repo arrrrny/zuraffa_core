@@ -14,6 +14,7 @@ ZfaTask<int, int> _child({
   required String childKey,
   required List<String> executed,
   bool Function()? failWork,
+  ZfaTaskRetryPolicy? retryPolicy,
 }) => ZfaTask<int, int>(
   name: 'Child',
   version: 1,
@@ -23,6 +24,7 @@ ZfaTask<int, int> _child({
   extractIdentity: (input) => <String, Object?>{'n': input},
   encodeInitialInput: (input) => <String, Object?>{'n': input},
   decodeFinalOutput: (wire) => wire['n']! as int,
+  retryPolicy: retryPolicy,
   phases: <ZfaTaskPhase<Object?, Object?>>[
     ZfaTaskPhase<int, int>(
       name: 'work',
@@ -107,6 +109,41 @@ void main() {
       );
     });
 
+    test('a refused child key names the exact rule it breaks', () {
+      // The message is the whole diagnostic: a bare ArgumentError tells the
+      // caller nothing about which key shape is refused or why the id would be
+      // ambiguous, so the sentence itself is pinned rather than its type.
+      ZfaTask<int, int> half(String childKey) => ZfaTask<int, int>(
+        name: 'Half',
+        version: 1,
+        input: 1,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: const <ZfaTaskPhase<Object?, Object?>>[],
+        parentId: 'parent',
+        childKey: childKey,
+      );
+      Object? refusal(String childKey) {
+        try {
+          half(childKey);
+        } on ArgumentError catch (error) {
+          return error;
+        }
+        return fail('the constructor must refuse childKey "$childKey"');
+      }
+
+      expect(
+        (refusal('')! as ArgumentError).message,
+        'a child task needs a non-empty childKey',
+      );
+      expect(
+        (refusal('a/b')! as ArgumentError).message,
+        'must not contain "/": the child id is "<parentId>/<childKey>" and '
+        'a slash makes it ambiguous with a nested child',
+      );
+    });
+
     test(
       'a child key containing "/" is refused, not silently ambiguous',
       () async {
@@ -152,6 +189,13 @@ void main() {
 
         expect(outcomes.single.result.isErr, isTrue);
         expect(outcomes.single.result.errorOrNull!.code, 'child_key_invalid');
+        expect(
+          outcomes.single.result.errorOrNull!.message,
+          'Child record "Parent@v1#{}/a/b" carries childKey "a/b", which is '
+          'not one id segment '
+          '--> fix: use a childKey without "/" so a nested child cannot '
+          'share the record.',
+        );
       },
     );
 
@@ -693,6 +737,218 @@ void main() {
           outcomes.single.result.errorOrNull!.code,
           'unregistered_durable_child_task',
         );
+      },
+    );
+  });
+
+  group('a child parked by its own retry', () {
+    /// A no-retry parent with one fan-out phase over one retrying child: the
+    /// child fails its first attempt retryably, so it parks.
+    ({
+      ZfaTaskRunner runner,
+      ZfaTask<int, int> parent,
+      ZfaVirtualClock clock,
+      InMemoryTaskStorage storage,
+      List<String> executed,
+      List<String> compensated,
+      String Function() childId,
+    })
+    harness({bool fenceParentOnPark = false}) {
+      final storage = InMemoryTaskStorage();
+      final clock = ZfaVirtualClock(1000);
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final executed = <String>[];
+      final compensated = <String>[];
+      var childCalls = 0;
+      var childId = '';
+
+      final parent = ZfaTask<int, int>(
+        name: 'ParentWaitsForChild',
+        version: 1,
+        input: 5,
+        extractIdentity: (input) => <String, Object?>{'n': input},
+        encodeInitialInput: (input) => <String, Object?>{'n': input},
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<int, int>(
+            name: 'fanOut',
+            decodeInput: (wire) => wire['n']! as int,
+            encodeInput: (input) => <String, Object?>{'n': input},
+            decodeOutput: (wire) => wire['n']! as int,
+            encodeOutput: (output) => <String, Object?>{'n': output},
+            execute: (input, runtime) async {
+              childId = '${runtime.taskId}/seller-1';
+              final result = await runtime.childTask<int, int>(
+                childKey: 'seller-1',
+                build: (parentId, childKey) => _child(
+                  n: input,
+                  parentId: parentId,
+                  childKey: childKey,
+                  executed: executed,
+                  retryPolicy: ZfaTaskRetryPolicy.linear(
+                    maxAttempts: 3,
+                    retryBackoff: const Duration(seconds: 1),
+                  ),
+                  failWork: () => ++childCalls == 1,
+                ),
+              );
+              // Settle the parent out from under the run: its parked-child
+              // write is then fenced off and must be reported, not swallowed.
+              if (fenceParentOnPark) {
+                final parent = await storage.loadTask(runtime.taskId);
+                await storage.upsertTask(
+                  parent!.copyWith(ownerId: 'another-owner'),
+                );
+              }
+              return result;
+            },
+            compensate: (output, runtime) async {
+              compensated.add('fanOut:$output');
+              return const Ok<void, AppFailure>(null);
+            },
+          ),
+        ],
+      );
+
+      return (
+        runner: runner,
+        parent: parent,
+        clock: clock,
+        storage: storage,
+        executed: executed,
+        compensated: compensated,
+        childId: () => childId,
+      );
+    }
+
+    test('suspends the parent instead of failing it', () async {
+      final fixture = harness();
+      final context = ZfaContext.root(clock: fixture.clock);
+
+      final first = await fixture.runner.runOrResume(fixture.parent, context);
+      expect(first.isErr, isTrue);
+
+      final childId = fixture.childId();
+      final parkedChild = (await fixture.storage.loadTask(childId))!;
+      final parkedParent = (await fixture.storage.loadTask(
+        fixture.parent.taskId,
+      ))!;
+      expect(parkedChild.status, ZfaTaskStatus.waiting);
+      expect(parkedChild.attemptCount, 1);
+      expect(parkedParent.status, ZfaTaskStatus.waiting);
+      expect(
+        parkedParent.attemptCount,
+        0,
+        reason: 'the child owns its retry budget, so the parent spends none',
+      );
+      expect(
+        parkedParent.nextAttemptAtMillis,
+        parkedChild.nextAttemptAtMillis,
+        reason: 'the parent wakes exactly when the child is due',
+      );
+      expect(
+        parkedParent.updatedAtMillis,
+        fixture.clock.nowMillis,
+        reason: 'the park is stamped with the clock the wait was decided at',
+      );
+      expect(
+        fixture.compensated,
+        isEmpty,
+        reason: 'a parent is not rolled back while its child is scheduled',
+      );
+
+      // The child's own retry now runs and succeeds; the parent resumes with it.
+      fixture.clock.advance(const Duration(seconds: 1));
+      final second = await fixture.runner.runOrResume(fixture.parent, context);
+      expect(second.valueOrNull, 10);
+      expect(
+        (await fixture.storage.loadTask(fixture.parent.taskId))!.status,
+        ZfaTaskStatus.completed,
+      );
+      expect(fixture.executed, <String>[childId, childId]);
+      expect(fixture.compensated, isEmpty);
+    });
+
+    test('a parked-child write fenced out reports the lost lease', () async {
+      final fixture = harness(fenceParentOnPark: true);
+      final context = ZfaContext.root(clock: fixture.clock);
+
+      final outcome = await fixture.runner.runOrResume(fixture.parent, context);
+
+      expect(outcome.errorOrNull?.code, 'task_lease_superseded');
+      expect(fixture.compensated, isEmpty);
+    });
+
+    test(
+      'a waiting child with no due instant wakes the parent at once',
+      () async {
+        final fixture = harness();
+        final context = ZfaContext.root(clock: fixture.clock);
+        final childId = '${fixture.parent.taskId}/seller-1';
+        // A seeded or migrated waiting record can carry no due instant while a
+        // live lease still holds it: the sweep resumes it, so the parent must
+        // wake immediately rather than park forever.
+        await fixture.storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            attemptCount: 1,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
+            taskId: childId,
+            taskName: 'Child',
+            taskVersion: 1,
+            status: ZfaTaskStatus.waiting,
+            initialWireInput: const <String, Object?>{'n': 5},
+            ownerId: 'other-owner',
+            leaseExpiresAtMillis: fixture.clock.nowMillis + 1000000,
+            parentId: fixture.parent.taskId,
+            childKey: 'seller-1',
+          ),
+        );
+
+        final outcome = await fixture.runner.runOrResume(
+          fixture.parent,
+          context,
+        );
+
+        expect(outcome.isErr, isTrue);
+        expect(fixture.executed, isEmpty);
+        final parent = (await fixture.storage.loadTask(fixture.parent.taskId))!;
+        expect(parent.status, ZfaTaskStatus.waiting);
+        expect(
+          parent.nextAttemptAtMillis,
+          fixture.clock.nowMillis,
+          reason: 'no due instant on the child means the parent wakes at once',
+        );
+      },
+    );
+
+    test(
+      'an early parent resume does not run the child before it is due',
+      () async {
+        final fixture = harness();
+        final context = ZfaContext.root(clock: fixture.clock);
+        await fixture.runner.runOrResume(fixture.parent, context);
+
+        final childId = fixture.childId();
+        final due = (await fixture.storage.loadTask(childId))!
+            .nextAttemptAtMillis;
+        expect(due, isNotNull);
+
+        // Halfway through the child's backoff: acquiring the parent must not
+        // acquire (and thereby run) the child.
+        fixture.clock.advance(const Duration(milliseconds: 500));
+        final early = await fixture.runner.runOrResume(fixture.parent, context);
+
+        expect(early.errorOrNull?.code, 'child_task_waiting');
+        expect(fixture.executed, hasLength(1));
+        expect(
+          (await fixture.storage.loadTask(childId))!.nextAttemptAtMillis,
+          due,
+          reason: 'the parent never acquires a child that is not due',
+        );
+        final parent = (await fixture.storage.loadTask(fixture.parent.taskId))!;
+        expect(parent.status, ZfaTaskStatus.waiting);
+        expect(parent.nextAttemptAtMillis, due);
       },
     );
   });
