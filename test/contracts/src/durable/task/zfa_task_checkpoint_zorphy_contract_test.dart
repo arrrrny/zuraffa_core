@@ -18,6 +18,9 @@ void main() {
         },
         ownerId: 'ownerId-alpha-5',
         leaseExpiresAtMillis: 106,
+        attemptCount: 109,
+        createdAtMillis: 112,
+        updatedAtMillis: 113,
       );
       final clone = ZfaTaskRecord.fromTrusted(
         taskId: 'taskId-alpha-0',
@@ -29,6 +32,9 @@ void main() {
         },
         ownerId: 'ownerId-alpha-5',
         leaseExpiresAtMillis: 106,
+        attemptCount: 109,
+        createdAtMillis: 112,
+        updatedAtMillis: 113,
       );
       expect(baseline, equals(clone));
       expect(clone, equals(baseline));
@@ -50,6 +56,9 @@ void main() {
         },
         ownerId: 'ownerId-alpha-0',
         leaseExpiresAtMillis: 100,
+        attemptCount: 100,
+        createdAtMillis: 100,
+        updatedAtMillis: 100,
       );
       expect(trusted, isA<ZfaTaskRecord>());
       final rendered = baseline.toString();
@@ -63,6 +72,11 @@ void main() {
       expect(rendered, contains('leaseExpiresAtMillis'));
       expect(rendered, contains('parentId'));
       expect(rendered, contains('childKey'));
+      expect(rendered, contains('attemptCount'));
+      expect(rendered, contains('nextAttemptAtMillis'));
+      expect(rendered, contains('lastFailure'));
+      expect(rendered, contains('createdAtMillis'));
+      expect(rendered, contains('updatedAtMillis'));
     });
     test('resolves every declared JSON pointer', () {
       final lensTaskId = ZfaTaskRecord.resolvePath('/taskId');
@@ -96,6 +110,23 @@ void main() {
       final lensChildKey = ZfaTaskRecord.resolvePath('/childKey');
       expect(lensChildKey, isNotNull);
       expect(lensChildKey!.path, equals('/childKey'));
+      final lensAttemptCount = ZfaTaskRecord.resolvePath('/attemptCount');
+      expect(lensAttemptCount, isNotNull);
+      expect(lensAttemptCount!.path, equals('/attemptCount'));
+      final lensNextAttemptAtMillis = ZfaTaskRecord.resolvePath(
+        '/nextAttemptAtMillis',
+      );
+      expect(lensNextAttemptAtMillis, isNotNull);
+      expect(lensNextAttemptAtMillis!.path, equals('/nextAttemptAtMillis'));
+      final lensLastFailure = ZfaTaskRecord.resolvePath('/lastFailure');
+      expect(lensLastFailure, isNotNull);
+      expect(lensLastFailure!.path, equals('/lastFailure'));
+      final lensCreatedAtMillis = ZfaTaskRecord.resolvePath('/createdAtMillis');
+      expect(lensCreatedAtMillis, isNotNull);
+      expect(lensCreatedAtMillis!.path, equals('/createdAtMillis'));
+      final lensUpdatedAtMillis = ZfaTaskRecord.resolvePath('/updatedAtMillis');
+      expect(lensUpdatedAtMillis, isNotNull);
+      expect(lensUpdatedAtMillis!.path, equals('/updatedAtMillis'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = ZfaTaskRecord.fromTrusted(
@@ -108,6 +139,9 @@ void main() {
         },
         ownerId: 'ownerId-alpha-5',
         leaseExpiresAtMillis: 106,
+        attemptCount: 109,
+        createdAtMillis: 112,
+        updatedAtMillis: 113,
       );
       final updated0 = baseline.copyWith(taskId: 'taskId-beta-1');
       expect(updated0.taskId, equals('taskId-beta-1'));
@@ -189,6 +223,58 @@ void main() {
       expect(cleared8.childKey, isNull);
       expect(cleared8 != updated8, isTrue);
       expect(cleared8, isNot(equals(updated8)));
+      final updated9 = baseline.copyWith(attemptCount: 209);
+      expect(updated9.attemptCount, equals(209));
+      expect(updated9, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated9)));
+      expect(updated9 != baseline, isTrue);
+      expect(baseline != updated9, isTrue);
+      expect(updated9.hashCode, isNot(equals(baseline.hashCode)));
+      final updated10 = baseline.copyWith(nextAttemptAtMillis: 210);
+      expect(updated10.nextAttemptAtMillis, equals(210));
+      expect(updated10, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated10)));
+      expect(updated10 != baseline, isTrue);
+      expect(baseline != updated10, isTrue);
+      expect(updated10.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared10 = updated10.copyWith(nextAttemptAtMillis: null);
+      expect(cleared10.nextAttemptAtMillis, isNull);
+      expect(cleared10 != updated10, isTrue);
+      expect(cleared10, isNot(equals(updated10)));
+      final updated11 = baseline.copyWith(
+        lastFailure: <String, Object?>{
+          'lastFailureKey-alpha-12': 'lastFailureValue-beta-14',
+        },
+      );
+      expect(
+        updated11.lastFailure,
+        equals(<String, Object?>{
+          'lastFailureKey-alpha-12': 'lastFailureValue-beta-14',
+        }),
+      );
+      expect(updated11, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated11)));
+      expect(updated11 != baseline, isTrue);
+      expect(baseline != updated11, isTrue);
+      expect(updated11.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared11 = updated11.copyWith(lastFailure: null);
+      expect(cleared11.lastFailure, isNull);
+      expect(cleared11 != updated11, isTrue);
+      expect(cleared11, isNot(equals(updated11)));
+      final updated12 = baseline.copyWith(createdAtMillis: 212);
+      expect(updated12.createdAtMillis, equals(212));
+      expect(updated12, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated12)));
+      expect(updated12 != baseline, isTrue);
+      expect(baseline != updated12, isTrue);
+      expect(updated12.hashCode, isNot(equals(baseline.hashCode)));
+      final updated13 = baseline.copyWith(updatedAtMillis: 213);
+      expect(updated13.updatedAtMillis, equals(213));
+      expect(updated13, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated13)));
+      expect(updated13 != baseline, isTrue);
+      expect(baseline != updated13, isTrue);
+      expect(updated13.hashCode, isNot(equals(baseline.hashCode)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = ZfaTaskRecord.fromTrusted(
@@ -201,6 +287,9 @@ void main() {
         },
         ownerId: 'ownerId-alpha-5',
         leaseExpiresAtMillis: 106,
+        attemptCount: 109,
+        createdAtMillis: 112,
+        updatedAtMillis: 113,
       );
       final validWire = baseline.toWire();
       final bad0Wire = Map<String, Object?>.of(validWire);
@@ -358,6 +447,101 @@ void main() {
       final nullNullable_8 = ZfaTaskRecord.fromWire(nullNullable_8Wire);
       expect(nullNullable_8.isOk, isTrue);
       expect(nullNullable_8.valueOrNull?.childKey, isNull);
+      final bad9Wire = Map<String, Object?>.of(validWire);
+      bad9Wire['attemptCount'] = Object();
+      final bad9 = ZfaTaskRecord.fromWire(bad9Wire);
+      expect(bad9.isOk, isFalse);
+      expect(bad9, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad9 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/attemptCount' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad9.getOrThrow(), throwsStateError);
+      final bad10Wire = Map<String, Object?>.of(validWire);
+      bad10Wire['nextAttemptAtMillis'] = Object();
+      final bad10 = ZfaTaskRecord.fromWire(bad10Wire);
+      expect(bad10.isOk, isFalse);
+      expect(bad10, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad10 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/nextAttemptAtMillis' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad10.getOrThrow(), throwsStateError);
+      final omittedNullable_10Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_10Wire.remove('nextAttemptAtMillis');
+      final omittedNullable_10 = ZfaTaskRecord.fromWire(omittedNullable_10Wire);
+      expect(omittedNullable_10.isOk, isTrue);
+      expect(omittedNullable_10.valueOrNull?.nextAttemptAtMillis, isNull);
+      final nullNullable_10Wire = Map<String, Object?>.of(validWire);
+      nullNullable_10Wire['nextAttemptAtMillis'] = null;
+      final nullNullable_10 = ZfaTaskRecord.fromWire(nullNullable_10Wire);
+      expect(nullNullable_10.isOk, isTrue);
+      expect(nullNullable_10.valueOrNull?.nextAttemptAtMillis, isNull);
+      final bad11Wire = Map<String, Object?>.of(validWire);
+      bad11Wire['lastFailure'] = Object();
+      final bad11 = ZfaTaskRecord.fromWire(bad11Wire);
+      expect(bad11.isOk, isFalse);
+      expect(bad11, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad11 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/lastFailure' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad11.getOrThrow(), throwsStateError);
+      final omittedNullable_11Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_11Wire.remove('lastFailure');
+      final omittedNullable_11 = ZfaTaskRecord.fromWire(omittedNullable_11Wire);
+      expect(omittedNullable_11.isOk, isTrue);
+      expect(omittedNullable_11.valueOrNull?.lastFailure, isNull);
+      final nullNullable_11Wire = Map<String, Object?>.of(validWire);
+      nullNullable_11Wire['lastFailure'] = null;
+      final nullNullable_11 = ZfaTaskRecord.fromWire(nullNullable_11Wire);
+      expect(nullNullable_11.isOk, isTrue);
+      expect(nullNullable_11.valueOrNull?.lastFailure, isNull);
+      final bad12Wire = Map<String, Object?>.of(validWire);
+      bad12Wire['createdAtMillis'] = Object();
+      final bad12 = ZfaTaskRecord.fromWire(bad12Wire);
+      expect(bad12.isOk, isFalse);
+      expect(bad12, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad12 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/createdAtMillis' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad12.getOrThrow(), throwsStateError);
+      final bad13Wire = Map<String, Object?>.of(validWire);
+      bad13Wire['updatedAtMillis'] = Object();
+      final bad13 = ZfaTaskRecord.fromWire(bad13Wire);
+      expect(bad13.isOk, isFalse);
+      expect(bad13, isA<BoundaryErr<ZfaTaskRecord>>());
+      expect(
+        (bad13 as BoundaryErr<ZfaTaskRecord>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/updatedAtMillis' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad13.getOrThrow(), throwsStateError);
     });
     test('describes every field with its own wire key and pointer', () {
       expect(ZfaTaskRecordFields.taskId.name, equals('taskId'));
@@ -405,7 +589,49 @@ void main() {
       expect(ZfaTaskRecordFields.childKey.name, equals('childKey'));
       expect(ZfaTaskRecordFields.childKey.jsonKey, equals('childKey'));
       expect(ZfaTaskRecordFields.childKey.pointer, equals('/childKey'));
-      expect(ZfaTaskRecordFields.all.length, 9);
+      expect(ZfaTaskRecordFields.attemptCount.name, equals('attemptCount'));
+      expect(ZfaTaskRecordFields.attemptCount.jsonKey, equals('attemptCount'));
+      expect(ZfaTaskRecordFields.attemptCount.pointer, equals('/attemptCount'));
+      expect(
+        ZfaTaskRecordFields.nextAttemptAtMillis.name,
+        equals('nextAttemptAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.nextAttemptAtMillis.jsonKey,
+        equals('nextAttemptAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.nextAttemptAtMillis.pointer,
+        equals('/nextAttemptAtMillis'),
+      );
+      expect(ZfaTaskRecordFields.lastFailure.name, equals('lastFailure'));
+      expect(ZfaTaskRecordFields.lastFailure.jsonKey, equals('lastFailure'));
+      expect(ZfaTaskRecordFields.lastFailure.pointer, equals('/lastFailure'));
+      expect(
+        ZfaTaskRecordFields.createdAtMillis.name,
+        equals('createdAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.createdAtMillis.jsonKey,
+        equals('createdAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.createdAtMillis.pointer,
+        equals('/createdAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.updatedAtMillis.name,
+        equals('updatedAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.updatedAtMillis.jsonKey,
+        equals('updatedAtMillis'),
+      );
+      expect(
+        ZfaTaskRecordFields.updatedAtMillis.pointer,
+        equals('/updatedAtMillis'),
+      );
+      expect(ZfaTaskRecordFields.all.length, 14);
       expect(ZfaTaskRecordFields.all.first.name, equals('taskId'));
       expect(
         ZfaTaskRecordFields.all.map((f) => f.name).toSet(),
@@ -419,6 +645,11 @@ void main() {
           'leaseExpiresAtMillis',
           'parentId',
           'childKey',
+          'attemptCount',
+          'nextAttemptAtMillis',
+          'lastFailure',
+          'createdAtMillis',
+          'updatedAtMillis',
         }),
       );
     });

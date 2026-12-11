@@ -117,6 +117,9 @@ void main() {
         final storage = InMemoryTaskStorage();
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: 'Parent@v1#{}/a/b',
             taskName: 'Child',
             taskVersion: 1,
@@ -339,6 +342,9 @@ void main() {
         final storage = InMemoryTaskStorage();
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: 'half-${half.parentId}-${half.childKey}',
             taskName: 'Child',
             taskVersion: 1,
@@ -379,6 +385,9 @@ void main() {
         final parentId = 'Parent@v1#{"n":1}';
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: '$parentId/seller-9',
             taskName: 'Child',
             taskVersion: 1,
@@ -424,6 +433,9 @@ void main() {
         final storage = InMemoryTaskStorage();
         final parentId = 'Parent@v1#{"n":1}';
         final record = ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: '$parentId/seller-9',
           taskName: 'Child',
           taskVersion: 1,
@@ -647,6 +659,9 @@ void main() {
         final storage = InMemoryTaskStorage();
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: 'Parent@v1#{}/seller-1',
             taskName: 'Child',
             taskVersion: 1,

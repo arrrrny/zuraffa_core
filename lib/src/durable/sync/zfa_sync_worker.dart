@@ -36,10 +36,14 @@ import 'zfa_sync_transport.dart';
 ///   immediately: it will not get better with time, and a growing wait would
 ///   gate every healthy entry queued behind it.
 ///
-/// Every outcome is a `Result`: [tick] returns the outbox's own typed failure
-/// and converts a throwing backend or transport through `AppFailure.from`, so a
-/// caller branches on the failure instead of catching (AGENTS.md rule 4). A
-/// failed drain never clears the queue — a lost patch is silent data loss — and
+/// Every outcome is a `Result`: [tick] answers a [ZfaSyncTick] carrying the
+/// delivered patches and every conflict the drain reported, and converts a
+/// throwing backend or transport through `AppFailure.from`, so a caller
+/// branches on the failure instead of catching (AGENTS.md rule 4). A conflict
+/// is not a failure of the drain: it is an `Ok` that carries conflicts beside
+/// the clean keys that moved. An `Err` means nothing moved — the transport or
+/// the outbox failed and every entry is still queued. A failed drain never
+/// clears the queue — a lost patch is silent data loss — and
 /// the entries are retired only after the transport accepted their patches.
 ///
 /// [tick] is safe to call concurrently: a second call while one is in flight
@@ -104,7 +108,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// A second [tick] during a drain answers from this field instead of starting
   /// another, so a worker's stamp operations are never interleaved with its
   /// own.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>>? _inFlight;
+  Future<Result<ZfaSyncTick<T, K>, AppFailure>>? _inFlight;
 
   /// The conflicts the latest drain reported, in resolve order.
   final List<ZfaSyncConflict<T, K>> _conflicts = <ZfaSyncConflict<T, K>>[];
@@ -162,7 +166,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// and a throwing backend is normalized through [AppFailure.from] into an
   /// `Err` carrying an `UnexpectedFailure`. Either way the patches stay queued
   /// and their retry state is stamped, so the next due tick retries them.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> tick() {
+  Future<Result<ZfaSyncTick<T, K>, AppFailure>> tick() {
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
     final started = _drainOnce();
@@ -175,7 +179,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// The wait is the only difference from [tick]: a virtual clock answers it by
   /// advancing simulated time, so a scheduling test proves the cadence without
   /// sleeping for real.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> scheduledTick() async {
+  Future<Result<ZfaSyncTick<T, K>, AppFailure>> scheduledTick() async {
     await _clock.sleep(_policy.tickDelay);
     return tick();
   }
@@ -204,7 +208,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// A drain an enqueue requested while this one was running starts here, once
   /// this one has ended: the enqueue saw the in-flight drain and could not
   /// start it itself.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _drainOnce() async {
+  Future<Result<ZfaSyncTick<T, K>, AppFailure>> _drainOnce() async {
     try {
       var result = await _runTick();
       // An enqueue that landed while this drain ran asked for another one: it
@@ -225,14 +229,14 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
 
   /// The drain itself: merge, push, retire — stamping retry state on whichever
   /// step failed.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _runTick() async {
+  Future<Result<ZfaSyncTick<T, K>, AppFailure>> _runTick() async {
     _conflicts.clear();
     try {
       if (await _outbox.isEmpty) {
         // Nothing queued, so nothing to merge and nothing to ask the remote
         // side about: a scheduled tick on an idle outbox is a local read.
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(
-          <K, ZorphyPatch<T>>{},
+        return Result<ZfaSyncTick<T, K>, AppFailure>.ok(
+          ZfaSyncTick<T, K>(pushed: <K, ZorphyPatch<T>>{}),
         );
       }
       final remote = await _transport.remotePatches();
@@ -247,7 +251,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
           // failure class as a rejected push: nothing may be retired, and the
           // queue waits out a backoff instead of retrying in a tight loop.
           await _stampRetry(failure, nowMillis);
-          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+          return Result<ZfaSyncTick<T, K>, AppFailure>.err(failure);
         case Ok<Map<K, ZorphyPatch<T>>, AppFailure>(:final value):
           return await _pushResolved(value, nowMillis);
       }
@@ -257,13 +261,13 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
       // failure path reports.
       final failure = AppFailure.from(error, stackTrace);
       await _stampRetry(failure, _clock.now().millisecondsSinceEpoch);
-      return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+      return Result<ZfaSyncTick<T, K>, AppFailure>.err(failure);
     }
   }
 
   /// Merges the queue against [remote], pushes the merged batch and retires it
   /// only once the push was accepted.
-  Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _pushResolved(
+  Future<Result<ZfaSyncTick<T, K>, AppFailure>> _pushResolved(
     Map<K, ZorphyPatch<T>> remote,
     int nowMillis,
   ) async {
@@ -275,7 +279,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     switch (resolution) {
       case Err<ZfaOutboxDrain<T, K>, AppFailure>(:final failure):
         await _stampRetry(failure, nowMillis);
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+        return Result<ZfaSyncTick<T, K>, AppFailure>.err(failure);
       case Ok<ZfaOutboxDrain<T, K>, AppFailure>(:final value):
         _recordConflicts(value.conflicts);
         // A drain that resolved only conflicts has nothing to push: the
@@ -285,7 +289,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
           switch (pushed) {
             case Err<void, AppFailure>(:final failure):
               await _stampRetry(failure, nowMillis);
-              return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+              return Result<ZfaSyncTick<T, K>, AppFailure>.err(failure);
             case Ok<void, AppFailure>():
               // Retire only what the transport accepted: a rejected push above
               // leaves every patch queued, which is the difference between a
@@ -293,15 +297,11 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
               await _outbox.retire(value);
           }
         }
-        if (value.conflicts.isNotEmpty) {
-          // The clean keys were pushed and retired; the conflict is the
-          // outcome the caller still gets as the same typed failure, now
-          // alongside its key and patches.
-          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
-            value.conflicts.first.failure,
-          );
-        }
-        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
+        // Any clean keys were pushed and retired; every conflict is the
+        // outcome the caller gets beside them, not a failure of the drain.
+        return Result<ZfaSyncTick<T, K>, AppFailure>.ok(
+          ZfaSyncTick<T, K>(pushed: value.patches, conflicts: value.conflicts),
+        );
     }
   }
 

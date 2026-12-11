@@ -80,6 +80,9 @@ void main() {
       );
       await storage.upsertTask(
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: 'done@v1#{"id":"i"}',
           taskName: 'done',
           taskVersion: 1,
@@ -115,6 +118,9 @@ void main() {
         );
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: 'boom@v1#{}',
             taskName: 'boom',
             taskVersion: 1,
@@ -176,6 +182,9 @@ void main() {
       // Persist the task as aborting with a committed phase checkpoint.
       await storage.upsertTask(
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: task.taskId,
           taskName: 'aborting',
           taskVersion: 1,
@@ -245,6 +254,9 @@ void main() {
       // Pre-seed a pending checkpoint so the phase is re-entered.
       await storage.upsertTask(
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: fresh.taskId,
           taskName: 'cancel-mid-2',
           taskVersion: 1,
@@ -574,6 +586,9 @@ void main() {
         );
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: task.taskId,
             taskName: 'done-noop',
             taskVersion: 1,
@@ -605,6 +620,9 @@ void main() {
       // the corruption instead of silently re-running every phase.
       await storage.upsertTask(
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: task.taskId,
           taskName: 'completed-no-cp',
           taskVersion: 1,
@@ -632,6 +650,9 @@ void main() {
       );
       await storage.upsertTask(
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: task.taskId,
           taskName: 'aborting-bad-comp',
           taskVersion: 1,
@@ -702,6 +723,9 @@ void main() {
       // at A (index 0) -- whose compensation throws.
       await storage.upsertTask(
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: task.taskId,
           taskName: 'cancel-bad-sweep',
           taskVersion: 1,
@@ -748,6 +772,9 @@ void main() {
         );
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: task.taskId,
             taskName: 'abort-no-output',
             taskVersion: 1,
@@ -798,6 +825,9 @@ void main() {
         );
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: task.taskId,
             taskName: 'abort-pending',
             taskVersion: 1,
@@ -921,6 +951,9 @@ void main() {
       String owner = 'other-owner',
       int leaseExpiresAtMillis = 0,
     }) => ZfaTaskRecord.fromTrusted(
+      attemptCount: 0,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
       taskId: task.taskId,
       taskName: task.name,
       taskVersion: task.version,
@@ -1068,6 +1101,27 @@ final class _RecordingTaskStorage implements ZfaTaskStorage {
   _RecordingTaskStorage(this.inner);
 
   final ZfaTaskStorage inner;
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
   final List<ZfaTaskRecord> acquired = <ZfaTaskRecord>[];
 
   @override

@@ -18,6 +18,9 @@ void main() {
       () async {
         final storage = InMemoryTaskStorage();
         final record = ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: 'order@v1#{"orderId":"1"}',
           taskName: 'order',
           taskVersion: 1,
@@ -64,6 +67,9 @@ void main() {
       for (var i = 0; i < 3; i++) {
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: 't$i',
             taskName: 't',
             taskVersion: 1,
@@ -109,6 +115,9 @@ void main() {
 
       // A current row keeps the fields it carries.
       final current = ZfaTaskRecord.fromTrusted(
+        attemptCount: 0,
+        createdAtMillis: 0,
+        updatedAtMillis: 0,
         taskId: 'order@v1#{"orderId":"2"}',
         taskName: 'order',
         taskVersion: 1,
@@ -125,6 +134,9 @@ void main() {
     Future<void> seedOwnedTask(InMemoryTaskStorage storage, String taskId) =>
         storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: taskId,
             taskName: 'thing',
             taskVersion: 1,
@@ -360,6 +372,9 @@ void main() {
       final mismatchTask = task(2);
       await storage.upsertTask(
         ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
           taskId: mismatchTask.taskId,
           taskName: mismatchTask.name,
           taskVersion: 1,
@@ -381,6 +396,9 @@ void main() {
         final storage = InMemoryTaskStorage();
         await storage.upsertTask(
           ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
             taskId: 'missing@v1#{}',
             taskName: 'missing',
             taskVersion: 1,

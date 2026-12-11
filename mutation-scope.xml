@@ -94,6 +94,7 @@
     <file>lib/src/runtime/state/zfa_feature_state.dart</file>
     <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
     <file>lib/src/runtime/zfa_pool.dart</file>
+    <file>lib/src/runtime/zfa_task_retry_policy.dart</file>
     <file>lib/src/testing/conformance/harness.dart</file>
     <file>lib/src/testing/conformance/idempotency/committed_records.dart</file>
     <file>lib/src/testing/conformance/idempotency/lease_acquisition.dart</file>
