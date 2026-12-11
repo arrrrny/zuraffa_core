@@ -134,7 +134,7 @@ void main() {
       final failure = errFailure(merged);
       expect(failure, isA<ConflictFailure>());
       expect(failure.code, 'sync.conflict');
-      expect(failure.message, contains('/title'));
+      expect(failure.message, 'Three-way merge conflict on: /title');
     });
 
     test('composes non-overlapping edits under every strategy', () {
@@ -541,6 +541,151 @@ void main() {
         // The queue is intact for a later retry.
         expect(await outbox.pendingCount, 1);
         expect(await outbox.pendingKeys, <String>['d1']);
+      },
+    );
+
+    test('failOnConflict reports the conflict beside the clean keys and keeps '
+        'only the conflicting key queued', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'body': 'B'}),
+        requestId: 'req-2',
+      );
+      await outbox.enqueue(
+        'd3',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'req-3',
+      );
+
+      final resolution = await outbox.resolve(<String, ZorphyPatch<Doc>>{
+        'd3': const DocPatch(<String, Object?>{'title': 'R'}),
+      });
+      final drain = resolution.fold(
+        (d) => d,
+        (f) => fail('expected resolve Ok, got $f'),
+      );
+
+      // One conflicting key no longer suppresses the rest of the drain: the
+      // clean keys still merge.
+      expect(drain.patches.keys, unorderedEquals(<String>['d1', 'd2']));
+      expect(drain.entryIds, hasLength(2));
+      // The conflict is reported with its key and both patches, typed.
+      expect(drain.conflicts, hasLength(1));
+      final conflict = drain.conflicts.single;
+      expect(conflict.key, 'd3');
+      expect(conflict.local.toWire(), <String, Object?>{'title': 'L'});
+      expect(conflict.remote.toWire(), <String, Object?>{'title': 'R'});
+      expect(conflict.conflictingPaths, <String>['/title']);
+      // The typed failure is derived from the recorded paths, never parsed
+      // back out of a message.
+      expect(conflict.failure, isA<ConflictFailure>());
+      expect(conflict.failure.code, 'sync.conflict');
+      expect(conflict.failure.message, 'Three-way merge conflict on: /title');
+
+      // Retiring the drain leaves exactly the conflicting key queued.
+      await outbox.retire(drain);
+      expect(await outbox.pendingKeys, <String>['d3']);
+    });
+
+    test(
+      'a second resolve over the same remote state reports the same conflict '
+      'and resolves nothing further',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final outbox = newOutbox(storage: storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        );
+        await outbox.enqueue(
+          'd2',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'req-2',
+        );
+        final remote = <String, ZorphyPatch<Doc>>{
+          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+        };
+
+        final first = (await outbox.resolve(remote))
+            .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+        await outbox.retire(first);
+
+        final second = (await outbox.resolve(remote))
+            .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+        expect(second.patches, isEmpty);
+        expect(second.entryIds, isEmpty);
+        expect(second.conflicts, hasLength(1));
+        expect(second.conflicts.single.key, 'd2');
+        expect(second.conflicts.single.conflictingPaths, <String>['/title']);
+        expect(await outbox.pendingKeys, <String>['d2']);
+      },
+    );
+
+    test(
+      'resolve reports every conflicting key and sorts each conflict paths',
+      () async {
+        final outbox = newOutbox();
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'L', 'body': 'L'}),
+          requestId: 'req-1',
+        );
+        await outbox.enqueue(
+          'd2',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'req-2',
+        );
+
+        final drain = (await outbox.resolve(<String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'title': 'R', 'body': 'R'}),
+          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+        })).fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+
+        expect(drain.patches, isEmpty);
+        expect(drain.entryIds, isEmpty);
+        expect(<String>[
+          for (final conflict in drain.conflicts) conflict.key,
+        ], unorderedEquals(<String>['d1', 'd2']));
+        final d1 = drain.conflicts.singleWhere(
+          (conflict) => conflict.key == 'd1',
+        );
+        expect(d1.conflictingPaths, <String>['/body', '/title']);
+      },
+    );
+
+    test(
+      'flush retires the clean keys and answers the first conflict',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final outbox = newOutbox(storage: storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        );
+        await outbox.enqueue(
+          'd2',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'req-2',
+        );
+
+        final flushed = await outbox.flush(<String, ZorphyPatch<Doc>>{
+          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+        });
+        final failure = errFailure(flushed);
+        expect(failure, isA<ConflictFailure>());
+        expect(failure.code, 'sync.conflict');
+        // The clean key was retired by the flush; the conflicting one stays
+        // queued for a later retry.
+        expect(await outbox.pendingKeys, <String>['d2']);
       },
     );
 

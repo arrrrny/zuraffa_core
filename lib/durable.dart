@@ -38,6 +38,7 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaOutboxDrain,
         ZfaOutboxEntry,
         ZfaOutboxStorage,
+        ZfaSyncConflict,
         ZfaSyncOutbox,
         zfaDecodeOutboxEntry,
         zfaDescriptorOutboxCodec,

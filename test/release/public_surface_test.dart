@@ -394,6 +394,7 @@ void main() {
           'ZfaDecodedOutboxMutation',
           'ZfaConflictStrategy',
           'ZfaOutboxDrain',
+          'ZfaSyncConflict',
           'ZfaSyncTransport',
           'ZfaSyncWorker',
           'ZfaSyncDrainPolicy',
