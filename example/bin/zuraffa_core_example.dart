@@ -251,6 +251,7 @@ void _resultAndFailure() {
     AppFailure.notFound(message: 'nf'),
     AppFailure.policyDenied(message: 'pd'),
     AppFailure.storage(message: 's'),
+    AppFailure.syncCursorRejected(message: 'sc'),
     AppFailure.unexpected(message: 'u'),
   ];
   final retryable = <bool>[];
@@ -265,6 +266,7 @@ void _resultAndFailure() {
       CancelledFailure() ||
       NotFoundFailure() ||
       PolicyDeniedFailure() ||
+      SyncCursorRejectedFailure() ||
       UnexpectedFailure() ||
       CompositeAbortFailure() => false,
     });
