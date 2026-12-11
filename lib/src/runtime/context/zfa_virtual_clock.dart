@@ -48,6 +48,13 @@ final class ZfaVirtualClock implements ZfaClock {
   @override
   int get nowMillis => _now.millisecondsSinceEpoch;
 
+  /// Advances simulated time by [by] instead of pausing: a retry schedule
+  /// driven by this clock costs no real wall time (zuraffa_core#241).
+  @override
+  Future<void> sleep(Duration by) async {
+    advance(by);
+  }
+
   /// Simulated time elapsed since the [epoch].
   Duration get elapsed => _now.difference(epoch);
 
