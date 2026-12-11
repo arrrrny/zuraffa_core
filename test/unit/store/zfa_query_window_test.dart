@@ -70,6 +70,11 @@ void main() {
         isEmpty,
         reason: 'the ordered path returns before touching the heap',
       );
+      expect(
+        () => empty.all().add(product('p9')),
+        throwsUnsupportedError,
+        reason: 'an empty window is still an unmodifiable list',
+      );
     });
 
     test('offset skips the first matches', () {
@@ -552,6 +557,36 @@ void main() {
       expect(page, <double>[2, 3, 4]);
     });
 
+    test(
+      'a top-k keeps two rows whose principal keys render the same text',
+      () {
+        final store = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            ProductDescriptor.instance,
+            ProductByNameDescriptor.instance,
+          ]),
+          owner: owner,
+        );
+        // One typeName, two buckets keyed on different fields: under
+        // ProductDescriptor both rows render the principal-key text `s"x"`.
+        // The sort ties too, so a bare ordered set would drop the second row.
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          product('x', name: 'a', price: 7),
+        );
+        store.upsert<Product>(
+          ProductByNameDescriptor.instance,
+          product('x', name: 'b', price: 7),
+        );
+        final page = store
+            .query<Product>(ProductDescriptor.instance)
+            .orderBy(ProductFields.price.asc())
+            .limit(2)
+            .all();
+        expect(page.map((p) => p.name), <String>['a', 'b']);
+      },
+    );
+
     test('a top-k with an index plan still orders', () {
       final descriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
         ZfaStoreIndex<Product>(
@@ -590,6 +625,29 @@ void main() {
       signal.value = 2;
       expect(watch.value, 2);
     });
+
+    test(
+      'watchValue reads untracked, so the minting node is not subscribed',
+      () {
+        final store = newStore();
+        seeded(store, [product('p1')]);
+        var runs = 0;
+        final computed = ZfaComputed<int>(owner, () {
+          runs++;
+          final watch = store.watchValue<int>(() => store.revision, () => 0);
+          watch.dispose();
+          return runs;
+        });
+        expect(computed.value, 1);
+        store.upsert<Product>(ProductDescriptor.instance, product('p2'));
+        expect(computed.value, 1);
+        expect(
+          runs,
+          1,
+          reason: 'the initial read must not subscribe the computed',
+        );
+      },
+    );
 
     test('watchCount tracks the count and never sorts', () {
       final store = newStore();

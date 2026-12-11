@@ -75,7 +75,10 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   final T? _after;
 
   /// A new query that additionally requires [filter] to match.
-  ZfaQuery<T> where(ZorphyFilter<T> filter) => _copy(filter: filter);
+  ZfaQuery<T> where(ZorphyFilter<T> filter) {
+    final existing = _filter;
+    return _copy(filter: existing == null ? filter : existing.and(filter));
+  }
 
   /// A new query ordered by [sort] as the final (primary) sort key.
   ZfaQuery<T> orderBy(ZorphySort<T> sort) =>
@@ -143,7 +146,7 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   /// the query's own type only.
   List<T> all() {
     _store.revision;
-    return _collect(_store.readCandidates<T>(plan));
+    return _collect(_store.candidatesOf<T>(plan));
   }
 
   /// The matching entities, filtered, ordered and windowed, subscribing the
@@ -210,12 +213,19 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   /// cursor (which needs one to position itself).
   bool get _ordered => _sorts.isNotEmpty || _after != null;
 
-  /// The JSON pointer of the descriptor's principal key.
+  /// The JSON pointer of the principal key's first field.
+  ///
+  /// A principal key may be composite: this is the component [sortKeys]
+  /// reports as the tiebreaker, not the whole identity.
   String get _principalPointer => '/${_descriptor.zfaPrincipalKeyField.name}';
 
   /// The canonical text of [entity]'s principal key, the total-order
-  /// tiebreaker: stable across processes and replicas (the same text the store
-  /// keys rows by), and injective, so two distinct rows never tie.
+  /// tiebreaker: stable across processes and replicas.
+  ///
+  /// Injective within one bucket, but a scan spans every bucket of a
+  /// [typeName][ZorphyEntityDescriptor.typeName] and two descriptors of that
+  /// type can key on different fields, so two distinct rows can render the
+  /// same text. [_topK] breaks that tie by insertion order.
   String _principalOrder(T entity) =>
       zfaCanonicalKeyText(_descriptor.zfaPrincipalKeyOf(entity));
 
@@ -242,7 +252,7 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   /// The windowed result over [candidates].
   List<T> _collect(Iterable<T> candidates) {
     final limit = _limit;
-    if (limit == 0) return <T>[];
+    if (limit == 0) return List<T>.empty();
     if (!_ordered) return _stream(candidates);
     final sorted = _topK(candidates, limit == null ? null : _offset + limit);
     // `sorted` holds at most offset + limit, so skipping the offset IS the
@@ -277,6 +287,10 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
   /// With a capacity this is a bounded top-k: the ordered buffer never holds
   /// more than [capacity] entities, so the work is O(n log capacity) rather
   /// than the O(n log n) of sorting the candidate set.
+  ///
+  /// The buffer is keyed by `(entity, insertion sequence)`: [_compare] can
+  /// tie two distinct rows (see [_principalOrder]), and a bare set would
+  /// silently drop the second one.
   List<T> _topK(Iterable<T> candidates, int? capacity) {
     if (capacity == null) {
       final matches = <T>[
@@ -286,13 +300,17 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
       matches.sort(_compare);
       return matches;
     }
-    final top = SplayTreeSet<T>(_compare);
+    final top = SplayTreeSet<(T, int)>((a, b) {
+      final order = _compare(a.$1, b.$1);
+      return order != 0 ? order : a.$2.compareTo(b.$2);
+    });
+    var sequence = 0;
     for (final entity in candidates) {
       if (!_matches(entity)) continue;
-      top.add(entity);
+      top.add((entity, sequence++));
       if (top.length > capacity) top.remove(top.last);
     }
-    return top.toList();
+    return <T>[for (final entry in top) entry.$1];
   }
 
   T? _firstOf(Iterable<T> candidates) {

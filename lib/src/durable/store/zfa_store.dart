@@ -283,7 +283,7 @@ final class ZfaStore {
   /// [ZfaQuery.watchCount], [ZfaQuery.watchExists]) are built on it.
   ZfaWatch<R> watchValue<R>(R Function() read, R Function() tracked) {
     _ensureOpen();
-    final signal = ZfaSignal<R>(_owner, read());
+    final signal = ZfaSignal<R>(_owner, zfaUntracked(read));
     final effect = ZfaEffect(_owner, () {
       signal.value = tracked();
     });
