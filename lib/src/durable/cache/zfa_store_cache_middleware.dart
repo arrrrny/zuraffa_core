@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/context/zfa_context.dart';
@@ -43,16 +45,15 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a cache layer over [policy], decoding wire with [decode] under
   /// [mode] (default [ZorphyWireMode.tolerant]).
   ///
-  /// [clock] supplies "now" for TTL / maxAge checks; it defaults to
-  /// [DateTime.now] and exists so expiry is deterministic under test.
+  /// [clock] supplies "now" for TTL / maxAge checks when provided; otherwise
+  /// each pass reads [ZfaContext.clock], so a virtual clock drives expiry.
   ZfaStoreCacheMiddleware({
     required this.policy,
     required this.decode,
     this.mode = ZorphyWireMode.tolerant,
-    DateTime Function()? clock,
+    this.clock,
     String Function(I intent)? digest,
-  }) : _clock = clock ?? DateTime.now,
-       _digest = digest ?? intentDigest;
+  }) : _digest = digest ?? intentDigest;
 
   /// The cache strategy this layer applies.
   final CachePolicy policy;
@@ -63,7 +64,9 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// The wire mode enforced at the trust boundary.
   final ZorphyWireMode mode;
 
-  final DateTime Function() _clock;
+  /// An explicitly injected "now" source, or `null` to read the context clock.
+  final DateTime Function()? clock;
+
   final String Function(I intent) _digest;
 
   final Map<String, _CacheEntry<O>> _cache = <String, _CacheEntry<O>>{};
@@ -95,56 +98,64 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaNext<I, O> next,
   ) async {
     final key = _digest(input);
+    // The instant comes from the context's clock unless one was injected, so a
+    // ZfaVirtualClock drives expiry instead of the wall clock.
+    DateTime now() => clock?.call() ?? context.clock.now;
     // The exhaustive policy switch (ZFC-009): no default arm.
     switch (policy) {
       case NoCachePolicy():
         return next(input, context);
       case CacheFirstPolicy(:final ttl):
-        final hit = _fresh(key, ttl);
+        final hit = _fresh(key, ttl, now());
         if (hit != null) return hit;
         final result = await next(input, context);
-        _remember(key, result);
+        _remember(key, result, now());
         return result;
       case NetworkFirstPolicy(:final ttl):
         final result = await next(input, context);
         if (result is Ok<O, AppFailure>) {
-          _remember(key, result);
+          _remember(key, result, now());
           return result;
         }
-        final hit = _fresh(key, ttl);
+        final hit = _fresh(key, ttl, now());
         return hit ?? result;
       case StaleWhileRevalidatePolicy(:final maxAge):
         final cached = _cache[key];
-        if (cached == null || !_within(cached.storedAt, maxAge)) {
+        if (cached == null || !_within(cached.storedAt, maxAge, now())) {
           final result = await next(input, context);
-          _remember(key, result);
+          _remember(key, result, now());
           return result;
         }
-        // Serve the cached value, then revalidate for the next read.
-        final revalidated = await next(input, context);
-        _remember(key, revalidated);
+        // Serve the cached value at once, then revalidate in the background.
+        // The refresh never escapes as an unhandled error: a thrown load is
+        // swallowed, and an Err is not cached, so the stale entry survives.
+        unawaited(
+          next(input, context)
+              .then((result) => _remember(key, result, now()))
+              .catchError((Object _) {}),
+        );
         return Ok<O, AppFailure>(cached.value);
     }
   }
 
   /// A fresh (`Ok`) cache hit for [key], or `null` on a miss / expiry.
-  Result<O, AppFailure>? _fresh(String key, Duration? ttl) {
+  Result<O, AppFailure>? _fresh(String key, Duration? ttl, DateTime now) {
     final entry = _cache[key];
     if (entry == null) return null;
-    if (ttl != null && !_within(entry.storedAt, ttl)) return null;
+    if (ttl != null && !_within(entry.storedAt, ttl, now)) return null;
     return Ok<O, AppFailure>(entry.value);
   }
 
   /// Stores [result]'s value when it is an [Ok]; an [Err] is never cached.
-  void _remember(String key, Result<O, AppFailure> result) {
+  void _remember(String key, Result<O, AppFailure> result, DateTime now) {
     result.fold<void>((value) {
-      _cache[key] = _CacheEntry<O>(value, _clock());
+      _cache[key] = _CacheEntry<O>(value, now);
     }, (_) {});
   }
 
-  /// Whether [storedAt] is no older than [window] at the current clock reading.
-  bool _within(DateTime storedAt, Duration window) {
-    final age = _clock().difference(storedAt);
+  /// Whether [storedAt] is no older than [window] at [now].
+  bool _within(DateTime storedAt, Duration window, DateTime now) {
+    final age = now.difference(storedAt);
     return age <= window;
   }
 }

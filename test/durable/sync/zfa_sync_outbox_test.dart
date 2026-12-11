@@ -279,6 +279,50 @@ void main() {
       expect(await outbox.isEmpty, isTrue);
     });
 
+    test('an empty patch enqueues nothing and notifies no listener', () async {
+      final outbox = newOutbox();
+      var notified = 0;
+      outbox.onEnqueued(() => notified++);
+
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{}),
+        requestId: 'req-1',
+      );
+
+      expect(await outbox.pendingCount, 0);
+      expect(notified, 0, reason: 'a no-op enqueue must not wake a drainer');
+    });
+
+    test(
+      'an empty patch never rewrites a queued entry or renotifies',
+      () async {
+        final outbox = newOutbox();
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        );
+        var notified = 0;
+        outbox.onEnqueued(() => notified++);
+
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{}),
+          requestId: 'req-2',
+        );
+
+        expect(notified, 0);
+        expect(await outbox.pendingCount, 1);
+        final flushed = await outbox.flush(const <String, ZorphyPatch<Doc>>{});
+        final merged = flushed.fold(
+          (tick) => tick.pushed,
+          (f) => fail('expected flush Ok, got $f'),
+        );
+        expect(merged['d1']!.toWire(), <String, Object?>{'title': 'A'});
+      },
+    );
+
     test('retire keeps an entry an enqueue recomposed after resolve read it '
         '(ZFC-C1, #153)', () async {
       final storage = InMemoryOutboxStorage();

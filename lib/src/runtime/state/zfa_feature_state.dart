@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // 3.3.4's deprecated scalar shim collides with core's fail-closed
 // ZfaDescriptorPrincipalKey; core keeps its own.
 import 'package:zorphy_annotation/zorphy_annotation.dart'
@@ -21,10 +23,17 @@ import '../descriptor/zfa_descriptor_key.dart';
 final class ZfaFeatureState<T extends ZorphyEntityBase> {
   /// Creates an empty state that keys entities through [_descriptor].
   ZfaFeatureState({required this._descriptor})
-    : _byKey = <Object, AsyncSlice<T>>{};
+    : _byKey = <String, AsyncSlice<T>>{};
 
   final ZorphyEntityDescriptor<T> _descriptor;
-  final Map<Object, AsyncSlice<T>> _byKey;
+
+  /// Slices keyed by [_keyText] of their principal key, so two structurally
+  /// equal keys from separate decodes address the same slice.
+  final Map<String, AsyncSlice<T>> _byKey;
+
+  /// The typed key behind each canonical text, so [keys] still answers the
+  /// keys callers stored rather than their canonical rendering.
+  final Map<String, Object> _typedKeys = <String, Object>{};
 
   /// Returns an independent snapshot of this state.
   ///
@@ -32,8 +41,9 @@ final class ZfaFeatureState<T extends ZorphyEntityBase> {
   /// map, so mutating the receiver afterwards is not observable through the
   /// snapshot. A controller publishes a copy — never the live instance — so a
   /// reactive subscriber cannot mutate the controller's state behind its back.
-  ZfaFeatureState<T> copy() =>
-      ZfaFeatureState<T>(descriptor: _descriptor).._byKey.addAll(_byKey);
+  ZfaFeatureState<T> copy() => ZfaFeatureState<T>(descriptor: _descriptor)
+    .._byKey.addAll(_byKey)
+    .._typedKeys.addAll(_typedKeys);
 
   /// The descriptor this state keys entities through.
   ZorphyEntityDescriptor<T> get descriptor => _descriptor;
@@ -41,25 +51,53 @@ final class ZfaFeatureState<T extends ZorphyEntityBase> {
   /// Stores [slice] under [entity]'s principal key, replacing any slice already
   /// there.
   void put(T entity, AsyncSlice<T> slice) {
-    _byKey[_keyOf(entity)] = slice;
+    final key = _keyOf(entity);
+    final text = _keyText(key);
+    _typedKeys[text] = key;
+    _byKey[text] = slice;
   }
 
   /// The slice stored under [key], or `null` when none is.
-  AsyncSlice<T>? get(Object key) => _byKey[key];
+  AsyncSlice<T>? get(Object key) => _byKey[_keyText(key)];
 
   /// The slice stored under [entity]'s principal key, or `null` when none is.
-  AsyncSlice<T>? sliceFor(T entity) => _byKey[_keyOf(entity)];
+  AsyncSlice<T>? sliceFor(T entity) => _byKey[_keyText(_keyOf(entity))];
 
   /// Removes the slice under [key] and reports whether one was removed.
-  bool remove(Object key) => _byKey.remove(key) != null;
+  bool remove(Object key) {
+    final text = _keyText(key);
+    _typedKeys.remove(text);
+    return _byKey.remove(text) != null;
+  }
 
   /// Every key currently held, in insertion order.
-  Iterable<Object> get keys => _byKey.keys;
+  Iterable<Object> get keys => _typedKeys.values;
 
   /// How many slices are held.
   int get length => _byKey.length;
 
   Object _keyOf(T entity) => _descriptor.zfaPrincipalKeyOf(entity);
+}
+
+/// The canonical text of a principal-key [value], used as the state's map key.
+///
+/// A `Map`/`List` key compares by identity in Dart, so a composite identity
+/// from two decodes would be two entries and [ZfaFeatureState.get] would miss
+/// the slice [ZfaFeatureState.put] stored. This renders the value
+/// deterministically instead: map entries sorted by key, list order preserved,
+/// every other kind tagged by its runtime type so `1` and `'1'` never collide.
+///
+/// It mirrors the kernel's durable key codec
+/// (`zfaCanonicalKeyText`) for the kinds a descriptor emits, but stays local
+/// on purpose: a runtime source must not import the durable domain
+/// (`test/release/durable_runtime_boundary_test.dart`).
+String _keyText(Object? value) {
+  if (value is Map<String, Object?>) {
+    final keys = value.keys.toList()..sort();
+    return 'm{${keys.map((key) => '${jsonEncode(key)}:${_keyText(value[key])}').join(',')}}';
+  }
+  if (value is List) return 'l[${value.map(_keyText).join(',')}]';
+  return '${value.runtimeType}:$value';
 }
 
 /// An in-progress, composable patch draft over an entity of type [T] (ZFC-010).

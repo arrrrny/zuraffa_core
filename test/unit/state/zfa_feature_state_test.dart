@@ -176,6 +176,63 @@ void main() {
       );
     });
 
+    test('structurally equal composite keys address one slice', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      final first = _ObjectKeyed(<String, Object?>{
+        'seller': 'acme',
+        'sku': 'A1',
+      });
+      // The same identity from a second decode: a fresh, equal map instance.
+      final second = _ObjectKeyed(<String, Object?>{
+        'sku': 'A1',
+        'seller': 'acme',
+      });
+
+      state.put(first, AsyncSlice<_ObjectKeyed>.loading());
+
+      expect(state.sliceFor(second), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(
+        state.get(<String, Object?>{'seller': 'acme', 'sku': 'A1'}),
+        isA<AsyncSliceLoading<_ObjectKeyed>>(),
+      );
+      expect(state.length, 1, reason: 'one identity, one slice');
+
+      expect(
+        state.remove(<String, Object?>{'sku': 'A1', 'seller': 'acme'}),
+        isTrue,
+      );
+      expect(state.length, 0);
+      expect(
+        state.get(<String, Object?>{'seller': 'acme', 'sku': 'A1'}),
+        isNull,
+      );
+    });
+
+    test('a list key keeps its order and compares structurally', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      state.put(
+        _ObjectKeyed(<Object>[1, 2]),
+        AsyncSlice<_ObjectKeyed>.loading(),
+      );
+
+      expect(state.get(<Object>[1, 2]), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.get(<Object>[2, 1]), isNull);
+    });
+
+    test('the keys iterable keeps the typed key, not the canonical text', () {
+      final state = ZfaFeatureState<_ObjectKeyed>(
+        descriptor: const _ObjectKeyedDescriptor(),
+      );
+      final key = <String, Object?>{'seller': 'acme', 'sku': 'A1'};
+      state.put(_ObjectKeyed(key), AsyncSlice<_ObjectKeyed>.loading());
+
+      expect(state.keys.single, key);
+    });
+
     test('put replaces the slice for a key', () {
       final state = ZfaFeatureState<Product>(descriptor: descriptor);
       state.put(product, AsyncSlice<Product>.loading());
