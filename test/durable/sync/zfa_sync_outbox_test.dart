@@ -661,33 +661,31 @@ void main() {
       },
     );
 
-    test(
-      'flush retires the clean keys and answers the first conflict',
-      () async {
-        final storage = InMemoryOutboxStorage();
-        final outbox = newOutbox(storage: storage);
-        await outbox.enqueue(
-          'd1',
-          const DocPatch(<String, Object?>{'title': 'A'}),
-          requestId: 'req-1',
-        );
-        await outbox.enqueue(
-          'd2',
-          const DocPatch(<String, Object?>{'title': 'L'}),
-          requestId: 'req-2',
-        );
+    test('flush answers the first conflict and retires nothing', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'req-2',
+      );
 
-        final flushed = await outbox.flush(<String, ZorphyPatch<Doc>>{
-          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
-        });
-        final failure = errFailure(flushed);
-        expect(failure, isA<ConflictFailure>());
-        expect(failure.code, 'sync.conflict');
-        // The clean key was retired by the flush; the conflicting one stays
-        // queued for a later retry.
-        expect(await outbox.pendingKeys, <String>['d2']);
-      },
-    );
+      final flushed = await outbox.flush(<String, ZorphyPatch<Doc>>{
+        'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+      });
+      final failure = errFailure(flushed);
+      expect(failure, isA<ConflictFailure>());
+      expect(failure.code, 'sync.conflict');
+      // The Err hands no patch to the caller, so the clean key must stay
+      // queued too: retiring it would mark it delivered while its edit was
+      // never returned (the conflict-loss regression this test pins).
+      expect(await outbox.pendingKeys, unorderedEquals(<String>['d1', 'd2']));
+    });
 
     test('localWins resolves a divergent key with the local value', () async {
       final outbox = newOutbox(strategy: ZfaConflictStrategy.localWins);

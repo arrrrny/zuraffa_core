@@ -125,8 +125,8 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   List<ZfaSyncConflict<T, K>> get lastConflicts =>
       List<ZfaSyncConflict<T, K>>.unmodifiable(_conflicts);
 
-  /// Registers [listener] to be called once per conflict the next drain
-  /// reports, and returns the function that removes it.
+  /// Registers [listener] to be called once per conflict every drain reports,
+  /// and returns the function that removes it.
   ///
   /// Notifications fire in resolve order, before [tick] answers, so a listener
   /// sees the conflict with the same typed key and patches [lastConflicts]
@@ -302,14 +302,22 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// order.
   ///
   /// A copy of the listener list is iterated, so a listener that unsubscribes
-  /// inside the callback cannot mutate the list being walked.
+  /// inside the callback cannot mutate the list being walked. Each callback is
+  /// isolated: a listener is an observer, so a throwing one is dropped instead
+  /// of aborting the drain before the clean patches are pushed.
   void _recordConflicts(List<ZfaSyncConflict<T, K>> conflicts) {
     _conflicts.addAll(conflicts);
+    final listeners = List<void Function(ZfaSyncConflict<T, K>)>.of(
+      _conflictListeners,
+    );
     for (final conflict in conflicts) {
-      for (final listener in List<void Function(ZfaSyncConflict<T, K>)>.of(
-        _conflictListeners,
-      )) {
-        listener(conflict);
+      for (final listener in listeners) {
+        try {
+          listener(conflict);
+        } on Object {
+          // Dropped by design: the drain's outcome must not depend on an
+          // observer's failure.
+        }
       }
     }
   }
