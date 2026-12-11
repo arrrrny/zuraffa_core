@@ -370,6 +370,12 @@ void main() {
         base.orderBy(ProductFields.price.asc()).offset(9).firstOrNull(),
         isNull,
       );
+      // offset == the number of ordered rows: still empty, not an index past
+      // the end.
+      expect(
+        base.orderBy(ProductFields.price.asc()).offset(3).firstOrNull(),
+        isNull,
+      );
     });
 
     test('firstOrNull streams and stops at the first match', () {

@@ -245,9 +245,9 @@ final class ZfaQuery<T extends ZorphyEntityBase> {
     if (limit == 0) return <T>[];
     if (!_ordered) return _stream(candidates);
     final sorted = _topK(candidates, limit == null ? null : _offset + limit);
-    final offset = _offset;
-    if (offset >= sorted.length) return <T>[];
-    return List<T>.unmodifiable(sorted.sublist(offset));
+    // `sorted` holds at most offset + limit, so skipping the offset IS the
+    // window (and a skip past the end is the documented empty answer).
+    return List<T>.unmodifiable(sorted.skip(_offset).toList(growable: false));
   }
 
   /// The first `offset..offset+limit` matches in candidate order, stopping as
