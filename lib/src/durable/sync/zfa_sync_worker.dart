@@ -106,8 +106,35 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// own.
   Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>>? _inFlight;
 
+  /// The conflicts the latest drain reported, in resolve order.
+  final List<ZfaSyncConflict<T, K>> _conflicts = <ZfaSyncConflict<T, K>>[];
+
+  /// The registered conflict listeners.
+  final List<void Function(ZfaSyncConflict<T, K>)> _conflictListeners =
+      <void Function(ZfaSyncConflict<T, K>)>[];
+
   /// The cadence this worker drains on.
   ZfaSyncDrainPolicy get policy => _policy;
+
+  /// The conflicts the latest drain reported, as an unmodifiable snapshot.
+  ///
+  /// A `failOnConflict` key that diverged is left queued and reported here
+  /// with its key and both patches, so a coordinator can publish a typed
+  /// conflict reaction without parsing the failure message. A drain without a
+  /// conflict clears it.
+  List<ZfaSyncConflict<T, K>> get lastConflicts =>
+      List<ZfaSyncConflict<T, K>>.unmodifiable(_conflicts);
+
+  /// Registers [listener] to be called once per conflict the next drain
+  /// reports, and returns the function that removes it.
+  ///
+  /// Notifications fire in resolve order, before [tick] answers, so a listener
+  /// sees the conflict with the same typed key and patches [lastConflicts]
+  /// exposes afterwards.
+  void Function() onConflict(void Function(ZfaSyncConflict<T, K>) listener) {
+    _conflictListeners.add(listener);
+    return () => _conflictListeners.remove(listener);
+  }
 
   /// Drops the [ZfaSyncDrainPolicy.drainsOnEnqueue] subscription, so a worker
   /// that is discarded stops draining the outbox it was built for.
@@ -192,6 +219,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// The drain itself: merge, push, retire — stamping retry state on whichever
   /// step failed.
   Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>> _runTick() async {
+    _conflicts.clear();
     try {
       if (await _outbox.isEmpty) {
         // Nothing queued, so nothing to merge and nothing to ask the remote
@@ -242,18 +270,47 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
         await _stampRetry(failure, nowMillis);
         return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
       case Ok<ZfaOutboxDrain<T, K>, AppFailure>(:final value):
-        final pushed = await _transport.push(value.patches);
-        switch (pushed) {
-          case Err<void, AppFailure>(:final failure):
-            await _stampRetry(failure, nowMillis);
-            return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
-          case Ok<void, AppFailure>():
-            // Retire only what the transport accepted: a rejected push above
-            // leaves every patch queued, which is the difference between a
-            // retry and silent data loss.
-            await _outbox.retire(value);
-            return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
+        _recordConflicts(value.conflicts);
+        // A drain that resolved only conflicts has nothing to push: the
+        // conflicting entries stayed queued, so the transport is not called.
+        if (value.patches.isNotEmpty) {
+          final pushed = await _transport.push(value.patches);
+          switch (pushed) {
+            case Err<void, AppFailure>(:final failure):
+              await _stampRetry(failure, nowMillis);
+              return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
+            case Ok<void, AppFailure>():
+              // Retire only what the transport accepted: a rejected push above
+              // leaves every patch queued, which is the difference between a
+              // retry and silent data loss.
+              await _outbox.retire(value);
+          }
         }
+        if (value.conflicts.isNotEmpty) {
+          // The clean keys were pushed and retired; the conflict is the
+          // outcome the caller still gets as the same typed failure, now
+          // alongside its key and patches.
+          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
+            value.conflicts.first.failure,
+          );
+        }
+        return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
+    }
+  }
+
+  /// Records [conflicts] on the worker and notifies every listener, in resolve
+  /// order.
+  ///
+  /// A copy of the listener list is iterated, so a listener that unsubscribes
+  /// inside the callback cannot mutate the list being walked.
+  void _recordConflicts(List<ZfaSyncConflict<T, K>> conflicts) {
+    _conflicts.addAll(conflicts);
+    for (final conflict in conflicts) {
+      for (final listener in List<void Function(ZfaSyncConflict<T, K>)>.of(
+        _conflictListeners,
+      )) {
+        listener(conflict);
+      }
     }
   }
 

@@ -271,8 +271,9 @@ enum ZfaConflictStrategy {
   /// overlap (`local` first, then `remote`).
   remoteWins,
 
-  /// Any overlapping key set to different values aborts the flush with
-  /// `Result.err(ConflictFailure.fromTrusted(...))`; the queue is kept.
+  /// Any overlapping key set to different values is reported as a
+  /// [ZfaSyncConflict] beside the drain and left queued; the other keys still
+  /// merge and push.
   failOnConflict,
 }
 
@@ -392,6 +393,49 @@ final class ZfaDecodedOutboxMutation {
   });
 }
 
+/// One key whose queued patch diverged from the remote patch under
+/// [ZfaConflictStrategy.failOnConflict] (issue #230).
+///
+/// It is the payload a conflict used to discard: the key, both patches and the
+/// conflicting JSON pointers, so a coordinator can publish a typed conflict
+/// reaction instead of parsing a failure message. Hand-written for the same
+/// reason as [ZfaOutboxDrain]: [local] and [remote] are `ZorphyPatch`es,
+/// behaviour objects the wire codec cannot encode, so the conflict travels
+/// through an in-process seam rather than the failure type.
+final class ZfaSyncConflict<T extends ZorphyEntityBase<K>, K> {
+  /// The entity key both patches apply to.
+  final K key;
+
+  /// The queued patch the drain would have pushed.
+  final ZorphyPatch<T> local;
+
+  /// The remote patch it diverged from.
+  final ZorphyPatch<T> remote;
+
+  /// The overlapping JSON pointers the two sides set to different values, in
+  /// stable sorted order.
+  final List<String> conflictingPaths;
+
+  const ZfaSyncConflict({
+    required this.key,
+    required this.local,
+    required this.remote,
+    required this.conflictingPaths,
+  });
+
+  /// The typed failure this conflict reaches the caller as.
+  ///
+  /// Derived from [conflictingPaths], never parsed back out of a message, so a
+  /// caller that still branches on the failure sees the same
+  /// `ConflictFailure` the merge produced before the conflict was reported
+  /// beside the drain.
+  AppFailure get failure => ConflictFailure.fromTrusted(
+    message: 'Three-way merge conflict on: ${conflictingPaths.join(', ')}',
+    code: 'sync.conflict',
+    isRetryable: false,
+  );
+}
+
 /// One resolved drain of a [ZfaSyncOutbox]: the merged patch per key to push,
 /// and the queued entry ids those patches replace (ZFC-C1, #153).
 ///
@@ -414,7 +458,19 @@ final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
   /// unchanged entry from one carrying an edit the push never carried.
   final List<ZfaOutboxEntry> entries;
 
-  const ZfaOutboxDrain({required this.patches, required this.entries});
+  /// The keys that conflicted under [ZfaConflictStrategy.failOnConflict],
+  /// in resolve order.
+  ///
+  /// A conflicting key is reported here and left queued: it is absent from
+  /// [patches] and from [entries], so the rest of the drain still pushes. Empty
+  /// under every other strategy, which resolves the overlap instead.
+  final List<ZfaSyncConflict<T, K>> conflicts;
+
+  const ZfaOutboxDrain({
+    required this.patches,
+    required this.entries,
+    this.conflicts = const [],
+  });
 
   /// The ids of [entries], in resolve order.
   List<String> get entryIds =>
@@ -439,20 +495,27 @@ final class ZfaOutboxDrain<T extends ZorphyEntityBase<K>, K> {
 ///
 /// The merge is pure and reflection-free: it reads only the patches' changed
 /// paths, their wire values, and their composition.
+/// The overlapping pointers [local] and [remote] set to DIFFERENT values, in
+/// stable sorted order.
+///
+/// An overlap both sides resolved to the same value is convergent, not a
+/// conflict, so it is excluded here and by every caller.
+List<String> _divergentPaths<T>(ZorphyPatch<T> local, ZorphyPatch<T> remote) {
+  final localWire = local.toWire();
+  final remoteWire = remote.toWire();
+  return <String>{
+    for (final pointer in local.conflictingPaths(remote))
+      if (localWire[pointer.substring(1)] != remoteWire[pointer.substring(1)])
+        pointer,
+  }.toList()..sort();
+}
+
 Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
   required ZorphyPatch<T> local,
   required ZorphyPatch<T> remote,
   ZfaConflictStrategy strategy = ZfaConflictStrategy.failOnConflict,
 }) {
-  final localWire = local.toWire();
-  final remoteWire = remote.toWire();
-  // Keep only the overlaps the two sides set to DIFFERENT values; an overlap
-  // both sides resolved to the same value is convergent, not a conflict.
-  final divergent = <String>{
-    for (final pointer in local.conflictingPaths(remote))
-      if (localWire[pointer.substring(1)] != remoteWire[pointer.substring(1)])
-        pointer,
-  };
+  final divergent = _divergentPaths(local, remote);
   if (divergent.isEmpty) {
     return Result<ZorphyPatch<T>, AppFailure>.ok(local.composePatches(remote));
   }
@@ -466,10 +529,9 @@ Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
         local.composePatches(remote),
       );
     case ZfaConflictStrategy.failOnConflict:
-      final paths = divergent.toList()..sort();
       return Result<ZorphyPatch<T>, AppFailure>.err(
         ConflictFailure.fromTrusted(
-          message: 'Three-way merge conflict on: ${paths.join(', ')}',
+          message: 'Three-way merge conflict on: ${divergent.join(', ')}',
           code: 'sync.conflict',
           isRetryable: false,
         ),
@@ -490,9 +552,9 @@ Result<ZorphyPatch<T>, AppFailure> zfaMergeThreeWay<T>({
 /// - a key the server did not touch flushes as the local patch alone;
 /// - a key both sides touched merges when the edits are disjoint or the
 ///   strategy resolves the overlap;
-/// - under [ZfaConflictStrategy.failOnConflict] the first divergent key aborts
-///   the flush with the typed conflict and leaves the queue intact, so a
-///   later flush retries the whole batch.
+/// - under [ZfaConflictStrategy.failOnConflict] a divergent key is reported as
+///   a [ZfaSyncConflict] and left queued while the other keys still drain, so
+///   one conflict neither loses the clean keys nor the conflict's identity.
 ///
 /// [T] is the entity type the queued patches apply to; [K] is that entity's
 /// principal-key type, so the queue cannot mix keys of different types. Each
@@ -666,9 +728,11 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// the merged patch per key, marking the flushed entries delivered.
   ///
   /// [remotePatches] maps a key to the patch the server applied since the
-  /// shared base; a key absent from it is treated as untouched remotely. The
-  /// flush is atomic: the first conflict (or codec boundary error) returns an
-  /// `Err` and keeps the whole queue for a later retry.
+  /// shared base; a key absent from it is treated as untouched remotely. A
+  /// codec boundary error is atomic: it returns an `Err` and keeps the whole
+  /// queue for a later retry. A `failOnConflict` conflict is not: the clean
+  /// keys are retired, the conflicting keys stay queued, and the first
+  /// conflict's typed failure is returned.
   ///
   /// [dueAtMillis] is the one exception to "every queued patch": when it is
   /// given, only the entries due at that instant are drained — through
@@ -697,6 +761,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     switch (resolution) {
       case Ok<ZfaOutboxDrain<T, K>, AppFailure>(:final value):
         await retire(value);
+        final conflicts = value.conflicts;
+        if (conflicts.isNotEmpty) {
+          return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(
+            conflicts.first.failure,
+          );
+        }
         return Result<Map<K, ZorphyPatch<T>>, AppFailure>.ok(value.patches);
       case Err<ZfaOutboxDrain<T, K>, AppFailure>(:final failure):
         return Result<Map<K, ZorphyPatch<T>>, AppFailure>.err(failure);
@@ -707,9 +777,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// it, so a caller can push the result first and retire it only once the push
   /// was accepted (ZFC-C1, #153).
   ///
-  /// The first conflict, boundary error or unreadable backend returns an `Err`
-  /// with nothing resolved and, because nothing was retired, the queue intact:
-  /// an edit is lost only if it is retired without having been pushed.
+  /// A `failOnConflict` conflict does not abort the drain: the conflicting key
+  /// is collected into [ZfaOutboxDrain.conflicts] and stays queued, while the
+  /// other keys still resolve. A boundary error or an unreadable backend
+  /// returns an `Err` with nothing resolved and, because nothing was retired,
+  /// the queue intact: an edit is lost only if it is retired without having
+  /// been pushed.
   Future<Result<ZfaOutboxDrain<T, K>, AppFailure>> resolve(
     Map<K, ZorphyPatch<T>> remotePatches, {
     ZfaContext? context,
@@ -724,6 +797,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
         : queue.take(limit).toList(growable: false);
     final merged = <K, ZorphyPatch<T>>{};
     final resolvedEntries = <ZfaOutboxEntry>[];
+    final conflicts = <ZfaSyncConflict<T, K>>[];
     for (final entry in entries) {
       final retryAt = entry.nextRetryAtMillis;
       if (dueAtMillis != null && retryAt != null && retryAt > dueAtMillis) {
@@ -752,8 +826,21 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
         switch (outcome) {
           case Ok<ZorphyPatch<T>, AppFailure>(:final value):
             resolved = value;
-          case Err<ZorphyPatch<T>, AppFailure>(:final failure):
-            return Result<ZfaOutboxDrain<T, K>, AppFailure>.err(failure);
+          case Err<ZorphyPatch<T>, AppFailure>():
+            // The merge only fails on a `failOnConflict` divergence: keep the
+            // entry queued (it is not added to `resolvedEntries`) and report
+            // the conflict beside the drain instead of aborting the batch.
+            conflicts.add(
+              ZfaSyncConflict<T, K>(
+                key: key,
+                local: local,
+                remote: theirPatch,
+                conflictingPaths: List<String>.unmodifiable(
+                  _divergentPaths(local, theirPatch),
+                ),
+              ),
+            );
+            continue;
         }
       }
       // A repeated key (two entries for one entity) composes onto the merged.
@@ -767,6 +854,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
       ZfaOutboxDrain<T, K>(
         patches: Map<K, ZorphyPatch<T>>.unmodifiable(merged),
         entries: List<ZfaOutboxEntry>.unmodifiable(resolvedEntries),
+        conflicts: List<ZfaSyncConflict<T, K>>.unmodifiable(conflicts),
       ),
     );
   }

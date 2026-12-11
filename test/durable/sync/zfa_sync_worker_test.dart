@@ -456,6 +456,133 @@ void main() {
       expect(afterTick.nextRetryAtMillis, isNull);
     });
 
+    test(
+      'a conflicting key is surfaced typed while the clean keys still push',
+      () async {
+        final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+        final outbox = newOutbox(storage);
+        final remote = <String, ZorphyPatch<Doc>>{
+          'd3': const DocPatch(<String, Object?>{'title': 'R'}),
+        };
+        final transport = RecordingTransport(remote: () async => remote);
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+        final seen = <ZfaSyncConflict<Doc, String>>[];
+        final stop = worker.onConflict(seen.add);
+        addTearDown(stop);
+
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await outbox.enqueue(
+          'd2',
+          const DocPatch(<String, Object?>{'body': 'B'}),
+          requestId: 'r2',
+        );
+        await outbox.enqueue(
+          'd3',
+          const DocPatch(<String, Object?>{'title': 'L'}),
+          requestId: 'r3',
+        );
+
+        final failure = errFailure(await worker.tick());
+
+        expect(failure, isA<ConflictFailure>());
+        // The clean keys were pushed and retired despite the conflict.
+        expect(transport.pushed, hasLength(1));
+        expect(
+          transport.pushed.single.keys,
+          unorderedEquals(<String>['d1', 'd2']),
+        );
+        expect(storage.deliveredEntryIds, hasLength(2));
+        expect(await outbox.pendingKeys, <String>['d3']);
+        // The conflict reaches the caller typed: its key and both patches,
+        // with no parsing of the failure message.
+        expect(worker.lastConflicts, hasLength(1));
+        final conflict = worker.lastConflicts.single;
+        expect(conflict.key, 'd3');
+        expect((conflict.local as DocPatch).changes, <String, Object?>{
+          'title': 'L',
+        });
+        expect((conflict.remote as DocPatch).changes, <String, Object?>{
+          'title': 'R',
+        });
+        expect(conflict.conflictingPaths, <String>['/title']);
+        expect(seen, hasLength(1));
+        expect(seen.single.key, 'd3');
+
+        // A second tick over the same remote state reports the same conflict
+        // again, pushes nothing further, and leaves the queue untouched.
+        final again = errFailure(await worker.tick());
+        expect(again, isA<ConflictFailure>());
+        expect(transport.pushed, hasLength(1));
+        expect(worker.lastConflicts.single.key, 'd3');
+        expect(seen, hasLength(2));
+        expect(await outbox.pendingCount, 1);
+      },
+    );
+
+    test('onConflict unsubscribe stops the notifications', () async {
+      final outbox = newOutbox(RecordingOutboxStorage(InMemoryOutboxStorage()));
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'title': 'R'}),
+        },
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      final seen = <ZfaSyncConflict<Doc, String>>[];
+      final stop = worker.onConflict(seen.add);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'r1',
+      );
+
+      await worker.tick();
+      expect(seen, hasLength(1));
+
+      stop();
+      await worker.tick();
+      // The conflict is still recorded for the accessor, but the removed
+      // listener is no longer called.
+      expect(seen, hasLength(1));
+      expect(worker.lastConflicts, hasLength(1));
+    });
+
+    test('lastConflicts is cleared by a tick without a conflict', () async {
+      final outbox = newOutbox(RecordingOutboxStorage(InMemoryOutboxStorage()));
+      final remote = <String, ZorphyPatch<Doc>>{
+        'd1': const DocPatch(<String, Object?>{'title': 'R'}),
+      };
+      final transport = RecordingTransport(remote: () async => remote);
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'r1',
+      );
+
+      await worker.tick();
+      expect(worker.lastConflicts, hasLength(1));
+
+      remote.clear();
+      await worker.tick();
+      expect(worker.lastConflicts, isEmpty);
+    });
+
     test('records the retry instant from the policy backoff for a transient '
         'failure and skips the queue until it is due', () async {
       final clock = VirtualClockService(ZfaVirtualClock(1));
