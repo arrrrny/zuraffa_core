@@ -654,5 +654,13 @@ void main() {
       store.upsert<Product>(ProductDescriptor.instance, product('p2'));
       expect(watch.value, 1);
     });
+
+    test('a watch on a disposed store is refused', () {
+      final store = newStore();
+      final base = seeded(store, [product('p1')]);
+      store.dispose();
+      expect(() => store.watchValue<int>(() => 0, () => 0), throwsStateError);
+      expect(() => base.watchCount(), throwsStateError);
+    });
   });
 }
