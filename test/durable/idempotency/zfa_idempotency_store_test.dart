@@ -23,6 +23,11 @@ final class _MutableClock implements ZfaClock {
   void advance(Duration duration) {
     _nowMillis += duration.inMilliseconds;
   }
+
+  @override
+  Future<void> sleep(Duration by) async {
+    advance(by);
+  }
 }
 
 void main() {

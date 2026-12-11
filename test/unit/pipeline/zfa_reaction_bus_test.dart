@@ -1,0 +1,362 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+/// A codec that round-trips any intent through its runtime type name and a
+/// single `value` slot, so the dead-letter tests need no generated intent.
+final class _AnyCodec implements ZfaReactionIntentCodec {
+  @override
+  String intentName(Object? intent) => '${intent.runtimeType}';
+
+  @override
+  Map<String, Object?> encode(Object? intent) => <String, Object?>{
+    'value': intent,
+  };
+
+  @override
+  Object? decode(String intentName, Map<String, Object?> wire) => wire['value'];
+}
+
+Result<Object?, AppFailure> _ok(Object? value) =>
+    Result<Object?, AppFailure>.ok(value);
+
+Result<Object?, AppFailure> _err(AppFailure failure) =>
+    Result<Object?, AppFailure>.err(failure);
+
+void main() {
+  group('ZfaReactionBus report', () {
+    test('a second-hop failure names both hops, the failed one and its '
+        'intent', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, String>((n, s) => 'next:$n$s');
+      final failure = AppFailure.storage(message: 'write rejected');
+
+      final result = await bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async =>
+            input is int ? _ok('$input') : _err(failure),
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.fired, hasLength(2), reason: 'both hops are named');
+      expect(report.fired.first.intent, 1);
+      expect(report.fired.first.output, '1');
+      expect(report.fired.first.reactionId, isNull);
+      expect(report.fired.last.reactionId, 'reaction-0');
+      expect(report.fired.last.intent, 'next:11');
+      expect(report.failedHop, same(report.fired.last));
+      expect(report.failedIntent, 'next:11');
+      expect(report.failure, same(failure));
+      expect(report.output, isNull);
+      expect(report.failedHop!.attempts, 1);
+    });
+
+    test('a root failure reports one hop with no reaction id', () async {
+      final bus = ZfaReactionBus();
+      final failure = AppFailure.notFound(message: 'missing');
+
+      final result = await bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (_, _) async => _err(failure),
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.fired, hasLength(1));
+      expect(report.fired.single.reactionId, isNull);
+      expect(report.failedHop, same(report.fired.single));
+      expect(report.failedIntent, 1);
+      expect(report.failure, same(failure));
+    });
+
+    test('a successful chain reports its output and every hop', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>((n, _) => n + 1);
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input == 0 ? 0 : 'done'),
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.output, 'done');
+      expect(report.failure, isNull);
+      expect(report.failedHop, isNull);
+      expect(report.failedIntent, isNull);
+      expect(report.fired, hasLength(2));
+      expect(report.fired.last.reactionId, 'reaction-0');
+    });
+
+    test('the fired list is an unmodifiable snapshot', () async {
+      final bus = ZfaReactionBus();
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+
+      final report = result.valueOrNull!;
+      expect(
+        () => report.fired.add(const ZfaReactionHop(intent: 0, attempts: 1)),
+        throwsA(isA<UnsupportedError>()),
+      );
+    });
+
+    test('a failing resolve is reported with the resolved intent', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (_, _) => throw AppFailure.policyDenied(
+          message: 'toIntent refused',
+          code: 'reaction.refused',
+        ),
+      );
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.failure!.code, 'reaction.refused');
+      expect(report.failedIntent, 0);
+      expect(report.failedHop, isNull);
+      expect(report.fired, hasLength(1));
+    });
+  });
+
+  group('ZfaReactionBus retry policy', () {
+    test(
+      'a retryable failure is retried and the attempts are reported',
+      () async {
+        final clock = ZfaVirtualClock(1);
+        final bus = ZfaReactionBus();
+        bus.onSuccess<int, int>(
+          (n, _) => n + 1,
+          retryPolicy: ZfaReactionRetryPolicy(
+            maxAttempts: 3,
+            backoff: (attempt) => Duration(seconds: attempt),
+          ),
+        );
+        var calls = 0;
+
+        final result = await bus.run(
+          0,
+          ZfaContext.root(clock: clock),
+          handler: (input, _) async {
+            calls++;
+            if (input == 0) return _ok(0);
+            if (calls <= 3) return _err(AppFailure.storage(message: 'busy'));
+            return _ok('done');
+          },
+        );
+
+        final report = result.valueOrNull!;
+        expect(calls, 4, reason: 'root + two failed attempts + one success');
+        expect(report.output, 'done');
+        expect(report.fired.last.attempts, 3);
+        expect(
+          clock.elapsed,
+          const Duration(seconds: 3),
+          reason: 'the virtual clock waited out 1s + 2s of backoff',
+        );
+      },
+    );
+
+    test('a non-retryable failure is not retried', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: const ZfaReactionRetryPolicy(maxAttempts: 3),
+      );
+      var calls = 0;
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          calls++;
+          if (input == 0) return _ok(0);
+          return _err(AppFailure.notFound(message: 'missing'));
+        },
+      );
+
+      expect(calls, 2);
+      expect(result.valueOrNull!.failedHop!.attempts, 1);
+    });
+
+    test('a hop with no policy is not retried', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>((n, _) => n + 1);
+      var calls = 0;
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          calls++;
+          if (input == 0) return _ok(0);
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+
+      expect(calls, 2);
+      expect(result.valueOrNull!.failedHop!.attempts, 1);
+    });
+
+    test('retries stop at maxAttempts', () async {
+      final clock = ZfaVirtualClock(1);
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 2,
+          backoff: (attempt) => Duration(seconds: attempt),
+        ),
+      );
+      var calls = 0;
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(clock: clock),
+        handler: (input, _) async {
+          calls++;
+          if (input == 0) return _ok(0);
+          return _err(AppFailure.storage(message: 'still busy'));
+        },
+      );
+
+      expect(calls, 3);
+      expect(result.valueOrNull!.failedHop!.attempts, 2);
+      expect(
+        clock.elapsed,
+        const Duration(seconds: 1),
+        reason: 'only the wait between the two attempts is scheduled',
+      );
+    });
+
+    test('delayFor answers nothing before the first attempt', () {
+      final policy = ZfaReactionRetryPolicy(
+        maxAttempts: 2,
+        backoff: (attempt) => Duration(seconds: attempt),
+      );
+
+      expect(policy.delayFor(0), Duration.zero);
+      expect(policy.delayFor(1), const Duration(seconds: 1));
+      expect(
+        const ZfaReactionRetryPolicy(maxAttempts: 1).delayFor(2),
+        Duration.zero,
+        reason: 'the default backoff schedules no wait',
+      );
+    });
+  });
+
+  group('ZfaReactionBus dead letter', () {
+    test('a dead letter requires an intent codec', () {
+      final bus = ZfaReactionBus();
+
+      expect(
+        bus.run(
+          1,
+          ZfaContext.root(),
+          handler: (input, _) async => _ok(input),
+          deadLetter: InMemoryReactionDeadLetter(),
+        ),
+        throwsA(
+          isA<ArgumentError>().having((e) => e.name, 'name', 'intentCodec'),
+        ),
+      );
+    });
+
+    test('a hop that fails for good is written once with its intent', () async {
+      final deadLetter = InMemoryReactionDeadLetter();
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, String>((n, s) => 'next');
+      final failure = AppFailure.storage(message: 'lost');
+
+      await bus.run(
+        1,
+        ZfaContext.root(),
+        deadLetter: deadLetter,
+        intentCodec: _AnyCodec(),
+        handler: (input, _) async =>
+            input is int ? _ok('$input') : _err(failure),
+      );
+
+      final entries = await deadLetter.readAll();
+      expect(entries, hasLength(1));
+      expect(entries.single.entryId, 'dead-letter-0');
+      expect(entries.single.intentName, 'String');
+      expect(entries.single.intent, 'next');
+      expect(entries.single.failure, same(failure));
+      expect(entries.single.reactionId, 'reaction-0');
+      expect(entries.single.attempts, 1);
+    });
+
+    test('the entry records the attempts a retried hop made', () async {
+      final deadLetter = InMemoryReactionDeadLetter();
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: const ZfaReactionRetryPolicy(maxAttempts: 2),
+      );
+
+      await bus.run(
+        0,
+        ZfaContext.root(),
+        deadLetter: deadLetter,
+        intentCodec: _AnyCodec(),
+        handler: (input, _) async =>
+            input == 0 ? _ok(0) : _err(AppFailure.storage(message: 'busy')),
+      );
+
+      final entries = await deadLetter.readAll();
+      expect(entries, hasLength(1), reason: 'written once, not per attempt');
+      expect(entries.single.attempts, 2);
+    });
+
+    test('a successful chain writes nothing', () async {
+      final deadLetter = InMemoryReactionDeadLetter();
+      final bus = ZfaReactionBus();
+
+      await bus.run(
+        1,
+        ZfaContext.root(),
+        deadLetter: deadLetter,
+        intentCodec: _AnyCodec(),
+        handler: (input, _) async => _ok(input),
+      );
+
+      expect(await deadLetter.readAll(), isEmpty);
+    });
+
+    test('remove drops exactly the named entry', () async {
+      final deadLetter = InMemoryReactionDeadLetter();
+      final first = await deadLetter.write(
+        ZfaReactionDeadLetterEntry(
+          intentName: 'Intent',
+          intent: 1,
+          failure: AppFailure.storage(message: 'a'),
+        ),
+      );
+      final second = await deadLetter.write(
+        ZfaReactionDeadLetterEntry(
+          intentName: 'Intent',
+          intent: 2,
+          failure: AppFailure.storage(message: 'b'),
+        ),
+      );
+
+      await deadLetter.remove(first);
+
+      final entries = await deadLetter.readAll();
+      expect(entries, hasLength(1));
+      expect(entries.single.entryId, second);
+      expect(
+        () => entries.add(entries.single),
+        throwsA(isA<UnsupportedError>()),
+      );
+    });
+  });
+}

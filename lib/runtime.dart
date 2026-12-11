@@ -27,6 +27,7 @@ export 'src/runtime/link/zfa_link.dart';
 export 'src/runtime/pipeline/zfa_middleware.dart';
 export 'src/runtime/pipeline/zfa_middlewares.dart';
 export 'src/runtime/pipeline/zfa_reaction_bus.dart';
+export 'src/runtime/pipeline/zfa_reaction_dead_letter.dart';
 export 'src/runtime/plugin/zfa_plugin_contract.dart';
 export 'src/runtime/proof/zfa_proof.dart';
 export 'src/runtime/route/zfa_route_guard.dart' show ZfaRouteGuard;

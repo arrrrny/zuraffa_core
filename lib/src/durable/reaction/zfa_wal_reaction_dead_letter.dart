@@ -1,0 +1,80 @@
+import 'package:zuraffa_core/runtime.dart';
+
+import '../wal/zfa_wal_journal.dart';
+
+/// A [ZfaReactionDeadLetter] journaled in the write-ahead log, so a reaction
+/// hop lost to a crash is replayed after a restart (zuraffa_core#241).
+///
+/// One entry is one pending [ZfaWalRecord] under [recordIntentName]; the
+/// intent is persisted through the caller's [ZfaReactionIntentCodec], and the
+/// failure through its own generated wire codec. [remove] commits the record,
+/// which is what makes a replay exactly-once: a committed record is never read
+/// back.
+final class ZfaWalReactionDeadLetter implements ZfaReactionDeadLetter {
+  ZfaWalReactionDeadLetter(this.journal, {required this.intentCodec});
+
+  /// The journal the entries are persisted in.
+  final ZfaWalJournal journal;
+
+  /// The codec the arbitrary reaction intent is persisted through.
+  final ZfaReactionIntentCodec intentCodec;
+
+  /// The journaled intent name every dead-letter record carries.
+  static const String recordIntentName = 'zfa.reaction.deadLetter';
+
+  @override
+  Future<String> write(ZfaReactionDeadLetterEntry entry) async {
+    final record = await journal.appendWire(
+      intentName: recordIntentName,
+      wirePayload: <String, Object?>{
+        'reactionId': entry.reactionId,
+        'intentName': entry.intentName,
+        'intent': intentCodec.encode(entry.intent),
+        'failure': entry.failure.toWire(),
+        'attempts': entry.attempts,
+      },
+      replaySafe: true,
+    );
+    return record.recordId;
+  }
+
+  @override
+  Future<List<ZfaReactionDeadLetterEntry>> readAll() async {
+    final records = await journal.readUncommitted();
+    final entries = <ZfaReactionDeadLetterEntry>[];
+    for (final record in records) {
+      if (record.intentName == recordIntentName) {
+        entries.add(_decode(record));
+      }
+    }
+    return List<ZfaReactionDeadLetterEntry>.unmodifiable(entries);
+  }
+
+  @override
+  Future<void> remove(String entryId) => journal.markCommitted(entryId);
+
+  /// Rebuilds one entry from its journaled [record].
+  ///
+  /// The WAL digest already proved the payload was not corrupted in flight; a
+  /// failure wire that still does not decode is reported as an
+  /// [AppFailure.unexpected] rather than thrown, so one bad record cannot stop
+  /// the replay of the others.
+  ZfaReactionDeadLetterEntry _decode(ZfaWalRecord record) {
+    final wire = record.wirePayload;
+    final intentName = wire['intentName']! as String;
+    return ZfaReactionDeadLetterEntry(
+      entryId: record.recordId,
+      intentName: intentName,
+      intent: intentCodec.decode(
+        intentName,
+        wire['intent']! as Map<String, Object?>,
+      ),
+      failure:
+          AppFailure.fromWire(wire['failure']! as Map<String, Object?>)
+              .valueOrNull ??
+          AppFailure.unexpected(message: 'corrupt reaction dead letter'),
+      reactionId: wire['reactionId'] as String?,
+      attempts: wire['attempts']! as int,
+    );
+  }
+}
