@@ -738,6 +738,8 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     required String requestId,
     ZfaContext? context,
   }) async {
+    // A no-op patch changes nothing: no entry, no listener wake-up.
+    if (patch.isEmpty) return;
     final keyWire = _codec.encodeKey(key);
     final entityType = _entityTypeName(T);
     final queued = await _storage.findByKey(entityType, keyWire);

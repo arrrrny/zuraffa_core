@@ -360,6 +360,9 @@ final class ZfaStore {
     ZorphyPatch<T> patch,
   ) {
     _ensureOpen();
+    // zorphy W4: a no-op patch changes nothing, so it neither applies nor
+    // notifies. Reading the row answers the same entity a full apply would.
+    if (patch.isEmpty) return _rawRead<T>(descriptor, key);
     final next = _patchRaw<T>(descriptor, key, patch);
     if (next == null) return null;
     _notify(_bucketKeyFor(descriptor), _storedKeyFor(descriptor, key));
@@ -621,6 +624,8 @@ final class ZfaStore {
     final storedKey = _storedKeyFor(descriptor, key);
     final current = bucket[storedKey] as T?;
     if (current == null) return null;
+    // A no-op patch leaves the row, its indexes and the revision untouched.
+    if (patch.isEmpty) return current;
     final indexes = _indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
     bucket[storedKey] = next;
@@ -932,6 +937,8 @@ final class ZfaStoreBatch {
     _store._ensureOpen();
     final next = _store._patchRaw<T>(descriptor, key, patch);
     if (next == null) return null;
+    // A no-op patch is not a write: it counts nothing and touches no scope.
+    if (patch.isEmpty) return next;
     _touch(descriptor, key);
     _applied++;
     return next;
