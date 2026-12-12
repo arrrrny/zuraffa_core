@@ -75,18 +75,28 @@ call and run `AppFailure.from`. Keep that boundary in place.
 **`execute` is unchanged:** it still returns `Future<O>`. A use-case body does
 not construct a `Result`; `call()` owns the wrapping.
 
-## 4. Throwing contracts: the sibling classes keep theirs, the pool converts
+## 4. Throwing contracts: the sync sibling keeps its, the others convert
 
 | Class | `call()` returns | On an abort |
 |---|---|---|
 | `ZfaUseCase` | `Future<Result<O, AppFailure>>` | returns `Err` |
-| `ZfaSyncUseCase` | `O` | throws `AppFailure` |
-| `ZfaStreamUseCase` | `Stream<O>` | throws `AppFailure` (before the stream and before each emission) |
-| `ZfaBackgroundUseCase` | `Future<void>` | throws `AppFailure` |
+| `ZfaSyncUseCase` | `O` | throws `ZfaContextAbortedException` |
+| `ZfaStreamUseCase` | `Stream<O>` | delivers the unwrapped `AppFailure` on `onError` (before the stream and before each emission); a mid-stream abort also closes the stream |
+| `ZfaBackgroundUseCase` | `Future<Result<void, AppFailure>>` | returns `Err` |
 
-Only the async sibling converts. A sync call has no `Future` to carry an
-`Err`, and a stream surfaces the abort as a stream error. Wrap at the boundary
-if you need a `Result` from those.
+The async and background siblings convert. A sync call has no `Future` to
+carry an `Err`, so it keeps throwing (ADR #73); a stream has no `Result` slot,
+so it surfaces the abort as a stream error instead. Wrap at the boundary if
+you need a `Result` from those.
+
+The background and stream contracts were normalized in zuraffa_core#293:
+`ZfaBackgroundUseCase.call` answers `Ok(null)` / `Err(aborted.failure)` like
+`ZfaUseCase`, and `ZfaStreamUseCase.call` never throws the abort out of the
+call — a pre-start abort is an error stream, a mid-stream abort is
+`sink.addError(failure)` immediately followed by `sink.close()` so an
+`await for` loop exits instead of hanging. `StreamBackpressurePolicy`
+overflow failures arrive on the same `onError` channel as a bare
+`AppFailure`.
 
 ### `ZfaPool` converted too (zuraffa_core#155)
 

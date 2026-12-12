@@ -118,9 +118,14 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 /// The cooperative cancellation checkpoint runs when [call] is invoked, before
 /// the stream is produced, and **again before every emission**, so a context
 /// cancelled (or a deadline passed / budget exhausted) after [call] returns is
-/// observed mid-stream and unwinds with the typed [AppFailure] rather than
-/// letting the stream keep emitting. This keeps the streaming sibling symmetric
-/// with the async/sync/background ones, which all run under one checkpoint.
+/// observed mid-stream and surfaces as an unwrapped [AppFailure] on the
+/// stream's `onError` rather than letting the stream keep emitting. This keeps
+/// the streaming sibling symmetric with the async/sync/background ones, which
+/// all run under one checkpoint.
+///
+/// The abort never escapes [call] as a throw (zuraffa_core#293): a pre-start
+/// abort answers an error stream, and a mid-stream abort emits the failure and
+/// closes the stream, so `await for` terminates instead of hanging.
 ///
 /// [backpressure] bounds what [call] may buffer while the consumer cannot keep
 /// up. Without one the stream hands every emission straight to the consumer
@@ -131,8 +136,13 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
   const ZfaStreamUseCase();
 
   /// Runs [execute] against a live context, re-checking the context before each
-  /// emission, or throws the typed abort ([ZfaContextAbortedException]) when
-  /// the context is done.
+  /// emission, or delivers the typed abort ([AppFailure]) as a stream error
+  /// when the context is done.
+  ///
+  /// A pre-start abort — or one raised synchronously by [execute] — answers
+  /// `Stream.error(failure)` instead of throwing out of [call]. A mid-stream
+  /// abort emits the failure on `onError` and immediately closes the stream, so
+  /// an `await for` loop terminates cleanly.
   ///
   /// [backpressure], when given, bounds the emissions buffered while the
   /// consumer is paused; the per-emission cancellation checkpoint still runs
@@ -142,13 +152,26 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
     ZfaContext ctx, {
     StreamBackpressurePolicy? backpressure,
   }) {
-    ctx.throwIfCancelled();
-    final raw = execute(intent, ctx);
-    final bounded = backpressure == null ? raw : backpressure.pipe(raw);
+    final Stream<O> unbounded;
+    try {
+      ctx.throwIfCancelled();
+      unbounded = execute(intent, ctx);
+    } on ZfaContextAbortedException catch (aborted) {
+      return Stream<O>.error(aborted.failure);
+    }
+    final bounded = backpressure == null
+        ? unbounded
+        : backpressure.pipe(unbounded);
     return bounded.transform(
       StreamTransformer<O, O>.fromHandlers(
         handleData: (O value, EventSink<O> sink) {
-          ctx.throwIfCancelled();
+          try {
+            ctx.throwIfCancelled();
+          } on ZfaContextAbortedException catch (aborted) {
+            sink.addError(aborted.failure);
+            sink.close();
+            return;
+          }
           sink.add(value);
         },
       ),
@@ -163,19 +186,29 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
 ///
 /// The background sibling of [ZfaUseCase]: [call] is `async` and **awaits**
 /// [execute] to completion, then discards its value — the returned
-/// `Future<void>` does not complete until the work finishes, so the caller
-/// cannot actually forget it (it is *awaited, value discarded*, not detached).
-/// The cooperative cancellation checkpoint still runs first, so a cancelled
-/// context never starts the background work and [execute] is left untouched.
+/// `Future<Result<void, AppFailure>>` does not complete until the work
+/// finishes, so the caller cannot actually forget it (it is *awaited, value
+/// discarded*, not detached). The cooperative cancellation checkpoint still
+/// runs first, so a cancelled context never starts the background work and
+/// [execute] is left untouched.
 abstract base class ZfaBackgroundUseCase<I extends ZorphyIntentBase, O> {
   const ZfaBackgroundUseCase();
 
   /// Runs [execute] against a live context to completion, discarding its
-  /// value, or throws the typed abort ([ZfaContextAbortedException]) when the
-  /// context is already done.
-  Future<void> call(I intent, ZfaContext ctx) async {
-    ctx.throwIfCancelled();
-    await execute(intent, ctx);
+  /// value, and answers `Ok(null)`.
+  ///
+  /// A pre-start abort, or one thrown inside [execute], answers
+  /// `Err(aborted.failure)` instead of throwing (zuraffa_core#293), so the
+  /// background sibling carries the same no-uncaught-abort guarantee
+  /// [ZfaUseCase] does.
+  Future<Result<void, AppFailure>> call(I intent, ZfaContext ctx) async {
+    try {
+      ctx.throwIfCancelled();
+      await execute(intent, ctx);
+    } on ZfaContextAbortedException catch (aborted) {
+      return Err<void, AppFailure>(aborted.failure);
+    }
+    return const Ok<void, AppFailure>(null);
   }
 
   /// The operation's body. Implemented by subclasses; [call] owns cancellation.

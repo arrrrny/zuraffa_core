@@ -63,7 +63,7 @@ lib/src/runtime/signals/zfa_signals.dart 16
 lib/src/runtime/spec/zfa_layer_spec.dart 9
 lib/src/runtime/state/async_slice.dart 30
 lib/src/runtime/state/zfa_feature_state.dart 9
-lib/src/runtime/usecase/zfa_usecase.dart 27
+lib/src/runtime/usecase/zfa_usecase.dart 28
 lib/src/runtime/zfa_pool.dart 30
 lib/src/runtime/zfa_task_retry_policy.dart 33
 lib/src/testing/conformance/harness.dart 13
