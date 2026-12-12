@@ -22,6 +22,8 @@ sealed class AppFailure implements ZorphyUnionBase {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) => NetworkFailure.fromTrusted(
     message: message,
     traceId: traceId,
@@ -29,6 +31,8 @@ sealed class AppFailure implements ZorphyUnionBase {
     statusCode: statusCode,
     retryAfter: retryAfter,
     requestUri: requestUri,
+    reason: reason,
+    vendorCode: vendorCode,
     isRetryable: true,
   );
 
@@ -80,21 +84,6 @@ sealed class AppFailure implements ZorphyUnionBase {
     traceId: traceId,
     code: code,
     isRetryable: false,
-  );
-
-  factory AppFailure.interrupted({
-    required String message,
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) => InterruptedFailure.fromTrusted(
-    message: message,
-    traceId: traceId,
-    code: code,
-    requestId: requestId,
-    partialOutput: partialOutput,
-    isRetryable: true,
   );
 
   factory AppFailure.compositeAbort({
@@ -193,7 +182,29 @@ sealed class AppFailure implements ZorphyUnionBase {
     isRetryable: false,
   );
 
-  factory AppFailure.from(Object error, [StackTrace? stackTrace]) {
+  factory AppFailure.interrupted({
+    required String message,
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    zfaCheckJsonValue(partialOutput, path: '/partialOutput');
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId,
+      code: code,
+      requestId: requestId,
+      partialOutput: partialOutput,
+      isRetryable: true,
+    );
+  }
+
+  factory AppFailure.from(
+    Object error, [
+    StackTrace? stackTrace,
+    ZfaFailureClassifier<AppFailure>? classifier,
+  ]) {
     if (error is AppFailure) return error;
     final message = error.toString();
     _failureLog.warning(
@@ -201,6 +212,8 @@ sealed class AppFailure implements ZorphyUnionBase {
       error,
       stackTrace,
     );
+    final classified = classifier?.classify(error, stackTrace);
+    if (classified != null) return classified;
     if (error is TimeoutException) {
       return TimeoutFailure.fromTrusted(message: message, isRetryable: true);
     }
@@ -224,13 +237,13 @@ sealed class AppFailure implements ZorphyUnionBase {
 
   static const String requestUriPointer = '/requestUri';
 
+  static const String reasonPointer = '/reason';
+
+  static const String vendorCodePointer = '/vendorCode';
+
   static const String scopePointer = '/scope';
 
   static const String violationsPointer = '/violations';
-
-  static const String requestIdPointer = '/requestId';
-
-  static const String partialOutputPointer = '/partialOutput';
 
   static const String failuresPointer = '/failures';
 
@@ -240,14 +253,16 @@ sealed class AppFailure implements ZorphyUnionBase {
 
   static const String renewalHintPointer = '/renewalHint';
 
+  static const String requestIdPointer = '/requestId';
+
+  static const String partialOutputPointer = '/partialOutput';
+
   String get message;
   String? get traceId;
   bool get isRetryable;
   String? get code;
-  static bool _isTransportError(Object error) {
-    final type = error.runtimeType.toString();
-    return type == 'SocketException' || type == 'ClientException';
-  }
+  static bool _isTransportError(Object error) =>
+      zfaTransportErrorTypeNames.contains(error.runtimeType.toString());
 
   static ZorphyBoundaryResult<AppFailure> fromWire(
     Map<String, Object?> raw, {
@@ -312,19 +327,6 @@ sealed class AppFailure implements ZorphyUnionBase {
           );
         case 'cancelled_failure':
           return CancelledFailure.fromWire(
-            raw,
-            mode: mode,
-            depth: depth,
-            maxDepth: maxDepth,
-          ).fold<ZorphyBoundaryResult<AppFailure>>(
-            (value) => BoundaryOk<AppFailure>(value),
-            (error) => BoundaryErr<AppFailure>(
-              targetType: error.targetType,
-              violations: error.violations,
-            ),
-          );
-        case 'interrupted_failure':
-          return InterruptedFailure.fromWire(
             raw,
             mode: mode,
             depth: depth,
@@ -440,6 +442,19 @@ sealed class AppFailure implements ZorphyUnionBase {
               violations: error.violations,
             ),
           );
+        case 'interrupted_failure':
+          return InterruptedFailure.fromWire(
+            raw,
+            mode: mode,
+            depth: depth,
+            maxDepth: maxDepth,
+          ).fold<ZorphyBoundaryResult<AppFailure>>(
+            (value) => BoundaryOk<AppFailure>(value),
+            (error) => BoundaryErr<AppFailure>(
+              targetType: error.targetType,
+              violations: error.violations,
+            ),
+          );
       }
     }
     return BoundaryErr<AppFailure>(
@@ -447,7 +462,7 @@ sealed class AppFailure implements ZorphyUnionBase {
       violations: <FieldViolation>[
         FieldViolation(
           path: '/kind',
-          expected: 'String (one of: network_failure, rate_limit_failure, timeout_failure, boundary_violation_failure, cancelled_failure, interrupted_failure, composite_abort_failure, conflict_failure, not_found_failure, policy_denied_failure, unauthenticated_failure, storage_failure, unexpected_failure, sync_cursor_rejected_failure)',
+          expected: 'String (one of: network_failure, rate_limit_failure, timeout_failure, boundary_violation_failure, cancelled_failure, composite_abort_failure, conflict_failure, not_found_failure, policy_denied_failure, unauthenticated_failure, storage_failure, unexpected_failure, sync_cursor_rejected_failure, interrupted_failure)',
           actual: _boundaryDescribe(tag),
         ),
       ],
@@ -482,7 +497,6 @@ sealed class AppFailure implements ZorphyUnionBase {
             message: value as String,
           ),
           CancelledFailure _node => _node.copyWith(message: value as String),
-          InterruptedFailure _node => _node.copyWith(message: value as String),
           CompositeAbortFailure _node => _node.copyWith(
             message: value as String,
           ),
@@ -497,6 +511,7 @@ sealed class AppFailure implements ZorphyUnionBase {
           SyncCursorRejectedFailure _node => _node.copyWith(
             message: value as String,
           ),
+          InterruptedFailure _node => _node.copyWith(message: value as String),
         },
       ),
       traceIdPointer => ZorphyLens<AppFailure, Object?>(
@@ -510,7 +525,6 @@ sealed class AppFailure implements ZorphyUnionBase {
             traceId: value as String?,
           ),
           CancelledFailure _node => _node.copyWith(traceId: value as String?),
-          InterruptedFailure _node => _node.copyWith(traceId: value as String?),
           CompositeAbortFailure _node => _node.copyWith(
             traceId: value as String?,
           ),
@@ -527,6 +541,7 @@ sealed class AppFailure implements ZorphyUnionBase {
           SyncCursorRejectedFailure _node => _node.copyWith(
             traceId: value as String?,
           ),
+          InterruptedFailure _node => _node.copyWith(traceId: value as String?),
         },
       ),
       isRetryablePointer => ZorphyLens<AppFailure, Object?>(
@@ -540,9 +555,6 @@ sealed class AppFailure implements ZorphyUnionBase {
             isRetryable: value as bool,
           ),
           CancelledFailure _node => _node.copyWith(isRetryable: value as bool),
-          InterruptedFailure _node => _node.copyWith(
-            isRetryable: value as bool,
-          ),
           CompositeAbortFailure _node => _node.copyWith(
             isRetryable: value as bool,
           ),
@@ -559,6 +571,9 @@ sealed class AppFailure implements ZorphyUnionBase {
           SyncCursorRejectedFailure _node => _node.copyWith(
             isRetryable: value as bool,
           ),
+          InterruptedFailure _node => _node.copyWith(
+            isRetryable: value as bool,
+          ),
         },
       ),
       codePointer => ZorphyLens<AppFailure, Object?>(
@@ -572,7 +587,6 @@ sealed class AppFailure implements ZorphyUnionBase {
             code: value as String?,
           ),
           CancelledFailure _node => _node.copyWith(code: value as String?),
-          InterruptedFailure _node => _node.copyWith(code: value as String?),
           CompositeAbortFailure _node => _node.copyWith(code: value as String?),
           ConflictFailure _node => _node.copyWith(code: value as String?),
           NotFoundFailure _node => _node.copyWith(code: value as String?),
@@ -585,6 +599,7 @@ sealed class AppFailure implements ZorphyUnionBase {
           SyncCursorRejectedFailure _node => _node.copyWith(
             code: value as String?,
           ),
+          InterruptedFailure _node => _node.copyWith(code: value as String?),
         },
       ),
       statusCodePointer => ZorphyLens<AppFailure, Object?>(
@@ -626,6 +641,30 @@ sealed class AppFailure implements ZorphyUnionBase {
           _ => root,
         },
       ),
+      reasonPointer => ZorphyLens<AppFailure, Object?>(
+        path: reasonPointer,
+        get: (root) => switch (root) {
+          NetworkFailure _node => _node.reason,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          NetworkFailure _node => _node.copyWith(
+            reason: value as NetworkFailureReason?,
+          ),
+          _ => root,
+        },
+      ),
+      vendorCodePointer => ZorphyLens<AppFailure, Object?>(
+        path: vendorCodePointer,
+        get: (root) => switch (root) {
+          NetworkFailure _node => _node.vendorCode,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          NetworkFailure _node => _node.copyWith(vendorCode: value as String?),
+          _ => root,
+        },
+      ),
       scopePointer => ZorphyLens<AppFailure, Object?>(
         path: scopePointer,
         get: (root) => switch (root) {
@@ -646,32 +685,6 @@ sealed class AppFailure implements ZorphyUnionBase {
         set: (root, value) => switch (root) {
           BoundaryViolationFailure _node => _node.copyWith(
             violations: value as List<FieldViolation>,
-          ),
-          _ => root,
-        },
-      ),
-      requestIdPointer => ZorphyLens<AppFailure, Object?>(
-        path: requestIdPointer,
-        get: (root) => switch (root) {
-          InterruptedFailure _node => _node.requestId,
-          _ => null,
-        },
-        set: (root, value) => switch (root) {
-          InterruptedFailure _node => _node.copyWith(
-            requestId: value as String?,
-          ),
-          _ => root,
-        },
-      ),
-      partialOutputPointer => ZorphyLens<AppFailure, Object?>(
-        path: partialOutputPointer,
-        get: (root) => switch (root) {
-          InterruptedFailure _node => _node.partialOutput,
-          _ => null,
-        },
-        set: (root, value) => switch (root) {
-          InterruptedFailure _node => _node.copyWith(
-            partialOutput: value as Map<String, Object?>?,
           ),
           _ => root,
         },
@@ -728,6 +741,32 @@ sealed class AppFailure implements ZorphyUnionBase {
           _ => root,
         },
       ),
+      requestIdPointer => ZorphyLens<AppFailure, Object?>(
+        path: requestIdPointer,
+        get: (root) => switch (root) {
+          InterruptedFailure _node => _node.requestId,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          InterruptedFailure _node => _node.copyWith(
+            requestId: value as String?,
+          ),
+          _ => root,
+        },
+      ),
+      partialOutputPointer => ZorphyLens<AppFailure, Object?>(
+        path: partialOutputPointer,
+        get: (root) => switch (root) {
+          InterruptedFailure _node => _node.partialOutput,
+          _ => null,
+        },
+        set: (root, value) => switch (root) {
+          InterruptedFailure _node => _node.copyWith(
+            partialOutput: value as Map<String, Object?>?,
+          ),
+          _ => root,
+        },
+      ),
       _ => null,
     };
   }
@@ -749,6 +788,8 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     this.statusCode,
     this.retryAfter,
     this.requestUri,
+    this.reason,
+    this.vendorCode,
   });
 
   const NetworkFailure.fromTrusted({
@@ -759,6 +800,8 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     this.statusCode,
     this.retryAfter,
     this.requestUri,
+    this.reason,
+    this.vendorCode,
   });
 
   @override
@@ -779,6 +822,10 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
 
   final Uri? requestUri;
 
+  final NetworkFailureReason? reason;
+
+  final String? vendorCode;
+
   static const NetworkFailureLenses lenses = NetworkFailureLenses();
 
   static const String messagePointer = '/message';
@@ -795,6 +842,10 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
 
   static const String requestUriPointer = '/requestUri';
 
+  static const String reasonPointer = '/reason';
+
+  static const String vendorCodePointer = '/vendorCode';
+
   NetworkFailureCopyWith get copyWith => _NetworkFailureCopyWith(this);
 
   @override
@@ -807,7 +858,9 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         this.code == other.code &&
         this.statusCode == other.statusCode &&
         this.retryAfter == other.retryAfter &&
-        this.requestUri == other.requestUri;
+        this.requestUri == other.requestUri &&
+        this.reason == other.reason &&
+        this.vendorCode == other.vendorCode;
   }
 
   @override
@@ -819,11 +872,13 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     statusCode,
     retryAfter,
     requestUri,
+    reason,
+    vendorCode,
   ]);
 
   @override
   String toString() =>
-      'NetworkFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, statusCode: ${statusCode}, retryAfter: ${retryAfter}, requestUri: ${requestUri})';
+      'NetworkFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, statusCode: ${statusCode}, retryAfter: ${retryAfter}, requestUri: ${requestUri}, reason: ${reason}, vendorCode: ${vendorCode})';
 
   static ZorphyBoundaryResult<NetworkFailure> fromWire(
     Map<String, Object?> raw, {
@@ -879,6 +934,8 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
           'statusCode',
           'retryAfter',
           'requestUri',
+          'reason',
+          'vendorCode',
           'kind',
         }.contains(key)) {
           violations.add(
@@ -941,6 +998,25 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         violations,
       );
     }
+    final Object? raw_reason = rawMap['reason'];
+    NetworkFailureReason? _reason;
+    if (raw_reason != null) {
+      _reason = ZorphyPatchWire.enumByName<NetworkFailureReason>(
+        NetworkFailureReason.values,
+        raw_reason,
+        reasonPointer,
+        violations,
+      );
+    }
+    final Object? raw_vendorCode = rawMap['vendorCode'];
+    String? _vendorCode;
+    if (raw_vendorCode != null) {
+      _vendorCode = _boundaryAs<String>(
+        raw_vendorCode,
+        vendorCodePointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<NetworkFailure>(
         targetType: 'NetworkFailure',
@@ -956,6 +1032,8 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         statusCode: _statusCode,
         retryAfter: _retryAfter,
         requestUri: _requestUri,
+        reason: _reason,
+        vendorCode: _vendorCode,
       ),
     );
   }
@@ -988,6 +1066,14 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
     final _requestUri = this.requestUri;
     if (_requestUri != null) {
       map['requestUri'] = _requestUri;
+    }
+    final _reason = this.reason;
+    if (_reason != null) {
+      map['reason'] = _reason.name;
+    }
+    final _vendorCode = this.vendorCode;
+    if (_vendorCode != null) {
+      map['vendorCode'] = _vendorCode;
     }
     return map;
   }
@@ -1045,6 +1131,17 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
         get: (root) => root.requestUri,
         set: (root, value) => root.copyWith(requestUri: value as Uri?),
       ),
+      reasonPointer => ZorphyLens<NetworkFailure, Object?>(
+        path: reasonPointer,
+        get: (root) => root.reason,
+        set: (root, value) =>
+            root.copyWith(reason: value as NetworkFailureReason?),
+      ),
+      vendorCodePointer => ZorphyLens<NetworkFailure, Object?>(
+        path: vendorCodePointer,
+        get: (root) => root.vendorCode,
+        set: (root, value) => root.copyWith(vendorCode: value as String?),
+      ),
       _ => null,
     };
   }
@@ -1059,6 +1156,8 @@ abstract interface class NetworkFailureCopyWith {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   });
 }
 
@@ -1076,6 +1175,8 @@ final class _NetworkFailureCopyWith implements NetworkFailureCopyWith {
     Object? statusCode = _sentinel,
     Object? retryAfter = _sentinel,
     Object? requestUri = _sentinel,
+    Object? reason = _sentinel,
+    Object? vendorCode = _sentinel,
   }) {
     _value;
     return NetworkFailure.fromTrusted(
@@ -1098,6 +1199,12 @@ final class _NetworkFailureCopyWith implements NetworkFailureCopyWith {
       requestUri: _zorphyCopyWithIdentical(requestUri, _sentinel)
           ? _value.requestUri
           : requestUri as Uri?,
+      reason: _zorphyCopyWithIdentical(reason, _sentinel)
+          ? _value.reason
+          : reason as NetworkFailureReason?,
+      vendorCode: _zorphyCopyWithIdentical(vendorCode, _sentinel)
+          ? _value.vendorCode
+          : vendorCode as String?,
     );
   }
 }
@@ -2274,367 +2381,6 @@ final class _CancelledFailureCopyWith implements CancelledFailureCopyWith {
       code: _zorphyCopyWithIdentical(code, _sentinel)
           ? _value.code
           : code as String?,
-    );
-  }
-}
-
-final class InterruptedFailure extends AppFailure implements ZorphyUnionBase {
-  /// Mirrors the spec constructor, so a caller can build this value
-  /// where a constant is required — an annotation, a `const` default.
-  ///
-  /// The parameters are FIELD FORMALS: no collection field is copied, so
-  /// a mutable collection handed here becomes this value's contents.
-  /// Pass an immutable collection, or use [fromTrusted], which snapshots
-  /// every collection it is handed.
-  const InterruptedFailure({
-    required this.message,
-    this.traceId,
-    this.isRetryable = true,
-    this.code,
-    this.requestId,
-    this.partialOutput,
-  });
-
-  InterruptedFailure.fromTrusted({
-    required this.message,
-    this.traceId,
-    required this.isRetryable,
-    this.code,
-    this.requestId,
-    Map<String, Object?>? partialOutput,
-  }) : partialOutput = partialOutput == null
-           ? null
-           : Map<String, Object?>.of(partialOutput);
-
-  @override
-  final String message;
-
-  @override
-  final String? traceId;
-
-  @override
-  final bool isRetryable;
-
-  @override
-  final String? code;
-
-  final String? requestId;
-
-  final Map<String, Object?>? partialOutput;
-
-  static const InterruptedFailureLenses lenses = InterruptedFailureLenses();
-
-  static const String messagePointer = '/message';
-
-  static const String traceIdPointer = '/traceId';
-
-  static const String isRetryablePointer = '/isRetryable';
-
-  static const String codePointer = '/code';
-
-  static const String requestIdPointer = '/requestId';
-
-  static const String partialOutputPointer = '/partialOutput';
-
-  InterruptedFailureCopyWith get copyWith => _InterruptedFailureCopyWith(this);
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is InterruptedFailure &&
-        this.message == other.message &&
-        this.traceId == other.traceId &&
-        this.isRetryable == other.isRetryable &&
-        this.code == other.code &&
-        this.requestId == other.requestId &&
-        ZorphyCollections.equals(this.partialOutput, other.partialOutput);
-  }
-
-  @override
-  int get hashCode => Object.hashAll([
-    message,
-    traceId,
-    isRetryable,
-    code,
-    requestId,
-    ZorphyCollections.hash(partialOutput),
-  ]);
-
-  @override
-  String toString() =>
-      'InterruptedFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, requestId: ${requestId}, partialOutput: ${partialOutput})';
-
-  static ZorphyBoundaryResult<InterruptedFailure> fromWire(
-    Map<String, Object?> raw, {
-    ZorphyWireMode mode = ZorphyWireMode.tolerant,
-    int depth = 0,
-    int maxDepth = 64,
-  }) {
-    final violations = <FieldViolation>[];
-    var rawMap = raw;
-    final persistedVersion = rawMap['schemaVersion'] ?? 1;
-    if (persistedVersion is! int) {
-      violations.add(
-        FieldViolation(
-          path: '/schemaVersion',
-          expected: 'int',
-          actual: _boundaryDescribe(persistedVersion),
-        ),
-      );
-    } else if (persistedVersion > 1) {
-      violations.add(
-        FieldViolation(
-          path: '/schemaVersion',
-          expected: 'int <= 1',
-          actual: _boundaryDescribe(persistedVersion),
-        ),
-      );
-    } else if (persistedVersion < 1) {
-      rawMap = rawMap;
-    }
-    if (rawMap.containsKey('schemaVersion')) {
-      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
-    }
-    if (depth > maxDepth) {
-      return BoundaryErr<InterruptedFailure>(
-        targetType: 'InterruptedFailure',
-        violations: <FieldViolation>[
-          FieldViolation(
-            path: '',
-            expected: 'depth <= $maxDepth',
-            actual: 'depth $depth',
-            code: 'max_depth_exceeded',
-          ),
-        ],
-      );
-    }
-    if (mode == ZorphyWireMode.strict) {
-      for (final key in rawMap.keys) {
-        if (!<String>{
-          'message',
-          'traceId',
-          'isRetryable',
-          'code',
-          'requestId',
-          'partialOutput',
-          'kind',
-        }.contains(key)) {
-          violations.add(
-            FieldViolation(
-              path: '/${ZorphyPatchWire.pointerToken(key)}',
-              expected: 'a declared field',
-              actual: 'unknown key',
-              code: 'unknown_field',
-            ),
-          );
-        }
-      }
-    }
-    final Object? raw_message = rawMap['message'];
-    final String? _message = _boundaryAs<String>(
-      raw_message,
-      messagePointer,
-      violations,
-    );
-    final Object? raw_traceId = rawMap['traceId'];
-    String? _traceId;
-    if (raw_traceId != null) {
-      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
-    }
-    final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
-    final Object? raw_code = rawMap['code'];
-    String? _code;
-    if (raw_code != null) {
-      _code = _boundaryAs<String>(raw_code, codePointer, violations);
-    }
-    final Object? raw_requestId = rawMap['requestId'];
-    String? _requestId;
-    if (raw_requestId != null) {
-      _requestId = _boundaryAs<String>(
-        raw_requestId,
-        requestIdPointer,
-        violations,
-      );
-    }
-    final Object? raw_partialOutput = rawMap['partialOutput'];
-    Map<String, Object?>? _partialOutput;
-    if (raw_partialOutput != null) {
-      final map_partialOutput = _boundaryObject(
-        raw_partialOutput,
-        partialOutputPointer,
-        violations,
-      );
-      if (map_partialOutput != null) {
-        final decoded_partialOutput = <String, Object?>{};
-        for (final entry in map_partialOutput.entries) {
-          final path_partialOutput =
-              partialOutputPointer +
-              '/' +
-              ZorphyPatchWire.pointerToken(entry.key);
-          if (map_partialOutput[entry.key] == null) {
-            decoded_partialOutput[entry.key] = null;
-          } else {
-            final element_partialOutput = _boundaryAs<Object?>(
-              map_partialOutput[entry.key],
-              path_partialOutput,
-              violations,
-            );
-            if (element_partialOutput != null) {
-              decoded_partialOutput[entry.key] = element_partialOutput;
-            }
-          }
-        }
-        _partialOutput = decoded_partialOutput;
-      }
-    }
-    if (violations.isNotEmpty) {
-      return BoundaryErr<InterruptedFailure>(
-        targetType: 'InterruptedFailure',
-        violations: violations,
-      );
-    }
-    return BoundaryOk<InterruptedFailure>(
-      InterruptedFailure.fromTrusted(
-        message: _message!,
-        traceId: _traceId,
-        isRetryable: _isRetryable!,
-        code: _code,
-        requestId: _requestId,
-        partialOutput: _partialOutput,
-      ),
-    );
-  }
-
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
-    if (depth > maxDepth) {
-      throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding InterruptedFailure',
-      );
-    }
-    final map = <String, Object?>{'kind': 'interrupted_failure'};
-    map['message'] = this.message;
-    final _traceId = this.traceId;
-    if (_traceId != null) {
-      map['traceId'] = _traceId;
-    }
-    map['isRetryable'] = this.isRetryable;
-    final _code = this.code;
-    if (_code != null) {
-      map['code'] = _code;
-    }
-    final _requestId = this.requestId;
-    if (_requestId != null) {
-      map['requestId'] = _requestId;
-    }
-    final _partialOutput = this.partialOutput;
-    if (_partialOutput != null) {
-      map['partialOutput'] = _partialOutput;
-    }
-    return map;
-  }
-
-  static ZorphyBoundaryResult<InterruptedFailure> fromJson(
-    Map<String, dynamic> json,
-  ) {
-    return InterruptedFailure.fromWire(json);
-  }
-
-  Map<String, dynamic> toJson() {
-    return toWire();
-  }
-
-  /// Resolves a JSON Pointer into a [ZorphyLens] over [InterruptedFailure].
-  ///
-  /// One switch step per segment, so a pointer costs O(depth)
-  /// — no regex, no mirrors, no reflective lookup.
-  ///
-  /// A pointer this node does not carry answers `null`.
-  static ZorphyLens<InterruptedFailure, Object?>? resolvePath(String pointer) {
-    return switch (pointer) {
-      messagePointer => ZorphyLens<InterruptedFailure, Object?>(
-        path: messagePointer,
-        get: (root) => root.message,
-        set: (root, value) => root.copyWith(message: value as String),
-      ),
-      traceIdPointer => ZorphyLens<InterruptedFailure, Object?>(
-        path: traceIdPointer,
-        get: (root) => root.traceId,
-        set: (root, value) => root.copyWith(traceId: value as String?),
-      ),
-      isRetryablePointer => ZorphyLens<InterruptedFailure, Object?>(
-        path: isRetryablePointer,
-        get: (root) => root.isRetryable,
-        set: (root, value) => root.copyWith(isRetryable: value as bool),
-      ),
-      codePointer => ZorphyLens<InterruptedFailure, Object?>(
-        path: codePointer,
-        get: (root) => root.code,
-        set: (root, value) => root.copyWith(code: value as String?),
-      ),
-      requestIdPointer => ZorphyLens<InterruptedFailure, Object?>(
-        path: requestIdPointer,
-        get: (root) => root.requestId,
-        set: (root, value) => root.copyWith(requestId: value as String?),
-      ),
-      partialOutputPointer => ZorphyLens<InterruptedFailure, Object?>(
-        path: partialOutputPointer,
-        get: (root) => root.partialOutput,
-        set: (root, value) =>
-            root.copyWith(partialOutput: value as Map<String, Object?>?),
-      ),
-      _ => null,
-    };
-  }
-}
-
-abstract interface class InterruptedFailureCopyWith {
-  InterruptedFailure call({
-    String? message,
-    String? traceId,
-    bool? isRetryable,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  });
-}
-
-final class _InterruptedFailureCopyWith implements InterruptedFailureCopyWith {
-  const _InterruptedFailureCopyWith(this._value);
-
-  final InterruptedFailure _value;
-
-  @override
-  InterruptedFailure call({
-    Object? message,
-    Object? traceId = _sentinel,
-    Object? isRetryable,
-    Object? code = _sentinel,
-    Object? requestId = _sentinel,
-    Object? partialOutput = _sentinel,
-  }) {
-    _value;
-    return InterruptedFailure.fromTrusted(
-      message: message == null ? _value.message : message as String,
-      traceId: _zorphyCopyWithIdentical(traceId, _sentinel)
-          ? _value.traceId
-          : traceId as String?,
-      isRetryable: isRetryable == null
-          ? _value.isRetryable
-          : isRetryable as bool,
-      code: _zorphyCopyWithIdentical(code, _sentinel)
-          ? _value.code
-          : code as String?,
-      requestId: _zorphyCopyWithIdentical(requestId, _sentinel)
-          ? _value.requestId
-          : requestId as String?,
-      partialOutput: _zorphyCopyWithIdentical(partialOutput, _sentinel)
-          ? _value.partialOutput
-          : partialOutput as Map<String, Object?>?,
     );
   }
 }
@@ -4940,6 +4686,367 @@ final class _SyncCursorRejectedFailureCopyWith
   }
 }
 
+final class InterruptedFailure extends AppFailure implements ZorphyValueBase {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const InterruptedFailure({
+    required this.message,
+    this.traceId,
+    this.isRetryable = true,
+    this.code,
+    this.requestId,
+    this.partialOutput,
+  });
+
+  InterruptedFailure.fromTrusted({
+    required this.message,
+    this.traceId,
+    required this.isRetryable,
+    this.code,
+    this.requestId,
+    Map<String, Object?>? partialOutput,
+  }) : partialOutput = partialOutput == null
+           ? null
+           : Map<String, Object?>.of(partialOutput);
+
+  @override
+  final String message;
+
+  @override
+  final String? traceId;
+
+  @override
+  final bool isRetryable;
+
+  @override
+  final String? code;
+
+  final String? requestId;
+
+  final Map<String, Object?>? partialOutput;
+
+  static const InterruptedFailureLenses lenses = InterruptedFailureLenses();
+
+  static const String messagePointer = '/message';
+
+  static const String traceIdPointer = '/traceId';
+
+  static const String isRetryablePointer = '/isRetryable';
+
+  static const String codePointer = '/code';
+
+  static const String requestIdPointer = '/requestId';
+
+  static const String partialOutputPointer = '/partialOutput';
+
+  InterruptedFailureCopyWith get copyWith => _InterruptedFailureCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is InterruptedFailure &&
+        this.message == other.message &&
+        this.traceId == other.traceId &&
+        this.isRetryable == other.isRetryable &&
+        this.code == other.code &&
+        this.requestId == other.requestId &&
+        ZorphyCollections.equals(this.partialOutput, other.partialOutput);
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    message,
+    traceId,
+    isRetryable,
+    code,
+    requestId,
+    ZorphyCollections.hash(partialOutput),
+  ]);
+
+  @override
+  String toString() =>
+      'InterruptedFailure(message: ${message}, traceId: ${traceId}, isRetryable: ${isRetryable}, code: ${code}, requestId: ${requestId}, partialOutput: ${partialOutput})';
+
+  static ZorphyBoundaryResult<InterruptedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<InterruptedFailure>(
+        targetType: 'InterruptedFailure',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{
+          'message',
+          'traceId',
+          'isRetryable',
+          'code',
+          'requestId',
+          'partialOutput',
+          'kind',
+        }.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_message = rawMap['message'];
+    final String? _message = _boundaryAs<String>(
+      raw_message,
+      messagePointer,
+      violations,
+    );
+    final Object? raw_traceId = rawMap['traceId'];
+    String? _traceId;
+    if (raw_traceId != null) {
+      _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
+    }
+    final Object? raw_isRetryable = rawMap['isRetryable'];
+    final bool? _isRetryable = _boundaryAs<bool>(
+      raw_isRetryable,
+      isRetryablePointer,
+      violations,
+    );
+    final Object? raw_code = rawMap['code'];
+    String? _code;
+    if (raw_code != null) {
+      _code = _boundaryAs<String>(raw_code, codePointer, violations);
+    }
+    final Object? raw_requestId = rawMap['requestId'];
+    String? _requestId;
+    if (raw_requestId != null) {
+      _requestId = _boundaryAs<String>(
+        raw_requestId,
+        requestIdPointer,
+        violations,
+      );
+    }
+    final Object? raw_partialOutput = rawMap['partialOutput'];
+    Map<String, Object?>? _partialOutput;
+    if (raw_partialOutput != null) {
+      final map_partialOutput = _boundaryObject(
+        raw_partialOutput,
+        partialOutputPointer,
+        violations,
+      );
+      if (map_partialOutput != null) {
+        final decoded_partialOutput = <String, Object?>{};
+        for (final entry in map_partialOutput.entries) {
+          final path_partialOutput =
+              partialOutputPointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
+          if (map_partialOutput[entry.key] == null) {
+            decoded_partialOutput[entry.key] = null;
+          } else {
+            final element_partialOutput = _boundaryAs<Object?>(
+              map_partialOutput[entry.key],
+              path_partialOutput,
+              violations,
+            );
+            if (element_partialOutput != null) {
+              decoded_partialOutput[entry.key] = element_partialOutput;
+            }
+          }
+        }
+        _partialOutput = decoded_partialOutput;
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<InterruptedFailure>(
+        targetType: 'InterruptedFailure',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<InterruptedFailure>(
+      InterruptedFailure.fromTrusted(
+        message: _message!,
+        traceId: _traceId,
+        isRetryable: _isRetryable!,
+        code: _code,
+        requestId: _requestId,
+        partialOutput: _partialOutput,
+      ),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding InterruptedFailure',
+      );
+    }
+    final map = <String, Object?>{'kind': 'interrupted_failure'};
+    map['message'] = this.message;
+    final _traceId = this.traceId;
+    if (_traceId != null) {
+      map['traceId'] = _traceId;
+    }
+    map['isRetryable'] = this.isRetryable;
+    final _code = this.code;
+    if (_code != null) {
+      map['code'] = _code;
+    }
+    final _requestId = this.requestId;
+    if (_requestId != null) {
+      map['requestId'] = _requestId;
+    }
+    final _partialOutput = this.partialOutput;
+    if (_partialOutput != null) {
+      map['partialOutput'] = _partialOutput;
+    }
+    return map;
+  }
+
+  static ZorphyBoundaryResult<InterruptedFailure> fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return InterruptedFailure.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [InterruptedFailure].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<InterruptedFailure, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      messagePointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: messagePointer,
+        get: (root) => root.message,
+        set: (root, value) => root.copyWith(message: value as String),
+      ),
+      traceIdPointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: traceIdPointer,
+        get: (root) => root.traceId,
+        set: (root, value) => root.copyWith(traceId: value as String?),
+      ),
+      isRetryablePointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: isRetryablePointer,
+        get: (root) => root.isRetryable,
+        set: (root, value) => root.copyWith(isRetryable: value as bool),
+      ),
+      codePointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: codePointer,
+        get: (root) => root.code,
+        set: (root, value) => root.copyWith(code: value as String?),
+      ),
+      requestIdPointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: requestIdPointer,
+        get: (root) => root.requestId,
+        set: (root, value) => root.copyWith(requestId: value as String?),
+      ),
+      partialOutputPointer => ZorphyLens<InterruptedFailure, Object?>(
+        path: partialOutputPointer,
+        get: (root) => root.partialOutput,
+        set: (root, value) =>
+            root.copyWith(partialOutput: value as Map<String, Object?>?),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class InterruptedFailureCopyWith {
+  InterruptedFailure call({
+    String? message,
+    String? traceId,
+    bool? isRetryable,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  });
+}
+
+final class _InterruptedFailureCopyWith implements InterruptedFailureCopyWith {
+  const _InterruptedFailureCopyWith(this._value);
+
+  final InterruptedFailure _value;
+
+  @override
+  InterruptedFailure call({
+    Object? message,
+    Object? traceId = _sentinel,
+    Object? isRetryable,
+    Object? code = _sentinel,
+    Object? requestId = _sentinel,
+    Object? partialOutput = _sentinel,
+  }) {
+    _value;
+    return InterruptedFailure.fromTrusted(
+      message: message == null ? _value.message : message as String,
+      traceId: _zorphyCopyWithIdentical(traceId, _sentinel)
+          ? _value.traceId
+          : traceId as String?,
+      isRetryable: isRetryable == null
+          ? _value.isRetryable
+          : isRetryable as bool,
+      code: _zorphyCopyWithIdentical(code, _sentinel)
+          ? _value.code
+          : code as String?,
+      requestId: _zorphyCopyWithIdentical(requestId, _sentinel)
+          ? _value.requestId
+          : requestId as String?,
+      partialOutput: _zorphyCopyWithIdentical(partialOutput, _sentinel)
+          ? _value.partialOutput
+          : partialOutput as Map<String, Object?>?,
+    );
+  }
+}
+
 class AppFailureMockData {
   AppFailureMockData._();
 
@@ -4950,15 +5057,15 @@ class AppFailureMockData {
       2 => TimeoutFailureMockData.single(seed: seed, depth: depth),
       3 => BoundaryViolationFailureMockData.single(seed: seed, depth: depth),
       4 => CancelledFailureMockData.single(seed: seed, depth: depth),
-      5 => InterruptedFailureMockData.single(seed: seed, depth: depth),
-      6 => CompositeAbortFailureMockData.single(seed: seed, depth: depth),
-      7 => ConflictFailureMockData.single(seed: seed, depth: depth),
-      8 => NotFoundFailureMockData.single(seed: seed, depth: depth),
-      9 => PolicyDeniedFailureMockData.single(seed: seed, depth: depth),
-      10 => UnauthenticatedFailureMockData.single(seed: seed, depth: depth),
-      11 => StorageFailureMockData.single(seed: seed, depth: depth),
-      12 => UnexpectedFailureMockData.single(seed: seed, depth: depth),
-      13 => SyncCursorRejectedFailureMockData.single(seed: seed, depth: depth),
+      5 => CompositeAbortFailureMockData.single(seed: seed, depth: depth),
+      6 => ConflictFailureMockData.single(seed: seed, depth: depth),
+      7 => NotFoundFailureMockData.single(seed: seed, depth: depth),
+      8 => PolicyDeniedFailureMockData.single(seed: seed, depth: depth),
+      9 => UnauthenticatedFailureMockData.single(seed: seed, depth: depth),
+      10 => StorageFailureMockData.single(seed: seed, depth: depth),
+      11 => UnexpectedFailureMockData.single(seed: seed, depth: depth),
+      12 => SyncCursorRejectedFailureMockData.single(seed: seed, depth: depth),
+      13 => InterruptedFailureMockData.single(seed: seed, depth: depth),
       _ => throw StateError('seed outside the rotation'),
     };
   }
@@ -4987,6 +5094,9 @@ class NetworkFailureMockData {
       code: 'code-${seed}',
       statusCode: seed % 97 + 535,
       retryAfter: Duration(hours: seed + 84),
+      reason: NetworkFailureReason
+          .values[seed % NetworkFailureReason.values.length],
+      vendorCode: 'vendorcode-${seed}',
     );
   }
 
@@ -5109,36 +5219,6 @@ class CancelledFailureMockData {
 
   static List<CancelledFailure> list({int count = 10}) {
     return List<CancelledFailure>.generate(
-      count,
-      (index) => single(seed: index),
-    );
-  }
-}
-
-class InterruptedFailureMockData {
-  InterruptedFailureMockData._();
-
-  static InterruptedFailure single({int seed = 0, int depth = 0}) {
-    return InterruptedFailure.fromTrusted(
-      message: 'message-${seed}',
-      traceId: 'traceid-${seed}',
-      isRetryable: seed.isEven,
-      code: 'code-${seed}',
-      requestId: 'requestid-${seed}',
-      partialOutput: {},
-    );
-  }
-
-  static InterruptedFailure? maybeSingle({int seed = 0, int depth = 0}) {
-    try {
-      return single(seed: seed, depth: depth);
-    } on UnsupportedError {
-      return null;
-    }
-  }
-
-  static List<InterruptedFailure> list({int count = 10}) {
-    return List<InterruptedFailure>.generate(
       count,
       (index) => single(seed: index),
     );
@@ -5370,6 +5450,36 @@ class SyncCursorRejectedFailureMockData {
   }
 }
 
+class InterruptedFailureMockData {
+  InterruptedFailureMockData._();
+
+  static InterruptedFailure single({int seed = 0, int depth = 0}) {
+    return InterruptedFailure.fromTrusted(
+      message: 'message-${seed}',
+      traceId: 'traceid-${seed}',
+      isRetryable: seed.isEven,
+      code: 'code-${seed}',
+      requestId: 'requestid-${seed}',
+      partialOutput: {},
+    );
+  }
+
+  static InterruptedFailure? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  static List<InterruptedFailure> list({int count = 10}) {
+    return List<InterruptedFailure>.generate(
+      count,
+      (index) => single(seed: index),
+    );
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) return 'null';
   final text = value.toString();
@@ -5528,6 +5638,32 @@ final class NetworkFailureLenses {
 
   static NetworkFailure _setRequestUri(NetworkFailure root, Uri? value) =>
       root.copyWith(requestUri: value);
+
+  ZorphyLens<NetworkFailure, NetworkFailureReason?> get reason =>
+      const ZorphyLens<NetworkFailure, NetworkFailureReason?>(
+        path: NetworkFailure.reasonPointer,
+        get: _getReason,
+        set: _setReason,
+      );
+
+  static NetworkFailureReason? _getReason(NetworkFailure root) => root.reason;
+
+  static NetworkFailure _setReason(
+    NetworkFailure root,
+    NetworkFailureReason? value,
+  ) => root.copyWith(reason: value);
+
+  ZorphyLens<NetworkFailure, String?> get vendorCode =>
+      const ZorphyLens<NetworkFailure, String?>(
+        path: NetworkFailure.vendorCodePointer,
+        get: _getVendorCode,
+        set: _setVendorCode,
+      );
+
+  static String? _getVendorCode(NetworkFailure root) => root.vendorCode;
+
+  static NetworkFailure _setVendorCode(NetworkFailure root, String? value) =>
+      root.copyWith(vendorCode: value);
 }
 
 /// Typed lenses over [RateLimitFailure] — one per writable field.
@@ -5802,97 +5938,6 @@ final class CancelledFailureLenses {
 
   static CancelledFailure _setCode(CancelledFailure root, String? value) =>
       root.copyWith(code: value);
-}
-
-/// Typed lenses over [InterruptedFailure] — one per writable field.
-///
-/// Compose with `then` to reach a nested value:
-/// `InterruptedFailure.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
-final class InterruptedFailureLenses {
-  const InterruptedFailureLenses();
-
-  ZorphyLens<InterruptedFailure, String> get message =>
-      const ZorphyLens<InterruptedFailure, String>(
-        path: InterruptedFailure.messagePointer,
-        get: _getMessage,
-        set: _setMessage,
-      );
-
-  static String _getMessage(InterruptedFailure root) => root.message;
-
-  static InterruptedFailure _setMessage(
-    InterruptedFailure root,
-    String value,
-  ) => root.copyWith(message: value);
-
-  ZorphyLens<InterruptedFailure, String?> get traceId =>
-      const ZorphyLens<InterruptedFailure, String?>(
-        path: InterruptedFailure.traceIdPointer,
-        get: _getTraceId,
-        set: _setTraceId,
-      );
-
-  static String? _getTraceId(InterruptedFailure root) => root.traceId;
-
-  static InterruptedFailure _setTraceId(
-    InterruptedFailure root,
-    String? value,
-  ) => root.copyWith(traceId: value);
-
-  ZorphyLens<InterruptedFailure, bool> get isRetryable =>
-      const ZorphyLens<InterruptedFailure, bool>(
-        path: InterruptedFailure.isRetryablePointer,
-        get: _getIsRetryable,
-        set: _setIsRetryable,
-      );
-
-  static bool _getIsRetryable(InterruptedFailure root) => root.isRetryable;
-
-  static InterruptedFailure _setIsRetryable(
-    InterruptedFailure root,
-    bool value,
-  ) => root.copyWith(isRetryable: value);
-
-  ZorphyLens<InterruptedFailure, String?> get code =>
-      const ZorphyLens<InterruptedFailure, String?>(
-        path: InterruptedFailure.codePointer,
-        get: _getCode,
-        set: _setCode,
-      );
-
-  static String? _getCode(InterruptedFailure root) => root.code;
-
-  static InterruptedFailure _setCode(InterruptedFailure root, String? value) =>
-      root.copyWith(code: value);
-
-  ZorphyLens<InterruptedFailure, String?> get requestId =>
-      const ZorphyLens<InterruptedFailure, String?>(
-        path: InterruptedFailure.requestIdPointer,
-        get: _getRequestId,
-        set: _setRequestId,
-      );
-
-  static String? _getRequestId(InterruptedFailure root) => root.requestId;
-
-  static InterruptedFailure _setRequestId(
-    InterruptedFailure root,
-    String? value,
-  ) => root.copyWith(requestId: value);
-
-  ZorphyLens<InterruptedFailure, Map<String, Object?>?> get partialOutput =>
-      const ZorphyLens<InterruptedFailure, Map<String, Object?>?>(
-        path: InterruptedFailure.partialOutputPointer,
-        get: _getPartialOutput,
-        set: _setPartialOutput,
-      );
-
-  static Map<String, Object?>? _getPartialOutput(InterruptedFailure root) =>
-      root.partialOutput;
-
-  static InterruptedFailure _setPartialOutput(
-    InterruptedFailure root,
-    Map<String, Object?>? value,
-  ) => root.copyWith(partialOutput: value);
 }
 
 /// Typed lenses over [CompositeAbortFailure] — one per writable field.
@@ -6437,6 +6482,97 @@ final class SyncCursorRejectedFailureLenses {
   ) => root.copyWith(code: value);
 }
 
+/// Typed lenses over [InterruptedFailure] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `InterruptedFailure.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class InterruptedFailureLenses {
+  const InterruptedFailureLenses();
+
+  ZorphyLens<InterruptedFailure, String> get message =>
+      const ZorphyLens<InterruptedFailure, String>(
+        path: InterruptedFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static String _getMessage(InterruptedFailure root) => root.message;
+
+  static InterruptedFailure _setMessage(
+    InterruptedFailure root,
+    String value,
+  ) => root.copyWith(message: value);
+
+  ZorphyLens<InterruptedFailure, String?> get traceId =>
+      const ZorphyLens<InterruptedFailure, String?>(
+        path: InterruptedFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static String? _getTraceId(InterruptedFailure root) => root.traceId;
+
+  static InterruptedFailure _setTraceId(
+    InterruptedFailure root,
+    String? value,
+  ) => root.copyWith(traceId: value);
+
+  ZorphyLens<InterruptedFailure, bool> get isRetryable =>
+      const ZorphyLens<InterruptedFailure, bool>(
+        path: InterruptedFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static bool _getIsRetryable(InterruptedFailure root) => root.isRetryable;
+
+  static InterruptedFailure _setIsRetryable(
+    InterruptedFailure root,
+    bool value,
+  ) => root.copyWith(isRetryable: value);
+
+  ZorphyLens<InterruptedFailure, String?> get code =>
+      const ZorphyLens<InterruptedFailure, String?>(
+        path: InterruptedFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static String? _getCode(InterruptedFailure root) => root.code;
+
+  static InterruptedFailure _setCode(InterruptedFailure root, String? value) =>
+      root.copyWith(code: value);
+
+  ZorphyLens<InterruptedFailure, String?> get requestId =>
+      const ZorphyLens<InterruptedFailure, String?>(
+        path: InterruptedFailure.requestIdPointer,
+        get: _getRequestId,
+        set: _setRequestId,
+      );
+
+  static String? _getRequestId(InterruptedFailure root) => root.requestId;
+
+  static InterruptedFailure _setRequestId(
+    InterruptedFailure root,
+    String? value,
+  ) => root.copyWith(requestId: value);
+
+  ZorphyLens<InterruptedFailure, Map<String, Object?>?> get partialOutput =>
+      const ZorphyLens<InterruptedFailure, Map<String, Object?>?>(
+        path: InterruptedFailure.partialOutputPointer,
+        get: _getPartialOutput,
+        set: _setPartialOutput,
+      );
+
+  static Map<String, Object?>? _getPartialOutput(InterruptedFailure root) =>
+      root.partialOutput;
+
+  static InterruptedFailure _setPartialOutput(
+    InterruptedFailure root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(partialOutput: value);
+}
+
 /// Typed field descriptors over [NetworkFailure] — one
 /// `ZorphyField` per payload field, inherited fields
 /// included (issue #247).
@@ -6508,6 +6644,24 @@ abstract final class NetworkFailureFields {
         set: _setRequestUri,
       );
 
+  static const ZorphyField<NetworkFailure, NetworkFailureReason?> reason =
+      ZorphyField<NetworkFailure, NetworkFailureReason?>(
+        name: 'reason',
+        jsonKey: 'reason',
+        pointer: NetworkFailure.reasonPointer,
+        get: _getReason,
+        set: _setReason,
+      );
+
+  static const ZorphyField<NetworkFailure, String?> vendorCode =
+      ZorphyField<NetworkFailure, String?>(
+        name: 'vendorCode',
+        jsonKey: 'vendorCode',
+        pointer: NetworkFailure.vendorCodePointer,
+        get: _getVendorCode,
+        set: _setVendorCode,
+      );
+
   static final List<ZorphyField<NetworkFailure, Object?>> all =
       List.unmodifiable([
         message.asObject,
@@ -6517,6 +6671,8 @@ abstract final class NetworkFailureFields {
         statusCode.asObject,
         retryAfter.asObject,
         requestUri.asObject,
+        reason.asObject,
+        vendorCode.asObject,
       ]);
 
   static String _getMessage(NetworkFailure root) => root.message;
@@ -6553,6 +6709,18 @@ abstract final class NetworkFailureFields {
 
   static NetworkFailure _setRequestUri(NetworkFailure root, Uri? value) =>
       root.copyWith(requestUri: value);
+
+  static NetworkFailureReason? _getReason(NetworkFailure root) => root.reason;
+
+  static NetworkFailure _setReason(
+    NetworkFailure root,
+    NetworkFailureReason? value,
+  ) => root.copyWith(reason: value);
+
+  static String? _getVendorCode(NetworkFailure root) => root.vendorCode;
+
+  static NetworkFailure _setVendorCode(NetworkFailure root, String? value) =>
+      root.copyWith(vendorCode: value);
 }
 
 /// Typed field descriptors over [RateLimitFailure] — one
@@ -6904,120 +7072,6 @@ abstract final class CancelledFailureFields {
 
   static CancelledFailure _setCode(CancelledFailure root, String? value) =>
       root.copyWith(code: value);
-}
-
-/// Typed field descriptors over [InterruptedFailure] — one
-/// `ZorphyField` per payload field, inherited fields
-/// included (issue #247).
-///
-/// Query with the predicate methods, sort with `asc` /
-/// `desc`, resolve wire pointers through
-/// `InterruptedFailureFields.all`.
-abstract final class InterruptedFailureFields {
-  static const ZorphyField<InterruptedFailure, String> message =
-      ZorphyField<InterruptedFailure, String>(
-        name: 'message',
-        jsonKey: 'message',
-        pointer: InterruptedFailure.messagePointer,
-        get: _getMessage,
-        set: _setMessage,
-      );
-
-  static const ZorphyField<InterruptedFailure, String?> traceId =
-      ZorphyField<InterruptedFailure, String?>(
-        name: 'traceId',
-        jsonKey: 'traceId',
-        pointer: InterruptedFailure.traceIdPointer,
-        get: _getTraceId,
-        set: _setTraceId,
-      );
-
-  static const ZorphyField<InterruptedFailure, bool> isRetryable =
-      ZorphyField<InterruptedFailure, bool>(
-        name: 'isRetryable',
-        jsonKey: 'isRetryable',
-        pointer: InterruptedFailure.isRetryablePointer,
-        get: _getIsRetryable,
-        set: _setIsRetryable,
-      );
-
-  static const ZorphyField<InterruptedFailure, String?> code =
-      ZorphyField<InterruptedFailure, String?>(
-        name: 'code',
-        jsonKey: 'code',
-        pointer: InterruptedFailure.codePointer,
-        get: _getCode,
-        set: _setCode,
-      );
-
-  static const ZorphyField<InterruptedFailure, String?> requestId =
-      ZorphyField<InterruptedFailure, String?>(
-        name: 'requestId',
-        jsonKey: 'requestId',
-        pointer: InterruptedFailure.requestIdPointer,
-        get: _getRequestId,
-        set: _setRequestId,
-      );
-
-  static const ZorphyField<InterruptedFailure, Map<String, Object?>?>
-  partialOutput = ZorphyField<InterruptedFailure, Map<String, Object?>?>(
-    name: 'partialOutput',
-    jsonKey: 'partialOutput',
-    pointer: InterruptedFailure.partialOutputPointer,
-    get: _getPartialOutput,
-    set: _setPartialOutput,
-  );
-
-  static final List<ZorphyField<InterruptedFailure, Object?>> all =
-      List.unmodifiable([
-        message.asObject,
-        traceId.asObject,
-        isRetryable.asObject,
-        code.asObject,
-        requestId.asObject,
-        partialOutput.asObject,
-      ]);
-
-  static String _getMessage(InterruptedFailure root) => root.message;
-
-  static InterruptedFailure _setMessage(
-    InterruptedFailure root,
-    String value,
-  ) => root.copyWith(message: value);
-
-  static String? _getTraceId(InterruptedFailure root) => root.traceId;
-
-  static InterruptedFailure _setTraceId(
-    InterruptedFailure root,
-    String? value,
-  ) => root.copyWith(traceId: value);
-
-  static bool _getIsRetryable(InterruptedFailure root) => root.isRetryable;
-
-  static InterruptedFailure _setIsRetryable(
-    InterruptedFailure root,
-    bool value,
-  ) => root.copyWith(isRetryable: value);
-
-  static String? _getCode(InterruptedFailure root) => root.code;
-
-  static InterruptedFailure _setCode(InterruptedFailure root, String? value) =>
-      root.copyWith(code: value);
-
-  static String? _getRequestId(InterruptedFailure root) => root.requestId;
-
-  static InterruptedFailure _setRequestId(
-    InterruptedFailure root,
-    String? value,
-  ) => root.copyWith(requestId: value);
-
-  static Map<String, Object?>? _getPartialOutput(InterruptedFailure root) =>
-      root.partialOutput;
-
-  static InterruptedFailure _setPartialOutput(
-    InterruptedFailure root,
-    Map<String, Object?>? value,
-  ) => root.copyWith(partialOutput: value);
 }
 
 /// Typed field descriptors over [CompositeAbortFailure] — one
@@ -7710,6 +7764,120 @@ abstract final class SyncCursorRejectedFailureFields {
   ) => root.copyWith(code: value);
 }
 
+/// Typed field descriptors over [InterruptedFailure] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `InterruptedFailureFields.all`.
+abstract final class InterruptedFailureFields {
+  static const ZorphyField<InterruptedFailure, String> message =
+      ZorphyField<InterruptedFailure, String>(
+        name: 'message',
+        jsonKey: 'message',
+        pointer: InterruptedFailure.messagePointer,
+        get: _getMessage,
+        set: _setMessage,
+      );
+
+  static const ZorphyField<InterruptedFailure, String?> traceId =
+      ZorphyField<InterruptedFailure, String?>(
+        name: 'traceId',
+        jsonKey: 'traceId',
+        pointer: InterruptedFailure.traceIdPointer,
+        get: _getTraceId,
+        set: _setTraceId,
+      );
+
+  static const ZorphyField<InterruptedFailure, bool> isRetryable =
+      ZorphyField<InterruptedFailure, bool>(
+        name: 'isRetryable',
+        jsonKey: 'isRetryable',
+        pointer: InterruptedFailure.isRetryablePointer,
+        get: _getIsRetryable,
+        set: _setIsRetryable,
+      );
+
+  static const ZorphyField<InterruptedFailure, String?> code =
+      ZorphyField<InterruptedFailure, String?>(
+        name: 'code',
+        jsonKey: 'code',
+        pointer: InterruptedFailure.codePointer,
+        get: _getCode,
+        set: _setCode,
+      );
+
+  static const ZorphyField<InterruptedFailure, String?> requestId =
+      ZorphyField<InterruptedFailure, String?>(
+        name: 'requestId',
+        jsonKey: 'requestId',
+        pointer: InterruptedFailure.requestIdPointer,
+        get: _getRequestId,
+        set: _setRequestId,
+      );
+
+  static const ZorphyField<InterruptedFailure, Map<String, Object?>?>
+  partialOutput = ZorphyField<InterruptedFailure, Map<String, Object?>?>(
+    name: 'partialOutput',
+    jsonKey: 'partialOutput',
+    pointer: InterruptedFailure.partialOutputPointer,
+    get: _getPartialOutput,
+    set: _setPartialOutput,
+  );
+
+  static final List<ZorphyField<InterruptedFailure, Object?>> all =
+      List.unmodifiable([
+        message.asObject,
+        traceId.asObject,
+        isRetryable.asObject,
+        code.asObject,
+        requestId.asObject,
+        partialOutput.asObject,
+      ]);
+
+  static String _getMessage(InterruptedFailure root) => root.message;
+
+  static InterruptedFailure _setMessage(
+    InterruptedFailure root,
+    String value,
+  ) => root.copyWith(message: value);
+
+  static String? _getTraceId(InterruptedFailure root) => root.traceId;
+
+  static InterruptedFailure _setTraceId(
+    InterruptedFailure root,
+    String? value,
+  ) => root.copyWith(traceId: value);
+
+  static bool _getIsRetryable(InterruptedFailure root) => root.isRetryable;
+
+  static InterruptedFailure _setIsRetryable(
+    InterruptedFailure root,
+    bool value,
+  ) => root.copyWith(isRetryable: value);
+
+  static String? _getCode(InterruptedFailure root) => root.code;
+
+  static InterruptedFailure _setCode(InterruptedFailure root, String? value) =>
+      root.copyWith(code: value);
+
+  static String? _getRequestId(InterruptedFailure root) => root.requestId;
+
+  static InterruptedFailure _setRequestId(
+    InterruptedFailure root,
+    String? value,
+  ) => root.copyWith(requestId: value);
+
+  static Map<String, Object?>? _getPartialOutput(InterruptedFailure root) =>
+      root.partialOutput;
+
+  static InterruptedFailure _setPartialOutput(
+    InterruptedFailure root,
+    Map<String, Object?>? value,
+  ) => root.copyWith(partialOutput: value);
+}
+
 extension AppFailureWhenE on AppFailure {
   T when<T>({
     required T Function(NetworkFailure) networkFailure,
@@ -7717,7 +7885,6 @@ extension AppFailureWhenE on AppFailure {
     required T Function(TimeoutFailure) timeoutFailure,
     required T Function(BoundaryViolationFailure) boundaryViolationFailure,
     required T Function(CancelledFailure) cancelledFailure,
-    required T Function(InterruptedFailure) interruptedFailure,
     required T Function(CompositeAbortFailure) compositeAbortFailure,
     required T Function(ConflictFailure) conflictFailure,
     required T Function(NotFoundFailure) notFoundFailure,
@@ -7726,6 +7893,7 @@ extension AppFailureWhenE on AppFailure {
     required T Function(StorageFailure) storageFailure,
     required T Function(UnexpectedFailure) unexpectedFailure,
     required T Function(SyncCursorRejectedFailure) syncCursorRejectedFailure,
+    required T Function(InterruptedFailure) interruptedFailure,
   }) {
     return switch (this) {
       NetworkFailure value => networkFailure(value),
@@ -7733,7 +7901,6 @@ extension AppFailureWhenE on AppFailure {
       TimeoutFailure value => timeoutFailure(value),
       BoundaryViolationFailure value => boundaryViolationFailure(value),
       CancelledFailure value => cancelledFailure(value),
-      InterruptedFailure value => interruptedFailure(value),
       CompositeAbortFailure value => compositeAbortFailure(value),
       ConflictFailure value => conflictFailure(value),
       NotFoundFailure value => notFoundFailure(value),
@@ -7742,6 +7909,7 @@ extension AppFailureWhenE on AppFailure {
       StorageFailure value => storageFailure(value),
       UnexpectedFailure value => unexpectedFailure(value),
       SyncCursorRejectedFailure value => syncCursorRejectedFailure(value),
+      InterruptedFailure value => interruptedFailure(value),
     };
   }
 
@@ -7751,7 +7919,6 @@ extension AppFailureWhenE on AppFailure {
     T Function(TimeoutFailure)? timeoutFailure,
     T Function(BoundaryViolationFailure)? boundaryViolationFailure,
     T Function(CancelledFailure)? cancelledFailure,
-    T Function(InterruptedFailure)? interruptedFailure,
     T Function(CompositeAbortFailure)? compositeAbortFailure,
     T Function(ConflictFailure)? conflictFailure,
     T Function(NotFoundFailure)? notFoundFailure,
@@ -7760,6 +7927,7 @@ extension AppFailureWhenE on AppFailure {
     T Function(StorageFailure)? storageFailure,
     T Function(UnexpectedFailure)? unexpectedFailure,
     T Function(SyncCursorRejectedFailure)? syncCursorRejectedFailure,
+    T Function(InterruptedFailure)? interruptedFailure,
     required T Function() orElse,
   }) {
     final self = this;
@@ -7781,10 +7949,6 @@ extension AppFailureWhenE on AppFailure {
     }
     if (self is CancelledFailure) {
       final callback = cancelledFailure;
-      return callback == null ? orElse() : callback(self);
-    }
-    if (self is InterruptedFailure) {
-      final callback = interruptedFailure;
       return callback == null ? orElse() : callback(self);
     }
     if (self is CompositeAbortFailure) {
@@ -7817,6 +7981,10 @@ extension AppFailureWhenE on AppFailure {
     }
     if (self is SyncCursorRejectedFailure) {
       final callback = syncCursorRejectedFailure;
+      return callback == null ? orElse() : callback(self);
+    }
+    if (self is InterruptedFailure) {
+      final callback = interruptedFailure;
       return callback == null ? orElse() : callback(self);
     }
     return orElse();
@@ -7872,22 +8040,6 @@ extension NetworkFailureMorphing on NetworkFailure {
     );
   }
 
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
-    );
-  }
-
   CompositeAbortFailure changeToCompositeAbortFailure({
     String? traceId,
     String? code,
@@ -7977,6 +8129,22 @@ extension NetworkFailureMorphing on NetworkFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -7988,6 +8156,8 @@ extension RateLimitFailureMorphing on RateLimitFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -7997,6 +8167,8 @@ extension RateLimitFailureMorphing on RateLimitFailure {
       statusCode: statusCode,
       retryAfter: retryAfter ?? this.retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -8029,22 +8201,6 @@ extension RateLimitFailureMorphing on RateLimitFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -8137,6 +8293,22 @@ extension RateLimitFailureMorphing on RateLimitFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -8148,6 +8320,8 @@ extension TimeoutFailureMorphing on TimeoutFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -8157,6 +8331,8 @@ extension TimeoutFailureMorphing on TimeoutFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -8196,22 +8372,6 @@ extension TimeoutFailureMorphing on TimeoutFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -8304,6 +8464,22 @@ extension TimeoutFailureMorphing on TimeoutFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -8315,6 +8491,8 @@ extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -8324,6 +8502,8 @@ extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -8358,22 +8538,6 @@ extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -8466,6 +8630,22 @@ extension BoundaryViolationFailureMorphing on BoundaryViolationFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -8477,6 +8657,8 @@ extension CancelledFailureMorphing on CancelledFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -8486,6 +8668,8 @@ extension CancelledFailureMorphing on CancelledFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -8522,6 +8706,98 @@ extension CancelledFailureMorphing on CancelledFailure {
     return BoundaryViolationFailure.fromTrusted(
       message: message,
       violations: violations,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  CompositeAbortFailure changeToCompositeAbortFailure({
+    String? traceId,
+    String? code,
+    required List<AppFailure> failures,
+    required int attemptedCompensations,
+  }) {
+    return CompositeAbortFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      failures: failures,
+      attemptedCompensations: attemptedCompensations,
+    );
+  }
+
+  ConflictFailure changeToConflictFailure({String? traceId, String? code}) {
+    return ConflictFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
+    return NotFoundFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  PolicyDeniedFailure changeToPolicyDeniedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return PolicyDeniedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
+    );
+  }
+
+  StorageFailure changeToStorageFailure({String? traceId, String? code}) {
+    return StorageFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
+    return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
+      message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
@@ -8541,258 +8817,6 @@ extension CancelledFailureMorphing on CancelledFailure {
       code: code ?? this.code,
       requestId: requestId,
       partialOutput: partialOutput,
-    );
-  }
-
-  CompositeAbortFailure changeToCompositeAbortFailure({
-    String? traceId,
-    String? code,
-    required List<AppFailure> failures,
-    required int attemptedCompensations,
-  }) {
-    return CompositeAbortFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      failures: failures,
-      attemptedCompensations: attemptedCompensations,
-    );
-  }
-
-  ConflictFailure changeToConflictFailure({String? traceId, String? code}) {
-    return ConflictFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
-    return NotFoundFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  PolicyDeniedFailure changeToPolicyDeniedFailure({
-    String? traceId,
-    String? code,
-  }) {
-    return PolicyDeniedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  UnauthenticatedFailure changeToUnauthenticatedFailure({
-    String? traceId,
-    String? code,
-    String? provider,
-    String? renewalHint,
-  }) {
-    return UnauthenticatedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      provider: provider,
-      renewalHint: renewalHint,
-    );
-  }
-
-  StorageFailure changeToStorageFailure({String? traceId, String? code}) {
-    return StorageFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
-    return UnexpectedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
-    String? traceId,
-    String? code,
-  }) {
-    return SyncCursorRejectedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-}
-
-extension InterruptedFailureMorphing on InterruptedFailure {
-  NetworkFailure changeToNetworkFailure({
-    String? traceId,
-    String? code,
-    int? statusCode,
-    Duration? retryAfter,
-    Uri? requestUri,
-  }) {
-    return NetworkFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      statusCode: statusCode,
-      retryAfter: retryAfter,
-      requestUri: requestUri,
-    );
-  }
-
-  RateLimitFailure changeToRateLimitFailure({
-    String? traceId,
-    String? code,
-    Duration? retryAfter,
-    String? scope,
-  }) {
-    return RateLimitFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      retryAfter: retryAfter,
-      scope: scope,
-    );
-  }
-
-  TimeoutFailure changeToTimeoutFailure({String? traceId, String? code}) {
-    return TimeoutFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  BoundaryViolationFailure changeToBoundaryViolationFailure({
-    required List<FieldViolation> violations,
-    String? traceId,
-    String? code,
-  }) {
-    return BoundaryViolationFailure.fromTrusted(
-      message: message,
-      violations: violations,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  CancelledFailure changeToCancelledFailure({String? traceId, String? code}) {
-    return CancelledFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  CompositeAbortFailure changeToCompositeAbortFailure({
-    String? traceId,
-    String? code,
-    required List<AppFailure> failures,
-    required int attemptedCompensations,
-  }) {
-    return CompositeAbortFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      failures: failures,
-      attemptedCompensations: attemptedCompensations,
-    );
-  }
-
-  ConflictFailure changeToConflictFailure({String? traceId, String? code}) {
-    return ConflictFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
-    return NotFoundFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  PolicyDeniedFailure changeToPolicyDeniedFailure({
-    String? traceId,
-    String? code,
-  }) {
-    return PolicyDeniedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  UnauthenticatedFailure changeToUnauthenticatedFailure({
-    String? traceId,
-    String? code,
-    String? provider,
-    String? renewalHint,
-  }) {
-    return UnauthenticatedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      provider: provider,
-      renewalHint: renewalHint,
-    );
-  }
-
-  StorageFailure changeToStorageFailure({String? traceId, String? code}) {
-    return StorageFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
-    return UnexpectedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-    );
-  }
-
-  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
-    String? traceId,
-    String? code,
-  }) {
-    return SyncCursorRejectedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
     );
   }
 }
@@ -8804,6 +8828,8 @@ extension CompositeAbortFailureMorphing on CompositeAbortFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -8813,6 +8839,8 @@ extension CompositeAbortFailureMorphing on CompositeAbortFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -8861,22 +8889,6 @@ extension CompositeAbortFailureMorphing on CompositeAbortFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -8953,6 +8965,22 @@ extension CompositeAbortFailureMorphing on CompositeAbortFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -8964,6 +8992,8 @@ extension ConflictFailureMorphing on ConflictFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -8973,6 +9003,8 @@ extension ConflictFailureMorphing on ConflictFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -9021,22 +9053,6 @@ extension ConflictFailureMorphing on ConflictFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -9120,6 +9136,22 @@ extension ConflictFailureMorphing on ConflictFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -9131,6 +9163,8 @@ extension NotFoundFailureMorphing on NotFoundFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -9140,6 +9174,8 @@ extension NotFoundFailureMorphing on NotFoundFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -9188,22 +9224,6 @@ extension NotFoundFailureMorphing on NotFoundFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -9287,6 +9307,22 @@ extension NotFoundFailureMorphing on NotFoundFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -9298,6 +9334,8 @@ extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -9307,6 +9345,8 @@ extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -9355,22 +9395,6 @@ extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -9451,6 +9475,22 @@ extension PolicyDeniedFailureMorphing on PolicyDeniedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -9462,6 +9502,8 @@ extension UnauthenticatedFailureMorphing on UnauthenticatedFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -9471,6 +9513,8 @@ extension UnauthenticatedFailureMorphing on UnauthenticatedFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -9519,22 +9563,6 @@ extension UnauthenticatedFailureMorphing on UnauthenticatedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -9611,6 +9639,22 @@ extension UnauthenticatedFailureMorphing on UnauthenticatedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -9622,6 +9666,8 @@ extension StorageFailureMorphing on StorageFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -9631,6 +9677,8 @@ extension StorageFailureMorphing on StorageFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -9679,22 +9727,6 @@ extension StorageFailureMorphing on StorageFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -9778,6 +9810,22 @@ extension StorageFailureMorphing on StorageFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
     );
   }
 }
@@ -9789,6 +9837,8 @@ extension UnexpectedFailureMorphing on UnexpectedFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -9798,6 +9848,8 @@ extension UnexpectedFailureMorphing on UnexpectedFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -9846,22 +9898,6 @@ extension UnexpectedFailureMorphing on UnexpectedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -9947,6 +9983,22 @@ extension UnexpectedFailureMorphing on UnexpectedFailure {
       code: code ?? this.code,
     );
   }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
+    );
+  }
 }
 
 extension SyncCursorRejectedFailureMorphing on SyncCursorRejectedFailure {
@@ -9956,6 +10008,8 @@ extension SyncCursorRejectedFailureMorphing on SyncCursorRejectedFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) {
     return NetworkFailure.fromTrusted(
       message: message,
@@ -9965,6 +10019,8 @@ extension SyncCursorRejectedFailureMorphing on SyncCursorRejectedFailure {
       statusCode: statusCode,
       retryAfter: retryAfter,
       requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
     );
   }
 
@@ -10013,22 +10069,6 @@ extension SyncCursorRejectedFailureMorphing on SyncCursorRejectedFailure {
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,
       code: code ?? this.code,
-    );
-  }
-
-  InterruptedFailure changeToInterruptedFailure({
-    String? traceId,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
-  }) {
-    return InterruptedFailure.fromTrusted(
-      message: message,
-      traceId: traceId ?? this.traceId,
-      isRetryable: isRetryable,
-      code: code ?? this.code,
-      requestId: requestId,
-      partialOutput: partialOutput,
     );
   }
 
@@ -10105,6 +10145,186 @@ extension SyncCursorRejectedFailureMorphing on SyncCursorRejectedFailure {
 
   UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
     return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  InterruptedFailure changeToInterruptedFailure({
+    String? traceId,
+    String? code,
+    String? requestId,
+    Map<String, Object?>? partialOutput,
+  }) {
+    return InterruptedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      requestId: requestId,
+      partialOutput: partialOutput,
+    );
+  }
+}
+
+extension InterruptedFailureMorphing on InterruptedFailure {
+  NetworkFailure changeToNetworkFailure({
+    String? traceId,
+    String? code,
+    int? statusCode,
+    Duration? retryAfter,
+    Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
+  }) {
+    return NetworkFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      statusCode: statusCode,
+      retryAfter: retryAfter,
+      requestUri: requestUri,
+      reason: reason,
+      vendorCode: vendorCode,
+    );
+  }
+
+  RateLimitFailure changeToRateLimitFailure({
+    String? traceId,
+    String? code,
+    Duration? retryAfter,
+    String? scope,
+  }) {
+    return RateLimitFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      retryAfter: retryAfter,
+      scope: scope,
+    );
+  }
+
+  TimeoutFailure changeToTimeoutFailure({String? traceId, String? code}) {
+    return TimeoutFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  BoundaryViolationFailure changeToBoundaryViolationFailure({
+    required List<FieldViolation> violations,
+    String? traceId,
+    String? code,
+  }) {
+    return BoundaryViolationFailure.fromTrusted(
+      message: message,
+      violations: violations,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  CancelledFailure changeToCancelledFailure({String? traceId, String? code}) {
+    return CancelledFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  CompositeAbortFailure changeToCompositeAbortFailure({
+    String? traceId,
+    String? code,
+    required List<AppFailure> failures,
+    required int attemptedCompensations,
+  }) {
+    return CompositeAbortFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      failures: failures,
+      attemptedCompensations: attemptedCompensations,
+    );
+  }
+
+  ConflictFailure changeToConflictFailure({String? traceId, String? code}) {
+    return ConflictFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  NotFoundFailure changeToNotFoundFailure({String? traceId, String? code}) {
+    return NotFoundFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  PolicyDeniedFailure changeToPolicyDeniedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return PolicyDeniedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnauthenticatedFailure changeToUnauthenticatedFailure({
+    String? traceId,
+    String? code,
+    String? provider,
+    String? renewalHint,
+  }) {
+    return UnauthenticatedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+      provider: provider,
+      renewalHint: renewalHint,
+    );
+  }
+
+  StorageFailure changeToStorageFailure({String? traceId, String? code}) {
+    return StorageFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  UnexpectedFailure changeToUnexpectedFailure({String? traceId, String? code}) {
+    return UnexpectedFailure.fromTrusted(
+      message: message,
+      traceId: traceId ?? this.traceId,
+      isRetryable: isRetryable,
+      code: code ?? this.code,
+    );
+  }
+
+  SyncCursorRejectedFailure changeToSyncCursorRejectedFailure({
+    String? traceId,
+    String? code,
+  }) {
+    return SyncCursorRejectedFailure.fromTrusted(
       message: message,
       traceId: traceId ?? this.traceId,
       isRetryable: isRetryable,

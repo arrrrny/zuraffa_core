@@ -22,6 +22,8 @@ export 'src/runtime/controller/zfa_controller.dart';
 export 'src/runtime/descriptor/zfa_descriptor_key.dart';
 export 'src/runtime/failure/app_failure.dart';
 export 'src/runtime/failure/app_failure_extensions.dart';
+export 'src/runtime/failure/failure_classifier.dart';
+export 'src/runtime/failure/network_failure_reason.dart';
 export 'src/runtime/failure/result.dart';
 export 'src/runtime/link/zfa_link.dart';
 export 'src/runtime/pipeline/zfa_middleware.dart';

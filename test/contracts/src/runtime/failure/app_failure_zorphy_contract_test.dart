@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:zorphy_annotation/src/boundary.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/src/runtime/failure/app_failure.dart';
+import 'package:zuraffa_core/src/runtime/failure/network_failure_reason.dart';
 
 void main() {
   group('AppFailure union contract', () {
@@ -212,6 +213,8 @@ void main() {
       expect(rendered, contains('statusCode'));
       expect(rendered, contains('retryAfter'));
       expect(rendered, contains('requestUri'));
+      expect(rendered, contains('reason'));
+      expect(rendered, contains('vendorCode'));
     });
     test('resolves every declared JSON pointer', () {
       final lensMessage = NetworkFailure.resolvePath('/message');
@@ -235,6 +238,12 @@ void main() {
       final lensRequestUri = NetworkFailure.resolvePath('/requestUri');
       expect(lensRequestUri, isNotNull);
       expect(lensRequestUri!.path, equals('/requestUri'));
+      final lensReason = NetworkFailure.resolvePath('/reason');
+      expect(lensReason, isNotNull);
+      expect(lensReason!.path, equals('/reason'));
+      final lensVendorCode = NetworkFailure.resolvePath('/vendorCode');
+      expect(lensVendorCode, isNotNull);
+      expect(lensVendorCode!.path, equals('/vendorCode'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -315,6 +324,28 @@ void main() {
       expect(cleared6.requestUri, isNull);
       expect(cleared6 != updated6, isTrue);
       expect(cleared6, isNot(equals(updated6)));
+      final updated7 = baseline.copyWith(reason: NetworkFailureReason?.tls);
+      expect(updated7.reason, equals(NetworkFailureReason?.tls));
+      expect(updated7, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated7)));
+      expect(updated7 != baseline, isTrue);
+      expect(baseline != updated7, isTrue);
+      expect(updated7.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared7 = updated7.copyWith(reason: null);
+      expect(cleared7.reason, isNull);
+      expect(cleared7 != updated7, isTrue);
+      expect(cleared7, isNot(equals(updated7)));
+      final updated8 = baseline.copyWith(vendorCode: 'vendorCode-beta-9');
+      expect(updated8.vendorCode, equals('vendorCode-beta-9'));
+      expect(updated8, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated8)));
+      expect(updated8 != baseline, isTrue);
+      expect(baseline != updated8, isTrue);
+      expect(updated8.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared8 = updated8.copyWith(vendorCode: null);
+      expect(cleared8.vendorCode, isNull);
+      expect(cleared8 != updated8, isTrue);
+      expect(cleared8, isNot(equals(updated8)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -475,6 +506,56 @@ void main() {
       final nullNullable_6 = NetworkFailure.fromWire(nullNullable_6Wire);
       expect(nullNullable_6.isOk, isTrue);
       expect(nullNullable_6.valueOrNull?.requestUri, isNull);
+      final bad7Wire = Map<String, Object?>.of(validWire);
+      bad7Wire['reason'] = Object();
+      final bad7 = NetworkFailure.fromWire(bad7Wire);
+      expect(bad7.isOk, isFalse);
+      expect(bad7, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad7 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/reason' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad7.getOrThrow(), throwsStateError);
+      final omittedNullable_7Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_7Wire.remove('reason');
+      final omittedNullable_7 = NetworkFailure.fromWire(omittedNullable_7Wire);
+      expect(omittedNullable_7.isOk, isTrue);
+      expect(omittedNullable_7.valueOrNull?.reason, isNull);
+      final nullNullable_7Wire = Map<String, Object?>.of(validWire);
+      nullNullable_7Wire['reason'] = null;
+      final nullNullable_7 = NetworkFailure.fromWire(nullNullable_7Wire);
+      expect(nullNullable_7.isOk, isTrue);
+      expect(nullNullable_7.valueOrNull?.reason, isNull);
+      final bad8Wire = Map<String, Object?>.of(validWire);
+      bad8Wire['vendorCode'] = Object();
+      final bad8 = NetworkFailure.fromWire(bad8Wire);
+      expect(bad8.isOk, isFalse);
+      expect(bad8, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad8 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/vendorCode' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad8.getOrThrow(), throwsStateError);
+      final omittedNullable_8Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_8Wire.remove('vendorCode');
+      final omittedNullable_8 = NetworkFailure.fromWire(omittedNullable_8Wire);
+      expect(omittedNullable_8.isOk, isTrue);
+      expect(omittedNullable_8.valueOrNull?.vendorCode, isNull);
+      final nullNullable_8Wire = Map<String, Object?>.of(validWire);
+      nullNullable_8Wire['vendorCode'] = null;
+      final nullNullable_8 = NetworkFailure.fromWire(nullNullable_8Wire);
+      expect(nullNullable_8.isOk, isTrue);
+      expect(nullNullable_8.valueOrNull?.vendorCode, isNull);
     });
     test('seeds deterministic, list-agreeing mock fixtures', () {
       final seededOnce = NetworkFailureMockData.single(seed: 3);
@@ -3421,6 +3502,8 @@ void main() {
       expect(rendered, contains('statusCode'));
       expect(rendered, contains('retryAfter'));
       expect(rendered, contains('requestUri'));
+      expect(rendered, contains('reason'));
+      expect(rendered, contains('vendorCode'));
     });
     test('resolves every declared JSON pointer', () {
       final lensMessage = NetworkFailure.resolvePath('/message');
@@ -3444,6 +3527,12 @@ void main() {
       final lensRequestUri = NetworkFailure.resolvePath('/requestUri');
       expect(lensRequestUri, isNotNull);
       expect(lensRequestUri!.path, equals('/requestUri'));
+      final lensReason = NetworkFailure.resolvePath('/reason');
+      expect(lensReason, isNotNull);
+      expect(lensReason!.path, equals('/reason'));
+      final lensVendorCode = NetworkFailure.resolvePath('/vendorCode');
+      expect(lensVendorCode, isNotNull);
+      expect(lensVendorCode!.path, equals('/vendorCode'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -3524,6 +3613,28 @@ void main() {
       expect(cleared6.requestUri, isNull);
       expect(cleared6 != updated6, isTrue);
       expect(cleared6, isNot(equals(updated6)));
+      final updated7 = baseline.copyWith(reason: NetworkFailureReason?.tls);
+      expect(updated7.reason, equals(NetworkFailureReason?.tls));
+      expect(updated7, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated7)));
+      expect(updated7 != baseline, isTrue);
+      expect(baseline != updated7, isTrue);
+      expect(updated7.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared7 = updated7.copyWith(reason: null);
+      expect(cleared7.reason, isNull);
+      expect(cleared7 != updated7, isTrue);
+      expect(cleared7, isNot(equals(updated7)));
+      final updated8 = baseline.copyWith(vendorCode: 'vendorCode-beta-9');
+      expect(updated8.vendorCode, equals('vendorCode-beta-9'));
+      expect(updated8, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated8)));
+      expect(updated8 != baseline, isTrue);
+      expect(baseline != updated8, isTrue);
+      expect(updated8.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared8 = updated8.copyWith(vendorCode: null);
+      expect(cleared8.vendorCode, isNull);
+      expect(cleared8 != updated8, isTrue);
+      expect(cleared8, isNot(equals(updated8)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = NetworkFailure.fromTrusted(
@@ -3684,6 +3795,56 @@ void main() {
       final nullNullable_6 = NetworkFailure.fromWire(nullNullable_6Wire);
       expect(nullNullable_6.isOk, isTrue);
       expect(nullNullable_6.valueOrNull?.requestUri, isNull);
+      final bad7Wire = Map<String, Object?>.of(validWire);
+      bad7Wire['reason'] = Object();
+      final bad7 = NetworkFailure.fromWire(bad7Wire);
+      expect(bad7.isOk, isFalse);
+      expect(bad7, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad7 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/reason' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad7.getOrThrow(), throwsStateError);
+      final omittedNullable_7Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_7Wire.remove('reason');
+      final omittedNullable_7 = NetworkFailure.fromWire(omittedNullable_7Wire);
+      expect(omittedNullable_7.isOk, isTrue);
+      expect(omittedNullable_7.valueOrNull?.reason, isNull);
+      final nullNullable_7Wire = Map<String, Object?>.of(validWire);
+      nullNullable_7Wire['reason'] = null;
+      final nullNullable_7 = NetworkFailure.fromWire(nullNullable_7Wire);
+      expect(nullNullable_7.isOk, isTrue);
+      expect(nullNullable_7.valueOrNull?.reason, isNull);
+      final bad8Wire = Map<String, Object?>.of(validWire);
+      bad8Wire['vendorCode'] = Object();
+      final bad8 = NetworkFailure.fromWire(bad8Wire);
+      expect(bad8.isOk, isFalse);
+      expect(bad8, isA<BoundaryErr<NetworkFailure>>());
+      expect(
+        (bad8 as BoundaryErr<NetworkFailure>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/vendorCode' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad8.getOrThrow(), throwsStateError);
+      final omittedNullable_8Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_8Wire.remove('vendorCode');
+      final omittedNullable_8 = NetworkFailure.fromWire(omittedNullable_8Wire);
+      expect(omittedNullable_8.isOk, isTrue);
+      expect(omittedNullable_8.valueOrNull?.vendorCode, isNull);
+      final nullNullable_8Wire = Map<String, Object?>.of(validWire);
+      nullNullable_8Wire['vendorCode'] = null;
+      final nullNullable_8 = NetworkFailure.fromWire(nullNullable_8Wire);
+      expect(nullNullable_8.isOk, isTrue);
+      expect(nullNullable_8.valueOrNull?.vendorCode, isNull);
     });
     test('describes every field with its own wire key and pointer', () {
       expect(NetworkFailureFields.message.name, equals('message'));
@@ -3707,7 +3868,13 @@ void main() {
       expect(NetworkFailureFields.requestUri.name, equals('requestUri'));
       expect(NetworkFailureFields.requestUri.jsonKey, equals('requestUri'));
       expect(NetworkFailureFields.requestUri.pointer, equals('/requestUri'));
-      expect(NetworkFailureFields.all.length, 7);
+      expect(NetworkFailureFields.reason.name, equals('reason'));
+      expect(NetworkFailureFields.reason.jsonKey, equals('reason'));
+      expect(NetworkFailureFields.reason.pointer, equals('/reason'));
+      expect(NetworkFailureFields.vendorCode.name, equals('vendorCode'));
+      expect(NetworkFailureFields.vendorCode.jsonKey, equals('vendorCode'));
+      expect(NetworkFailureFields.vendorCode.pointer, equals('/vendorCode'));
+      expect(NetworkFailureFields.all.length, 9);
       expect(NetworkFailureFields.all.first.name, equals('message'));
       expect(
         NetworkFailureFields.all.map((f) => f.name).toSet(),
@@ -3719,6 +3886,8 @@ void main() {
           'statusCode',
           'retryAfter',
           'requestUri',
+          'reason',
+          'vendorCode',
         }),
       );
     });

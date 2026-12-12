@@ -309,6 +309,14 @@ void main() {
           'AppFailure',
           'CompositeAbortFailure',
           'InterruptedFailure',
+          // The failure vocabulary's transport discriminator and the host
+          // classifier chain (#292).
+          'NetworkFailureReason',
+          'ZfaFailureClassifier',
+          'ZfaChainedFailureClassifier',
+          'ZfaCallbackFailureClassifier',
+          'ZfaRuntimeTypeFailureClassifier',
+          'ZfaTransportFailureClassifier',
           'ZfaLayerSpec',
           'ZfaPersistenceDescriptor',
           'InMemoryPersistenceDescriptor',
@@ -523,6 +531,8 @@ void main() {
           'Result',
           'AppFailure',
           'CompositeAbortFailure',
+          'NetworkFailureReason',
+          'ZfaFailureClassifier',
           'ZfaPersistenceDescriptor',
           // Durable engine
           'ZfaTask',
