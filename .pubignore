@@ -1,1 +1,3 @@
 .zread/
+coverage/
+build/
