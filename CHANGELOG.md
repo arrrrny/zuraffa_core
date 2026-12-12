@@ -1,3 +1,12 @@
+## [8.0.0-dev.33] - 2026-12-13
+
+### Fixed
+
+- **A background use case normalizes its abort to a `Result`, and a stream use
+  case routes an abort onto `onError` before closing the sink (#293/#297).** An
+  aborted background unit no longer escapes as a raw error, and an aborted
+  stream ends through the same typed failure the rest of the contract uses.
+
 ## [8.0.0-dev.32] - 2026-12-13
 
 ### Fixed
