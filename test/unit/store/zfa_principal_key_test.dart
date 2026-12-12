@@ -530,6 +530,15 @@ void main() {
         expect(error.violations.single.expected, 'String');
       },
     );
+
+    test('accepts an erased entity whose key type is nullable', () {
+      final decoded = zfaDecodePrincipalKey<ZorphyEntityBase<Object?>, Object?>(
+        KeyedDescriptor.instance,
+        const <String, Object?>{'key': 'p1'},
+      );
+      expect(decoded, isA<BoundaryOk<Object?>>());
+      expect((decoded as BoundaryOk<Object?>).value, 'p1');
+    });
   });
 
   group('zfaDescriptorOutboxCodec', () {
@@ -580,6 +589,17 @@ void main() {
       expect(error.targetType, 'SellerProduct');
       expect(error.violations.single.path, '/sku');
       expect(error.violations.single.code, 'missing_principal_key');
+    });
+
+    test('accepts an erased entity whose key type is nullable', () {
+      final codec =
+          zfaDescriptorOutboxCodec<ZorphyEntityBase<Object?>, Object?>(
+            KeyedDescriptor.instance,
+            patchFromWire: (wire) => BoundaryOk(KeyedPatch(wire)),
+          );
+      final decoded = codec.decodeKey(const <String, Object?>{'key': 'p1'});
+      expect(decoded, isA<BoundaryOk<Object?>>());
+      expect((decoded as BoundaryOk<Object?>).value, 'p1');
     });
   });
 
