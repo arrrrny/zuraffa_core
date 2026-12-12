@@ -104,22 +104,27 @@ String zfaCanonicalJson(Object? value) {
 /// hash the same units to agree with a persisted digest, and changing the unit
 /// (or the encoding) forks every record id already on disk.
 ///
-/// The two's complement is taken explicitly: Dart's `int` is 64-bit *signed*, so
-/// the wrapped product can be negative and `int.toRadixString` would prefix a
-/// `-` (a 17-character digest that is no longer the documented hex key).
-/// `int.toUnsigned(64)` cannot help — it is the identity for a 64-bit int — so
-/// the value goes through `BigInt`, and `padLeft` fills the digests whose
-/// leading nibbles are zero.
+/// The arithmetic runs on [BigInt] end to end, never on `int`: a 64-bit
+/// integer literal is a hard compile error on the JavaScript target
+/// ("can't be represented exactly in JavaScript", zuraffa#2434), and even a
+/// literal-free `int` loop would lose precision there because a web `int` is a
+/// double. [BigInt] is exact on every target, so one implementation produces
+/// the same persisted digest on the VM, the web and wasm. `padLeft` fills the
+/// digests whose leading nibbles are zero.
 String zfaCanonicalDigest(Object? value) {
   final canonical = zfaCanonicalJson(value);
-  var hash = 0xcbf29ce484222325; // FNV offset basis (64-bit).
-  const prime = 0x100000001b3; // FNV prime (64-bit).
-  const mask = 0xFFFFFFFFFFFFFFFF; // 64-bit wrap.
+  var hash = _fnvOffsetBasis;
   for (final unit in canonical.codeUnits) {
-    hash ^= unit;
-    // Multiply mod 2^64: the product wraps in Dart's 64-bit two's complement
-    // representation, which is the modulo the algorithm asks for.
-    hash = (hash * prime) & mask;
+    hash = ((hash ^ BigInt.from(unit)) * _fnvPrime) & _mask64;
   }
-  return BigInt.from(hash).toUnsigned(64).toRadixString(16).padLeft(16, '0');
+  return hash.toRadixString(16).padLeft(16, '0');
 }
+
+/// FNV-1a 64-bit offset basis: `0xcbf29ce484222325`.
+final BigInt _fnvOffsetBasis = BigInt.parse('14695981039346656037');
+
+/// FNV-1a 64-bit prime: `0x100000001b3`.
+final BigInt _fnvPrime = BigInt.parse('1099511628211');
+
+/// The 64-bit wrap, `2^64 - 1`.
+final BigInt _mask64 = (BigInt.one << 64) - BigInt.one;
