@@ -151,6 +151,18 @@ final class _CancelDuringExecuteStreamUseCase
   }
 }
 
+/// A stream use case whose [execute] throws the typed abort directly, without
+/// cancelling the token first, so the catch around [execute] is the only path
+/// that can deliver the failure.
+final class _ThrowingAbortStreamUseCase
+    extends ZfaStreamUseCase<_AddIntent, int> {
+  const _ThrowingAbortStreamUseCase();
+
+  @override
+  Stream<int> execute(_AddIntent intent, ZfaContext ctx) =>
+      throw ZfaContextAbortedException(AppFailure.timeout(message: 'sync'));
+}
+
 /// A background use case that aborts mid-execution: the body cancels the
 /// context and hits the checkpoint, so `call` must answer `Err`, not throw.
 final class _AbortingBackgroundUseCase
@@ -552,14 +564,44 @@ void main() {
           upstreamCancelled = true;
         };
         final errors = <Object>[];
+        var cancelledWhenErrorArrived = false;
         final closed = Completer<void>();
         _CancelDuringExecuteStreamUseCase(upstream)
             .call(const _AddIntent(7, 8), ZfaContext.root())
-            .listen((_) {}, onError: errors.add, onDone: closed.complete);
+            .listen(
+              (_) {},
+              onError: (Object error) {
+                errors.add(error);
+                cancelledWhenErrorArrived = upstreamCancelled;
+              },
+              onDone: closed.complete,
+            );
         await closed.future.timeout(const Duration(seconds: 5));
         expect(errors.single, isA<CancelledFailure>());
+        // The subscription is created AFTER the synchronous terminate began,
+        // so it is cancelled explicitly: by the time the failure reaches the
+        // consumer, the source is already gone (not merely cancelled when the
+        // done event tears the subscription down).
+        expect(cancelledWhenErrorArrived, isTrue);
         expect(upstreamCancelled, isTrue);
         await upstream.close();
+      },
+    );
+
+    test(
+      'a synchronous execute abort throwing directly closes the stream',
+      () async {
+        late Stream<int> stream;
+        expect(() {
+          stream = const _ThrowingAbortStreamUseCase().call(
+            const _AddIntent(7, 8),
+            ZfaContext.root(),
+          );
+        }, returnsNormally);
+        await expectLater(
+          stream,
+          emitsInOrder(<Object>[emitsError(isA<TimeoutFailure>()), emitsDone]),
+        );
       },
     );
 
