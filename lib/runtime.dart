@@ -2,7 +2,7 @@
 ///
 /// `ZfaContext` (with the typed cooperative-abort exception and the kernel
 /// clock), signals, the reaction bus and middleware pipeline, links, use-case
-/// bases, the proof harness, state slices, controllers and the
+/// bases, the signal leak detector, state slices, controllers and the
 /// `AppFailure`/`Result` vocabulary. The runtime domain MUST NOT import the
 /// durable domain (`test/release/durable_runtime_boundary_test.dart`).
 /// Re-exported in full by `lib/zuraffa_core.dart`.

@@ -10,7 +10,6 @@ import 'package:zuraffa_core/runtime.dart' as runtime;
 import 'package:zuraffa_core/testing.dart' as testing;
 // The test body probes the umbrella and the testing barrel unprefixed; the
 // prefixed imports above exist for the barrel-isolation assertions only.
-// ignore: unused_import
 import 'package:zuraffa_core/testing.dart';
 // ignore: unused_import
 import 'package:zuraffa_core/zuraffa_core.dart';
@@ -505,25 +504,92 @@ void main() {
     test('lib/testing.dart exports the relocated proof/fuzz/fault harnesses beside the shared storage conformance suites', () {
       final testingSymbols = _resolveExportedPublicSymbols('lib/testing.dart');
 
-      expect(
-        testingSymbols,
-        containsAll(<String>{
-          // The #294 relocation: test-only harnesses out of the production
-          // barrels and into the testing barrel.
-          ...relocatedTestingSymbols,
-          'ZfaConformanceExpectEqualFn',
-          'ZfaConformanceFailFn',
-          'ZfaConformanceGroupFn',
-          'ZfaConformanceHarness',
-          'ZfaConformanceTearDownFn',
-          'ZfaConformanceTestFn',
-          'runIdempotencyStorageConformanceSuite',
-          'runJournalStorageConformanceSuite',
-          'runOutboxStorageConformanceSuite',
-          'runStoreAdapterConformanceSuite',
-          'runTaskStorageConformanceSuite',
-        }),
-      );
+      // An exact-set pin: the barrel is a curated list, so any new export is
+      // a deliberate act that updates this test in the same PR.
+      expect(testingSymbols, <String>{
+        // The #294 relocation: test-only harnesses out of the production
+        // barrels and into the testing barrel.
+        ...relocatedTestingSymbols,
+        // The shared storage conformance suites.
+        'ZfaConformanceExpectEqualFn',
+        'ZfaConformanceFailFn',
+        'ZfaConformanceGroupFn',
+        'ZfaConformanceHarness',
+        'ZfaConformanceTearDownFn',
+        'ZfaConformanceTestFn',
+        'runIdempotencyStorageConformanceSuite',
+        'runJournalStorageConformanceSuite',
+        'runOutboxStorageConformanceSuite',
+        'runStoreAdapterConformanceSuite',
+        'runTaskStorageConformanceSuite',
+        // The remaining public surface of the proof/fuzz/differential and
+        // fault-injection libraries re-exported above, generated archetype
+        // companions included.
+        r'$ZfaDiffReport',
+        r'$ZfaDiffRow',
+        r'$ZfaFuzzCase',
+        r'$ZfaFuzzOutcome',
+        r'$ZfaFuzzRejection',
+        r'$ZfaFuzzReport',
+        r'$ZfaMutantRow',
+        r'$ZfaProofReport',
+        r'$ZfaProofSuiteReport',
+        'ZfaDiffClass',
+        'ZfaDiffOutcome',
+        'ZfaDiffReport',
+        'ZfaDiffReportCopyWith',
+        'ZfaDiffReportDerived',
+        'ZfaDiffReportFields',
+        'ZfaDiffReportLenses',
+        'ZfaDiffReportMockData',
+        'ZfaDiffRow',
+        'ZfaDiffRowCopyWith',
+        'ZfaDiffRowFields',
+        'ZfaDiffRowLenses',
+        'ZfaDiffRowMockData',
+        'ZfaDiffVerdict',
+        'ZfaDifferentialBehavior',
+        'ZfaFuzzCase',
+        'ZfaFuzzCaseCopyWith',
+        'ZfaFuzzCaseFields',
+        'ZfaFuzzCaseLenses',
+        'ZfaFuzzCaseMockData',
+        'ZfaFuzzOutcome',
+        'ZfaFuzzOutcomeCopyWith',
+        'ZfaFuzzOutcomeFields',
+        'ZfaFuzzOutcomeLenses',
+        'ZfaFuzzOutcomeMockData',
+        'ZfaFuzzRejection',
+        'ZfaFuzzRejectionCopyWith',
+        'ZfaFuzzRejectionFields',
+        'ZfaFuzzRejectionLenses',
+        'ZfaFuzzRejectionMockData',
+        'ZfaFuzzReport',
+        'ZfaFuzzReportCopyWith',
+        'ZfaFuzzReportDerived',
+        'ZfaFuzzReportFields',
+        'ZfaFuzzReportLenses',
+        'ZfaFuzzReportMockData',
+        'ZfaMutantRow',
+        'ZfaMutantRowCopyWith',
+        'ZfaMutantRowFields',
+        'ZfaMutantRowLenses',
+        'ZfaMutantRowMockData',
+        'ZfaMutantVariant',
+        'ZfaProofFlow',
+        'ZfaProofReport',
+        'ZfaProofReportCopyWith',
+        'ZfaProofReportDerived',
+        'ZfaProofReportFields',
+        'ZfaProofReportLenses',
+        'ZfaProofReportMockData',
+        'ZfaProofSuiteReport',
+        'ZfaProofSuiteReportCertified',
+        'ZfaProofSuiteReportCopyWith',
+        'ZfaProofSuiteReportFields',
+        'ZfaProofSuiteReportLenses',
+        'ZfaProofSuiteReportMockData',
+      });
 
       // Compile-time verification that the suite entrypoints resolve through
       // the testing barrel without a runner dependency.

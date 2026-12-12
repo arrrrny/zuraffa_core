@@ -1,6 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../../runtime/failure/app_failure.dart';
+import '../failure/app_failure.dart';
 import 'zfa_proof_harness.dart';
 import 'zfa_proof_suite.dart';
 
