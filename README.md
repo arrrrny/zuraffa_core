@@ -185,9 +185,11 @@ final class LoadPriceUseCase
 ```
 
 The four siblings differ only in their return shape: `ZfaSyncUseCase` returns
-`O` directly, `ZfaStreamUseCase` returns a `Stream<O>` and re-checks
-cancellation before every emission, and `ZfaBackgroundUseCase` awaits and then
-discards its value — awaited, never detached.
+`O` directly (and still throws the abort, ADR #73), `ZfaStreamUseCase` returns
+a `Stream<O>`, re-checks cancellation before every emission, and surfaces an
+abort as an unwrapped `AppFailure` stream error instead of throwing, and
+`ZfaBackgroundUseCase` awaits, discards its value, and answers
+`Result<void, AppFailure>` — awaited, never detached.
 
 Because `execute` may throw a typed `AppFailure`, the guards that wrap a use
 case (`ZfaPipeline`, `ZfaController.dispatch`) catch it and return an `Err`,

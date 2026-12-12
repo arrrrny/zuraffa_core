@@ -94,6 +94,34 @@ final class _MidStreamCancelUseCase extends ZfaStreamUseCase<_AddIntent, int> {
   }
 }
 
+/// A stream use case whose [execute] aborts synchronously: the checkpoint
+/// throws before a stream is produced, so [ZfaStreamUseCase.call] must convert
+/// it into an error stream instead of throwing out of the call.
+final class _SyncAbortStreamUseCase extends ZfaStreamUseCase<_AddIntent, int> {
+  const _SyncAbortStreamUseCase();
+
+  @override
+  Stream<int> execute(_AddIntent intent, ZfaContext ctx) {
+    ctx.cancellation.cancel('sync-abort');
+    ctx.throwIfCancelled();
+    return const Stream<int>.empty();
+  }
+}
+
+/// A background use case that aborts mid-execution: the body cancels the
+/// context and hits the checkpoint, so `call` must answer `Err`, not throw.
+final class _AbortingBackgroundUseCase
+    extends ZfaBackgroundUseCase<_AddIntent, int> {
+  const _AbortingBackgroundUseCase();
+
+  @override
+  Future<int> execute(_AddIntent intent, ZfaContext ctx) async {
+    ctx.cancellation.cancel('mid-execution');
+    ctx.throwIfCancelled();
+    return 0;
+  }
+}
+
 void main() {
   group('ZFC-006 context-last signature', () {
     test('every UseCase call is typed (intent, context-last)', () {
@@ -101,9 +129,10 @@ void main() {
       // (I intent, ZfaContext ctx) with the context LAST. Reordering the
       // parameters, or dropping the context, fails to compile here.
       //
-      // The async call returns a Result (zuraffa_core#73); the sync, stream
-      // and background siblings keep their throwing contracts, so their pins
-      // are unchanged — this pin is what keeps the family honest about which
+      // The async and background calls return a Result (zuraffa_core#73,
+      // #293); the sync sibling keeps its throwing contract and the stream
+      // sibling surfaces an abort as a stream error, so their pins are
+      // unchanged — this pin is what keeps the family honest about which
       // sibling converts the abort and which propagates it.
       final Future<Result<int, AppFailure>> Function(_AddIntent, ZfaContext)
       async_ = const _AddUseCase().call;
@@ -111,8 +140,8 @@ void main() {
           const _CountSyncUseCase().call;
       final Stream<int> Function(_AddIntent, ZfaContext) stream =
           const _DigitsStreamUseCase().call;
-      final Future<void> Function(_AddIntent, ZfaContext) background =
-          _RecordBackgroundUseCase().call;
+      final Future<Result<void, AppFailure>> Function(_AddIntent, ZfaContext)
+      background = _RecordBackgroundUseCase().call;
       expect(async_, isNotNull);
       expect(sync, isNotNull);
       expect(stream, isNotNull);
@@ -261,66 +290,86 @@ void main() {
       },
     );
 
-    test('respects cooperative cancellation before executing', () {
+    test('surfaces a pre-start abort as an AppFailure stream error', () async {
       final ctx = ZfaContext.root();
       ctx.cancellation.cancel();
-      expect(
-        () => const _DigitsStreamUseCase().call(const _AddIntent(7, 8), ctx),
-        throwsA(
-          isA<ZfaContextAbortedException>().having(
-            (e) => e.failure,
-            'failure',
-            isA<CancelledFailure>(),
-          ),
-        ),
-      );
-    });
-
-    test('re-checks cancellation before each emission', () async {
-      final ctx = ZfaContext.root();
-      final stream = const _MidStreamCancelUseCase().call(
+      // No synchronous throw: the abort is delivered on the stream, so the
+      // call itself always returns a stream.
+      final stream = const _DigitsStreamUseCase().call(
         const _AddIntent(7, 8),
         ctx,
       );
+      await expectLater(stream, emitsError(isA<CancelledFailure>()));
+    });
+
+    test(
+      'surfaces a synchronous execute abort as an AppFailure stream error',
+      () async {
+        final stream = const _SyncAbortStreamUseCase().call(
+          const _AddIntent(7, 8),
+          ZfaContext.root(),
+        );
+        await expectLater(stream, emitsError(isA<CancelledFailure>()));
+      },
+    );
+
+    test('re-checks cancellation before each emission, then errors and closes', () async {
+      final ctx = ZfaContext.root();
+      final received = <int>[];
+      Object? failure;
+      final closed = Completer<void>();
+      const _MidStreamCancelUseCase()
+          .call(const _AddIntent(7, 8), ctx)
+          .listen(
+            received.add,
+            onError: (Object error) => failure = error,
+            onDone: closed.complete,
+          );
       // The first emission (7) passes the per-emission checkpoint; execute then
-      // cancels the context, so the second emission (8) unwinds with the typed
-      // failure instead of being delivered.
-      await expectLater(
-        stream.toList(),
-        throwsA(
-          isA<ZfaContextAbortedException>().having(
-            (e) => e.failure,
-            'failure',
-            isA<CancelledFailure>(),
-          ),
-        ),
-      );
+      // cancels the context, so the second emission (8) becomes an unwrapped
+      // AppFailure error, immediately followed by the stream closing (so an
+      // `await for` loop exits instead of hanging). The timeout proves close.
+      await closed.future.timeout(const Duration(seconds: 5));
+      expect(failure, isA<CancelledFailure>());
+      expect(received, <int>[7]);
     });
   });
 
   group('ZfaBackgroundUseCase', () {
-    test('runs execute against a live context and completes', () async {
+    test('runs execute against a live context and returns Ok(null)', () async {
       final ctx = ZfaContext.root();
       final useCase = _RecordBackgroundUseCase();
-      await useCase.call(const _AddIntent(10, 20), ctx);
+      final result = await useCase.call(const _AddIntent(10, 20), ctx);
+      expect(result, isA<Ok<void, AppFailure>>());
       expect(useCase.executed, 30);
     });
 
-    test('respects cooperative cancellation before executing', () async {
-      final ctx = ZfaContext.root();
-      ctx.cancellation.cancel();
-      final useCase = _RecordBackgroundUseCase();
-      await expectLater(
-        useCase.call(const _AddIntent(10, 20), ctx),
-        throwsA(
-          isA<ZfaContextAbortedException>().having(
-            (e) => e.failure,
-            'failure',
-            isA<CancelledFailure>(),
-          ),
-        ),
+    test(
+      'returns Err (never throws) when cancelled before executing',
+      () async {
+        final ctx = ZfaContext.root();
+        ctx.cancellation.cancel();
+        final useCase = _RecordBackgroundUseCase();
+        final result = await useCase.call(const _AddIntent(10, 20), ctx);
+        expect(result, isA<Err<void, AppFailure>>());
+        expect(
+          (result as Err<void, AppFailure>).failure,
+          isA<CancelledFailure>(),
+        );
+        expect(useCase.executed, 0);
+      },
+    );
+
+    test('returns Err when execute aborts mid-execution', () async {
+      final result = await const _AbortingBackgroundUseCase().call(
+        const _AddIntent(10, 20),
+        ZfaContext.root(),
       );
-      expect(useCase.executed, 0);
+      expect(result, isA<Err<void, AppFailure>>());
+      expect(
+        (result as Err<void, AppFailure>).failure,
+        isA<CancelledFailure>(),
+      );
     });
   });
 
@@ -569,38 +618,48 @@ void main() {
   });
 
   group('ZfaStreamUseCase backpressure', () {
-    test('failOnOverflow fails the use case stream on overflow', () async {
-      final ctx = ZfaContext.root();
-      final source = StreamController<int>();
-      final failed = Completer<Object?>();
-      final subscription = _PassThroughStreamUseCase(source.stream)
-          .call(
-            const _AddIntent(7, 8),
-            ctx,
-            backpressure: StreamBackpressurePolicy.failOnOverflow(capacity: 1),
-          )
-          .listen(
-            (value) {},
-            onError: (Object error) {
-              if (!failed.isCompleted) failed.complete(error);
-            },
-          );
-      await Future<void>.delayed(Duration.zero);
-      subscription.pause();
-      await Future<void>.delayed(Duration.zero);
+    test(
+      'failOnOverflow surfaces an unwrapped AppFailure and closes',
+      () async {
+        final ctx = ZfaContext.root();
+        final source = StreamController<int>();
+        final failed = Completer<Object?>();
+        final closed = Completer<void>();
+        final subscription = _PassThroughStreamUseCase(source.stream)
+            .call(
+              const _AddIntent(7, 8),
+              ctx,
+              backpressure: StreamBackpressurePolicy.failOnOverflow(
+                capacity: 1,
+              ),
+            )
+            .listen(
+              (value) {},
+              onError: (Object error) {
+                if (!failed.isCompleted) failed.complete(error);
+              },
+              onDone: closed.complete,
+            );
+        await Future<void>.delayed(Duration.zero);
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
 
-      source.add(1);
-      await Future<void>.delayed(Duration.zero);
-      source.add(2);
-      await Future<void>.delayed(Duration.zero);
-      subscription.resume();
+        source.add(1);
+        await Future<void>.delayed(Duration.zero);
+        source.add(2);
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
 
-      final failure = await failed.future.timeout(Duration(seconds: 5));
-      expect(failure, isA<InterruptedFailure>());
-      await Future<void>.delayed(Duration(milliseconds: 50));
-      await subscription.cancel();
-      await source.close();
-    });
+        final failure = await failed.future.timeout(Duration(seconds: 5));
+        // The error is the typed AppFailure itself, never a wrapper.
+        expect(failure, isA<AppFailure>());
+        expect(failure, isA<InterruptedFailure>());
+        // Clean close: the use case stream is done after the failure.
+        await closed.future.timeout(const Duration(seconds: 5));
+        await subscription.cancel();
+        await source.close();
+      },
+    );
 
     test(
       'dropOldest delivers the newest emissions through the use case',
