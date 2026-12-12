@@ -80,7 +80,7 @@ final class ZfaWalReactionDeadLetter implements ZfaReactionDeadLetter {
           wire['intent']! as Map<String, Object?>,
         ),
         failure:
-            AppFailure.fromWire(wire['failure']! as Map<String, Object?>)
+            appFailureFromWireChecked(wire['failure']! as Map<String, Object?>)
                 .valueOrNull ??
             AppFailure.unexpected(message: 'corrupt reaction dead letter'),
         reactionId: safeReactionId,

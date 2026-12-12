@@ -454,7 +454,9 @@ class $InterruptedFailure implements $AppFailure {
   /// [AppFailure.interrupted] validates every entry with
   /// [zfaCheckJsonValue]. The generated `fromTrusted`/`fromWire` constructors
   /// are the generator's own and carry no user hook, so a caller building a
-  /// leaf directly is responsible for passing JSON values only.
+  /// leaf directly is responsible for passing JSON values only, and a
+  /// persistence decode path uses `appFailureFromWireChecked` (in
+  /// `app_failure_extensions.dart`) instead of `AppFailure.fromWire`.
   final Map<String, Object?>? partialOutput;
 }
 
