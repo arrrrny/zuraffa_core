@@ -250,9 +250,10 @@ void main() {
         v.single.expected,
         'String (one of: network_failure, rate_limit_failure, '
         'timeout_failure, boundary_violation_failure, cancelled_failure, '
-        'interrupted_failure, composite_abort_failure, conflict_failure, '
+        'composite_abort_failure, conflict_failure, '
         'not_found_failure, policy_denied_failure, unauthenticated_failure, '
-        'storage_failure, unexpected_failure, sync_cursor_rejected_failure)',
+        'storage_failure, unexpected_failure, sync_cursor_rejected_failure, '
+        'interrupted_failure)',
       );
       expect(v.single.actual, 'String ("nope")');
     });
@@ -1038,7 +1039,13 @@ void main() {
         // Every field a leaf declares beyond the shared four, in declaration
         // order (required and optional alike).
         const leafExtras = <String, List<String>>{
-          'network_failure': <String>['statusCode', 'retryAfter', 'requestUri'],
+          'network_failure': <String>[
+            'statusCode',
+            'retryAfter',
+            'requestUri',
+            'reason',
+            'vendorCode',
+          ],
           'rate_limit_failure': <String>['retryAfter', 'scope'],
           'unauthenticated_failure': <String>['provider', 'renewalHint'],
           'boundary_violation_failure': <String>['violations'],
@@ -1089,6 +1096,8 @@ void main() {
           NetworkFailure.lenses.statusCode.path,
           NetworkFailure.lenses.retryAfter.path,
           NetworkFailure.lenses.requestUri.path,
+          NetworkFailure.lenses.reason.path,
+          NetworkFailure.lenses.vendorCode.path,
         ],
         'RateLimitFailure': [
           RateLimitFailure.lenses.message.path,
@@ -1186,6 +1195,8 @@ void main() {
             '/statusCode',
             '/retryAfter',
             '/requestUri',
+            '/reason',
+            '/vendorCode',
           ],
           'RateLimitFailure' => [...shared, '/retryAfter', '/scope'],
           'UnauthenticatedFailure' => [...shared, '/provider', '/renewalHint'],
@@ -1549,7 +1560,13 @@ void main() {
     // The fields each leaf declares BEYOND the shared four, in declaration
     // order (required and optional alike), mirroring `app_failure.dart`.
     const leafExtras = <String, List<String>>{
-      'network_failure': <String>['statusCode', 'retryAfter', 'requestUri'],
+      'network_failure': <String>[
+        'statusCode',
+        'retryAfter',
+        'requestUri',
+        'reason',
+        'vendorCode',
+      ],
       'rate_limit_failure': <String>['retryAfter', 'scope'],
       'unauthenticated_failure': <String>['provider', 'renewalHint'],
       'boundary_violation_failure': <String>['violations'],

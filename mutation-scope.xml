@@ -72,6 +72,9 @@
     <file>lib/src/runtime/descriptor/zfa_descriptor_key.dart</file>
     <file>lib/src/runtime/failure/app_failure.dart</file>
     <file>lib/src/runtime/failure/app_failure_extensions.dart</file>
+    <file>lib/src/runtime/failure/failure_classifier.dart</file>
+    <file>lib/src/runtime/failure/json_safety.dart</file>
+    <file>lib/src/runtime/failure/network_failure_reason.dart</file>
     <file>lib/src/runtime/failure/result.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>

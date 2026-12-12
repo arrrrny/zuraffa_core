@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:logging/logging.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import 'failure_classifier.dart';
+import 'json_safety.dart';
+import 'network_failure_reason.dart';
+
 export 'package:zorphy_annotation/zorphy_annotation.dart' show FieldViolation;
 
 part 'app_failure.zorphy.dart';
@@ -50,6 +54,10 @@ abstract class $AppFailure {
   /// the caller: the HTTP status, the `Retry-After` wait, and the URI the
   /// request went to. They are `null` when the failure never reached a
   /// response (a socket error, a DNS failure).
+  ///
+  /// [reason] is the finite transport cause and [vendorCode] the transport
+  /// library's own error code (`curl_28`, `ECONNRESET`) — both `null` when the
+  /// adapter could not name them.
   factory $AppFailure.network({
     required String message,
     String? traceId,
@@ -57,6 +65,8 @@ abstract class $AppFailure {
     int? statusCode,
     Duration? retryAfter,
     Uri? requestUri,
+    NetworkFailureReason? reason,
+    String? vendorCode,
   }) = $NetworkFailure;
 
   /// The server said to wait: a rate limit was hit.
@@ -95,13 +105,30 @@ abstract class $AppFailure {
   }) = $CancelledFailure;
 
   /// The operation was interrupted (e.g. a worker was torn down).
+  ///
+  /// [partialOutput] is the one untyped map in the vocabulary, so it is
+  /// validated here: every entry must be a JSON value
+  /// ([zfaIsJsonValue]) because this failure is persisted through the
+  /// canonical-JSON WAL/outbox path, and a live runtime object (`Uri`,
+  /// `DateTime`, a `Set`, a non-finite double, a custom exception) would
+  /// otherwise fail only when the record is serialized. A rejected map throws
+  /// an [ArgumentError] naming the offending entry.
   factory $AppFailure.interrupted({
     required String message,
     String? traceId,
     String? code,
     String? requestId,
     Map<String, Object?>? partialOutput,
-  }) = $InterruptedFailure;
+  }) {
+    zfaCheckJsonValue(partialOutput, path: '/partialOutput');
+    return $InterruptedFailure(
+      message: message,
+      traceId: traceId,
+      code: code,
+      requestId: requestId,
+      partialOutput: partialOutput,
+    );
+  }
 
   /// A cleanup/compensation sweep that produced multiple failures.
   factory $AppFailure.compositeAbort({
@@ -186,7 +213,19 @@ abstract class $AppFailure {
   /// exception object across a wire); the original [error] and [stackTrace]
   /// are surfaced through a structured [Logger] record so the throw-site link
   /// is preserved for root-cause analysis.
-  factory $AppFailure.from(Object error, [StackTrace? stackTrace]) {
+  ///
+  /// [classifier] is host configuration, not kernel policy: when it answers a
+  /// failure, that answer wins over the built-in mapping; when it answers
+  /// `null`, the built-in mapping below applies unchanged. It is consulted
+  /// only after the already-typed passthrough, so an [AppFailure] is never
+  /// reclassified. It rides the optional POSITIONAL position because Dart
+  /// forbids mixing optional positional and named parameters in one
+  /// signature, and [stackTrace] is already positional at every call site.
+  factory $AppFailure.from(
+    Object error, [
+    StackTrace? stackTrace,
+    ZfaFailureClassifier<$AppFailure>? classifier,
+  ]) {
     if (error is $AppFailure) return error;
     final message = error.toString();
     _failureLog.warning(
@@ -194,6 +233,8 @@ abstract class $AppFailure {
       error,
       stackTrace,
     );
+    final classified = classifier?.classify(error, stackTrace);
+    if (classified != null) return classified;
     if (error is TimeoutException) {
       return $TimeoutFailure(message: message, isRetryable: true);
     }
@@ -209,17 +250,17 @@ abstract class $AppFailure {
   /// `SocketException` lives in `dart:io` (allowed only in the link tier by
   /// the boundary gate) and `ClientException` in `package:http` (not a kernel
   /// dependency), so neither can be named with an `is` check here. The runtime
-  /// type name is the one identity both expose without an import.
+  /// type name is the one identity both expose without an import, and
+  /// [zfaTransportErrorTypeNames] is its single definition.
   ///
   /// The match is on the EXACT runtime type name, so only those two concrete
   /// types are recognized. Other `dart:io` transport failures (`TlsException`,
   /// `HandshakeException`, `HttpException`) and subclasses (package:http's
   /// `RedirectException` extends `ClientException` but reports its own name)
-  /// fall through to a non-retryable [UnexpectedFailure].
-  static bool _isTransportError(Object error) {
-    final type = error.runtimeType.toString();
-    return type == 'SocketException' || type == 'ClientException';
-  }
+  /// fall through to a non-retryable [UnexpectedFailure] unless a
+  /// [ZfaFailureClassifier] registered for them answers first.
+  static bool _isTransportError(Object error) =>
+      zfaTransportErrorTypeNames.contains(error.runtimeType.toString());
 }
 
 @ZorphyValue()
@@ -243,6 +284,12 @@ class $NetworkFailure implements $AppFailure {
   /// The URI the request went to, when the caller knew it.
   final Uri? requestUri;
 
+  /// The finite transport-level cause, when the adapter could name one.
+  final NetworkFailureReason? reason;
+
+  /// The transport library's own error code (e.g. `curl_28`, `ECONNRESET`).
+  final String? vendorCode;
+
   const $NetworkFailure({
     required this.message,
     this.traceId,
@@ -251,6 +298,8 @@ class $NetworkFailure implements $AppFailure {
     this.statusCode,
     this.retryAfter,
     this.requestUri,
+    this.reason,
+    this.vendorCode,
   });
 }
 
@@ -399,6 +448,13 @@ class $InterruptedFailure implements $AppFailure {
   final String? requestId;
 
   /// Partial wire output retained before the interruption became unsafe.
+  ///
+  /// The one untyped map in the vocabulary, and the one place a non-JSON
+  /// value could reach the WAL/outbox serializer: the union factory
+  /// [AppFailure.interrupted] validates every entry with
+  /// [zfaCheckJsonValue]. The generated `fromTrusted`/`fromWire` constructors
+  /// are the generator's own and carry no user hook, so a caller building a
+  /// leaf directly is responsible for passing JSON values only.
   final Map<String, Object?>? partialOutput;
 }
 
