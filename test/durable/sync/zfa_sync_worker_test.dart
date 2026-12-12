@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
+import 'package:zuraffa_core/testing.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 /// A test-only entity standing in for a generated `@ZorphyEntity`, so the sync

@@ -2,7 +2,7 @@
 ///
 /// `ZfaContext` (with the typed cooperative-abort exception and the kernel
 /// clock), signals, the reaction bus and middleware pipeline, links, use-case
-/// bases, the proof harness, state slices, controllers and the
+/// bases, the signal leak detector, state slices, controllers and the
 /// `AppFailure`/`Result` vocabulary. The runtime domain MUST NOT import the
 /// durable domain (`test/release/durable_runtime_boundary_test.dart`).
 /// Re-exported in full by `lib/zuraffa_core.dart`.
@@ -17,7 +17,6 @@ export 'src/runtime/context/cost_ledger.dart' show ZfaCostLedger;
 export 'src/runtime/context/zfa_clock.dart' show ZfaClock, ZfaSystemClock;
 export 'src/runtime/context/zfa_context.dart'
     show ZfaContext, ZfaContextAbortedException;
-export 'src/runtime/context/zfa_virtual_clock.dart' show ZfaVirtualClock;
 export 'src/runtime/controller/zfa_controller.dart';
 export 'src/runtime/descriptor/zfa_descriptor_key.dart';
 export 'src/runtime/failure/app_failure.dart';

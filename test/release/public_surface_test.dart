@@ -8,14 +8,32 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart' as durable;
 import 'package:zuraffa_core/runtime.dart' as runtime;
 import 'package:zuraffa_core/testing.dart' as testing;
-// The test body probes the umbrella unprefixed; the three prefixed imports
-// above exist for the barrel-isolation assertions only.
+// The test body probes the umbrella and the testing barrel unprefixed; the
+// prefixed imports above exist for the barrel-isolation assertions only.
+import 'package:zuraffa_core/testing.dart';
 // ignore: unused_import
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as core;
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../unit/store/fixtures.dart';
+
+/// The test-only proof/fuzz/fault-injection harnesses relocated from the
+/// production barrels to `lib/testing.dart` (issue #294).
+///
+/// `ZfaSignalLeakDetector` is deliberately absent: `zuraffa_flutter`'s
+/// `ZfaSignalBuilder` consumes it under `kDebugMode` / `assert` without
+/// importing a testing barrel, so it stays runtime surface.
+const Set<String> relocatedTestingSymbols = <String>{
+  'ZfaVirtualClock',
+  'ZfaProofHarness',
+  'ZfaProofSuite',
+  'ZfaBoundaryFuzzRunner',
+  'ZfaWorldDifferentialGate',
+  'ZfaSeededMutant',
+  'ZfaWireBoundaryProof',
+  'FaultInjectingStoreAdapter',
+};
 
 /// Recursively resolves the exact set of public top-level symbols exported by
 /// [barrelFilePath], following transitive `export` directives and applying
@@ -298,7 +316,7 @@ void main() {
           'ZfaContext',
           'ZfaClock',
           'ZfaSystemClock',
-          'ZfaVirtualClock',
+          'ZfaSignalLeakDetector',
           'ZfaContextAbortedException',
           'CancellationToken',
           'CostBudget',
@@ -343,6 +361,16 @@ void main() {
           'ZfaPhase',
           'ZfaTaskRetryPolicy',
         ]),
+      );
+
+      // The test-only proof/fuzz/fault harnesses live in `testing.dart`
+      // (issue #294): no production barrel may export them.
+      expect(
+        runtimeSymbols.intersection(relocatedTestingSymbols),
+        isEmpty,
+        reason:
+            'runtime.dart must not export test-only harnesses '
+            '($relocatedTestingSymbols)',
       );
 
       // The generator-input archetype stays out of the barrel: `$`-prefixed
@@ -448,6 +476,16 @@ void main() {
         ]),
       );
 
+      // The fault injector is a test-only harness (issue #294): it belongs to
+      // `testing.dart`, never to the durable production barrel.
+      expect(
+        durableSymbols.intersection(relocatedTestingSymbols),
+        isEmpty,
+        reason:
+            'durable.dart must not export test-only harnesses '
+            '($relocatedTestingSymbols)',
+      );
+
       // Guard against false positives: durable.dart does not re-export runtime or link types.
       expect(
         durableSymbols.intersection(<String>{
@@ -463,12 +501,16 @@ void main() {
       );
     });
 
-    test('lib/testing.dart exports exactly the shared storage conformance suites and nothing from the runtime, durable, link, or store barrels', () {
+    test('lib/testing.dart exports the relocated proof/fuzz/fault harnesses beside the shared storage conformance suites', () {
       final testingSymbols = _resolveExportedPublicSymbols('lib/testing.dart');
 
-      // An exact-set pin: the barrel is a complete `show` list, so any new
-      // export is a deliberate act that updates this test in the same PR.
+      // An exact-set pin: the barrel is a curated list, so any new export is
+      // a deliberate act that updates this test in the same PR.
       expect(testingSymbols, <String>{
+        // The #294 relocation: test-only harnesses out of the production
+        // barrels and into the testing barrel.
+        ...relocatedTestingSymbols,
+        // The shared storage conformance suites.
         'ZfaConformanceExpectEqualFn',
         'ZfaConformanceFailFn',
         'ZfaConformanceGroupFn',
@@ -480,6 +522,73 @@ void main() {
         'runOutboxStorageConformanceSuite',
         'runStoreAdapterConformanceSuite',
         'runTaskStorageConformanceSuite',
+        // The remaining public surface of the proof/fuzz/differential and
+        // fault-injection libraries re-exported above, generated archetype
+        // companions included.
+        r'$ZfaDiffReport',
+        r'$ZfaDiffRow',
+        r'$ZfaFuzzCase',
+        r'$ZfaFuzzOutcome',
+        r'$ZfaFuzzRejection',
+        r'$ZfaFuzzReport',
+        r'$ZfaMutantRow',
+        r'$ZfaProofReport',
+        r'$ZfaProofSuiteReport',
+        'ZfaDiffClass',
+        'ZfaDiffOutcome',
+        'ZfaDiffReport',
+        'ZfaDiffReportCopyWith',
+        'ZfaDiffReportDerived',
+        'ZfaDiffReportFields',
+        'ZfaDiffReportLenses',
+        'ZfaDiffReportMockData',
+        'ZfaDiffRow',
+        'ZfaDiffRowCopyWith',
+        'ZfaDiffRowFields',
+        'ZfaDiffRowLenses',
+        'ZfaDiffRowMockData',
+        'ZfaDiffVerdict',
+        'ZfaDifferentialBehavior',
+        'ZfaFuzzCase',
+        'ZfaFuzzCaseCopyWith',
+        'ZfaFuzzCaseFields',
+        'ZfaFuzzCaseLenses',
+        'ZfaFuzzCaseMockData',
+        'ZfaFuzzOutcome',
+        'ZfaFuzzOutcomeCopyWith',
+        'ZfaFuzzOutcomeFields',
+        'ZfaFuzzOutcomeLenses',
+        'ZfaFuzzOutcomeMockData',
+        'ZfaFuzzRejection',
+        'ZfaFuzzRejectionCopyWith',
+        'ZfaFuzzRejectionFields',
+        'ZfaFuzzRejectionLenses',
+        'ZfaFuzzRejectionMockData',
+        'ZfaFuzzReport',
+        'ZfaFuzzReportCopyWith',
+        'ZfaFuzzReportDerived',
+        'ZfaFuzzReportFields',
+        'ZfaFuzzReportLenses',
+        'ZfaFuzzReportMockData',
+        'ZfaMutantRow',
+        'ZfaMutantRowCopyWith',
+        'ZfaMutantRowFields',
+        'ZfaMutantRowLenses',
+        'ZfaMutantRowMockData',
+        'ZfaMutantVariant',
+        'ZfaProofFlow',
+        'ZfaProofReport',
+        'ZfaProofReportCopyWith',
+        'ZfaProofReportDerived',
+        'ZfaProofReportFields',
+        'ZfaProofReportLenses',
+        'ZfaProofReportMockData',
+        'ZfaProofSuiteReport',
+        'ZfaProofSuiteReportCertified',
+        'ZfaProofSuiteReportCopyWith',
+        'ZfaProofSuiteReportFields',
+        'ZfaProofSuiteReportLenses',
+        'ZfaProofSuiteReportMockData',
       });
 
       // Compile-time verification that the suite entrypoints resolve through
@@ -490,6 +599,22 @@ void main() {
       expect(testing.runJournalStorageConformanceSuite, isNotNull);
       expect(testing.runOutboxStorageConformanceSuite, isNotNull);
       expect(testing.runStoreAdapterConformanceSuite, isNotNull);
+
+      // Compile-time verification that every relocated harness resolves
+      // through the testing barrel.
+      expect(testing.ZfaVirtualClock, isNotNull);
+      expect(testing.ZfaProofHarness, isNotNull);
+      expect(testing.ZfaProofSuite, isNotNull);
+      expect(testing.ZfaBoundaryFuzzRunner, isNotNull);
+      expect(testing.ZfaWorldDifferentialGate, isNotNull);
+      expect(testing.ZfaSeededMutant, isNotNull);
+      expect(testing.ZfaWireBoundaryProof, isNotNull);
+      expect(testing.FaultInjectingStoreAdapter, isNotNull);
+
+      // `ZfaSignalLeakDetector` is consumed by `zuraffa_flutter` under
+      // `kDebugMode` / `assert` without a testing-barrel import, so it is
+      // runtime surface and must not appear here (issue #294 guardrail).
+      expect(testingSymbols, isNot(contains('ZfaSignalLeakDetector')));
 
       // The suite library must stay free of runner coupling and of every
       // runtime type: the backends it exercises are supplied by the caller.
@@ -525,7 +650,7 @@ void main() {
           'ZfaContext',
           'ZfaClock',
           'ZfaSystemClock',
-          'ZfaVirtualClock',
+          'ZfaSignalLeakDetector',
           'ZfaContextAbortedException',
           'ZfaCostLedger',
           'Result',
@@ -560,6 +685,16 @@ void main() {
           'ZfaStoreAdapter',
           'InMemoryZfaStore',
         ]),
+      );
+
+      // The umbrella never re-exports `testing.dart` (issue #294): the
+      // relocated harnesses stay out of the production surface.
+      expect(
+        coreSymbols.intersection(relocatedTestingSymbols),
+        isEmpty,
+        reason:
+            'zuraffa_core.dart must not export test-only harnesses '
+            '($relocatedTestingSymbols)',
       );
 
       // Compile-time verification that link, store, runtime, and durable symbols
