@@ -13,7 +13,7 @@ lib/src/durable/store/zfa_document.dart 3
 lib/src/durable/store/zfa_index.dart 73
 lib/src/durable/store/zfa_principal_key.dart 52
 lib/src/durable/store/zfa_query.dart 54
-lib/src/durable/store/zfa_store.dart 142
+lib/src/durable/store/zfa_store.dart 166
 lib/src/durable/store/zfa_store_adapter.dart 3
 lib/src/durable/store/zfa_type_registry.dart 2
 lib/src/durable/supervisor/zfa_supervisor.dart 28

@@ -90,7 +90,7 @@ void main() {
       final index = compositeIndex();
       final entity = product('p1', name: 'A', price: 2);
       expect(index.valuesOf(entity), <Object?>['A', 2.0]);
-      expect(index.tupleOf(entity), zfaIndexTupleKey(index.valuesOf(entity)));
+      expect(index.tupleOf(entity), '${zfaCanonicalKeyText('A')}\u0000i2');
     });
 
     test('numeric components share one namespace, matching ==', () {
@@ -626,10 +626,10 @@ void main() {
       store.upsert<Product>(countingDescriptor, product('p2', name: 'B'));
       expect(
         calls[0],
-        2,
+        1,
         reason:
-            'only the new row is canonicalized (validate + record); a '
-            'rebuild would re-read the stored row too',
+            'the new row is canonicalized once: validation hands the text to '
+            'record. A rebuild would re-read the stored row too.',
       );
     });
 
