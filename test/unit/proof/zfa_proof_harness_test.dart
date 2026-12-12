@@ -1,5 +1,5 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_core/testing.dart';
 
 /// A program under test with one seedable defect: when [faulty] it doubles the
 /// input instead of returning it unchanged.

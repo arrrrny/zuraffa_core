@@ -1,22 +1,11 @@
-/// The proof layer of the kernel (ZFC-016): the deterministic machinery a
-/// proof needs to show its own strength.
+/// The runtime half of the kernel's proof layer (ZFC-016).
 ///
-/// - [ZfaVirtualClock] — deterministic virtual time, never the wall clock
-///   (the kernel's `ZfaClock`, re-exported from the runtime).
-/// - [ZfaSignalLeakDetector] — weak-reference leak detection for an owner's
-///   reactive island.
-/// - [ZfaBoundaryFuzzRunner] — descriptor-derived malformed-input coverage of
-///   an entity's wire boundary.
-/// - [ZfaWorldDifferentialGate] — world-vs-real parity over a behavior
-///   program.
-/// - [ZfaProofHarness] — the seeded-mutant table that proves the probe suite
-///   can tell a defect from the original.
+/// Only [ZfaSignalLeakDetector] is production surface: `zuraffa_flutter`'s
+/// `ZfaSignalBuilder` consumes it under `kDebugMode` / `assert` without
+/// importing a testing barrel. The remaining proof machinery (the virtual
+/// clock, the seeded-mutant harness and suite, the boundary fuzz runner, the
+/// world differential gate and the wire boundary proof) is test-only and lives
+/// in `lib/testing.dart` (issue #294).
 library;
 
-export 'zfa_boundary_fuzz_runner.dart';
-export 'zfa_proof_harness.dart';
-export 'zfa_proof_suite.dart';
 export 'zfa_signal_leak_detector.dart';
-export '../context/zfa_virtual_clock.dart';
-export 'zfa_wire_boundary_proof.dart';
-export 'zfa_world_differential_gate.dart';
