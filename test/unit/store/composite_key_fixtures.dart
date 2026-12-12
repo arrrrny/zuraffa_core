@@ -515,6 +515,30 @@ final class LaxDescriptor implements ZorphyEntityDescriptor<LaxEntity> {
       throw UnsupportedError('LaxDescriptor only decodes a key');
 }
 
+/// A descriptor whose principal key really is nullable: [decodeKey] answers the
+/// null component it was handed, the shape a generated descriptor emits for an
+/// entity whose key field is `Object?`.
+///
+/// It exists to pin the kernel's null-decode outcome: with an erased
+/// `K = Object?` the membership guard admits the null, so a nullable key
+/// decodes successfully instead of being rejected by the kernel.
+final class NullableKeyDescriptor implements ZorphyEntityDescriptor<LaxEntity> {
+  const NullableKeyDescriptor();
+
+  static const NullableKeyDescriptor instance = NullableKeyDescriptor();
+
+  @override
+  String get typeName => 'NullableKey';
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>
+      BoundaryOk<Object?>(key['key']);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('NullableKeyDescriptor only decodes a key');
+}
+
 /// The typed composite identity a GENERATED descriptor emits: a record
 /// (zorphy#997), never a `Map`.
 typedef RecordKeyedKey = ({String sellerId, String sku});

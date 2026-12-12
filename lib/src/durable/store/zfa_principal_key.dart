@@ -162,6 +162,13 @@ Object? zfaPrincipalKeyWireValue(Object? value) {
 
 /// The canonical wire map of [key] for [descriptor].
 ///
+/// [key] is nullable so a descriptor whose entity key type is `Object?` can
+/// encode it: a null scalar key persists as the field's null wire, while a
+/// composite descriptor still refuses anything that is not a components map.
+/// This is the codec/outbox path only: [zfaPrincipalKeyDigest] and the [ZfaStore]
+/// key path still take a non-null key, because a stored row must be addressable
+/// by an identity (an absent component is refused as `key.absent`).
+///
 /// The descriptor's declared identity arity decides the shape, never the key's
 /// runtime type:
 ///
@@ -185,7 +192,7 @@ Object? zfaPrincipalKeyWireValue(Object? value) {
 ///   name instead of being mistaken for a composite identity.
 Map<String, Object?> zfaEncodePrincipalKey(
   ZorphyEntityDescriptor descriptor,
-  Object key,
+  Object? key,
 ) {
   if (descriptor.principalKeyFields.length > 1) {
     if (key is! Map<String, Object?>) throw _unsupportedPrincipalKey(key);
@@ -228,14 +235,20 @@ Map<String, Object?> zfaEncodePrincipalKey(
 /// map the kernel could read without reflection. A caller that must re-encode a
 /// decoded key uses the wire it decoded from, or the entity.
 ///
+/// `K` may be nullable: an erased caller holding [ZorphyEntityBase]`<Object?>`
+/// names `Object?`, and the descriptor still decides whether the decoded value
+/// is a valid key (a missing or null component is its [BoundaryErr]).
+///
 /// An empty envelope, a non-map envelope, or any other violation is answered as
 /// a [BoundaryErr], never a throw, so a corrupt row cannot cross this boundary
-/// as a raw cast (AGENTS.md rule 4). A decoded value that is not a `K` (a scalar
-/// wire handed to a composite descriptor, say) is a violation too, never an
-/// unchecked cast.
+/// as a raw cast (AGENTS.md rule 4). A decoded value outside a narrower `K` (a
+/// scalar wire handed to a composite descriptor, say) is a violation too, never
+/// an unchecked cast. With `K = Object?` the membership check admits every
+/// value, null included, so the descriptor's [ZorphyEntityDescriptor.decodeKey]
+/// is what validates the key.
 ZorphyBoundaryResult<K> zfaDecodePrincipalKey<
   T extends ZorphyEntityBase<K>,
-  K extends Object
+  K extends Object?
 >(ZorphyEntityDescriptor<T> descriptor, Map<String, Object?> wire) {
   final Map<String, Object?> encoded;
   if (wire.length == 1 && wire.containsKey(_compositeEnvelope)) {

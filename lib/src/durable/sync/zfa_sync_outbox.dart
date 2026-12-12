@@ -344,7 +344,7 @@ abstract interface class ZfaOutboxCodec<T extends ZorphyEntityBase<K>, K> {
 ///   cast. The descriptor is the single source of the key codec, so no caller
 ///   supplies a key decoder.
 ZfaOutboxCodec<T, K>
-zfaDescriptorOutboxCodec<T extends ZorphyEntityBase<K>, K extends Object>(
+zfaDescriptorOutboxCodec<T extends ZorphyEntityBase<K>, K extends Object?>(
   ZorphyEntityDescriptor<T> descriptor, {
   required ZorphyBoundaryResult<ZorphyPatch<T>> Function(
     Map<String, Object?> wire,
@@ -357,7 +357,7 @@ zfaDescriptorOutboxCodec<T extends ZorphyEntityBase<K>, K extends Object>(
 /// per-entity key/patch wire logic in the kernel.
 final class _ZfaDescriptorOutboxCodec<
   T extends ZorphyEntityBase<K>,
-  K extends Object
+  K extends Object?
 >
     implements ZfaOutboxCodec<T, K> {
   const _ZfaDescriptorOutboxCodec(
