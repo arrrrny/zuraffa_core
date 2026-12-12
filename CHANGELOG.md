@@ -1,3 +1,25 @@
+## [8.0.0-dev.28] - 2026-12-12
+
+### Changed
+
+- **A principal key may be nullable (#285).** `zfaEncodePrincipalKey` takes
+  `Object?`, and `zfaDecodePrincipalKey` / `zfaDescriptorOutboxCodec` widen their
+  key bound to `K extends Object?`, so an erased caller holding
+  `ZorphyEntityBase<Object?>` can name the key type the descriptor actually has.
+  The descriptor still decides what a valid key is: a missing or null component
+  is its own `BoundaryErr`, never a cast.
+- **The index seam compares names before rebuilding handles (#280).** An
+  unchanged index set allocates nothing on every indexed query and mutation, and
+  a touched tuple is canonicalized once instead of twice.
+
+### Fixed
+
+- **The generated parts match zorphy 3.6.0 again (#283).** Three committed parts
+  predated the pointer-literal emitter; the real fix was `zorphy build`, which is
+  what the gate demands.
+- `zuraffa_mutation_gate` moves to `^0.11.1`, which is the engine the local gate
+  is exercised against (#277).
+
 ## [8.0.0-dev.27] - 2026-12-12
 
 ### Changed
