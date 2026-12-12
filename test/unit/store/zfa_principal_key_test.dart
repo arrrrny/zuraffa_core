@@ -253,6 +253,24 @@ void main() {
         'key.unsupported',
       );
     });
+
+    test('persists a null scalar key as the field null wire', () {
+      expect(
+        zfaEncodePrincipalKey(KeyedDescriptor.instance, null),
+        <String, Object?>{'key': null},
+      );
+    });
+
+    test('still refuses a null composite key, which has no components', () {
+      // A composite identity is a components map by contract; null is not one,
+      // so the widening of the scalar parameter must not widen this branch.
+      expect(
+        _caughtFailure(
+          () => zfaEncodePrincipalKey(SellerProductDescriptor.instance, null),
+        ).code,
+        'key.unsupported',
+      );
+    });
   });
 
   group('zfaPrincipalKeyDigest', () {
@@ -531,13 +549,25 @@ void main() {
       },
     );
 
-    test('accepts an erased entity whose key type is nullable', () {
+    test('accepts an erased entity whose key type parameter is nullable', () {
       final decoded = zfaDecodePrincipalKey<ZorphyEntityBase<Object?>, Object?>(
         KeyedDescriptor.instance,
         const <String, Object?>{'key': 'p1'},
       );
       expect(decoded, isA<BoundaryOk<Object?>>());
       expect((decoded as BoundaryOk<Object?>).value, 'p1');
+    });
+
+    test('decodes a null key when the descriptor key type is nullable', () {
+      // The erased guard is vacuous for `K = Object?`, so a genuinely nullable
+      // descriptor key must decode to a null BoundaryOk rather than be
+      // rejected by the kernel; the descriptor is the validator.
+      final decoded = zfaDecodePrincipalKey<ZorphyEntityBase<Object?>, Object?>(
+        NullableKeyDescriptor.instance,
+        const <String, Object?>{'key': null},
+      );
+      expect(decoded, isA<BoundaryOk<Object?>>());
+      expect((decoded as BoundaryOk<Object?>).value, isNull);
     });
   });
 
@@ -591,7 +621,7 @@ void main() {
       expect(error.violations.single.code, 'missing_principal_key');
     });
 
-    test('accepts an erased entity whose key type is nullable', () {
+    test('accepts an erased entity whose key type parameter is nullable', () {
       final codec =
           zfaDescriptorOutboxCodec<ZorphyEntityBase<Object?>, Object?>(
             KeyedDescriptor.instance,
