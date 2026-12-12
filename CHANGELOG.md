@@ -1,3 +1,11 @@
+## [8.0.0-dev.31] - 2026-12-13
+
+### Changed
+
+- Version-line release: no kernel behaviour changes. The line moves so the
+  facade can be re-emitted against the generator's corrupt-sync-patch fix
+  (zuraffa_codegen#524) and republished with it.
+
 ## [8.0.0-dev.30] - 2026-12-13
 
 ### Changed
