@@ -1,3 +1,16 @@
+## [8.0.0-dev.27] - 2026-12-12
+
+### Changed
+
+- **A principal key decodes to its typed key through the descriptor (#276).**
+  `zfaDecodePrincipalKey` answers the descriptor's key type `K` by delegating
+  to its `decodeKey`, so a scalar identity decodes to its scalar type and a
+  composite one to the entity's generated key type; the composite envelope
+  stays the kernel's wire form and is unwrapped before the descriptor sees it.
+  `zfaEncodePrincipalKey` shapes the wire by the descriptor's identity arity,
+  not the key's runtime type, and `zfaDescriptorOutboxCodec` drops
+  `keyFromWire` — the descriptor is the single source of the key codec.
+
 ## [8.0.0-dev.26] - 2026-12-11
 
 ### Fixed

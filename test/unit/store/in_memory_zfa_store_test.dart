@@ -508,6 +508,14 @@ void main() {
       );
     });
 
+    test('readCandidates materializes the plan selection', () {
+      final plan = ZfaQueryPlan<Product>.scan(ProductDescriptor.instance);
+      expect(store.readCandidates(plan), <Product>[
+        const Product(id: 'p1', name: 'A', price: 1),
+        const Product(id: 'p2', name: 'B', price: 2),
+      ]);
+    });
+
     test('query with no filter returns every entity of the type', () {
       expect(adapter.query().all(), <Product>[
         const Product(id: 'p1', name: 'A', price: 1),
