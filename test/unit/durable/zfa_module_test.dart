@@ -1,0 +1,184 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../store/fixtures.dart';
+
+/// The minimal module: every member but [id] is the contract's default.
+final class _DefaultModule extends ZfaModule {
+  @override
+  String get id => 'default';
+}
+
+/// A module that records the lifecycle hooks the bootstrap drives.
+final class _LifecycleModule extends ZfaModule {
+  _LifecycleModule(
+    this.id, {
+    Set<String> dependencies = const <String>{},
+    required this.events,
+  }) : dependsOn = dependencies;
+
+  @override
+  final String id;
+
+  @override
+  final Set<String> dependsOn;
+
+  final List<String> events;
+
+  @override
+  void registerDescriptors(ZfaTypeRegistry registry) {
+    events.add('registerDescriptors:$id');
+    registry.register(ProductDescriptor.instance);
+  }
+
+  @override
+  void configure(ZfaBootstrapBuilder builder) {
+    events.add('configure:$id');
+    builder.registerReaction((bus) => bus.onSuccess<int, int>((n, _) => n + 1));
+  }
+
+  @override
+  Future<Result<void, AppFailure>> start(ZfaContext context) async {
+    events.add('start:$id:${context.traceId.isNotEmpty}');
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<void> stop() async {
+    events.add('stop:$id');
+  }
+}
+
+AppFailure? _classify(Object error, StackTrace stackTrace) =>
+    error is StateError ? AppFailure.unexpected(message: error.message) : null;
+
+void main() {
+  group('ZfaModule lifecycle contract (#291)', () {
+    test('the defaults declare no dependency and do no work', () async {
+      final module = _DefaultModule();
+      final registry = ZfaTypeRegistry();
+      final builder = ZfaBootstrapBuilder();
+
+      expect(module.id, 'default');
+      expect(module.dependsOn, isEmpty);
+
+      module.registerDescriptors(registry);
+      expect(registry.typeNames, isEmpty);
+
+      module.configure(builder);
+      expect(builder.storeAdapters, isEmpty);
+      expect(builder.failureClassifiers, isEmpty);
+      expect(builder.reactionRegistrars, isEmpty);
+
+      final started = await module.start(ZfaContext.root());
+      expect(started, isA<Ok<void, AppFailure>>());
+      expect(started.isOk, isTrue);
+
+      // stop is idempotent and safe when start() did nothing.
+      await module.stop();
+      await module.stop();
+    });
+
+    test('a module carries its declared dependencies', () {
+      final module = _LifecycleModule(
+        'session',
+        dependencies: const <String>{'dart_curl', 'storage'},
+        events: <String>[],
+      );
+
+      expect(module.dependsOn, <String>{'dart_curl', 'storage'});
+    });
+
+    test('the three phases run in bootstrap order', () async {
+      final events = <String>[];
+      final module = _LifecycleModule('dart_curl', events: events);
+      final registry = ZfaTypeRegistry();
+      final builder = ZfaBootstrapBuilder();
+      final context = ZfaContext.root();
+
+      // Phase 1: sync, pre-storage.
+      module.registerDescriptors(registry);
+      expect(registry.contains(ProductDescriptor.instance.typeName), isTrue);
+      // Phase 2: sync, pre-storage.
+      module.configure(builder);
+      expect(builder.reactionRegistrars, hasLength(1));
+      // Phase 3: async, post-hydration.
+      await module.start(context);
+      // Reverse-order teardown.
+      await module.stop();
+
+      expect(events, <String>[
+        'registerDescriptors:dart_curl',
+        'configure:dart_curl',
+        'start:dart_curl:true',
+        'stop:dart_curl',
+      ]);
+    });
+  });
+
+  group('ZfaBootstrapBuilder (#291)', () {
+    test('a fresh builder collects nothing', () {
+      final builder = ZfaBootstrapBuilder();
+
+      expect(builder.storeAdapters, isEmpty);
+      expect(builder.failureClassifiers, isEmpty);
+      expect(builder.reactionRegistrars, isEmpty);
+    });
+
+    test('registerStoreAdapter collects the typed adapter', () {
+      final builder = ZfaBootstrapBuilder();
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry([ProductDescriptor.instance]),
+      );
+      final adapter = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: ProductDescriptor.instance,
+      );
+
+      builder.registerStoreAdapter(adapter);
+
+      expect(builder.storeAdapters, hasLength(1));
+      expect(builder.storeAdapters.single, same(adapter));
+      store.dispose();
+    });
+
+    test('registerFailureClassifier collects the classifier and it '
+        'classifies', () {
+      final builder = ZfaBootstrapBuilder();
+      builder.registerFailureClassifier(_classify);
+
+      expect(builder.failureClassifiers, hasLength(1));
+      final classifier = builder.failureClassifiers.single;
+      final classified = classifier(StateError('boom'), StackTrace.current);
+      expect(classified, isA<AppFailure>());
+      expect(classified!.message, 'boom');
+      expect(
+        classifier(ArgumentError('other'), StackTrace.current),
+        isNull,
+        reason: 'a classifier that does not match answers null',
+      );
+    });
+
+    test('registerReaction collects a reaction registrar and it registers '
+        'on a bus', () {
+      final builder = ZfaBootstrapBuilder();
+      builder.registerReaction(
+        (bus) => bus.onSuccess<int, int>((n, _) => n + 1),
+      );
+
+      expect(builder.reactionRegistrars, hasLength(1));
+      final bus = ZfaReactionBus();
+      builder.reactionRegistrars.single(bus);
+      expect(bus.reactions, hasLength(1));
+      expect(bus.reactions.single.reactionId, 'reaction-0');
+    });
+
+    test('the getters are read-only views of the collected state', () {
+      final builder = ZfaBootstrapBuilder();
+
+      expect(() => builder.storeAdapters.clear(), throwsUnsupportedError);
+      expect(() => builder.failureClassifiers.clear(), throwsUnsupportedError);
+      expect(() => builder.reactionRegistrars.clear(), throwsUnsupportedError);
+    });
+  });
+}
