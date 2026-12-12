@@ -1,3 +1,11 @@
+## [8.0.0-dev.32] - 2026-12-13
+
+### Fixed
+
+- **The canonical digest is web-safe (#290).** The FNV-1a 64-bit path no longer
+  leans on an integer width the web platform does not have, so a canonical
+  payload digests identically on the VM and in a JS/wasm build.
+
 ## [8.0.0-dev.31] - 2026-12-13
 
 ### Changed
