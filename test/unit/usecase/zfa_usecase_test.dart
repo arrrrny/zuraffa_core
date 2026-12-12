@@ -163,6 +163,18 @@ final class _ThrowingAbortStreamUseCase
       throw ZfaContextAbortedException(AppFailure.timeout(message: 'sync'));
 }
 
+/// A stream use case whose [execute] throws a raw non-abort error
+/// synchronously: the throw must terminate the stream (one failure, then
+/// done), never escape `onListen` into the zone.
+final class _RawThrowingStreamUseCase
+    extends ZfaStreamUseCase<_AddIntent, int> {
+  const _RawThrowingStreamUseCase();
+
+  @override
+  Stream<int> execute(_AddIntent intent, ZfaContext ctx) =>
+      throw StateError('boom');
+}
+
 /// A background use case that aborts mid-execution: the body cancels the
 /// context and hits the checkpoint, so `call` must answer `Err`, not throw.
 final class _AbortingBackgroundUseCase
@@ -459,6 +471,29 @@ void main() {
       },
     );
 
+    test('delivers the failure and closes when the upstream cancel never completes', () async {
+      final ctx = ZfaContext.root();
+      final upstream = StreamController<int>();
+      final cancelGate = Completer<void>();
+      // A source parked in an await: its cancel future does not complete
+      // until the test opens the gate, so awaiting it before delivering the
+      // failure would hang the consumer forever.
+      upstream.onCancel = () => cancelGate.future;
+      final errors = <Object>[];
+      final closed = Completer<void>();
+      _ControlledStreamUseCase(upstream)
+          .call(const _AddIntent(7, 8), ctx)
+          .listen((_) {}, onError: errors.add, onDone: closed.complete);
+      ctx.cancellation.cancel('wedged');
+      // The timeout proves the failure reaches the consumer and the stream
+      // closes even though the upstream cancel has not completed.
+      await closed.future.timeout(const Duration(seconds: 5));
+      expect(errors.single, isA<CancelledFailure>());
+      expect(ctx.cancellation.cancelListenerCount, 0);
+      cancelGate.complete();
+      await upstream.close();
+    });
+
     test('a consumer cancel cancels the upstream subscription', () async {
       final ctx = ZfaContext.root();
       final upstream = StreamController<int>();
@@ -602,6 +637,31 @@ void main() {
           stream,
           emitsInOrder(<Object>[emitsError(isA<TimeoutFailure>()), emitsDone]),
         );
+      },
+    );
+
+    test(
+      'a synchronous non-abort throw from execute terminates the stream',
+      () async {
+        final ctx = ZfaContext.root();
+        late Stream<int> stream;
+        // The throw happens inside onListen, which must convert it into a
+        // stream error + done: an escaping throw would reach the zone's
+        // uncaught handler and leave the consumer hanging with no events.
+        expect(() {
+          stream = const _RawThrowingStreamUseCase().call(
+            const _AddIntent(7, 8),
+            ctx,
+          );
+        }, returnsNormally);
+        await expectLater(
+          stream,
+          emitsInOrder(<Object>[
+            emitsError(isA<UnexpectedFailure>()),
+            emitsDone,
+          ]),
+        );
+        expect(ctx.cancellation.cancelListenerCount, 0);
       },
     );
 

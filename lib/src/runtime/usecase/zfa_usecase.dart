@@ -131,10 +131,13 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 /// closes the stream, so `await for` terminates instead of hanging. Every
 /// termination path is idempotent (zuraffa_core#298): a concurrent cancel and
 /// backpressure overflow (or upstream done) emits exactly one failure and
-/// closes the controller once. The upstream subscription is cancelled before
-/// the downstream controller closes, and the context cancellation listener is
-/// detached on every exit, so a long-lived parent context never accumulates
-/// listeners from short-lived streams.
+/// closes the controller once. The upstream cancel is initiated before the
+/// downstream controller closes, but its completion is never awaited ahead of
+/// the consumer (a source slow to cancel must not keep the failure from being
+/// delivered), and the context cancellation listener is detached on every
+/// exit, so a long-lived parent context never accumulates listeners from
+/// short-lived streams. A synchronous throw from [execute] that is not an
+/// abort terminates the stream too instead of escaping into the zone.
 ///
 /// [backpressure] bounds what [call] may buffer while the consumer cannot keep
 /// up. Without one the stream hands every emission straight to the consumer
@@ -175,14 +178,17 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
       if (terminated) return;
       terminated = true;
       detachCancelListener?.call();
-      // The upstream subscription is cancelled BEFORE the downstream
-      // controller closes, so the source is never left running behind a
-      // closed stream.
-      await upstreamSub?.cancel();
+      // The upstream cancel is INITIATED before the downstream controller
+      // closes, so the source is never left running behind a closed stream.
+      // Its completion is awaited only afterwards: a source parked in an
+      // await (or a controller whose onCancel awaits I/O) must not keep the
+      // failure from reaching the consumer or the stream from closing.
+      final pendingCancel = upstreamSub?.cancel();
       if (!controller.isClosed) {
         controller.addError(failure);
         await controller.close();
       }
+      await pendingCancel;
     }
 
     void terminateCleanly() {
@@ -251,13 +257,25 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
           }
         } on ZfaContextAbortedException catch (aborted) {
           unawaited(terminateWithError(aborted.failure));
+        } on Object catch (error, stackTrace) {
+          // Any other synchronous throw (a source factory's StateError, a
+          // TypeError in execute, a bad backpressure pipe) must terminate the
+          // stream: a throw escaping onListen reaches the zone's uncaught
+          // handler, so the consumer would receive neither an error nor done,
+          // and the cancellation listener would never detach.
+          unawaited(terminateWithError(AppFailure.from(error, stackTrace)));
         }
       },
       onPause: () => upstreamSub?.pause(),
       onResume: () => upstreamSub?.resume(),
       onCancel: () {
         detachCancelListener?.call();
-        return upstreamSub?.cancel();
+        // Initiate the upstream cancel but never await it here: the
+        // subscription's onCancel future gates the delivery of this stream's
+        // done event, so a source slow to cancel would otherwise keep the
+        // consumer waiting for a done that never comes (the same wedge
+        // terminateWithError avoids on the failure path).
+        unawaited(upstreamSub?.cancel());
       },
     );
     return controller.stream;
