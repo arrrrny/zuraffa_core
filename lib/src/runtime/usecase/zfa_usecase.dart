@@ -242,6 +242,13 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
             onError: handleError,
             onDone: terminateCleanly,
           );
+          // A context cancelled synchronously inside execute() terminates
+          // while `upstreamSub` is still null; the subscription created just
+          // after must be cancelled too, or the source runs on forever
+          // behind a closed stream.
+          if (terminated) {
+            unawaited(upstreamSub?.cancel());
+          }
         } on ZfaContextAbortedException catch (aborted) {
           unawaited(terminateWithError(aborted.failure));
         }

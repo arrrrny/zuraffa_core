@@ -135,6 +135,22 @@ final class _DeadlinePassingStreamUseCase
   }
 }
 
+/// A stream use case that cancels its context synchronously inside
+/// [execute] and only then returns the source, so the subscription is created
+/// after termination already started.
+final class _CancelDuringExecuteStreamUseCase
+    extends ZfaStreamUseCase<_AddIntent, int> {
+  _CancelDuringExecuteStreamUseCase(this.upstream);
+
+  final StreamController<int> upstream;
+
+  @override
+  Stream<int> execute(_AddIntent intent, ZfaContext ctx) {
+    ctx.cancellation.cancel('during-execute');
+    return upstream.stream;
+  }
+}
+
 /// A background use case that aborts mid-execution: the body cancels the
 /// context and hits the checkpoint, so `call` must answer `Err`, not throw.
 final class _AbortingBackgroundUseCase
@@ -526,6 +542,26 @@ void main() {
       expect(received, <int>[7]);
       expect(failure, isA<TimeoutFailure>());
     });
+
+    test(
+      'cancels a subscription created after a synchronous execute cancel',
+      () async {
+        final upstream = StreamController<int>();
+        var upstreamCancelled = false;
+        upstream.onCancel = () {
+          upstreamCancelled = true;
+        };
+        final errors = <Object>[];
+        final closed = Completer<void>();
+        _CancelDuringExecuteStreamUseCase(upstream)
+            .call(const _AddIntent(7, 8), ZfaContext.root())
+            .listen((_) {}, onError: errors.add, onDone: closed.complete);
+        await closed.future.timeout(const Duration(seconds: 5));
+        expect(errors.single, isA<CancelledFailure>());
+        expect(upstreamCancelled, isTrue);
+        await upstream.close();
+      },
+    );
 
     test(
       'normalizes an unexpected upstream error into an AppFailure',
