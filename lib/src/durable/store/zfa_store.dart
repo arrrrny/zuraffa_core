@@ -654,10 +654,10 @@ final class ZfaStore {
     final previous = bucket[storedKey] as T?;
     // Canonicalize (and so validate) the tuples index maintenance below will
     // read BEFORE the row lands: a refused value kind must be a no-op, not a
-    // write that never notifies (see [_validateIndexTuples]).
-    _validateIndexTuples(handles, previous, entity);
+    // write that never notifies (see [_prepareIndexChanges]).
+    final changes = _prepareIndexChanges(handles, previous, entity);
     bucket[storedKey] = entity;
-    _recordIndexChanges(bucketKey, handles, storedKey, previous, entity);
+    _applyIndexChanges(bucketKey, changes, storedKey);
   }
 
   T? _patchRaw<T extends ZorphyEntityBase>(
@@ -676,21 +676,14 @@ final class ZfaStore {
     if (patch.isEmpty) return current;
     final handles = indexes ?? _indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
-    _validateIndexTuples(
+    final changes = _prepareIndexChanges(
       handles,
       current,
       next,
       changedPaths: patch.changedPaths,
     );
     bucket[storedKey] = next;
-    _recordPatchedIndexes(
-      bucketKey,
-      handles,
-      storedKey,
-      current,
-      next,
-      patch.changedPaths,
-    );
+    _applyIndexChanges(bucketKey, changes, storedKey);
     return next;
   }
 
@@ -724,11 +717,16 @@ final class ZfaStore {
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     final bucketKey = _bucketKeyFor(descriptor);
+    final existing = _indexes[bucketKey];
+    // Compare the declarations before building any handle: on an unchanged
+    // set (every indexed query and every mutation) the cached handles are
+    // reused and the per-index allocation is skipped entirely.
+    if (existing != null && _sameIndexNames(existing, descriptor.indexes)) {
+      return existing;
+    }
     final declared = <_MaintainedIndex>[
       for (final index in descriptor.indexes) _MaintainedIndex.of<T>(index),
     ];
-    final existing = _indexes[bucketKey];
-    if (existing != null && _sameIndexes(existing, declared)) return existing;
     if (declared.isEmpty) {
       _indexes.remove(bucketKey);
       return declared;
@@ -745,11 +743,14 @@ final class ZfaStore {
     return declared;
   }
 
-  /// Whether [a] and [b] declare the same indexes, in order.
-  bool _sameIndexes(List<_MaintainedIndex> a, List<_MaintainedIndex> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i].name != b[i].name) return false;
+  /// Whether [existing] and [declared] name the same indexes, in order.
+  bool _sameIndexNames<T extends ZorphyEntityBase>(
+    List<_MaintainedIndex> existing,
+    List<ZfaStoreIndex<T>> declared,
+  ) {
+    if (existing.length != declared.length) return false;
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].name != declared[i].name) return false;
     }
     return true;
   }
@@ -763,58 +764,55 @@ final class ZfaStore {
   /// [_notify], and the caller is told the write failed although it landed.
   /// Reading the tuples first makes the refusal a no-op. [changedPaths]
   /// narrows the check to the indexes a patch can move, mirroring
-  /// [_recordPatchedIndexes].
-  void _validateIndexTuples(
+  /// [_applyIndexChanges]'s filter.
+  ///
+  /// The canonical texts are KEPT and handed to [_applyIndexChanges]: a
+  /// touched tuple is canonicalized once per mutation instead of once here
+  /// and again during maintenance.
+  List<_IndexChange> _prepareIndexChanges(
     List<_MaintainedIndex> indexes,
     ZorphyEntityBase? previous,
     ZorphyEntityBase next, {
     Set<String>? changedPaths,
   }) {
+    final changes = <_IndexChange>[];
     for (final index in indexes) {
       if (changedPaths != null &&
           index.paths.intersection(changedPaths).isEmpty) {
         continue;
       }
-      index.tupleOf(next);
-      if (previous != null) index.tupleOf(previous);
+      final nextValues = index.valuesOf(next);
+      changes.add(
+        _IndexChange(
+          index,
+          zfaIndexTupleKey(nextValues),
+          nextValues,
+          previous == null ? null : index.tupleOf(previous),
+        ),
+      );
     }
+    return changes;
   }
 
-  /// Updates every index after [next] replaced [previous] under [storedKey].
-  void _recordIndexChanges(
+  /// Applies the prepared [changes] for a write that landed under [storedKey].
+  void _applyIndexChanges(
     (String, String) bucket,
-    List<_MaintainedIndex> indexes,
+    List<_IndexChange> changes,
     String storedKey,
-    ZorphyEntityBase? previous,
-    ZorphyEntityBase next,
   ) {
-    for (final index in indexes) {
+    for (final change in changes) {
+      final previous = change.previousTuple;
       if (previous != null) {
-        if (index.tupleOf(previous) == index.tupleOf(next)) continue;
-        final removed = index.forget(previous, storedKey);
-        if (removed != null) _touchIndex(bucket, index.name, removed);
+        if (previous == change.nextTuple) continue;
+        final removed = change.index.forgetAt(previous, storedKey);
+        if (removed != null) _touchIndex(bucket, change.index.name, removed);
       }
-      final added = index.record(next, storedKey);
-      if (added != null) _touchIndex(bucket, index.name, added);
-    }
-  }
-
-  /// Updates only the indexes [changedPaths] touches after a patch.
-  void _recordPatchedIndexes(
-    (String, String) bucket,
-    List<_MaintainedIndex> indexes,
-    String storedKey,
-    ZorphyEntityBase current,
-    ZorphyEntityBase next,
-    Set<String> changedPaths,
-  ) {
-    for (final index in indexes) {
-      if (index.paths.intersection(changedPaths).isEmpty) continue;
-      if (index.tupleOf(current) == index.tupleOf(next)) continue;
-      final removed = index.forget(current, storedKey);
-      if (removed != null) _touchIndex(bucket, index.name, removed);
-      final added = index.record(next, storedKey);
-      if (added != null) _touchIndex(bucket, index.name, added);
+      final added = change.index.recordAt(
+        change.nextTuple,
+        change.nextValues,
+        storedKey,
+      );
+      if (added != null) _touchIndex(bucket, change.index.name, added);
     }
   }
 
@@ -1075,6 +1073,13 @@ final class ZfaStoreBatch {
   ///
   /// Settles the batch: a second call answers the same result, and writing
   /// through the batch afterwards throws a [StateError].
+  ///
+  /// A commit that throws mid-apply is the one exception to the notification
+  /// guarantee above: the operations applied before the throw stay stored,
+  /// but no type, key or index signal is bumped for them (their queued index
+  /// touches are discarded), so watchers of those scopes keep their previous
+  /// reading until an unrelated mutation touches them. The throw is
+  /// rethrown; a half-applied batch is never published as if it were whole.
   Result<ZfaStoreMutation, AppFailure> commit() {
     final committed = _committed;
     if (committed != null) return committed;
@@ -1440,19 +1445,31 @@ final class _MaintainedIndex {
 
   String tupleOf(ZorphyEntityBase entity) => _tupleOf(entity);
 
+  /// The raw component values of [entity]'s tuple.
+  List<Object?> valuesOf(ZorphyEntityBase entity) => _valuesOf(entity);
+
   /// Adds [key] under [entity]'s tuple, answering the tuple whose key set
   /// changed, or `null` when it already held the key.
   String? record(ZorphyEntityBase entity, String key) {
     final values = _valuesOf(entity);
-    final tuple = zfaIndexTupleKey(values);
+    return recordAt(zfaIndexTupleKey(values), values, key);
+  }
+
+  /// Adds [key] under the already-canonical [tuple], answering the tuple whose
+  /// key set changed, or `null` when it already held the key.
+  String? recordAt(String tuple, List<Object?> values, String key) {
     final entry = _byTuple.putIfAbsent(tuple, () => _IndexEntry(values));
     return entry.keys.add(key) ? tuple : null;
   }
 
   /// Removes [key] from [entity]'s tuple, answering the tuple whose key set
   /// changed, or `null` when it held none.
-  String? forget(ZorphyEntityBase entity, String key) {
-    final tuple = _tupleOf(entity);
+  String? forget(ZorphyEntityBase entity, String key) =>
+      forgetAt(_tupleOf(entity), key);
+
+  /// Removes [key] from the already-canonical [tuple], answering the tuple
+  /// whose key set changed, or `null` when it held none.
+  String? forgetAt(String tuple, String key) {
     final entry = _byTuple[tuple];
     if (entry == null) return null;
     if (!entry.keys.remove(key)) return null;
@@ -1482,6 +1499,21 @@ final class _MaintainedIndex {
     }
     return out;
   }
+}
+
+/// One index's canonicalized change, prepared before its row lands.
+///
+/// [_prepareIndexChanges] computes the tuple texts and the next row's
+/// component values once, and [_applyIndexChanges] applies them after the
+/// write, so the hot mutation path canonicalizes a touched tuple once instead
+/// of once for validation and again for maintenance.
+final class _IndexChange {
+  _IndexChange(this.index, this.nextTuple, this.nextValues, this.previousTuple);
+
+  final _MaintainedIndex index;
+  final String nextTuple;
+  final List<Object?> nextValues;
+  final String? previousTuple;
 }
 
 /// One tuple's row in a [_MaintainedIndex]: the component values (kept for
