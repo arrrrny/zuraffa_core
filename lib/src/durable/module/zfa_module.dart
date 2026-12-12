@@ -1,0 +1,105 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../../runtime/context/zfa_context.dart';
+import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/failure_classifier.dart';
+import '../../runtime/failure/result.dart';
+import '../../runtime/pipeline/zfa_reaction_bus.dart';
+import '../store/zfa_store_adapter.dart';
+import '../store/zfa_type_registry.dart';
+
+/// A composition unit of the durable substrate: descriptors, bootstrap
+/// configuration and an ordered async lifecycle (zuraffa_core#291).
+///
+/// A module is a DESCRIPTOR, not a service locator. It never exposes
+/// `get<T>()` / `register<T>(Object)` and never keys anything by [Type] —
+/// service wiring belongs to the compile-time `AppComposition` in Layers 2/3.
+/// What a module owns is the three phases the bootstrap drives:
+///
+/// 1. [registerDescriptors] — sync, BEFORE `ZfaStore` construction and WAL
+///    recovery, so a recovered record's type is already known.
+/// 2. [configure] — sync, still pre-storage: store adapters, failure
+///    classifiers and reaction registrars are collected on a
+///    [ZfaBootstrapBuilder] before the store is instantiated and hydrated.
+/// 3. [start] — async, AFTER hydration and BEFORE `supervisor.recover` /
+///    `taskRunner` resume.
+///
+/// [stop] is the reverse-topological teardown, run in reverse [dependsOn]
+/// order: a module that started last stops first. It is idempotent and safe
+/// when [start] only partially ran.
+///
+/// This is an `abstract class`, not an `abstract interface class`, on purpose:
+/// the default bodies below ARE the contract's base behavior, and an interface
+/// class's defaults are unreachable outside their library (an `implements`
+/// clause inherits no implementation), which would make them dead code no test
+/// could cover. Extending keeps the defaults inheritable and overridable.
+abstract class ZfaModule {
+  const ZfaModule();
+
+  /// Stable unique module identifier, e.g. `'dart_curl'` or
+  /// `'zuraffa_session'`.
+  String get id;
+
+  /// The ids of modules that must start before this module and stop after it.
+  ///
+  /// The bootstrap orders [start] topologically and [stop] in reverse.
+  Set<String> get dependsOn => const <String>{};
+
+  /// Phase 1: registers this module's entity descriptors.
+  void registerDescriptors(ZfaTypeRegistry registry) {}
+
+  /// Phase 2: contributes adapters, classifiers and reactions to [builder].
+  void configure(ZfaBootstrapBuilder builder) {}
+
+  /// Phase 3: async startup after store hydration.
+  Future<Result<void, AppFailure>> start(ZfaContext context) async =>
+      const Ok<void, AppFailure>(null);
+
+  /// Reverse-order, idempotent shutdown.
+  Future<void> stop() async {}
+}
+
+/// The strictly typed accumulator a [ZfaModule] configures during Phase 2
+/// (zuraffa_core#291).
+///
+/// It deliberately exposes no `<Object, Object>` middleware escape hatch:
+/// typed [ZfaMiddleware] pipelines stay per-pipeline in `AppComposition`, and
+/// the three registrations here are the only cross-cutting seams the bootstrap
+/// owns. Every getter is an unmodifiable view of what modules registered.
+final class ZfaBootstrapBuilder {
+  final List<ZfaStoreAdapter<ZorphyEntityBase>> _storeAdapters =
+      <ZfaStoreAdapter<ZorphyEntityBase>>[];
+  final List<FailureClassifier> _failureClassifiers = <FailureClassifier>[];
+  final List<void Function(ZfaReactionBus bus)> _reactionRegistrars =
+      <void Function(ZfaReactionBus bus)>[];
+
+  /// Registers [adapter] for its entity type.
+  void registerStoreAdapter<T extends ZorphyEntityBase>(
+    ZfaStoreAdapter<T> adapter,
+  ) {
+    _storeAdapters.add(adapter);
+  }
+
+  /// Registers [classifier] in the ordered host-level classification chain.
+  void registerFailureClassifier(FailureClassifier classifier) {
+    _failureClassifiers.add(classifier);
+  }
+
+  /// Registers [registrar], invoked with the bus once it is constructed.
+  void registerReaction(void Function(ZfaReactionBus bus) registrar) {
+    _reactionRegistrars.add(registrar);
+  }
+
+  /// The registered store adapters, in registration order.
+  List<ZfaStoreAdapter<ZorphyEntityBase>> get storeAdapters =>
+      List<ZfaStoreAdapter<ZorphyEntityBase>>.unmodifiable(_storeAdapters);
+
+  /// The registered failure classifiers, in registration order (first match
+  /// wins).
+  List<FailureClassifier> get failureClassifiers =>
+      List<FailureClassifier>.unmodifiable(_failureClassifiers);
+
+  /// The registered reaction registrars, in registration order.
+  List<void Function(ZfaReactionBus bus)> get reactionRegistrars =>
+      List<void Function(ZfaReactionBus bus)>.unmodifiable(_reactionRegistrars);
+}

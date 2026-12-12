@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -7,10 +9,12 @@ final class _PathGuard extends ZfaRouteGuard {
   const _PathGuard();
 
   @override
-  bool canActivate(ZfaRouteState state) => state.pathParameters['id'] == '42';
+  bool canActivate(ZfaRouteState state, ZfaContext context) =>
+      state.pathParameters['id'] == '42' && context.traceId.isNotEmpty;
 
   @override
-  String? onRejected(ZfaRouteState state) => '/login';
+  String? onRejected(ZfaRouteState state, ZfaContext context) =>
+      context.metadata['login'] as String? ?? '/login';
 }
 
 /// An asynchronous guard: `Future` returns are valid overrides of the
@@ -19,11 +23,78 @@ final class _TokenGuard extends ZfaRouteGuard {
   const _TokenGuard();
 
   @override
-  Future<bool> canActivate(ZfaRouteState state) async =>
-      state.queryParameters['token'] == 'secret';
+  Future<bool> canActivate(ZfaRouteState state, ZfaContext context) async =>
+      state.queryParameters['token'] == 'secret' &&
+      context.cancellation.isCancelled == false;
 
   @override
-  Future<String> onRejected(ZfaRouteState state) async => '/denied';
+  Future<String> onRejected(ZfaRouteState state, ZfaContext context) async =>
+      '/denied?trace=${context.traceId}';
+}
+
+/// A navigation port double: records every wire-safe call the port makes.
+final class _RecordingNavigationPort implements ZfaNavigationPort {
+  _RecordingNavigationPort(this._state);
+
+  final StreamController<ZfaRouteState> _states =
+      StreamController<ZfaRouteState>.broadcast();
+  final List<String> calls = <String>[];
+  ZfaRouteState _state;
+
+  @override
+  ZfaRouteState get currentState => _state;
+
+  @override
+  Stream<ZfaRouteState> get stateStream => _states.stream;
+
+  @override
+  Future<Result<void, AppFailure>> goNamed(
+    String name, {
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  }) async {
+    calls.add(
+      'go:$name:${pathParameters['id']}:${queryParameters['page']}:'
+      '${context.traceId.isNotEmpty}',
+    );
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> pushNamed(
+    String name, {
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  }) async {
+    calls.add('push:$name');
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> replaceNamed(
+    String name, {
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  }) async {
+    calls.add('replace:$name');
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> pop(ZfaContext context) async {
+    calls.add('pop:${context.traceId.isNotEmpty}');
+    return const Ok<void, AppFailure>(null);
+  }
+
+  Future<void> moveTo(ZfaRouteState state) async {
+    _state = state;
+    _states.add(state);
+  }
+
+  Future<void> dispose() => _states.close();
 }
 
 /// The shape `RoutePlugin` emits: `<View>RouteParams extends ZfaRouteParams`.
@@ -38,10 +109,11 @@ ZfaRouteState _state({
   Map<String, String> queryParameters = const <String, String>{
     'token': 'secret',
   },
+  String matchedLocation = '/products/42',
 }) => ZfaRouteState.fromTrusted(
   location: '/products/42?token=secret',
   path: '/products/:id',
-  matchedLocation: '/products/42',
+  matchedLocation: matchedLocation,
   pathParameters: pathParameters,
   queryParameters: queryParameters,
 );
@@ -81,35 +153,91 @@ void main() {
     });
   });
 
-  group('ZfaRouteGuard (#189)', () {
+  group('ZfaRouteGuard (#189, context propagation #291)', () {
     test('a synchronous guard decides without an await', () {
       const guard = _PathGuard();
-      expect(guard.canActivate(_state()), isTrue);
+      final context = ZfaContext.root(
+        metadata: const <String, Object>{'login': '/signin'},
+      );
+      expect(guard.canActivate(_state(), context), isTrue);
       expect(
         guard.canActivate(
           _state(pathParameters: const <String, String>{'id': '1'}),
+          context,
         ),
         isFalse,
       );
-      expect(guard.onRejected(_state()), '/login');
+      expect(guard.onRejected(_state(), context), '/signin');
+      expect(guard.onRejected(_state(), ZfaContext.root()), '/login');
     });
 
     test('an asynchronous guard overrides the FutureOr contract', () async {
       const guard = _TokenGuard();
-      expect(await guard.canActivate(_state()), isTrue);
+      final context = ZfaContext.root();
+      expect(await guard.canActivate(_state(), context), isTrue);
       expect(
         await guard.canActivate(
           _state(queryParameters: const <String, String>{}),
+          context,
         ),
         isFalse,
       );
-      expect(await guard.onRejected(_state()), '/denied');
+      expect(
+        await guard.onRejected(_state(), context),
+        '/denied?trace=${context.traceId}',
+      );
     });
 
     test('guards are consumable polymorphically', () {
       const guards = <ZfaRouteGuard>[_PathGuard(), _TokenGuard()];
       expect(guards, hasLength(2));
     });
+  });
+
+  group('ZfaNavigationPort (#291)', () {
+    test('exposes the current state and a stream of state changes', () async {
+      final port = _RecordingNavigationPort(_state());
+      final seen = <ZfaRouteState>[];
+      final subscription = port.stateStream.listen(seen.add);
+      final next = _state(matchedLocation: '/products/7');
+      await port.moveTo(next);
+      await Future<void>.delayed(Duration.zero);
+      await subscription.cancel();
+
+      expect(port.currentState, next);
+      expect(seen, <ZfaRouteState>[next]);
+      await port.dispose();
+    });
+
+    test(
+      'named navigation carries wire-safe parameters and the context',
+      () async {
+        final port = _RecordingNavigationPort(_state());
+        final context = ZfaContext.root();
+
+        final go = await port.goNamed(
+          'productDetail',
+          pathParameters: const <String, String>{'id': '42'},
+          queryParameters: const <String, String>{'page': '2'},
+          context: context,
+        );
+        final push = await port.pushNamed('cart', context: context);
+        final replace = await port.replaceNamed('home', context: context);
+        final pop = await port.pop(context);
+
+        expect(go, isA<Ok<void, AppFailure>>());
+        expect(push, isA<Ok<void, AppFailure>>());
+        expect(replace, isA<Ok<void, AppFailure>>());
+        expect(pop, isA<Ok<void, AppFailure>>());
+        expect(port.calls, <String>[
+          'go:productDetail:42:2:true',
+          'push:cart',
+          'replace:home',
+          'pop:true',
+        ]);
+        await port.dispose();
+      },
+    );
   });
 
   group('ZfaRouteParams (#189)', () {

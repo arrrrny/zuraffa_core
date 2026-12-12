@@ -354,6 +354,10 @@ void main() {
           'ZfaRouteGuard',
           'ZfaRouteParams',
           'ZfaRouteState',
+          // The wire-safe navigation seam and the host classifier contract
+          // (#291): SDUI actions navigate by name + string parameters only.
+          'ZfaNavigationPort',
+          'FailureClassifier',
           // The durable-task declaration decorators (#216): read by the
           // codegen emitter, so they are architectural surface, not durable
           // execution.
@@ -456,6 +460,10 @@ void main() {
           'ZfaSyncWorker',
           'ZfaSyncDrainPolicy',
           'ZfaSupervisor',
+          // The 3-phase durable module contract (#291): descriptors and
+          // ordered lifecycle, configured through a strictly typed builder.
+          'ZfaModule',
+          'ZfaBootstrapBuilder',
           'ZfaStore',
           'ZfaDocument',
           'ZfaQuery',
@@ -659,7 +667,11 @@ void main() {
           'NetworkFailureReason',
           'ZfaFailureClassifier',
           'ZfaPersistenceDescriptor',
+          'ZfaNavigationPort',
+          'FailureClassifier',
           // Durable engine
+          'ZfaModule',
+          'ZfaBootstrapBuilder',
           'ZfaTask',
           'ZfaTaskRunner',
           'ZfaTaskRegistry',

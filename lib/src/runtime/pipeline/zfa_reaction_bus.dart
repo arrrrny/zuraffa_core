@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:meta/meta.dart';
@@ -258,6 +259,85 @@ class ZfaReactionBus {
   final List<ZfaReaction<Object, Object>> _reactions =
       <ZfaReaction<Object, Object>>[];
 
+  bool _paused = false;
+  final List<_BufferedReaction> _buffer = <_BufferedReaction>[];
+
+  /// Whether [run] buffers instead of dispatching.
+  ///
+  /// Set by [pause], cleared by [resume]. It is a state read, never a method
+  /// parameter: the bus's mode is the bus's, so a caller cannot accidentally
+  /// dispatch one run "unpaused" around the bootstrap's gate.
+  bool get isPaused => _paused;
+
+  /// Stops dispatching: every [run] from now buffers in FIFO order and invokes
+  /// no handler until [resume].
+  void pause() {
+    _paused = true;
+  }
+
+  /// Resumes dispatching and flushes the buffer in FIFO order.
+  ///
+  /// Buffered runs are dispatched one after the other, so the handler sees them
+  /// in the order they were buffered even though each run awaits its handler.
+  void resume() {
+    _paused = false;
+    final pending = List<_BufferedReaction>.of(_buffer);
+    _buffer.clear();
+    var tail = Future<void>.value();
+    for (final reaction in pending) {
+      tail = tail.then((_) => reaction.flush());
+    }
+  }
+
+  /// Discards every buffered run without invoking its handler.
+  ///
+  /// Each discarded caller completes with an [AppFailure] carrying
+  /// `code: 'reaction.bufferCleared'` instead of hanging: the bootstrap's
+  /// Phase 3 rollback tears modules down and must not leave a caller waiting on
+  /// a reaction it will never dispatch.
+  void clearBuffer() {
+    final pending = List<_BufferedReaction>.of(_buffer);
+    _buffer.clear();
+    for (final reaction in pending) {
+      reaction.discard();
+    }
+  }
+
+  /// Executes [intent] and follows the reaction chain to its terminal report,
+  /// or buffers it FIFO while the bus [isPaused].
+  ///
+  /// While paused no handler is invoked: the returned future completes when
+  /// [resume] flushes the buffer, or with a `reaction.bufferCleared` failure
+  /// when [clearBuffer] discards it.
+  Future<Result<ZfaReactionRun, AppFailure>> run(
+    Object? intent,
+    ZfaContext context, {
+    required ZfaReactionRunner handler,
+    ZfaReactionDeadLetter? deadLetter,
+    ZfaReactionIntentCodec? intentCodec,
+  }) {
+    if (!_paused) {
+      return _runNow(
+        intent,
+        context,
+        handler: handler,
+        deadLetter: deadLetter,
+        intentCodec: intentCodec,
+      );
+    }
+    final buffered = _BufferedReaction(
+      () => _runNow(
+        intent,
+        context,
+        handler: handler,
+        deadLetter: deadLetter,
+        intentCodec: intentCodec,
+      ),
+    );
+    _buffer.add(buffered);
+    return buffered.future;
+  }
+
   /// The registered reactions, in registration order (the choreography graph).
   ///
   /// The view is unmodifiable: a caller reads the graph, it never rewires the
@@ -327,7 +407,7 @@ class ZfaReactionBus {
   /// on [ZfaContext.clock] between attempts (zuraffa_core#241). When [deadLetter]
   /// is given, a hop that fails for good is written to it once, encoded through
   /// [intentCodec]; the entry can be replayed after a restart.
-  Future<Result<ZfaReactionRun, AppFailure>> run(
+  Future<Result<ZfaReactionRun, AppFailure>> _runNow(
     Object? intent,
     ZfaContext context, {
     required ZfaReactionRunner handler,
@@ -571,4 +651,40 @@ class ZfaReactionBus {
   /// Keep the root per operation, not per process, on a hot path.
   static ZfaContext _childContext(ZfaContext parent, String reactionId) =>
       parent.child(metadata: <String, Object>{'reactionId': reactionId});
+}
+
+/// One [ZfaReactionBus.run] held while the bus is paused.
+///
+/// The caller received [future] at call time, so the run's outcome is delivered
+/// through [_completer] when the bus flushes it ([flush]) or discards it
+/// ([discard]).
+final class _BufferedReaction {
+  _BufferedReaction(this._dispatch);
+
+  final Future<Result<ZfaReactionRun, AppFailure>> Function() _dispatch;
+  final Completer<Result<ZfaReactionRun, AppFailure>> _completer =
+      Completer<Result<ZfaReactionRun, AppFailure>>();
+
+  Future<Result<ZfaReactionRun, AppFailure>> get future => _completer.future;
+
+  /// Dispatches the held run and delivers its result (or error) to the caller.
+  Future<void> flush() async {
+    try {
+      _completer.complete(await _dispatch());
+    } on Object catch (error, stackTrace) {
+      _completer.completeError(error, stackTrace);
+    }
+  }
+
+  /// Drops the held run, completing its caller with a typed policy failure.
+  void discard() {
+    _completer.complete(
+      Result<ZfaReactionRun, AppFailure>.err(
+        AppFailure.policyDenied(
+          message: 'Buffered reaction discarded before dispatch',
+          code: 'reaction.bufferCleared',
+        ),
+      ),
+    );
+  }
 }
