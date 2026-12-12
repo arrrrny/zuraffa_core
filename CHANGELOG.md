@@ -1,3 +1,12 @@
+## [8.0.0-dev.29] - 2026-12-13
+
+### Changed
+
+- Version-line release: no kernel behaviour changes. The fleet's Layer 3 line
+  moves to `8.0.0-dev.29` together with `zuraffa` and `zuraffa_codegen`, and
+  `zuraffa_codegen`'s `layerLine` requires this package to resolve on the same
+  line it emits (`test/release/layer_line_test.dart`).
+
 ## [8.0.0-dev.28] - 2026-12-12
 
 ### Changed
