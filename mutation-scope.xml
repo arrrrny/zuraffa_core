@@ -48,6 +48,7 @@
     <file>lib/src/durable/store/zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
+    <file>lib/src/durable/module/zfa_module.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
     <file>lib/src/durable/sync/zfa_sync_drain_policy.dart</file>
     <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
@@ -93,6 +94,7 @@
     <file>lib/src/runtime/route/zfa_route_guard.dart</file>
     <file>lib/src/runtime/route/zfa_route_params.dart</file>
     <file>lib/src/runtime/route/zfa_route_state.dart</file>
+    <file>lib/src/runtime/route/zfa_navigation_port.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
