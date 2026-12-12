@@ -198,7 +198,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
           ],
         );
       }
-      final failure = AppFailure.fromWire(
+      final failure = appFailureFromWireChecked(
         rawFailure,
         depth: depth + 1,
         maxDepth: maxDepth,

@@ -853,6 +853,34 @@ void main() {
       expect(failure.message, contains('martian'));
     });
 
+    test(
+      'a committed interrupted failure carrying a non-JSON '
+      'partialOutput fails closed instead of reaching the serializer',
+      () async {
+        // The generated decoder casts each partialOutput entry shallowly, so a
+        // hand-built record can carry a DateTime; the store's checked decode
+        // must reject it at the boundary (appFailureFromWireChecked).
+        final wire =
+            AppFailure.interrupted(
+                message: 'x',
+                partialOutput: <String, Object?>{'ok': 1},
+              ).toWire()
+              ..['partialOutput'] = <String, Object?>{'when': DateTime(2026)};
+        final store = await committedStore('req', <String, Object?>{
+          'ok': false,
+          'failure': wire,
+        });
+
+        final outcome = await replay(store);
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'corrupt_idempotency_failure');
+        expect(failure.isRetryable, isFalse);
+        expect(failure.message, contains('/partialOutput/when'));
+      },
+    );
+
     test('a committed ok record the caller decoder REJECTS fails closed '
         'instead of throwing across the wire', () async {
       final store = await committedStore('req', <String, Object?>{

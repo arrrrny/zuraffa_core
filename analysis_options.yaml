@@ -10,6 +10,10 @@ analyzer:
     # `--fatal-infos` turns into a failure. The suite is generated and never
     # hand-edited (AGENTS rule 10), so the diagnostic is muted until the
     # emitter is fixed upstream: https://github.com/arrrrny/zorphy/issues/1023
+    # NOTE: `analyzer.errors` has no file scope, so this mutes the diagnostic
+    # for the WHOLE package, not just the generated contract test. A genuine
+    # null-aware-on-a-type bug in hand-written code would pass silently too;
+    # the only real exit is the upstream fix above.
     invalid_null_aware_operator: ignore
   # `example/` is a SEPARATE package with its own pubspec and package config, so
   # a root-package resolve cannot resolve its imports. It is analyzed by its own

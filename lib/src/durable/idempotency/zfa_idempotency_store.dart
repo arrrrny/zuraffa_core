@@ -400,7 +400,7 @@ final class ZfaIdempotencyStore {
     // A record it cannot read is corrupt, and fails closed: replaying it as
     // some weaker failure would hand the caller a different answer than the
     // one that was sealed.
-    final decoded = AppFailure.fromWire(rawFailure);
+    final decoded = appFailureFromWireChecked(rawFailure);
     return switch (decoded) {
       BoundaryOk<AppFailure>(:final value) => Result<T, AppFailure>.err(value),
       BoundaryErr<AppFailure>(:final violations) => Result<T, AppFailure>.err(

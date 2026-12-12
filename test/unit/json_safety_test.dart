@@ -1,0 +1,88 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_core/src/runtime/failure/json_safety.dart';
+
+void main() {
+  group('pointer paths are RFC 6901', () {
+    test('escapes ~ and / in map keys', () {
+      final violation = zfaJsonValueViolation(<String, Object?>{
+        'a/b': <String, Object?>{'c~d': DateTime(2026)},
+      }, path: '/partialOutput');
+
+      expect(violation, isNotNull);
+      expect(violation!.path, '/partialOutput/a~1b/c~0d');
+      expect(violation.reason, contains('DateTime'));
+    });
+
+    test('reports list indices as segments', () {
+      final violation = zfaJsonValueViolation(<Object?>[
+        1,
+        <Object?>[2, Uri.parse('x://y')],
+      ], path: '/partialOutput');
+
+      expect(violation, isNotNull);
+      expect(violation!.path, '/partialOutput/1/1');
+      expect(violation.reason, contains('Uri'));
+    });
+  });
+
+  group('cycle guard', () {
+    test('rejects a self-referential list instead of overflowing', () {
+      final list = <Object?>[];
+      list.add(list);
+
+      expect(zfaIsJsonValue(list), isFalse);
+      expect(
+        () => zfaCheckJsonValue(list),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('cyclic'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a self-referential map', () {
+      final map = <String, Object?>{};
+      map['self'] = map;
+
+      expect(zfaIsJsonValue(map), isFalse);
+      expect(() => zfaCheckJsonValue(map), throwsA(isA<ArgumentError>()));
+    });
+
+    test('accepts a shared but acyclic substructure', () {
+      final shared = <Object?>[1, 2];
+
+      expect(zfaIsJsonValue(<Object?>[shared, shared]), isTrue);
+    });
+  });
+
+  group('depth guard', () {
+    Object? nested(int levels) {
+      Object? value = 'leaf';
+      for (var i = 0; i < levels; i++) {
+        value = <Object?>[value];
+      }
+      return value;
+    }
+
+    test('accepts 64 container levels', () {
+      expect(zfaIsJsonValue(nested(64)), isTrue);
+    });
+
+    test('rejects 65 container levels instead of overflowing', () {
+      expect(zfaIsJsonValue(nested(65)), isFalse);
+      expect(
+        () => zfaCheckJsonValue(nested(65)),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('nesting'),
+          ),
+        ),
+      );
+    });
+  });
+}

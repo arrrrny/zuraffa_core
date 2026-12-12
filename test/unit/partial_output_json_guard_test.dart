@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 void main() {
@@ -144,6 +145,115 @@ void main() {
       expect(carriers, <String, List<String>>{
         'InterruptedFailure': <String>['partialOutput'],
       });
+    });
+  });
+
+  group('appFailureFromWireChecked', () {
+    Map<String, Object?> unsafeInterruptedWire() =>
+        AppFailure.interrupted(
+            message: 'x',
+            partialOutput: <String, Object?>{'ok': 1},
+          ).toWire()
+          ..['partialOutput'] = <String, Object?>{
+            'user': <String, Object?>{'when': DateTime(2026)},
+          };
+
+    test('AppFailure.fromWire alone still accepts an unsafe partialOutput', () {
+      final decoded = AppFailure.fromWire(unsafeInterruptedWire());
+
+      expect(decoded, isA<BoundaryOk<AppFailure>>());
+      expect(
+        () => zfaCanonicalJson(decoded.getOrThrow().toWire()),
+        throwsA(anything),
+      );
+    });
+
+    test('reports the offending pointer as a FieldViolation', () {
+      final decoded = appFailureFromWireChecked(unsafeInterruptedWire());
+
+      expect(decoded, isA<BoundaryErr<AppFailure>>());
+      final violation = (decoded as BoundaryErr<AppFailure>).violations.single;
+      expect(violation.path, '/partialOutput/user/when');
+      expect(violation.actual, contains('DateTime'));
+    });
+
+    test('a valid wire decodes unchanged', () {
+      final failure = AppFailure.interrupted(
+        message: 'x',
+        partialOutput: <String, Object?>{'a': 1},
+      );
+
+      expect(
+        appFailureFromWireChecked(failure.toWire()),
+        BoundaryOk<AppFailure>(failure),
+      );
+    });
+
+    test('a failure without a partialOutput passes through', () {
+      final failure = AppFailure.interrupted(message: 'x');
+
+      expect(
+        appFailureFromWireChecked(failure.toWire()),
+        BoundaryOk<AppFailure>(failure),
+      );
+    });
+
+    test('a non-carrier variant passes through', () {
+      final failure = AppFailure.network(message: 'n');
+
+      expect(
+        appFailureFromWireChecked(failure.toWire()),
+        BoundaryOk<AppFailure>(failure),
+      );
+    });
+
+    test('a composite whose children are all safe passes through', () {
+      final failure = AppFailure.compositeAbort(
+        message: 'outer',
+        failures: <AppFailure>[
+          AppFailure.interrupted(
+            message: 'inner',
+            partialOutput: <String, Object?>{'a': 1},
+          ),
+        ],
+        attemptedCompensations: 1,
+      );
+
+      expect(
+        appFailureFromWireChecked(failure.toWire()),
+        BoundaryOk<AppFailure>(failure),
+      );
+    });
+
+    test('an undecodable wire stays a BoundaryErr', () {
+      expect(
+        appFailureFromWireChecked(<String, Object?>{'kind': 'nope'}),
+        isA<BoundaryErr<AppFailure>>(),
+      );
+    });
+
+    test('checks an InterruptedFailure nested in a CompositeAbortFailure', () {
+      final wire = AppFailure.compositeAbort(
+        message: 'outer',
+        failures: <AppFailure>[
+          AppFailure.interrupted(
+            message: 'inner',
+            partialOutput: <String, Object?>{'ok': 1},
+          ),
+        ],
+        attemptedCompensations: 1,
+      ).toWire();
+      final inner =
+          (wire['failures']! as List<Object?>)[0] as Map<String, Object?>;
+      inner['partialOutput'] = <String, Object?>{'bad': double.nan};
+
+      final decoded = appFailureFromWireChecked(wire);
+
+      expect(decoded, isA<BoundaryErr<AppFailure>>());
+      expect(
+        (decoded as BoundaryErr<AppFailure>).violations.single.path,
+        '/failures/0/partialOutput/bad',
+      );
     });
   });
 }
