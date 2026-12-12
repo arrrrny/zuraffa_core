@@ -404,10 +404,16 @@ void main() {
         final handled = <int>[];
         bus.pause();
 
+        // The await in the first run is load-bearing: without it the handlers
+        // record synchronously and a parallel flush would still read [1, 2].
+        // With it, only a serialized drain keeps the order.
         final first = bus.run(
           1,
           ZfaContext.root(),
           handler: (input, _) async {
+            if (input == 1) {
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+            }
             handled.add(input! as int);
             return _ok(input);
           },
@@ -434,6 +440,43 @@ void main() {
           1,
           2,
         ]);
+      },
+    );
+
+    test(
+      'a run issued right after resume joins the back of the queue',
+      () async {
+        final bus = ZfaReactionBus();
+        final handled = <int>[];
+        bus.pause();
+
+        final first = bus.run(
+          1,
+          ZfaContext.root(),
+          handler: (input, _) async {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            handled.add(input! as int);
+            return _ok(input);
+          },
+        );
+        bus.resume();
+        expect(bus.isPaused, isTrue, reason: 'paused until the drain is done');
+        final second = bus.run(
+          2,
+          ZfaContext.root(),
+          handler: (input, _) async {
+            handled.add(input! as int);
+            return _ok(input);
+          },
+        );
+
+        await Future.wait(<Future<Result<ZfaReactionRun, AppFailure>>>[
+          first,
+          second,
+        ]).timeout(const Duration(seconds: 5));
+
+        expect(handled, <int>[1, 2], reason: 'the drain owns the queue');
+        expect(bus.isPaused, isFalse, reason: 'an empty buffer ends the pause');
       },
     );
 
@@ -486,13 +529,50 @@ void main() {
       },
     );
 
-    test('clearBuffer while unpaused is a no-op', () {
-      final bus = ZfaReactionBus();
-      bus.pause();
-      bus.resume();
+    test(
+      'clearBuffer after resume discards what the drain has not started',
+      () async {
+        final bus = ZfaReactionBus();
+        final handled = <int>[];
+        bus.pause();
 
-      expect(bus.clearBuffer, returnsNormally);
-    });
+        final first = bus.run(
+          1,
+          ZfaContext.root(),
+          handler: (input, _) async {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            handled.add(input! as int);
+            return _ok(input);
+          },
+        );
+        final second = bus.run(
+          2,
+          ZfaContext.root(),
+          handler: (input, _) async {
+            handled.add(input! as int);
+            return _ok(input);
+          },
+        );
+
+        bus.resume();
+        // The first run is already in flight; only the queued remainder can be
+        // discarded, and it completes its caller with the typed failure.
+        bus.clearBuffer();
+
+        final results = await Future.wait(
+          <Future<Result<ZfaReactionRun, AppFailure>>>[first, second],
+        ).timeout(const Duration(seconds: 5));
+
+        expect(handled, <int>[
+          1,
+        ], reason: 'the in-flight run is not discardable');
+        expect(results[0].valueOrNull, isNotNull);
+        expect(results[1].errorOrNull!.code, 'reaction.bufferCleared');
+
+        // With nothing buffered any more, a clear is a no-op.
+        expect(bus.clearBuffer, returnsNormally);
+      },
+    );
 
     test('a buffered run that throws completes with the same error', () async {
       final bus = ZfaReactionBus();

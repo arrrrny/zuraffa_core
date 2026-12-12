@@ -94,6 +94,7 @@ final class _RecordingNavigationPort implements ZfaNavigationPort {
     _states.add(state);
   }
 
+  @override
   Future<void> dispose() => _states.close();
 }
 

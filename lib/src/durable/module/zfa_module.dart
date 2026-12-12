@@ -32,7 +32,9 @@ import '../store/zfa_type_registry.dart';
 /// the default bodies below ARE the contract's base behavior, and an interface
 /// class's defaults are unreachable outside their library (an `implements`
 /// clause inherits no implementation), which would make them dead code no test
-/// could cover. Extending keeps the defaults inheritable and overridable.
+/// could cover. Extending keeps the defaults inheritable and overridable. The
+/// ruling is recorded on zuraffa_core#291 so the spec and this contract do not
+/// drift.
 abstract class ZfaModule {
   const ZfaModule();
 
@@ -56,6 +58,12 @@ abstract class ZfaModule {
       const Ok<void, AppFailure>(null);
 
   /// Reverse-order, idempotent shutdown.
+  ///
+  /// It is a teardown, not a decision: an implementation MUST NOT throw. The
+  /// reverse driver stops every module even when one misbehaves, so a throw
+  /// would only surface as an unhandled error, never abort the teardown of the
+  /// rest. It also runs after a partial [start] and may be called twice, so it
+  /// must tolerate both and release what it holds at most once.
   Future<void> stop() async {}
 }
 

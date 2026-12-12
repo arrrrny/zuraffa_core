@@ -260,32 +260,51 @@ class ZfaReactionBus {
       <ZfaReaction<Object, Object>>[];
 
   bool _paused = false;
+  bool _draining = false;
   final List<_BufferedReaction> _buffer = <_BufferedReaction>[];
 
   /// Whether [run] buffers instead of dispatching.
   ///
-  /// Set by [pause], cleared by [resume]. It is a state read, never a method
-  /// parameter: the bus's mode is the bus's, so a caller cannot accidentally
-  /// dispatch one run "unpaused" around the bootstrap's gate.
-  bool get isPaused => _paused;
+  /// Set by [pause], cleared by [resume] once its drain is done. It is a state
+  /// read, never a method parameter: the bus's mode is the bus's, so a caller
+  /// cannot accidentally dispatch one run "unpaused" around the bootstrap's
+  /// gate. It stays `true` while a resumed buffer is draining, because a run
+  /// arriving then is buffered behind the pending ones rather than overtaking
+  /// them.
+  bool get isPaused => _paused || _draining;
 
   /// Stops dispatching: every [run] from now buffers in FIFO order and invokes
   /// no handler until [resume].
+  ///
+  /// Called during a drain it stops the drain after the run in flight, leaving
+  /// the remainder buffered for the next [resume].
   void pause() {
     _paused = true;
   }
 
   /// Resumes dispatching and flushes the buffer in FIFO order.
   ///
-  /// Buffered runs are dispatched one after the other, so the handler sees them
-  /// in the order they were buffered even though each run awaits its handler.
+  /// Buffered runs are dispatched one after the other, so the handler sees
+  /// them in the order they were buffered even though each run awaits its
+  /// handler. The drain re-reads the buffer after every run, so a [run]
+  /// issued while it is in progress joins the back of the queue instead of
+  /// overtaking it, and the bus is only unpaused once the buffer is empty.
   void resume() {
     _paused = false;
-    final pending = List<_BufferedReaction>.of(_buffer);
-    _buffer.clear();
-    var tail = Future<void>.value();
-    for (final reaction in pending) {
-      tail = tail.then((_) => reaction.flush());
+    if (_draining || _buffer.isEmpty) return;
+    _draining = true;
+    unawaited(_drain());
+  }
+
+  Future<void> _drain() async {
+    try {
+      // Re-checked per item: a pause() (or a clearBuffer() that empties the
+      // queue) stops the drain between dispatches, never mid-run.
+      while (_buffer.isNotEmpty && !_paused) {
+        await _buffer.removeAt(0).flush();
+      }
+    } finally {
+      _draining = false;
     }
   }
 
@@ -316,7 +335,7 @@ class ZfaReactionBus {
     ZfaReactionDeadLetter? deadLetter,
     ZfaReactionIntentCodec? intentCodec,
   }) {
-    if (!_paused) {
+    if (!_paused && !_draining) {
       return _runNow(
         intent,
         context,

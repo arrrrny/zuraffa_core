@@ -15,6 +15,11 @@ import 'zfa_route_state.dart';
 /// [ZfaContext.throwIfCancelled], and record its decision against the same
 /// request that asked for the navigation.
 ///
+/// Adding [context] is a BREAKING change to this public contract: every
+/// external implementer (and every generated `<View>Guard` overriding these
+/// members) must add the parameter. It ships on the `8.0.0-dev` line; the
+/// release notes carry the migration line.
+///
 /// Both members return `FutureOr`, so a guard may decide synchronously
 /// (`bool` / `String?`) or asynchronously (`Future<bool>` / `Future<String>`):
 /// an override narrowing the return to a `Future` or to the bare value is

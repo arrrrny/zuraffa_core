@@ -31,10 +31,20 @@ abstract interface class ZfaNavigationPort {
   ZfaRouteState get currentState;
 
   /// Every route state the router moves to, as it moves.
+  ///
+  /// A BROADCAST stream: the router has more than one observer in practice (a
+  /// render context, a feature controller, a test), and a single-subscription
+  /// stream would throw `Bad state: Stream has already been listened to` for
+  /// the second one. Implementations must expose a broadcast stream, and may
+  /// replay or omit states only as documented by the host.
   Stream<ZfaRouteState> get stateStream;
 
-  /// Navigates to the named route, replacing the current stack entry's
-  /// target (a "go" / deep-link style move).
+  /// Navigates to the named route as a fresh location.
+  ///
+  /// This is `go_router`'s `go`, not its `replace`: the stack is rebuilt from
+  /// the named location (a deep link), so it is the entry point for a route the
+  /// host did not reach by pushing. Use [replaceNamed] to swap only the current
+  /// entry and keep the rest of the stack.
   Future<Result<void, AppFailure>> goNamed(
     String name, {
     Map<String, String> pathParameters = const <String, String>{},
@@ -51,6 +61,10 @@ abstract interface class ZfaNavigationPort {
   });
 
   /// Replaces the current stack entry with the named route.
+  ///
+  /// This is `go_router`'s `replace` (or `pushReplacement`): unlike [goNamed]
+  /// it does not rebuild the stack, it keeps everything below the top entry and
+  /// swaps only that one.
   Future<Result<void, AppFailure>> replaceNamed(
     String name, {
     Map<String, String> pathParameters = const <String, String>{},
@@ -63,4 +77,12 @@ abstract interface class ZfaNavigationPort {
   /// The context is positional here, matching `ZfaModule.start` and the
   /// `ZFA006` context-last convention: there is nothing else to name.
   Future<Result<void, AppFailure>> pop(ZfaContext context);
+
+  /// Releases the router subscription and any stream controller this port owns.
+  ///
+  /// It is idempotent, and a host calls it once when it tears the navigation
+  /// layer down: without it the subscription to the router outlives the widget
+  /// or isolate that created it. After it the port answers an [Err] from its
+  /// navigation calls rather than throwing.
+  Future<void> dispose();
 }
