@@ -16,6 +16,8 @@
 /// which stays pure per-request value state.
 library;
 
+import 'app_failure.dart';
+
 /// The exact runtime type names the kernel recognizes as transport errors.
 ///
 /// `SocketException` lives in `dart:io` (allowed only in the link tier) and
@@ -134,3 +136,19 @@ final class ZfaTransportFailureClassifier<F extends Object>
     return build(error.toString());
   }
 }
+
+/// Maps a raw error to a typed [AppFailure], or `null` when it does not
+/// recognize it (zuraffa_core#291, zuraffa_core#292).
+///
+/// A classifier is host/boundary configuration: [AppFailure.from] consults an
+/// ordered list of them, and the first non-null answer wins before the built-in
+/// classification runs. It is deliberately NOT carried on `ZfaContext` — a
+/// context is per-request value state, while how a host decodes its
+/// dependencies' errors is a composition-root decision.
+///
+/// A classifier must answer a TYPED failure or nothing: it never returns a raw
+/// exception, and it never rethrows (AGENTS.md rule 4).
+typedef FailureClassifier = AppFailure? Function(
+  Object error,
+  StackTrace stackTrace,
+);
