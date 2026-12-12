@@ -1,3 +1,26 @@
+## [8.0.0-dev.34] - 2026-12-12
+
+### Added
+
+- **`ZfaModule` lifecycle contract, reaction-bus pause mode and a wire-safe
+  `ZfaNavigationPort` (#291).** A module declares its lifecycle, the reaction
+  bus can pause, and route navigation crosses a port instead of a
+  framework-coupled callback.
+- **`NetworkFailureReason` and `NetworkFailure.vendorCode`, a host
+  `FailureClassifier` and the partial-output JSON guard (#300).** A network
+  failure carries a typed reason and the vendor's own code, the classifier maps
+  a raw error onto them, and a truncated JSON payload is no longer read as
+  complete.
+
+### Changed
+
+- **Test-only harnesses moved to `testing.dart`; `ZfaSignalLeakDetector` stays
+  in `runtime` (#302).**
+
+### Fixed
+
+- **`ZfaStreamUseCase` lifecycle races are hardened (#298/#299).**
+
 ## [8.0.0-dev.33] - 2026-12-13
 
 ### Fixed
