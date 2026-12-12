@@ -1,3 +1,12 @@
+## [8.0.0-dev.30] - 2026-12-13
+
+### Changed
+
+- Version-line release: no kernel behaviour changes. `zuraffa` pins this package
+  exactly, so the facade, this kernel and `zuraffa_codegen`'s `layerLine` must
+  name one line — `8.0.0-dev.30`. `8.0.0-dev.29` shipped ahead of that
+  alignment and is superseded by this tag for every consumer in the fleet.
+
 ## [8.0.0-dev.29] - 2026-12-13
 
 ### Changed
