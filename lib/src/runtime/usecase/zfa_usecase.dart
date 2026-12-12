@@ -114,18 +114,27 @@ abstract base class ZfaSyncUseCase<I extends ZorphyIntentBase, O> {
 
 /// The streaming use case (ZFC-006).
 ///
-/// The multi-value sibling of [ZfaUseCase]: [call] returns a [Stream] of [O].
-/// The cooperative cancellation checkpoint runs when [call] is invoked, before
-/// the stream is produced, and **again before every emission**, so a context
-/// cancelled (or a deadline passed / budget exhausted) after [call] returns is
-/// observed mid-stream and surfaces as an unwrapped [AppFailure] on the
-/// stream's `onError` rather than letting the stream keep emitting. This keeps
-/// the streaming sibling symmetric with the async/sync/background ones, which
-/// all run under one checkpoint.
+/// The multi-value sibling of [ZfaUseCase]: [call] returns a [Stream] of [O]
+/// over a lazy controller. The cooperative cancellation checkpoint runs when
+/// the stream is listened to, before the source is produced, and **again
+/// before every emission**, so a context cancelled (or a deadline passed /
+/// budget exhausted) after [call] returns is observed mid-stream and surfaces
+/// as an unwrapped [AppFailure] on the stream's `onError` rather than letting
+/// the stream keep emitting. A cancellation listener on the context aborts an
+/// idle stream too (one with no emission to check), so cancellation never
+/// waits for the source's next event. This keeps the streaming sibling
+/// symmetric with the async/sync/background ones, which all run under one
+/// checkpoint.
 ///
 /// The abort never escapes [call] as a throw (zuraffa_core#293): a pre-start
 /// abort answers an error stream, and a mid-stream abort emits the failure and
-/// closes the stream, so `await for` terminates instead of hanging.
+/// closes the stream, so `await for` terminates instead of hanging. Every
+/// termination path is idempotent (zuraffa_core#298): a concurrent cancel and
+/// backpressure overflow (or upstream done) emits exactly one failure and
+/// closes the controller once. The upstream subscription is cancelled before
+/// the downstream controller closes, and the context cancellation listener is
+/// detached on every exit, so a long-lived parent context never accumulates
+/// listeners from short-lived streams.
 ///
 /// [backpressure] bounds what [call] may buffer while the consumer cannot keep
 /// up. Without one the stream hands every emission straight to the consumer
@@ -136,13 +145,13 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
   const ZfaStreamUseCase();
 
   /// Runs [execute] against a live context, re-checking the context before each
-  /// emission, or delivers the typed abort ([AppFailure]) as a stream error
-  /// when the context is done.
+  /// emission and on cancellation, or delivers the typed abort ([AppFailure])
+  /// as a stream error when the context is done.
   ///
-  /// A pre-start abort — or one raised synchronously by [execute] — answers
-  /// `Stream.error(failure)` instead of throwing out of [call]. A mid-stream
-  /// abort emits the failure on `onError` and immediately closes the stream, so
-  /// an `await for` loop terminates cleanly.
+  /// A pre-start abort — or one raised synchronously by [execute] — answers an
+  /// error stream instead of throwing out of [call]. A mid-stream abort emits
+  /// the failure on `onError` and immediately closes the stream, so an
+  /// `await for` loop terminates cleanly.
   ///
   /// [backpressure], when given, bounds the emissions buffered while the
   /// consumer is paused; the per-emission cancellation checkpoint still runs
@@ -152,30 +161,99 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
     ZfaContext ctx, {
     StreamBackpressurePolicy? backpressure,
   }) {
-    final Stream<O> unbounded;
-    try {
-      ctx.throwIfCancelled();
-      unbounded = execute(intent, ctx);
-    } on ZfaContextAbortedException catch (aborted) {
-      return Stream<O>.error(aborted.failure);
+    late final StreamController<O> controller;
+    StreamSubscription<O>? upstreamSub;
+    void Function()? detachCancelListener;
+    var terminated = false;
+
+    // The single exit for every failure path: the cancellation listener, the
+    // per-emission checkpoint, an upstream error and the backpressure policy
+    // all funnel here, and the `terminated` guard makes it idempotent, so a
+    // double-close race (concurrent cancel + overflow / done) emits exactly
+    // one failure and closes the controller once.
+    Future<void> terminateWithError(AppFailure failure) async {
+      if (terminated) return;
+      terminated = true;
+      detachCancelListener?.call();
+      // The upstream subscription is cancelled BEFORE the downstream
+      // controller closes, so the source is never left running behind a
+      // closed stream.
+      await upstreamSub?.cancel();
+      if (!controller.isClosed) {
+        controller.addError(failure);
+        await controller.close();
+      }
     }
-    final bounded = backpressure == null
-        ? unbounded
-        : backpressure.pipe(unbounded);
-    return bounded.transform(
-      StreamTransformer<O, O>.fromHandlers(
-        handleData: (O value, EventSink<O> sink) {
-          try {
-            ctx.throwIfCancelled();
-          } on ZfaContextAbortedException catch (aborted) {
-            sink.addError(aborted.failure);
-            sink.close();
-            return;
-          }
-          sink.add(value);
-        },
-      ),
+
+    void terminateCleanly() {
+      if (terminated) return;
+      terminated = true;
+      detachCancelListener?.call();
+      unawaited(controller.close());
+    }
+
+    void handleData(O value) {
+      if (terminated) return;
+      try {
+        ctx.throwIfCancelled();
+      } on ZfaContextAbortedException catch (aborted) {
+        unawaited(terminateWithError(aborted.failure));
+        return;
+      }
+      controller.add(value);
+    }
+
+    void handleError(Object error, StackTrace stackTrace) {
+      final failure = switch (error) {
+        ZfaContextAbortedException(:final failure) => failure,
+        _ => AppFailure.from(error, stackTrace),
+      };
+      unawaited(terminateWithError(failure));
+    }
+
+    void handleContextCancelled() {
+      try {
+        ctx.throwIfCancelled();
+      } on ZfaContextAbortedException catch (aborted) {
+        unawaited(terminateWithError(aborted.failure));
+      }
+    }
+
+    controller = StreamController<O>(
+      onListen: () {
+        // Lazy: the abort is observed when the consumer listens, never as a
+        // synchronous throw out of call().
+        try {
+          ctx.throwIfCancelled();
+        } on ZfaContextAbortedException catch (aborted) {
+          unawaited(terminateWithError(aborted.failure));
+          return;
+        }
+        detachCancelListener = ctx.cancellation.addCancelListener(
+          handleContextCancelled,
+        );
+        try {
+          final source = execute(intent, ctx);
+          final bounded = backpressure == null
+              ? source
+              : backpressure.pipe(source);
+          upstreamSub = bounded.listen(
+            handleData,
+            onError: handleError,
+            onDone: terminateCleanly,
+          );
+        } on ZfaContextAbortedException catch (aborted) {
+          unawaited(terminateWithError(aborted.failure));
+        }
+      },
+      onPause: () => upstreamSub?.pause(),
+      onResume: () => upstreamSub?.resume(),
+      onCancel: () {
+        detachCancelListener?.call();
+        return upstreamSub?.cancel();
+      },
     );
+    return controller.stream;
   }
 
   /// The operation's body. Implemented by subclasses; [call] owns cancellation.

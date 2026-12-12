@@ -78,5 +78,80 @@ void main() {
         await token.onCancel;
       },
     );
+
+    test('addCancelListener fires once when the token is cancelled', () {
+      final token = CancellationToken();
+      var fired = 0;
+      token.addCancelListener(() => fired++);
+      expect(fired, 0);
+      token.cancel();
+      expect(fired, 1);
+      token.cancel();
+      expect(fired, 1);
+    });
+
+    test('detaching a listener prevents it from firing', () {
+      final token = CancellationToken();
+      var fired = 0;
+      final detach = token.addCancelListener(() => fired++);
+      detach();
+      token.cancel();
+      expect(fired, 0);
+    });
+
+    test('cancelListenerCount tracks registration and detach', () {
+      final token = CancellationToken();
+      final first = token.addCancelListener(() {});
+      final second = token.addCancelListener(() {});
+      expect(token.cancelListenerCount, 2);
+      first();
+      expect(token.cancelListenerCount, 1);
+      second();
+      expect(token.cancelListenerCount, 0);
+    });
+
+    test(
+      'addCancelListener on an already-cancelled token runs immediately',
+      () {
+        final token = CancellationToken()..cancel();
+        var fired = 0;
+        final detach = token.addCancelListener(() => fired++);
+        expect(fired, 1);
+        expect(token.cancelListenerCount, 0);
+        expect(detach, returnsNormally);
+      },
+    );
+
+    test('a listener on a child fires when an ancestor is cancelled', () {
+      final root = CancellationToken();
+      final child = root.newChild();
+      var fired = 0;
+      child.addCancelListener(() => fired++);
+      root.cancel('root');
+      expect(fired, 1);
+    });
+
+    test('a listener may detach itself while cancellation notifies it', () {
+      final token = CancellationToken();
+      late void Function() detach;
+      var fired = 0;
+      detach = token.addCancelListener(() {
+        fired++;
+        detach();
+      });
+      expect(token.cancel, returnsNormally);
+      expect(fired, 1);
+      expect(token.cancelListenerCount, 0);
+    });
+
+    test('a listener added during cancellation runs immediately', () {
+      final token = CancellationToken();
+      var late = 0;
+      token.addCancelListener(() {
+        token.addCancelListener(() => late++);
+      });
+      token.cancel();
+      expect(late, 1);
+    });
   });
 }
