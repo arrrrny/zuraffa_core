@@ -126,8 +126,16 @@ class _LoadPriceIntentDescriptor
 
   String get discriminator => r'kind';
 
-  ZorphyBoundaryResult<LoadPriceIntent> fromWire(Map<String, Object?> raw) =>
-      LoadPriceIntent.fromWire(raw);
+  ZorphyBoundaryResult<LoadPriceIntent> fromWire(Map<String, Object?> raw) {
+    return fromWireWith(raw, const <Type, Object? Function(Object?)>{});
+  }
+
+  ZorphyBoundaryResult<LoadPriceIntent> fromWireWith(
+    Map<String, Object?> raw,
+    Map<Type, Object? Function(Object?)> decoders,
+  ) {
+    return LoadPriceIntent.fromWire(raw);
+  }
 }
 
 class LoadPriceIntentMockData {
