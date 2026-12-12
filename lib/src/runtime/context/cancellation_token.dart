@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:meta/meta.dart';
+
 import 'package:zuraffa_core/runtime.dart';
 
 /// A hierarchical, cooperative cancellation signal (ZFC-003).
@@ -46,6 +48,7 @@ class CancellationToken {
   Object? _reason;
   final List<CancellationToken> _children = <CancellationToken>[];
   final List<Completer<void>> _completers = <Completer<void>>[];
+  final List<void Function()> _cancelListeners = <void Function()>[];
 
   /// Whether this token has been cancelled, directly or via an ancestor.
   bool get isCancelled => _isCancelled;
@@ -65,6 +68,33 @@ class CancellationToken {
     return completer.future;
   }
 
+  /// Registers [listener] to run exactly once when this token is cancelled,
+  /// and returns a function that detaches it.
+  ///
+  /// Unlike [onCancel] — a future that can be awaited but never withdrawn —
+  /// this registration is removable. A stream that attaches a cancellation
+  /// callback for its own lifetime detaches it when it closes, so a
+  /// long-lived parent token never accumulates listeners from short-lived
+  /// streams. On an already-cancelled token the listener runs immediately and
+  /// the returned detach is a no-op, matching [onCancel]'s immediate
+  /// completion.
+  @internal
+  void Function() addCancelListener(void Function() listener) {
+    if (_isCancelled) {
+      listener();
+      return () {};
+    }
+    _cancelListeners.add(listener);
+    return () => _cancelListeners.remove(listener);
+  }
+
+  /// The number of detachable cancellation listeners currently attached.
+  ///
+  /// A probe for tests that prove a stream detaches its listener when it
+  /// closes; production code has no reason to read it.
+  @visibleForTesting
+  int get cancelListenerCount => _cancelListeners.length;
+
   /// Cancels this token and every descendant, notifying listeners.
   ///
   /// Idempotent: the first [reason] wins and later calls are no-ops. A child
@@ -81,6 +111,14 @@ class CancellationToken {
       if (!completer.isCompleted) completer.complete();
     }
     _completers.clear();
+    // A listener may detach itself (or another) while it runs, so iterate a
+    // snapshot and clear the registry first: the removal never mutates the
+    // list being walked.
+    final listeners = List<void Function()>.of(_cancelListeners);
+    _cancelListeners.clear();
+    for (final listener in listeners) {
+      listener();
+    }
     for (final child in List<CancellationToken>.of(_children)) {
       child._cancelSelf(reason);
     }
