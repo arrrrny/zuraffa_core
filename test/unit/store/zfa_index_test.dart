@@ -90,7 +90,10 @@ void main() {
       final index = compositeIndex();
       final entity = product('p1', name: 'A', price: 2);
       expect(index.valuesOf(entity), <Object?>['A', 2.0]);
-      expect(index.tupleOf(entity), '${zfaCanonicalKeyText('A')}\u0000i2');
+      // Pin the literal canonical text. `tupleOf` is DEFINED as
+      // `zfaIndexTupleKey(valuesOf(entity))`, so asserting that expression
+      // back at itself can never fail.
+      expect(index.tupleOf(entity), 's"A"\u0000i2');
     });
 
     test('numeric components share one namespace, matching ==', () {
@@ -628,8 +631,31 @@ void main() {
         calls[0],
         1,
         reason:
-            'the new row is canonicalized once: validation hands the text to '
-            'record. A rebuild would re-read the stored row too.',
+            'only the new row is canonicalized, once; a rebuild would '
+            're-read the stored row too',
+      );
+    });
+
+    test('a touched tuple is canonicalized once per mutation', () {
+      final calls = <int>[0];
+      final counting = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[
+          countingNameField(calls).asObject,
+        ],
+      );
+      final countingDescriptor = IndexedProductDescriptor(
+        <ZfaStoreIndex<Product>>[counting],
+      );
+      final store = newStore(<ZfaStoreIndex<Product>>[counting]);
+      store.upsert<Product>(countingDescriptor, product('p1', name: 'A'));
+      calls[0] = 0;
+      store.upsert<Product>(countingDescriptor, product('p1', name: 'B'));
+      expect(
+        calls[0],
+        2,
+        reason:
+            'one tuple for the previous row, one for the next; validation '
+            'and maintenance share them instead of canonicalizing twice',
       );
     });
 
