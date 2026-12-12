@@ -254,13 +254,25 @@ final class ZfaWireDraftPatch implements ZorphyPatch<ZfaWireDraft> {
   Set<String> get changedPaths {
     final paths = <String>{};
     for (final pointer in this.id.changedPaths) {
-      paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
+      paths.add(
+        pointer.isEmpty
+            ? ZfaWireDraft.idPointer
+            : '${ZfaWireDraft.idPointer}$pointer',
+      );
     }
     for (final pointer in this.name.changedPaths) {
-      paths.add(pointer.isEmpty ? '/name' : '/name$pointer');
+      paths.add(
+        pointer.isEmpty
+            ? ZfaWireDraft.namePointer
+            : '${ZfaWireDraft.namePointer}$pointer',
+      );
     }
     for (final pointer in this.revision.changedPaths) {
-      paths.add(pointer.isEmpty ? '/revision' : '/revision$pointer');
+      paths.add(
+        pointer.isEmpty
+            ? ZfaWireDraft.revisionPointer
+            : '${ZfaWireDraft.revisionPointer}$pointer',
+      );
     }
     return paths;
   }
@@ -657,7 +669,7 @@ final class _ZfaWireDraftDescriptor
     if (c0 is! String) {
       violations.add(
         FieldViolation(
-          path: '/id',
+          path: ZfaWireDraft.idPointer,
           expected: 'String',
           actual: c0 == null ? 'null' : c0.runtimeType.toString(),
           code: c0 == null ? 'missing_principal_key' : 'invalid_principal_key',
