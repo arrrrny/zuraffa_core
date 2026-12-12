@@ -247,13 +247,23 @@ final class ProductPatch implements ZorphyPatch<Product> {
   Set<String> get changedPaths {
     final paths = <String>{};
     for (final pointer in this.id.changedPaths) {
-      paths.add(pointer.isEmpty ? '/id' : '/id$pointer');
+      paths.add(
+        pointer.isEmpty ? Product.idPointer : '${Product.idPointer}$pointer',
+      );
     }
     for (final pointer in this.name.changedPaths) {
-      paths.add(pointer.isEmpty ? '/name' : '/name$pointer');
+      paths.add(
+        pointer.isEmpty
+            ? Product.namePointer
+            : '${Product.namePointer}$pointer',
+      );
     }
     for (final pointer in this.price.changedPaths) {
-      paths.add(pointer.isEmpty ? '/price' : '/price$pointer');
+      paths.add(
+        pointer.isEmpty
+            ? Product.pricePointer
+            : '${Product.pricePointer}$pointer',
+      );
     }
     return paths;
   }
@@ -653,7 +663,7 @@ final class _ProductDescriptor implements ZorphySingleKeyDescriptor<Product> {
     if (c0 is! String) {
       violations.add(
         FieldViolation(
-          path: '/id',
+          path: Product.idPointer,
           expected: 'String',
           actual: c0 == null ? 'null' : c0.runtimeType.toString(),
           code: c0 == null ? 'missing_principal_key' : 'invalid_principal_key',
