@@ -93,7 +93,7 @@ void main() {
       // Pin the literal canonical text. `tupleOf` is DEFINED as
       // `zfaIndexTupleKey(valuesOf(entity))`, so asserting that expression
       // back at itself can never fail.
-      expect(index.tupleOf(entity), '${zfaCanonicalKeyText('A')}\u0000i2');
+      expect(index.tupleOf(entity), 's"A"\u0000i2');
     });
 
     test('numeric components share one namespace, matching ==', () {
