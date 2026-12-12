@@ -49,7 +49,7 @@ void main() {
           '${compile.stdout}\n${compile.stderr}',
     );
 
-    if (Process.runSync('node', ['--version']).exitCode != 0) return;
+    if (!_hasNode()) return;
     final run = await Process.run('node', [output.path]);
     expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
     expect(
@@ -58,4 +58,17 @@ void main() {
       reason: 'the web target must produce the same persisted digest as the VM',
     );
   }, timeout: const Timeout(Duration(minutes: 3)));
+}
+
+/// Whether a `node` executable is available to run the compiled JS.
+///
+/// A missing binary throws [ProcessException] rather than returning non-zero,
+/// so a host without node would fail the test for an environment gap instead of
+/// skipping the JS half.
+bool _hasNode() {
+  try {
+    return Process.runSync('node', ['--version']).exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
 }

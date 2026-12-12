@@ -121,10 +121,10 @@ String zfaCanonicalDigest(Object? value) {
 }
 
 /// FNV-1a 64-bit offset basis: `0xcbf29ce484222325`.
-final BigInt _fnvOffsetBasis = BigInt.parse('14695981039346656037');
+final BigInt _fnvOffsetBasis = BigInt.parse('cbf29ce484222325', radix: 16);
 
 /// FNV-1a 64-bit prime: `0x100000001b3`.
-final BigInt _fnvPrime = BigInt.parse('1099511628211');
+final BigInt _fnvPrime = BigInt.parse('100000001b3', radix: 16);
 
 /// The 64-bit wrap, `2^64 - 1`.
 final BigInt _mask64 = (BigInt.one << 64) - BigInt.one;
