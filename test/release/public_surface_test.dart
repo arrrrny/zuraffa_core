@@ -519,6 +519,8 @@ void main() {
         // The #294 relocation: test-only harnesses out of the production
         // barrels and into the testing barrel.
         ...relocatedTestingSymbols,
+        // Scenario-selection policy for generated mock/fake providers and ports.
+        'MockScenarioPolicy',
         // The shared storage conformance suites.
         'ZfaConformanceExpectEqualFn',
         'ZfaConformanceFailFn',
@@ -619,6 +621,7 @@ void main() {
       expect(testing.ZfaSeededMutant, isNotNull);
       expect(testing.ZfaWireBoundaryProof, isNotNull);
       expect(testing.FaultInjectingStoreAdapter, isNotNull);
+      expect(testing.MockScenarioPolicy, isNotNull);
 
       // `ZfaSignalLeakDetector` is consumed by `zuraffa_flutter` under
       // `kDebugMode` / `assert` without a testing-barrel import, so it is
