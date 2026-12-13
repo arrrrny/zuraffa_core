@@ -1147,7 +1147,7 @@ void main() {
 }
 
 final class _TestIntent
-    with ZorphyIntentDoubles
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
     implements ZfaReplayDeclaringIntent {
   const _TestIntent();
 

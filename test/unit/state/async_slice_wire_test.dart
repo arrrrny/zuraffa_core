@@ -159,4 +159,51 @@ void main() {
       expect(back.isOk, isFalse);
     });
   });
+
+  group('generated toWire is codec-free (the supported path is toWireWith)', () {
+    final intCodec = ZfaCodec<int>(
+      encode: (value) => value,
+      decode: (raw) => raw is int
+          ? BoundaryOk<int>(raw)
+          : const BoundaryErr<int>(
+              targetType: 'int',
+              violations: <FieldViolation>[],
+            ),
+    );
+
+    test('a failed slice writes the live failure, not its wire map', () {
+      final slice = AsyncSlice<int>.failed(
+        failure: AppFailure.unexpected(message: 'boom'),
+      );
+      final wire = slice.toWire();
+      // zorphy 3.7.0 emits `map['failure'] = this.failure` instead of the
+      // failure's wire map (arrrrny/zorphy#1039), so the codec-free encode and
+      // asyncSliceFromWire disagree about the shape of the same field.
+      expect(wire['failure'], isA<AppFailure>());
+      expect(asyncSliceFromWire<int>(wire, codec: intCodec).isOk, isFalse);
+    });
+
+    test('a non-primitive ready payload needs the codec', () {
+      final slice = AsyncSlice<List<int>>.ready(
+        data: <int>[1, 2],
+        isRefreshing: false,
+      );
+      expect(() => slice.toWire(), throwsArgumentError);
+      final listCodec = ZfaCodec<List<int>>(
+        encode: (value) => value,
+        decode: (raw) => raw is List<int>
+            ? BoundaryOk<List<int>>(raw)
+            : const BoundaryErr<List<int>>(
+                targetType: 'List<int>',
+                violations: <FieldViolation>[],
+              ),
+      );
+      final back = asyncSliceFromWire<List<int>>(
+        slice.toWireWith(codec: listCodec),
+        codec: listCodec,
+      ).getOrThrow();
+      expect(back, isA<AsyncSliceReady<List<int>>>());
+      expect((back as AsyncSliceReady<List<int>>).data, <int>[1, 2]);
+    });
+  });
 }

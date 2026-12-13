@@ -12,7 +12,9 @@ import '../../support/zorphy_polymorphic_doubles.dart';
 const String _ownerA = 'runner-owner-a';
 const String _ownerB = 'runner-owner-b';
 
-final class _Intent with ZorphyIntentDoubles implements ZorphyIntentBase {
+final class _Intent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _Intent(this.id);
 
   final String id;

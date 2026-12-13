@@ -8,7 +8,9 @@ import '../../support/zorphy_polymorphic_doubles.dart';
 /// The owner these fixtures lease their tasks as.
 const String _owner = 'runner-owner';
 
-final class _Intent with ZorphyIntentDoubles implements ZorphyIntentBase {
+final class _Intent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _Intent({required this.orderId});
   final String orderId;
 }

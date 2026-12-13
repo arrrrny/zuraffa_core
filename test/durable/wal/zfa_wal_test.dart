@@ -15,7 +15,7 @@ import '../../support/zorphy_polymorphic_doubles.dart';
 /// generated intent has — and the supervisor reads it instead of a flag
 /// (zuraffa_core#154).
 final class _Intent
-    with ZorphyIntentDoubles
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
     implements ZfaReplayDeclaringIntent {
   const _Intent(this.id);
 
@@ -38,7 +38,7 @@ final class _Intent
 /// replayed after a crash, and whose archetype decision no call-site flag can
 /// widen (#154).
 final class _UnsafeIntent
-    with ZorphyIntentDoubles
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
     implements ZfaReplayDeclaringIntent {
   const _UnsafeIntent(this.id);
 
@@ -59,7 +59,9 @@ final class _UnsafeIntent
 
 /// An intent that declares no replay contract at all — neither a generated leaf
 /// nor this fixture's sibling. The journal must fail closed on it.
-final class _PlainIntent with ZorphyIntentDoubles implements ZorphyIntentBase {
+final class _PlainIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _PlainIntent(this.id);
 
   final String id;
@@ -70,7 +72,7 @@ final class _PlainIntent with ZorphyIntentDoubles implements ZorphyIntentBase {
 /// `@ZorphyIntent(replaySafe:)`), but the class implements no kernel interface —
 /// the emitter drops a declaration's `implements` clause (arrrrny/zorphy#864).
 final class _StructuralIntent
-    with ZorphyIntentDoubles
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
     implements ZorphyIntentBase {
   const _StructuralIntent(this.id);
 
@@ -82,7 +84,7 @@ final class _StructuralIntent
 /// The structural sibling that declares `replaySafe: false`: the decision is
 /// read, and it is the crash-fence one.
 final class _StructuralUnsafeIntent
-    with ZorphyIntentDoubles
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
     implements ZorphyIntentBase {
   const _StructuralUnsafeIntent(this.id);
 
@@ -94,7 +96,7 @@ final class _StructuralUnsafeIntent
 /// The same structural shape declaring a non-`bool` member, which is not a
 /// replay decision and must therefore fail closed.
 final class _StringlyIntent
-    with ZorphyIntentDoubles
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
     implements ZorphyIntentBase {
   const _StringlyIntent(this.id);
 

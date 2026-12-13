@@ -6,7 +6,9 @@ import '../store/fixtures.dart';
 import '../../support/zorphy_polymorphic_doubles.dart';
 
 /// A replay-safe intent that names the product to load (ZFC-021 test double).
-final class _LoadIntent with ZorphyIntentDoubles implements ZorphyIntentBase {
+final class _LoadIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _LoadIntent(this.id);
 
   final String id;

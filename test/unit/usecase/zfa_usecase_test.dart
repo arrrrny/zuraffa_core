@@ -9,7 +9,9 @@ import '../../support/zorphy_polymorphic_doubles.dart';
 
 /// A minimal intent for the ZFC-006 tests: [ZorphyIntentBase] is a bare marker
 /// interface, so a concrete intent only needs to implement it.
-final class _AddIntent with ZorphyIntentDoubles implements ZorphyIntentBase {
+final class _AddIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _AddIntent(this.a, this.b);
 
   final int a;

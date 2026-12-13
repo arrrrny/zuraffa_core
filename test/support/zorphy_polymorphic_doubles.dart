@@ -19,11 +19,16 @@ mixin ZorphyPolymorphicDoubles implements ZorphyWireEncodable {
 
 /// The intent half of [ZorphyPolymorphicDoubles]: 3.7.0's `ZorphyIntentBase`
 /// also declares [intentDigest].
-mixin ZorphyIntentDoubles implements ZorphyIntentBase {
+///
+/// Applied on top of [ZorphyPolymorphicDoubles] so the `toWire` default lives
+/// in exactly one mixin. The digest repeats the kernel's
+/// `intentDigest(Object?)` pair — `'<toString>@<hashCode>'` — so a double
+/// collapses exactly when the kernel would collapse it: a value type that
+/// gives its instances a value-based `toString` and `hashCode` coalesces,
+/// while a type overriding neither keys each instance by identity and is
+/// never wrongly coalesced.
+mixin ZorphyIntentDoubles on ZorphyPolymorphicDoubles
+    implements ZorphyIntentBase {
   @override
-  String intentDigest() => toString();
-
-  @override
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
-      const <String, Object?>{};
+  String intentDigest() => '${toString()}@$hashCode';
 }
