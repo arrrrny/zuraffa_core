@@ -1231,7 +1231,10 @@ void _featureStateAndAsyncSlice() {
       .merge(ProductPatch().withName('A'))
       .merge(ProductPatch().withPrice(1.0));
   _check(!draft.isEmpty, 'merged draft not empty');
-  _check(draft.toWire().containsKey('name'), 'draft toWire has name');
+  _check(
+    draft.patch?.toWire().containsKey('name') ?? false,
+    'draft toWire has name',
+  );
 }
 
 // ---------------------------------------------------------------------------
