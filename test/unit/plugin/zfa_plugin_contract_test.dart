@@ -4,14 +4,14 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 void main() {
   group('ZfaPluginContract', () {
     test('pins pluginApiVersion to 1', () {
-      expect(ZfaPluginContract.pluginApiVersion, 1);
+      expect(kZfaPluginApiVersion, 1);
     });
 
     test(
       'describes the JSON GeneratedFileSpec protocol over stdio JSON-RPC',
       () {
         const contract = ZfaPluginContract();
-        expect(ZfaPluginContract.pluginApiVersion, 1);
+        expect(kZfaPluginApiVersion, 1);
         expect(contract.protocol, 'json-rpc');
         expect(contract.transport, 'stdio');
         expect(contract.configKey, 'zfa.yaml');
@@ -60,11 +60,12 @@ void main() {
     test('fromWire round-trips a contract map', () {
       const contract = ZfaPluginContract();
       final decoded = ZfaPluginContract.fromWire(contract.toWire());
-      expect(decoded, contract);
+      expect(decoded.isOk, isTrue);
+      expect(decoded.getOrThrow(), contract);
     });
 
-    test('fromWire rejects a mismatched pluginApiVersion', () {
-      final result = ZfaPluginContract.fromWire(<String, Object?>{
+    test('tryDecodePluginContract rejects a mismatched pluginApiVersion', () {
+      final result = tryDecodePluginContract(<String, Object?>{
         'pluginApiVersion': 2,
         'protocol': 'json-rpc',
         'transport': 'stdio',
@@ -75,9 +76,17 @@ void main() {
       expect(result, isNull);
     });
 
-    test('fromWire rejects a malformed (non-map) payload', () {
-      expect(ZfaPluginContract.fromWire(null), isNull);
-      expect(ZfaPluginContract.fromWire('nope'), isNull);
+    test('tryDecodePluginContract rejects a malformed (non-map) payload', () {
+      expect(tryDecodePluginContract(null), isNull);
+      expect(tryDecodePluginContract('nope'), isNull);
+    });
+
+    test('tryDecodePluginContract rejects a boundary violation', () {
+      final result = tryDecodePluginContract(<String, Object?>{
+        'pluginApiVersion': kZfaPluginApiVersion,
+        'capabilities': 'not-a-list',
+      });
+      expect(result, isNull);
     });
   });
 }

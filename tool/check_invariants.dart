@@ -61,13 +61,6 @@ const Map<({String path, String className}), ({int issue, String date})>
 zfa010AllowlistEntries =
     <({String path, String className}), ({int issue, String date})>{
       (
-        path: 'lib/src/runtime/plugin/zfa_plugin_contract.dart',
-        className: 'ZfaPluginContract',
-      ): (
-        issue: 77,
-        date: '2026-12-05',
-      ),
-      (
         path: 'lib/src/runtime/state/zfa_feature_state.dart',
         className: 'ZfaFeatureState',
       ): (
