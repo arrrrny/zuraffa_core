@@ -330,8 +330,8 @@ final class ZfaDiffReport implements ZorphyValueBase {
     required List<ZfaDiffRow> rows,
     required List<String> unrehearsedStorms,
     required this.verdict,
-  }) : rows = List<ZfaDiffRow>.of(rows),
-       unrehearsedStorms = List<String>.of(unrehearsedStorms);
+  }) : rows = List<ZfaDiffRow>.unmodifiable(rows),
+       unrehearsedStorms = List<String>.unmodifiable(unrehearsedStorms);
 
   final List<ZfaDiffRow> rows;
 

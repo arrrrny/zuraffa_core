@@ -24,10 +24,10 @@ final class ZfaIdempotencyRecord implements ZorphyValueBase {
     this.completedAtMillis,
   }) : wireOutput = wireOutput == null
            ? null
-           : Map<String, Object?>.of(wireOutput),
+           : Map<String, Object?>.unmodifiable(wireOutput),
        partialOutput = partialOutput == null
            ? null
-           : Map<String, Object?>.of(partialOutput);
+           : Map<String, Object?>.unmodifiable(partialOutput);
 
   final String requestId;
 

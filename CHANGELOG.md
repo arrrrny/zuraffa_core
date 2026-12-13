@@ -1,3 +1,31 @@
+## [8.0.0-dev.36] - 2026-12-13
+
+### Changed
+
+- **Regenerated on `zorphy` / `zorphy_annotation` 3.8.0.** Two generator fixes
+  reach this package's emitted parts, so the whole surface is re-emitted:
+  - a `@ZorphyValue`'s `fromTrusted` now snapshots its collection fields with
+    `<Type>.unmodifiable(...)` instead of a mutable `.of(...)` copy, so
+    `value.headers['x'] = 'y'` can no longer rewrite an already-built value
+    (zorphy #1040). Every durable/runtime value part in this package moves;
+    entities keep their mutable defensive copy.
+  - a generic `T` carrying a `List` / `Set` / `Map` now encodes on the wire
+    instead of throwing `Unsupported wire value type` (zorphy #1039), which
+    changes `toWire`'s no-encoder fallback in every generic part.
+- **Internal constraints move with the line**: `zorphy: ^3.8.0`,
+  `zorphy_annotation: ^3.8.0`. Both are carets on the same minor line, so a
+  consumer already on `^3.7.0` resolves here without changing anything itself.
+
+### Fixed
+
+- **The patch-path batch validates keys before it commits (#311, #312).** The
+  store's `_collectKeyViolations` call on the patch path was unasserted, so
+  deleting it left a patch into an invalid key state committing silently.
+- **`zfa_middlewares.dart` drops a redundant `jitter == 0` branch.** At
+  `jitter == 0` the spread is exactly `1`, so the early return was identical to
+  the arithmetic it guarded; the branch is deleted rather than excluded from
+  the sweep.
+
 ## [8.0.0-dev.35] - 2026-12-13
 
 ### Changed

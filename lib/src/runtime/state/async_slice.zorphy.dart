@@ -176,12 +176,29 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
       if (plain is ZorphyPolymorphicBase)
         return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
       return ((Object? v) {
-        if (v == null) return null;
-        if (v is DateTime) return v.toIso8601String();
-        if (v is Enum) return v.name;
-        if (v is BigInt || v is Uri) return v.toString();
-        if (v is num || v is bool || v is String) return v;
-        throw ArgumentError.value(v, "value", "Unsupported wire value type");
+        Object? encode(Object? e) {
+          if (e == null) return null;
+          if (e is DateTime) return e.toIso8601String();
+          if (e is Enum) return e.name;
+          if (e is BigInt || e is Uri) return e.toString();
+          if (e is num || e is bool || e is String) return e;
+          if (e is ZorphyPolymorphicBase)
+            return e.toWire(depth: depth + 1, maxDepth: maxDepth);
+          if (e is Iterable) return e.map(encode).toList();
+          if (e is Map)
+            return e.map((key, value) {
+              if (key is! String)
+                throw ArgumentError.value(
+                  key,
+                  "key",
+                  "Unsupported wire map key type",
+                );
+              return MapEntry(key, encode(value));
+            });
+          throw ArgumentError.value(e, "value", "Unsupported wire value type");
+        }
+
+        return encode(v);
       })(plain);
     })();
     map['isRefreshing'] = this.isRefreshing;
@@ -262,12 +279,33 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
         if (plain is ZorphyPolymorphicBase)
           return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
         return ((Object? v) {
-          if (v == null) return null;
-          if (v is DateTime) return v.toIso8601String();
-          if (v is Enum) return v.name;
-          if (v is BigInt || v is Uri) return v.toString();
-          if (v is num || v is bool || v is String) return v;
-          throw ArgumentError.value(v, "value", "Unsupported wire value type");
+          Object? encode(Object? e) {
+            if (e == null) return null;
+            if (e is DateTime) return e.toIso8601String();
+            if (e is Enum) return e.name;
+            if (e is BigInt || e is Uri) return e.toString();
+            if (e is num || e is bool || e is String) return e;
+            if (e is ZorphyPolymorphicBase)
+              return e.toWire(depth: depth + 1, maxDepth: maxDepth);
+            if (e is Iterable) return e.map(encode).toList();
+            if (e is Map)
+              return e.map((key, value) {
+                if (key is! String)
+                  throw ArgumentError.value(
+                    key,
+                    "key",
+                    "Unsupported wire map key type",
+                  );
+                return MapEntry(key, encode(value));
+              });
+            throw ArgumentError.value(
+              e,
+              "value",
+              "Unsupported wire value type",
+            );
+          }
+
+          return encode(v);
         })(plain);
       })();
     }

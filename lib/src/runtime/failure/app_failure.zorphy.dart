@@ -1850,7 +1850,7 @@ final class BoundaryViolationFailure extends AppFailure
     this.isRetryable = false,
     this.code,
     required List<FieldViolation> violations,
-  }) : violations = List<FieldViolation>.of(violations);
+  }) : violations = List<FieldViolation>.unmodifiable(violations);
 
   @override
   final String message;
@@ -2455,7 +2455,7 @@ final class CompositeAbortFailure extends AppFailure
     this.code,
     required List<AppFailure> failures,
     required this.attemptedCompensations,
-  }) : failures = List<AppFailure>.of(failures);
+  }) : failures = List<AppFailure>.unmodifiable(failures);
 
   @override
   final String message;
@@ -4829,7 +4829,7 @@ final class InterruptedFailure extends AppFailure implements ZorphyValueBase {
     Map<String, Object?>? partialOutput,
   }) : partialOutput = partialOutput == null
            ? null
-           : Map<String, Object?>.of(partialOutput);
+           : Map<String, Object?>.unmodifiable(partialOutput);
 
   @override
   final String message;

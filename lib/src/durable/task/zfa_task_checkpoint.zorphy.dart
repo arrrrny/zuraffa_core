@@ -52,10 +52,10 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     Map<String, Object?>? lastFailure,
     this.createdAtMillis = 0,
     this.updatedAtMillis = 0,
-  }) : initialWireInput = Map<String, Object?>.of(initialWireInput),
+  }) : initialWireInput = Map<String, Object?>.unmodifiable(initialWireInput),
        lastFailure = lastFailure == null
            ? null
-           : Map<String, Object?>.of(lastFailure);
+           : Map<String, Object?>.unmodifiable(lastFailure);
 
   final String taskId;
 
@@ -708,10 +708,10 @@ final class ZfaTaskCheckpoint implements ZorphyValueBase {
     required Map<String, Object?> wireInput,
     Map<String, Object?>? wireOutput,
     this.traceId,
-  }) : wireInput = Map<String, Object?>.of(wireInput),
+  }) : wireInput = Map<String, Object?>.unmodifiable(wireInput),
        wireOutput = wireOutput == null
            ? null
-           : Map<String, Object?>.of(wireOutput);
+           : Map<String, Object?>.unmodifiable(wireOutput);
 
   final String taskId;
 

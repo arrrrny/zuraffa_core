@@ -16,7 +16,7 @@ final class ZfaLeakReport implements ZorphyValueBase {
   ZfaLeakReport.fromTrusted({
     required this.watchedCount,
     required List<int> retained,
-  }) : retained = List<int>.of(retained);
+  }) : retained = List<int>.unmodifiable(retained);
 
   final int watchedCount;
 

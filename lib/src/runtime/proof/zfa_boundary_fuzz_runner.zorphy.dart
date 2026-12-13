@@ -25,7 +25,7 @@ final class ZfaFuzzCase implements ZorphyValueBase {
     required this.category,
     required Map<String, Object?> wire,
     required this.corpusIndex,
-  }) : wire = Map<String, Object?>.of(wire);
+  }) : wire = Map<String, Object?>.unmodifiable(wire);
 
   final String id;
 
@@ -781,8 +781,8 @@ final class ZfaFuzzReport implements ZorphyValueBase {
     required List<ZfaFuzzOutcome> rows,
     required List<ZfaFuzzRejection> rejected,
     required this.corpusSize,
-  }) : rows = List<ZfaFuzzOutcome>.of(rows),
-       rejected = List<ZfaFuzzRejection>.of(rejected);
+  }) : rows = List<ZfaFuzzOutcome>.unmodifiable(rows),
+       rejected = List<ZfaFuzzRejection>.unmodifiable(rejected);
 
   final List<ZfaFuzzOutcome> rows;
 

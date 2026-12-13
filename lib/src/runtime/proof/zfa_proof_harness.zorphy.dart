@@ -250,7 +250,7 @@ final class ZfaProofReport implements ZorphyValueBase {
   const ZfaProofReport({required this.mutants});
 
   ZfaProofReport.fromTrusted({required List<ZfaMutantRow> mutants})
-    : mutants = List<ZfaMutantRow>.of(mutants);
+    : mutants = List<ZfaMutantRow>.unmodifiable(mutants);
 
   final List<ZfaMutantRow> mutants;
 

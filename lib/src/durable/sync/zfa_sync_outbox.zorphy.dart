@@ -42,8 +42,8 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     this.attemptCount = 0,
     this.nextRetryAtMillis,
     this.lastError,
-  }) : entityKeyWire = Map<String, Object?>.of(entityKeyWire),
-       patchWire = Map<String, Object?>.of(patchWire);
+  }) : entityKeyWire = Map<String, Object?>.unmodifiable(entityKeyWire),
+       patchWire = Map<String, Object?>.unmodifiable(patchWire);
 
   final String entryId;
 

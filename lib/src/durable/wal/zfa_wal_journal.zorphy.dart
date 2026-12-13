@@ -27,7 +27,7 @@ final class ZfaWalRecord implements ZorphyValueBase {
     Map<String, Object?> wirePayload = const <String, Object?>{},
     this.replaySafe = false,
     required this.status,
-  }) : wirePayload = Map<String, Object?>.of(wirePayload);
+  }) : wirePayload = Map<String, Object?>.unmodifiable(wirePayload);
 
   final int sequence;
 

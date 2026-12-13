@@ -23,9 +23,9 @@ final class ZfaProofSuiteReport implements ZorphyValueBase {
     required this.totalMutants,
     required List<String> survivingIds,
     required List<String> emptyFlows,
-  }) : flows = List<String>.of(flows),
-       survivingIds = List<String>.of(survivingIds),
-       emptyFlows = List<String>.of(emptyFlows);
+  }) : flows = List<String>.unmodifiable(flows),
+       survivingIds = List<String>.unmodifiable(survivingIds),
+       emptyFlows = List<String>.unmodifiable(emptyFlows);
 
   final List<String> flows;
 

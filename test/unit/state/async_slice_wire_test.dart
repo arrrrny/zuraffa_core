@@ -183,12 +183,16 @@ void main() {
       expect(asyncSliceFromWire<int>(wire, codec: intCodec).isOk, isFalse);
     });
 
-    test('a non-primitive ready payload needs the codec', () {
+    test('a collection payload no longer needs the codec (zorphy 3.8.0)', () {
+      // zorphy #1039 made the no-encoder fallback recurse into a collection, so
+      // a `List<int>` under a generic `T` encodes codec-free. This used to
+      // throw `ArgumentError`, and that expectation — not the encoder — is what
+      // moved: the codec path below stays supported and still round-trips.
       final slice = AsyncSlice<List<int>>.ready(
         data: <int>[1, 2],
         isRefreshing: false,
       );
-      expect(() => slice.toWire(), throwsArgumentError);
+      expect(slice.toWire()['data'], <int>[1, 2]);
       final listCodec = ZfaCodec<List<int>>(
         encode: (value) => value,
         decode: (raw) => raw is List<int>
@@ -204,6 +208,16 @@ void main() {
       ).getOrThrow();
       expect(back, isA<AsyncSliceReady<List<int>>>());
       expect((back as AsyncSliceReady<List<int>>).data, <int>[1, 2]);
+    });
+
+    test('an unencodable ready payload still needs the codec', () {
+      // The fail-closed promise #1039 preserved: the recursion widened what a
+      // collection may carry, it did not make an arbitrary object encodable.
+      final slice = AsyncSlice<Object>.ready(
+        data: Object(),
+        isRefreshing: false,
+      );
+      expect(() => slice.toWire(), throwsArgumentError);
     });
   });
 }

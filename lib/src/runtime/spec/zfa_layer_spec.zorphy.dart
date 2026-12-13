@@ -2153,7 +2153,7 @@ final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
     Map<String, Object?>? failureWire,
   }) : failureWire = failureWire == null
            ? null
-           : Map<String, Object?>.of(failureWire);
+           : Map<String, Object?>.unmodifiable(failureWire);
 
   final String taskId;
 
@@ -3262,8 +3262,8 @@ final class ZfaLayerSpec implements ZorphyValueBase {
     required this.diContract,
     required this.testingContract,
     required this.flutterBridge,
-  }) : publicExports = List<String>.of(publicExports),
-       capabilities = List<ZfaCapabilityDescriptor>.of(capabilities);
+  }) : publicExports = List<String>.unmodifiable(publicExports),
+       capabilities = List<ZfaCapabilityDescriptor>.unmodifiable(capabilities);
 
   final List<String> publicExports;
 

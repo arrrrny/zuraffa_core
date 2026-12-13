@@ -25,8 +25,8 @@ final class ZfaRouteState implements ZorphyValueBase {
     required this.matchedLocation,
     Map<String, String> pathParameters = const <String, String>{},
     Map<String, String> queryParameters = const <String, String>{},
-  }) : pathParameters = Map<String, String>.of(pathParameters),
-       queryParameters = Map<String, String>.of(queryParameters);
+  }) : pathParameters = Map<String, String>.unmodifiable(pathParameters),
+       queryParameters = Map<String, String>.unmodifiable(queryParameters);
 
   final String location;
 
