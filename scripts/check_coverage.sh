@@ -1,61 +1,48 @@
 #!/usr/bin/env bash
-# check_coverage.sh — 100% line coverage merge gate (ZFC-017).
+# check_coverage.sh — the 100% line-coverage gate, through `zuraffa_ci`.
 #
-# The unit/proof suite MUST cover 100% of the hand-written kernel's
-# executable lines. Deterministic, no LLM: it runs the suite with coverage
-# collection, formats the report to lcov, and fails closed when any
-# executable line in the package's own `lib/` is uncovered — a coverage
-# regression is a gap, never an assumption.
+# The gate itself lives in `zuraffa_ci` (`zci coverage`): one published
+# implementation, a one-line adapter per repository. This file keeps this
+# repository's call site unchanged — `bash scripts/check_coverage.sh --min 100` —
+# and passes the flags through.
 #
-# Coverage completeness (the subtle part): `dart test --coverage` only
-# records files that were COMPILED during the run — a lib source no test
-# imports is absent from the report entirely, so a brand-new uncovered file
-# would otherwise slip through as a vacuous pass. To close that hole the
-# script generates a throwaway bootstrap test that imports every non-generated
-# lib source, so each one is compiled into the report. A declaration-only
-# file (e.g. a lone `library;` directive) then records LF=0 and is skipped; an
-# executable-but-untested file records LH<LF and FAILS the gate. The bootstrap
-# is removed before the script exits — the committed tree is never touched.
+# What the engine does, i.e. what used to be ~120 lines here:
 #
-# Only the package's OWN `lib/` sources are measured: the lcov also carries
-# every transitive dependency (pub-cache) and the test files themselves, which
-# are filtered out by keeping only `SF:` records under `$ROOT_DIR/lib/`.
+#   * it runs the suite with coverage collection and formats the report to lcov;
+#   * it measures ONLY this package's own `lib/` — the lcov also carries every
+#     transitive dependency (pub-cache) and the test files themselves, and
+#     summing those measures nothing;
+#   * it closes the completeness hole: `dart test --coverage` records only the
+#     files that were COMPILED, so a lib source no test imports is absent from
+#     the report and would pass vacuously. A throwaway bootstrap test importing
+#     every non-generated, non-`part of` lib source joins the same run. It lives
+#     in a temp directory, never in this checkout — and the tree is
+#     byte-identical afterwards;
+#   * it names every uncovered line, and treats a red suite as no verdict at all.
 #
-# One narrow, loud exemption (generator-input `$` archetypes, zuraffa_core#94):
-# zorphy's generator-input declarations — the `$`-prefixed archetypes consumed
-# by the zorphy 3.0.3 emitter — are build-time vocabulary. Their hand-written
-# bodies (const constructors, defaulted body factories) never execute at
-# runtime; the generated public classes in `*.zorphy.dart` (already excluded
-# from the measurement) are what runs. Covering them would widen the public
-# surface (AGENTS.md rule 2). After formatting, the gate therefore drops the
-# DA entries inside `$`-prefixed type declarations via
-# `tool/exempt_generator_input.dart` — narrowly (only `$` declarations
-# qualify) and loudly (every exempted line is printed with its owning
-# declaration; the summary states the policy). Any other uncovered line still
-# fails the gate, and a malformed report or unreadable source is a hard error
-# — the exemption cannot become a silent green.
-#
-# Ignore comments (`// coverage:ignore-line` / `ignore-file`) are NOT used:
-# `format_coverage` runs here without `--check-ignore`, so they are a no-op in
-# this pipeline; the exemption is applied where it is deterministic and
-# auditable — in the pipeline itself.
-#
-# A scaffold whose `lib/` has zero executable lines is a VACUOUS pass: there is
-# nothing to cover yet, and the gate begins enforcing the moment the first
-# executable line lands. The message says so explicitly — never a silent green.
+# The one exemption this repository needs is the engine's default: zorphy's
+# generator-input `$`-archetypes are build-time vocabulary whose hand-written
+# bodies never execute (zuraffa_core#94). Every exempted line is printed, and any
+# other uncovered line still fails the gate.
 #
 # Usage:
 #   bash scripts/check_coverage.sh [--min <percent>] [--lcov <path>]
 #
 # `--min` defaults to 100 (the ZFC-017 contract). `--lcov` defaults to
-# `coverage/lcov.info` at the repo root.
+# `coverage/lcov.info` at the repository root, which is where this repository's
+# gate has always written it.
 #
-# Exit 0 = pass (coverage >= min, or no executable lines yet).
-# Exit 1 = fail (coverage below min, or the report could not be produced).
+# Exit codes: 0 pass (or nothing to cover yet), 1 below --min, 2 usage, 3 the
+# suite itself failed red. Exit 3 was 1 here; either way the gate is not green.
+#
+# Where the engine comes from, in order:
+#   1. $ZURAFFA_CI_PACKAGE        — an explicit checkout
+#   2. a sibling ../zuraffa_ci    — the usual development layout
+#   3. the published package      — `dart pub global activate` once, then run
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-cd "$ROOT_DIR"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CI_VERSION="${ZURAFFA_CI_VERSION:-^0.5.0}"
 
 MIN=100
 LCOV="coverage/lcov.info"
@@ -63,125 +50,42 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --min) MIN="$2"; shift 2 ;;
         --lcov) LCOV="$2"; shift 2 ;;
+        -h|--help) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "check_coverage: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 
-BOOTSTRAP="test/_coverage_bootstrap_test.dart"
-cleanup() {
-    rm -f "$BOOTSTRAP"
-}
-trap cleanup EXIT
+command -v dart >/dev/null 2>&1 || { echo "check_coverage: dart is required" >&2; exit 2; }
 
-# Clean any stale report so a failed run cannot satisfy the gate with old data.
-rm -rf coverage
-mkdir -p coverage
+args=(coverage --min "$MIN" --lcov "$LCOV")
 
-# Generate the bootstrap that imports every non-generated, non-`part of` lib
-# source so each is compiled into the coverage report. A file that `part of`
-# another library cannot be imported directly and is skipped; generated outputs
-# (*.g.dart, *.zorphy.dart) are build artifacts, not hand-written sources.
-{
-    echo "// GENERATED by scripts/check_coverage.sh — imports every lib source so"
-    echo "// the coverage report is complete. Removed on exit; never committed."
-    echo "import 'package:test/test.dart';"
-    find lib -type f -name '*.dart' \
-        ! -name '*.g.dart' ! -name '*.zorphy.dart' | sort | while read -r f; do
-        rel="${f#lib/}"
-        # Skip part files: they belong to another library and cannot be imported.
-        if grep -qE '^[[:space:]]*part[[:space:]]+of[[:space:]]' "$f"; then
-            continue
-        fi
-        echo "import 'package:zuraffa_core/$rel';"
-    done
-    echo "void main() { test('coverage bootstrap', () { expect(true, isTrue); }); }"
-} > "$BOOTSTRAP"
-
-# Run the suite (including the bootstrap) with coverage collection.
-if ! dart test --coverage=coverage -j 2; then
-    echo "check_coverage: FAIL — test suite failed; coverage cannot be trusted." >&2
-    exit 1
+PACKAGE_DIR=""
+if [ -n "${ZURAFFA_CI_PACKAGE:-}" ]; then
+    PACKAGE_DIR="$ZURAFFA_CI_PACKAGE"
+elif [ -f "$ROOT_DIR/../zuraffa_ci/pubspec.yaml" ]; then
+    PACKAGE_DIR="$ROOT_DIR/../zuraffa_ci"
 fi
 
-# Format the raw coverage to lcov (every record — the package-lib filter below
-# is what scopes the measurement, not the formatter's --report-on regex, which
-# would also match pub-cache paths containing "lib").
-if ! dart run coverage:format_coverage --lcov --in=coverage --out="$LCOV" 2>/dev/null; then
-    echo "check_coverage: FAIL — could not format coverage report to $LCOV." >&2
-    echo "  Ensure the coverage package is resolvable: dart pub global activate coverage" >&2
-    exit 1
+if [ -n "$PACKAGE_DIR" ]; then
+    if [ ! -f "$PACKAGE_DIR/pubspec.yaml" ]; then
+        echo "check_coverage: no zuraffa_ci at $PACKAGE_DIR" >&2
+        echo "check_coverage: unset ZURAFFA_CI_PACKAGE or point it at a checkout" >&2
+        exit 2
+    fi
+    cd "$PACKAGE_DIR"
+    # Name the revision being run. The ceiling keeps `git rev-parse` inside the
+    # package: without it a package that is not its own checkout reports the
+    # consumer's HEAD.
+    echo "check_coverage: zuraffa_ci $(GIT_CEILING_DIRECTORIES="$PWD/.." git rev-parse --short HEAD 2>/dev/null || echo unknown)" >&2
+    cd "$ROOT_DIR"
+    exec dart run zuraffa_ci:zci "${args[@]}"
 fi
 
-if [ ! -f "$LCOV" ]; then
-    echo "check_coverage: FAIL — $LCOV was not produced." >&2
-    exit 1
+activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
+if [ -z "$activated" ]; then
+    echo "check_coverage: activating zuraffa_ci $CI_VERSION" >&2
+    dart pub global activate zuraffa_ci "$CI_VERSION"
 fi
 
-# Generator-input `$` exemption (zuraffa_core#94, see the header above): drop
-# the DA entries inside `$`-prefixed generator-input declarations and rewrite
-# LF/LH accordingly, before the sums below. Fail closed: the tool errors on a
-# malformed report, a stale source path or an unscannable declaration.
-if ! dart run tool/exempt_generator_input.dart --lcov "$LCOV" --root "$ROOT_DIR/lib"; then
-    echo "check_coverage: FAIL — the generator-input exemption could not be applied." >&2
-    exit 1
-fi
-
-# Sum LF (lines found) and LH (lines hit) across only the package's own
-# hand-written lib records. An SF: line opens a record; LF:/LH: carry its
-# counts; end_of_record closes it. A record whose path is not under
-# $ROOT_DIR/lib/ is skipped, and so are generated build artifacts
-# (*.g.dart, *.zorphy.dart — part files compiled into their parent library,
-# not hand-written sources; the same exclusion the bootstrap import above
-# applies).
-read -r TOTAL_LF TOTAL_LH < <(awk -v root="$ROOT_DIR/lib/" '
-    /^SF:/ {
-        file = substr($0, 4)
-        keep = (index(file, root) == 1) && file !~ /(\.g|\.zorphy)\.dart$/
-    }
-    keep && /^LF:/ { lf = substr($0, 4) + 0 }
-    keep && /^LH:/ { lh = substr($0, 4) + 0 }
-    /^end_of_record/ {
-        if (keep) { total_lf += lf; total_lh += lh }
-        keep = 0; lf = 0; lh = 0
-    }
-    END { print total_lf + 0, total_lh + 0 }
-' "$LCOV")
-
-if [ "$TOTAL_LF" -eq 0 ]; then
-    echo "check_coverage: VACUOUS PASS — 0 executable lines under lib/ (scaffold)."
-    echo "  Nothing to cover yet; the 100% gate enforces from the first executable line."
-    exit 0
-fi
-
-# Compute percentage with two decimals via awk (integer math would truncate).
-PCT="$(awk -v lh="$TOTAL_LH" -v lf="$TOTAL_LF" \
-    'BEGIN { printf "%.2f", (lh / lf) * 100 }')"
-
-echo "check_coverage: $TOTAL_LH / $TOTAL_LF executable lines covered ($PCT%)"
-
-# Compare as integers scaled by 100 to avoid float comparison in bash.
-CUR="$(awk -v p="$PCT" 'BEGIN { printf "%d", p * 100 }')"
-MIN_SCALED="$(awk -v m="$MIN" 'BEGIN { printf "%d", m * 100 }')"
-if [ "$CUR" -lt "$MIN_SCALED" ]; then
-    echo "check_coverage: FAIL — $PCT% < required $MIN%." >&2
-    echo "  Uncovered lib/ records:" >&2
-    awk -v root="$ROOT_DIR/lib/" '
-        /^SF:/ {
-            file = substr($0, 4)
-            keep = (index(file, root) == 1) && file !~ /(\.g|\.zorphy)\.dart$/
-            lf = 0; lh = 0
-        }
-        keep && /^LF:/ { lf = substr($0, 4) + 0 }
-        keep && /^LH:/ { lh = substr($0, 4) + 0 }
-        /^end_of_record/ {
-            if (keep && lf > 0 && lh < lf) {
-                printf "    %s: %d/%d covered (%d uncovered)\n", file, lh, lf, lf - lh
-            }
-            keep = 0
-        }
-    ' "$LCOV" >&2
-    exit 1
-fi
-
-echo "check_coverage: pass — $PCT% >= required $MIN%"
-exit 0
+cd "$ROOT_DIR"
+exec dart pub global run zuraffa_ci:zci "${args[@]}"
