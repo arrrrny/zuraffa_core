@@ -136,3 +136,77 @@ final class AddProductUseCase extends ZfaUseCase<AddProduct, Product> {
 ```
 
 The body never writes its own `try/catch` for the abort — `call()` owns it.
+
+## 6. Two-Axis Execution Doctrine: Domain `ZfaUseCase` vs. Library Capability Ports (`*Service` / `*Port`)
+
+A frequent v7-to-v8 migration question comes from reusable libraries and
+transport adapters whose v7 operations extended `UseCase<PlainParams, Output>`
+with non-intent inputs (for example `ExecuteRequestParams`, callbacks, or
+platform channel payloads). **Do not wrap transport or library operations in
+synthetic `@ZorphyIntent` classes just to subclass `ZfaUseCase`.**
+
+Zuraffa v8 separates execution into two permanent axes (sealed in
+[`ARCHITECTURE.md`](../ARCHITECTURE.md)):
+
+| Axis | Base / Shape | Input Contract | Return Contract | Use When |
+| --- | --- | --- | --- | --- |
+| **Axis 1 — Domain / App Use Cases** | `ZfaUseCase<I extends ZorphyIntentBase, O>` (and sync/stream/background siblings) | Wire-safe, replayable, content-addressable `@ZorphyIntent` (`toWire()` + `intentDigest()`) | `Future<Result<O, AppFailure>>` (or `Stream<O>` / `O`) | Application commands and queries that participate in `ZfaSupervisor`, `ZfaWalJournal`, `ZfaController`, `ZfaPipeline` deduplication/retry, `ZfaReactionBus`, or `ZfaStoreCacheMiddleware` |
+| **Axis 2 — Library Capability Ports** | Plain Dart `*Service` / `*Port` interface | Typed Dart parameters + trailing `ZfaContext context` | `Future<Result<T, AppFailure>>` (or `Stream<T>` delivering unwrapped `AppFailure` on `onError`) | Reusable libraries, transport drivers, and federated platform plugins (`HttpTransport`, `SessionPort`, `WebViewPort`, `FilePickerPort`, `PermissionsPort`) |
+
+### Capability Port Example
+
+```dart
+abstract interface class HttpTransportPort {
+  Future<Result<HttpResponse, AppFailure>> execute(
+    HttpRequest request,
+    ZfaContext context,
+  );
+}
+```
+
+Library ports wire cleanly into applications via constructor injection and
+`ZfaModule` (`registerDescriptors`, `configure`, `start`, `stop`), with zero
+`@ZorphyIntent` ceremony and zero `get_it`. `zfa doctor` / `zfa migrate`
+(`arrrrny/zuraffa_codegen#555`) reinforces this boundary by hinting toward
+`zfa make service` / Capability Ports whenever a library package (without an
+`app:` manifest) subclasses `ZfaUseCase` for transport or callback operations.
+
+## 7. Closed `AppFailure` & Transport Diagnostics
+
+v8 permanently removes raw `Object? cause` from `AppFailure`, and deliberately
+omits both an untyped `Map<String, String> details` bag and a duplicate
+`int? driverCode` field (sealed in [`ARCHITECTURE.md`](../ARCHITECTURE.md)):
+
+- **`NetworkFailure` already carries the full structured transport surface:**
+  `message`, `traceId`, `isRetryable` (fixed `true`), `code`, `statusCode`,
+  `retryAfter`, `requestUri`, `NetworkFailureReason? reason` (`dns`, `tls`,
+  `connect`, `protocol`, `redirect`, `reset`, `offline`, `unknown`), and
+  `String? vendorCode`.
+- **`String? vendorCode` handles both numeric and symbolic driver codes**
+  uniformly (`'28'`, `'503'`, `'14'`, `'ECONNRESET'`, `'SQLITE_BUSY_SNAPSHOT'`,
+  `'curl_28'`) without splitting vendor identity across two nullable fields.
+- **Exhaustive switching stays typed:** callers branch on `TimeoutFailure` or
+  `NetworkFailure(reason: NetworkFailureReason.tls)` rather than inspecting
+  free-form string maps (`details['curl_code']`).
+- **Rich diagnostic payloads belong in structured boundary telemetry, not on the
+  wire:** `AppFailure.from(error, stackTrace, classifiers: ...)` logs the raw
+  exception and `StackTrace` to `Logger('zuraffa_core.failure')` (consumed by
+  `ObservabilityModule`) before returning the wire-safe failure.
+
+### Boundary Classification Example
+
+```dart
+final transportClassifier = ZfaCallbackFailureClassifier<AppFailure>(
+  (error, stackTrace) => error is CurlException
+      ? AppFailure.network(
+          message: '$error',
+          reason: NetworkFailureReason.reset,
+          vendorCode: 'curl_${error.code}',
+        )
+      : null,
+);
+```
+
+Register classifiers at the host composition root when calling
+`AppFailure.from`, rather than storing raw exceptions on `AppFailure` or
+attaching classifiers to `ZfaContext`.
