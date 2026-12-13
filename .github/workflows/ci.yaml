@@ -45,8 +45,6 @@ jobs:
           sdk: stable
       - name: Install dependencies
         run: dart pub get
-      - name: Activate coverage formatter
-        run: dart pub global activate coverage
       - name: 100% coverage gate
         run: bash scripts/check_coverage.sh --min 100
 

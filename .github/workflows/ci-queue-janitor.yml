@@ -30,7 +30,7 @@ on:
         type: boolean
         default: false
       max_age_hours:
-        description: 'Also cancel any run queued longer than this many hours (0 = off)'
+        description: 'Accepted for compatibility; the adapter only warns, because pass 1 cancels superseded runs, not merely old ones (0 = off)'
         required: false
         default: '0'
 

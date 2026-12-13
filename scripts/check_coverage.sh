@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --min) MIN="$2"; shift 2 ;;
         --lcov) LCOV="$2"; shift 2 ;;
-        -h|--help) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "check_coverage: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -77,8 +77,12 @@ if [ -n "$PACKAGE_DIR" ]; then
     # package: without it a package that is not its own checkout reports the
     # consumer's HEAD.
     echo "check_coverage: zuraffa_ci $(GIT_CEILING_DIRECTORIES="$PWD/.." git rev-parse --short HEAD 2>/dev/null || echo unknown)" >&2
+    # `zci coverage` measures the package it is STARTED in, so run from the
+    # consumer root. The sibling's entrypoint is addressed by path: its own
+    # package config resolves there, while `dart run zuraffa_ci:zci` would
+    # resolve from this package, which does not depend on zuraffa_ci.
     cd "$ROOT_DIR"
-    exec dart run zuraffa_ci:zci "${args[@]}"
+    exec dart run "$PACKAGE_DIR/bin/zci.dart" "${args[@]}"
 fi
 
 activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"

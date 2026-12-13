@@ -53,7 +53,7 @@ while [ $# -gt 0 ]; do
         --max-age-hours) MAX_AGE_HOURS="$2"; shift 2 ;;
         --limit) CAP="$2"; shift 2 ;;
         --cap) CAP="$2"; shift 2 ;;
-        -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "ci_queue_janitor: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
