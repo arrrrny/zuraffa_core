@@ -53,6 +53,33 @@ void main() {
       expect(notifications, 0);
     });
 
+    test('a patch whose patched entity fails key validation names the '
+        'operation', () {
+      final store = newStore();
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+
+      final result = store.batchResult((batch) {
+        batch.patch<Product>(
+          const ProductDescriptor(invalidKey: true),
+          'p1',
+          const ProductPatch(<String, Object?>{'price': 5.0}),
+        );
+      });
+
+      expect(result.isErr, isTrue);
+      final failure = result.errorOrNull! as BoundaryViolationFailure;
+      // The patched entity is validated too, so the patch path collects key
+      // violations exactly as the upsert path does: dropping that collection
+      // lets a patch into an invalid key state commit silently.
+      expect(failure.violations.single.path, '/operations/0/id');
+      expect(failure.violations.single.code, 'missing_principal_key');
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1')!.price,
+        1,
+        reason: 'the rejected patch applied nothing',
+      );
+    });
+
     test('an unregistered type is rejected before anything applies', () {
       final store = newStore(registerGadget: false);
 
@@ -87,6 +114,15 @@ void main() {
       });
 
       expect(violationCodes(result), <String>['patch_target_missing']);
+      // The pointer names the operation by index; `*operations/0` or
+      // `/operations*0` would still carry the code, so pin the path itself.
+      expect(
+        (result.errorOrNull! as BoundaryViolationFailure)
+            .violations
+            .single
+            .path,
+        '/operations/0',
+      );
       expect(
         store.read<Product>(ProductDescriptor.instance, 'p1'),
         isNull,

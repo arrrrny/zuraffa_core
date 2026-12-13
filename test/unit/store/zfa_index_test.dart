@@ -428,6 +428,65 @@ void main() {
       );
     });
 
+    test('re-upserting forgets the moved tuple and keeps the other', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+      indexed.upsert<Product>(descriptor, product('p2', name: 'B'));
+      final planA = indexed
+          .query<Product>(descriptor)
+          .where(ProductFields.name.equals('A'))
+          .plan;
+      final planB = indexed
+          .query<Product>(descriptor)
+          .where(ProductFields.name.equals('B'))
+          .plan;
+      expect(indexed.readCandidates(planA).map((entity) => entity.id), <String>[
+        'p1',
+      ]);
+
+      indexed.upsert<Product>(descriptor, product('p1', name: 'C'));
+
+      // The index itself must FORGET the old tuple. A query hides a stale
+      // entry because it re-filters the candidate, so assert the raw
+      // candidate set instead: a swapped forgetTuple argument order removes
+      // nothing and leaves p1 under the old tuple.
+      expect(
+        indexed.readCandidates(planA),
+        isEmpty,
+        reason: 'the moved tuple is forgotten, not left stale',
+      );
+      expect(indexed.readCandidates(planB).map((entity) => entity.id), <String>[
+        'p2',
+      ], reason: 'the other stored tuple survives the forget');
+    });
+
+    test('a patch forgets the moved tuple and keeps the other', () {
+      indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
+      indexed.upsert<Product>(descriptor, product('p2', name: 'B'));
+      final planA = indexed
+          .query<Product>(descriptor)
+          .where(ProductFields.name.equals('A'))
+          .plan;
+      final planB = indexed
+          .query<Product>(descriptor)
+          .where(ProductFields.name.equals('B'))
+          .plan;
+
+      indexed.patch<Product>(
+        descriptor,
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'C'}),
+      );
+
+      expect(
+        indexed.readCandidates(planA),
+        isEmpty,
+        reason: 'the patched tuple is forgotten, not left stale',
+      );
+      expect(indexed.readCandidates(planB).map((entity) => entity.id), <String>[
+        'p2',
+      ], reason: 'the other stored tuple survives the forget');
+    });
+
     test('a delete removes the key from the index', () {
       indexed.upsert<Product>(descriptor, product('p1', name: 'A'));
       expect(indexed.delete<Product>(descriptor, 'p1'), isTrue);

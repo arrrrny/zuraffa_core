@@ -47,7 +47,7 @@ lib/src/runtime/failure/network_failure_reason.dart 0
 lib/src/runtime/failure/result.dart 16
 lib/src/runtime/link/zfa_link.dart 18
 lib/src/runtime/pipeline/zfa_middleware.dart 7
-lib/src/runtime/pipeline/zfa_middlewares.dart 45
+lib/src/runtime/pipeline/zfa_middlewares.dart 43
 lib/src/runtime/pipeline/zfa_reaction_bus.dart 89
 lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 7
 lib/src/runtime/plugin/zfa_plugin_contract.dart 7
