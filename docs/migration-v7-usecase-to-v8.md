@@ -178,7 +178,7 @@ omits both an untyped `Map<String, String> details` bag and a duplicate
 `int? driverCode` field (sealed in [`ARCHITECTURE.md`](../ARCHITECTURE.md)):
 
 - **`NetworkFailure` already carries the full structured transport surface:**
-  `message`, `traceId`, `isRetryable` (fixed `true`), `code`, `statusCode`,
+  `message`, `traceId`, `isRetryable` (defaults to `true`), `code`, `statusCode`,
   `retryAfter`, `requestUri`, `NetworkFailureReason? reason` (`dns`, `tls`,
   `connect`, `protocol`, `redirect`, `reset`, `offline`, `unknown`), and
   `String? vendorCode`.
@@ -189,7 +189,7 @@ omits both an untyped `Map<String, String> details` bag and a duplicate
   `NetworkFailure(reason: NetworkFailureReason.tls)` rather than inspecting
   free-form string maps (`details['curl_code']`).
 - **Rich diagnostic payloads belong in structured boundary telemetry, not on the
-  wire:** `AppFailure.from(error, stackTrace, classifiers: ...)` logs the raw
+  wire:** `AppFailure.from(error, stackTrace, classifier)` logs the raw
   exception and `StackTrace` to `Logger('zuraffa_core.failure')` (consumed by
   `ObservabilityModule`) before returning the wire-safe failure.
 

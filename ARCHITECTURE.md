@@ -24,14 +24,14 @@ and `logging` (enforced by `test/release/dependency_boundary_test.dart`).
 - `lib/src/runtime/` (exported via `lib/runtime.dart`): ephemeral execution
   primitives (`Result`, `AppFailure`, `ZfaContext`, `CancellationToken`,
   `ZfaUseCase` siblings, `ZfaPipeline`, `ZfaMiddleware`, signals,
-  `ZfaReactionBus`, links, controllers, `ZfaModule`, `ZfaRoute`).
+  `ZfaSignalLeakDetector`, `ZfaReactionBus`, links, controllers, `ZfaRoute`).
 - `lib/src/durable/` (exported via `lib/durable.dart`): persistent substrate
   (`ZfaStore`, `ZfaQuery`, `ZfaDocument`, `ZfaTypeRegistry`, `ZfaWalJournal`,
-  `ZfaSupervisor`, `ZfaSyncOutbox`, store cache, storage seams).
+  `ZfaSupervisor`, `ZfaSyncOutbox`, `ZfaModule`, store cache, storage seams).
 - `lib/src/testing/` (exported via `lib/testing.dart`): deterministic test and
-  proof harness (`ZfaVirtualClock`, `ZfaSignalLeakDetector`,
-  `ZfaBoundaryFuzzRunner`, `ZfaWorldDifferentialGate`, `MockScenarioPolicy`,
-  storage conformance suites).
+  proof harness (`ZfaVirtualClock`, `ZfaBoundaryFuzzRunner`,
+  `ZfaWorldDifferentialGate`, `MockScenarioPolicy`, storage conformance
+  suites).
 - `lib/zuraffa_core.dart`: allowlisted barrel re-exporting `runtime.dart` and
   `durable.dart` (pinned by `test/release/public_surface_test.dart`).
 
@@ -48,7 +48,9 @@ fixed per-variant `isRetryable` semantics.
 ### Binding Rules
 
 1. **Closed transport vocabulary on `NetworkFailure`:**
-   - `NetworkFailure` carries `message`, `traceId`, `isRetryable` (fixed `true`),
+   - `NetworkFailure` carries `message`, `traceId`, `isRetryable` (defaults to
+     `true`; `AppFailure.network(...)` pins it, `NetworkFailure.fromTrusted`
+     accepts `false` for non-retryable transports),
      `code`, `statusCode`, `retryAfter`, `requestUri`,
      `NetworkFailureReason? reason`, and `String? vendorCode`.
    - `NetworkFailureReason` (`dns`, `tls`, `connect`, `protocol`, `redirect`,
@@ -60,10 +62,12 @@ fixed per-variant `isRetryable` semantics.
 2. **No `Object? cause` on `AppFailure`:**
    - Raw exceptions are never attached to `AppFailure` and never cross isolate,
      persistence, or wire boundaries.
-   - `AppFailure.from(error, stackTrace, classifiers: ...)` is the single
-     boundary normalization seam. It logs the original exception and `StackTrace`
-     to `Logger('zuraffa_core.failure')` (consumed by structured logging /
-     `ObservabilityModule`) and emits a wire-safe typed `AppFailure`.
+   - `AppFailure.from(error, stackTrace, classifier)` is the single
+     boundary normalization seam (pass an ordered
+     `ZfaChainedFailureClassifier` as `classifier`). It logs the original
+     exception and `StackTrace` to `Logger('zuraffa_core.failure')` (consumed
+     by structured logging / `ObservabilityModule`) and emits a wire-safe
+     typed `AppFailure`.
    - Transport and platform adapters plug into normalization via composable
      `ZfaFailureClassifier` / `FailureClassifier` chains
      (`ZfaCallbackFailureClassifier`, `ZfaRuntimeTypeFailureClassifier`,
@@ -98,7 +102,7 @@ wire-safe, replayable, content-addressable `@ZorphyIntent` (`toWire()` and
 - `ZfaSyncUseCase<I extends ZorphyIntentBase, O>` -> `O`
 - `ZfaStreamUseCase<I extends ZorphyIntentBase, O>` -> `Stream<O>` (delivers
   unwrapped `AppFailure` on `onError` and closes on mid-stream abort)
-- `ZfaBackgroundUseCase<I extends ZorphyIntentBase>` -> `Future<Result<void, AppFailure>>`
+- `ZfaBackgroundUseCase<I extends ZorphyIntentBase, O>` -> `Future<Result<void, AppFailure>>`
 
 Because `I` is a `@ZorphyIntent`, these operations participate directly in
 `ZfaSupervisor`, `ZfaWalJournal`, `ZfaController`, `ZfaPipeline`
