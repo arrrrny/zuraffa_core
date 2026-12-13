@@ -50,7 +50,7 @@ lib/src/runtime/pipeline/zfa_middleware.dart 7
 lib/src/runtime/pipeline/zfa_middlewares.dart 43
 lib/src/runtime/pipeline/zfa_reaction_bus.dart 89
 lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 7
-lib/src/runtime/plugin/zfa_plugin_contract.dart 7
+lib/src/runtime/plugin/zfa_plugin_contract.dart 4
 lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart 27
 lib/src/runtime/proof/zfa_deep_equals.dart 17
 lib/src/runtime/proof/zfa_proof.dart 0

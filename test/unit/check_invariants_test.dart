@@ -164,11 +164,7 @@ class Grandfathered {
       expect(violations, isEmpty);
     });
 
-    test('the default allowlist carries the four #77 offenders', () {
-      expect(
-        zfa010Allowlist,
-        contains('lib/src/runtime/plugin/zfa_plugin_contract.dart'),
-      );
+    test('the default allowlist carries the remaining #77 offenders', () {
       expect(
         zfa010Allowlist,
         contains('lib/src/runtime/state/zfa_feature_state.dart'),

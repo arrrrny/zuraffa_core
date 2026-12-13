@@ -4,14 +4,14 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 void main() {
   group('ZfaPluginContract', () {
     test('pins pluginApiVersion to 1', () {
-      expect(ZfaPluginContract.pluginApiVersion, 1);
+      expect(kZfaPluginApiVersion, 1);
     });
 
     test(
       'describes the JSON GeneratedFileSpec protocol over stdio JSON-RPC',
       () {
         const contract = ZfaPluginContract();
-        expect(ZfaPluginContract.pluginApiVersion, 1);
+        expect(kZfaPluginApiVersion, 1);
         expect(contract.protocol, 'json-rpc');
         expect(contract.transport, 'stdio');
         expect(contract.configKey, 'zfa.yaml');
@@ -60,11 +60,29 @@ void main() {
     test('fromWire round-trips a contract map', () {
       const contract = ZfaPluginContract();
       final decoded = ZfaPluginContract.fromWire(contract.toWire());
-      expect(decoded, contract);
+      expect(decoded.isOk, isTrue);
+      expect(decoded.getOrThrow(), contract);
     });
 
-    test('fromWire rejects a mismatched pluginApiVersion', () {
-      final result = ZfaPluginContract.fromWire(<String, Object?>{
+    test('tryDecodePluginContract round-trips a contract wire form', () {
+      const contract = ZfaPluginContract();
+      expect(tryDecodePluginContract(contract.toWire()), contract);
+    });
+
+    test('tryDecodePluginContract returns the canonical pinned descriptor', () {
+      // The version identifies the ABI completely: a payload that passes the
+      // boundary codec is canonicalized to the pinned fields, exactly as the
+      // old `fromWire` did, instead of trusting the values it carried.
+      final result = tryDecodePluginContract(<String, Object?>{
+        'pluginApiVersion': kZfaPluginApiVersion,
+        'protocol': 'http',
+      });
+      expect(result, const ZfaPluginContract());
+      expect(result?.protocol, 'json-rpc');
+    });
+
+    test('tryDecodePluginContract rejects a mismatched pluginApiVersion', () {
+      final result = tryDecodePluginContract(<String, Object?>{
         'pluginApiVersion': 2,
         'protocol': 'json-rpc',
         'transport': 'stdio',
@@ -75,9 +93,17 @@ void main() {
       expect(result, isNull);
     });
 
-    test('fromWire rejects a malformed (non-map) payload', () {
-      expect(ZfaPluginContract.fromWire(null), isNull);
-      expect(ZfaPluginContract.fromWire('nope'), isNull);
+    test('tryDecodePluginContract rejects a malformed (non-map) payload', () {
+      expect(tryDecodePluginContract(null), isNull);
+      expect(tryDecodePluginContract('nope'), isNull);
+    });
+
+    test('tryDecodePluginContract rejects a boundary violation', () {
+      final result = tryDecodePluginContract(<String, Object?>{
+        'pluginApiVersion': kZfaPluginApiVersion,
+        'capabilities': 'not-a-list',
+      });
+      expect(result, isNull);
     });
   });
 }

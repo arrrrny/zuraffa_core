@@ -1620,7 +1620,7 @@ void _pluginContract() {
   print('== Plugin contract ==');
 
   const contract = ZfaPluginContract();
-  _check(ZfaPluginContract.pluginApiVersion == 1, 'api version pinned');
+  _check(kZfaPluginApiVersion == 1, 'api version pinned');
   _check(contract.protocol == 'json-rpc', 'protocol');
   _check(contract.transport == 'stdio', 'transport');
   _check(contract.configKey == 'zfa.yaml', 'config key');
@@ -1629,14 +1629,14 @@ void _pluginContract() {
 
   final wire = contract.toWire();
   final back = ZfaPluginContract.fromWire(wire);
-  _check(back != null, 'round-trip ok');
+  _check(back.isOk && back.getOrThrow() == contract, 'round-trip ok');
 
   final wrongVersion = <String, Object?>{'pluginApiVersion': 999};
   _check(
-    ZfaPluginContract.fromWire(wrongVersion) == null,
+    tryDecodePluginContract(wrongVersion) == null,
     'version mismatch → null',
   );
-  _check(ZfaPluginContract.fromWire('not-a-map') == null, 'non-map → null');
+  _check(tryDecodePluginContract('not-a-map') == null, 'non-map → null');
 }
 
 // ---------------------------------------------------------------------------
