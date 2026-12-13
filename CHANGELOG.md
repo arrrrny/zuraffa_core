@@ -1,3 +1,28 @@
+## [8.0.0-dev.37] - 2026-12-13
+
+### Added
+
+- **`MockScenarioPolicy` in `package:zuraffa_core/testing.dart`** — the enum a
+  test double reads to decide whether a scripted scenario is consumed once,
+  cycles, or repeats, so a consumer's generated mocks share one policy instead
+  of each re-inventing a counter (#318).
+
+### Fixed
+
+- **`NetworkFailureReason.offline` exists, and `FailureClassifier` is one
+  implementation.** The classification of a dropped connection is a single
+  composer over the module classifiers rather than three drifting copies, and a
+  `ZfaUseCase` background body catches `AppFailure` alongside the platform
+  failures, so a classified failure is not rethrown as unhandled (#317).
+
+### Changed
+
+- **Regenerated on `zorphy` / `zorphy_annotation` 3.8.1.** The 3.8.1 annotation
+  release keeps the archetype bases memberless (#1056), so parts generated here
+  keep compiling against a consumer's older parts; regenerate to pick it up.
+- **The janitor and coverage gates are adapters over `zuraffa_ci`** (#316) —
+  this repo carries configuration, not a second implementation.
+
 ## [8.0.0-dev.36] - 2026-12-13
 
 ### Changed
