@@ -3,7 +3,8 @@ part of 'zfa_wal_journal.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaWalRecord implements ZorphyValueBase {
+final class ZfaWalRecord
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

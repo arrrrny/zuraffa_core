@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-sealed class CachePolicy implements ZorphyUnionBase {
+sealed class CachePolicy
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const CachePolicy();
 
   const factory CachePolicy.noCache() = NoCachePolicy.fromTrusted;
@@ -153,7 +154,8 @@ sealed class CachePolicy implements ZorphyUnionBase {
   }
 }
 
-final class NoCachePolicy extends CachePolicy implements ZorphyUnionBase {
+final class NoCachePolicy extends CachePolicy
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const NoCachePolicy.fromTrusted();
 
   const NoCachePolicy();
@@ -288,7 +290,8 @@ final class _NoCachePolicyCopyWith implements NoCachePolicyCopyWith {
   }
 }
 
-final class CacheFirstPolicy extends CachePolicy implements ZorphyUnionBase {
+final class CacheFirstPolicy extends CachePolicy
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -456,7 +459,8 @@ final class _CacheFirstPolicyCopyWith implements CacheFirstPolicyCopyWith {
   }
 }
 
-final class NetworkFirstPolicy extends CachePolicy implements ZorphyUnionBase {
+final class NetworkFirstPolicy extends CachePolicy
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -625,7 +629,7 @@ final class _NetworkFirstPolicyCopyWith implements NetworkFirstPolicyCopyWith {
 }
 
 final class StaleWhileRevalidatePolicy extends CachePolicy
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

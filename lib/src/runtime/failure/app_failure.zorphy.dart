@@ -12,7 +12,7 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-sealed class AppFailure implements ZorphyUnionBase {
+sealed class AppFailure implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const AppFailure();
 
   factory AppFailure.network({
@@ -772,7 +772,8 @@ sealed class AppFailure implements ZorphyUnionBase {
   }
 }
 
-final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
+final class NetworkFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -1218,7 +1219,8 @@ final class _NetworkFailureCopyWith implements NetworkFailureCopyWith {
   }
 }
 
-final class RateLimitFailure extends AppFailure implements ZorphyUnionBase {
+final class RateLimitFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -1553,7 +1555,8 @@ final class _RateLimitFailureCopyWith implements RateLimitFailureCopyWith {
   }
 }
 
-final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
+final class TimeoutFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -1828,7 +1831,7 @@ final class _TimeoutFailureCopyWith implements TimeoutFailureCopyWith {
 }
 
 final class BoundaryViolationFailure extends AppFailure
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -2156,7 +2159,8 @@ final class _BoundaryViolationFailureCopyWith
   }
 }
 
-final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
+final class CancelledFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -2431,7 +2435,7 @@ final class _CancelledFailureCopyWith implements CancelledFailureCopyWith {
 }
 
 final class CompositeAbortFailure extends AppFailure
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -2800,7 +2804,8 @@ final class _CompositeAbortFailureCopyWith
   }
 }
 
-final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
+final class ConflictFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -3074,7 +3079,8 @@ final class _ConflictFailureCopyWith implements ConflictFailureCopyWith {
   }
 }
 
-final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
+final class NotFoundFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -3348,7 +3354,8 @@ final class _NotFoundFailureCopyWith implements NotFoundFailureCopyWith {
   }
 }
 
-final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
+final class PolicyDeniedFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -3625,7 +3632,7 @@ final class _PolicyDeniedFailureCopyWith
 }
 
 final class UnauthenticatedFailure extends AppFailure
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -3975,7 +3982,8 @@ final class _UnauthenticatedFailureCopyWith
   }
 }
 
-final class StorageFailure extends AppFailure implements ZorphyUnionBase {
+final class StorageFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -4249,7 +4257,8 @@ final class _StorageFailureCopyWith implements StorageFailureCopyWith {
   }
 }
 
-final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
+final class UnexpectedFailure extends AppFailure
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -4524,7 +4533,7 @@ final class _UnexpectedFailureCopyWith implements UnexpectedFailureCopyWith {
 }
 
 final class SyncCursorRejectedFailure extends AppFailure
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -4803,7 +4812,8 @@ final class _SyncCursorRejectedFailureCopyWith
   }
 }
 
-final class InterruptedFailure extends AppFailure implements ZorphyValueBase {
+final class InterruptedFailure extends AppFailure
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

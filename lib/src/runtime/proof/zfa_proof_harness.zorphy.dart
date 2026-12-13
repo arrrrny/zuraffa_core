@@ -3,7 +3,8 @@ part of 'zfa_proof_harness.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaMutantRow implements ZorphyValueBase {
+final class ZfaMutantRow
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -239,7 +240,8 @@ class ZfaMutantRowMockData {
   }
 }
 
-final class ZfaProofReport implements ZorphyValueBase {
+final class ZfaProofReport
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

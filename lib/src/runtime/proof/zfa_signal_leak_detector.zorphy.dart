@@ -3,7 +3,8 @@ part of 'zfa_signal_leak_detector.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaLeakReport implements ZorphyValueBase {
+final class ZfaLeakReport
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

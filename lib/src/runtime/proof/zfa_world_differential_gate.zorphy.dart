@@ -3,7 +3,7 @@ part of 'zfa_world_differential_gate.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaDiffRow implements ZorphyValueBase {
+final class ZfaDiffRow implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -312,7 +312,8 @@ class ZfaDiffRowMockData {
   }
 }
 
-final class ZfaDiffReport implements ZorphyValueBase {
+final class ZfaDiffReport
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

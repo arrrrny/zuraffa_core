@@ -3,7 +3,8 @@ part of 'zfa_wire_patch_fixture.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaWireDraft implements ZorphyEntityBase<String> {
+final class ZfaWireDraft
+    implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable {
   const ZfaWireDraft.fromTrusted({
     required this.id,
     required this.name,
