@@ -194,6 +194,18 @@ final class _AbortingBackgroundUseCase
   }
 }
 
+final class _ThrowingFailureBackgroundUseCase
+    extends ZfaBackgroundUseCase<_AddIntent, int> {
+  const _ThrowingFailureBackgroundUseCase(this.failure);
+
+  final AppFailure failure;
+
+  @override
+  Future<int> execute(_AddIntent intent, ZfaContext ctx) async {
+    throw failure;
+  }
+}
+
 void main() {
   group('ZFC-006 context-last signature', () {
     test('every UseCase call is typed (intent, context-last)', () {
@@ -751,6 +763,17 @@ void main() {
         (result as Err<void, AppFailure>).failure,
         isA<CancelledFailure>(),
       );
+    });
+
+    test('returns Err when execute throws a typed AppFailure', () async {
+      final expected = AppFailure.network(
+        message: 'offline',
+        reason: NetworkFailureReason.offline,
+      );
+      final result = await _ThrowingFailureBackgroundUseCase(expected)
+          .call(const _AddIntent(10, 20), ZfaContext.root());
+      expect(result, isA<Err<void, AppFailure>>());
+      expect((result as Err<void, AppFailure>).failure, same(expected));
     });
   });
 

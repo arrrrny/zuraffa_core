@@ -107,6 +107,13 @@ final class ZfaBootstrapBuilder {
   List<FailureClassifier> get failureClassifiers =>
       List<FailureClassifier>.unmodifiable(_failureClassifiers);
 
+  /// Composes the registered [failureClassifiers] into a
+  /// [ZfaChainedFailureClassifier] ready for `AppFailure.from`.
+  ZfaChainedFailureClassifier<AppFailure> buildFailureClassifier() =>
+      ZfaChainedFailureClassifier<AppFailure>(
+        _failureClassifiers.map(ZfaCallbackFailureClassifier<AppFailure>.new),
+      );
+
   /// The registered reaction registrars, in registration order.
   List<void Function(ZfaReactionBus bus)> get reactionRegistrars =>
       List<void Function(ZfaReactionBus bus)>.unmodifiable(_reactionRegistrars);

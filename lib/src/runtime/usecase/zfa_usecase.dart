@@ -300,16 +300,18 @@ abstract base class ZfaBackgroundUseCase<I extends ZorphyIntentBase, O> {
   /// Runs [execute] against a live context to completion, discarding its
   /// value, and answers `Ok(null)`.
   ///
-  /// A pre-start abort, or one thrown inside [execute], answers
-  /// `Err(aborted.failure)` instead of throwing (zuraffa_core#293), so the
-  /// background sibling carries the same no-uncaught-abort guarantee
-  /// [ZfaUseCase] does.
+  /// A pre-start abort, an abort thrown inside [execute], or a typed
+  /// [AppFailure] raised by [execute] answers `Err(failure)` instead of
+  /// throwing (zuraffa_core#293), matching [ZfaUseCase.call]'s no-uncaught-
+  /// typed-failure guarantee.
   Future<Result<void, AppFailure>> call(I intent, ZfaContext ctx) async {
     try {
       ctx.throwIfCancelled();
       await execute(intent, ctx);
     } on ZfaContextAbortedException catch (aborted) {
       return Err<void, AppFailure>(aborted.failure);
+    } on AppFailure catch (failure) {
+      return Err<void, AppFailure>(failure);
     }
     return const Ok<void, AppFailure>(null);
   }

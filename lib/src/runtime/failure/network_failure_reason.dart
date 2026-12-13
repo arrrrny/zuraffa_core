@@ -25,6 +25,9 @@ enum NetworkFailureReason {
   /// An established connection was reset by the peer or an intermediary.
   reset,
 
+  /// The device or host has no active network connectivity.
+  offline,
+
   /// The transport could not name the cause.
   unknown,
 }

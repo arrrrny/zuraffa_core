@@ -150,5 +150,5 @@ final class ZfaTransportFailureClassifier<F extends Object>
 /// exception, and it never rethrows (AGENTS.md rule 4).
 typedef FailureClassifier = AppFailure? Function(
   Object error,
-  StackTrace stackTrace,
+  StackTrace? stackTrace,
 );

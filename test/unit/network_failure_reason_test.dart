@@ -11,6 +11,7 @@ void main() {
         NetworkFailureReason.protocol,
         NetworkFailureReason.redirect,
         NetworkFailureReason.reset,
+        NetworkFailureReason.offline,
         NetworkFailureReason.unknown,
       ]);
     });
