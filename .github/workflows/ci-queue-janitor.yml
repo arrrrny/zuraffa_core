@@ -53,6 +53,9 @@ jobs:
       MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '0' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
 
       - name: Cancel stale queued runs
         timeout-minutes: 10
