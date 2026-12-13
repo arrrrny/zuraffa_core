@@ -124,8 +124,11 @@ String _framed(String text) => '${text.length}:$text';
 /// A draft wraps an optional [ZorphyPatch] and lets a producer accumulate
 /// field changes with [merge] before committing. It is a *value*: [merge]
 /// returns a new draft and leaves the receiver untouched, so a draft can be
-/// branched or replayed. An empty draft carries no patch and renders as an
-/// empty wire map.
+/// branched or replayed. An empty draft carries no patch.
+///
+/// It is a behaviour-only type (AGENTS.md rule 7): the wire form belongs to
+/// the wrapped [ZorphyPatch], reachable through [patch], so the draft never
+/// declares a codec of its own.
 final class PatchDraft<T> {
   /// Creates a draft wrapping [initial], or an empty one when omitted.
   const PatchDraft({ZorphyPatch<T>? initial}) : _patch = initial;
@@ -137,11 +140,6 @@ final class PatchDraft<T> {
 
   /// Whether this draft carries no patch.
   bool get isEmpty => _patch == null;
-
-  /// The wire form of the wrapped patch, or an empty map when the draft is
-  /// empty.
-  Map<String, Object?> toWire() =>
-      _patch?.toWire() ?? const <String, Object?>{};
 
   /// Returns a new draft with [next] composed onto this one.
   ///
