@@ -301,6 +301,16 @@ void main() {
       expect(state.remove('p1'), isTrue);
       expect(state.remove('p1'), isFalse);
       expect(state.length, 0);
+      // `remove` also drops the typed key. `length` reads `_byKey` alone, so a
+      // `remove` that forgot `_typedKeys` still passed that assertion while
+      // `keys` went on reporting a slice that no longer exists — which is the
+      // mutant the sweep found on line 66. `keys` is the observable that line
+      // drives, so it is what the test has to name.
+      expect(
+        state.keys,
+        isEmpty,
+        reason: 'remove must forget the typed key, or keys resurrects it',
+      );
     });
 
     test('two entities with distinct principal keys coexist', () {
