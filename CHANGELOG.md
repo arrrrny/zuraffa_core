@@ -1,4 +1,4 @@
-## [Unreleased]
+## [8.0.0-dev.35] - 2026-12-13
 
 ### Changed
 
