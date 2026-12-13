@@ -56,6 +56,33 @@ const Map<String, String> _extraRequiredExpected = <String, String>{
   'attemptedCompensations': 'int',
 };
 
+/// The `isRetryable` each variant declares as its constructor default in
+/// `app_failure.dart`.
+///
+/// `isRetryable` is therefore NOT a required wire field: zorphy >= 3.6.2 keeps
+/// a declared constructor default through the boundary — `fromTrusted` and the
+/// wire decode both answer it when the payload omits the key (zorphy
+/// #1018/#1022, "declared constructor defaults survive the boundary"). Before
+/// that fix the emitter ignored the default and reported the field required,
+/// which is what this matrix used to pin. The value below is asserted both ways
+/// below (omitted -> this default; present -> the wire value wins).
+const Map<String, bool> _declaredRetryable = <String, bool>{
+  'network_failure': true,
+  'rate_limit_failure': true,
+  'timeout_failure': true,
+  'boundary_violation_failure': false,
+  'cancelled_failure': false,
+  'interrupted_failure': true,
+  'conflict_failure': true,
+  'not_found_failure': false,
+  'policy_denied_failure': false,
+  'unauthenticated_failure': false,
+  'storage_failure': true,
+  'unexpected_failure': false,
+  'sync_cursor_rejected_failure': false,
+  'composite_abort_failure': false,
+};
+
 /// Builds the variant named by [tag]. `boundary_violation_failure` is the only
 /// one carrying a `violations` payload, and it is the only non-const leaf.
 AppFailure _build(
@@ -289,17 +316,32 @@ void main() {
 
       test('$tag missing its required fields reports every pointer', () {
         final v = violationsOf(AppFailure.fromWire({'kind': tag}));
+        // `isRetryable` is deliberately absent from this set: every variant
+        // declares it as a constructor default, so the wire decode answers the
+        // default instead of violating (see `_declaredRetryable`).
         expect(v.map((f) => f.path).toSet(), {
           '/message',
-          '/isRetryable',
           for (final field in extra.keys) '/$field',
-        }, reason: '$tag requires message + isRetryable (+ its own extras)');
+        }, reason: '$tag requires message (+ its own extras)');
         expect(v.map((f) => f.expected).toSet(), {
           'String',
-          'bool',
           for (final field in extra.keys) _extraRequiredExpected[field]!,
         });
         expect(v.map((f) => f.actual).toSet(), {'null'});
+      });
+
+      test('$tag omitting isRetryable decodes to its declared default', () {
+        final result = AppFailure.fromWire(<String, Object?>{
+          'kind': tag,
+          'message': 'm',
+          ...extra,
+        });
+        expect(result.isOk, isTrue, reason: '$tag must decode without it');
+        expect(
+          result.valueOrNull!.isRetryable,
+          _declaredRetryable[tag],
+          reason: '$tag declares isRetryable = ${_declaredRetryable[tag]}',
+        );
       });
 
       test('$tag wrong field types report the typed expectations', () {

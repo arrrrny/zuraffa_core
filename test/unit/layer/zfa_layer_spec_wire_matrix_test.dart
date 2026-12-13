@@ -96,9 +96,8 @@ void main() {
         ZfaPersistenceDescriptor.fromWire(const {
           'kind': 'file_wal_persistence_descriptor',
           'directoryPath': '/d',
-        }).isOk,
-        isFalse,
-        reason: 'fileWal cannot decode — see the known-defect group below',
+        }).valueOrNull,
+        isA<FileWalPersistenceDescriptor>(),
       );
     });
 
@@ -193,22 +192,24 @@ void main() {
       expect(v.actual, 'null');
     });
 
-    test('every sqlite table reports its own pointer when absent', () {
-      final violations = violationsOf(
-        SqlitePersistenceDescriptor.fromWire(const {
+    test(
+      'every sqlite table falls back to its declared default when absent',
+      () {
+        // Each table name declares a constructor default, and zorphy >= 3.6.2
+        // keeps a declared default through the wire decode (#1018/#1022), so an
+        // absent key is legal and decodes to the default instead of violating.
+        final decoded = SqlitePersistenceDescriptor.fromWire(const {
           'kind': 'sqlite_persistence_descriptor',
-        }),
-      );
-      expect(violations.map((v) => v.path).toList(), <String>[
-        '/tasksTable',
-        '/checkpointsTable',
-        '/idempotencyTable',
-        '/journalTable',
-        '/outboxTable',
-      ]);
-      expect(violations.every((v) => v.expected == 'String'), isTrue);
-      expect(violations.every((v) => v.actual == 'null'), isTrue);
-    });
+        });
+        expect(decoded.isOk, isTrue);
+        final value = decoded.getOrThrow();
+        expect(value.tasksTable, 'zfa_tasks');
+        expect(value.checkpointsTable, 'zfa_task_checkpoints');
+        expect(value.idempotencyTable, 'zfa_idempotency');
+        expect(value.journalTable, 'zfa_wal_journal');
+        expect(value.outboxTable, 'zfa_sync_outbox');
+      },
+    );
 
     test('a wrong-typed sqlite table reports its own pointer', () {
       final violations = violationsOf(
@@ -216,6 +217,9 @@ void main() {
           'kind': 'sqlite_persistence_descriptor',
           'tasksTable': 1,
           'checkpointsTable': true,
+          'idempotencyTable': 2,
+          'journalTable': 3,
+          'outboxTable': 4,
         }),
       );
       expect(violations.map((v) => v.path).toList(), <String>[
@@ -1062,17 +1066,16 @@ void main() {
       });
     });
 
-    test('omitting the version reports it as a missing required int', () {
-      final v = singleViolation(
-        FileWalPersistenceDescriptor.fromWire(const {
-          'kind': 'file_wal_persistence_descriptor',
-          'directoryPath': '/d',
-        }),
-      );
-      expect(v.path, '/schemaVersion');
-      expect(v.expected, 'int');
-      expect(v.actual, 'null');
-      expect(v.code, isNull);
+    test('omitting the version takes the declared default', () {
+      // `schemaVersion` declares the default 1, and zorphy >= 3.6.2 keeps a
+      // declared default through the wire decode (#1018/#1022): an omitted key
+      // is the declared version, not a missing required int.
+      final decoded = FileWalPersistenceDescriptor.fromWire(const {
+        'kind': 'file_wal_persistence_descriptor',
+        'directoryPath': '/d',
+      });
+      expect(decoded.isOk, isTrue);
+      expect(decoded.getOrThrow().schemaVersion, 1);
     });
 
     test('a version above current is carried as a field, not clamped', () {
@@ -1096,16 +1099,11 @@ void main() {
           'surprise': 1,
         }, mode: ZorphyWireMode.strict),
       );
-      expect(violations.map((v) => v.path).toList(), <String>[
-        '/surprise',
-        '/schemaVersion',
-      ]);
-      expect(violations.first.code, 'unknown_field');
-      expect(violations.last.expected, 'int');
-      expect(violations.last.actual, 'null');
+      expect(violations.map((v) => v.path).toList(), <String>['/surprise']);
+      expect(violations.single.code, 'unknown_field');
     });
 
-    test('a missing directoryPath reports both failures', () {
+    test('a missing directoryPath reports its own failure', () {
       final violations = violationsOf(
         FileWalPersistenceDescriptor.fromWire(const {
           'kind': 'file_wal_persistence_descriptor',
@@ -1113,7 +1111,6 @@ void main() {
       );
       expect(violations.map((v) => v.path).toList(), <String>[
         '/directoryPath',
-        '/schemaVersion',
       ]);
       expect(violations.every((v) => v.actual == 'null'), isTrue);
     });
