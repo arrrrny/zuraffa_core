@@ -127,6 +127,76 @@ void main() {
       );
     });
 
+    test('rejects a jitter outside 0..1 naming the argument and the range', () {
+      expect(
+        () => RetryMiddleware<String, String>(jitter: 2),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'jitter')
+              .having(
+                (error) => error.message,
+                'message',
+                'must be a fraction in 0..1',
+              ),
+        ),
+      );
+    });
+
+    test('jitter spreads the backoff by the pinned fraction', () async {
+      final clock = ZfaVirtualClock(1);
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          RetryMiddleware<String, String>(
+            maxAttempts: 2,
+            backoff: (_) => const Duration(microseconds: 1000),
+            jitter: 1,
+            clock: clock,
+          ),
+        ],
+      );
+
+      await pipeline.run(
+        'a',
+        ZfaContext.root(clock: clock),
+        handler: (_, _) async =>
+            Result<String, AppFailure>.err(AppFailure.network(message: 'n')),
+      );
+
+      // attempt 1 seed = ((0x811c9dc5 ^ 1) * 0x01000193) & 0xffffffff =
+      // 67918732, fraction = 67918732 / 0xffffffff. With jitter 1 the delay
+      // is 1000us * (1 + 1 * (fraction * 2 - 1)) = 1000us * 2 * fraction, so
+      // 31.627us rounds to 32us. The sign and the `fraction * 2` are pinned
+      // by the exact number: `1 - ...` would wait 1968us and `fraction / 2`
+      // would wait 16us.
+      expect(clock.elapsed, const Duration(microseconds: 32));
+    });
+
+    test('zero jitter waits exactly the backoff', () async {
+      final clock = ZfaVirtualClock(1);
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          RetryMiddleware<String, String>(
+            maxAttempts: 2,
+            backoff: (_) => const Duration(microseconds: 7),
+            clock: clock,
+          ),
+        ],
+      );
+
+      await pipeline.run(
+        'a',
+        ZfaContext.root(clock: clock),
+        handler: (_, _) async =>
+            Result<String, AppFailure>.err(AppFailure.network(message: 'n')),
+      );
+
+      expect(
+        clock.elapsed,
+        const Duration(microseconds: 7),
+        reason: 'a zero jitter is the identity on the backoff',
+      );
+    });
+
     test('does not retry a non-retryable failure', () async {
       var calls = 0;
       final failure = AppFailure.notFound(message: 'missing');

@@ -161,13 +161,17 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
   ///
   /// A rate limit that names a `retryAfter` wins over the schedule: the server's
   /// answer is the wait. Otherwise [backoff] is asked, then spread by [jitter].
+  ///
+  /// A zero [jitter] needs no early return: the spread below is exactly `1` then,
+  /// so the arithmetic already answers [backoff] unchanged. The branch that used
+  /// to short-circuit it was removed under zuraffa_core#311 — no test can
+  /// distinguish it from the arithmetic, which made it a permanent mutant.
   Duration _delayFor(AppFailure failure, int attempt) {
     if (failure is RateLimitFailure) {
       final asked = failure.retryAfter;
       if (asked != null) return asked;
     }
     final base = backoff?.call(attempt) ?? Duration.zero;
-    if (jitter <= 0) return base;
     final fraction = _jitterFraction(attempt);
     final micros = base.inMicroseconds * (1 + jitter * (fraction * 2 - 1));
     return Duration(microseconds: micros.round());
