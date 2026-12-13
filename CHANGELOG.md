@@ -1,3 +1,36 @@
+## [8.0.0-dev.38] - 2026-12-13
+
+### Changed (breaking)
+
+- **`ZfaPluginContract` is a Zorphy value archetype (#322).** Its hand-written
+  wire codec, `==`, `hashCode` and `toString` are now generated from a
+  `@ZorphyValue` archetype, and the ZFA010 allowlist exception that tracked the
+  hand-rolled codec is gone. A `ZfaPluginContract` consumer must:
+  - read the ABI version from the top-level `kZfaPluginApiVersion` — the
+    `ZfaPluginContract.pluginApiVersion` static is an instance field now;
+  - decode with the generated `ZfaPluginContract.fromWire(...)` (a
+    `ZorphyBoundaryResult`) or `tryDecodePluginContract(...)`, never a
+    hand-rolled codec;
+  - compare contracts by value, because `==` and `hashCode` are generated;
+  - declare `ZorphyBoundedWireEncodable` beside its family marker on any class
+    of its own that carries a wire codec — the archetype bases are memberless
+    (zorphy #1056), so a bare `@override toWire` fails `--fatal-infos`.
+  - note the `const ZfaPluginContract()` constructor keeps the pinned defaults,
+    so the const context survives the conversion.
+
+### Fixed
+
+- **Every zorphy part is regenerated with the 3.8.1 emitter (#326)**, so the
+  generated parts and the annotation line that compiles them agree.
+
+### Docs
+
+- **The Layer 1 doctrines are sealed** (#323): `AppFailure` and the Two-Axis
+  execution model are documented as the seams Layers 2 and 3 may rely on.
+- **The runnable example demonstrates the full public surface** (#319 / #321),
+  and the spec factory's `partialOutput` path is pinned by a test
+  (#315 / #320).
+
 ## [8.0.0-dev.37] - 2026-12-13
 
 ### Added
