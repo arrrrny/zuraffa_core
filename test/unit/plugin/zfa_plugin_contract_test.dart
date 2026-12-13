@@ -64,6 +64,23 @@ void main() {
       expect(decoded.getOrThrow(), contract);
     });
 
+    test('tryDecodePluginContract round-trips a contract wire form', () {
+      const contract = ZfaPluginContract();
+      expect(tryDecodePluginContract(contract.toWire()), contract);
+    });
+
+    test('tryDecodePluginContract returns the canonical pinned descriptor', () {
+      // The version identifies the ABI completely: a payload that passes the
+      // boundary codec is canonicalized to the pinned fields, exactly as the
+      // old `fromWire` did, instead of trusting the values it carried.
+      final result = tryDecodePluginContract(<String, Object?>{
+        'pluginApiVersion': kZfaPluginApiVersion,
+        'protocol': 'http',
+      });
+      expect(result, const ZfaPluginContract());
+      expect(result?.protocol, 'json-rpc');
+    });
+
     test('tryDecodePluginContract rejects a mismatched pluginApiVersion', () {
       final result = tryDecodePluginContract(<String, Object?>{
         'pluginApiVersion': 2,

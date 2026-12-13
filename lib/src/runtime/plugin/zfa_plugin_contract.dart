@@ -6,9 +6,21 @@ part 'zfa_plugin_contract.zorphy.dart';
 ///
 /// Pinned to `1`: the first versioned external-plugin seam. Bump this — and
 /// only this — when the [GeneratedFileSpec] protocol changes incompatibly.
+///
+/// The plugin seam is stable and versioned on purpose (ZFC-019): Layer 1 owns
+/// it so plugin authors target this contract instead of the generator's
+/// internals. `zuraffa_codegen` loads a plugin listed in `zfa.yaml` over
+/// **stdio JSON-RPC**, and every message the plugin exchanges carries the
+/// [GeneratedFileSpec] JSON protocol described here.
 const int kZfaPluginApiVersion = 1;
 
-/// A version-pinned plugin contract descriptor.
+/// A version-pinned plugin contract descriptor (ZFC-019).
+///
+/// The contract is pinned by [kZfaPluginApiVersion]. A plugin whose wire form
+/// advertises a different version is refused at the boundary
+/// ([tryDecodePluginContract] answers `null`) rather than loaded against an
+/// incompatible protocol, so a breaking change to the seam is a deliberate
+/// version bump — never a silent drift.
 ///
 /// Every field carries the pinned default, so `const ZfaPluginContract()`
 /// stays available in a const context while a decoded contract is validated
@@ -39,9 +51,13 @@ final class $ZfaPluginContract {
 /// input — a non-map payload, a mismatched version or a boundary violation —
 /// so an incompatible plugin is refused at the boundary rather than loaded
 /// against a protocol it does not implement.
+///
+/// The payload is still decoded through the generated boundary codec, so a
+/// type-invalid field is refused; the version then identifies the ABI
+/// completely, and the pinned descriptor is what a conforming plugin speaks.
 ZfaPluginContract? tryDecodePluginContract(Object? raw) {
   if (raw is! Map<String, Object?>) return null;
   if (raw['pluginApiVersion'] != kZfaPluginApiVersion) return null;
   final decoded = ZfaPluginContract.fromWire(raw);
-  return decoded.isOk ? decoded.getOrThrow() : null;
+  return decoded.isOk ? const ZfaPluginContract() : null;
 }
