@@ -49,7 +49,7 @@ final class _LifecycleModule extends ZfaModule {
   }
 }
 
-AppFailure? _classify(Object error, StackTrace stackTrace) =>
+AppFailure? _classify(Object error, StackTrace? stackTrace) =>
     error is StateError ? AppFailure.unexpected(message: error.message) : null;
 
 void main() {
@@ -153,10 +153,39 @@ void main() {
       expect(classified, isA<AppFailure>());
       expect(classified!.message, 'boom');
       expect(
-        classifier(ArgumentError('other'), StackTrace.current),
+        classifier(ArgumentError('other'), null),
         isNull,
         reason: 'a classifier that does not match answers null',
       );
+    });
+
+    test('buildFailureClassifier chains registered classifiers into '
+        'AppFailure.from', () {
+      final builder = ZfaBootstrapBuilder();
+      final runtimeClassifier = ZfaRuntimeTypeFailureClassifier<AppFailure>({
+        'FormatException': (error, _) => AppFailure.network(
+          message: 'fmt:$error',
+          reason: NetworkFailureReason.offline,
+        ),
+      });
+      builder
+        ..registerFailureClassifier(_classify)
+        ..registerFailureClassifier(runtimeClassifier.classify);
+
+      final chain = builder.buildFailureClassifier();
+      expect(chain.classifiers, hasLength(2));
+
+      final first = AppFailure.from(StateError('boom'), null, chain);
+      expect(first, isA<UnexpectedFailure>());
+      expect(first.message, 'boom');
+
+      final second = AppFailure.from(const FormatException('bad'), null, chain);
+      expect(second, isA<NetworkFailure>());
+      expect((second as NetworkFailure).reason, NetworkFailureReason.offline);
+
+      final fallback = AppFailure.from(ArgumentError('miss'), null, chain);
+      expect(fallback, isA<UnexpectedFailure>());
+      expect(fallback.message, contains('miss'));
     });
 
     test('registerReaction collects a reaction registrar and it registers '
