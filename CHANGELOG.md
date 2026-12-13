@@ -1,3 +1,14 @@
+## [8.0.0-dev.39] - 2026-12-13
+
+### Changed (breaking)
+
+- **`PatchDraft<T>.toWire()` is removed (#327).** A draft is a behaviour-only
+  value (AGENTS.md rule 7): it wraps a `ZorphyPatch` and the wire form belongs
+  to that patch, reachable through `patch`. A draft declaring its own codec was
+  the drift the rule stops — two wire surfaces for one type. Read `draft.patch`
+  and encode that. Nothing in this package, `zuraffa` or `zuraffa_flutter`
+  called it.
+
 ## [8.0.0-dev.38] - 2026-12-13
 
 ### Changed (breaking)
