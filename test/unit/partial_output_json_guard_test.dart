@@ -62,6 +62,31 @@ void main() {
       );
     });
 
+    // The hand-written spec factory carries the same guard as the generated
+    // concrete `AppFailure.interrupted`, and every other test reaches the
+    // generated one. Without this the spec factory's `'/partialOutput'` path is
+    // unobserved and a `/` -> `*` mutant there survives the gate.
+    test(
+      'the hand-written \$AppFailure.interrupted spec factory names the path',
+      () {
+        expect(
+          () => $AppFailure.interrupted(
+            message: 'x',
+            partialOutput: <String, Object?>{
+              'user': <String, Object?>{'when': DateTime(2026)},
+            },
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => error.message,
+              'message',
+              allOf(contains('/partialOutput/user/when'), contains('DateTime')),
+            ),
+          ),
+        );
+      },
+    );
+
     test('accepts every JSON value kind', () {
       final failure = AppFailure.interrupted(
         message: 'x',
