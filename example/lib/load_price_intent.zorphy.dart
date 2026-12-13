@@ -22,7 +22,7 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
   return null;
 }
 
-class LoadPriceIntent implements ZorphyIntentBase {
+class LoadPriceIntent implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
   LoadPriceIntent({required this.sku});
 
   final String sku;

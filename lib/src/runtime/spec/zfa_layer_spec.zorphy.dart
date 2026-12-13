@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
+sealed class ZfaPersistenceDescriptor
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const ZfaPersistenceDescriptor();
 
   const factory ZfaPersistenceDescriptor.inMemory() =
@@ -265,7 +266,7 @@ sealed class ZfaPersistenceDescriptor implements ZorphyUnionBase {
 }
 
 final class InMemoryPersistenceDescriptor extends ZfaPersistenceDescriptor
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const InMemoryPersistenceDescriptor.fromTrusted();
 
   const InMemoryPersistenceDescriptor();
@@ -407,7 +408,7 @@ final class _InMemoryPersistenceDescriptorCopyWith
 }
 
 final class HiveCePersistenceDescriptor extends ZfaPersistenceDescriptor
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -578,7 +579,7 @@ final class _HiveCePersistenceDescriptorCopyWith
 }
 
 final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
-    implements ZorphyValueBase {
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -922,7 +923,7 @@ final class _SqlitePersistenceDescriptorCopyWith
 }
 
 final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
-    implements ZorphyValueBase {
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -1264,7 +1265,8 @@ class FileWalPersistenceDescriptorMockData {
   }
 }
 
-sealed class ZfaSingletonPolicy implements ZorphyUnionBase {
+sealed class ZfaSingletonPolicy
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const ZfaSingletonPolicy();
 
   const factory ZfaSingletonPolicy.eager() = EagerSingletonPolicy.fromTrusted;
@@ -1346,7 +1348,7 @@ sealed class ZfaSingletonPolicy implements ZorphyUnionBase {
 }
 
 final class EagerSingletonPolicy extends ZfaSingletonPolicy
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const EagerSingletonPolicy.fromTrusted();
 
   const EagerSingletonPolicy();
@@ -1486,7 +1488,7 @@ final class _EagerSingletonPolicyCopyWith
 }
 
 final class LazySingletonPolicy extends ZfaSingletonPolicy
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const LazySingletonPolicy.fromTrusted();
 
   const LazySingletonPolicy();
@@ -1696,7 +1698,8 @@ class LazySingletonPolicyMockData {
   }
 }
 
-sealed class ZfaRecoveryPolicy implements ZorphyUnionBase {
+sealed class ZfaRecoveryPolicy
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const ZfaRecoveryPolicy();
 
   const factory ZfaRecoveryPolicy.recoverOnStartup() =
@@ -1779,7 +1782,7 @@ sealed class ZfaRecoveryPolicy implements ZorphyUnionBase {
 }
 
 final class RecoverOnStartupPolicy extends ZfaRecoveryPolicy
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const RecoverOnStartupPolicy.fromTrusted();
 
   const RecoverOnStartupPolicy();
@@ -1921,7 +1924,7 @@ final class _RecoverOnStartupPolicyCopyWith
 }
 
 final class DeferRecoveryPolicy extends ZfaRecoveryPolicy
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const DeferRecoveryPolicy.fromTrusted();
 
   const DeferRecoveryPolicy();
@@ -2131,7 +2134,8 @@ class DeferRecoveryPolicyMockData {
   }
 }
 
-final class ZfaTaskRecoveryOutcome implements ZorphyValueBase {
+final class ZfaTaskRecoveryOutcome
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -2454,7 +2458,8 @@ class ZfaTaskRecoveryOutcomeMockData {
   }
 }
 
-final class ZfaDiBootstrapDescriptor implements ZorphyValueBase {
+final class ZfaDiBootstrapDescriptor
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -2779,7 +2784,8 @@ class ZfaDiBootstrapDescriptorMockData {
   }
 }
 
-final class ZfaTestingContract implements ZorphyValueBase {
+final class ZfaTestingContract
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -3020,7 +3026,8 @@ class ZfaTestingContractMockData {
   }
 }
 
-final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
+final class ZfaWidgetBridgeDescriptor
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -3253,7 +3260,8 @@ class ZfaWidgetBridgeDescriptorMockData {
   }
 }
 
-final class ZfaLayerSpec implements ZorphyValueBase {
+final class ZfaLayerSpec
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   ZfaLayerSpec.fromTrusted({
     required List<String> publicExports,
     required this.persistence,

@@ -3,7 +3,7 @@ part of 'zfa_boundary_fuzz_runner.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaFuzzCase implements ZorphyValueBase {
+final class ZfaFuzzCase implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -323,7 +323,8 @@ class ZfaFuzzCaseMockData {
   }
 }
 
-final class ZfaFuzzOutcome implements ZorphyValueBase {
+final class ZfaFuzzOutcome
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -555,7 +556,8 @@ class ZfaFuzzOutcomeMockData {
   }
 }
 
-final class ZfaFuzzRejection implements ZorphyValueBase {
+final class ZfaFuzzRejection
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -763,7 +765,8 @@ class ZfaFuzzRejectionMockData {
   }
 }
 
-final class ZfaFuzzReport implements ZorphyValueBase {
+final class ZfaFuzzReport
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

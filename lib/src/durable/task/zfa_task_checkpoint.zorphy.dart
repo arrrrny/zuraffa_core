@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class ZfaTaskRecord implements ZorphyValueBase {
+final class ZfaTaskRecord
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -678,7 +679,8 @@ class ZfaTaskRecordMockData {
   }
 }
 
-final class ZfaTaskCheckpoint implements ZorphyValueBase {
+final class ZfaTaskCheckpoint
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

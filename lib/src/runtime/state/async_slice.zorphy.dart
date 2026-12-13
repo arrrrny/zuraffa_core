@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-sealed class AsyncSlice<T> implements ZorphyUnionBase {
+sealed class AsyncSlice<T>
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const AsyncSlice();
 
   const factory AsyncSlice.idle() = AsyncSliceIdle.fromTrusted;
@@ -30,7 +31,8 @@ sealed class AsyncSlice<T> implements ZorphyUnionBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
 }
 
-final class AsyncSliceIdle<T> extends AsyncSlice<T> implements ZorphyUnionBase {
+final class AsyncSliceIdle<T> extends AsyncSlice<T>
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const AsyncSliceIdle.fromTrusted();
 
   const AsyncSliceIdle();
@@ -77,7 +79,7 @@ final class _AsyncSliceIdleCopyWith<T> implements AsyncSliceIdleCopyWith<T> {
 }
 
 final class AsyncSliceLoading<T> extends AsyncSlice<T>
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   const AsyncSliceLoading.fromTrusted();
 
   const AsyncSliceLoading();
@@ -126,7 +128,7 @@ final class _AsyncSliceLoadingCopyWith<T>
 }
 
 final class AsyncSliceReady<T> extends AsyncSlice<T>
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -173,7 +175,7 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
     map['data'] = (() {
       final item = this.data;
       final Object? plain = item;
-      if (plain is ZorphyPolymorphicBase)
+      if (plain is ZorphyBoundedWireEncodable)
         return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
       return ((Object? v) {
         Object? encode(Object? e) {
@@ -228,7 +230,7 @@ final class _AsyncSliceReadyCopyWith<T> implements AsyncSliceReadyCopyWith<T> {
 }
 
 final class AsyncSliceFailed<T> extends AsyncSlice<T>
-    implements ZorphyUnionBase {
+    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -276,7 +278,7 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
       map['staleData'] = (() {
         final item = _staleData;
         final Object? plain = item;
-        if (plain is ZorphyPolymorphicBase)
+        if (plain is ZorphyBoundedWireEncodable)
           return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
         return ((Object? v) {
           Object? encode(Object? e) {

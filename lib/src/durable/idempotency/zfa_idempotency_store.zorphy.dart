@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class ZfaIdempotencyRecord implements ZorphyValueBase {
+final class ZfaIdempotencyRecord
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   ZfaIdempotencyRecord.fromTrusted({
     required this.requestId,
     required this.ownerId,
