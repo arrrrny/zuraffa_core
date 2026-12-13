@@ -24,8 +24,8 @@ final class ZfaWalRecord implements ZorphyValueBase {
     required this.sequence,
     required this.intentName,
     required this.intentDigest,
-    required Map<String, Object?> wirePayload,
-    required this.replaySafe,
+    Map<String, Object?> wirePayload = const <String, Object?>{},
+    this.replaySafe = false,
     required this.status,
   }) : wirePayload = Map<String, Object?>.of(wirePayload);
 
@@ -168,37 +168,44 @@ final class ZfaWalRecord implements ZorphyValueBase {
     );
     final Object? raw_wirePayload = rawMap['wirePayload'];
     Map<String, Object?>? _wirePayload;
-    final map_wirePayload = _boundaryObject(
-      raw_wirePayload,
-      wirePayloadPointer,
-      violations,
-    );
-    if (map_wirePayload != null) {
-      final decoded_wirePayload = <String, Object?>{};
-      for (final entry in map_wirePayload.entries) {
-        final path_wirePayload =
-            wirePayloadPointer + '/' + ZorphyPatchWire.pointerToken(entry.key);
-        if (map_wirePayload[entry.key] == null) {
-          decoded_wirePayload[entry.key] = null;
-        } else {
-          final element_wirePayload = _boundaryAs<Object?>(
-            map_wirePayload[entry.key],
-            path_wirePayload,
-            violations,
-          );
-          if (element_wirePayload != null) {
-            decoded_wirePayload[entry.key] = element_wirePayload;
+    if (rawMap.containsKey('wirePayload')) {
+      final map_wirePayload = _boundaryObject(
+        raw_wirePayload,
+        wirePayloadPointer,
+        violations,
+      );
+      if (map_wirePayload != null) {
+        final decoded_wirePayload = <String, Object?>{};
+        for (final entry in map_wirePayload.entries) {
+          final path_wirePayload =
+              wirePayloadPointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
+          if (map_wirePayload[entry.key] == null) {
+            decoded_wirePayload[entry.key] = null;
+          } else {
+            final element_wirePayload = _boundaryAs<Object?>(
+              map_wirePayload[entry.key],
+              path_wirePayload,
+              violations,
+            );
+            if (element_wirePayload != null) {
+              decoded_wirePayload[entry.key] = element_wirePayload;
+            }
           }
         }
+        _wirePayload = decoded_wirePayload;
       }
-      _wirePayload = decoded_wirePayload;
     }
     final Object? raw_replaySafe = rawMap['replaySafe'];
-    final bool? _replaySafe = _boundaryAs<bool>(
-      raw_replaySafe,
-      replaySafePointer,
-      violations,
-    );
+    bool? _replaySafe;
+    if (rawMap.containsKey('replaySafe')) {
+      _replaySafe = _boundaryAs<bool>(
+        raw_replaySafe,
+        replaySafePointer,
+        violations,
+      );
+    }
     final Object? raw_status = rawMap['status'];
     final ZfaWalStatus? _status = ZorphyPatchWire.enumByName<ZfaWalStatus>(
       ZfaWalStatus.values,
@@ -217,8 +224,12 @@ final class ZfaWalRecord implements ZorphyValueBase {
         sequence: _sequence!,
         intentName: _intentName!,
         intentDigest: _intentDigest!,
-        wirePayload: _wirePayload!,
-        replaySafe: _replaySafe!,
+        wirePayload: rawMap.containsKey('wirePayload')
+            ? _wirePayload!
+            : _zorphyDefault_wirePayload(),
+        replaySafe: rawMap.containsKey('replaySafe')
+            ? _replaySafe!
+            : _zorphyDefault_replaySafe(),
         status: _status!,
       ),
     );
@@ -238,6 +249,14 @@ final class ZfaWalRecord implements ZorphyValueBase {
     map['replaySafe'] = this.replaySafe;
     map['status'] = this.status.name;
     return map;
+  }
+
+  static Map<String, Object?> _zorphyDefault_wirePayload() {
+    return const <String, Object?>{};
+  }
+
+  static bool _zorphyDefault_replaySafe() {
+    return false;
   }
 
   static ZorphyBoundaryResult<ZfaWalRecord> fromJson(

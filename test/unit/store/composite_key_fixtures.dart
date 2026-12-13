@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../support/single_key_descriptor_doubles.dart';
+import '../../support/zorphy_polymorphic_doubles.dart';
 
 /// A test-only entity whose principal key is an ARBITRARY value object.
 ///
@@ -15,7 +16,9 @@ import '../../support/single_key_descriptor_doubles.dart';
 ///
 /// This is a FIXTURE, not a shipped domain type: nothing here is exported from
 /// `zuraffa_core`.
-final class Keyed implements ZorphyEntityBase<Object> {
+final class Keyed
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<Object> {
   const Keyed({required this.key, required this.label});
 
   final Object key;
@@ -240,7 +243,9 @@ final class SellerProductKey with MapMixin<String, Object?> {
 /// The entity keeps its identity as a components map ([key]) because that is
 /// what a patch envelope and an outbox row persist; [SellerProductKey] is the
 /// typed value the descriptor decodes it to.
-final class SellerProduct implements ZorphyEntityBase<SellerProductKey> {
+final class SellerProduct
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<SellerProductKey> {
   const SellerProduct({required this.key, required this.title});
 
   /// `{'sellerId': …, 'sku': …}` — the composite principal key.
@@ -489,7 +494,9 @@ String _keySegment(String field, Object? value) {
 }
 
 /// A minimal entity whose declared key type is [String].
-final class LaxEntity implements ZorphyEntityBase<String> {
+final class LaxEntity
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const LaxEntity({required this.id});
 
   final String id;
@@ -544,7 +551,9 @@ final class NullableKeyDescriptor implements ZorphyEntityDescriptor<LaxEntity> {
 typedef RecordKeyedKey = ({String sellerId, String sku});
 
 /// A composite-key entity whose key type is [RecordKeyedKey].
-final class RecordKeyed implements ZorphyEntityBase<RecordKeyedKey> {
+final class RecordKeyed
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<RecordKeyedKey> {
   const RecordKeyed({required this.sellerId, required this.sku});
 
   final String sellerId;

@@ -23,8 +23,8 @@ final class ZfaRouteState implements ZorphyValueBase {
     required this.location,
     required this.path,
     required this.matchedLocation,
-    required Map<String, String> pathParameters,
-    required Map<String, String> queryParameters,
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
   }) : pathParameters = Map<String, String>.of(pathParameters),
        queryParameters = Map<String, String>.of(queryParameters);
 
@@ -160,53 +160,57 @@ final class ZfaRouteState implements ZorphyValueBase {
     );
     final Object? raw_pathParameters = rawMap['pathParameters'];
     Map<String, String>? _pathParameters;
-    final map_pathParameters = _boundaryObject(
-      raw_pathParameters,
-      pathParametersPointer,
-      violations,
-    );
-    if (map_pathParameters != null) {
-      final decoded_pathParameters = <String, String>{};
-      for (final entry in map_pathParameters.entries) {
-        final path_pathParameters =
-            pathParametersPointer +
-            '/' +
-            ZorphyPatchWire.pointerToken(entry.key);
-        final element_pathParameters = _boundaryAs<String>(
-          map_pathParameters[entry.key],
-          path_pathParameters,
-          violations,
-        );
-        if (element_pathParameters != null) {
-          decoded_pathParameters[entry.key] = element_pathParameters;
+    if (rawMap.containsKey('pathParameters')) {
+      final map_pathParameters = _boundaryObject(
+        raw_pathParameters,
+        pathParametersPointer,
+        violations,
+      );
+      if (map_pathParameters != null) {
+        final decoded_pathParameters = <String, String>{};
+        for (final entry in map_pathParameters.entries) {
+          final path_pathParameters =
+              pathParametersPointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
+          final element_pathParameters = _boundaryAs<String>(
+            map_pathParameters[entry.key],
+            path_pathParameters,
+            violations,
+          );
+          if (element_pathParameters != null) {
+            decoded_pathParameters[entry.key] = element_pathParameters;
+          }
         }
+        _pathParameters = decoded_pathParameters;
       }
-      _pathParameters = decoded_pathParameters;
     }
     final Object? raw_queryParameters = rawMap['queryParameters'];
     Map<String, String>? _queryParameters;
-    final map_queryParameters = _boundaryObject(
-      raw_queryParameters,
-      queryParametersPointer,
-      violations,
-    );
-    if (map_queryParameters != null) {
-      final decoded_queryParameters = <String, String>{};
-      for (final entry in map_queryParameters.entries) {
-        final path_queryParameters =
-            queryParametersPointer +
-            '/' +
-            ZorphyPatchWire.pointerToken(entry.key);
-        final element_queryParameters = _boundaryAs<String>(
-          map_queryParameters[entry.key],
-          path_queryParameters,
-          violations,
-        );
-        if (element_queryParameters != null) {
-          decoded_queryParameters[entry.key] = element_queryParameters;
+    if (rawMap.containsKey('queryParameters')) {
+      final map_queryParameters = _boundaryObject(
+        raw_queryParameters,
+        queryParametersPointer,
+        violations,
+      );
+      if (map_queryParameters != null) {
+        final decoded_queryParameters = <String, String>{};
+        for (final entry in map_queryParameters.entries) {
+          final path_queryParameters =
+              queryParametersPointer +
+              '/' +
+              ZorphyPatchWire.pointerToken(entry.key);
+          final element_queryParameters = _boundaryAs<String>(
+            map_queryParameters[entry.key],
+            path_queryParameters,
+            violations,
+          );
+          if (element_queryParameters != null) {
+            decoded_queryParameters[entry.key] = element_queryParameters;
+          }
         }
+        _queryParameters = decoded_queryParameters;
       }
-      _queryParameters = decoded_queryParameters;
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaRouteState>(
@@ -219,8 +223,12 @@ final class ZfaRouteState implements ZorphyValueBase {
         location: _location!,
         path: _path!,
         matchedLocation: _matchedLocation!,
-        pathParameters: _pathParameters!,
-        queryParameters: _queryParameters!,
+        pathParameters: rawMap.containsKey('pathParameters')
+            ? _pathParameters!
+            : _zorphyDefault_pathParameters(),
+        queryParameters: rawMap.containsKey('queryParameters')
+            ? _queryParameters!
+            : _zorphyDefault_queryParameters(),
       ),
     );
   }
@@ -238,6 +246,14 @@ final class ZfaRouteState implements ZorphyValueBase {
     map['pathParameters'] = this.pathParameters;
     map['queryParameters'] = this.queryParameters;
     return map;
+  }
+
+  static Map<String, String> _zorphyDefault_pathParameters() {
+    return const <String, String>{};
+  }
+
+  static Map<String, String> _zorphyDefault_queryParameters() {
+    return const <String, String>{};
   }
 
   static ZorphyBoundaryResult<ZfaRouteState> fromJson(

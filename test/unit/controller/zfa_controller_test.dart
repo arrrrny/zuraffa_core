@@ -3,9 +3,12 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../store/fixtures.dart';
+import '../../support/zorphy_polymorphic_doubles.dart';
 
 /// A replay-safe intent that names the product to load (ZFC-015 test double).
-final class _LoadProductIntent implements ZorphyIntentBase {
+final class _LoadProductIntent
+    with ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _LoadProductIntent(this.id);
 
   final String id;

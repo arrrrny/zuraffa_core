@@ -19,21 +19,21 @@ void main() {
   group('AsyncSlice wire round-trip (generic codec)', () {
     test('idle round-trips', () {
       final slice = AsyncSlice<int>.idle();
-      final wire = slice.toWire(codec: intCodec);
+      final wire = slice.toWireWith(codec: intCodec);
       final back = asyncSliceFromWire<int>(wire, codec: intCodec);
       expect(back.getOrThrow(), isA<AsyncSliceIdle<int>>());
     });
 
     test('loading round-trips', () {
       final slice = AsyncSlice<int>.loading();
-      final wire = slice.toWire(codec: intCodec);
+      final wire = slice.toWireWith(codec: intCodec);
       final back = asyncSliceFromWire<int>(wire, codec: intCodec);
       expect(back.getOrThrow(), isA<AsyncSliceLoading<int>>());
     });
 
     test('ready round-trips data and isRefreshing', () {
       final slice = AsyncSlice<int>.ready(data: 9, isRefreshing: true);
-      final wire = slice.toWire(codec: intCodec);
+      final wire = slice.toWireWith(codec: intCodec);
       final back = asyncSliceFromWire<int>(wire, codec: intCodec).getOrThrow();
       expect(back, isA<AsyncSliceReady<int>>());
       final ready = back as AsyncSliceReady<int>;
@@ -46,7 +46,7 @@ void main() {
         failure: AppFailure.conflict(message: 'dup'),
         staleData: 4,
       );
-      final wire = slice.toWire(codec: intCodec);
+      final wire = slice.toWireWith(codec: intCodec);
       final back = asyncSliceFromWire<int>(wire, codec: intCodec).getOrThrow();
       expect(back, isA<AsyncSliceFailed<int>>());
       final failed = back as AsyncSliceFailed<int>;
@@ -58,7 +58,7 @@ void main() {
       final slice = AsyncSlice<int>.failed(
         failure: AppFailure.unexpected(message: 'boom'),
       );
-      final wire = slice.toWire(codec: intCodec);
+      final wire = slice.toWireWith(codec: intCodec);
       final back = asyncSliceFromWire<int>(wire, codec: intCodec).getOrThrow();
       final failed = back as AsyncSliceFailed<int>;
       expect(failed.staleData, isNull);
@@ -104,7 +104,10 @@ void main() {
 
     test('toWire throws a StateError past maxDepth', () {
       final slice = AsyncSlice<int>.idle();
-      expect(() => slice.toWire(codec: intCodec, depth: 65), throwsStateError);
+      expect(
+        () => slice.toWireWith(codec: intCodec, depth: 65),
+        throwsStateError,
+      );
     });
 
     test('fromWire returns a BoundaryErr past maxDepth', () {

@@ -17,6 +17,7 @@ import 'package:zuraffa_core/zuraffa_core.dart' as core;
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../unit/store/fixtures.dart';
+import '../support/zorphy_polymorphic_doubles.dart';
 
 /// The test-only proof/fuzz/fault-injection harnesses relocated from the
 /// production barrels to `lib/testing.dart` (issue #294).
@@ -1145,7 +1146,9 @@ void main() {
   });
 }
 
-final class _TestIntent implements ZfaReplayDeclaringIntent {
+final class _TestIntent
+    with ZorphyIntentDoubles
+    implements ZfaReplayDeclaringIntent {
   const _TestIntent();
 
   @override

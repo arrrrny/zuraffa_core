@@ -595,11 +595,11 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
   });
 
   const SqlitePersistenceDescriptor.fromTrusted({
-    required this.tasksTable,
-    required this.checkpointsTable,
-    required this.idempotencyTable,
-    required this.journalTable,
-    required this.outboxTable,
+    this.tasksTable = 'zfa_tasks',
+    this.checkpointsTable = 'zfa_task_checkpoints',
+    this.idempotencyTable = 'zfa_idempotency',
+    this.journalTable = 'zfa_wal_journal',
+    this.outboxTable = 'zfa_sync_outbox',
   });
 
   final String tasksTable;
@@ -718,35 +718,50 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
       }
     }
     final Object? raw_tasksTable = rawMap['tasksTable'];
-    final String? _tasksTable = _boundaryAs<String>(
-      raw_tasksTable,
-      tasksTablePointer,
-      violations,
-    );
+    String? _tasksTable;
+    if (rawMap.containsKey('tasksTable')) {
+      _tasksTable = _boundaryAs<String>(
+        raw_tasksTable,
+        tasksTablePointer,
+        violations,
+      );
+    }
     final Object? raw_checkpointsTable = rawMap['checkpointsTable'];
-    final String? _checkpointsTable = _boundaryAs<String>(
-      raw_checkpointsTable,
-      checkpointsTablePointer,
-      violations,
-    );
+    String? _checkpointsTable;
+    if (rawMap.containsKey('checkpointsTable')) {
+      _checkpointsTable = _boundaryAs<String>(
+        raw_checkpointsTable,
+        checkpointsTablePointer,
+        violations,
+      );
+    }
     final Object? raw_idempotencyTable = rawMap['idempotencyTable'];
-    final String? _idempotencyTable = _boundaryAs<String>(
-      raw_idempotencyTable,
-      idempotencyTablePointer,
-      violations,
-    );
+    String? _idempotencyTable;
+    if (rawMap.containsKey('idempotencyTable')) {
+      _idempotencyTable = _boundaryAs<String>(
+        raw_idempotencyTable,
+        idempotencyTablePointer,
+        violations,
+      );
+    }
     final Object? raw_journalTable = rawMap['journalTable'];
-    final String? _journalTable = _boundaryAs<String>(
-      raw_journalTable,
-      journalTablePointer,
-      violations,
-    );
+    String? _journalTable;
+    if (rawMap.containsKey('journalTable')) {
+      _journalTable = _boundaryAs<String>(
+        raw_journalTable,
+        journalTablePointer,
+        violations,
+      );
+    }
     final Object? raw_outboxTable = rawMap['outboxTable'];
-    final String? _outboxTable = _boundaryAs<String>(
-      raw_outboxTable,
-      outboxTablePointer,
-      violations,
-    );
+    String? _outboxTable;
+    if (rawMap.containsKey('outboxTable')) {
+      _outboxTable = _boundaryAs<String>(
+        raw_outboxTable,
+        outboxTablePointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<SqlitePersistenceDescriptor>(
         targetType: 'SqlitePersistenceDescriptor',
@@ -755,11 +770,21 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
     }
     return BoundaryOk<SqlitePersistenceDescriptor>(
       SqlitePersistenceDescriptor.fromTrusted(
-        tasksTable: _tasksTable!,
-        checkpointsTable: _checkpointsTable!,
-        idempotencyTable: _idempotencyTable!,
-        journalTable: _journalTable!,
-        outboxTable: _outboxTable!,
+        tasksTable: rawMap.containsKey('tasksTable')
+            ? _tasksTable!
+            : _zorphyDefault_tasksTable(),
+        checkpointsTable: rawMap.containsKey('checkpointsTable')
+            ? _checkpointsTable!
+            : _zorphyDefault_checkpointsTable(),
+        idempotencyTable: rawMap.containsKey('idempotencyTable')
+            ? _idempotencyTable!
+            : _zorphyDefault_idempotencyTable(),
+        journalTable: rawMap.containsKey('journalTable')
+            ? _journalTable!
+            : _zorphyDefault_journalTable(),
+        outboxTable: rawMap.containsKey('outboxTable')
+            ? _outboxTable!
+            : _zorphyDefault_outboxTable(),
       ),
     );
   }
@@ -777,6 +802,26 @@ final class SqlitePersistenceDescriptor extends ZfaPersistenceDescriptor
     map['journalTable'] = this.journalTable;
     map['outboxTable'] = this.outboxTable;
     return map;
+  }
+
+  static String _zorphyDefault_tasksTable() {
+    return 'zfa_tasks';
+  }
+
+  static String _zorphyDefault_checkpointsTable() {
+    return 'zfa_task_checkpoints';
+  }
+
+  static String _zorphyDefault_idempotencyTable() {
+    return 'zfa_idempotency';
+  }
+
+  static String _zorphyDefault_journalTable() {
+    return 'zfa_wal_journal';
+  }
+
+  static String _zorphyDefault_outboxTable() {
+    return 'zfa_sync_outbox';
   }
 
   static ZorphyBoundaryResult<SqlitePersistenceDescriptor> fromJson(
@@ -892,7 +937,7 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
 
   const FileWalPersistenceDescriptor.fromTrusted({
     required this.directoryPath,
-    required this.schemaVersion,
+    this.schemaVersion = 1,
   });
 
   final String directoryPath;
@@ -966,11 +1011,14 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
       violations,
     );
     final Object? raw_schemaVersion = rawMap['schemaVersion'];
-    final int? _schemaVersion = _boundaryAs<int>(
-      raw_schemaVersion,
-      schemaVersionPointer,
-      violations,
-    );
+    int? _schemaVersion;
+    if (rawMap.containsKey('schemaVersion')) {
+      _schemaVersion = _boundaryAs<int>(
+        raw_schemaVersion,
+        schemaVersionPointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<FileWalPersistenceDescriptor>(
         targetType: 'FileWalPersistenceDescriptor',
@@ -980,7 +1028,9 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
     return BoundaryOk<FileWalPersistenceDescriptor>(
       FileWalPersistenceDescriptor.fromTrusted(
         directoryPath: _directoryPath!,
-        schemaVersion: _schemaVersion!,
+        schemaVersion: rawMap.containsKey('schemaVersion')
+            ? _schemaVersion!
+            : _zorphyDefault_schemaVersion(),
       ),
     );
   }
@@ -995,6 +1045,10 @@ final class FileWalPersistenceDescriptor extends ZfaPersistenceDescriptor
     map['directoryPath'] = this.directoryPath;
     map['schemaVersion'] = this.schemaVersion;
     return map;
+  }
+
+  static int _zorphyDefault_schemaVersion() {
+    return 1;
   }
 
   static ZorphyBoundaryResult<FileWalPersistenceDescriptor> fromJson(
@@ -2739,8 +2793,8 @@ final class ZfaTestingContract implements ZorphyValueBase {
   });
 
   const ZfaTestingContract.fromTrusted({
-    required this.injectFakes,
-    required this.deterministicClock,
+    this.injectFakes = true,
+    this.deterministicClock = true,
   });
 
   final bool injectFakes;
@@ -2829,17 +2883,23 @@ final class ZfaTestingContract implements ZorphyValueBase {
       }
     }
     final Object? raw_injectFakes = rawMap['injectFakes'];
-    final bool? _injectFakes = _boundaryAs<bool>(
-      raw_injectFakes,
-      injectFakesPointer,
-      violations,
-    );
+    bool? _injectFakes;
+    if (rawMap.containsKey('injectFakes')) {
+      _injectFakes = _boundaryAs<bool>(
+        raw_injectFakes,
+        injectFakesPointer,
+        violations,
+      );
+    }
     final Object? raw_deterministicClock = rawMap['deterministicClock'];
-    final bool? _deterministicClock = _boundaryAs<bool>(
-      raw_deterministicClock,
-      deterministicClockPointer,
-      violations,
-    );
+    bool? _deterministicClock;
+    if (rawMap.containsKey('deterministicClock')) {
+      _deterministicClock = _boundaryAs<bool>(
+        raw_deterministicClock,
+        deterministicClockPointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaTestingContract>(
         targetType: 'ZfaTestingContract',
@@ -2848,8 +2908,12 @@ final class ZfaTestingContract implements ZorphyValueBase {
     }
     return BoundaryOk<ZfaTestingContract>(
       ZfaTestingContract.fromTrusted(
-        injectFakes: _injectFakes!,
-        deterministicClock: _deterministicClock!,
+        injectFakes: rawMap.containsKey('injectFakes')
+            ? _injectFakes!
+            : _zorphyDefault_injectFakes(),
+        deterministicClock: rawMap.containsKey('deterministicClock')
+            ? _deterministicClock!
+            : _zorphyDefault_deterministicClock(),
       ),
     );
   }
@@ -2864,6 +2928,14 @@ final class ZfaTestingContract implements ZorphyValueBase {
     map['injectFakes'] = this.injectFakes;
     map['deterministicClock'] = this.deterministicClock;
     return map;
+  }
+
+  static bool _zorphyDefault_injectFakes() {
+    return true;
+  }
+
+  static bool _zorphyDefault_deterministicClock() {
+    return true;
   }
 
   static ZorphyBoundaryResult<ZfaTestingContract> fromJson(
@@ -2963,7 +3035,7 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
 
   const ZfaWidgetBridgeDescriptor.fromTrusted({
     required this.mountPoint,
-    required this.hotReload,
+    this.hotReload = true,
   });
 
   final String mountPoint;
@@ -3060,11 +3132,14 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
       violations,
     );
     final Object? raw_hotReload = rawMap['hotReload'];
-    final bool? _hotReload = _boundaryAs<bool>(
-      raw_hotReload,
-      hotReloadPointer,
-      violations,
-    );
+    bool? _hotReload;
+    if (rawMap.containsKey('hotReload')) {
+      _hotReload = _boundaryAs<bool>(
+        raw_hotReload,
+        hotReloadPointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaWidgetBridgeDescriptor>(
         targetType: 'ZfaWidgetBridgeDescriptor',
@@ -3074,7 +3149,9 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
     return BoundaryOk<ZfaWidgetBridgeDescriptor>(
       ZfaWidgetBridgeDescriptor.fromTrusted(
         mountPoint: _mountPoint!,
-        hotReload: _hotReload!,
+        hotReload: rawMap.containsKey('hotReload')
+            ? _hotReload!
+            : _zorphyDefault_hotReload(),
       ),
     );
   }
@@ -3089,6 +3166,10 @@ final class ZfaWidgetBridgeDescriptor implements ZorphyValueBase {
     map['mountPoint'] = this.mountPoint;
     map['hotReload'] = this.hotReload;
     return map;
+  }
+
+  static bool _zorphyDefault_hotReload() {
+    return true;
   }
 
   static ZorphyBoundaryResult<ZfaWidgetBridgeDescriptor> fromJson(

@@ -5,9 +5,11 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_core/testing.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../support/zorphy_polymorphic_doubles.dart';
+
 /// A minimal value intent for the ZFC-007 tests: [ZorphyIntentBase] is a bare
 /// marker, so the digest the dedupe layer keys on comes from [toString].
-final class _Intent implements ZorphyIntentBase {
+final class _Intent with ZorphyIntentDoubles implements ZorphyIntentBase {
   const _Intent(this.id);
 
   final String id;
@@ -19,7 +21,7 @@ final class _Intent implements ZorphyIntentBase {
 /// An intent with no `toString`/`hashCode` override: its string form is the
 /// default `Instance of '...'` and its hash is identity-based. It pins the
 /// default digest's guard against coalescing semantically-distinct instances.
-final class _BareIntent implements ZorphyIntentBase {
+final class _BareIntent with ZorphyIntentDoubles implements ZorphyIntentBase {
   const _BareIntent(this.id);
 
   final String id;

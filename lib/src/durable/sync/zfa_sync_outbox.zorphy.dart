@@ -39,7 +39,7 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
     required this.requestId,
     required Map<String, Object?> patchWire,
     required this.createdAtMillis,
-    required this.attemptCount,
+    this.attemptCount = 0,
     this.nextRetryAtMillis,
     this.lastError,
   }) : entityKeyWire = Map<String, Object?>.of(entityKeyWire),
@@ -266,11 +266,14 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
       violations,
     );
     final Object? raw_attemptCount = rawMap['attemptCount'];
-    final int? _attemptCount = _boundaryAs<int>(
-      raw_attemptCount,
-      attemptCountPointer,
-      violations,
-    );
+    int? _attemptCount;
+    if (rawMap.containsKey('attemptCount')) {
+      _attemptCount = _boundaryAs<int>(
+        raw_attemptCount,
+        attemptCountPointer,
+        violations,
+      );
+    }
     final Object? raw_nextRetryAtMillis = rawMap['nextRetryAtMillis'];
     int? _nextRetryAtMillis;
     if (raw_nextRetryAtMillis != null) {
@@ -303,7 +306,9 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
         requestId: _requestId!,
         patchWire: _patchWire!,
         createdAtMillis: _createdAtMillis!,
-        attemptCount: _attemptCount!,
+        attemptCount: rawMap.containsKey('attemptCount')
+            ? _attemptCount!
+            : _zorphyDefault_attemptCount(),
         nextRetryAtMillis: _nextRetryAtMillis,
         lastError: _lastError,
       ),
@@ -333,6 +338,10 @@ final class ZfaOutboxEntry implements ZorphyValueBase {
       map['lastError'] = _lastError;
     }
     return map;
+  }
+
+  static int _zorphyDefault_attemptCount() {
+    return 0;
   }
 
   static ZorphyBoundaryResult<ZfaOutboxEntry> fromJson(

@@ -869,7 +869,7 @@ void _featureStateAndAsyncSlice() {
   final wire = AsyncSlice.ready(
     data: 7,
     isRefreshing: true,
-  ).toWire(codec: codec);
+  ).toWireWith(codec: codec);
   final back = asyncSliceFromWire<int>(wire, codec: codec);
   _check(back is BoundaryOk<AsyncSlice<int>>, 'slice wire round-trip');
 

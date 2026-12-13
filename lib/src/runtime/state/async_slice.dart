@@ -92,8 +92,14 @@ class $AsyncSliceFailed<T> implements $AsyncSlice<T> {
 
 /// Renders this slice as wire JSON, delegating the carried element values to
 /// [codec].
+///
+/// Named `toWireWith`, not `toWire`: zorphy 3.7.0's archetype base declares an
+/// instance `toWire`, and an instance member always wins over an extension
+/// member of the same name — the generated no-argument encode cannot carry the
+/// element codec this one needs, so the codec-aware surface keeps its own name.
+/// The generated `toWire` stays available for the base-typed interface call.
 extension AsyncSliceWire<T> on AsyncSlice<T> {
-  Map<String, Object?> toWire({
+  Map<String, Object?> toWireWith({
     required ZfaCodec<T> codec,
     int depth = 0,
     int maxDepth = 64,
