@@ -26,6 +26,8 @@ sealed class AsyncSlice<T> implements ZorphyUnionBase {
 
   const factory AsyncSlice.failed({required AppFailure failure, T? staleData}) =
       AsyncSliceFailed.fromTrusted;
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
 }
 
 final class AsyncSliceIdle<T> extends AsyncSlice<T> implements ZorphyUnionBase {
@@ -46,6 +48,16 @@ final class AsyncSliceIdle<T> extends AsyncSlice<T> implements ZorphyUnionBase {
 
   @override
   String toString() => 'AsyncSliceIdle';
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding AsyncSliceIdle',
+      );
+    }
+    final map = <String, Object?>{'kind': 'async_slice_idle'};
+    return map;
+  }
 }
 
 abstract interface class AsyncSliceIdleCopyWith<T> {
@@ -84,6 +96,16 @@ final class AsyncSliceLoading<T> extends AsyncSlice<T>
 
   @override
   String toString() => 'AsyncSliceLoading';
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding AsyncSliceLoading',
+      );
+    }
+    final map = <String, Object?>{'kind': 'async_slice_loading'};
+    return map;
+  }
 }
 
 abstract interface class AsyncSliceLoadingCopyWith<T> {
@@ -116,7 +138,7 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
 
   const AsyncSliceReady.fromTrusted({
     required this.data,
-    required this.isRefreshing,
+    this.isRefreshing = false,
   });
 
   final T data;
@@ -140,6 +162,31 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
   @override
   String toString() =>
       'AsyncSliceReady(data: ${data}, isRefreshing: ${isRefreshing})';
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding AsyncSliceReady',
+      );
+    }
+    final map = <String, Object?>{'kind': 'async_slice_ready'};
+    map['data'] = (() {
+      final item = this.data;
+      final Object? plain = item;
+      if (plain is ZorphyPolymorphicBase)
+        return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
+      return ((Object? v) {
+        if (v == null) return null;
+        if (v is DateTime) return v.toIso8601String();
+        if (v is Enum) return v.name;
+        if (v is BigInt || v is Uri) return v.toString();
+        if (v is num || v is bool || v is String) return v;
+        throw ArgumentError.value(v, "value", "Unsupported wire value type");
+      })(plain);
+    })();
+    map['isRefreshing'] = this.isRefreshing;
+    return map;
+  }
 }
 
 abstract interface class AsyncSliceReadyCopyWith<T> {
@@ -198,6 +245,34 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
   @override
   String toString() =>
       'AsyncSliceFailed(failure: ${failure}, staleData: ${staleData})';
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding AsyncSliceFailed',
+      );
+    }
+    final map = <String, Object?>{'kind': 'async_slice_failed'};
+    map['failure'] = this.failure;
+    final _staleData = this.staleData;
+    if (_staleData != null) {
+      map['staleData'] = (() {
+        final item = _staleData;
+        final Object? plain = item;
+        if (plain is ZorphyPolymorphicBase)
+          return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
+        return ((Object? v) {
+          if (v == null) return null;
+          if (v is DateTime) return v.toIso8601String();
+          if (v is Enum) return v.name;
+          if (v is BigInt || v is Uri) return v.toString();
+          if (v is num || v is bool || v is String) return v;
+          throw ArgumentError.value(v, "value", "Unsupported wire value type");
+        })(plain);
+      })();
+    }
+    return map;
+  }
 }
 
 abstract interface class AsyncSliceFailedCopyWith<T> {

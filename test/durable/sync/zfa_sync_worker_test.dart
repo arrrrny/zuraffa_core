@@ -6,9 +6,13 @@ import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/testing.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../support/zorphy_polymorphic_doubles.dart';
+
 /// A test-only entity standing in for a generated `@ZorphyEntity`, so the sync
 /// worker (ZFC-013, issue #110) is exercised without a codegen step.
-final class Doc implements ZorphyEntityBase<String> {
+final class Doc
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Doc({required this.id, required this.title, required this.body});
 
   final String id;

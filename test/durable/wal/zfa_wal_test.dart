@@ -3,6 +3,8 @@ import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../support/zorphy_polymorphic_doubles.dart';
+
 /// A test-only value intent standing in for a generated `@ZorphyIntent` leaf
 /// so the WAL journal and supervisor (ZFC-014, #79) can be unit-tested without
 /// a codegen step.
@@ -12,7 +14,9 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 /// decision, so implementing [ZfaReplayDeclaringIntent] is exactly the shape a
 /// generated intent has — and the supervisor reads it instead of a flag
 /// (zuraffa_core#154).
-final class _Intent implements ZfaReplayDeclaringIntent {
+final class _Intent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZfaReplayDeclaringIntent {
   const _Intent(this.id);
 
   final String id;
@@ -33,7 +37,9 @@ final class _Intent implements ZfaReplayDeclaringIntent {
 /// The `replaySafe: false` sibling: an intent whose side effects must never be
 /// replayed after a crash, and whose archetype decision no call-site flag can
 /// widen (#154).
-final class _UnsafeIntent implements ZfaReplayDeclaringIntent {
+final class _UnsafeIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZfaReplayDeclaringIntent {
   const _UnsafeIntent(this.id);
 
   final String id;
@@ -53,7 +59,9 @@ final class _UnsafeIntent implements ZfaReplayDeclaringIntent {
 
 /// An intent that declares no replay contract at all — neither a generated leaf
 /// nor this fixture's sibling. The journal must fail closed on it.
-final class _PlainIntent implements ZorphyIntentBase {
+final class _PlainIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _PlainIntent(this.id);
 
   final String id;
@@ -63,7 +71,9 @@ final class _PlainIntent implements ZorphyIntentBase {
 /// `replaySafe` getter is there (zorphy emits it from the archetype's
 /// `@ZorphyIntent(replaySafe:)`), but the class implements no kernel interface —
 /// the emitter drops a declaration's `implements` clause (arrrrny/zorphy#864).
-final class _StructuralIntent implements ZorphyIntentBase {
+final class _StructuralIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _StructuralIntent(this.id);
 
   final String id;
@@ -73,7 +83,9 @@ final class _StructuralIntent implements ZorphyIntentBase {
 
 /// The structural sibling that declares `replaySafe: false`: the decision is
 /// read, and it is the crash-fence one.
-final class _StructuralUnsafeIntent implements ZorphyIntentBase {
+final class _StructuralUnsafeIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _StructuralUnsafeIntent(this.id);
 
   final String id;
@@ -83,7 +95,9 @@ final class _StructuralUnsafeIntent implements ZorphyIntentBase {
 
 /// The same structural shape declaring a non-`bool` member, which is not a
 /// replay decision and must therefore fail closed.
-final class _StringlyIntent implements ZorphyIntentBase {
+final class _StringlyIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
   const _StringlyIntent(this.id);
 
   final String id;

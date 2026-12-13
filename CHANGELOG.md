@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Changed
+
+- **`AsyncSliceWire.toWire` is renamed `toWireWith` (#309).** zorphy 3.7.0's
+  archetype base declares an instance `toWire`, which always shadows an
+  extension member of the same name, so the codec-aware extension keeps its own
+  name. Update downstream `slice.toWire(codec: …)` call sites to
+  `slice.toWireWith(codec: …)`; the generated codec-free `toWire()` remains for
+  primitive payloads and non-failed slices only (arrrrny/zorphy#1039).
+
 ## [8.0.0-dev.34] - 2026-12-12
 
 ### Added

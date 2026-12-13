@@ -795,7 +795,7 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
   const NetworkFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = true,
     this.code,
     this.statusCode,
     this.retryAfter,
@@ -961,11 +961,14 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -1027,7 +1030,9 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
       NetworkFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
         statusCode: _statusCode,
         retryAfter: _retryAfter,
@@ -1076,6 +1081,10 @@ final class NetworkFailure extends AppFailure implements ZorphyUnionBase {
       map['vendorCode'] = _vendorCode;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return true;
   }
 
   static ZorphyBoundaryResult<NetworkFailure> fromJson(
@@ -1229,7 +1238,7 @@ final class RateLimitFailure extends AppFailure implements ZorphyUnionBase {
   const RateLimitFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = true,
     this.code,
     this.retryAfter,
     this.scope,
@@ -1365,11 +1374,14 @@ final class RateLimitFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -1399,7 +1411,9 @@ final class RateLimitFailure extends AppFailure implements ZorphyUnionBase {
       RateLimitFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
         retryAfter: _retryAfter,
         scope: _scope,
@@ -1433,6 +1447,10 @@ final class RateLimitFailure extends AppFailure implements ZorphyUnionBase {
       map['scope'] = _scope;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return true;
   }
 
   static ZorphyBoundaryResult<RateLimitFailure> fromJson(
@@ -1553,7 +1571,7 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
   const TimeoutFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = true,
     this.code,
   });
 
@@ -1674,11 +1692,14 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -1694,7 +1715,9 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
       TimeoutFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -1718,6 +1741,10 @@ final class TimeoutFailure extends AppFailure implements ZorphyUnionBase {
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return true;
   }
 
   static ZorphyBoundaryResult<TimeoutFailure> fromJson(
@@ -1820,7 +1847,7 @@ final class BoundaryViolationFailure extends AppFailure
   BoundaryViolationFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
     required List<FieldViolation> violations,
   }) : violations = List<FieldViolation>.of(violations);
@@ -1978,11 +2005,14 @@ final class BoundaryViolationFailure extends AppFailure
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -1999,7 +2029,9 @@ final class BoundaryViolationFailure extends AppFailure
         message: _message!,
         violations: _violations!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -2024,6 +2056,10 @@ final class BoundaryViolationFailure extends AppFailure
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<BoundaryViolationFailure> fromJson(
@@ -2138,7 +2174,7 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
   const CancelledFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
   });
 
@@ -2259,11 +2295,14 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -2279,7 +2318,9 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
       CancelledFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -2303,6 +2344,10 @@ final class CancelledFailure extends AppFailure implements ZorphyUnionBase {
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<CancelledFailure> fromJson(
@@ -2406,7 +2451,7 @@ final class CompositeAbortFailure extends AppFailure
   CompositeAbortFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
     required List<AppFailure> failures,
     required this.attemptedCompensations,
@@ -2550,11 +2595,14 @@ final class CompositeAbortFailure extends AppFailure
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -2608,7 +2656,9 @@ final class CompositeAbortFailure extends AppFailure
       CompositeAbortFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
         failures: _failures!,
         attemptedCompensations: _attemptedCompensations!,
@@ -2638,6 +2688,10 @@ final class CompositeAbortFailure extends AppFailure
         .toList();
     map['attemptedCompensations'] = this.attemptedCompensations;
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<CompositeAbortFailure> fromJson(
@@ -2764,7 +2818,7 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
   const ConflictFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = true,
     this.code,
   });
 
@@ -2885,11 +2939,14 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -2905,7 +2962,9 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
       ConflictFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -2929,6 +2988,10 @@ final class ConflictFailure extends AppFailure implements ZorphyUnionBase {
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return true;
   }
 
   static ZorphyBoundaryResult<ConflictFailure> fromJson(
@@ -3029,7 +3092,7 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
   const NotFoundFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
   });
 
@@ -3150,11 +3213,14 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -3170,7 +3236,9 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
       NotFoundFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -3194,6 +3262,10 @@ final class NotFoundFailure extends AppFailure implements ZorphyUnionBase {
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<NotFoundFailure> fromJson(
@@ -3294,7 +3366,7 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
   const PolicyDeniedFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
   });
 
@@ -3416,11 +3488,14 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -3436,7 +3511,9 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
       PolicyDeniedFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -3460,6 +3537,10 @@ final class PolicyDeniedFailure extends AppFailure implements ZorphyUnionBase {
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<PolicyDeniedFailure> fromJson(
@@ -3564,7 +3645,7 @@ final class UnauthenticatedFailure extends AppFailure
   const UnauthenticatedFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
     this.provider,
     this.renewalHint,
@@ -3708,11 +3789,14 @@ final class UnauthenticatedFailure extends AppFailure
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -3746,7 +3830,9 @@ final class UnauthenticatedFailure extends AppFailure
       UnauthenticatedFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
         provider: _provider,
         renewalHint: _renewalHint,
@@ -3780,6 +3866,10 @@ final class UnauthenticatedFailure extends AppFailure
       map['renewalHint'] = _renewalHint;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<UnauthenticatedFailure> fromJson(
@@ -3903,7 +3993,7 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
   const StorageFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = true,
     this.code,
   });
 
@@ -4024,11 +4114,14 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -4044,7 +4137,9 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
       StorageFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -4068,6 +4163,10 @@ final class StorageFailure extends AppFailure implements ZorphyUnionBase {
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return true;
   }
 
   static ZorphyBoundaryResult<StorageFailure> fromJson(
@@ -4168,7 +4267,7 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
   const UnexpectedFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
   });
 
@@ -4289,11 +4388,14 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -4309,7 +4411,9 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
       UnexpectedFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -4333,6 +4437,10 @@ final class UnexpectedFailure extends AppFailure implements ZorphyUnionBase {
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<UnexpectedFailure> fromJson(
@@ -4434,7 +4542,7 @@ final class SyncCursorRejectedFailure extends AppFailure
   const SyncCursorRejectedFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = false,
     this.code,
   });
 
@@ -4557,11 +4665,14 @@ final class SyncCursorRejectedFailure extends AppFailure
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -4577,7 +4688,9 @@ final class SyncCursorRejectedFailure extends AppFailure
       SyncCursorRejectedFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
       ),
     );
@@ -4601,6 +4714,10 @@ final class SyncCursorRejectedFailure extends AppFailure
       map['code'] = _code;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return false;
   }
 
   static ZorphyBoundaryResult<SyncCursorRejectedFailure> fromJson(
@@ -4706,7 +4823,7 @@ final class InterruptedFailure extends AppFailure implements ZorphyValueBase {
   InterruptedFailure.fromTrusted({
     required this.message,
     this.traceId,
-    required this.isRetryable,
+    this.isRetryable = true,
     this.code,
     this.requestId,
     Map<String, Object?>? partialOutput,
@@ -4850,11 +4967,14 @@ final class InterruptedFailure extends AppFailure implements ZorphyValueBase {
       _traceId = _boundaryAs<String>(raw_traceId, traceIdPointer, violations);
     }
     final Object? raw_isRetryable = rawMap['isRetryable'];
-    final bool? _isRetryable = _boundaryAs<bool>(
-      raw_isRetryable,
-      isRetryablePointer,
-      violations,
-    );
+    bool? _isRetryable;
+    if (rawMap.containsKey('isRetryable')) {
+      _isRetryable = _boundaryAs<bool>(
+        raw_isRetryable,
+        isRetryablePointer,
+        violations,
+      );
+    }
     final Object? raw_code = rawMap['code'];
     String? _code;
     if (raw_code != null) {
@@ -4910,7 +5030,9 @@ final class InterruptedFailure extends AppFailure implements ZorphyValueBase {
       InterruptedFailure.fromTrusted(
         message: _message!,
         traceId: _traceId,
-        isRetryable: _isRetryable!,
+        isRetryable: rawMap.containsKey('isRetryable')
+            ? _isRetryable!
+            : _zorphyDefault_isRetryable(),
         code: _code,
         requestId: _requestId,
         partialOutput: _partialOutput,
@@ -4944,6 +5066,10 @@ final class InterruptedFailure extends AppFailure implements ZorphyValueBase {
       map['partialOutput'] = _partialOutput;
     }
     return map;
+  }
+
+  static bool _zorphyDefault_isRetryable() {
+    return true;
   }
 
   static ZorphyBoundaryResult<InterruptedFailure> fromJson(

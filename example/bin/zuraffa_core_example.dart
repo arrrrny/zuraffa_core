@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:zuraffa_core/testing.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -869,7 +870,7 @@ void _featureStateAndAsyncSlice() {
   final wire = AsyncSlice.ready(
     data: 7,
     isRefreshing: true,
-  ).toWire(codec: codec);
+  ).toWireWith(codec: codec);
   final back = asyncSliceFromWire<int>(wire, codec: codec);
   _check(back is BoundaryOk<AsyncSlice<int>>, 'slice wire round-trip');
 

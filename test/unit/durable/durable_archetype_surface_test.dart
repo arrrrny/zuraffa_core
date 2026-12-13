@@ -40,6 +40,7 @@ final class _Archetype {
     required this.wireOf,
     required this.decode,
     required this.requiredPointers,
+    this.defaultedPointers = const <String, Object?>{},
     required this.invalidByPointer,
     required this.toWireOf,
     required this.copyWithNoArgs,
@@ -82,6 +83,15 @@ final class _Archetype {
 
   /// Pointers a decode must reject when the key is absent.
   final List<String> requiredPointers;
+
+  /// Pointer -> the default the archetype DECLARES for that field, so an
+  /// absent key decodes to it instead of violating.
+  ///
+  /// zorphy >= 3.6.2 keeps a declared constructor default through the wire
+  /// decode (#1018/#1022), so these pointers are deliberately NOT in
+  /// [requiredPointers]: the contract is "absent takes the declared default",
+  /// and this table is what pins that value per field.
+  final Map<String, Object?> defaultedPointers;
 
   /// Pointer -> a value of the wrong type for that field.
   final Map<String, Object?> invalidByPointer;
@@ -134,11 +144,21 @@ void _runArchetype(_Archetype spec) {
       // Re-encoding a decoded record reproduces the wire map exactly.
       expect(spec.toWireOf(wire), wire);
       expect(spec.copyWithNoArgs().toString(), startsWith('${spec.label}('));
-      // Nullable fields are only emitted when they carry a value.
+      // Nullable fields are only emitted when they carry a value; a field with
+      // a declared default is always emitted (it decodes to that default).
       final absent = Map<String, Object?>.of(wire)
         ..removeWhere((key, _) => !spec.requiredPointers.contains('/$key'));
       expect(spec.decode(absent).isOk, isTrue);
-      expect(spec.toWireOf(absent).keys, everyElement(isIn(absent.keys)));
+      expect(
+        spec.toWireOf(absent).keys,
+        everyElement(
+          isIn({
+            ...absent.keys,
+            for (final pointer in spec.defaultedPointers.keys)
+              pointer.substring(1),
+          }),
+        ),
+      );
     });
 
     test('a missing required field reports its pointer as null', () {
@@ -148,6 +168,24 @@ void _runArchetype(_Archetype spec) {
         );
         expect(v.path, pointer, reason: pointer);
         expect(v.actual, 'null', reason: pointer);
+      }
+    });
+
+    test('a declared default is what an absent key decodes to', () {
+      for (final entry in spec.defaultedPointers.entries) {
+        final pointer = entry.key;
+        final absent = Map<String, Object?>.of(spec.wireOf(0))
+          ..remove(pointer.substring(1));
+        expect(
+          spec.decode(absent).isOk,
+          isTrue,
+          reason: '$pointer is defaulted, so its absence is legal',
+        );
+        expect(
+          spec.toWireOf(absent)[pointer.substring(1)],
+          entry.value,
+          reason: '$pointer keeps the default it declares',
+        );
       }
     });
 
@@ -411,10 +449,12 @@ void main() {
         '/initialWireInput',
         '/ownerId',
         '/leaseExpiresAtMillis',
-        '/attemptCount',
-        '/createdAtMillis',
-        '/updatedAtMillis',
       ],
+      defaultedPointers: const {
+        '/attemptCount': 0,
+        '/createdAtMillis': 0,
+        '/updatedAtMillis': 0,
+      },
       invalidByPointer: const {
         '/taskId': 1,
         '/taskName': 1,
@@ -575,8 +615,8 @@ void main() {
         '/requestId',
         '/patchWire',
         '/createdAtMillis',
-        '/attemptCount',
       ],
+      defaultedPointers: const {'/attemptCount': 0},
       invalidByPointer: const {
         '/entryId': 1,
         '/entityType': 1,
@@ -648,10 +688,12 @@ void main() {
         '/sequence',
         '/intentName',
         '/intentDigest',
-        '/wirePayload',
-        '/replaySafe',
         '/status',
       ],
+      defaultedPointers: const {
+        '/wirePayload': <String, Object?>{},
+        '/replaySafe': false,
+      },
       invalidByPointer: const {
         '/sequence': 'x',
         '/intentName': 1,

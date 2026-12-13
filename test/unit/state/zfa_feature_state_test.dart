@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../store/fixtures.dart';
 import '../../support/single_key_descriptor_doubles.dart';
+import '../../support/zorphy_polymorphic_doubles.dart';
 
 /// A [ZorphyPatch] double over [Product] whose [compose] actually merges the two
 /// field maps. The shared [ProductPatch.compose] returns `next` unconditionally,
@@ -50,7 +51,9 @@ final class _MergingProductPatch implements ZorphyPatch<Product> {
 /// A test-only entity whose principal key is an arbitrary [Object]. It pins the
 /// raw-key invariant: an int key `1` and a String key `'1'` must NOT collide
 /// (ZFC-010 review finding 🟠) — the bug a `.toString()` key produced.
-final class _ObjectKeyed implements ZorphyEntityBase<Object> {
+final class _ObjectKeyed
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<Object> {
   const _ObjectKeyed(this.key);
 
   final Object key;

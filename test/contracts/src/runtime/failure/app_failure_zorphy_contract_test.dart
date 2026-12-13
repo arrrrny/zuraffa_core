@@ -324,8 +324,8 @@ void main() {
       expect(cleared6.requestUri, isNull);
       expect(cleared6 != updated6, isTrue);
       expect(cleared6, isNot(equals(updated6)));
-      final updated7 = baseline.copyWith(reason: NetworkFailureReason?.tls);
-      expect(updated7.reason, equals(NetworkFailureReason?.tls));
+      final updated7 = baseline.copyWith(reason: NetworkFailureReason.tls);
+      expect(updated7.reason, equals(NetworkFailureReason.tls));
       expect(updated7, isNot(equals(baseline)));
       expect(baseline, isNot(equals(updated7)));
       expect(updated7 != baseline, isTrue);
@@ -3613,8 +3613,8 @@ void main() {
       expect(cleared6.requestUri, isNull);
       expect(cleared6 != updated6, isTrue);
       expect(cleared6, isNot(equals(updated6)));
-      final updated7 = baseline.copyWith(reason: NetworkFailureReason?.tls);
-      expect(updated7.reason, equals(NetworkFailureReason?.tls));
+      final updated7 = baseline.copyWith(reason: NetworkFailureReason.tls);
+      expect(updated7.reason, equals(NetworkFailureReason.tls));
       expect(updated7, isNot(equals(baseline)));
       expect(baseline, isNot(equals(updated7)));
       expect(updated7 != baseline, isTrue);

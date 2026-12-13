@@ -47,11 +47,11 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     required this.leaseExpiresAtMillis,
     this.parentId,
     this.childKey,
-    required this.attemptCount,
+    this.attemptCount = 0,
     this.nextAttemptAtMillis,
     Map<String, Object?>? lastFailure,
-    required this.createdAtMillis,
-    required this.updatedAtMillis,
+    this.createdAtMillis = 0,
+    this.updatedAtMillis = 0,
   }) : initialWireInput = Map<String, Object?>.of(initialWireInput),
        lastFailure = lastFailure == null
            ? null
@@ -320,11 +320,14 @@ final class ZfaTaskRecord implements ZorphyValueBase {
       );
     }
     final Object? raw_attemptCount = rawMap['attemptCount'];
-    final int? _attemptCount = _boundaryAs<int>(
-      raw_attemptCount,
-      attemptCountPointer,
-      violations,
-    );
+    int? _attemptCount;
+    if (rawMap.containsKey('attemptCount')) {
+      _attemptCount = _boundaryAs<int>(
+        raw_attemptCount,
+        attemptCountPointer,
+        violations,
+      );
+    }
     final Object? raw_nextAttemptAtMillis = rawMap['nextAttemptAtMillis'];
     int? _nextAttemptAtMillis;
     if (raw_nextAttemptAtMillis != null) {
@@ -366,17 +369,23 @@ final class ZfaTaskRecord implements ZorphyValueBase {
       }
     }
     final Object? raw_createdAtMillis = rawMap['createdAtMillis'];
-    final int? _createdAtMillis = _boundaryAs<int>(
-      raw_createdAtMillis,
-      createdAtMillisPointer,
-      violations,
-    );
+    int? _createdAtMillis;
+    if (rawMap.containsKey('createdAtMillis')) {
+      _createdAtMillis = _boundaryAs<int>(
+        raw_createdAtMillis,
+        createdAtMillisPointer,
+        violations,
+      );
+    }
     final Object? raw_updatedAtMillis = rawMap['updatedAtMillis'];
-    final int? _updatedAtMillis = _boundaryAs<int>(
-      raw_updatedAtMillis,
-      updatedAtMillisPointer,
-      violations,
-    );
+    int? _updatedAtMillis;
+    if (rawMap.containsKey('updatedAtMillis')) {
+      _updatedAtMillis = _boundaryAs<int>(
+        raw_updatedAtMillis,
+        updatedAtMillisPointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaTaskRecord>(
         targetType: 'ZfaTaskRecord',
@@ -394,11 +403,17 @@ final class ZfaTaskRecord implements ZorphyValueBase {
         leaseExpiresAtMillis: _leaseExpiresAtMillis!,
         parentId: _parentId,
         childKey: _childKey,
-        attemptCount: _attemptCount!,
+        attemptCount: rawMap.containsKey('attemptCount')
+            ? _attemptCount!
+            : _zorphyDefault_attemptCount(),
         nextAttemptAtMillis: _nextAttemptAtMillis,
         lastFailure: _lastFailure,
-        createdAtMillis: _createdAtMillis!,
-        updatedAtMillis: _updatedAtMillis!,
+        createdAtMillis: rawMap.containsKey('createdAtMillis')
+            ? _createdAtMillis!
+            : _zorphyDefault_createdAtMillis(),
+        updatedAtMillis: rawMap.containsKey('updatedAtMillis')
+            ? _updatedAtMillis!
+            : _zorphyDefault_updatedAtMillis(),
       ),
     );
   }
@@ -437,6 +452,18 @@ final class ZfaTaskRecord implements ZorphyValueBase {
     map['createdAtMillis'] = this.createdAtMillis;
     map['updatedAtMillis'] = this.updatedAtMillis;
     return map;
+  }
+
+  static int _zorphyDefault_attemptCount() {
+    return 0;
+  }
+
+  static int _zorphyDefault_createdAtMillis() {
+    return 0;
+  }
+
+  static int _zorphyDefault_updatedAtMillis() {
+    return 0;
   }
 
   static ZorphyBoundaryResult<ZfaTaskRecord> fromJson(

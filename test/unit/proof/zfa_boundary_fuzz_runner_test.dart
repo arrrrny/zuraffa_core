@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../store/fixtures.dart';
 import '../../support/single_key_descriptor_doubles.dart';
+import '../../support/zorphy_polymorphic_doubles.dart';
 
 void main() {
   group('ZfaBoundaryFuzzRunner', () {
@@ -271,7 +272,9 @@ final class _LeakyDescriptor
 ///
 /// Its `meta` field holds a `Map<String, Object?>`, so `{}` is a *valid* wire
 /// value for it — the case the old fixed `{}` sentinel misclassified as a leak.
-final class Bundle implements ZorphyEntityBase<String> {
+final class Bundle
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Bundle({required this.id, required this.meta});
 
   final String id;
@@ -296,7 +299,9 @@ final class Bundle implements ZorphyEntityBase<String> {
 /// Its `body` field holds a `String?`, so a corpus seed may carry `null` for it
 /// — the case where `_wrongTypeFor` has no runtime type to derive from and must
 /// use its catch-all sentinel.
-final class Note implements ZorphyEntityBase<String> {
+final class Note
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Note({required this.id, required this.body});
 
   final String id;
@@ -569,7 +574,9 @@ final class BundleDescriptor
 ///
 /// Its `count` (num) and `flag` (bool) fields let a test pin the exact
 /// wrong-type sentinel strings `_wrongTypeFor` derives for those kinds.
-final class Reading implements ZorphyEntityBase<String> {
+final class Reading
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Reading({required this.id, required this.count, required this.flag});
 
   final String id;

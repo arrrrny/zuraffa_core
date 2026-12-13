@@ -42,10 +42,21 @@ final class _Entity {
 }
 
 // A replay-safe intent the `controller` emitter would generate for the feature.
+// zorphy_annotation 3.7.0 declares two members on the intent base — the
+// canonical digest (`ZorphyIntentBase`) and the wire form it inherits from
+// `ZorphyPolymorphicBase`/`ZorphyWireEncodable` — so an emitted intent carries
+// both or it is abstract-by-missing-member.
 final class _EntityIntent implements ZorphyIntentBase {
   const _EntityIntent(this.id);
 
   final String id;
+
+  @override
+  String intentDigest() => 'entity:\$id';
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
 }
 
 // A concrete controller the `controller` emitter generates: it implements the
