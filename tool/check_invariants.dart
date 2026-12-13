@@ -57,35 +57,16 @@ void main() {
 /// hand-written codec cannot hide in an allowlisted file: every other class in
 /// that file is still scanned and still fails. Each value names the tracking
 /// issue and the date the exception was recorded.
+///
+/// Empty on purpose (zuraffa_core#325): every offender from the original #77
+/// audit is resolved. `ZfaPluginContract` became a `@ZorphyValue` archetype
+/// (#322), `PatchDraft` is a behaviour-only type that no longer declares a
+/// codec, and the remaining entries were stale exemptions for classes the scan
+/// no longer flags. A new entry here is a regression that needs its own
+/// tracking issue.
 const Map<({String path, String className}), ({int issue, String date})>
 zfa010AllowlistEntries =
-    <({String path, String className}), ({int issue, String date})>{
-      (
-        path: 'lib/src/runtime/state/zfa_feature_state.dart',
-        className: 'ZfaFeatureState',
-      ): (
-        issue: 77,
-        date: '2026-12-05',
-      ),
-      (
-        path: 'lib/src/runtime/state/zfa_feature_state.dart',
-        className: 'PatchDraft',
-      ): (
-        issue: 77,
-        date: '2026-12-05',
-      ),
-      (path: 'lib/src/runtime/link/zfa_link.dart', className: 'ZfaLink'): (
-        issue: 77,
-        date: '2026-12-05',
-      ),
-      (
-        path: 'lib/src/durable/sync/zfa_sync_outbox.dart',
-        className: 'ZfaDecodedOutboxMutation',
-      ): (
-        issue: 77,
-        date: '2026-12-05',
-      ),
-    };
+    <({String path, String className}), ({int issue, String date})>{};
 
 /// The allowlisted paths, as a set — the whole-file exemption the unit tests
 /// drive directly. The package gate uses the per-class entries above.

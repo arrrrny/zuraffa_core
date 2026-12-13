@@ -164,16 +164,11 @@ class Grandfathered {
       expect(violations, isEmpty);
     });
 
-    test('the default allowlist carries the remaining #77 offenders', () {
-      expect(
-        zfa010Allowlist,
-        contains('lib/src/runtime/state/zfa_feature_state.dart'),
-      );
-      expect(zfa010Allowlist, contains('lib/src/runtime/link/zfa_link.dart'));
-      expect(
-        zfa010Allowlist,
-        contains('lib/src/durable/sync/zfa_sync_outbox.dart'),
-      );
+    test('the default allowlist is empty: no #77 offender remains', () {
+      // zuraffa_core#325: every original offender is resolved, so a new
+      // exemption is a regression, not a grandfather clause.
+      expect(zfa010Allowlist, isEmpty);
+      expect(zfa010AllowlistEntries, isEmpty);
     });
 
     test('checkDirectory flags a hand-rolled codec fixture under lib/', () {

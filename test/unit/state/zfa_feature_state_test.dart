@@ -319,7 +319,7 @@ void main() {
       final draft = PatchDraft<Product>();
       expect(draft.isEmpty, isTrue);
       expect(draft.patch, isNull);
-      expect(draft.toWire(), <String, Object?>{});
+      expect(draft.patch?.toWire(), isNull);
     });
 
     test('wraps a patch and renders its wire form', () {
@@ -327,7 +327,7 @@ void main() {
         initial: const ProductPatch(<String, Object?>{'name': 'New'}),
       );
       expect(draft.isEmpty, isFalse);
-      expect(draft.toWire(), <String, Object?>{'name': 'New'});
+      expect(draft.patch?.toWire(), <String, Object?>{'name': 'New'});
     });
 
     test('merge composes a patch onto the draft', () {
@@ -339,9 +339,12 @@ void main() {
       );
       // Both the current and the next patch survive the compose — the test
       // fails if `merge` drops the current patch.
-      expect(merged.toWire(), <String, Object?>{'name': 'New', 'price': 19.99});
+      expect(merged.patch?.toWire(), <String, Object?>{
+        'name': 'New',
+        'price': 19.99,
+      });
       // The original draft is untouched (value semantics).
-      expect(draft.toWire(), <String, Object?>{'name': 'New'});
+      expect(draft.patch?.toWire(), <String, Object?>{'name': 'New'});
     });
 
     test('merge onto an empty draft adopts the patch', () {
@@ -349,7 +352,7 @@ void main() {
       final merged = draft.merge(
         const ProductPatch(<String, Object?>{'name': 'Solo'}),
       );
-      expect(merged.toWire(), <String, Object?>{'name': 'Solo'});
+      expect(merged.patch?.toWire(), <String, Object?>{'name': 'Solo'});
     });
   });
 }
