@@ -1,8 +1,5 @@
 import 'package:test/test.dart';
-// 3.3.4's deprecated scalar shim collides with core's fail-closed
-// ZfaDescriptorPrincipalKey; this suite pins core's own.
-import 'package:zorphy_annotation/zorphy_annotation.dart'
-    hide ZorphyScalarKeyAccess;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../support/single_key_descriptor_doubles.dart';

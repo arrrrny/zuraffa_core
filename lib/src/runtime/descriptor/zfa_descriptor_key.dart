@@ -16,14 +16,15 @@ import '../failure/app_failure.dart';
 /// identity is byte-identical to the generated `principalKeyOf`: the one
 /// encoded entry's value.
 ///
-/// **The names carry a `zfa` prefix because `zorphy_annotation` 3.3.4 ships its
-/// own `ZorphyScalarKeyAccess` shim with the unprefixed pair on this same
+/// **The names carry a `zfa` prefix because `zorphy_annotation` up to 3.8.x shipped
+/// its own `ZorphyScalarKeyAccess` shim with the unprefixed pair on this same
 /// interface.** Two extensions contributing the same member to the same
 /// on-type make every call site ambiguous (17 analyzer errors when 3.3.4 met
 /// this file). They are not interchangeable either: the shim THROWS
 /// `UnsupportedError` on a composite identity, while core's store is
 /// composite-safe, so core cannot adopt the shim's members and must name its
-/// own distinctly.
+/// own distinctly. The shim itself was removed in 3.9.0 (#1027); the prefix stays
+/// because renaming public extensions is a break with no benefit.
 extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase>
     on ZorphyEntityDescriptor<T> {
   /// The first identity component — the field a single-key descriptor names

@@ -54,10 +54,7 @@ export '../../runtime/descriptor/zfa_descriptor_key.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
-// 3.3.4's deprecated scalar shim collides with core's fail-closed
-// ZfaDescriptorPrincipalKey; core keeps its own.
-import 'package:zorphy_annotation/zorphy_annotation.dart'
-    hide ZorphyScalarKeyAccess;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/descriptor/zfa_descriptor_key.dart';
 import '../../runtime/failure/app_failure.dart';

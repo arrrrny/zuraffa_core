@@ -1,3 +1,19 @@
+## [8.0.0-dev.40] - 2026-12-14
+
+### Changed
+
+- **Adopted the `zorphy` 3.9.0 line (#1027).** The floors move to
+  `zorphy_annotation: ^3.9.0` and `zorphy: ^3.9.0`. Two 3.9.0 removals reached
+  this package, both resolved here rather than papered over:
+  - the deprecated `ZorphyScalarKeyAccess` shim is gone, so the six stale
+    `hide ZorphyScalarKeyAccess` combinators are deleted. They were guarding a
+    name that no longer exists, and `--fatal-infos` reported each as
+    `undefined_hidden_name`.
+  - `intentDigest()` is no longer a member of the `ZorphyIntentBase` marker — it
+    is the opt-in `ZorphyIntentDigestible` capability (zorphy #1041), so the
+    `ZorphyIntentDoubles` fixture now declares that capability and its
+    `@override` is valid again.
+
 ## [8.0.0-dev.39] - 2026-12-13
 
 ### Changed (breaking)

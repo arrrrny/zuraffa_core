@@ -549,18 +549,18 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: "13c6105c458080845b104c73e0bc68ba076b1cb8861eaa8101cc5d19570144d0"
+      sha256: ed3ef589a60f8726976fb5d1c87e075f713251847c98246be7bca43486b64874
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.1"
+    version: "3.9.0"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "045e73b37d9bb2ff13f33beb95f104b41b9d4d91efccc01cd756ee7dd3225227"
+      sha256: "18170ddc37fce3cc4ec86e90dd3ef84e65396ca3ec0b5bc39dd581c16e970009"
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.1"
+    version: "3.9.0"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
