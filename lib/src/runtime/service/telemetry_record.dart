@@ -33,10 +33,10 @@ class $TelemetryRecord {
   /// The severity band of the event.
   final TelemetrySeverity severity;
 
-  /// Structured, wire-safe attributes attached to the event.
+  /// Structured attributes attached to the event.
   ///
-  /// Values must be JSON-encodable: the generated wire codec round-trips this
-  /// map through JSON, so a value it cannot encode fails at the boundary.
+  /// Every value must be JSON-encodable (`null`, `bool`, `num`, `String`, or
+  /// a `List`/`Map` of those) so the generated wire codec can round-trip it.
   final Map<String, Object?> attributes;
 
   /// The trace identity of the context that produced the event.
