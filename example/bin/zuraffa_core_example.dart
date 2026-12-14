@@ -1341,9 +1341,11 @@ Future<void> _wal() async {
     },
     useCase: const LoadPriceUseCase(),
   );
-  final ok = await supervisor.dispatch('LoadPriceIntent', <String, Object?>{
-    'sku': 'SKU-1',
-  }, ZfaContext.root());
+  final ok = await supervisor.dispatch(
+    'LoadPriceIntent',
+    LoadPriceIntent(sku: 'SKU-1').toWire(),
+    ZfaContext.root(),
+  );
   _check(ok is Ok<Object?, AppFailure>, 'supervisor ok');
   _check(
     (await supervisor.journal.readUncommitted()).isEmpty,
@@ -1363,7 +1365,7 @@ Future<void> _wal() async {
   // registered use case runs the journaled wire payload.
   await supervisor.journal.appendWire(
     intentName: 'LoadPriceIntent',
-    wirePayload: <String, Object?>{'sku': 'SKU-2'},
+    wirePayload: LoadPriceIntent(sku: 'SKU-2').toWire(),
     replaySafe: true,
   );
   final recovered = await supervisor.recover(ZfaContext.root());
