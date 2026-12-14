@@ -95,6 +95,7 @@
     <file>lib/src/runtime/route/zfa_route_params.dart</file>
     <file>lib/src/runtime/route/zfa_route_state.dart</file>
     <file>lib/src/runtime/route/zfa_navigation_port.dart</file>
+    <file>lib/src/runtime/service/telemetry_record.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
@@ -114,6 +115,7 @@
     <file>lib/src/testing/conformance/task_suite.dart</file>
     <file>lib/src/testing/mock_scenario_policy.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
+    <file>lib/src/testing/telemetry_sink_providers.dart</file>
     <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
   </files>

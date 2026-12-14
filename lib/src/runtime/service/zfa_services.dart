@@ -9,9 +9,11 @@
 library;
 
 import '../context/cancellation_token.dart';
+import '../context/zfa_context.dart';
 import '../failure/app_failure.dart';
 import '../failure/result.dart';
 import '../signals/zfa_signals.dart';
+import 'telemetry_record.dart';
 
 /// A monotonic time source and a cancellable sleep (ZFC-020).
 ///
@@ -110,4 +112,24 @@ abstract class KeyValueStore {
 
   /// Observes the value stored under [key].
   ZfaSignal<Object?> watch(String key);
+}
+
+/// A typed telemetry event sink (ZFC-020).
+///
+/// Distinct from `TelemetryMiddleware`, which taps one pipeline pass with bare
+/// string events: this is the service port a host backs with its telemetry
+/// backend. [record] accepts one structured [TelemetryRecord]; [flush] drains
+/// whatever the provider buffers and answers a typed outcome.
+///
+/// [flush] observes [context]: a cancelled token, an elapsed deadline or an
+/// exhausted budget answers `Err` with the context's typed [AppFailure] (the
+/// same ordered probe as [ZfaContext.abortFailure]) instead of throwing, so a
+/// caller never sees a raw exception across this boundary (AGENTS.md rule 4).
+abstract class TelemetrySinkService {
+  /// Accepts one structured event.
+  void record(TelemetryRecord record);
+
+  /// Drains buffered events, observing [context]'s cancellation, deadline and
+  /// budget.
+  Future<Result<void, AppFailure>> flush({required ZfaContext context});
 }
