@@ -128,7 +128,7 @@ void main() {
       final cancelled = ZfaContext.root(
         cancellation: CancellationToken()..cancel(),
       );
-      expect((await sink.flush(context: cancelled)).isOk, isTrue);
+      expect((await sink.flush(context: cancelled)).isErr, isTrue);
       expect(sink.lastContext, same(cancelled));
     });
   });
@@ -263,7 +263,10 @@ final class _FakeTelemetrySink implements TelemetrySinkService {
   @override
   Future<Result<void, AppFailure>> flush({required ZfaContext context}) async {
     lastContext = context;
-    return Result<void, AppFailure>.ok(null);
+    final failure = context.abortFailure;
+    return failure == null
+        ? Result<void, AppFailure>.ok(null)
+        : Result<void, AppFailure>.err(failure);
   }
 }
 

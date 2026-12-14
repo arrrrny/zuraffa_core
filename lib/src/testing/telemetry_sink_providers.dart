@@ -37,7 +37,7 @@ final class NoopTelemetrySink implements TelemetrySinkService {
 ///
 /// The provider tests and generated mocks assert against: [records] is the
 /// ordered, read-only view of everything [record] accepted, and [flush] leaves
-/// it intact so an assertion can run after the drain.
+/// it intact so an assertion can run after the flush.
 final class RecordingTelemetrySink implements TelemetrySinkService {
   RecordingTelemetrySink();
 

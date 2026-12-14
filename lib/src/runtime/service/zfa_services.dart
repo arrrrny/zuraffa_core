@@ -129,7 +129,12 @@ abstract class TelemetrySinkService {
   /// Accepts one structured event.
   void record(TelemetryRecord record);
 
-  /// Drains buffered events, observing [context]'s cancellation, deadline and
-  /// budget.
+  /// Flushes buffered events, observing [context]'s cancellation, deadline
+  /// and budget.
+  ///
+  /// Draining is provider-specific: a sink with no buffer has nothing to
+  /// drain, and a recording provider may keep its evidence for assertions.
+  /// What every provider owes the caller is the context's typed failure
+  /// rather than a thrown exception.
   Future<Result<void, AppFailure>> flush({required ZfaContext context});
 }
