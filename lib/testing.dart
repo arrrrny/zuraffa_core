@@ -19,6 +19,8 @@ export 'src/runtime/proof/zfa_proof_suite.dart';
 export 'src/runtime/proof/zfa_wire_boundary_proof.dart';
 export 'src/runtime/proof/zfa_world_differential_gate.dart';
 export 'src/testing/mock_scenario_policy.dart';
+export 'src/testing/telemetry_sink_providers.dart'
+    show NoopTelemetrySink, RecordingTelemetrySink;
 export 'src/testing/storage_conformance_suites.dart'
     show
         ZfaConformanceExpectEqualFn,

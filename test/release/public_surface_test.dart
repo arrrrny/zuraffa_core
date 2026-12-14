@@ -521,6 +521,10 @@ void main() {
         ...relocatedTestingSymbols,
         // Scenario-selection policy for generated mock/fake providers and ports.
         'MockScenarioPolicy',
+        // The ZFC-020 telemetry sink providers: the no-op default and the
+        // recording one assertions read.
+        'NoopTelemetrySink',
+        'RecordingTelemetrySink',
         // The shared storage conformance suites.
         'ZfaConformanceExpectEqualFn',
         'ZfaConformanceFailFn',
@@ -622,6 +626,8 @@ void main() {
       expect(testing.ZfaWireBoundaryProof, isNotNull);
       expect(testing.FaultInjectingStoreAdapter, isNotNull);
       expect(testing.MockScenarioPolicy, isNotNull);
+      expect(testing.NoopTelemetrySink, isNotNull);
+      expect(testing.RecordingTelemetrySink, isNotNull);
 
       // `ZfaSignalLeakDetector` is consumed by `zuraffa_flutter` under
       // `kDebugMode` / `assert` without a testing-barrel import, so it is
@@ -1118,6 +1124,11 @@ void main() {
         expect(IdempotencyOwnerService, isNotNull);
         expect(SchedulerService, isNotNull);
         expect(KeyValueStore, isNotNull);
+        // ZFC-020 telemetry sink: the typed event port, its record value and
+        // the severity vocabulary, distinct from TelemetryMiddleware.
+        expect(TelemetrySinkService, isNotNull);
+        expect(TelemetryRecord, isNotNull);
+        expect(TelemetrySeverity.values, hasLength(4));
         expect(ZfaCancellation, isNotNull);
         const misuse = ZfaMisuseError('m', fixHint: 'f');
         expect(misuse, isA<Exception>());

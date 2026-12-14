@@ -108,6 +108,31 @@ void main() {
     });
   });
 
+  group('TelemetrySinkService', () {
+    test('record / flush are the contract surface', () async {
+      final sink = _FakeTelemetrySink();
+      final record = TelemetryRecord.fromTrusted(
+        name: 'http.request',
+        timestamp: _epoch,
+        severity: TelemetrySeverity.info,
+        attributes: <String, Object?>{'status': 200},
+        traceId: 'trace-1',
+      );
+      sink.record(record);
+      expect(sink.recorded, <TelemetryRecord>[record]);
+
+      final live = ZfaContext.root();
+      expect((await sink.flush(context: live)).isOk, isTrue);
+      expect(sink.lastContext, same(live));
+
+      final cancelled = ZfaContext.root(
+        cancellation: CancellationToken()..cancel(),
+      );
+      expect((await sink.flush(context: cancelled)).isOk, isTrue);
+      expect(sink.lastContext, same(cancelled));
+    });
+  });
+
   group('KeyValueStore', () {
     test('read / write / watch are the contract surface', () async {
       final store = _FakeKeyValueStore();
@@ -226,6 +251,20 @@ final class _FakeScheduler implements SchedulerService {
 
   @override
   Stream<DateTime> tick(Duration period) => Stream<DateTime>.value(_epoch);
+}
+
+final class _FakeTelemetrySink implements TelemetrySinkService {
+  final List<TelemetryRecord> recorded = <TelemetryRecord>[];
+  ZfaContext? lastContext;
+
+  @override
+  void record(TelemetryRecord record) => recorded.add(record);
+
+  @override
+  Future<Result<void, AppFailure>> flush({required ZfaContext context}) async {
+    lastContext = context;
+    return Result<void, AppFailure>.ok(null);
+  }
 }
 
 final class _FakeKeyValueStore implements KeyValueStore {
