@@ -118,8 +118,8 @@ abstract class KeyValueStore {
 ///
 /// Distinct from `TelemetryMiddleware`, which taps one pipeline pass with bare
 /// string events: this is the service port a host backs with its telemetry
-/// backend. [record] accepts one structured [TelemetryRecord]; [flush] drains
-/// whatever the provider buffers and answers a typed outcome.
+/// backend. [record] accepts one structured [TelemetryRecord]; [flush] hands
+/// off whatever the provider buffers and answers a typed outcome.
 ///
 /// [flush] observes [context]: a cancelled token, an elapsed deadline or an
 /// exhausted budget answers `Err` with the context's typed [AppFailure] (the
@@ -129,7 +129,11 @@ abstract class TelemetrySinkService {
   /// Accepts one structured event.
   void record(TelemetryRecord record);
 
-  /// Drains buffered events, observing [context]'s cancellation, deadline and
+  /// Flushes buffered events, observing [context]'s cancellation, deadline and
   /// budget.
+  ///
+  /// What happens to the buffer afterwards is the provider's choice: a
+  /// backend drains it, an inspecting provider may keep it for assertions.
+  /// Only the typed outcome is part of this port's contract.
   Future<Result<void, AppFailure>> flush({required ZfaContext context});
 }

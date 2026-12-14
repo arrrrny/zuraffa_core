@@ -79,7 +79,8 @@ void main() {
       expect(
         sink.records,
         hasLength(1),
-        reason: 'a flush drains the provider, it does not drop the evidence',
+        reason:
+            'a flush leaves the evidence for assertions, it does not drop it',
       );
     });
   });
