@@ -118,8 +118,8 @@ abstract class KeyValueStore {
 ///
 /// Distinct from `TelemetryMiddleware`, which taps one pipeline pass with bare
 /// string events: this is the service port a host backs with its telemetry
-/// backend. [record] accepts one structured [TelemetryRecord]; [flush] drains
-/// whatever the provider buffers and answers a typed outcome.
+/// backend. [record] accepts one structured [TelemetryRecord]; [flush] hands
+/// off whatever the provider buffers and answers a typed outcome.
 ///
 /// [flush] observes [context]: a cancelled token, an elapsed deadline or an
 /// exhausted budget answers `Err` with the context's typed [AppFailure] (the
