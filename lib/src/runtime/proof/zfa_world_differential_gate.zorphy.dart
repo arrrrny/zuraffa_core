@@ -590,8 +590,13 @@ class ZfaDiffReportMockData {
   ZfaDiffReportMockData._();
 
   static ZfaDiffReport single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaDiffReportMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return ZfaDiffReport.fromTrusted(
-      rows: [],
+      rows: [?ZfaDiffRowMockData.maybeSingle(seed: seed, depth: depth + 1)],
       unrehearsedStorms: ['unrehearsedstorms-${seed}'],
       verdict: ZfaDiffVerdict.values[seed % ZfaDiffVerdict.values.length],
     );

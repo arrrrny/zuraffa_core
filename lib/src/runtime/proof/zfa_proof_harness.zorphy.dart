@@ -436,7 +436,16 @@ class ZfaProofReportMockData {
   ZfaProofReportMockData._();
 
   static ZfaProofReport single({int seed = 0, int depth = 0}) {
-    return ZfaProofReport.fromTrusted(mutants: []);
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaProofReportMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return ZfaProofReport.fromTrusted(
+      mutants: [
+        ?ZfaMutantRowMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
+    );
   }
 
   static ZfaProofReport? maybeSingle({int seed = 0, int depth = 0}) {
