@@ -2763,8 +2763,21 @@ class ZfaDiBootstrapDescriptorMockData {
   ZfaDiBootstrapDescriptorMockData._();
 
   static ZfaDiBootstrapDescriptor single({int seed = 0, int depth = 0}) {
-    throw UnsupportedError(
-      'ZfaDiBootstrapDescriptorMockData has no seedable value: singletonPolicy is ZfaSingletonPolicy, which this emitter cannot seed',
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaDiBootstrapDescriptorMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return ZfaDiBootstrapDescriptor.fromTrusted(
+      entrypoint: 'entrypoint-${seed}',
+      singletonPolicy: ZfaSingletonPolicyMockData.single(
+        seed: seed,
+        depth: depth + 1,
+      ),
+      recoveryPolicy: ZfaRecoveryPolicyMockData.single(
+        seed: seed,
+        depth: depth + 1,
+      ),
     );
   }
 
@@ -3753,8 +3766,34 @@ class ZfaLayerSpecMockData {
   ZfaLayerSpecMockData._();
 
   static ZfaLayerSpec single({int seed = 0, int depth = 0}) {
-    throw UnsupportedError(
-      'ZfaLayerSpecMockData has no seedable value: persistence is ZfaPersistenceDescriptor, which this emitter cannot seed',
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaLayerSpecMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return ZfaLayerSpec.fromTrusted(
+      publicExports: ['publicexports-${seed}'],
+      persistence: ZfaPersistenceDescriptorMockData.single(
+        seed: seed,
+        depth: depth + 1,
+      ),
+      capabilities: [
+        ZfaCapabilityDescriptor.values[seed %
+            ZfaCapabilityDescriptor.values.length],
+      ],
+      links: ZfaLinkDescriptor.values[seed % ZfaLinkDescriptor.values.length],
+      diContract: ZfaDiBootstrapDescriptorMockData.single(
+        seed: seed,
+        depth: depth + 1,
+      ),
+      testingContract: ZfaTestingContractMockData.single(
+        seed: seed,
+        depth: depth + 1,
+      ),
+      flutterBridge: ZfaWidgetBridgeDescriptorMockData.single(
+        seed: seed,
+        depth: depth + 1,
+      ),
     );
   }
 

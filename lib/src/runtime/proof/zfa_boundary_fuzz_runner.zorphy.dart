@@ -538,8 +538,14 @@ class ZfaFuzzOutcomeMockData {
   ZfaFuzzOutcomeMockData._();
 
   static ZfaFuzzOutcome single({int seed = 0, int depth = 0}) {
-    throw UnsupportedError(
-      'ZfaFuzzOutcomeMockData has no seedable value: probe is ZfaFuzzCase, which this emitter cannot seed',
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaFuzzOutcomeMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return ZfaFuzzOutcome.fromTrusted(
+      probe: ZfaFuzzCaseMockData.single(seed: seed, depth: depth + 1),
+      refused: seed.isEven,
     );
   }
 
@@ -1048,9 +1054,16 @@ class ZfaFuzzReportMockData {
   ZfaFuzzReportMockData._();
 
   static ZfaFuzzReport single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaFuzzReportMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return ZfaFuzzReport.fromTrusted(
-      rows: [],
-      rejected: [],
+      rows: [?ZfaFuzzOutcomeMockData.maybeSingle(seed: seed, depth: depth + 1)],
+      rejected: [
+        ?ZfaFuzzRejectionMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
       corpusSize: seed % 97 + 329,
     );
   }

@@ -5365,12 +5365,17 @@ class CompositeAbortFailureMockData {
   CompositeAbortFailureMockData._();
 
   static CompositeAbortFailure single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'CompositeAbortFailureMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return CompositeAbortFailure.fromTrusted(
       message: 'message-${seed}',
       traceId: 'traceid-${seed}',
       isRetryable: seed.isEven,
       code: 'code-${seed}',
-      failures: [],
+      failures: [?AppFailureMockData.maybeSingle(seed: seed, depth: depth + 1)],
       attemptedCompensations: seed % 97 + 997,
     );
   }

@@ -22,7 +22,11 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
   return null;
 }
 
-class LoadPriceIntent implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
+class LoadPriceIntent
+    implements
+        ZorphyIntentBase,
+        ZorphyBoundedWireEncodable,
+        ZorphyIntentDigestible {
   LoadPriceIntent({required this.sku});
 
   final String sku;
@@ -72,6 +76,16 @@ class LoadPriceIntent implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
             code: 'max_depth_exceeded',
           ),
         ],
+      );
+    }
+    final Object? tag = rawMap['kind'];
+    if (tag != 'load_price_intent') {
+      violations.add(
+        FieldViolation(
+          path: '/kind',
+          expected: 'load_price_intent',
+          actual: _boundaryDescribe(tag),
+        ),
       );
     }
     if (mode == ZorphyWireMode.strict) {
