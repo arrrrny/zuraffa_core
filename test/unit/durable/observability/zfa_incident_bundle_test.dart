@@ -104,6 +104,22 @@ void main() {
       );
     });
 
+    test('rejects a schemaVersion it does not understand', () {
+      final wire = jsonDecode(_bundle().toTraceJson()) as Map<String, Object?>;
+      wire['schemaVersion'] = 'zfa.trace.v2';
+
+      expect(
+        () => zfaIncidentBundleFromTraceJson(jsonEncode(wire)),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('unsupported schemaVersion zfa.trace.v2'),
+          ),
+        ),
+      );
+    });
+
     test('rejects a wire map that fails boundary validation', () {
       expect(
         () => zfaIncidentBundleFromTraceJson(

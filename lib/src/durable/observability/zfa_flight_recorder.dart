@@ -126,11 +126,20 @@ final class ZfaFlightRecorder {
 
   /// The optional persistence seam mirroring the ring.
   final ZfaFlightRecorderArchive? archive;
+
+  /// How many appends may accumulate before the archive mirror is rewritten.
+  ///
+  /// [ZfaFlightRecorderArchive.write] takes the whole ring, so persisting on
+  /// every append makes a long-lived recorder quadratic in its own bound.
+  /// [export] and [clear] always flush; in between, the mirror is at most this
+  /// many records behind, which a restore tolerates.
+  static const int _archiveFlushThreshold = 16;
   final Queue<ZfaFlightRecord> _records = Queue<ZfaFlightRecord>();
   final Map<String, String> _storeRevisions = <String, String>{};
   int _byteSize = 0;
   int _sequence = 0;
   int _dropped = 0;
+  int _pendingArchiveWrites = 0;
   ZfaConnectivityState _connectivity;
   ZfaMarketContext? _marketContext;
 
@@ -163,24 +172,33 @@ final class ZfaFlightRecorder {
   /// Captures a redacted intent envelope.
   ///
   /// The intent's wire form is redacted by [redaction]: fields declared for
-  /// its runtime type name, plus [redactedFields] when the caller knows the
-  /// archetype's `@ZorphyRedacted()` set. The name is the runtime type.
+  /// the record's name, plus [redactedFields] when the caller knows the
+  /// archetype's `@ZorphyRedacted()` set. The record name is [name] when
+  /// given, else the runtime type.
+  ///
+  /// `runtimeType.toString()` is not a stable identity: obfuscation renames
+  /// types and a generic intent embeds its type arguments, so a bundle
+  /// exported from a release build may register no decoder when it is
+  /// replayed later. A production caller passes [name] from the archetype's
+  /// stable descriptor (for a `ZorphyIntent`, its intent name); the runtime
+  /// type stays the convenient default for tests and proofs.
   ZfaFlightRecord recordIntent(
     ZorphyIntentBase intent, {
     required String traceId,
     String? spanId,
     Set<String>? redactedFields,
+    String? name,
   }) {
-    final name = intent.runtimeType.toString();
+    final effectiveName = name ?? intent.runtimeType.toString();
     return _append(
       kind: ZfaFlightRecordKind.intent,
-      name: name,
+      name: effectiveName,
       traceId: traceId,
       spanId: spanId,
       data: redaction.redact(
         intent.toWire(),
         redactedFields: <String>{
-          ...redaction.redactedFieldsFor(name),
+          ...redaction.redactedFieldsFor(effectiveName),
           ...?redactedFields,
         },
       ),
@@ -188,20 +206,24 @@ final class ZfaFlightRecorder {
   }
 
   /// Captures a failure's redacted wire form.
+  ///
+  /// The record name is [name] when given, else the runtime type; the
+  /// obfuscation caveat of [recordIntent] applies here too.
   ZfaFlightRecord recordFailure(
     AppFailure failure, {
     required String traceId,
     String? spanId,
+    String? name,
   }) {
-    final name = failure.runtimeType.toString();
+    final effectiveName = name ?? failure.runtimeType.toString();
     return _append(
       kind: ZfaFlightRecordKind.failure,
-      name: name,
+      name: effectiveName,
       traceId: traceId,
       spanId: spanId,
       data: redaction.redact(
         failure.toWire(),
-        redactedFields: redaction.redactedFieldsFor(name),
+        redactedFields: redaction.redactedFieldsFor(effectiveName),
       ),
     );
   }
@@ -274,24 +296,32 @@ final class ZfaFlightRecorder {
   /// Freezes the ring and the captured context into one incident bundle.
   ///
   /// [failure] is the failure that triggered the export, when there is one;
-  /// [appVersion] and [bootId] identify the build and the process boot.
+  /// it is redacted like every other captured payload before it enters the
+  /// bundle, so the artifact never carries a raw token or PII value. [appVersion]
+  /// and [bootId] identify the build and the process boot.
+  ///
+  /// Flushes the archive mirror first: an export is the one moment the ring is
+  /// known to matter.
   ZfaIncidentBundle export({
     required String appVersion,
     String? bootId,
     AppFailure? failure,
-  }) => ZfaIncidentBundle.fromTrusted(
-    schemaVersion: zfaIncidentBundleSchemaVersion,
-    createdAt: clock.now,
-    appVersion: appVersion,
-    bootId: bootId,
-    clockEpoch: _clockEpoch,
-    connectivity: _connectivity.name,
-    marketContext: _marketContext,
-    storeRevisions: Map<String, String>.unmodifiable(_storeRevisions),
-    failure: failure,
-    droppedRecords: _dropped,
-    records: List<ZfaFlightRecord>.unmodifiable(_records),
-  );
+  }) {
+    _persist();
+    return ZfaIncidentBundle.fromTrusted(
+      schemaVersion: zfaIncidentBundleSchemaVersion,
+      createdAt: clock.now,
+      appVersion: appVersion,
+      bootId: bootId,
+      clockEpoch: _clockEpoch,
+      connectivity: _connectivity.name,
+      marketContext: _marketContext,
+      storeRevisions: Map<String, String>.unmodifiable(_storeRevisions),
+      failure: _redactedFailure(failure),
+      droppedRecords: _dropped,
+      records: List<ZfaFlightRecord>.unmodifiable(_records),
+    );
+  }
 
   /// Empties the ring, the captured context, the counters and the archive.
   void clear() {
@@ -302,13 +332,37 @@ final class ZfaFlightRecorder {
     _marketContext = null;
     _connectivity = ZfaConnectivityState.offline;
     _storeRevisions.clear();
+    _pendingArchiveWrites = 0;
     archive?.clear();
   }
 
-  /// The clock's epoch when it is a virtual clock, else its current instant.
+  /// The replay epoch: a virtual clock's own epoch, else the oldest surviving
+  /// record's instant (the clock's current instant when the ring is empty).
+  ///
+  /// The export instant is not an epoch for a wall clock: every record was
+  /// stamped before it, so a replay starting there sees a negative delta per
+  /// record, clamps them all to zero, reports the timeline as non-monotonic
+  /// and loses the recorded span.
   DateTime get _clockEpoch {
     final clock = this.clock;
-    return clock is ZfaVirtualClock ? clock.epoch : clock.now;
+    if (clock is ZfaVirtualClock) return clock.epoch;
+    return _records.isEmpty ? clock.now : _records.first.timestamp;
+  }
+
+  /// [failure] with [redaction] applied to its wire form, or `null`.
+  ///
+  /// The bundle carries the same guarantee as the timeline: no raw token or
+  /// PII value. A failure whose redacted wire form no longer decodes is
+  /// dropped rather than exported raw.
+  AppFailure? _redactedFailure(AppFailure? failure) {
+    if (failure == null) return null;
+    final name = failure.runtimeType.toString();
+    return AppFailure.fromWire(
+      redaction.redact(
+        failure.toWire(),
+        redactedFields: redaction.redactedFieldsFor(name),
+      ),
+    ).valueOrNull;
   }
 
   ZfaFlightRecord _append({
@@ -332,7 +386,7 @@ final class ZfaFlightRecorder {
     _records.addLast(record);
     _byteSize += _sizeOf(record);
     _trim();
-    _persist();
+    _markArchiveDirty();
     return record;
   }
 
@@ -345,7 +399,15 @@ final class ZfaFlightRecorder {
     }
   }
 
+  void _markArchiveDirty() {
+    _pendingArchiveWrites++;
+    if (_pendingArchiveWrites >= _archiveFlushThreshold) {
+      _persist();
+    }
+  }
+
   void _persist() {
+    _pendingArchiveWrites = 0;
     archive?.write(List<ZfaFlightRecord>.of(_records));
   }
 

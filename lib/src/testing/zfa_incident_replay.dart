@@ -1,7 +1,9 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../durable/canonical_json.dart';
 import '../durable/observability/zfa_flight_record.dart';
 import '../durable/observability/zfa_incident_bundle.dart';
+import '../durable/observability/zfa_pii_redaction.dart';
 import '../runtime/context/zfa_context.dart';
 import '../runtime/context/zfa_virtual_clock.dart';
 import '../runtime/failure/app_failure.dart';
@@ -75,6 +77,7 @@ final class ZfaIncidentReplay {
     required this.bundle,
     required this.bus,
     required this.handler,
+    this.redaction = const ZfaPiiRedactionPolicy(),
   });
 
   /// The exported trace to replay.
@@ -86,14 +89,23 @@ final class ZfaIncidentReplay {
   /// The runner that executes one replayed intent.
   final ZfaIncidentReplayHandler handler;
 
+  /// The redaction applied to both sides of the failure comparison.
+  ///
+  /// Recorded failures are already redacted by the recorder, while the ones a
+  /// replayed handler produces are live values. Normalizing both with the same
+  /// policy is what keeps a PII-bearing scenario from reporting a false
+  /// mismatch; it should match the policy the exporting recorder used.
+  final ZfaPiiRedactionPolicy redaction;
+
   final Map<String, ZorphyIntentBase Function(Map<String, Object?>)> _decoders =
       <String, ZorphyIntentBase Function(Map<String, Object?>)>{};
 
   /// Registers the decoder for intent records named [name].
   ///
-  /// The name is [ZfaFlightRecord.name], which the recorder stamps as the
-  /// intent's runtime type. Registering the same name twice replaces the
-  /// earlier decoder.
+  /// The name is [ZfaFlightRecord.name]: the intent's runtime type by default,
+  /// or the stable name a production recorder was given
+  /// ([ZfaFlightRecorder.recordIntent]'s `name`). Registering the same name
+  /// twice replaces the earlier decoder.
   void registerIntent<I extends ZorphyIntentBase>(
     String name,
     I Function(Map<String, Object?> wire) decode,
@@ -102,7 +114,25 @@ final class ZfaIncidentReplay {
   }
 
   /// Replays the bundle and reports whether it reproduced identically.
+  ///
+  /// A bundle whose `schemaVersion` is not
+  /// [zfaIncidentBundleSchemaVersion] is reported as one mismatch and never
+  /// replayed: its records may mean something else entirely, and a best-effort
+  /// read would produce misleading divergences.
   Future<ZfaIncidentReplayResult> replay() async {
+    if (bundle.schemaVersion != zfaIncidentBundleSchemaVersion) {
+      return ZfaIncidentReplayResult(
+        reproduced: false,
+        replayedFailures: const <AppFailure>[],
+        expectedFailures: const <AppFailure>[],
+        mismatches: List<String>.unmodifiable(<String>[
+          'unsupported schemaVersion ${bundle.schemaVersion}: this harness '
+              'reads $zfaIncidentBundleSchemaVersion',
+        ]),
+        replayedIntents: 0,
+        elapsed: Duration.zero,
+      );
+    }
     final clock = ZfaVirtualClock.atEpoch(bundle.clockEpoch);
     final mismatches = <String>[];
     final replayedFailures = <AppFailure>[];
@@ -131,16 +161,26 @@ final class ZfaIncidentReplay {
             );
             continue;
           }
-          final intent = decode(record.data);
-          final result = await bus.run(
-            intent,
-            ZfaContext.root(clock: clock, traceId: record.traceId),
-            handler: handler,
-          );
-          replayedIntents++;
-          final failure = result.valueOrNull?.failure;
-          if (failure != null) {
-            replayedFailures.add(failure);
+          try {
+            final intent = decode(record.data);
+            final result = await bus.run(
+              intent,
+              ZfaContext.root(clock: clock, traceId: record.traceId),
+              handler: handler,
+            );
+            replayedIntents++;
+            final failure = result.valueOrNull?.failure;
+            if (failure != null) {
+              replayedFailures.add(failure);
+            }
+          } on Object catch (error) {
+            // A decoder meeting a redaction marker where it expected a typed
+            // value, or a bus that throws, is one bad record, not a reason to
+            // abort the whole replay: report it and keep walking.
+            mismatches.add(
+              'intent ${record.name} (sequence ${record.sequence}) '
+              'failed: $error',
+            );
           }
         case ZfaFlightRecordKind.failure:
           final failure = AppFailure.fromWire(record.data).valueOrNull;
@@ -170,19 +210,21 @@ final class ZfaIncidentReplay {
         ? expectedFailures.length
         : replayedFailures.length;
     for (var index = 0; index < common; index++) {
-      if (expectedFailures[index] != replayedFailures[index]) {
+      final expected = _redactedWire(expectedFailures[index]);
+      final replayed = _redactedWire(replayedFailures[index]);
+      if (expected != replayed) {
         mismatches.add(
-          'failure mismatch at hop $index: expected ${expectedFailures[index]}, '
-          'got ${replayedFailures[index]}',
+          'failure mismatch at hop $index: expected $expected, got $replayed',
         );
       }
     }
     final terminal = bundle.failure;
     if (terminal != null &&
-        (replayedFailures.isEmpty || replayedFailures.last != terminal)) {
+        (replayedFailures.isEmpty ||
+            _redactedWire(replayedFailures.last) != _redactedWire(terminal))) {
       mismatches.add(
-        'terminal failure mismatch: expected $terminal, got '
-        '${replayedFailures.isEmpty ? 'none' : replayedFailures.last}',
+        'terminal failure mismatch: expected ${_redactedWire(terminal)}, got '
+        '${replayedFailures.isEmpty ? 'none' : _redactedWire(replayedFailures.last)}',
       );
     }
 
@@ -193,6 +235,21 @@ final class ZfaIncidentReplay {
       mismatches: List<String>.unmodifiable(mismatches),
       replayedIntents: replayedIntents,
       elapsed: clock.elapsed,
+    );
+  }
+
+  /// [failure]'s wire form under [redaction], canonicalized for comparison.
+  ///
+  /// Recorded failures are already redacted, and applying the policy again is
+  /// idempotent (the marker is not itself sensitive), so both sides of a
+  /// comparison normalize to the same text.
+  String _redactedWire(AppFailure failure) {
+    final name = failure.runtimeType.toString();
+    return zfaCanonicalJson(
+      redaction.redact(
+        failure.toWire(),
+        redactedFields: redaction.redactedFieldsFor(name),
+      ),
     );
   }
 }

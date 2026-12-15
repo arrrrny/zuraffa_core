@@ -2008,8 +2008,8 @@ package:zuraffa_core/zuraffa_core.dart:
     export (method: ZfaIncidentBundle Function({required String appVersion, String? bootId, AppFailure? failure}))
     recordBootMilestone (method: ZfaFlightRecord Function(String, {Map<String, Object?> data = {}, String traceId = ''}))
     recordConnectivity (method: ZfaFlightRecord Function(ZfaConnectivityState))
-    recordFailure (method: ZfaFlightRecord Function(AppFailure, {String? spanId, required String traceId}))
-    recordIntent (method: ZfaFlightRecord Function(ZorphyIntentBase, {Set<String>? redactedFields, String? spanId, required String traceId}))
+    recordFailure (method: ZfaFlightRecord Function(AppFailure, {String? name, String? spanId, required String traceId}))
+    recordIntent (method: ZfaFlightRecord Function(ZorphyIntentBase, {String? name, Set<String>? redactedFields, String? spanId, required String traceId}))
     recordMarketContext (method: ZfaFlightRecord Function(ZfaMarketContext))
     recordStoreRevision (method: ZfaFlightRecord Function(String, String))
     recordTelemetry (method: ZfaFlightRecord Function(TelemetryRecord))
@@ -4562,10 +4562,11 @@ package:zuraffa_core/testing.dart:
     maybeSingle (static method: ZfaFuzzReport? Function({int depth = 0, int seed = 0}))
     single (static method: ZfaFuzzReport Function({int depth = 0, int seed = 0}))
   ZfaIncidentReplay (class extends Object, final):
-    new (constructor: ZfaIncidentReplay Function({required ZfaIncidentBundle bundle, required ZfaReactionBus bus, required Future<Result<Object?, AppFailure>> Function(Object?, ZfaContext) handler}))
+    new (constructor: ZfaIncidentReplay Function({required ZfaIncidentBundle bundle, required ZfaReactionBus bus, required Future<Result<Object?, AppFailure>> Function(Object?, ZfaContext) handler, ZfaPiiRedactionPolicy redaction = ZfaPiiRedactionPolicy()}))
     bundle (getter: ZfaIncidentBundle)
     bus (getter: ZfaReactionBus)
     handler (getter: Future<Result<Object?, AppFailure>> Function(Object?, ZfaContext))
+    redaction (getter: ZfaPiiRedactionPolicy)
     registerIntent (method: void Function<I extends ZorphyIntentBase>(String, I Function(Map<String, Object?>)))
     replay (method: Future<ZfaIncidentReplayResult> Function())
   ZfaIncidentReplayResult (class extends Object, final):

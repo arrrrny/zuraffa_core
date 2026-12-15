@@ -4,6 +4,25 @@ import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/testing.dart';
 
+final class _FixedClock implements ZfaClock {
+  _FixedClock(this._now);
+
+  DateTime _now;
+
+  void advance(Duration by) => _now = _now.add(by);
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) async {
+    advance(by);
+  }
+}
+
 final class _ChargeIntent implements ZorphyIntentBase, ZorphyWireEncodable {
   const _ChargeIntent({required this.amount, required this.cardToken});
 
@@ -31,6 +50,16 @@ Future<Result<Object?, AppFailure>> _declining(
   }
   return Result.ok(null);
 }
+
+Future<Result<Object?, AppFailure>> _piiDeclining(
+  Object? intent,
+  ZfaContext context,
+) async => Result.err(
+  AppFailure.policyDenied(
+    message: 'declined for person@example.com',
+    code: 'card.declined',
+  ),
+);
 
 Future<Result<Object?, AppFailure>> _accepting(
   Object? intent,
@@ -240,6 +269,99 @@ void main() {
 
       expect(result.reproduced, isFalse);
       expect(result.mismatches, contains(contains('could not be decoded')));
+    });
+
+    test(
+      'normalizes redaction on both sides of the failure comparison',
+      () async {
+        final scenario = await _scenario(handler: _piiDeclining);
+
+        final result = await _replay(
+          scenario.bundle,
+          handler: _piiDeclining,
+        ).replay();
+
+        expect(result.reproduced, isTrue);
+        expect(result.mismatches, isEmpty);
+        expect(
+          result.expectedFailures.single.message,
+          contains(zfaRedactedMarker),
+        );
+        expect(
+          result.replayedFailures.single.message,
+          contains('person@example.com'),
+        );
+      },
+    );
+
+    test('replays a bundle exported from a non-virtual clock', () async {
+      final start = DateTime.utc(2026, 5, 1, 12);
+      final clock = _FixedClock(start);
+      final recorder = ZfaFlightRecorder(
+        clock: clock,
+        maxEntries: 32,
+        maxBytes: 1 << 20,
+      );
+      recorder.recordBootMilestone('boot.first-frame');
+      clock.advance(const Duration(seconds: 2));
+      recorder.recordBootMilestone('boot.ready');
+
+      final bundle = recorder.export(appVersion: '1.0.0');
+      final result = await ZfaIncidentReplay(
+        bundle: bundle,
+        bus: ZfaReactionBus(),
+        handler: _accepting,
+      ).replay();
+
+      expect(bundle.clockEpoch, start);
+      expect(result.reproduced, isTrue);
+      expect(result.mismatches, isEmpty);
+      expect(result.elapsed, const Duration(seconds: 2));
+    });
+
+    test(
+      'reports a decoder that throws instead of aborting the replay',
+      () async {
+        final scenario = await _scenario();
+        final replay =
+            ZfaIncidentReplay(
+              bundle: scenario.bundle,
+              bus: ZfaReactionBus(),
+              handler: _declining,
+            )..registerIntent<_ChargeIntent>(
+              '_ChargeIntent',
+              (wire) => throw StateError('bad wire'),
+            );
+
+        final result = await replay.replay();
+
+        expect(result.reproduced, isFalse);
+        expect(result.replayedIntents, 0);
+        expect(
+          result.mismatches,
+          contains(
+            contains(
+              'intent _ChargeIntent (sequence 5) failed: Bad state: bad wire',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('refuses a bundle schema it does not understand', () async {
+      final scenario = await _scenario();
+      final bundle = scenario.bundle.copyWith(schemaVersion: 'zfa.trace.v2');
+
+      final result = await _replay(bundle).replay();
+
+      expect(result.reproduced, isFalse);
+      expect(result.replayedIntents, 0);
+      expect(result.mismatches, hasLength(1));
+      expect(
+        result.mismatches.single,
+        contains('unsupported schemaVersion zfa.trace.v2'),
+      );
+      expect(result.elapsed, Duration.zero);
     });
 
     test('reports a non-monotonic timeline', () async {

@@ -38,6 +38,27 @@ final class _FixedClock implements ZfaClock {
   }
 }
 
+final class _CountingArchive implements ZfaFlightRecorderArchive {
+  List<ZfaFlightRecord> _records = const <ZfaFlightRecord>[];
+  int writes = 0;
+  int clears = 0;
+
+  @override
+  List<ZfaFlightRecord> read() => List<ZfaFlightRecord>.unmodifiable(_records);
+
+  @override
+  void write(List<ZfaFlightRecord> records) {
+    writes++;
+    _records = List<ZfaFlightRecord>.of(records);
+  }
+
+  @override
+  void clear() {
+    clears++;
+    _records = const <ZfaFlightRecord>[];
+  }
+}
+
 const ZfaMarketContext _market = ZfaMarketContext.fromTrusted(
   languageTag: 'tr',
   countryCode: 'TR',
@@ -159,7 +180,11 @@ void main() {
       expect(bundle.connectivityState, ZfaConnectivityState.cellular);
       expect(bundle.marketContext, _market);
       expect(bundle.storeRevisions, <String, String>{'orders': 'rev-7'});
-      expect(bundle.failure, failure);
+      expect(bundle.failure, isNotNull);
+      expect(bundle.failure!.code, 'card.declined');
+      expect(bundle.failure!.traceId, 'trace-1');
+      expect(bundle.failure!.message, 'declined for $zfaRedactedMarker');
+      expect(bundle.toTraceJson(), isNot(contains('person@example.com')));
       expect(bundle.droppedRecords, 0);
       expect(bundle.records, hasLength(7));
       expect(recorder.connectivity, ZfaConnectivityState.cellular);
@@ -186,6 +211,50 @@ void main() {
       );
       expect(explicit.data['cardToken'], zfaRedactedMarker);
       expect(explicit.data['amount'], zfaRedactedMarker);
+    });
+
+    test('redacts the failure it exports into the bundle', () {
+      final recorder = _recorder();
+      final failure = AppFailure.policyDenied(
+        message: 'declined for person@example.com',
+        code: 'card.declined',
+      );
+      recorder.recordFailure(failure, traceId: 'trace-1');
+
+      final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
+
+      expect(bundle.failure, isNotNull);
+      expect(bundle.failure!.message, contains(zfaRedactedMarker));
+      expect(
+        () => const ZfaPiiRedactionPolicy().assertRedacted(bundle.toWire()),
+        returnsNormally,
+      );
+      expect(bundle.toTraceJson(), isNot(contains('person@example.com')));
+    });
+
+    test('an explicit name replaces the runtime type on the record', () {
+      final declared = const ZfaPiiRedactionPolicy().withRedactedFields(
+        'ChargeIntent',
+        <String>{'amount'},
+      );
+      final recorder = _recorder(redaction: declared);
+
+      final intent = recorder.recordIntent(
+        const _ChargeIntent(amount: 42, cardToken: 'tok_live'),
+        traceId: 'trace-1',
+        name: 'ChargeIntent',
+      );
+      expect(intent.name, 'ChargeIntent');
+      expect(intent.data['amount'], zfaRedactedMarker);
+      expect(intent.data['cardToken'], zfaRedactedMarker);
+
+      final failure = recorder.recordFailure(
+        AppFailure.timeout(message: 'slow', code: 'io.timeout'),
+        traceId: 'trace-1',
+        name: 'Timeout',
+      );
+      expect(failure.name, 'Timeout');
+      expect(failure.data['code'], 'io.timeout');
     });
 
     test('redacts telemetry attributes and scrubs failure text', () {
@@ -297,6 +366,7 @@ void main() {
       first.recordBootMilestone('one');
       first.recordBootMilestone('two');
       first.recordBootMilestone('three');
+      first.export(appVersion: '1.0.0');
       expect(archive.read(), hasLength(2));
 
       final liveBytes = first.byteSize;
@@ -323,6 +393,7 @@ void main() {
       recorder.recordConnectivity(ZfaConnectivityState.wifi);
       recorder.recordStoreRevision('orders', 'rev-1');
       recorder.recordBootMilestone('boot');
+      recorder.export(appVersion: '1.0.0');
       expect(archive.read(), isNotEmpty);
 
       recorder.clear();
@@ -335,6 +406,47 @@ void main() {
       expect(recorder.connectivity, ZfaConnectivityState.offline);
       expect(recorder.storeRevisions, isEmpty);
       expect(archive.read(), isEmpty);
+    });
+
+    test('coalesces archive writes until a flush point', () {
+      final archive = _CountingArchive();
+      final recorder = _recorder(archive: archive);
+      expect(archive.writes, 1); // the constructor syncs the re-bounded ring
+
+      recorder.recordBootMilestone('one');
+      recorder.recordBootMilestone('two');
+      expect(archive.writes, 1);
+
+      recorder.export(appVersion: '1.0.0');
+      expect(archive.writes, 2);
+      expect(archive.read().map((record) => record.name), <String>[
+        'one',
+        'two',
+      ]);
+
+      // A clear drops the mirror and the pending window with it.
+      for (var index = 0; index < 3; index++) {
+        recorder.recordBootMilestone('m$index');
+      }
+      recorder.clear();
+      expect(archive.clears, 1);
+      for (var index = 0; index < 15; index++) {
+        recorder.recordBootMilestone('n$index');
+      }
+      expect(archive.writes, 2);
+    });
+
+    test('flushes the archive once the pending window fills', () {
+      final archive = _CountingArchive();
+      final recorder = _recorder(archive: archive, maxEntries: 32);
+      for (var index = 0; index < 15; index++) {
+        recorder.recordBootMilestone('m$index');
+      }
+      expect(archive.writes, 1);
+
+      recorder.recordBootMilestone('m15');
+      expect(archive.writes, 2);
+      expect(archive.read(), hasLength(16));
     });
 
     test('rejects data that is not a JSON value', () {
@@ -370,22 +482,33 @@ void main() {
       );
     });
 
-    test(
-      'a non-virtual clock contributes its current instant as the epoch',
-      () {
-        final instant = DateTime.utc(2026, 5, 1, 12);
-        final recorder = _recorder(clock: _FixedClock(instant));
+    test('a non-virtual clock uses the oldest record as the epoch', () {
+      final start = DateTime.utc(2026, 5, 1, 12);
+      final clock = _FixedClock(start);
+      final recorder = _recorder(clock: clock);
+      recorder.recordBootMilestone('one');
+      clock.advance(const Duration(seconds: 4));
+      recorder.recordBootMilestone('two');
 
-        final bundle = recorder.export(appVersion: '1.0.0');
+      final bundle = recorder.export(appVersion: '1.0.0');
 
-        expect(bundle.clockEpoch, instant);
-        expect(bundle.createdAt, instant);
-        expect(bundle.connectivity, ZfaConnectivityState.offline.name);
-        expect(bundle.marketContext, isNull);
-        expect(bundle.failure, isNull);
-        expect(bundle.bootId, isNull);
-        expect(bundle.records, isEmpty);
-      },
-    );
+      expect(bundle.clockEpoch, start);
+      expect(bundle.createdAt, start.add(const Duration(seconds: 4)));
+    });
+
+    test('a non-virtual clock contributes its current instant when empty', () {
+      final instant = DateTime.utc(2026, 5, 1, 12);
+      final recorder = _recorder(clock: _FixedClock(instant));
+
+      final bundle = recorder.export(appVersion: '1.0.0');
+
+      expect(bundle.clockEpoch, instant);
+      expect(bundle.createdAt, instant);
+      expect(bundle.connectivity, ZfaConnectivityState.offline.name);
+      expect(bundle.marketContext, isNull);
+      expect(bundle.failure, isNull);
+      expect(bundle.bootId, isNull);
+      expect(bundle.records, isEmpty);
+    });
   });
 }

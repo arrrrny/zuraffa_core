@@ -51,8 +51,9 @@ abstract class $ZfaIncidentBundle {
   /// The epoch of the recorder's clock.
   ///
   /// A `ZfaVirtualClock` reports its own [ZfaVirtualClock.epoch], so a replay
-  /// reconstructs the identical time base; any other clock reports its
-  /// current instant.
+  /// reconstructs the identical time base; any other clock reports the oldest
+  /// surviving record's instant (its current instant when the ring is empty),
+  /// so a real bundle replays monotonic with its recorded span.
   final DateTime clockEpoch;
 
   /// The connectivity state in effect at export, as its
@@ -127,10 +128,12 @@ extension ZfaIncidentBundleTraceJson on ZfaIncidentBundle {
 /// Decodes a `.zfa.trace.json` artifact back into a bundle.
 ///
 /// Throws a [FormatException] when [source] is not JSON, when its root is not
-/// a JSON object, or when the object fails the generated boundary validation
-/// (a missing or mistyped field). A field the schema does not know is
-/// tolerated, as the generated tolerant wire mode is: an older reader can
-/// still replay a bundle written by a newer recorder.
+/// a JSON object, when the object fails the generated boundary validation
+/// (a missing or mistyped field), or when its `schemaVersion` is not
+/// [zfaIncidentBundleSchemaVersion] — a version this reader does not
+/// understand is refused, never guessed at. A field the schema does not know
+/// is tolerated, as the generated tolerant wire mode is: an older reader can
+/// still replay a bundle written by a newer recorder that only added fields.
 ZfaIncidentBundle zfaIncidentBundleFromTraceJson(String source) {
   final Object? decoded;
   try {
@@ -150,7 +153,13 @@ ZfaIncidentBundle zfaIncidentBundleFromTraceJson(String source) {
     );
   }
   return ZfaIncidentBundle.fromWire(decoded).fold(
-    (bundle) => bundle,
+    (bundle) => bundle.schemaVersion == zfaIncidentBundleSchemaVersion
+        ? bundle
+        : throw FormatException(
+            'Not a .zfa.trace.json artifact: unsupported schemaVersion '
+            '${bundle.schemaVersion}',
+            source,
+          ),
     (error) => throw FormatException(
       'Not a .zfa.trace.json artifact: ${error.targetType} failed boundary '
       'validation with ${error.violations.length} violation(s)',
