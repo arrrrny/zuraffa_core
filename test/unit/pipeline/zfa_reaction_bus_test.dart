@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
+import 'package:zuraffa_core/src/runtime/pipeline/zfa_reaction_buffer.dart';
 import 'package:zuraffa_core/testing.dart';
 
 /// A codec that round-trips any intent through its runtime type name and a
@@ -24,6 +25,41 @@ Result<Object?, AppFailure> _err(AppFailure failure) =>
     Result<Object?, AppFailure>.err(failure);
 
 void main() {
+  group('ZfaReactionBus construction', () {
+    test('rejects a zero buffered-run allowance, naming the bound', () {
+      expect(
+        () => ZfaReactionBus(maxBufferedRuns: 0),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'maxBufferedRuns')
+              .having(
+                (e) => e.message,
+                'message',
+                contains('at least one buffered run'),
+              ),
+        ),
+      );
+    });
+  });
+
+  group('ZfaReactionBus registration', () {
+    test('unregister removes a reaction from the graph', () async {
+      final bus = ZfaReactionBus();
+      final reaction = bus.onSuccess<int, String>((n, s) => 'next:$n$s');
+      expect(bus.reactions, contains(reaction));
+
+      bus.unregister(reaction);
+      expect(bus.reactions, isEmpty);
+
+      final result = await bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+      expect(result.valueOrNull!.fired, hasLength(1));
+    });
+  });
+
   group('ZfaReactionBus report', () {
     test('a second-hop failure names both hops, the failed one and its '
         'intent', () async {
@@ -626,6 +662,24 @@ void main() {
       },
     );
 
+    test('an unpaused bus dispatches without buffering', () async {
+      final bus = ZfaReactionBus();
+      var calls = 0;
+
+      final pending = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          calls++;
+          return _ok(input);
+        },
+      );
+      // Synchronous: the handler already ran before any await. A bus that
+      // buffered here would leave `calls` at 0 and the await below hanging.
+      expect(calls, 1);
+      await pending.timeout(const Duration(seconds: 5));
+    });
+
     test('an unpaused bus dispatches immediately', () async {
       final bus = ZfaReactionBus();
       var calls = 0;
@@ -646,6 +700,94 @@ void main() {
 
       expect(calls, 1);
       expect(result.valueOrNull!.output, 1);
+    });
+
+    test('a resume during a drain does not start a second drain', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+      final events = <String>[];
+
+      final first = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          events.add('start:1');
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          events.add('end:1');
+          return _ok(input);
+        },
+      );
+      final second = bus.run(
+        2,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          events.add('start:2');
+          events.add('end:2');
+          return _ok(input);
+        },
+      );
+
+      bus.resume();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(events, <String>['start:1'], reason: 'the first run is in flight');
+
+      // Re-entrant resume: the drain is already running and the buffer is not
+      // empty. It must be a no-op, not a second concurrent drain that would
+      // dispatch the buffered run while the first is still awaiting.
+      bus.resume();
+
+      await Future.wait(<Future<Result<ZfaReactionRun, AppFailure>>>[
+        first,
+        second,
+      ]).timeout(const Duration(seconds: 5));
+      expect(events, <String>['start:1', 'end:1', 'start:2', 'end:2']);
+    });
+
+    test(
+      'the buffer holds exactly maxBufferedRuns before overflowing',
+      () async {
+        final bus = ZfaReactionBus(maxBufferedRuns: 2);
+        bus.pause();
+
+        Future<Result<ZfaReactionRun, AppFailure>> hold(int intent) => bus.run(
+          intent,
+          ZfaContext.root(),
+          handler: (input, _) async => _ok(input),
+        );
+
+        final first = hold(1);
+        final second = hold(2);
+        // Two fit: the check is `would exceed`, never `at capacity`.
+        var settled = false;
+        final firstProbe = first.then((_) => settled = true);
+        final secondProbe = second.then((_) => settled = true);
+        await Future<void>.delayed(Duration.zero);
+        expect(settled, isFalse, reason: 'nothing was discarded');
+
+        bus.resume();
+        final kept = await Future.wait(
+          <Future<Result<ZfaReactionRun, AppFailure>>>[first, second],
+        ).timeout(const Duration(seconds: 5));
+        await firstProbe;
+        await secondProbe;
+        expect(settled, isTrue);
+        expect(kept.every((result) => result.valueOrNull != null), isTrue);
+      },
+    );
+  });
+
+  group('ZfaReactionBufferEntry', () {
+    test('flush forwards a dispatch error to the caller', () async {
+      final entry = ZfaReactionBufferEntry(
+        () async => throw StateError('dispatch boom'),
+      );
+
+      final expectation = expectLater(
+        entry.future.timeout(const Duration(seconds: 5)),
+        throwsA(isA<StateError>()),
+      );
+      await entry.flush().timeout(const Duration(seconds: 5));
+      await expectation;
     });
   });
 }

@@ -201,7 +201,7 @@ class ZfaReactionBus {
         intentCodec: intentCodec,
       ),
     );
-    if (_buffer.length >= maxBufferedRuns) {
+    if (_buffer.length + 1 > maxBufferedRuns) {
       // An overflow discard is a flood, not a teardown: it carries its own
       // code so a caller can tell the two apart.
       _buffer.removeFirst().discard(

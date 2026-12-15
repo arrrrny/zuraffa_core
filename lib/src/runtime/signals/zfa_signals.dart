@@ -295,14 +295,18 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
       subscriber._dependencies.remove(this);
     }
     _subscribers.clear();
-    _queue.remove(this);
+    // Not dequeued here: `_process` refuses a disposed node, so a pending
+    // queue entry is inert, and the drain drops it on its next pass.
     _queued = false;
     _detach();
   }
 
   @override
   void _process() {
-    if (_disposed || _dirty) return;
+    if (_disposed) return;
+    // Already stale: this node and its subscribers were announced by the
+    // earlier schedule, so re-announcing adds nothing.
+    if (_dirty) return;
     _dirty = true;
     for (final subscriber in List<_Node>.of(_subscribers)) {
       subscriber._schedule();
