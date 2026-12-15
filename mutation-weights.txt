@@ -10,13 +10,13 @@ lib/src/durable/idempotency/zfa_idempotency_store.dart 64
 lib/src/durable/module/zfa_module.dart 4
 lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart 4
 lib/src/durable/store/fault_injecting_store_adapter.dart 11
-lib/src/durable/store/in_memory_zfa_store.dart 14
+lib/src/durable/store/in_memory_zfa_store.dart 17
 lib/src/durable/store/zfa_document.dart 3
 lib/src/durable/store/zfa_index.dart 80
 lib/src/durable/store/zfa_principal_key.dart 51
 lib/src/durable/store/zfa_query.dart 54
 lib/src/durable/store/zfa_store.dart 122
-lib/src/durable/store/zfa_store_adapter.dart 3
+lib/src/durable/store/zfa_store_adapter.dart 2
 lib/src/durable/store/zfa_store_batch.dart 41
 lib/src/durable/store/zfa_store_index.dart 7
 lib/src/durable/store/zfa_store_mutation.dart 0

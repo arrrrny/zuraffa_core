@@ -596,6 +596,32 @@ void main() {
       expect(events, hasLength(1));
     });
 
+    test('cancelling a watch releases its controller', () async {
+      final events = <List<Product>>[];
+      final subscription = adapter.watch().listen(events.add);
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+
+      await subscription.cancel();
+      // The cancel released the store listener: a mutation afterwards never
+      // reaches the closed controller.
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p3', name: 'C', price: 3),
+      );
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+    });
+
+    test('dispose completes a live watch stream', () async {
+      final done = Completer<void>();
+      adapter.watch().listen((_) {}, onDone: done.complete);
+      await pumpEventQueue();
+
+      await adapter.dispose();
+      await done.future.timeout(const Duration(seconds: 5));
+    });
+
     test('a watch stream is single-subscription', () async {
       final stream = adapter.watch();
       final first = stream.listen((_) {});

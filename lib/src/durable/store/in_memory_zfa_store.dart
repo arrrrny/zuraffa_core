@@ -282,7 +282,8 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
     controller = StreamController<List<T>>(
       onListen: () {
         if (_disposed) {
-          unawaited(controller.close());
+          // The controller is already closed: `watch` closes it at once when
+          // the adapter is disposed, so there is nothing to release here.
           return;
         }
         void emit() => controller.add(query(where: where).all());
@@ -291,6 +292,9 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
       },
       onCancel: () {
         _watches.remove(controller)?.call();
+        // A cancelled subscription is finished: close the controller so a
+        // store listener this cancel failed to release cannot add to it.
+        unawaited(controller.close());
       },
     );
     if (_disposed) {
