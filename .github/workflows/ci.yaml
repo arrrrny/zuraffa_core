@@ -384,6 +384,24 @@ jobs:
         run: dart pub get
       - name: Run tests
         run: dart test -j 2
+  # The public API is a contract: `api.txt` is its committed golden, and a
+  # change that adds, removes or reshapes an exported declaration fails here
+  # until the golden is regenerated (`dart run api_summary --write`) in the
+  # same PR. `--allow-non-public-types` is deliberate: the kernel's public
+  # signatures name generated companion extensions that the barrels do not
+  # export (the surface test pins the barrels themselves to exact sets).
+  api:
+    name: api.txt golden is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Public API summary matches the golden
+        run: dart run api_summary --check --allow-non-public-types
   golden:
     name: generated parts are exactly what zorphy emits
     runs-on: ubuntu-latest
