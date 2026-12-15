@@ -61,6 +61,7 @@ class ZfaContext {
     required CostBudget budget,
     this.costLedger,
     this.metadata = const <String, Object>{},
+    this.market,
     this.clock = const ZfaSystemClock(),
     this.ids,
   }) : _fixedBudget = budget;
@@ -98,6 +99,7 @@ class ZfaContext {
     ZfaClock? clock,
     RandomIdService? ids,
     Map<String, Object>? metadata,
+    ZfaMarketContext? market,
   }) {
     final resolvedClock = clock ?? const ZfaSystemClock();
     // The identity source is bound to the SAME clock the context carries, so a
@@ -115,6 +117,7 @@ class ZfaContext {
       clock: resolvedClock,
       ids: resolvedIds,
       metadata: metadata ?? const <String, Object>{},
+      market: market,
     );
   }
 
@@ -150,6 +153,15 @@ class ZfaContext {
   CostBudget get budget => costLedger?.costSnapshot ?? _fixedBudget;
 
   final Map<String, Object> metadata;
+
+  /// The market this context runs in (#347), or `null` when the host supplies
+  /// none.
+  ///
+  /// Language, country, currency, time zone and text direction arrive as one
+  /// decoupled value ([ZfaMarketContext]) instead of being inferred from each
+  /// other: a translation catalog is keyed by language while settlement and
+  /// formatting are keyed by market.
+  final ZfaMarketContext? market;
 
   /// Deterministic time source observed at this context boundary.
   final ZfaClock clock;
@@ -193,6 +205,7 @@ class ZfaContext {
       budget: _fixedBudget,
       costLedger: costLedger,
       metadata: <String, Object>{...this.metadata, ...?metadata},
+      market: market,
       clock: clock,
       ids: ids,
     );
@@ -267,6 +280,7 @@ class ZfaContext {
     cancellation: CancellationToken(),
     budget: const CostBudget.unlimited(),
     metadata: metadata,
+    market: market,
     clock: clock,
     ids: ids,
   );
@@ -302,6 +316,7 @@ class ZfaContext {
           other.cancellation == cancellation &&
           identical(other.costLedger, costLedger) &&
           other._fixedBudget == _fixedBudget &&
+          other.market == market &&
           identical(other.clock, clock) &&
           identical(other.idSource, idSource) &&
           _mapsEqual(other.metadata, metadata);
@@ -314,6 +329,7 @@ class ZfaContext {
     cancellation,
     costLedger,
     _fixedBudget,
+    market,
     clock,
     idSource,
     Object.hashAllUnordered(metadata.entries),
@@ -322,7 +338,7 @@ class ZfaContext {
   @override
   String toString() =>
       'ZfaContext(traceId: $traceId, spanId: $spanId, '
-      'deadline: $deadline, metadata: $metadata)';
+      'deadline: $deadline, metadata: $metadata, market: $market)';
 
   static bool _mapsEqual(Map<String, Object> a, Map<String, Object> b) {
     if (identical(a, b)) return true;

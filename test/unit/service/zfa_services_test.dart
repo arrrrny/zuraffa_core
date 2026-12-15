@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -35,12 +37,97 @@ void main() {
   });
 
   group('I18nService', () {
-    test('t(key, params) and activeLocale are the contract surface', () {
+    test('the localization contract surface', () async {
       final i18n = _FakeI18n();
-      expect(i18n.activeLocale, 'en');
+      expect(i18n.activeLocale, 'tr-TR');
+      expect(i18n.defaultLocale, 'en');
       expect(i18n.t('greeting', <String, Object?>{'name': 'Ada'}), 'hi Ada');
       expect(i18n.lastKey, 'greeting');
       expect(i18n.lastParams, <String, Object?>{'name': 'Ada'});
+
+      expect(i18n.fallbackChain, <String>['tr-TR', 'tr', 'en']);
+      expect(i18n.resolve('greeting'), 'merhaba');
+      expect(i18n.resolve('missing'), isNull);
+
+      expect(
+        i18n.plural('items', 2, <String, Object?>{'name': 'Ada'}),
+        '2 items for Ada',
+      );
+      expect(i18n.pluralCount, 2);
+
+      final updates = i18n.overlayUpdates;
+      final applied = i18n.applyOverlay(<String, String>{'greeting': 'selam'});
+      await expectLater(updates, emits(<String, String>{'greeting': 'selam'}));
+      await applied;
+      expect(i18n.catalog['greeting'], 'selam');
+    });
+
+    test('fallbackChainFor derives the deterministic BCP-47 chain', () {
+      expect(
+        I18nService.fallbackChainFor('zh-Hant-TW', defaultLocale: 'en'),
+        <String>['zh-Hant-TW', 'zh-TW', 'zh', 'en'],
+      );
+      expect(
+        I18nService.fallbackChainFor('sr-Latn', defaultLocale: 'en'),
+        <String>['sr-Latn', 'sr', 'en'],
+      );
+      expect(
+        I18nService.fallbackChainFor('tr-TR', defaultLocale: 'en'),
+        <String>['tr-TR', 'tr', 'en'],
+      );
+      expect(I18nService.fallbackChainFor('tr', defaultLocale: 'en'), <String>[
+        'tr',
+        'en',
+      ]);
+      expect(
+        I18nService.fallbackChainFor('es-419', defaultLocale: 'en'),
+        <String>['es-419', 'es', 'en'],
+      );
+    });
+
+    test('fallbackChainFor collapses duplicates and skips absent steps', () {
+      // The default already ends the chain: it is not repeated.
+      expect(I18nService.fallbackChainFor('en', defaultLocale: 'en'), <String>[
+        'en',
+      ]);
+      expect(
+        I18nService.fallbackChainFor('en-US', defaultLocale: 'en'),
+        <String>['en-US', 'en'],
+      );
+      // No default: the chain stops at the language.
+      expect(I18nService.fallbackChainFor('zh-Hant-TW'), <String>[
+        'zh-Hant-TW',
+        'zh-TW',
+        'zh',
+      ]);
+      // An empty locale yields only the default.
+      expect(I18nService.fallbackChainFor(''), isEmpty);
+      expect(I18nService.fallbackChainFor('', defaultLocale: 'en'), <String>[
+        'en',
+      ]);
+    });
+
+    test('fallbackChainFor drops extensions and variants after the prefix', () {
+      // `u` is a singleton extension: nothing after it may become a region.
+      expect(
+        I18nService.fallbackChainFor('en-u-TR', defaultLocale: 'en'),
+        <String>['en'],
+      );
+      expect(
+        I18nService.fallbackChainFor('de-DE-1996', defaultLocale: 'en'),
+        <String>['de-DE', 'de', 'en'],
+      );
+      // A leading empty language is not a language.
+      expect(I18nService.fallbackChainFor('-TR', defaultLocale: 'en'), <String>[
+        'en',
+      ]);
+    });
+
+    test('fallbackChainFor reads script and region in either order', () {
+      expect(
+        I18nService.fallbackChainFor('zh-TW-Hant', defaultLocale: 'en'),
+        <String>['zh-Hant-TW', 'zh-TW', 'zh', 'en'],
+      );
     });
   });
 
@@ -190,11 +277,22 @@ final class _FakeCryptoHash implements CryptoHashService {
 }
 
 final class _FakeI18n implements I18nService {
+  final Map<String, String> catalog = <String, String>{'greeting': 'merhaba'};
+  final StreamController<Map<String, String>> _overlays =
+      StreamController<Map<String, String>>();
+
   String? lastKey;
   Map<String, Object?>? lastParams;
+  num? pluralCount;
 
   @override
-  String get activeLocale => 'en';
+  String get activeLocale => 'tr-TR';
+
+  @override
+  String get defaultLocale => 'en';
+
+  @override
+  List<String> get fallbackChain => <String>[activeLocale, 'tr', defaultLocale];
 
   @override
   String t(String key, [Map<String, Object?>? params]) {
@@ -202,6 +300,24 @@ final class _FakeI18n implements I18nService {
     lastParams = params;
     return 'hi ${params?['name']}';
   }
+
+  @override
+  String? resolve(String key) => catalog[key];
+
+  @override
+  String plural(String key, num count, [Map<String, Object?>? params]) {
+    pluralCount = count;
+    return '$count items for ${params?['name']}';
+  }
+
+  @override
+  Future<void> applyOverlay(Map<String, String> messages) async {
+    catalog.addAll(messages);
+    _overlays.add(messages);
+  }
+
+  @override
+  Stream<Map<String, String>> get overlayUpdates => _overlays.stream;
 }
 
 final class _FakeSession implements SessionService {
