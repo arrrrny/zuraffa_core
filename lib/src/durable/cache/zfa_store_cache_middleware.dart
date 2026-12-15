@@ -55,8 +55,17 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     this.mode = ZorphyWireMode.tolerant,
     this.clock,
     this.onRefreshError,
+    this.maxEntries = 256,
     String Function(I intent)? digest,
-  }) : _digest = digest ?? intentDigest;
+  }) : _digest = digest ?? intentDigest {
+    if (maxEntries < 1) {
+      throw ArgumentError.value(
+        maxEntries,
+        'maxEntries',
+        'must be at least 1: a zero-capacity cache could never serve a hit',
+      );
+    }
+  }
 
   /// The cache strategy this layer applies.
   final CachePolicy policy;
@@ -79,11 +88,21 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
   final String Function(I intent) _digest;
 
+  /// The maximum number of entries the cache holds; the least recently stored
+  /// entry is evicted on overflow, so a long-lived middleware over an unbounded
+  /// key space cannot grow without bound.
+  final int maxEntries;
+
   final Map<String, _CacheEntry<O>> _cache = <String, _CacheEntry<O>>{};
 
   /// Keys with a background revalidation in flight, so concurrent stale reads
   /// of one key share a single refresh instead of fanning out.
   final Set<String> _refreshing = <String>{};
+
+  /// Bumped by [clear]: a refresh that started before the clear must not
+  /// store its result into the emptied cache. A final holder keeps the
+  /// middleware's `@immutable` contract while the counter moves.
+  final _CacheGeneration _generation = _CacheGeneration();
 
   /// Decodes untrusted [raw] wire data into [I] under the configured [mode].
   ///
@@ -163,9 +182,10 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaNext<I, O> next,
     DateTime Function() now,
   ) async {
+    final generation = _generation.value;
     try {
       final result = await next(input, context);
-      _remember(key, result, now());
+      if (generation == _generation.value) _remember(key, result, now());
     } on Object catch (error, stack) {
       onRefreshError?.call(error, stack);
     } finally {
@@ -178,14 +198,38 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     final entry = _cache[key];
     if (entry == null) return null;
     if (ttl != null && !_within(entry.storedAt, ttl, now)) return null;
+    // A hit is a use: move the entry to the young end so eviction is LRU,
+    // not FIFO by store time. The stored instant is kept, so the TTL is not
+    // refreshed by a read.
+    _cache
+      ..remove(key)
+      ..[key] = entry;
     return Ok<O, AppFailure>(entry.value);
   }
 
   /// Stores [result]'s value when it is an [Ok]; an [Err] is never cached.
+  ///
+  /// A stored key moves to the young end, and the oldest entries are evicted
+  /// until the cache fits [maxEntries].
   void _remember(String key, Result<O, AppFailure> result, DateTime now) {
     result.fold<void>((value) {
-      _cache[key] = _CacheEntry<O>(value, now);
+      _cache
+        ..remove(key)
+        ..[key] = _CacheEntry<O>(value, now);
+      while (_cache.length > maxEntries) {
+        _cache.remove(_cache.keys.first);
+      }
     }, (_) {});
+  }
+
+  /// Drops every cached entry and the in-flight refresh slots. A caller that
+  /// knows the source changed can force the next pass to reload instead of
+  /// serving a stale value; a refresh still in flight at that moment must not
+  /// re-populate the cache afterwards, which [_generation] enforces.
+  void clear() {
+    _cache.clear();
+    _refreshing.clear();
+    _generation.value++;
   }
 
   /// Whether [storedAt] is no older than [window] at [now].
@@ -209,4 +253,9 @@ final class _CacheEntry<O> {
 
   final O value;
   final DateTime storedAt;
+}
+
+/// The mutable counter behind [ZfaStoreCacheMiddleware.clear].
+final class _CacheGeneration {
+  int value = 0;
 }

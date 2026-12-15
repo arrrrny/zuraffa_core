@@ -989,6 +989,29 @@ void main() {
       },
     );
 
+    test('cancelling the consumer cancels the upstream subscription', () async {
+      var sourceCancelled = false;
+      final source = StreamController<int>(
+        onCancel: () => sourceCancelled = true,
+      );
+      final subscription = StreamBackpressurePolicy.dropOldest(capacity: 2)
+          .pipe(source.stream)
+          .listen((_) {});
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+      source.add(1);
+      await Future<void>.delayed(Duration.zero);
+
+      await subscription.cancel();
+
+      // Without an `onCancel`, the paused upstream subscription stays alive
+      // and keeps buffering into the policy's buffer forever.
+      expect(sourceCancelled, isTrue);
+      expect(source.hasListener, isFalse);
+      source.close();
+    });
+
     test('refuses a capacity below 1 on every variant', () {
       expect(
         () => StreamBackpressurePolicy.dropOldest(capacity: 0),

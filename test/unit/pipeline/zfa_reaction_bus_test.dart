@@ -574,22 +574,57 @@ void main() {
       },
     );
 
-    test('a buffered run that throws completes with the same error', () async {
-      final bus = ZfaReactionBus();
-      bus.pause();
+    test(
+      'overflow discards the oldest buffered run with its own code',
+      () async {
+        final bus = ZfaReactionBus(maxBufferedRuns: 2);
+        bus.pause();
 
-      final pending = bus.run(
-        1,
-        ZfaContext.root(),
-        handler: (input, _) async => throw StateError('boom'),
-      );
-      bus.resume();
+        Future<Result<ZfaReactionRun, AppFailure>> hold(int intent) => bus.run(
+          intent,
+          ZfaContext.root(),
+          handler: (input, _) async => _ok(input),
+        );
 
-      await expectLater(
-        pending.timeout(const Duration(seconds: 5)),
-        throwsA(isA<StateError>().having((e) => e.message, 'message', 'boom')),
-      );
-    });
+        final first = hold(1);
+        final second = hold(2);
+        final third = hold(3);
+
+        // The buffer holds two: the third run evicts the first, whose caller is
+        // told it was an overflow, not a teardown.
+        final overflowed = await first.timeout(const Duration(seconds: 5));
+        expect(overflowed.errorOrNull!.code, 'reaction.bufferOverflow');
+
+        bus.resume();
+        final kept = await Future.wait(
+          <Future<Result<ZfaReactionRun, AppFailure>>>[second, third],
+        ).timeout(const Duration(seconds: 5));
+        expect(kept.every((result) => result.valueOrNull != null), isTrue);
+      },
+    );
+
+    test(
+      'a buffered run that throws completes with a normalized failure',
+      () async {
+        final bus = ZfaReactionBus();
+        bus.pause();
+
+        final pending = bus.run(
+          1,
+          ZfaContext.root(),
+          handler: (input, _) async => throw StateError('boom'),
+        );
+        bus.resume();
+
+        // A raw throw from a handler lands on the typed result channel: the run
+        // reports an UnexpectedFailure instead of escaping as an async error.
+        final result = await pending.timeout(const Duration(seconds: 5));
+        expect(result, isA<Ok<ZfaReactionRun, AppFailure>>());
+        final run = (result as Ok<ZfaReactionRun, AppFailure>).value;
+        expect(run.hasFailure, isTrue);
+        expect(run.failure, isA<UnexpectedFailure>());
+      },
+    );
 
     test('an unpaused bus dispatches immediately', () async {
       final bus = ZfaReactionBus();

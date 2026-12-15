@@ -243,7 +243,7 @@ class ZfaReactionBus {
   /// [maxCascadeDepth] must allow at least one hop: a guard below `1` would
   /// refuse every cascade, which is a wiring mistake, so it is rejected here
   /// rather than silently mis-bounding the choreography.
-  ZfaReactionBus({this.maxCascadeDepth = 8}) {
+  ZfaReactionBus({this.maxCascadeDepth = 8, this.maxBufferedRuns = 1024}) {
     if (maxCascadeDepth < 1) {
       throw ArgumentError.value(
         maxCascadeDepth,
@@ -251,17 +251,32 @@ class ZfaReactionBus {
         'must allow at least one reaction hop',
       );
     }
+    if (maxBufferedRuns < 1) {
+      throw ArgumentError.value(
+        maxBufferedRuns,
+        'maxBufferedRuns',
+        'must allow at least one buffered run',
+      );
+    }
   }
 
   /// The maximum number of reaction hops the bus will fire in one [run].
   final int maxCascadeDepth;
+
+  /// The maximum number of paused runs held in [_buffer].
+  ///
+  /// On overflow the OLDEST buffered run is discarded with a typed failure (its
+  /// caller is completed, never left hanging), so a paused bus under a flood
+  /// cannot grow without bound.
+  final int maxBufferedRuns;
 
   final List<ZfaReaction<Object, Object>> _reactions =
       <ZfaReaction<Object, Object>>[];
 
   bool _paused = false;
   bool _draining = false;
-  final List<_BufferedReaction> _buffer = <_BufferedReaction>[];
+  final DoubleLinkedQueue<_BufferedReaction> _buffer =
+      DoubleLinkedQueue<_BufferedReaction>();
 
   /// Whether [run] buffers instead of dispatching.
   ///
@@ -301,7 +316,7 @@ class ZfaReactionBus {
       // Re-checked per item: a pause() (or a clearBuffer() that empties the
       // queue) stops the drain between dispatches, never mid-run.
       while (_buffer.isNotEmpty && !_paused) {
-        await _buffer.removeAt(0).flush();
+        await _buffer.removeFirst().flush();
       }
     } finally {
       _draining = false;
@@ -353,6 +368,14 @@ class ZfaReactionBus {
         intentCodec: intentCodec,
       ),
     );
+    if (_buffer.length >= maxBufferedRuns) {
+      // An overflow discard is a flood, not a teardown: it carries its own
+      // code so a caller can tell the two apart.
+      _buffer.removeFirst().discard(
+        code: 'reaction.bufferOverflow',
+        message: 'Buffered reaction discarded by overflow',
+      );
+    }
     _buffer.add(buffered);
     return buffered.future;
   }
@@ -408,6 +431,13 @@ class ZfaReactionBus {
     );
     _reactions.add(reaction);
     return reaction;
+  }
+
+  /// Removes [reaction] from the bus, so a long-lived bus does not accumulate
+  /// reactions a caller has finished with. Removing an unregistered reaction is
+  /// a no-op.
+  void unregister(ZfaReaction<Object, Object> reaction) {
+    _reactions.remove(reaction);
   }
 
   /// Executes [intent] and follows the reaction chain to its terminal report.
@@ -577,6 +607,10 @@ class ZfaReactionBus {
       return Err<Object?, AppFailure>(aborted.failure);
     } on AppFailure catch (failure) {
       return Err<Object?, AppFailure>(failure);
+    } on Object catch (error, stackTrace) {
+      // A handler that throws a raw error must not escape as an uncaught async
+      // error: the bus promises every hop lands on the typed result channel.
+      return Err<Object?, AppFailure>(AppFailure.from(error, stackTrace));
     }
   }
 
@@ -696,13 +730,17 @@ final class _BufferedReaction {
   }
 
   /// Drops the held run, completing its caller with a typed policy failure.
-  void discard() {
+  ///
+  /// [code] and [message] distinguish why it was dropped: the default is an
+  /// explicit teardown ([clearBuffer]), while an overflow discard passes its
+  /// own code so a flood is not reported as a teardown.
+  void discard({
+    String code = 'reaction.bufferCleared',
+    String message = 'Buffered reaction discarded before dispatch',
+  }) {
     _completer.complete(
       Result<ZfaReactionRun, AppFailure>.err(
-        AppFailure.policyDenied(
-          message: 'Buffered reaction discarded before dispatch',
-          code: 'reaction.bufferCleared',
-        ),
+        AppFailure.policyDenied(message: message, code: code),
       ),
     );
   }

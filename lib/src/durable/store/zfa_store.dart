@@ -554,6 +554,14 @@ final class ZfaStore {
       }
       _revision.value = next;
     });
+    // The published revisions have done their job: drop the map entries and
+    // the change listeners so a disposed store retains neither a signal per
+    // scope nor a listener closure per subscriber.
+    _typeRevisions.clear();
+    _keyRevisions.clear();
+    _indexRevisions.clear();
+    _tupleRevisions.clear();
+    _changeListeners.clear();
   }
 
   /// The bucket identity for [descriptor]: its `typeName` paired with the name
@@ -1097,10 +1105,9 @@ final class ZfaStoreBatch {
   /// Settles the batch: a second call answers the same result, and writing
   /// through the batch afterwards throws a [StateError].
   ///
-  /// A batch that throws while applying (after validation) leaves the writes it
-  /// already applied in the store but unnotified: their queued index touches
-  /// are discarded and no key or type signal is bumped, so watchers of those
-  /// scopes stay stale until an unrelated mutation touches them.
+  /// A batch that throws while applying (after validation) is rolled back:
+  /// the store's buckets are restored to their pre-batch contents, the derived
+  /// indexes are rebuilt on next use, and no key or type signal is bumped.
   Result<ZfaStoreMutation, AppFailure> commit() {
     final committed = _committed;
     if (committed != null) return committed;
@@ -1128,14 +1135,54 @@ final class ZfaStoreBatch {
       );
     }
     final entries = <ZfaStoreMutationEntry>[];
+    // A batch is ONE change: record the pre-batch state of every entry the
+    // staged operations can touch, so a mid-apply throw restores exactly
+    // those writes instead of copying the whole store. An empty batch
+    // records nothing and returns below without touching the store.
+    final touchedBuckets = <(String, String), bool>{};
+    final touchedEntries = <(String, String, String), Object?>{};
+    for (final operation in _operations) {
+      final bucketKey = _store._bucketKeyFor(operation.descriptor);
+      final storedKey = _store._storedKeyFor(
+        operation.descriptor,
+        operation.key,
+      );
+      touchedBuckets.putIfAbsent(
+        bucketKey,
+        () => _store._data.containsKey(bucketKey),
+      );
+      touchedEntries.putIfAbsent((
+        bucketKey.$1,
+        bucketKey.$2,
+        storedKey,
+      ), () => _store._data[bucketKey]?[storedKey]);
+    }
     try {
       for (final operation in _operations) {
         entries.add(_apply(operation));
       }
     } on Object {
-      // The batch aborted after some writes landed: those writes will never
-      // be notified by this batch, so their queued touches must not be
-      // flushed by a later mutation as spurious notifications.
+      // The batch aborted after some writes landed: roll them back. The
+      // indexes are derived state and rebuild from the restored data on next
+      // use, and the queued touches belong to writes that no longer exist.
+      for (final entry in touchedEntries.entries) {
+        final bucketKey = (entry.key.$1, entry.key.$2);
+        final storedKey = entry.key.$3;
+        if (!touchedBuckets[bucketKey]!) {
+          _store._data.remove(bucketKey);
+          continue;
+        }
+        final bucket = _store._data.putIfAbsent(
+          bucketKey,
+          () => <String, Object>{},
+        );
+        if (entry.value == null) {
+          bucket.remove(storedKey);
+        } else {
+          bucket[storedKey] = entry.value!;
+        }
+      }
+      _store._indexes.clear();
       _store._discardIndexTouches();
       rethrow;
     }

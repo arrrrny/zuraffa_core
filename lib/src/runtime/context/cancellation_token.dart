@@ -47,7 +47,7 @@ class CancellationToken {
   bool _isCancelled;
   Object? _reason;
   final List<CancellationToken> _children = <CancellationToken>[];
-  final List<Completer<void>> _completers = <Completer<void>>[];
+  Completer<void>? _cancellation;
   final List<void Function()> _cancelListeners = <void Function()>[];
 
   /// Whether this token has been cancelled, directly or via an ancestor.
@@ -59,13 +59,15 @@ class CancellationToken {
 
   /// Fires [onCancel] exactly once, immediately if already cancelled.
   ///
-  /// The returned future completes when cancellation reaches this token. It is
-  /// a single-subscription future, so it may be awaited only once.
+  /// The returned future completes when cancellation reaches this token. The
+  /// same future is shared by every read, and a Dart future may be awaited any
+  /// number of times.
   Future<void> get onCancel {
     if (_isCancelled) return Future<void>.value();
-    final completer = Completer<void>();
-    _completers.add(completer);
-    return completer.future;
+    // One completer per token, not one per read: a hot path that reads
+    // `onCancel` repeatedly must not allocate a future that is never released
+    // until cancellation.
+    return (_cancellation ??= Completer<void>()).future;
   }
 
   /// Registers [listener] to run exactly once when this token is cancelled,
@@ -107,22 +109,34 @@ class CancellationToken {
   void _cancelSelf(Object? reason) {
     _isCancelled = true;
     _reason = reason;
-    for (final completer in _completers) {
-      if (!completer.isCompleted) completer.complete();
+    final cancellation = _cancellation;
+    if (cancellation != null && !cancellation.isCompleted) {
+      cancellation.complete();
     }
-    _completers.clear();
+    _cancellation = null;
     // A listener may detach itself (or another) while it runs, so iterate a
     // snapshot and clear the registry first: the removal never mutates the
     // list being walked.
     final listeners = List<void Function()>.of(_cancelListeners);
     _cancelListeners.clear();
     for (final listener in listeners) {
-      listener();
+      // One throwing listener must not abort cancellation of the token's other
+      // listeners or of its descendants.
+      try {
+        listener();
+      } on Object catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
     }
-    for (final child in List<CancellationToken>.of(_children)) {
+    // The descendants are cancelled through their own guarded entry point, and
+    // each detaches from this token as it goes: a cancelled subtree is no
+    // longer retained by its parent.
+    parent?._children.remove(this);
+    final children = List<CancellationToken>.of(_children);
+    _children.clear();
+    for (final child in children) {
       child._cancelSelf(reason);
     }
-    _children.clear();
   }
 
   /// Throws the typed cancellation failure when cancelled; otherwise returns.

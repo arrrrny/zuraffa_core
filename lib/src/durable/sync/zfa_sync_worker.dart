@@ -149,7 +149,14 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     _stopDrainingOnEnqueue?.call();
     _stopDrainingOnEnqueue = null;
     _drainRequested = false;
+    _disposed = true;
+    // Drop the registered listeners: a discarded worker must not retain the
+    // closures (and through them, their owners) for the life of the object.
+    _conflictListeners.clear();
   }
+
+  /// Whether [dispose] has released this worker.
+  bool _disposed = false;
 
   /// Drains the queue once, now: read the remote patches, merge the due queue,
   /// push the merged batch, then retire it.
@@ -193,6 +200,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// branch — and a failure that needs acting on is still readable from the
   /// queue's stamped retry state.
   void _drainOnEnqueued() {
+    if (_disposed) return;
     if (_inFlight != null) {
       // tick() would answer with the in-flight future and this enqueue would
       // never drain; remember it and drain again when the current one ends.
@@ -217,7 +225,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
       // unbounded — the gate's `if (!(_drainRequested))` mutant then spun
       // forever and reported a timeout instead of a survivor, which is a
       // source shape the gate cannot judge (#230 sweep, shard 2).
-      while (_drainRequested) {
+      while (_drainRequested && !_disposed) {
         _drainRequested = false;
         result = await _runTick();
       }

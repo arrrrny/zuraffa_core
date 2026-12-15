@@ -363,17 +363,18 @@ sealed class StreamBackpressurePolicy {
     StreamSubscription<T>? sub;
 
     void drain() {
+      if (out!.isClosed) return;
       while (buffer.isNotEmpty && resumeGate == null) {
-        out!.add(buffer.removeAt(0));
+        out.add(buffer.removeAt(0));
       }
       if (resumeGate != null) return;
       if (pendingFailure != null) {
-        out!.addError(pendingFailure!);
+        out.addError(pendingFailure!);
         pendingFailure = null;
         out.close();
         return;
       }
-      if (sourceDone) out!.close();
+      if (sourceDone) out.close();
     }
 
     out = StreamController<T>(
@@ -385,6 +386,18 @@ sealed class StreamBackpressurePolicy {
         resumeGate = null;
         gate?.complete();
         drain();
+      },
+      // A cancelled consumer abandons the pipe: cancel the upstream
+      // subscription (Dart's paused-subscription buffering would otherwise
+      // keep the source alive and its emissions buffered forever) and drop
+      // everything held for it.
+      onCancel: () {
+        buffer.clear();
+        pendingFailure = null;
+        final gate = resumeGate;
+        resumeGate = null;
+        gate?.complete();
+        return sub?.cancel();
       },
       onListen: () {
         sub = source.listen(
