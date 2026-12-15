@@ -165,6 +165,7 @@ class ZfaContext {
   /// other: a translation catalog is keyed by language while settlement and
   /// formatting are keyed by market.
   final ZfaMarketContext? market;
+
   /// Who this context acts for (zuraffa_core#346).
   ///
   /// Anonymous by default; a child scope may replace it ([child]'s
@@ -204,8 +205,8 @@ class ZfaContext {
   /// Derives a child context: a fresh [spanId] under the same [traceId], the
   /// same (never extended) [deadline], a child of [cancellation], the same
   /// [costLedger] — and therefore the same [budget] — [metadata] merged over the
-  /// parent's, the same [clock], and [principal] when given (the parent's
-  /// otherwise).
+  /// parent's, the same [market], the same [clock], and [principal] when given
+  /// (the parent's otherwise).
   ZfaContext child({Map<String, Object>? metadata, ZfaPrincipal? principal}) {
     return ZfaContext(
       traceId: traceId,
@@ -281,9 +282,9 @@ class ZfaContext {
   }
 
   /// Cleanup context that cannot inherit cancellation, deadline, or budget
-  /// poisoning from the parent. Identity, metadata and clock are preserved;
-  /// compensation gets a fresh cancellation token, no ledger, unlimited budget
-  /// and a bounded 30-second deadline.
+  /// poisoning from the parent. Identity, metadata, market and clock are
+  /// preserved; compensation gets a fresh cancellation token, no ledger,
+  /// unlimited budget and a bounded 30-second deadline.
   ZfaContext withoutCancellation() => ZfaContext(
     traceId: traceId,
     spanId: spanId,

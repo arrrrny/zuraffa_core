@@ -54,6 +54,24 @@ void main() {
       expect(zfaIso4217MinorUnitDigits('ZZZ'), 2);
       expect(zfaIso4217MinorUnitDigits(''), 2);
     });
+
+    test('treats ISO codes with no minor unit as the two-decimal default', () {
+      // ISO-4217 lists these as "N.A.": they have no fractional unit, and the
+      // table deliberately leaves them out (see the table's doc).
+      for (final String code in <String>['XAU', 'XAG', 'XPD', 'XPT', 'XDR']) {
+        expect(zfaIso4217MinorUnitDigits(code), 2, reason: code);
+        expect(zfaIso4217MinorUnits.containsKey(code), isFalse, reason: code);
+      }
+    });
+
+    test('lists only supported exponents under ISO-shaped codes', () {
+      zfaIso4217MinorUnits.forEach((String code, int exponent) {
+        expect(code, matches(RegExp(r'^[A-Z]{3}$')));
+        // _minorUnitFactor names 0, 3 and 4; any other exponent would fall
+        // back to 100 and silently mis-scale the currency.
+        expect(<int>[0, 3, 4], contains(exponent), reason: code);
+      });
+    });
   });
 
   group('ZfaMoney wire', () {
@@ -142,6 +160,98 @@ void main() {
       expect(
         usd
             .add(jpy, fxRate: const ZfaFxRate(numerator: 1, denominator: -200))
+            .isErr,
+        isTrue,
+      );
+    });
+
+    test('refuses a non-positive rate numerator', () {
+      final usd = ZfaMoney(amountMinor: 100, currencyCode: 'USD');
+      final jpy = ZfaMoney(amountMinor: 100, currencyCode: 'JPY');
+      for (final int numerator in <int>[0, -1]) {
+        expect(
+          usd
+              .add(jpy, fxRate: ZfaFxRate(numerator: numerator, denominator: 1))
+              .isErr,
+          isTrue,
+          reason: '$numerator',
+        );
+      }
+      expect(
+        usd
+            .add(jpy, fxRate: const ZfaFxRate(numerator: 1, denominator: 1))
+            .isOk,
+        isTrue,
+      );
+    });
+
+    test('keeps the exact product when the intermediate exceeds int', () {
+      // 10^17 JPY minor units at 1/1,000,000 into USD cents: the intermediate
+      // `amount × numerator × 100` is 10^19, past int.max, while the converted
+      // amount (10^13) fits comfortably. An int product would wrap first.
+      final jpy = ZfaMoney(
+        amountMinor: 100000000000000000,
+        currencyCode: 'JPY',
+      );
+      final usd = ZfaMoney(amountMinor: 0, currencyCode: 'USD');
+      expect(
+        usd
+            .add(
+              jpy,
+              fxRate: const ZfaFxRate(numerator: 1, denominator: 1000000),
+            )
+            .getOrThrow()
+            .amountMinor,
+        10000000000000,
+      );
+    });
+
+    test('refuses a conversion that does not fit in int minor units', () {
+      // Both currencies are zero-decimal, so the conversion is exactly
+      // amountMinor × numerator / denominator and each case lands on a bound.
+      final krw = ZfaMoney(amountMinor: 0, currencyCode: 'KRW');
+      ZfaMoney jpy(int amount) =>
+          ZfaMoney(amountMinor: amount, currencyCode: 'JPY');
+
+      // 2^63 - 1 is int.max: the largest amount that still fits.
+      expect(
+        krw
+            .add(
+              jpy(9223372036854775807),
+              fxRate: const ZfaFxRate(numerator: 1, denominator: 1),
+            )
+            .getOrThrow()
+            .amountMinor,
+        9223372036854775807,
+      );
+      // 2^62 × 2 = 2^63: one past int.max.
+      expect(
+        krw
+            .add(
+              jpy(1 << 62),
+              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
+            )
+            .isErr,
+        isTrue,
+      );
+      // -2^63 is int.min: still representable.
+      expect(
+        krw
+            .add(
+              jpy(-(1 << 62)),
+              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
+            )
+            .getOrThrow()
+            .amountMinor,
+        -9223372036854775808,
+      );
+      // one past int.min on the negative side.
+      expect(
+        krw
+            .add(
+              jpy(-(1 << 62) - 1),
+              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
+            )
             .isErr,
         isTrue,
       );

@@ -34,8 +34,8 @@ abstract class $ZfaMoney {
 /// A floating-point rate reintroduces exactly the rounding error
 /// [ZfaMoney] exists to remove, so the rate is kept as an exact fraction:
 /// one major unit of the source currency buys [numerator] / [denominator]
-/// major units of the target currency. `ZfaMoney.add` validates the
-/// denominator and rounds the converted amount once, at the end, to the
+/// major units of the target currency. `ZfaMoney.add` validates that both
+/// terms are positive and rounds the converted amount once, at the end, to the
 /// target currency's minor unit.
 ///
 /// It is a Zorphy value archetype like [ZfaMoney]: equality, `copyWith` and
@@ -43,7 +43,8 @@ abstract class $ZfaMoney {
 @ZorphyValue()
 @immutable
 abstract class $ZfaFxRate {
-  /// Numerator of the exact rate (target major units per source major unit).
+  /// Numerator of the exact rate (target major units per source major unit);
+  /// must be positive to be usable.
   final int numerator;
 
   /// Denominator of the exact rate; must be positive to be usable.

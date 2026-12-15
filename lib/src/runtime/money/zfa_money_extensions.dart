@@ -9,6 +9,12 @@ import 'zfa_money.dart';
 /// [zfaIso4217MinorUnitDigits] defaults to `2`. Exponents come from the
 /// ISO-4217 list: `0` for the yen/kwon/dong family, `3` for the Gulf dinars
 /// and `4` for the Chilean and Uruguayan unit-of-account codes.
+///
+/// The codes ISO-4217 lists with minor unit "N.A." (`XAU`, `XAG`, `XPD`,
+/// `XPT`, `XDR` — the precious metals and the special drawing right) are
+/// deliberately absent: they have no fractional unit at all, and treating
+/// them as the `2`-decimal default keeps an amount in them representable.
+/// A caller that trades them by weight checks the code itself.
 const Map<String, int> zfaIso4217MinorUnits = <String, int>{
   // Zero decimal places.
   'BIF': 0,
@@ -115,15 +121,49 @@ extension ZfaMoneyArithmetic on ZfaMoney {
         ),
       );
     }
-    final int numerator =
-        other.amountMinor *
-        fxRate.numerator *
-        _minorUnitFactor(minorUnitDigits);
-    final int denominator =
-        fxRate.denominator * _minorUnitFactor(other.minorUnitDigits);
-    return Ok(_divideRounded(numerator, denominator));
+    if (fxRate.numerator <= 0) {
+      return Err(
+        AppFailure.unexpected(
+          message:
+              'FX rate numerator must be positive, '
+              'got ${fxRate.numerator}',
+        ),
+      );
+    }
+    // The exact product is computed in [BigInt]: `amountMinor × numerator ×
+    // 10^digits` exceeds 2^63 for a real ledger, and an `int` product wraps
+    // silently on the VM (it is a JS double past 2^53 on the web). BigInt is
+    // exact on every target, so the only inexactness left is the final
+    // conversion back to `int`, which is guarded below.
+    final BigInt numerator =
+        BigInt.from(other.amountMinor) *
+        BigInt.from(fxRate.numerator) *
+        BigInt.from(_minorUnitFactor(minorUnitDigits));
+    final BigInt denominator =
+        BigInt.from(fxRate.denominator) *
+        BigInt.from(_minorUnitFactor(other.minorUnitDigits));
+    final BigInt converted = _divideRounded(numerator, denominator);
+    // `BigInt.toInt()` clamps at the platform's `int` bound, and a clamped
+    // amount is the silent wrong answer the exact math exists to remove.
+    if (converted >= _intBound || converted < -_intBound) {
+      return Err(
+        AppFailure.unexpected(
+          message:
+              'Converted amount does not fit in int minor units: '
+              '$converted',
+        ),
+      );
+    }
+    return Ok(converted.toInt());
   }
 }
+
+/// The magnitude bound of an `int` minor unit: 2^63 on the VM's 64-bit int.
+///
+/// On the web an `int` is a double exact only below 2^53, so a web host keeps
+/// its amounts below that bound; this guard stops the conversion from
+/// clamping instead.
+final BigInt _intBound = BigInt.one << 63;
 
 /// The number of minor units in one major unit for an ISO-4217 exponent.
 ///
@@ -139,10 +179,12 @@ int _minorUnitFactor(int exponent) {
 
 /// [numerator] ÷ [denominator], rounded to the nearest integer, half away from
 /// zero. [denominator] is positive.
-int _divideRounded(int numerator, int denominator) {
-  final int magnitude = numerator.abs();
-  final int quotient = magnitude ~/ denominator;
-  final int remainder = magnitude % denominator;
-  final int rounded = remainder * 2 >= denominator ? quotient + 1 : quotient;
+BigInt _divideRounded(BigInt numerator, BigInt denominator) {
+  final BigInt magnitude = numerator.abs();
+  final BigInt quotient = magnitude ~/ denominator;
+  final BigInt remainder = magnitude % denominator;
+  final BigInt rounded = remainder * BigInt.two >= denominator
+      ? quotient + BigInt.one
+      : quotient;
   return numerator.isNegative ? -rounded : rounded;
 }
