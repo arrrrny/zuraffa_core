@@ -1,0 +1,374 @@
+part of 'zfa_store.dart';
+
+/// One change unit over a [ZfaStore] — the writes [ZfaStore.batch] collects.
+///
+/// A batch is minted by [ZfaStore.batch] / [ZfaStore.batchResult] and STAGES
+/// every write: [upsert], [patch] and [delete] record an operation and touch
+/// neither the store's data nor its reactive graph. [commit] validates the
+/// whole set and applies it as one change; a callback that throws before it
+/// commits leaves the batch uncommitted, so nothing is applied, while a commit
+/// is final and a throw after one leaves its writes applied. Writing through a
+/// settled batch throws a [StateError].
+final class ZfaStoreBatch {
+  ZfaStoreBatch._(this._store);
+
+  final ZfaStore _store;
+  final List<_ZfaStoreOperation> _operations = <_ZfaStoreOperation>[];
+  final Map<(String, String, String), ZorphyEntityBase<Object?>?> _staged =
+      <(String, String, String), ZorphyEntityBase<Object?>?>{};
+  final Set<(String, String)> _buckets = <(String, String)>{};
+  final Set<(String, String, Object)> _keys = <(String, String, Object)>{};
+  Result<ZfaStoreMutation, AppFailure>? _committed;
+  bool _settled = false;
+
+  /// Stages an insert or replace of [entity].
+  void upsert<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    T entity,
+  ) {
+    _ensureOpen();
+    _store._ensureOpen();
+    _stage(
+      _ZfaStoreOperation.upsert(
+        descriptor,
+        descriptor.zfaPrincipalKeyOf(entity),
+        entity,
+        _store._indexesFor<T>(descriptor),
+      ),
+    );
+  }
+
+  /// Stages [patch] against the entity under [key], answering the patched
+  /// entity or `null` when this batch's staged view holds none (nothing is
+  /// staged for a miss).
+  ///
+  /// The staged view is the store's current content with every earlier
+  /// operation of this batch replayed on top, so a patch staged after an upsert
+  /// targets the upserted entity and a patch staged after a delete misses.
+  T? patch<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+    ZorphyPatch<T> patch,
+  ) {
+    _ensureOpen();
+    _store._ensureOpen();
+    final current = _current<T>(descriptor, key);
+    if (current == null) return null;
+    final next = descriptor.applyPatch(current, patch);
+    // A no-op patch is not a write: it stages nothing, so it counts nothing
+    // and touches no scope. The batch's staged view is what the caller reads
+    // back, so the answer still has to be the patched entity.
+    if (patch.isEmpty) return next;
+    _stage(
+      _ZfaStoreOperation.patch(
+        descriptor,
+        key,
+        patch,
+        next,
+        _store._indexesFor<T>(descriptor),
+      ),
+    );
+    return next;
+  }
+
+  /// Stages a removal of [key], reporting whether this batch's staged view
+  /// holds one.
+  bool delete<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    _ensureOpen();
+    _store._ensureOpen();
+    if (_current<T>(descriptor, key) == null) return false;
+    _stage(
+      _ZfaStoreOperation.delete(
+        descriptor,
+        key,
+        _store._indexesFor<T>(descriptor),
+      ),
+    );
+    return true;
+  }
+
+  /// Validates every staged operation, then applies the whole set as one
+  /// change: each touched key is notified once, each touched type once, and the
+  /// store-wide revision is bumped once.
+  ///
+  /// Validation checks that each operation's type is registered, that every
+  /// upserted entity passes `descriptor.validateKey`, and that every patch
+  /// still targets an entity. A failed validation applies NOTHING and answers
+  /// an `Err` carrying a `BoundaryViolationFailure` whose violations name the
+  /// operation index (`/operations/<i>`) and the reason; a principal-key
+  /// violation is nested under it as `/operations/<i><violation.path>` (for
+  /// example `/operations/1/id`).
+  ///
+  /// Settles the batch: a second call answers the same result, and writing
+  /// through the batch afterwards throws a [StateError].
+  ///
+  /// A batch that throws while applying (after validation) is rolled back:
+  /// the store's buckets are restored to their pre-batch contents, the derived
+  /// indexes are rebuilt on next use, and no key or type signal is bumped.
+  Result<ZfaStoreMutation, AppFailure> commit() {
+    final committed = _committed;
+    if (committed != null) return committed;
+    if (_settled) {
+      throw StateError('ZfaStoreBatch has been settled');
+    }
+    _settled = true;
+    final result = _commitOperations();
+    _committed = result;
+    return result;
+  }
+
+  /// The validation-then-apply work [commit] runs once.
+  Result<ZfaStoreMutation, AppFailure> _commitOperations() {
+    final violations = _validate();
+    if (violations.isNotEmpty) {
+      return Result<ZfaStoreMutation, AppFailure>.err(
+        AppFailure.boundaryViolation(
+          message:
+              'The batch was not applied: ${violations.length} operation(s) '
+              'failed validation',
+          violations: violations,
+          code: 'store.batch.invalid',
+        ),
+      );
+    }
+    final entries = <ZfaStoreMutationEntry>[];
+    // A batch is ONE change: record the pre-batch state of every entry the
+    // staged operations can touch, so a mid-apply throw restores exactly
+    // those writes instead of copying the whole store. An empty batch
+    // records nothing and returns below without touching the store.
+    final touchedBuckets = <(String, String), bool>{};
+    final touchedEntries = <(String, String, String), Object?>{};
+    for (final operation in _operations) {
+      final bucketKey = _store._bucketKeyFor(operation.descriptor);
+      final storedKey = _store._storedKeyFor(
+        operation.descriptor,
+        operation.key,
+      );
+      touchedBuckets.putIfAbsent(
+        bucketKey,
+        () => _store._data.containsKey(bucketKey),
+      );
+      touchedEntries.putIfAbsent((
+        bucketKey.$1,
+        bucketKey.$2,
+        storedKey,
+      ), () => _store._data[bucketKey]?[storedKey]);
+    }
+    try {
+      for (final operation in _operations) {
+        entries.add(_apply(operation));
+      }
+    } on Object {
+      // The batch aborted after some writes landed: roll them back. The
+      // indexes are derived state and rebuild from the restored data on next
+      // use, and the queued touches belong to writes that no longer exist.
+      for (final entry in touchedEntries.entries) {
+        final bucketKey = (entry.key.$1, entry.key.$2);
+        final storedKey = entry.key.$3;
+        if (!touchedBuckets[bucketKey]!) {
+          _store._data.remove(bucketKey);
+          continue;
+        }
+        final bucket = _store._data.putIfAbsent(
+          bucketKey,
+          () => <String, Object>{},
+        );
+        if (entry.value == null) {
+          bucket.remove(storedKey);
+        } else {
+          bucket[storedKey] = entry.value!;
+        }
+      }
+      _store._indexes.clear();
+      _store._discardIndexTouches();
+      rethrow;
+    }
+    if (_operations.isEmpty) {
+      return Result<ZfaStoreMutation, AppFailure>.ok(
+        ZfaStoreMutation(
+          revision: _store.revision,
+          entries: const <ZfaStoreMutationEntry>[],
+          touchedTypes: 0,
+          touchedKeys: 0,
+        ),
+      );
+    }
+    // Untracked for the same reason as [_notify]: the batch's own bump must
+    // not subscribe an effect that committed it to the store revision (#271).
+    final next = zfaUntracked(() => _store._revision.value) + 1;
+    final typeNames = _buckets.map((bucket) => bucket.$1).toSet();
+    zfaBatch(() {
+      for (final typeName in typeNames) {
+        _store._touchType(typeName, next);
+      }
+      for (final key in _keys) {
+        _store._touchKey(key, next);
+      }
+      _store._flushIndexTouches(next);
+      _store._revision.value = next;
+    });
+    _store._dispatchChangeListeners();
+    return Result<ZfaStoreMutation, AppFailure>.ok(
+      ZfaStoreMutation(
+        revision: next,
+        entries: entries,
+        touchedTypes: typeNames.length,
+        touchedKeys: _keys.length,
+      ),
+    );
+  }
+
+  /// Applies one validated operation to the store, answering its entry.
+  ///
+  /// The entry reports what the store APPLIED, not what was staged: a patch
+  /// resolves against the store's current entity at apply time, which a direct
+  /// write made after staging can have moved.
+  ZfaStoreMutationEntry _apply(_ZfaStoreOperation operation) {
+    final descriptor = operation.descriptor;
+    var entity = operation.entity;
+    switch (operation.kind) {
+      case ZfaStoreMutationKind.upsert:
+        _store._putRaw(
+          descriptor,
+          operation.key,
+          operation.entity!,
+          indexes: operation.indexes,
+        );
+      case ZfaStoreMutationKind.patch:
+        entity = _store._patchRaw(
+          descriptor,
+          operation.key,
+          operation.patch!,
+          indexes: operation.indexes,
+        );
+      case ZfaStoreMutationKind.delete:
+        _store._deleteRaw(
+          descriptor,
+          operation.key,
+          indexes: operation.indexes,
+        );
+    }
+    return ZfaStoreMutationEntry(
+      kind: operation.kind,
+      typeName: descriptor.typeName,
+      key: operation.key,
+      entity: entity,
+    );
+  }
+
+  /// Validates every staged operation against the store's registry and the
+  /// entities it targets, answering one [FieldViolation] per rejected detail.
+  List<FieldViolation> _validate() {
+    final violations = <FieldViolation>[];
+    final overlay = <(String, String, String), ZorphyEntityBase<Object?>?>{};
+    for (var index = 0; index < _operations.length; index++) {
+      final operation = _operations[index];
+      final descriptor = operation.descriptor;
+      if (!_store._registry.contains(descriptor.typeName)) {
+        violations.add(
+          FieldViolation(
+            path: '/operations/$index',
+            expected: 'a registered descriptor for ${descriptor.typeName}',
+            actual: 'unregistered',
+            code: 'type_unregistered',
+          ),
+        );
+        continue;
+      }
+      final identity = _identityOf(descriptor, operation.key);
+      switch (operation.kind) {
+        case ZfaStoreMutationKind.upsert:
+          _collectKeyViolations(
+            index,
+            descriptor,
+            operation.entity!,
+            violations,
+          );
+          overlay[identity] = operation.entity;
+        case ZfaStoreMutationKind.patch:
+          final current = overlay.containsKey(identity)
+              ? overlay[identity]
+              : _store._rawRead(descriptor, operation.key);
+          if (current == null) {
+            violations.add(
+              FieldViolation(
+                path: '/operations/$index',
+                expected: 'an entity under ${operation.key}',
+                actual: 'absent',
+                code: 'patch_target_missing',
+              ),
+            );
+            break;
+          }
+          final next = descriptor.applyPatch(current, operation.patch!);
+          _collectKeyViolations(index, descriptor, next, violations);
+          overlay[identity] = next;
+        case ZfaStoreMutationKind.delete:
+          overlay[identity] = null;
+      }
+    }
+    return violations;
+  }
+
+  /// Appends [descriptor]'s principal-key violations for [entity], each
+  /// prefixed with the operation [index].
+  void _collectKeyViolations(
+    int index,
+    ZorphyEntityDescriptor descriptor,
+    ZorphyEntityBase<Object?> entity,
+    List<FieldViolation> violations,
+  ) {
+    final result = descriptor.validateKey(entity);
+    if (result is! BoundaryErr<void>) return;
+    for (final violation in result.violations) {
+      violations.add(
+        FieldViolation(
+          path: '/operations/$index${violation.path}',
+          expected: violation.expected,
+          actual: violation.actual,
+          code: violation.code,
+        ),
+      );
+    }
+  }
+
+  /// The staged identity of [key] under [descriptor]: the bucket plus the
+  /// canonical key digest.
+  (String, String, String) _identityOf(
+    ZorphyEntityDescriptor descriptor,
+    Object key,
+  ) {
+    final bucket = _store._bucketKeyFor(descriptor);
+    return (bucket.$1, bucket.$2, _store._storedKeyFor(descriptor, key));
+  }
+
+  /// The entity under [key] in this batch's staged view, or `null`.
+  T? _current<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    final identity = _identityOf(descriptor, key);
+    if (_staged.containsKey(identity)) return _staged[identity] as T?;
+    return _store._rawRead<T>(descriptor, key);
+  }
+
+  /// Records [operation] in the staged view and the touched scopes.
+  void _stage(_ZfaStoreOperation operation) {
+    _operations.add(operation);
+    final identity = _identityOf(operation.descriptor, operation.key);
+    _staged[identity] = operation.entity;
+    _buckets.add((identity.$1, identity.$2));
+    _keys.add(identity);
+  }
+
+  void _discard() => _settled = true;
+
+  void _ensureOpen() {
+    if (_settled) {
+      throw StateError('ZfaStoreBatch has been settled');
+    }
+  }
+}

@@ -605,7 +605,7 @@ package:zuraffa_core/zuraffa_core.dart:
   CryptoHashService (class extends Object, abstract):
     new (constructor: CryptoHashService Function())
     sha256 (method: String Function(List<int>))
-  DedupeMiddleware (class<I, O> extends Object implements ZfaMiddleware<I, O>, final, immutable):
+  DedupeMiddleware (class<I, O> extends Object implements ZfaMiddleware<I, O>, final):
     new (constructor: DedupeMiddleware<I, O> Function({String Function(I)? digest}))
     intercept (method: Future<Result<O, AppFailure>> Function(I, ZfaContext, Future<Result<O, AppFailure>> Function(I, ZfaContext)))
   DeferRecoveryPolicy (class extends ZfaRecoveryPolicy implements ZorphyUnionBase, ZorphyBoundedWireEncodable, final):
@@ -2296,7 +2296,7 @@ package:zuraffa_core/zuraffa_core.dart:
     delete (method: bool Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object))
     patch (method: T? Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object, ZorphyPatch<T>))
     upsert (method: void Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, T))
-  ZfaStoreCacheMiddleware (class<I, O> extends Object implements ZfaMiddleware<I, O>, final, immutable):
+  ZfaStoreCacheMiddleware (class<I, O> extends Object implements ZfaMiddleware<I, O>, final):
     new (constructor: ZfaStoreCacheMiddleware<I, O> Function({DateTime Function()? clock, required ZorphyBoundaryResult<I> Function(Map<String, Object?>, ZorphyWireMode) decode, String Function(I)? digest, int maxEntries = 256, ZorphyWireMode mode = ZorphyWireMode.tolerant, void Function(Object, StackTrace)? onRefreshError, required CachePolicy policy}))
     clock (getter: DateTime Function()?)
     decode (getter: ZorphyBoundaryResult<I> Function(Map<String, Object?>, ZorphyWireMode))
