@@ -96,4 +96,22 @@ void main() {
       expect(last, 12);
     });
   });
+
+  test('dispose drops dependencies and reading it afterwards throws', () {
+    final owner = Object();
+    final source = ZfaSignal<int>(owner, 1);
+    var computes = 0;
+    final doubled = ZfaComputed<int>(owner, () {
+      computes += 1;
+      return source.value * 2;
+    });
+    expect(doubled.value, 2);
+
+    doubled.dispose();
+    doubled.dispose(); // idempotent
+    expect(() => doubled.value, throwsStateError);
+
+    source.value = 2;
+    expect(computes, 1, reason: 'a disposed computed is never recomputed');
+  });
 }

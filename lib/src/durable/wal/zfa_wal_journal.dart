@@ -189,8 +189,32 @@ final class ZfaWalJournal {
   /// survives a reopen without a cached counter drifting.
   Future<int> _allocateSequence() async => (await storage.maxSequence()) + 1;
 
+  /// Serializes the allocate-then-append pair: the sequence is the storage's
+  /// max + 1, so two concurrent appends that both read the max would mint the
+  /// SAME sequence and the second would overwrite the first's record.
+  Future<void> _appendTail = Future<void>.value();
+
   /// Journals [wirePayload] for [intentName] as a pending record.
   Future<ZfaWalRecord> appendWire({
+    required String intentName,
+    required Map<String, Object?> wirePayload,
+    bool replaySafe = false,
+    String? intentDigest,
+  }) {
+    final appended = _appendTail.then(
+      (_) => _appendWireNow(
+        intentName: intentName,
+        wirePayload: wirePayload,
+        replaySafe: replaySafe,
+        intentDigest: intentDigest,
+      ),
+    );
+    // A failed append must not poison the chain for the next one.
+    _appendTail = appended.then<void>((_) {}, onError: (Object _) {});
+    return appended;
+  }
+
+  Future<ZfaWalRecord> _appendWireNow({
     required String intentName,
     required Map<String, Object?> wirePayload,
     bool replaySafe = false,

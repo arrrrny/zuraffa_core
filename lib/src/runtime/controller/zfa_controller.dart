@@ -104,6 +104,11 @@ final class ZfaDefaultController<
   late final ZfaSignal<ZfaFeatureState<D>> _stateSignal;
   late final ZfaSignal<AsyncSlice<D>> _status;
   D? _lastData;
+  bool _disposed = false;
+
+  /// The tail of the dispatch chain: dispatches run one at a time in call
+  /// order, so two intents cannot interleave their state transitions.
+  Future<Result<D?, AppFailure>>? _tail;
 
   /// The normalized feature state this controller mutates.
   ZfaFeatureState<D> get featureState => _state;
@@ -118,6 +123,34 @@ final class ZfaDefaultController<
 
   @override
   Future<Result<D?, AppFailure>> dispatch(
+    ZorphyIntentBase intent,
+    ZfaContext ctx,
+  ) {
+    final previous = _tail;
+    final next = _dispatchOrdered(previous, intent, ctx);
+    _tail = next;
+    return next;
+  }
+
+  /// Runs one dispatch after [previous] settled, so call order is run order.
+  Future<Result<D?, AppFailure>> _dispatchOrdered(
+    Future<Result<D?, AppFailure>>? previous,
+    ZorphyIntentBase intent,
+    ZfaContext ctx,
+  ) async {
+    if (previous != null) await previous;
+    if (_disposed) {
+      return Result<D?, AppFailure>.err(
+        AppFailure.policyDenied(
+          message: 'The controller has been disposed',
+          code: 'controller.disposed',
+        ),
+      );
+    }
+    return _dispatchNow(intent, ctx);
+  }
+
+  Future<Result<D?, AppFailure>> _dispatchNow(
     ZorphyIntentBase intent,
     ZfaContext ctx,
   ) async {
@@ -151,8 +184,11 @@ final class ZfaDefaultController<
   @override
   void dispose() {
     // The owner-keyed signal island is reclaimed when [owner] is collected
-    // (ZFC-004); dispose marks the controller spent without reaching into the
-    // signal graph, so a disposed controller drops no owner reference early.
+    // (ZFC-004). Disposing marks the controller spent: a queued dispatch sees
+    // the flag and answers a typed failure instead of mutating a dead
+    // controller, and the last data reference is dropped.
+    _disposed = true;
+    _lastData = null;
   }
 
   Result<D?, AppFailure> _fail(AppFailure failure) {

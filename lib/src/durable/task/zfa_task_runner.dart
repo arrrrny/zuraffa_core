@@ -1229,13 +1229,28 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     // A failed renewal means another owner took the parent, so the child's
     // answer is no longer recordable and is reported as a superseded lease.
     var parentLeaseLost = false;
-    final renewal = Timer.periodic(
-      ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration),
-      (_) async {
-        if (parentLeaseLost) return;
-        if (!await renewLease()) parentLeaseLost = true;
-      },
-    );
+    var renewalStopped = false;
+    // The renewal cadence is driven by the CONTEXT clock, never a wall-clock
+    // Timer.periodic: a virtual clock in a test (or a host-supplied clock)
+    // decides when a lease is renewed, and a renewal that throws is treated as
+    // a lost lease instead of escaping as an unhandled async error.
+    final renewal = () async {
+      final interval = ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration);
+      while (!renewalStopped) {
+        await context.clock.sleep(interval);
+        if (renewalStopped) return;
+        try {
+          if (!await renewLease()) {
+            parentLeaseLost = true;
+            return;
+          }
+        } on Object {
+          parentLeaseLost = true;
+          return;
+        }
+      }
+    }();
+    unawaited(renewal);
     try {
       final childResult = await runner.runOrResume(child, context);
       if (parentLeaseLost) {
@@ -1255,7 +1270,7 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
       }
       return childResult;
     } finally {
-      renewal.cancel();
+      renewalStopped = true;
     }
   }
 

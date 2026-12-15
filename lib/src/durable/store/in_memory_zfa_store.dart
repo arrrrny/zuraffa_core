@@ -28,7 +28,9 @@ import 'zfa_principal_key.dart';
 final class InMemoryZfaStore<T extends ZorphyEntityBase>
     implements ZfaStoreAdapter<T> {
   /// Creates an adapter over [_store]'s bucket for [_descriptor]'s type.
-  const InMemoryZfaStore({required this._store, required this._descriptor});
+  /// Not `const`: the adapter tracks its live watch controllers so [dispose]
+  /// can complete them, and a const constructor cannot hold that mutable set.
+  InMemoryZfaStore({required this._store, required this._descriptor});
 
   final ZfaStore _store;
   final ZorphyEntityDescriptor<T> _descriptor;
@@ -264,20 +266,32 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
       },
       onCancel: () {
         stop?.call();
+        _watches.remove(controller);
       },
     );
+    _watches.add(controller);
     return controller.stream;
   }
+
+  /// The live watch controllers, so [dispose] can complete them: a listener
+  /// awaiting the next update would otherwise wait forever on an adapter that
+  /// is gone.
+  final Set<StreamController<List<T>>> _watches = <StreamController<List<T>>>{};
 
   /// The in-memory adapter's store is already the loaded state, so [load] is
   /// [readAll]: every entity of [descriptor]'s type, typed as a [Result].
   @override
   Future<Result<List<T>, AppFailure>> load() => readAll();
 
-  /// No-op: an in-memory adapter owns no backing resource (the [ZfaStore] owns
-  /// the data and outlives it), and each [watch] subscription is owned by its
-  /// listener and detached when cancelled. It exists so a consumer can release
-  /// every adapter uniformly, and calling it twice is fine.
+  /// Completes every live [watch] stream and releases their controllers: an
+  /// in-memory adapter owns no backing data (the [ZfaStore] owns it and
+  /// outlives the adapter), but a watch listener would wait forever on an
+  /// adapter that is gone. Calling it twice is fine.
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    for (final controller in List<StreamController<List<T>>>.of(_watches)) {
+      await controller.close();
+    }
+    _watches.clear();
+  }
 }

@@ -554,6 +554,14 @@ final class ZfaStore {
       }
       _revision.value = next;
     });
+    // The published revisions have done their job: drop the map entries and
+    // the change listeners so a disposed store retains neither a signal per
+    // scope nor a listener closure per subscriber.
+    _typeRevisions.clear();
+    _keyRevisions.clear();
+    _indexRevisions.clear();
+    _tupleRevisions.clear();
+    _changeListeners.clear();
   }
 
   /// The bucket identity for [descriptor]: its `typeName` paired with the name
@@ -1097,10 +1105,9 @@ final class ZfaStoreBatch {
   /// Settles the batch: a second call answers the same result, and writing
   /// through the batch afterwards throws a [StateError].
   ///
-  /// A batch that throws while applying (after validation) leaves the writes it
-  /// already applied in the store but unnotified: their queued index touches
-  /// are discarded and no key or type signal is bumped, so watchers of those
-  /// scopes stay stale until an unrelated mutation touches them.
+  /// A batch that throws while applying (after validation) is rolled back:
+  /// the store's buckets are restored to their pre-batch contents, the derived
+  /// indexes are rebuilt on next use, and no key or type signal is bumped.
   Result<ZfaStoreMutation, AppFailure> commit() {
     final committed = _committed;
     if (committed != null) return committed;
@@ -1128,14 +1135,24 @@ final class ZfaStoreBatch {
       );
     }
     final entries = <ZfaStoreMutationEntry>[];
+    // A batch is ONE change: snapshot the buckets so a mid-apply throw can
+    // restore them instead of leaving partial, unnotified writes behind.
+    final snapshot = <(String, String), Map<String, Object>>{
+      for (final entry in _store._data.entries)
+        entry.key: Map<String, Object>.of(entry.value),
+    };
     try {
       for (final operation in _operations) {
         entries.add(_apply(operation));
       }
     } on Object {
-      // The batch aborted after some writes landed: those writes will never
-      // be notified by this batch, so their queued touches must not be
-      // flushed by a later mutation as spurious notifications.
+      // The batch aborted after some writes landed: roll them back. The
+      // indexes are derived state and rebuild from the restored data on next
+      // use, and the queued touches belong to writes that no longer exist.
+      _store._data
+        ..clear()
+        ..addAll(snapshot);
+      _store._indexes.clear();
       _store._discardIndexTouches();
       rethrow;
     }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
@@ -118,6 +119,20 @@ void main() {
       await pending.timeout(Duration(seconds: 5));
       expect(received, isEmpty);
       await subscription.cancel();
+    });
+    test('cancelling the patches subscription releases a parked send', () async {
+      final link = InMemoryZfaLink<Product>(_decodeProduct);
+      final subscription = link.patches.listen((_) {});
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      // The send parks on the pause gate; cancelling the consumer must release
+      // it instead of wedging it forever on a resume that cannot arrive.
+      final send = link.send(_patch('a', 1));
+      await subscription.cancel();
+      await send.timeout(Duration(seconds: 5));
+      await link.close();
     });
   });
 
@@ -341,6 +356,48 @@ void main() {
       await server.close();
     });
 
+    test('peer close completes the patches stream', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final client = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      final accepted = await server.first;
+      final receiver = SocketZfaLink<Product>(
+        socket: accepted,
+        decoder: _decodeProduct,
+      );
+      final done = Completer<void>();
+      receiver.patches.listen((_) {}, onDone: () => done.complete());
+
+      // The peer hanging up must complete `patches`; without an `onDone` the
+      // consumer waits forever on a socket that will never speak again.
+      await client.close();
+      await done.future.timeout(Duration(seconds: 5));
+      await receiver.close();
+      await server.close();
+    });
+
+    test('serializes concurrent sends so flushes never overlap', () async {
+      final socket = _FlushRaceSocket();
+      final link = SocketZfaLink<Product>(
+        socket: socket,
+        decoder: _decodeProduct,
+      );
+
+      await Future.wait(<Future<void>>[
+        link.send(_patch('a', 1)),
+        link.send(_patch('b', 2)),
+        link.send(_patch('c', 3)),
+      ]);
+
+      // `Socket.flush()` must not run concurrently with itself: without the
+      // write chain the second send flushes while the first is still pending.
+      expect(socket.flushOverlapped, isFalse);
+      expect(socket.written, hasLength(3));
+      await link.close();
+    });
+
     test('close completes the stream', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final client = await Socket.connect(
@@ -455,4 +512,44 @@ final class _ExternalZfaLink<T> implements ZfaLink<T> {
 
   @override
   Future<void> close() => _delegate.close();
+}
+
+/// A [Socket] double whose [flush] yields to the event loop, so two overlapping
+/// flushes are observable: the second sees the first still pending.
+///
+/// Every member the link does not touch is answered by [noSuchMethod].
+final class _FlushRaceSocket implements Socket {
+  final List<List<int>> written = <List<int>>[];
+  bool _flushing = false;
+  bool flushOverlapped = false;
+
+  @override
+  void add(List<int> data) => written.add(data);
+
+  @override
+  Future<void> flush() async {
+    if (_flushing) flushOverlapped = true;
+    _flushing = true;
+    await Future<void>.delayed(Duration.zero);
+    _flushing = false;
+  }
+
+  @override
+  StreamSubscription<Uint8List> listen(
+    void Function(Uint8List)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => const Stream<Uint8List>.empty().listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  void destroy() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

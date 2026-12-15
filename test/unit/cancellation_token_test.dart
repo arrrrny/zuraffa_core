@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -153,5 +155,31 @@ void main() {
       token.cancel();
       expect(late, 1);
     });
+  });
+
+  test('onCancel reads share one future and complete on cancel', () async {
+    final token = CancellationToken();
+    final first = token.onCancel;
+    final second = token.onCancel;
+    // One completer per token, not one per read: a hot path must not
+    // allocate a future that is never released until cancellation.
+    expect(identical(first, second), isTrue);
+    token.cancel();
+    await first.timeout(const Duration(seconds: 5));
+  });
+
+  test('a throwing listener does not stop other listeners or descendants', () {
+    final root = CancellationToken();
+    final child = root.newChild();
+    var ran = 0;
+    final errors = <Object>[];
+    runZonedGuarded(() {
+      root.addCancelListener(() => throw StateError('boom'));
+      root.addCancelListener(() => ran++);
+      root.cancel();
+    }, (error, _) => errors.add(error));
+    expect(ran, 1);
+    expect(child.isCancelled, isTrue);
+    expect(errors.single, isA<StateError>());
   });
 }

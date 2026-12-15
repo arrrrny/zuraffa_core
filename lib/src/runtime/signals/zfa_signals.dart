@@ -36,14 +36,21 @@ _OwnerState _stateFor(Object owner) => _ownerStates[owner] ??= _OwnerState();
 /// Base for every owner-scoped node: it keeps a weak back-reference to its owner
 /// and registers itself with the owner's state.
 abstract class _Owned {
-  _Owned(Object owner) : _ownerRef = WeakReference<Object>(owner) {
-    _stateFor(owner)._nodes.add(this);
+  _Owned(Object owner)
+    : _ownerRef = WeakReference<Object>(owner),
+      _ownerState = _stateFor(owner) {
+    _ownerState._nodes.add(this);
   }
 
   final WeakReference<Object> _ownerRef;
+  final _OwnerState _ownerState;
 
   /// Whether the owner that scoped this node is still reachable.
   bool get isOwnerAlive => _ownerRef.target != null;
+
+  /// Drops this node from its owner's bookkeeping, so a disposed node is not
+  /// retained by a long-lived owner for the owner's whole lifetime.
+  void _detach() => _ownerState._nodes.remove(this);
 }
 
 /// A value that can be depended upon: it keeps the set of nodes subscribed to
@@ -249,9 +256,13 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
   final T Function() _compute;
   late T _cached;
   bool _dirty = true;
+  bool _disposed = false;
 
   /// The computed value, recomputing first when a dependency has changed.
   T get value {
+    if (_disposed) {
+      throw StateError('ZfaComputed has been disposed');
+    }
     _currentObserver?._addDependency(this);
     if (_dirty) {
       final previous = _currentObserver;
@@ -267,9 +278,22 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
     return _cached;
   }
 
+  /// Releases the computed: it drops every dependency it read, leaves the
+  /// pending queue and detaches from its owner, so nothing schedules it again
+  /// and a long-lived owner does not retain it.
+  ///
+  /// Idempotent. Reading [value] after disposal throws a [StateError].
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _clearDependencies();
+    _queue.remove(this);
+    _detach();
+  }
+
   @override
   void _process() {
-    if (_dirty) return;
+    if (_disposed || _dirty) return;
     _dirty = true;
     for (final subscriber in List<_Node>.of(_subscribers)) {
       subscriber._schedule();
@@ -302,16 +326,15 @@ final class ZfaEffect extends _Owned with _Node {
   /// pending queue, so nothing schedules it and nothing runs it again.
   ///
   /// Idempotent — releasing an already released effect, or one that is not
-  /// queued, does nothing. The owner's node list keeps the released (now inert)
-  /// node until the owner is collected: that bookkeeping is unobservable by any
-  /// deterministic test, so it is released with the owner rather than by a
-  /// statement no assertion can witness (the same reasoning as the store's
-  /// island ruling).
+  /// queued, does nothing. The effect also detaches from its owner's node
+  /// list, so a caller that mints effects per resource does not accumulate
+  /// inert nodes on a long-lived owner.
   void dispose() {
     _disposed = true;
     _clearDependencies();
     _queue.remove(this);
     _rerunRequested = false;
+    _detach();
   }
 
   @override

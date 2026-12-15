@@ -574,22 +574,28 @@ void main() {
       },
     );
 
-    test('a buffered run that throws completes with the same error', () async {
-      final bus = ZfaReactionBus();
-      bus.pause();
+    test(
+      'a buffered run that throws completes with a normalized failure',
+      () async {
+        final bus = ZfaReactionBus();
+        bus.pause();
 
-      final pending = bus.run(
-        1,
-        ZfaContext.root(),
-        handler: (input, _) async => throw StateError('boom'),
-      );
-      bus.resume();
+        final pending = bus.run(
+          1,
+          ZfaContext.root(),
+          handler: (input, _) async => throw StateError('boom'),
+        );
+        bus.resume();
 
-      await expectLater(
-        pending.timeout(const Duration(seconds: 5)),
-        throwsA(isA<StateError>().having((e) => e.message, 'message', 'boom')),
-      );
-    });
+        // A raw throw from a handler lands on the typed result channel: the run
+        // reports an UnexpectedFailure instead of escaping as an async error.
+        final result = await pending.timeout(const Duration(seconds: 5));
+        expect(result, isA<Ok<ZfaReactionRun, AppFailure>>());
+        final run = (result as Ok<ZfaReactionRun, AppFailure>).value;
+        expect(run.hasFailure, isTrue);
+        expect(run.failure, isA<UnexpectedFailure>());
+      },
+    );
 
     test('an unpaused bus dispatches immediately', () async {
       final bus = ZfaReactionBus();

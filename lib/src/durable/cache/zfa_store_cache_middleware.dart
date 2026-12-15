@@ -55,8 +55,17 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     this.mode = ZorphyWireMode.tolerant,
     this.clock,
     this.onRefreshError,
+    this.maxEntries = 256,
     String Function(I intent)? digest,
-  }) : _digest = digest ?? intentDigest;
+  }) : _digest = digest ?? intentDigest {
+    if (maxEntries < 1) {
+      throw ArgumentError.value(
+        maxEntries,
+        'maxEntries',
+        'must be at least 1: a zero-capacity cache could never serve a hit',
+      );
+    }
+  }
 
   /// The cache strategy this layer applies.
   final CachePolicy policy;
@@ -78,6 +87,11 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   final void Function(Object error, StackTrace stack)? onRefreshError;
 
   final String Function(I intent) _digest;
+
+  /// The maximum number of entries the cache holds; the least recently stored
+  /// entry is evicted on overflow, so a long-lived middleware over an unbounded
+  /// key space cannot grow without bound.
+  final int maxEntries;
 
   final Map<String, _CacheEntry<O>> _cache = <String, _CacheEntry<O>>{};
 
@@ -182,11 +196,23 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   }
 
   /// Stores [result]'s value when it is an [Ok]; an [Err] is never cached.
+  ///
+  /// A stored key moves to the young end, and the oldest entries are evicted
+  /// until the cache fits [maxEntries].
   void _remember(String key, Result<O, AppFailure> result, DateTime now) {
     result.fold<void>((value) {
-      _cache[key] = _CacheEntry<O>(value, now);
+      _cache
+        ..remove(key)
+        ..[key] = _CacheEntry<O>(value, now);
+      while (_cache.length > maxEntries) {
+        _cache.remove(_cache.keys.first);
+      }
     }, (_) {});
   }
+
+  /// Drops every cached entry. A caller that knows the source changed can force
+  /// the next pass to reload instead of serving a stale value.
+  void clear() => _cache.clear();
 
   /// Whether [storedAt] is no older than [window] at [now].
   bool _within(DateTime storedAt, Duration window, DateTime now) {

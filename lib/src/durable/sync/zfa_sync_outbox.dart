@@ -535,9 +535,56 @@ List<String> _divergentPaths<T>(ZorphyPatch<T> local, ZorphyPatch<T> remote) {
   final remoteWire = remote.toWire();
   return <String>{
     for (final pointer in local.conflictingPaths(remote))
-      if (localWire[pointer.substring(1)] != remoteWire[pointer.substring(1)])
+      if (!_deepEquals(
+        _resolvePointer(localWire, pointer),
+        _resolvePointer(remoteWire, pointer),
+      ))
         pointer,
   }.toList()..sort();
+}
+
+/// Resolves a JSON Pointer ([RFC 6901]) against a wire value.
+///
+/// A pointer names a nested location (`/address/city`), not a top-level map
+/// key: reading it as `wire[pointer.substring(1)]` compared `null` with `null`
+/// for every nested path and silently declared divergent edits convergent.
+Object? _resolvePointer(Object? node, String pointer) {
+  if (!pointer.startsWith('/')) return node;
+  var current = node;
+  for (final raw in pointer.split('/').skip(1)) {
+    final token = raw.replaceAll('~1', '/').replaceAll('~0', '~');
+    if (current is Map<String, Object?>) {
+      current = current[token];
+    } else if (current is List<Object?>) {
+      final index = int.tryParse(token);
+      if (index == null || index < 0 || index >= current.length) return null;
+      current = current[index];
+    } else {
+      return null;
+    }
+  }
+  return current;
+}
+
+/// Structural equality for wire values: a `List`/`Map` compares by content,
+/// never by identity, so two separately built equal collections are equal.
+bool _deepEquals(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final key in a.keys) {
+      if (!b.containsKey(key) || !_deepEquals(a[key], b[key])) return false;
+    }
+    return true;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if (!_deepEquals(a[index], b[index])) return false;
+    }
+    return true;
+  }
+  return a == b;
 }
 
 /// Three-way merge of two patches that diverged from a common base (ZFC-013).
@@ -709,6 +756,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     required String requestId,
     ZfaContext? context,
   }) async {
+    context?.throwIfCancelled();
     // A no-op patch changes nothing: no entry, no listener wake-up.
     if (patch.isEmpty) return;
     final keyWire = _codec.encodeKey(key);
@@ -824,6 +872,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     int? dueAtMillis,
     int? limit,
   }) async {
+    context?.throwIfCancelled();
     final resolution = await resolve(
       remotePatches,
       dueAtMillis: dueAtMillis,
@@ -856,6 +905,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     int? dueAtMillis,
     int? limit,
   }) async {
+    context?.throwIfCancelled();
     final queue = dueAtMillis == null
         ? await _storage.readPending()
         : await _storage.readDue(dueAtMillis, limit: limit);
