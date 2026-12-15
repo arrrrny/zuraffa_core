@@ -85,6 +85,9 @@
     <file>lib/src/runtime/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart</file>
     <file>lib/src/runtime/pipeline/zfa_token_refresh.dart</file>
+    <file>lib/src/runtime/platform/zfa_platform_call_guard.dart</file>
+    <file>lib/src/runtime/platform/zfa_platform_failure_mapper.dart</file>
+    <file>lib/src/runtime/platform/zfa_platform_port.dart</file>
     <file>lib/src/runtime/plugin/zfa_plugin_contract.dart</file>
     <file>lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart</file>
     <file>lib/src/runtime/proof/zfa_deep_equals.dart</file>
@@ -120,6 +123,7 @@
     <file>lib/src/testing/conformance/store_adapter_suite.dart</file>
     <file>lib/src/testing/conformance/task_suite.dart</file>
     <file>lib/src/testing/mock_scenario_policy.dart</file>
+    <file>lib/src/testing/platform_conformance_suite.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
     <file>lib/src/testing/telemetry_sink_providers.dart</file>
     <file>lib/testing.dart</file>
@@ -350,6 +354,22 @@
       granted renew above.
     -->
     <regex pattern="newLeaseExpiresAtMillis: 9000,"/>
+    <!--
+      Equivalent mutants (zuraffa_core#362) in ZfaPlatformConformanceSuite's
+      taxonomy check: the two assertions inside the
+      `for (final error in subject.platformErrors)` loop can never fail. The
+      canonical ZfaPlatformFailureMapper is total by construction (its last
+      branch is an Err), so `result.isErr` is always true and `errorOrNull` is
+      always non-null; removing either assertion therefore changes no test
+      outcome, and no test can distinguish the removal. The check stays as the
+      executable contract every platform package runs, and the mapper's
+      totality is asserted directly by
+      test/unit/platform/zfa_platform_failure_mapper_test.dart (one test per
+      taxonomy branch, each pinning the resulting failure type). This regex is
+      anchored on the loop's own header and closes on its brace, so it goes
+      inert the moment the loop is reshaped.
+    -->
+    <regex pattern="for \(final error in subject\.platformErrors\) \{.*?\n        \}" dotAll="true"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test</command>
