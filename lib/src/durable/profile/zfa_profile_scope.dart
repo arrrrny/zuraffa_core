@@ -83,14 +83,12 @@ final class ZfaProfileScope {
   /// overlap: a root key may read like a qualified profile key, so a backend
   /// that flattens qualified keys into ONE keyspace keeps root's partition
   /// separate from the named ones.
-  String qualify(String key) =>
-      isRoot ? key : '$id$_separator${_escape(key)}';
+  String qualify(String key) => isRoot ? key : '$id$_separator${_escape(key)}';
 
   /// Escapes the separator and the escape character itself, so the result
   /// contains no `/` and [_escape] stays invertible.
-  static String _escape(String value) => value
-      .replaceAll('%', '%25')
-      .replaceAll(_separator, '%2F');
+  static String _escape(String value) =>
+      value.replaceAll('%', '%25').replaceAll(_separator, '%2F');
 
   @override
   bool operator ==(Object other) => other is ZfaProfileScope && other.id == id;

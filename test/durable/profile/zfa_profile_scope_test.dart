@@ -116,8 +116,10 @@ void main() {
       final product = Product(id: 'p1', name: 'n', price: 1);
       work.upsert(ProductDescriptor.instance, product);
       expect(work.read(ProductDescriptor.instance, 'p1'), product);
-      expect(work.forProfile(_work()).read(ProductDescriptor.instance, 'p1'),
-          product);
+      expect(
+        work.forProfile(_work()).read(ProductDescriptor.instance, 'p1'),
+        product,
+      );
       expect(home.read(ProductDescriptor.instance, 'p1'), isNull);
       expect(store.read(ProductDescriptor.instance, 'p1'), isNull);
 

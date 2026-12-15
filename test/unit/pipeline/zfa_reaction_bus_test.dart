@@ -749,12 +749,12 @@ void main() {
       await started.future;
 
       var drained = false;
-      final closing = bus
-          .drainAndClose(const Duration(seconds: 5))
-          .then((outcome) {
-            drained = true;
-            return outcome;
-          });
+      final closing = bus.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
       await Future<void>.delayed(Duration.zero);
       expect(drained, isFalse, reason: 'the direct run still holds the bus');
 
