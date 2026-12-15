@@ -67,8 +67,28 @@ void main() {
       expect(() => ZfaProfileScope.named('a//b'), throwsArgumentError);
       expect(() => ZfaProfileScope.named('/a'), throwsArgumentError);
       expect(() => ZfaProfileScope.named('a/'), throwsArgumentError);
+      expect(() => ZfaProfileScope.named('.'), throwsArgumentError);
+      expect(() => ZfaProfileScope.named('a/..'), throwsArgumentError);
       expect(() => ZfaProfileScope.root.child(''), throwsArgumentError);
       expect(() => ZfaProfileScope.root.child('a/b'), throwsArgumentError);
+      expect(() => ZfaProfileScope.root.child('..'), throwsArgumentError);
+    });
+
+    test('qualify stays injective when the key contains the separator', () {
+      expect(
+        ZfaProfileScope.named('a').qualify('b/c'),
+        isNot(ZfaProfileScope.named('a/b').qualify('c')),
+      );
+      expect(
+        ZfaProfileScope.named('a').qualify('b/c'),
+        ZfaProfileScope.named('a').qualify('b/c'),
+      );
+      // The escape character itself is escaped, so no key can spell another's
+      // escaped form.
+      expect(
+        ZfaProfileScope.named('a').qualify('b%2Fc'),
+        isNot(ZfaProfileScope.named('a').qualify('b/c')),
+      );
     });
   });
 
@@ -83,6 +103,7 @@ void main() {
       expect(work, isNot(same(home)));
       expect(work.profileScope, _work());
       expect(store.profileScope, ZfaProfileScope.root);
+      expect(store, isA<ZfaProfileScoped<ZfaStore>>());
       expect(work.forProfile(_work()), same(work));
       expect(store.forProfile(_work()), same(work));
 
@@ -210,6 +231,7 @@ void main() {
         JsonlJournalStorage(InMemoryJournalSegment()),
       );
       expect(journal.profileScope, ZfaProfileScope.root);
+      expect(journal.forProfile(ZfaProfileScope.root), same(journal));
       expect(() => journal.forProfile(_work()), throwsUnsupportedError);
     });
   });

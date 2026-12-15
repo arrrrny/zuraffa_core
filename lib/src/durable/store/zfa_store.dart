@@ -49,7 +49,7 @@ part 'zfa_store_index.dart';
 /// the store and every document/query derived from it on one GC root, or let it
 /// mint a private one. [dispose] releases that island; a profile minted by
 /// [forProfile] owns an island of its own, released by [closeProfile].
-final class ZfaStore {
+final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
   ZfaStore({
@@ -171,6 +171,7 @@ final class ZfaStore {
   ZfaTypeRegistry get registry => _registry;
 
   /// The namespace this store is bound to (issue #345).
+  @override
   ZfaProfileScope get profileScope => _profileScope;
 
   /// The isolated store for [scope], cached per scope (issue #345).
@@ -181,6 +182,7 @@ final class ZfaStore {
   /// from every handle, so two paths to the same scope see the same records.
   /// Asking for the current scope answers this store. [closeProfile] tears one
   /// down and releases its island.
+  @override
   ZfaStore forProfile(ZfaProfileScope scope) {
     _ensureOpen();
     if (scope == _profileScope) return this;

@@ -20,6 +20,10 @@ final class ZfaProfileScope {
   static const ZfaProfileScope root = ZfaProfileScope._('');
 
   /// The scope named by [id], a `/`-separated path of non-empty segments.
+  ///
+  /// A segment is an opaque name, never a path element: `.` and `..` are
+  /// refused, so a host that maps a scope id onto a filesystem path cannot be
+  /// walked out of its root.
   factory ZfaProfileScope.named(String id) {
     if (id.isEmpty) {
       throw ArgumentError.value(
@@ -29,18 +33,25 @@ final class ZfaProfileScope {
       );
     }
     for (final segment in id.split(_separator)) {
-      if (segment.isEmpty) {
-        throw ArgumentError.value(
-          id,
-          'id',
-          'must not contain an empty segment',
-        );
-      }
+      _checkSegment(segment, 'id');
     }
     return ZfaProfileScope._(id);
   }
 
   static const String _separator = '/';
+
+  static void _checkSegment(String segment, String name) {
+    if (segment.isEmpty) {
+      throw ArgumentError.value(segment, name, 'must not be an empty segment');
+    }
+    if (segment == '.' || segment == '..') {
+      throw ArgumentError.value(
+        segment,
+        name,
+        'must be an opaque name, not a relative path element',
+      );
+    }
+  }
 
   /// The scope's path, `''` for [root].
   final String id;
@@ -50,21 +61,36 @@ final class ZfaProfileScope {
 
   /// The scope nested one segment under this one.
   ZfaProfileScope child(String segment) {
-    if (segment.isEmpty || segment.contains(_separator)) {
+    if (segment.contains(_separator)) {
       throw ArgumentError.value(
         segment,
         'segment',
         'must be one non-empty path segment',
       );
     }
+    _checkSegment(segment, 'segment');
     return ZfaProfileScope._(isRoot ? segment : '$id$_separator$segment');
   }
 
-  /// [key] qualified into this namespace.
+  /// [key] qualified into this namespace, injectively.
+  ///
+  /// A key is an opaque string and may contain the path separator; it is
+  /// percent-escaped (`%` and `/`) so `named('a').qualify('b/c')` and
+  /// `named('a/b').qualify('c')` cannot alias each other on one flat keyspace.
   ///
   /// A root scope qualifies nothing, so a storage built before profiles
-  /// existed keeps its exact keys.
-  String qualify(String key) => isRoot ? key : '$id$_separator$key';
+  /// existed keeps its exact keys. That compatibility is the one remaining
+  /// overlap: a root key may read like a qualified profile key, so a backend
+  /// that flattens qualified keys into ONE keyspace keeps root's partition
+  /// separate from the named ones.
+  String qualify(String key) =>
+      isRoot ? key : '$id$_separator${_escape(key)}';
+
+  /// Escapes the separator and the escape character itself, so the result
+  /// contains no `/` and [_escape] stays invertible.
+  static String _escape(String value) => value
+      .replaceAll('%', '%25')
+      .replaceAll(_separator, '%2F');
 
   @override
   bool operator ==(Object other) => other is ZfaProfileScope && other.id == id;

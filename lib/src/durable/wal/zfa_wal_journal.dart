@@ -234,6 +234,10 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   /// segment is one journal by design.
   @override
   ZfaWalJournal forProfile(ZfaProfileScope scope) {
+    // The current namespace is a no-op before the partitionability check: a
+    // non-partitionable storage is still already in root, and asking for the
+    // namespace it is in must not fail.
+    if (scope == profileScope) return this;
     final current = _profiledStorage(storage);
     if (current == null) {
       throw UnsupportedError(
@@ -241,7 +245,6 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
         '${storage.runtimeType} does not implement ZfaProfileScoped',
       );
     }
-    if (scope == profileScope) return this;
     return ZfaWalJournal(current.forProfile(scope), registry);
   }
 
