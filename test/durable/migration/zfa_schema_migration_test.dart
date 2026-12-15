@@ -67,7 +67,13 @@ void main() {
           _step(1, 2, (record) => record),
           _step(3, 4, (record) => record),
         ]),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('step 2 starts at 3 but step 1 ends at 2'),
+          ),
+        ),
       );
     });
 
@@ -136,6 +142,7 @@ void main() {
       expect(result.isErr, isTrue);
       expect(result.errorOrNull, isA<StorageFailure>());
       expect(result.errorOrNull!.code, 'schema_migration_failed');
+      expect(result.errorOrNull!.message, contains('Migration 2 -> 3 failed'));
       expect(result.errorOrNull!.message, contains('bad payload 2'));
       expect(result.valueOrNull, isNull);
       // The caller's record is untouched: every step ran on a copy.

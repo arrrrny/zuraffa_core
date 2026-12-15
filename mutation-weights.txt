@@ -7,7 +7,7 @@ lib/src/durable/cache/zfa_media_cache_service.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 38
 lib/src/durable/canonical_json.dart 19
 lib/src/durable/idempotency/zfa_idempotency_store.dart 71
-lib/src/durable/migration/zfa_schema_migration.dart 17
+lib/src/durable/migration/zfa_schema_migration.dart 18
 lib/src/durable/module/zfa_module.dart 4
 lib/src/durable/profile/zfa_profile_scope.dart 24
 lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart 4

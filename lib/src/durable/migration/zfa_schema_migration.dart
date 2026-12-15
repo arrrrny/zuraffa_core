@@ -149,20 +149,11 @@ final class ZfaSchemaMigrationPlan {
       );
     }
     var current = Map<String, Object?>.of(record);
-    var version = fromVersion;
-    while (version < latest) {
-      final step = stepFrom(version);
-      // A gap-free chain guarantees a step for every version below `latest`;
-      // this guard keeps a corrupt chain a typed failure, never a hang.
-      if (step == null) {
-        return Result<Map<String, Object?>, AppFailure>.err(
-          StorageFailure.fromTrusted(
-            code: 'schema_migration_missing',
-            isRetryable: false,
-            message: 'No migration step from schemaVersion $version',
-          ),
-        );
-      }
+    // The constructor proves the chain is gap-free and ordered, so iterating
+    // the steps that start at or after `fromVersion` covers exactly the path
+    // to `latestVersion`: there is no version lookup that can miss.
+    for (final step in _steps) {
+      if (step.fromVersion < fromVersion) continue;
       try {
         current = Map<String, Object?>.of(step.migrate(current));
       } on Object catch (error) {
@@ -170,11 +161,12 @@ final class ZfaSchemaMigrationPlan {
           StorageFailure.fromTrusted(
             code: 'schema_migration_failed',
             isRetryable: false,
-            message: 'Migration $version -> ${step.toVersion} failed: $error',
+            message:
+                'Migration ${step.fromVersion} -> ${step.toVersion} failed: '
+                '$error',
           ),
         );
       }
-      version = step.toVersion;
     }
     current['schemaVersion'] = latest;
     return Result<Map<String, Object?>, AppFailure>.ok(current);
