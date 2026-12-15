@@ -328,6 +328,9 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
       // source shape the gate cannot judge (#230 sweep, shard 2).
       while (_drainRequested && !_disposed) {
         _drainRequested = false;
+        // A drop between the request and this pass leaves the work to the
+        // reconnect listener; running it now would spend the retry budget.
+        if (_pausedFailure() != null) break;
         result = await _runTick();
       }
       return result;

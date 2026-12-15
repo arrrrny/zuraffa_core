@@ -104,7 +104,9 @@ final class ZfaConnectivityService {
   ///
   /// Listeners are notified from a copy of the registry, so a listener that
   /// unsubscribes (or subscribes) while being called cannot disturb this
-  /// dispatch.
+  /// dispatch. A listener that throws is isolated: the remaining listeners
+  /// still see the transition, and the error never escapes into the platform
+  /// callback that reported the state.
   void update(ZfaConnectivityState next) {
     final previous = _state.value;
     _state.value = next;
@@ -113,7 +115,11 @@ final class ZfaConnectivityService {
         in List<void Function(ZfaConnectivityState, ZfaConnectivityState)>.of(
           _listeners,
         )) {
-      listener(previous, next);
+      try {
+        listener(previous, next);
+      } on Object {
+        // Isolated by design: one bad subscriber must not starve the rest.
+      }
     }
   }
 

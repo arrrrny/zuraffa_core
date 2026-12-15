@@ -131,5 +131,21 @@ void main() {
         expect(seen, ['first', 'second']);
       },
     );
+
+    test('a throwing listener does not starve the rest of the dispatch', () {
+      final service = ZfaConnectivityService();
+      final seen = <String>[];
+      service.onConnectivityChange(
+        (_, _) => throw StateError('bad subscriber'),
+      );
+      service.onConnectivityChange((_, _) {
+        seen.add('second');
+      });
+
+      service.update(ZfaConnectivityState.offline);
+
+      expect(seen, ['second']);
+      expect(service.current, ZfaConnectivityState.offline);
+    });
   });
 }

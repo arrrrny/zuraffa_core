@@ -227,6 +227,57 @@ void main() {
       expect((await probe).valueOrNull, 'probe');
       expect(circuit.state, ZfaCircuitState.closed);
     });
+
+    test('an answered probe with a non-retryable failure closes it', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      clock.advance(const Duration(seconds: 10));
+
+      final probe = await circuit.intercept('a', context, _fail(_permanent()));
+      expect(probe.isErr, isTrue);
+      expect(
+        circuit.state,
+        ZfaCircuitState.closed,
+        reason: 'the endpoint answered, so the machine resolves',
+      );
+
+      final gate = Completer<Result<String, AppFailure>>();
+      var entered = 0;
+      Future<Result<String, AppFailure>> counting(String _, ZfaContext _) {
+        entered++;
+        return gate.future;
+      }
+
+      final first = circuit.intercept('a', context, counting);
+      final second = circuit.intercept('b', context, counting);
+      expect(entered, 2, reason: 'no probe serializes the channel');
+      gate.complete(Ok<String, AppFailure>('done'));
+      await first;
+      await second;
+    });
+
+    test('a thrown failure is counted like a returned Err', () async {
+      final circuit = breaker();
+      Future<Result<String, AppFailure>> throwing(
+        String _,
+        ZfaContext _,
+      ) async {
+        throw _retryable('thrown');
+      }
+
+      await expectLater(
+        circuit.intercept('a', context, throwing),
+        throwsA(isA<NetworkFailure>()),
+      );
+      await expectLater(
+        circuit.intercept('a', context, throwing),
+        throwsA(isA<NetworkFailure>()),
+      );
+
+      expect(circuit.state, ZfaCircuitState.open);
+      expect(circuit.consecutiveFailures, 2);
+    });
   });
 
   group('BulkheadMiddleware', () {

@@ -15,6 +15,7 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:zuraffa_core/runtime.dart';
 
@@ -129,6 +130,9 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
       final result = await next(input, context);
       _record(result);
       return result;
+    } on AppFailure catch (failure) {
+      _recordFailure(failure);
+      rethrow;
     } finally {
       if (probe) _breaker.probing = false;
     }
@@ -166,12 +170,27 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
         _breaker.openedAt = null;
         _breaker.state = ZfaCircuitState.closed;
       case Err<O, AppFailure>(:final failure):
-        if (!failure.isRetryable) return;
-        _breaker.failures++;
-        if (_breaker.failures >= failureThreshold) {
-          _breaker.state = ZfaCircuitState.open;
-          _breaker.openedAt = clock.now;
-        }
+        _recordFailure(failure);
+    }
+  }
+
+  /// Counts [failure], shared by a returned `Err` and a thrown one.
+  void _recordFailure(AppFailure failure) {
+    if (!failure.isRetryable) {
+      // A local verdict still answers the probe: the endpoint responded, so
+      // the half-open machine resolves to closed instead of serializing every
+      // later call behind a new one-at-a-time probe.
+      if (_breaker.state == ZfaCircuitState.halfOpen) {
+        _breaker.failures = 0;
+        _breaker.openedAt = null;
+        _breaker.state = ZfaCircuitState.closed;
+      }
+      return;
+    }
+    _breaker.failures++;
+    if (_breaker.failures >= failureThreshold) {
+      _breaker.state = ZfaCircuitState.open;
+      _breaker.openedAt = clock.now;
     }
   }
 
@@ -350,10 +369,15 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
   int get _refillMicros => refillInterval.inMicroseconds;
 
-  /// The tokens available right now, after applying elapsed refill.
+  /// The tokens available right now, as elapsed refill projects them.
+  ///
+  /// A read-only projection: unlike a call, reading it neither advances the
+  /// refill cursor nor spends a token, so a read cannot change the bucket's
+  /// future refill schedule.
   int get availableTokens {
-    _refill();
-    return _bucket.tokens;
+    final elapsed = clock.now.microsecondsSinceEpoch - _bucket.lastRefillMicros;
+    if (elapsed < _refillMicros) return _bucket.tokens;
+    return math.min(_bucket.tokens + elapsed ~/ _refillMicros, maxTokens);
   }
 
   @override
@@ -389,7 +413,7 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
     if (elapsed < _refillMicros) return;
     final periods = elapsed ~/ _refillMicros;
     _bucket.lastRefillMicros += periods * _refillMicros;
-    _bucket.tokens = (_bucket.tokens + periods).clamp(0, maxTokens);
+    _bucket.tokens = math.min(_bucket.tokens + periods, maxTokens);
   }
 
   /// The wait until the next token, for the failure's `retryAfter`.

@@ -2319,6 +2319,48 @@ void main() {
       },
     );
 
+    test('a requested follow-up drain does not run while offline', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final gate = Completer<void>();
+      final transport = RecordingTransport(pushGate: gate.future);
+      final connectivity = ZfaConnectivityService();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+        connectivity: connectivity,
+      );
+      addTearDown(worker.dispose);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final running = worker.tick();
+      await pumpEventQueue();
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'B'}),
+        requestId: 'r2',
+      );
+      // A reconnect asks for a follow-up drain while this one is in flight...
+      connectivity.update(ZfaConnectivityState.offline);
+      connectivity.update(ZfaConnectivityState.wifi);
+      // ...and the link drops again before the current drain ends.
+      connectivity.update(ZfaConnectivityState.offline);
+
+      gate.complete();
+      await running;
+
+      expect(
+        transport.requestedCursors,
+        hasLength(1),
+        reason: 'the follow-up drain is left to the reconnect listener',
+      );
+      expect(await outbox.pendingCount, 1);
+    });
+
     test('dispose drops the reconnection flush', () async {
       final outbox = newOutbox(InMemoryOutboxStorage());
       final transport = RecordingTransport();
