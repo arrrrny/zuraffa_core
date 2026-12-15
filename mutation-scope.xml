@@ -35,6 +35,7 @@
     <file>lib/durable.dart</file>
     <file>lib/runtime.dart</file>
     <file>lib/src/durable/cache/cache_policy.dart</file>
+    <file>lib/src/durable/cache/zfa_media_cache_service.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/durable/canonical_json.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
@@ -99,6 +100,7 @@
     <file>lib/src/runtime/route/zfa_route_state.dart</file>
     <file>lib/src/runtime/route/zfa_navigation_port.dart</file>
     <file>lib/src/runtime/service/telemetry_record.dart</file>
+    <file>lib/src/runtime/service/zfa_compute_pool.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
@@ -121,6 +123,21 @@
     <file>lib/src/testing/telemetry_sink_providers.dart</file>
     <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_buffer.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_retry_policy.dart</file>
+    <file>lib/src/durable/store/zfa_store_batch.dart</file>
+    <file>lib/src/durable/store/zfa_store_index.dart</file>
+    <file>lib/src/durable/store/zfa_store_mutation.dart</file>
+    <file>lib/src/durable/store/zfa_store_watch.dart</file>
+    <file>lib/src/durable/task/zfa_durable_use_case.dart</file>
+    <file>lib/src/durable/task/zfa_task_model.dart</file>
+    <file>lib/src/durable/task/zfa_task_phase_runtime.dart</file>
+    <file>lib/src/durable/task/zfa_task_registry.dart</file>
+    <file>lib/src/durable/sync/zfa_outbox_codec.dart</file>
+    <file>lib/src/durable/sync/zfa_outbox_storage.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_conflict.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_drain.dart</file>
   </files>
   <exclude>
     <!--

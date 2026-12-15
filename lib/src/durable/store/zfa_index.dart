@@ -12,7 +12,7 @@ import 'zfa_principal_key.dart';
 ///
 /// A [ZfaStore] maintains every declared index for its type on each mutation,
 /// and a [ZfaQuery] plans against them instead of always scanning.
-typedef ZfaStoreIndex<T extends ZorphyEntityBase> = ZorphyIndex<T>;
+typedef ZfaStoreIndex<T extends ZorphyEntityBase<Object?>> = ZorphyIndex<T>;
 
 /// Declares one index over [fields], in tuple order, named after the joined
 /// field pointers and unique when [unique] is set.
@@ -20,7 +20,7 @@ typedef ZfaStoreIndex<T extends ZorphyEntityBase> = ZorphyIndex<T>;
 /// Throws an [ArgumentError] for an empty field list: an index with no
 /// component selects nothing, and treating it as "equality on every component"
 /// would make it match every entity.
-ZorphyIndex<T> zfaStoreIndex<T extends ZorphyEntityBase>({
+ZorphyIndex<T> zfaStoreIndex<T extends ZorphyEntityBase<Object?>>({
   required List<ZorphyField<T, Object?>> fields,
   bool unique = false,
 }) {
@@ -45,7 +45,8 @@ ZorphyIndex<T> zfaStoreIndex<T extends ZorphyEntityBase>({
 /// The tuple is encoded with [zfaCanonicalKeyText] component by component (see
 /// [zfaIndexTupleKey]), so it is stable across insertion order and process and
 /// a leading-prefix lookup is a plain text-prefix test.
-extension ZfaStoreIndexTuple<T extends ZorphyEntityBase> on ZorphyIndex<T> {
+extension ZfaStoreIndexTuple<T extends ZorphyEntityBase<Object?>>
+    on ZorphyIndex<T> {
   /// The JSON pointers this index is built from.
   Set<String> get paths => <String>{for (final field in fields) field.pointer};
 
@@ -114,7 +115,7 @@ enum ZfaIndexPlanKind {
 ///
 /// A query with no usable index keeps the scan and says so in [describe], so a
 /// missing index is visible rather than merely slow.
-final class ZfaQueryPlan<T extends ZorphyEntityBase> {
+final class ZfaQueryPlan<T extends ZorphyEntityBase<Object?>> {
   /// The plan for a query with no usable index: every entity of the type is a
   /// candidate and the filter runs on all of them.
   const ZfaQueryPlan.scan(this.descriptor)
@@ -209,7 +210,7 @@ final class ZfaQueryPlan<T extends ZorphyEntityBase> {
 /// The most selective usable index wins: a full equality first, then an
 /// equality on a leading prefix, then a range on the first component. With no
 /// filter, no declared index or no usable constraint, the answer is a scan.
-ZfaQueryPlan<T> zfaPlanQuery<T extends ZorphyEntityBase>(
+ZfaQueryPlan<T> zfaPlanQuery<T extends ZorphyEntityBase<Object?>>(
   ZorphyEntityDescriptor<T> descriptor,
   ZorphyFilter<T>? filter,
 ) {
@@ -228,7 +229,7 @@ ZfaQueryPlan<T> zfaPlanQuery<T extends ZorphyEntityBase>(
 }
 
 /// The equality and range constraints a filter states.
-final class _Constraints<T extends ZorphyEntityBase> {
+final class _Constraints<T extends ZorphyEntityBase<Object?>> {
   _Constraints(this.equals, this.lower, this.upper);
 
   factory _Constraints.of(ZorphyFilter<T> filter) {

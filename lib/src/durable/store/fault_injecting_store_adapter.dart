@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/zfa_compute_pool.dart';
 import 'zfa_query.dart';
 import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
@@ -20,7 +21,7 @@ import 'zfa_store_adapter.dart';
 /// This is the failure-path seam the rest of the kernel is written against: a
 /// cache, a sync outbox or a controller is exercised against the same typed
 /// [AppFailure] a real backend would produce, with no bespoke stub per test.
-final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase>
+final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase<Object?>>
     implements ZfaStoreAdapter<T> {
   /// Creates an injecting wrapper around [delegate].
   FaultInjectingStoreAdapter(this.delegate);
@@ -60,10 +61,13 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase>
   }
 
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async {
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) async {
     final fault = _take(ZfaStoreOp.decode);
     if (fault != null) return Result<T, AppFailure>.err(fault);
-    return delegate.decode(raw);
+    return delegate.decode(raw, computePool: computePool);
   }
 
   @override

@@ -25,7 +25,7 @@ import '../failure/app_failure.dart';
 /// composite-safe, so core cannot adopt the shim's members and must name its
 /// own distinctly. The shim itself was removed in 3.9.0 (#1027); the prefix stays
 /// because renaming public extensions is a break with no benefit.
-extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase>
+extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase<Object?>>
     on ZorphyEntityDescriptor<T> {
   /// The first identity component — the field a single-key descriptor names
   /// `principalKeyField`, and the component a scalar key wire is wrapped under.

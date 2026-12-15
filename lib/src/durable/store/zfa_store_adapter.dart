@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/zfa_compute_pool.dart';
 import 'zfa_query.dart';
 import 'zfa_store.dart';
 
@@ -50,7 +51,7 @@ typedef ZfaMockSeedBuilder<T> = T Function({int seed});
 /// in-memory one) still answers through this contract, so a consumer written
 /// against the adapter — and a fault-injecting wrapper around it — is the same
 /// code whether the entity lives in memory, on disk or behind a wire.
-abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase> {
+abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase<Object?>> {
   /// The descriptor every operation resolves keys, patches and codecs through.
   ZorphyEntityDescriptor<T> get descriptor;
 
@@ -67,7 +68,17 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase> {
   ///
   /// A malformed payload answers an [Err] carrying an [AppFailure]; a raw
   /// exception never crosses the adapter boundary.
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw);
+  ///
+  /// [computePool] is the optional offload hook (issue #349): when given, the
+  /// decode runs through [ZfaComputePool.run] instead of inline, so a Layer 3
+  /// isolate pool keeps a large document off the UI isolate. The work is the
+  /// same pure decode either way, and the synchronous provider
+  /// ([InlineComputePool]) keeps a test deterministic. A `null` pool decodes
+  /// inline, exactly as before.
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  });
 
   /// Inserts or replaces [entity], keyed by its principal key.
   Future<Result<T, AppFailure>> upsert(T entity);

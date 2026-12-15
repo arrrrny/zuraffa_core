@@ -75,14 +75,14 @@ abstract class ZfaModule {
 /// the three registrations here are the only cross-cutting seams the bootstrap
 /// owns. Every getter is an unmodifiable view of what modules registered.
 final class ZfaBootstrapBuilder {
-  final List<ZfaStoreAdapter<ZorphyEntityBase>> _storeAdapters =
-      <ZfaStoreAdapter<ZorphyEntityBase>>[];
+  final List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>> _storeAdapters =
+      <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];
   final List<FailureClassifier> _failureClassifiers = <FailureClassifier>[];
   final List<void Function(ZfaReactionBus bus)> _reactionRegistrars =
       <void Function(ZfaReactionBus bus)>[];
 
   /// Registers [adapter] for its entity type.
-  void registerStoreAdapter<T extends ZorphyEntityBase>(
+  void registerStoreAdapter<T extends ZorphyEntityBase<Object?>>(
     ZfaStoreAdapter<T> adapter,
   ) {
     _storeAdapters.add(adapter);
@@ -99,8 +99,10 @@ final class ZfaBootstrapBuilder {
   }
 
   /// The registered store adapters, in registration order.
-  List<ZfaStoreAdapter<ZorphyEntityBase>> get storeAdapters =>
-      List<ZfaStoreAdapter<ZorphyEntityBase>>.unmodifiable(_storeAdapters);
+  List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>> get storeAdapters =>
+      List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>>.unmodifiable(
+        _storeAdapters,
+      );
 
   /// The registered failure classifiers, in registration order (first match
   /// wins).

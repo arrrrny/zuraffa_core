@@ -8,6 +8,7 @@
 library;
 
 export 'src/durable/cache/cache_policy.dart';
+export 'src/durable/cache/zfa_media_cache_service.dart';
 export 'src/durable/cache/zfa_store_cache_middleware.dart';
 export 'src/durable/canonical_json.dart'
     show zfaCanonicalDigest, zfaCanonicalJson;

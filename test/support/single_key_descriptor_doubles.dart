@@ -16,7 +16,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 /// addressed through the base interface — a double whose principal key is itself
 /// a components map (the pre-#843 composite fixtures) therefore keeps answering
 /// that map, exactly as before.
-mixin SingleKeyDescriptorDoubles<T extends ZorphyEntityBase>
+mixin SingleKeyDescriptorDoubles<T extends ZorphyEntityBase<Object?>>
     implements ZorphySingleKeyDescriptor<T> {
   /// The one field this double's identity is read from.
   @override
