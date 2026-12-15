@@ -168,6 +168,24 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// Whether [dispose] has released this worker.
   bool _disposed = false;
 
+  /// Whether [drainAndClose] has stopped this worker from draining again.
+  bool _closed = false;
+
+  /// Stops draining and waits up to [timeout] for the drain in flight
+  /// (issue #345).
+  ///
+  /// [dispose] runs first so no new drain starts: it drops the enqueue
+  /// subscription and clears a queued re-drain. The captured drain still
+  /// finishes its push and retires the batch; when the budget expires the
+  /// worker answers [ZfaDrainOutcome.timedOut] and that drain keeps running to
+  /// its own end, its result stamped on the outbox as usual.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    _closed = true;
+    final inFlight = _inFlight;
+    dispose();
+    return zfaAwaitDrain(inFlight, timeout);
+  }
+
   /// Drains the queue once, now: read the remote patches, merge the due queue,
   /// push the merged batch, then retire it.
   ///
@@ -184,6 +202,20 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// `Err` carrying an `UnexpectedFailure`. Either way the patches stay queued
   /// and their retry state is stamped, so the next due tick retries them.
   Future<Result<ZfaSyncTick<T, K>, AppFailure>> tick() {
+    if (_closed) {
+      // A closed worker refuses new work with a typed failure: a drain started
+      // after shutdown would outlive the lifecycle that closed it.
+      return Future<Result<ZfaSyncTick<T, K>, AppFailure>>.value(
+        Result<ZfaSyncTick<T, K>, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'sync.worker.closed',
+            isRetryable: false,
+            message:
+                'ZfaSyncWorker is closed by drainAndClose and drains no more',
+          ),
+        ),
+      );
+    }
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
     final startedAt = _clock.now();

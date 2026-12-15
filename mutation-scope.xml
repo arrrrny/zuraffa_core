@@ -46,9 +46,11 @@
     <file>lib/src/durable/store/zfa_index.dart</file>
     <file>lib/src/durable/store/zfa_principal_key.dart</file>
     <file>lib/src/durable/store/zfa_query.dart</file>
+    <file>lib/src/durable/profile/zfa_profile_scope.dart</file>
     <file>lib/src/durable/store/zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
+    <file>lib/src/durable/migration/zfa_schema_migration.dart</file>
     <file>lib/src/durable/module/zfa_module.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
     <file>lib/src/durable/sync/zfa_sync_drain_policy.dart</file>
@@ -79,6 +81,7 @@
     <file>lib/src/runtime/failure/json_safety.dart</file>
     <file>lib/src/runtime/failure/network_failure_reason.dart</file>
     <file>lib/src/runtime/failure/result.dart</file>
+    <file>lib/src/runtime/lifecycle/zfa_drain.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>

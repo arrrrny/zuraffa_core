@@ -1,3 +1,4 @@
+import '../profile/zfa_profile_scope.dart';
 import 'zfa_task_checkpoint.dart';
 
 /// Single-owner persistence seam for durable task records and phase checkpoints.
@@ -100,11 +101,32 @@ abstract interface class ZfaTaskStorage {
 }
 
 /// In-memory implementation for proofs and tests.
-final class InMemoryTaskStorage implements ZfaTaskStorage {
-  final Map<String, ZfaTaskRecord> _tasks = <String, ZfaTaskRecord>{};
-  final List<String> _terminalOrder = <String>[];
-  final Map<String, List<ZfaTaskCheckpoint>> _checkpoints =
-      <String, List<ZfaTaskCheckpoint>>{};
+///
+/// Partitioned by [ZfaProfileScope] (issue #345): every namespace has its own
+/// records, terminal order and checkpoints, and [forProfile] hands out a
+/// handle on another namespace over the same backend.
+final class InMemoryTaskStorage
+    implements ZfaTaskStorage, ZfaProfileScoped<ZfaTaskStorage> {
+  InMemoryTaskStorage({this._profileScope = ZfaProfileScope.root})
+    : _states = <ZfaProfileScope, _TaskState>{};
+
+  InMemoryTaskStorage._(this._states, this._profileScope);
+
+  final Map<ZfaProfileScope, _TaskState> _states;
+  final ZfaProfileScope _profileScope;
+
+  @override
+  ZfaProfileScope get profileScope => _profileScope;
+
+  @override
+  ZfaTaskStorage forProfile(ZfaProfileScope scope) =>
+      scope == _profileScope ? this : InMemoryTaskStorage._(_states, scope);
+
+  _TaskState get _state => _states.putIfAbsent(_profileScope, _TaskState.new);
+
+  Map<String, ZfaTaskRecord> get _tasks => _state.tasks;
+  List<String> get _terminalOrder => _state.terminalOrder;
+  Map<String, List<ZfaTaskCheckpoint>> get _checkpoints => _state.checkpoints;
 
   static bool _isTerminal(ZfaTaskStatus status) =>
       status == ZfaTaskStatus.completed ||
@@ -291,5 +313,40 @@ final class InMemoryTaskStorage implements ZfaTaskStorage {
       _checkpoints.remove(taskId);
     }
     _terminalOrder.removeRange(0, evictCount);
+  }
+}
+
+/// One profile's records inside an [InMemoryTaskStorage].
+final class _TaskState {
+  final Map<String, ZfaTaskRecord> tasks = <String, ZfaTaskRecord>{};
+  final List<String> terminalOrder = <String>[];
+  final Map<String, List<ZfaTaskCheckpoint>> checkpoints =
+      <String, List<ZfaTaskCheckpoint>>{};
+}
+
+/// The profile namespace of any [ZfaTaskStorage] (issue #345).
+///
+/// A storage that implements [ZfaProfileScoped] partitions its state by
+/// namespace; one that does not is a single root namespace and refuses any
+/// other profile instead of silently sharing its records.
+extension ZfaTaskStorageProfiles on ZfaTaskStorage {
+  /// The namespace this storage is bound to, [ZfaProfileScope.root] when it
+  /// does not opt into profiles.
+  ZfaProfileScope get profileScope =>
+      zfaProfiled<ZfaTaskStorage>(this)?.profileScope ?? ZfaProfileScope.root;
+
+  /// An isolated handle over [scope], or this storage when it does not opt
+  /// into profiles.
+  ///
+  /// Throws an [UnsupportedError] for a non-opting storage asked for a
+  /// non-root profile: sharing one record set between two profiles is the
+  /// leak this contract exists to prevent.
+  ZfaTaskStorage forProfile(ZfaProfileScope scope) {
+    final scoped = zfaProfiled<ZfaTaskStorage>(this);
+    if (scoped != null) return scoped.forProfile(scope);
+    if (scope == ZfaProfileScope.root) return this;
+    throw UnsupportedError(
+      'ZfaTaskStorage $runtimeType does not support profiles',
+    );
   }
 }
