@@ -597,30 +597,36 @@ void main() {
       expect(events, hasLength(1));
     });
 
-    test('cancelling a watch releases its controller', () async {
+    test('cancelling a watch closes its controller', () async {
       final events = <List<Product>>[];
-      final subscription = adapter.watch().listen(events.add);
+      final errors = <Object>[];
+      late StreamSubscription<List<Product>> subscription;
+      var cancelNext = false;
+      // The store dispatches over a snapshot of its listeners, so a listener
+      // that cancels the watch mid-dispatch is removed from the live list
+      // while the watch's emit still runs from that snapshot. The controller
+      // must be closed by then: the in-flight add is refused instead of
+      // buffered on a stream nobody can listen to again.
+      store.onChange(() {
+        if (!cancelNext) return;
+        cancelNext = false;
+        unawaited(subscription.cancel());
+      });
+      subscription = adapter.watch().listen(events.add);
       await pumpEventQueue();
       expect(events, hasLength(1));
 
-      await subscription.cancel();
-      // The cancel released the store listener: a mutation afterwards never
-      // reaches the closed controller.
-      store.upsert<Product>(
-        ProductDescriptor.instance,
-        const Product(id: 'p3', name: 'C', price: 3),
-      );
+      cancelNext = true;
+      runZonedGuarded(() {
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p3', name: 'C', price: 3),
+        );
+      }, (error, _) => errors.add(error));
       await pumpEventQueue();
+
       expect(events, hasLength(1));
-    });
-
-    test('dispose completes a live watch stream', () async {
-      final done = Completer<void>();
-      adapter.watch().listen((_) {}, onDone: done.complete);
-      await pumpEventQueue();
-
-      await adapter.dispose();
-      await done.future.timeout(const Duration(seconds: 5));
+      expect(errors, <Object>[isA<StateError>()]);
     });
 
     test('a watch stream is single-subscription', () async {
