@@ -144,7 +144,7 @@ void main() {
             row.probe.pointer == '/meta' && row.probe.category == 'wrong-type',
       );
       expect(wrongType.refused, isTrue);
-      expect(wrongType.probe.wire['meta'], isNot(isA<Map>()));
+      expect(wrongType.probe.wire['meta'], isNot(isA<Map<Object?, Object?>>()));
     });
 
     test('the wrong-type sentinel is the exact derived string per kind', () {
@@ -186,7 +186,7 @@ void main() {
             row.probe.pointer == '/body' && row.probe.category == 'wrong-type',
       );
       expect(wrongType.refused, isTrue);
-      expect(wrongType.probe.wire['body'], isA<Map>());
+      expect(wrongType.probe.wire['body'], isA<Map<Object?, Object?>>());
     });
 
     test('a boundary that leaks a malformed value is a failed case', () {

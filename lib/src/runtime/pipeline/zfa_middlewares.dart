@@ -235,7 +235,6 @@ final class TelemetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
 /// The layer is stateful (the in-flight map) but single-keyed per digest, and
 /// the map is mutated only on the synchronous path before the future settles,
 /// so two pipelines built from the same instance still coalesce by key.
-@immutable
 final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a dedupe layer keyed on [digest], defaulting to [intentDigest].
   DedupeMiddleware({String Function(I intent)? digest})

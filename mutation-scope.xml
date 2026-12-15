@@ -118,6 +118,21 @@
     <file>lib/src/testing/telemetry_sink_providers.dart</file>
     <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_buffer.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_retry_policy.dart</file>
+    <file>lib/src/durable/store/zfa_store_batch.dart</file>
+    <file>lib/src/durable/store/zfa_store_index.dart</file>
+    <file>lib/src/durable/store/zfa_store_mutation.dart</file>
+    <file>lib/src/durable/store/zfa_store_watch.dart</file>
+    <file>lib/src/durable/task/zfa_durable_use_case.dart</file>
+    <file>lib/src/durable/task/zfa_task_model.dart</file>
+    <file>lib/src/durable/task/zfa_task_phase_runtime.dart</file>
+    <file>lib/src/durable/task/zfa_task_registry.dart</file>
+    <file>lib/src/durable/sync/zfa_outbox_codec.dart</file>
+    <file>lib/src/durable/sync/zfa_outbox_storage.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_conflict.dart</file>
+    <file>lib/src/durable/sync/zfa_sync_drain.dart</file>
   </files>
   <exclude>
     <!--

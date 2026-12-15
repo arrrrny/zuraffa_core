@@ -173,21 +173,23 @@ void main() {
       _collect(link, 2, received, done);
 
       final errors = ReceivePort();
-      Isolate.spawn<SendPort>(
-        (SendPort mainSend) {
-          final worker = IsolateZfaLink<Product>(
-            outgoing: mainSend,
-            incoming: ReceivePort(),
-            decoder: _decodeProduct,
-          );
-          worker
-              .send(_patch('x', 9))
-              .then((_) => worker.send(_patch('y', 8)))
-              .then((_) => worker.close());
-        },
-        mainIncoming.sendPort,
-        onError: errors.sendPort,
-        errorsAreFatal: false,
+      unawaited(
+        Isolate.spawn<SendPort>(
+          (SendPort mainSend) {
+            final worker = IsolateZfaLink<Product>(
+              outgoing: mainSend,
+              incoming: ReceivePort(),
+              decoder: _decodeProduct,
+            );
+            worker
+                .send(_patch('x', 9))
+                .then((_) => worker.send(_patch('y', 8)))
+                .then((_) => worker.close());
+          },
+          mainIncoming.sendPort,
+          onError: errors.sendPort,
+          errorsAreFatal: false,
+        ),
       );
 
       await done.future.timeout(Duration(seconds: 10));
@@ -263,6 +265,8 @@ void main() {
       ]);
       await sender.close();
       await receiver.close();
+      await client.close();
+      await accepted.close();
       await server.close();
     });
 
@@ -287,6 +291,7 @@ void main() {
       expect(error, isA<AppFailure>());
       await client.close();
       await receiver.close();
+      await accepted.close();
       await server.close();
     });
 
@@ -312,6 +317,7 @@ void main() {
       expect(error, isA<AppFailure>());
       await client.close();
       await receiver.close();
+      await accepted.close();
       await server.close();
     });
 
@@ -353,6 +359,7 @@ void main() {
       await sub.cancel();
       await done.future.timeout(Duration(seconds: 5));
       await client.close();
+      await accepted.close();
       await server.close();
     });
 
@@ -375,6 +382,7 @@ void main() {
       await client.close();
       await done.future.timeout(Duration(seconds: 5));
       await receiver.close();
+      await accepted.close();
       await server.close();
     });
 
@@ -396,6 +404,7 @@ void main() {
       expect(socket.flushOverlapped, isFalse);
       expect(socket.written, hasLength(3));
       await link.close();
+      await socket.close();
     });
 
     test(
@@ -419,6 +428,7 @@ void main() {
 
         await Future.wait<void>(<Future<void>>[first, second, closing]);
         expect(socket.written, hasLength(1));
+        await socket.close();
       },
     );
 
@@ -439,6 +449,7 @@ void main() {
       await link.close();
       await done.future.timeout(Duration(seconds: 5));
       await client.close();
+      await accepted.close();
       await server.close();
     });
   });
@@ -577,6 +588,9 @@ final class _FlushRaceSocket implements Socket {
   void destroy() {}
 
   @override
+  Future<void> close() async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -607,6 +621,9 @@ final class _SlowFlushSocket implements Socket {
 
   @override
   void destroy() {}
+
+  @override
+  Future<void> close() async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
