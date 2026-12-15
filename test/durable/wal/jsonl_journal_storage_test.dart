@@ -34,6 +34,98 @@ void main() {
       await segment.writeBytes(<int>[3]);
       expect(await segment.readBytes(), <int>[3]);
     });
+
+    test('appends at the end, and fsync/close are no-ops', () async {
+      final segment = InMemoryJournalSegment(<int>[1]);
+      await segment.appendBytes(<int>[2, 3]);
+      expect(await segment.readBytes(), <int>[1, 2, 3]);
+      await segment.fsync();
+      await segment.close();
+      expect(await segment.readBytes(), <int>[1, 2, 3]);
+    });
+  });
+
+  group('JsonlJournalStorage append channel', () {
+    test('appends without reading the segment after the first line', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      await storage.append(_record(2));
+      await storage.append(_record(3));
+      // The offset is discovered once; every later append is append-only.
+      expect(segment.reads, 1);
+      expect(segment.rewrites, 0);
+      expect((await storage.readAll()).length, 3);
+    });
+
+    test('discards a torn tail once, then appends behind it', () async {
+      final segment = _CountingSegment(<int>[0x7B, 0x22]); // a torn '{“'
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      expect(segment.reads, 1);
+      expect(segment.rewrites, 1, reason: 'the torn tail is dropped once');
+      await storage.append(_record(2));
+      expect(segment.reads, 1, reason: 'the offset is cached');
+      expect(segment.rewrites, 1);
+      expect((await storage.readAll()).length, 2);
+    });
+
+    test('compaction resets the cached offset', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      await storage.append(_record(2));
+      await storage.compactThrough(1);
+      await storage.append(_record(3));
+      // One read to discover the offset, one for the compaction's read; the
+      // append after it trusts the offset compaction installed.
+      expect(segment.reads, 2);
+      final records = await storage.readAll();
+      expect(records.map((record) => record.sequence), <int>[2, 3]);
+    });
+
+    test('raw injection invalidates the cached offset', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      await storage.appendRaw(<int>[0x7B]); // '{', not a complete line
+      await storage.append(_record(2));
+      expect(segment.reads, 2, reason: 'the raw bytes may not end a line');
+      expect(segment.rewrites, 1, reason: 'the torn raw tail is dropped');
+      expect((await storage.readAll()).length, 2);
+    });
+
+    test('fsync and close reach the segment', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.fsync();
+      await storage.close();
+      expect(segment.fsyncs, 1);
+      expect(segment.closes, 1);
+    });
+
+    test('a journal flush fsyncs and a journal close releases', () async {
+      final segment = _CountingSegment();
+      final journal = ZfaWalJournal(JsonlJournalStorage(segment));
+      await journal.appendWire(
+        intentName: 'I',
+        wirePayload: const <String, Object?>{'a': 1},
+      );
+      await journal.flush();
+      expect(segment.fsyncs, 1, reason: 'the flush reaches durable media');
+      await journal.close();
+      expect(segment.closes, 1);
+    });
+
+    test('a supervisor drain fsyncs the journal segment', () async {
+      final segment = _CountingSegment();
+      final supervisor = ZfaSupervisor(storage: JsonlJournalStorage(segment));
+      expect(
+        await supervisor.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+      expect(segment.fsyncs, 1);
+    });
   });
 
   group('JsonlJournalStorage', () {
@@ -415,4 +507,44 @@ void main() {
       },
     );
   });
+}
+
+/// An [InMemoryJournalSegment] that counts how often each channel is used, so
+/// the append path's O(1) claim is measured instead of assumed.
+final class _CountingSegment implements ZfaJournalSegment {
+  _CountingSegment([List<int> bytes = const <int>[]])
+    : _inner = InMemoryJournalSegment(bytes);
+
+  final InMemoryJournalSegment _inner;
+  int reads = 0;
+  int rewrites = 0;
+  int fsyncs = 0;
+  int closes = 0;
+
+  @override
+  Future<List<int>> readBytes() {
+    reads += 1;
+    return _inner.readBytes();
+  }
+
+  @override
+  Future<void> writeBytes(List<int> bytes) {
+    rewrites += 1;
+    return _inner.writeBytes(bytes);
+  }
+
+  @override
+  Future<void> appendBytes(List<int> bytes) => _inner.appendBytes(bytes);
+
+  @override
+  Future<void> fsync() {
+    fsyncs += 1;
+    return _inner.fsync();
+  }
+
+  @override
+  Future<void> close() {
+    closes += 1;
+    return _inner.close();
+  }
 }

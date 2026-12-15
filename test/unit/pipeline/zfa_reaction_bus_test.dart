@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/src/runtime/pipeline/zfa_reaction_buffer.dart';
@@ -680,6 +682,59 @@ void main() {
       await pending.timeout(const Duration(seconds: 5));
     });
 
+    test('a bus requires room for at least one buffered run', () {
+      // A zero bound would discard every run the moment it was buffered.
+      expect(
+        () => ZfaReactionBus(maxBufferedRuns: 0),
+        throwsA(
+          isA<ArgumentError>().having((e) => e.name, 'name', 'maxBufferedRuns'),
+        ),
+      );
+    });
+
+    test('a buffered run rejected on dispatch completes its caller with '
+        'the error', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+
+      // No intent codec beside a dead letter: `_runNow` rejects the run with an
+      // ArgumentError before dispatching. Held in the buffer, that rejection is
+      // delivered to the caller by the flush instead of escaping the drain.
+      final pending = bus.run(
+        1,
+        ZfaContext.root(),
+        deadLetter: InMemoryReactionDeadLetter(),
+        handler: (input, _) async => _ok(input),
+      );
+      final expectation = expectLater(pending, throwsA(isA<ArgumentError>()));
+
+      bus.resume();
+      await expectation;
+      expect(bus.isPaused, isFalse, reason: 'the drain survived the rejection');
+    });
+
+    test('unregister stops a reaction from firing', () async {
+      final bus = ZfaReactionBus();
+      final reaction = bus.onSuccess<int, int>((n, _) => n + 1);
+      expect(bus.reactions, contains(reaction));
+
+      bus.unregister(reaction);
+      expect(bus.reactions, isEmpty);
+      // Removing it twice is a no-op, never a throw.
+      bus.unregister(reaction);
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+      expect(
+        result.valueOrNull!.fired,
+        hasLength(1),
+        reason: 'the unregistered reaction never fired',
+      );
+    });
+
     test('an unpaused bus dispatches immediately', () async {
       final bus = ZfaReactionBus();
       var calls = 0;
@@ -788,6 +843,150 @@ void main() {
       );
       await entry.flush().timeout(const Duration(seconds: 5));
       await expectation;
+    });
+  });
+
+  group('ZfaReactionBus drainAndClose', () {
+    test('flushes buffered runs, then refuses new ones', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+      final ran = <Object?>[];
+      final first = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          ran.add(input);
+          return _ok(input);
+        },
+      );
+      final second = bus.run(
+        2,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          ran.add(input);
+          return _ok(input);
+        },
+      );
+      expect(ran, isEmpty, reason: 'a paused bus invokes no handler');
+
+      expect(
+        await bus.drainAndClose(const Duration(seconds: 5)),
+        ZfaDrainOutcome.drained,
+      );
+      expect(ran, <Object?>[1, 2], reason: 'the buffer flushes in FIFO order');
+      expect((await first).isOk, isTrue);
+      expect((await second).isOk, isTrue);
+
+      final refused = await bus.run(
+        3,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+      expect(refused.isErr, isTrue);
+      expect(refused.errorOrNull!.code, 'reaction.bus.closed');
+    });
+
+    test('an idle bus drains at once', () async {
+      final bus = ZfaReactionBus();
+      expect(await bus.drainAndClose(Duration.zero), ZfaDrainOutcome.drained);
+    });
+
+    test(
+      'a handler outliving the budget times out and discards the rest',
+      () async {
+        final bus = ZfaReactionBus();
+        final release = Completer<void>();
+        final ran = <Object?>[];
+        bus.pause();
+        final running = bus.run(
+          1,
+          ZfaContext.root(),
+          handler: (input, _) async {
+            ran.add(input);
+            await release.future;
+            return _ok(input);
+          },
+        );
+        final buffered = bus.run(
+          2,
+          ZfaContext.root(),
+          handler: (input, _) async {
+            ran.add(input);
+            return _ok(input);
+          },
+        );
+
+        expect(
+          await bus.drainAndClose(const Duration(milliseconds: 20)),
+          ZfaDrainOutcome.timedOut,
+        );
+        expect(ran, <Object?>[1], reason: 'the buffered run was discarded');
+        expect((await buffered).errorOrNull!.code, 'reaction.bufferCleared');
+
+        release.complete();
+        await running;
+      },
+    );
+
+    test('waits for a direct run that bypassed the buffer', () async {
+      final bus = ZfaReactionBus();
+      final release = Completer<void>();
+      final started = Completer<void>();
+      final running = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          started.complete();
+          await release.future;
+          return _ok(input);
+        },
+      );
+      await started.future;
+
+      var drained = false;
+      final closing = bus.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(drained, isFalse, reason: 'the direct run still holds the bus');
+
+      release.complete();
+      expect(await closing, ZfaDrainOutcome.drained);
+      expect((await running).isOk, isTrue);
+    });
+
+    test('a pause mid-drain does not strand buffered callers', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+      final ran = <Object?>[];
+      final first = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          ran.add(input);
+          bus.pause();
+          return _ok(input);
+        },
+      );
+      final second = bus.run(
+        2,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          ran.add(input);
+          return _ok(input);
+        },
+      );
+
+      expect(
+        await bus.drainAndClose(const Duration(seconds: 5)),
+        ZfaDrainOutcome.drained,
+      );
+      expect(ran, <Object?>[1, 2]);
+      expect((await first).isOk, isTrue);
+      expect((await second).isOk, isTrue);
     });
   });
 }

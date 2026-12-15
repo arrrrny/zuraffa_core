@@ -68,16 +68,17 @@ final class DocPatch implements ZorphyPatch<Doc> {
   Map<String, Object?> toWire() => changes;
 }
 
-/// A patch whose changed paths are NESTED JSON pointers, so the three-way
-/// merge's pointer resolution is exercised against real wire structure.
-final class _NestedPatch implements ZorphyPatch<Doc> {
-  const _NestedPatch(this.changes, this.paths);
+/// A patch over [Doc] with an explicit changed-path set and wire map, so a
+/// merge test can name a NESTED pointer (`/items/0`) the flat [Doc] fields
+/// cannot express, and carry a `List`/`Map` value at it.
+final class NestedPatch implements ZorphyPatch<Doc> {
+  const NestedPatch({required this.paths, required this.wire});
 
-  final Map<String, Object?> changes;
   final Set<String> paths;
+  final Map<String, Object?> wire;
 
   @override
-  bool get isEmpty => changes.isEmpty;
+  bool get isEmpty => wire.isEmpty;
 
   @override
   bool get isNotEmpty => !isEmpty;
@@ -89,20 +90,17 @@ final class _NestedPatch implements ZorphyPatch<Doc> {
   Doc apply(Doc target) => target;
 
   @override
-  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => _NestedPatch(
-    <String, Object?>{...changes, ...next.toWire()},
-    <String>{...paths, ...next.changedPaths},
-  );
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => next;
 
   @override
-  ZorphyPatch<Doc> invert(Doc before) =>
-      const _NestedPatch(<String, Object?>{}, <String>{});
+  ZorphyPatch<Doc> invert(Doc before) => const DocPatch(<String, Object?>{});
 
   @override
-  Map<String, Object?> toWire() => changes;
+  Map<String, Object?> toWire() => wire;
 }
 
-/// The codec bridging typed keys/patches and [ZfaOutboxEntry]'s wire maps —/// the shape a generated `<Entity>OutboxCodec` provides.
+/// The codec bridging typed keys/patches and [ZfaOutboxEntry]'s wire maps —
+/// the shape a generated `<Entity>OutboxCodec` provides.
 final class DocOutboxCodec implements ZfaOutboxCodec<Doc, String> {
   const DocOutboxCodec();
 
@@ -146,6 +144,14 @@ ZorphyPatch<Doc> okPatch(Result<ZorphyPatch<Doc>, AppFailure> outcome) =>
 
 AppFailure errFailure<T>(Result<T, AppFailure> outcome) =>
     outcome.fold((_) => fail('expected Err'), (f) => f);
+
+/// A context whose cancellation token is already cancelled, so every
+/// cooperative checkpoint refuses.
+ZfaContext cancelledContext() {
+  final token = CancellationToken();
+  token.cancel('cancelled by the test');
+  return ZfaContext.root(cancellation: token);
+}
 
 void main() {
   group('zfaMergeThreeWay', () {
@@ -242,110 +248,177 @@ void main() {
       expect(errFailure(merged), isA<ConflictFailure>());
     });
 
-    test('resolves nested map pointers by content, not identity', () {
-      // Same-length maps with different keys: the key-set comparison.
-      final differentKeys = zfaMergeThreeWay<Doc>(
-        local: const _NestedPatch(
-          <String, Object?>{
-            'address': <String, Object?>{'city': 'L'},
-          },
-          <String>{'/address'},
-        ),
-        remote: const _NestedPatch(
-          <String, Object?>{
-            'address': <String, Object?>{'town': 'R'},
-          },
-          <String>{'/address'},
-        ),
-      );
-      expect(errFailure(differentKeys), isA<ConflictFailure>());
+    test(
+      'resolves a list pointer by index, so divergent list edits conflict',
+      () {
+        // `/items/0` is a nested location: read as a top-level key it would
+        // compare null with null and silently declare the edits convergent.
+        final merged = zfaMergeThreeWay<Doc>(
+          local: const NestedPatch(
+            paths: <String>{'/items/0'},
+            wire: <String, Object?>{
+              'items': <Object?>['a', 'b'],
+            },
+          ),
+          remote: const NestedPatch(
+            paths: <String>{'/items/0'},
+            wire: <String, Object?>{
+              'items': <Object?>['c', 'b'],
+            },
+          ),
+        );
+        expect(errFailure(merged).message, contains('/items/0'));
+      },
+    );
 
-      // Same-length maps, same key, different value.
-      final differentValues = zfaMergeThreeWay<Doc>(
-        local: const _NestedPatch(
-          <String, Object?>{
-            'address': <String, Object?>{'city': 'L'},
-          },
-          <String>{'/address'},
-        ),
-        remote: const _NestedPatch(
-          <String, Object?>{
-            'address': <String, Object?>{'city': 'R'},
-          },
-          <String>{'/address'},
-        ),
-      );
-      expect(errFailure(differentValues), isA<ConflictFailure>());
-
-      // Different map lengths.
-      final differentLengths = zfaMergeThreeWay<Doc>(
-        local: const _NestedPatch(
-          <String, Object?>{
-            'address': <String, Object?>{'city': 'L'},
-          },
-          <String>{'/address'},
-        ),
-        remote: const _NestedPatch(
-          <String, Object?>{
-            'address': <String, Object?>{'city': 'L', 'zip': '1'},
-          },
-          <String>{'/address'},
-        ),
-      );
-      expect(errFailure(differentLengths), isA<ConflictFailure>());
+    test('an unresolvable list token reads as null on both sides', () {
+      for (final pointer in <String>['/items/x', '/items/-1', '/items/9']) {
+        final merged = zfaMergeThreeWay<Doc>(
+          local: NestedPatch(
+            paths: <String>{pointer},
+            wire: const <String, Object?>{
+              'items': <Object?>['a'],
+            },
+          ),
+          remote: NestedPatch(
+            paths: <String>{pointer},
+            wire: const <String, Object?>{
+              'items': <Object?>['a'],
+            },
+          ),
+        );
+        expect(
+          okPatch(merged),
+          isA<ZorphyPatch<Doc>>(),
+          reason: '$pointer cannot resolve on either side, so both are null',
+        );
+      }
     });
 
-    test('resolves list pointers and compares lists by content', () {
-      // A list element pointer: the List branch of pointer resolution.
-      final element = zfaMergeThreeWay<Doc>(
-        local: const _NestedPatch(
-          <String, Object?>{
-            'tags': <Object?>['a'],
+    test('nested maps compare by content: a differing length conflicts', () {
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'a': 1},
           },
-          <String>{'/tags/0'},
         ),
-        remote: const _NestedPatch(
-          <String, Object?>{
-            'tags': <Object?>['b'],
+        remote: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'a': 1, 'b': 2},
           },
-          <String>{'/tags/0'},
         ),
       );
-      expect(errFailure(element), isA<ConflictFailure>());
+      expect(errFailure(merged), isA<ConflictFailure>());
+    });
 
-      // Different list lengths.
-      final differentLengths = zfaMergeThreeWay<Doc>(
-        local: const _NestedPatch(
-          <String, Object?>{
-            'tags': <Object?>['a'],
+    test('nested maps compare by content: a missing key conflicts', () {
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'a': 1},
           },
-          <String>{'/tags'},
         ),
-        remote: const _NestedPatch(
-          <String, Object?>{
-            'tags': <Object?>['a', 'b'],
+        remote: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'b': 1},
           },
-          <String>{'/tags'},
         ),
       );
-      expect(errFailure(differentLengths), isA<ConflictFailure>());
+      expect(errFailure(merged), isA<ConflictFailure>());
+    });
 
-      // Same length, one element differs.
-      final differentElements = zfaMergeThreeWay<Doc>(
-        local: const _NestedPatch(
-          <String, Object?>{
-            'tags': <Object?>['a', 'b'],
+    test('nested maps compare by content: a differing value conflicts', () {
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'a': 1},
           },
-          <String>{'/tags'},
         ),
-        remote: const _NestedPatch(
-          <String, Object?>{
-            'tags': <Object?>['a', 'c'],
+        remote: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'a': 2},
           },
-          <String>{'/tags'},
         ),
       );
-      expect(errFailure(differentElements), isA<ConflictFailure>());
+      expect(errFailure(merged), isA<ConflictFailure>());
+    });
+
+    test('separately built equal maps converge', () {
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'a': 1},
+          },
+        ),
+        remote: const NestedPatch(
+          paths: <String>{'/meta'},
+          wire: <String, Object?>{
+            'meta': <String, Object?>{'a': 1},
+          },
+        ),
+      );
+      expect(okPatch(merged), isA<ZorphyPatch<Doc>>());
+    });
+
+    test('nested lists compare by content: a differing length conflicts', () {
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/items'},
+          wire: <String, Object?>{
+            'items': <Object?>[1],
+          },
+        ),
+        remote: const NestedPatch(
+          paths: <String>{'/items'},
+          wire: <String, Object?>{
+            'items': <Object?>[1, 2],
+          },
+        ),
+      );
+      expect(errFailure(merged), isA<ConflictFailure>());
+    });
+
+    test('nested lists compare by content: a differing element conflicts', () {
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/items'},
+          wire: <String, Object?>{
+            'items': <Object?>[1, 2],
+          },
+        ),
+        remote: const NestedPatch(
+          paths: <String>{'/items'},
+          wire: <String, Object?>{
+            'items': <Object?>[1, 3],
+          },
+        ),
+      );
+      expect(errFailure(merged), isA<ConflictFailure>());
+    });
+
+    test('separately built equal lists converge', () {
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/items'},
+          wire: <String, Object?>{
+            'items': <Object?>[1, 2],
+          },
+        ),
+        remote: const NestedPatch(
+          paths: <String>{'/items'},
+          wire: <String, Object?>{
+            'items': <Object?>[1, 2],
+          },
+        ),
+      );
+      expect(okPatch(merged), isA<ZorphyPatch<Doc>>());
     });
   });
 
@@ -408,28 +481,42 @@ void main() {
       expect(await outbox.pendingCount, 0);
     });
 
-    test('a cancelled context aborts enqueue, flush and resolve', () async {
-      final outbox = newOutbox();
-      final ctx = ZfaContext.root();
-      ctx.cancellation.cancel('stop');
-      final aborts = throwsA(isA<ZfaContextAbortedException>());
+    test(
+      'enqueue refuses a cancelled context before touching the queue',
+      () async {
+        final outbox = newOutbox();
+        await expectLater(
+          outbox.enqueue(
+            'd1',
+            const DocPatch(<String, Object?>{'title': 'A'}),
+            requestId: 'req-1',
+            context: cancelledContext(),
+          ),
+          throwsA(isA<ZfaContextAbortedException>()),
+        );
+        expect(await outbox.pendingCount, 0);
+      },
+    );
 
+    test('flush refuses a cancelled context', () async {
+      final outbox = newOutbox();
       await expectLater(
-        outbox.enqueue(
-          'd1',
-          const DocPatch(<String, Object?>{'title': 'A'}),
-          requestId: 'req-1',
-          context: ctx,
+        outbox.flush(
+          const <String, ZorphyPatch<Doc>>{},
+          context: cancelledContext(),
         ),
-        aborts,
+        throwsA(isA<ZfaContextAbortedException>()),
       );
+    });
+
+    test('resolve refuses a cancelled context', () async {
+      final outbox = newOutbox();
       await expectLater(
-        outbox.flush(const <String, ZorphyPatch<Doc>>{}, context: ctx),
-        aborts,
-      );
-      await expectLater(
-        outbox.resolve(const <String, ZorphyPatch<Doc>>{}, context: ctx),
-        aborts,
+        outbox.resolve(
+          const <String, ZorphyPatch<Doc>>{},
+          context: cancelledContext(),
+        ),
+        throwsA(isA<ZfaContextAbortedException>()),
       );
     });
 

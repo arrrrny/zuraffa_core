@@ -2,8 +2,19 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:zuraffa_core/runtime.dart'
-    show AppFailure, Err, Ok, Result, ZfaContext, ZfaContextAbortedException;
+    show
+        AppFailure,
+        Err,
+        Ok,
+        PolicyDeniedFailure,
+        Result,
+        TelemetryInstrumentation,
+        TelemetryStatus,
+        ZfaContext,
+        ZfaContextAbortedException,
+        zfaContextSpanRecord;
 
+import '../lifecycle/zfa_drain.dart';
 import 'zfa_reaction_dead_letter.dart';
 
 import 'zfa_reaction.dart';
@@ -76,7 +87,11 @@ class ZfaReactionBus {
   /// [maxCascadeDepth] must allow at least one hop: a guard below `1` would
   /// refuse every cascade, which is a wiring mistake, so it is rejected here
   /// rather than silently mis-bounding the choreography.
-  ZfaReactionBus({this.maxCascadeDepth = 8, this.maxBufferedRuns = 1024}) {
+  ZfaReactionBus({
+    this.maxCascadeDepth = 8,
+    this.maxBufferedRuns = 1024,
+    this.telemetry,
+  }) {
     if (maxCascadeDepth < 1) {
       throw ArgumentError.value(
         maxCascadeDepth,
@@ -103,13 +118,28 @@ class ZfaReactionBus {
   /// cannot grow without bound.
   final int maxBufferedRuns;
 
+  /// Receives one OTel span record per dispatched hop, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// The span is the hop's own context identity, its reaction id, its attempt
+  /// count and its measured duration, so a sink can reconstruct the chain
+  /// without parsing the bus's report.
+  final TelemetryInstrumentation? telemetry;
+
   final List<ZfaReaction<Object, Object>> _reactions =
       <ZfaReaction<Object, Object>>[];
 
   bool _paused = false;
   bool _draining = false;
+  bool _closed = false;
+  Completer<void>? _drainDone;
   final DoubleLinkedQueue<ZfaReactionBufferEntry> _buffer =
       DoubleLinkedQueue<ZfaReactionBufferEntry>();
+
+  /// The direct dispatches [run] started outside the buffer, so
+  /// [drainAndClose] waits for them too: a run that bypassed `_drain` is
+  /// tracked by neither `_draining` nor [_drainDone].
+  final Set<Future<void>> _inFlight = <Future<void>>{};
 
   /// Whether [run] buffers instead of dispatching.
   ///
@@ -147,13 +177,56 @@ class ZfaReactionBus {
   Future<void> _drain() async {
     try {
       // Re-checked per item: a pause() (or a clearBuffer() that empties the
-      // queue) stops the drain between dispatches, never mid-run.
-      while (_buffer.isNotEmpty && !_paused) {
+      // queue) stops the drain between dispatches, never mid-run. A closed bus
+      // ignores the pause: a handler pausing mid-teardown must not strand the
+      // callers still buffered behind it.
+      while (_buffer.isNotEmpty && (!_paused || _closed)) {
         await _buffer.removeFirst().flush();
       }
     } finally {
+      // A closed bus is never reported drained with callers still buffered:
+      // discard them (each completes with `reaction.bufferCleared`) instead of
+      // completing [_drainDone] under them.
+      if (_closed && _buffer.isNotEmpty) clearBuffer();
       _draining = false;
+      _drainDone?.complete();
+      _drainDone = null;
     }
+  }
+
+  /// Stops accepting reactions and drains the buffer within [timeout]
+  /// (issue #345).
+  ///
+  /// New [run]s are refused from now on, the buffer is flushed in FIFO order,
+  /// and the bus waits for the drain. When the budget expires the runs still
+  /// buffered are discarded (each caller completes with
+  /// `reaction.bufferCleared`) and the bus answers [ZfaDrainOutcome.timedOut];
+  /// a handler already executing is never torn down mid-hop.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) async {
+    _closed = true;
+    _paused = false;
+    if (_draining) {
+      // A drain started by resume() has no completer yet; mint the one its
+      // finally will complete. No await sits between the check and the mint,
+      // so the drain cannot finish in between.
+      _drainDone ??= Completer<void>();
+    } else if (_buffer.isNotEmpty) {
+      _draining = true;
+      _drainDone = Completer<void>();
+      unawaited(_drain());
+    }
+    // The in-flight set is snapshotted now, while still synchronous: a closed
+    // bus starts no new direct run, so this is every one that can outlive the
+    // buffer drain.
+    final pending = <Future<void>>[..._inFlight];
+    final drainDone = _drainDone;
+    if (drainDone != null) pending.add(drainDone.future);
+    final outcome = await zfaAwaitDrain(
+      pending.isEmpty ? null : Future.wait(pending),
+      timeout,
+    );
+    if (outcome == ZfaDrainOutcome.timedOut) clearBuffer();
+    return outcome;
   }
 
   /// Discards every buffered run without invoking its handler.
@@ -183,14 +256,35 @@ class ZfaReactionBus {
     ZfaReactionDeadLetter? deadLetter,
     ZfaReactionIntentCodec? intentCodec,
   }) {
+    if (_closed) {
+      return Future<Result<ZfaReactionRun, AppFailure>>.value(
+        Result<ZfaReactionRun, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'reaction.bus.closed',
+            isRetryable: false,
+            message:
+                'ZfaReactionBus is closed by drainAndClose and accepts no '
+                'reaction',
+          ),
+        ),
+      );
+    }
     if (!_paused && !_draining) {
-      return _runNow(
+      final running = _runNow(
         intent,
         context,
         handler: handler,
         deadLetter: deadLetter,
         intentCodec: intentCodec,
       );
+      // Mirror the run into the in-flight set without altering what the caller
+      // receives: the tracked future never carries the run's error.
+      late final Future<void> tracked;
+      tracked = running
+          .then<void>((_) {}, onError: (Object _) {})
+          .whenComplete(() => _inFlight.remove(tracked));
+      _inFlight.add(tracked);
+      return running;
     }
     final buffered = ZfaReactionBufferEntry(
       () => _runNow(
@@ -314,6 +408,7 @@ class ZfaReactionBus {
     // fired past [maxCascadeDepth], so a mis-wired (or adversarial) graph
     // cannot spin it forever.
     while (true) {
+      final hopStarted = currentContext.clock.now;
       var attempts = 0;
       Result<Object?, AppFailure> result;
       while (true) {
@@ -329,6 +424,20 @@ class ZfaReactionBus {
         }
         await currentContext.clock.sleep(policy.delayFor(attempts));
       }
+      telemetry?.record(
+        zfaContextSpanRecord(
+          name: 'zfa.reaction.hop',
+          context: currentContext,
+          elapsed: currentContext.clock.now.difference(hopStarted),
+          status: result is Ok<Object?, AppFailure>
+              ? TelemetryStatus.ok
+              : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'reactionId': activeReaction?.reactionId,
+            'attempts': attempts,
+          },
+        ),
+      );
       if (result case Err<Object?, AppFailure>(:final failure)) {
         final hop = ZfaReactionHop(
           reactionId: activeReaction?.reactionId,

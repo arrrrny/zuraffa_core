@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
@@ -875,4 +877,153 @@ void main() {
       expect(record.replaySafe, isFalse);
     });
   });
+
+  group('ZfaSupervisor.drainAndClose', () {
+    test('refuses a dispatch once closed', () async {
+      final supervisor = ZfaSupervisor(storage: InMemoryJournalStorage());
+      expect(
+        await supervisor.drainAndClose(Duration.zero),
+        ZfaDrainOutcome.drained,
+      );
+      final refused = await supervisor.dispatch(
+        'anything',
+        const <String, Object?>{},
+        ZfaContext.root(),
+      );
+      expect(refused.isErr, isTrue);
+      expect(refused.errorOrNull!.code, 'supervisor.closed');
+    });
+
+    test('waits for the dispatch in flight', () async {
+      final gate = Completer<void>();
+      final supervisor = ZfaSupervisor(storage: InMemoryJournalStorage())
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _GatedUseCase(gate.future),
+        );
+      final dispatch = supervisor.dispatch(
+        _intentName,
+        _encode(const _Intent('a')),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      var drained = false;
+      final drain = supervisor.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(drained, isFalse, reason: 'the dispatch is still running');
+
+      gate.complete();
+      expect((await dispatch).valueOrNull, 'ok:a');
+      expect(await drain, ZfaDrainOutcome.drained);
+      // The committed record is on the storage: the drain flushed the journal.
+      expect(
+        (await supervisor.journal.readAll()).single.status,
+        ZfaWalStatus.committed,
+      );
+    });
+
+    test('a dispatch outliving the budget times out', () async {
+      final gate = Completer<void>();
+      final supervisor = ZfaSupervisor(storage: InMemoryJournalStorage())
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _GatedUseCase(gate.future),
+        );
+      final dispatch = supervisor.dispatch(
+        _intentName,
+        _encode(const _Intent('a')),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        await supervisor.drainAndClose(const Duration(milliseconds: 10)),
+        ZfaDrainOutcome.timedOut,
+      );
+      gate.complete();
+      await dispatch;
+    });
+
+    test('bounds the journal flush by the same budget', () async {
+      final gate = Completer<void>();
+      final supervisor = ZfaSupervisor(
+        storage: _HangingAppendStorage(gate.future),
+      );
+      final append = supervisor.journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('a')),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final stopwatch = Stopwatch()..start();
+      expect(
+        await supervisor.drainAndClose(const Duration(milliseconds: 20)),
+        ZfaDrainOutcome.timedOut,
+      );
+      stopwatch.stop();
+      expect(
+        stopwatch.elapsed,
+        lessThan(const Duration(seconds: 5)),
+        reason: 'the flush is bounded by the remaining budget',
+      );
+
+      gate.complete();
+      await append;
+    });
+  });
+}
+
+/// A [ZfaJournalStorage] whose [append] never completes until [gate] does,
+/// modelling a stuck disk that an unbounded flush would hang on.
+final class _HangingAppendStorage implements ZfaJournalStorage {
+  _HangingAppendStorage(this.gate);
+
+  final Future<void> gate;
+  final InMemoryJournalStorage _inner = InMemoryJournalStorage();
+
+  @override
+  Future<void> append(ZfaWalRecord record) async {
+    await gate;
+    await _inner.append(record);
+  }
+
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
+}
+
+/// A use case that stays in flight until [gate] completes, so a drain has
+/// something to wait for.
+final class _GatedUseCase extends ZfaUseCase<_Intent, String> {
+  _GatedUseCase(this.gate);
+
+  final Future<void> gate;
+
+  @override
+  Future<String> execute(_Intent intent, ZfaContext ctx) async {
+    await gate;
+    return 'ok:${intent.id}';
+  }
 }

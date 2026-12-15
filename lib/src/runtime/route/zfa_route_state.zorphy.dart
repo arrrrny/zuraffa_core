@@ -3,6 +3,15 @@ part of 'zfa_route_state.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
+final class _ZorphyCopyWithSentinel {
+  const _ZorphyCopyWithSentinel();
+}
+
+const Object _sentinel = _ZorphyCopyWithSentinel();
+bool _zorphyCopyWithIdentical(Object? a, Object? b) {
+  return identical(a, b);
+}
+
 final class ZfaRouteState
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -18,6 +27,11 @@ final class ZfaRouteState
     required this.matchedLocation,
     this.pathParameters = const <String, String>{},
     this.queryParameters = const <String, String>{},
+    this.windowId = 'main',
+    this.tabId,
+    this.profileId,
+    this.ingress = ZfaRouteIngress.navigation,
+    this.sourceUri,
   });
 
   ZfaRouteState.fromTrusted({
@@ -26,6 +40,11 @@ final class ZfaRouteState
     required this.matchedLocation,
     Map<String, String> pathParameters = const <String, String>{},
     Map<String, String> queryParameters = const <String, String>{},
+    this.windowId = 'main',
+    this.tabId,
+    this.profileId,
+    this.ingress = ZfaRouteIngress.navigation,
+    this.sourceUri,
   }) : pathParameters = Map<String, String>.unmodifiable(pathParameters),
        queryParameters = Map<String, String>.unmodifiable(queryParameters);
 
@@ -39,6 +58,16 @@ final class ZfaRouteState
 
   final Map<String, String> queryParameters;
 
+  final String windowId;
+
+  final String? tabId;
+
+  final String? profileId;
+
+  final ZfaRouteIngress ingress;
+
+  final String? sourceUri;
+
   static const ZfaRouteStateLenses lenses = ZfaRouteStateLenses();
 
   static const String locationPointer = '/location';
@@ -51,6 +80,16 @@ final class ZfaRouteState
 
   static const String queryParametersPointer = '/queryParameters';
 
+  static const String windowIdPointer = '/windowId';
+
+  static const String tabIdPointer = '/tabId';
+
+  static const String profileIdPointer = '/profileId';
+
+  static const String ingressPointer = '/ingress';
+
+  static const String sourceUriPointer = '/sourceUri';
+
   ZfaRouteStateCopyWith get copyWith => _ZfaRouteStateCopyWith(this);
 
   @override
@@ -61,7 +100,12 @@ final class ZfaRouteState
         this.path == other.path &&
         this.matchedLocation == other.matchedLocation &&
         ZorphyCollections.equals(this.pathParameters, other.pathParameters) &&
-        ZorphyCollections.equals(this.queryParameters, other.queryParameters);
+        ZorphyCollections.equals(this.queryParameters, other.queryParameters) &&
+        this.windowId == other.windowId &&
+        this.tabId == other.tabId &&
+        this.profileId == other.profileId &&
+        this.ingress == other.ingress &&
+        this.sourceUri == other.sourceUri;
   }
 
   @override
@@ -71,11 +115,16 @@ final class ZfaRouteState
     matchedLocation,
     ZorphyCollections.hash(pathParameters),
     ZorphyCollections.hash(queryParameters),
+    windowId,
+    tabId,
+    profileId,
+    ingress,
+    sourceUri,
   ]);
 
   @override
   String toString() =>
-      'ZfaRouteState(location: ${location}, path: ${path}, matchedLocation: ${matchedLocation}, pathParameters: ${pathParameters}, queryParameters: ${queryParameters})';
+      'ZfaRouteState(location: ${location}, path: ${path}, matchedLocation: ${matchedLocation}, pathParameters: ${pathParameters}, queryParameters: ${queryParameters}, windowId: ${windowId}, tabId: ${tabId}, profileId: ${profileId}, ingress: ${ingress}, sourceUri: ${sourceUri})';
 
   static ZorphyBoundaryResult<ZfaRouteState> fromWire(
     Map<String, Object?> raw, {
@@ -129,6 +178,11 @@ final class ZfaRouteState
           'matchedLocation',
           'pathParameters',
           'queryParameters',
+          'windowId',
+          'tabId',
+          'profileId',
+          'ingress',
+          'sourceUri',
         }.contains(key)) {
           violations.add(
             FieldViolation(
@@ -213,6 +267,48 @@ final class ZfaRouteState
         _queryParameters = decoded_queryParameters;
       }
     }
+    final Object? raw_windowId = rawMap['windowId'];
+    String? _windowId;
+    if (rawMap.containsKey('windowId')) {
+      _windowId = _boundaryAs<String>(
+        raw_windowId,
+        windowIdPointer,
+        violations,
+      );
+    }
+    final Object? raw_tabId = rawMap['tabId'];
+    String? _tabId;
+    if (raw_tabId != null) {
+      _tabId = _boundaryAs<String>(raw_tabId, tabIdPointer, violations);
+    }
+    final Object? raw_profileId = rawMap['profileId'];
+    String? _profileId;
+    if (raw_profileId != null) {
+      _profileId = _boundaryAs<String>(
+        raw_profileId,
+        profileIdPointer,
+        violations,
+      );
+    }
+    final Object? raw_ingress = rawMap['ingress'];
+    ZfaRouteIngress? _ingress;
+    if (rawMap.containsKey('ingress')) {
+      _ingress = ZorphyPatchWire.enumByName<ZfaRouteIngress>(
+        ZfaRouteIngress.values,
+        raw_ingress,
+        ingressPointer,
+        violations,
+      );
+    }
+    final Object? raw_sourceUri = rawMap['sourceUri'];
+    String? _sourceUri;
+    if (raw_sourceUri != null) {
+      _sourceUri = _boundaryAs<String>(
+        raw_sourceUri,
+        sourceUriPointer,
+        violations,
+      );
+    }
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaRouteState>(
         targetType: 'ZfaRouteState',
@@ -230,6 +326,15 @@ final class ZfaRouteState
         queryParameters: rawMap.containsKey('queryParameters')
             ? _queryParameters!
             : _zorphyDefault_queryParameters(),
+        windowId: rawMap.containsKey('windowId')
+            ? _windowId!
+            : _zorphyDefault_windowId(),
+        tabId: _tabId,
+        profileId: _profileId,
+        ingress: rawMap.containsKey('ingress')
+            ? _ingress!
+            : _zorphyDefault_ingress(),
+        sourceUri: _sourceUri,
       ),
     );
   }
@@ -246,6 +351,20 @@ final class ZfaRouteState
     map['matchedLocation'] = this.matchedLocation;
     map['pathParameters'] = this.pathParameters;
     map['queryParameters'] = this.queryParameters;
+    map['windowId'] = this.windowId;
+    final _tabId = this.tabId;
+    if (_tabId != null) {
+      map['tabId'] = _tabId;
+    }
+    final _profileId = this.profileId;
+    if (_profileId != null) {
+      map['profileId'] = _profileId;
+    }
+    map['ingress'] = this.ingress.name;
+    final _sourceUri = this.sourceUri;
+    if (_sourceUri != null) {
+      map['sourceUri'] = _sourceUri;
+    }
     return map;
   }
 
@@ -255,6 +374,14 @@ final class ZfaRouteState
 
   static Map<String, String> _zorphyDefault_queryParameters() {
     return const <String, String>{};
+  }
+
+  static String _zorphyDefault_windowId() {
+    return 'main';
+  }
+
+  static ZfaRouteIngress _zorphyDefault_ingress() {
+    return ZfaRouteIngress.navigation;
   }
 
   static ZorphyBoundaryResult<ZfaRouteState> fromJson(
@@ -302,6 +429,31 @@ final class ZfaRouteState
         set: (root, value) =>
             root.copyWith(queryParameters: value as Map<String, String>),
       ),
+      windowIdPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: windowIdPointer,
+        get: (root) => root.windowId,
+        set: (root, value) => root.copyWith(windowId: value as String),
+      ),
+      tabIdPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: tabIdPointer,
+        get: (root) => root.tabId,
+        set: (root, value) => root.copyWith(tabId: value as String?),
+      ),
+      profileIdPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: profileIdPointer,
+        get: (root) => root.profileId,
+        set: (root, value) => root.copyWith(profileId: value as String?),
+      ),
+      ingressPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: ingressPointer,
+        get: (root) => root.ingress,
+        set: (root, value) => root.copyWith(ingress: value as ZfaRouteIngress),
+      ),
+      sourceUriPointer => ZorphyLens<ZfaRouteState, Object?>(
+        path: sourceUriPointer,
+        get: (root) => root.sourceUri,
+        set: (root, value) => root.copyWith(sourceUri: value as String?),
+      ),
       _ => null,
     };
   }
@@ -314,6 +466,11 @@ abstract interface class ZfaRouteStateCopyWith {
     String? matchedLocation,
     Map<String, String>? pathParameters,
     Map<String, String>? queryParameters,
+    String? windowId,
+    String? tabId,
+    String? profileId,
+    ZfaRouteIngress? ingress,
+    String? sourceUri,
   });
 }
 
@@ -329,6 +486,11 @@ final class _ZfaRouteStateCopyWith implements ZfaRouteStateCopyWith {
     Object? matchedLocation,
     Object? pathParameters,
     Object? queryParameters,
+    Object? windowId,
+    Object? tabId = _sentinel,
+    Object? profileId = _sentinel,
+    Object? ingress,
+    Object? sourceUri = _sentinel,
   }) {
     _value;
     return ZfaRouteState.fromTrusted(
@@ -343,6 +505,17 @@ final class _ZfaRouteStateCopyWith implements ZfaRouteStateCopyWith {
       queryParameters: queryParameters == null
           ? _value.queryParameters
           : queryParameters as Map<String, String>,
+      windowId: windowId == null ? _value.windowId : windowId as String,
+      tabId: _zorphyCopyWithIdentical(tabId, _sentinel)
+          ? _value.tabId
+          : tabId as String?,
+      profileId: _zorphyCopyWithIdentical(profileId, _sentinel)
+          ? _value.profileId
+          : profileId as String?,
+      ingress: ingress == null ? _value.ingress : ingress as ZfaRouteIngress,
+      sourceUri: _zorphyCopyWithIdentical(sourceUri, _sentinel)
+          ? _value.sourceUri
+          : sourceUri as String?,
     );
   }
 }
@@ -357,6 +530,11 @@ class ZfaRouteStateMockData {
       matchedLocation: 'matchedlocation-${seed}',
       pathParameters: {'pathparameters-${seed}': 'pathparameters-${seed}'},
       queryParameters: {'queryparameters-${seed}': 'queryparameters-${seed}'},
+      windowId: 'windowid-${seed}',
+      tabId: 'tabid-${seed}',
+      profileId: 'profileid-${seed}',
+      ingress: ZfaRouteIngress.values[seed % ZfaRouteIngress.values.length],
+      sourceUri: 'sourceuri-${seed}',
     );
   }
 
@@ -480,6 +658,66 @@ final class ZfaRouteStateLenses {
     ZfaRouteState root,
     Map<String, String> value,
   ) => root.copyWith(queryParameters: value);
+
+  ZorphyLens<ZfaRouteState, String> get windowId =>
+      const ZorphyLens<ZfaRouteState, String>(
+        path: ZfaRouteState.windowIdPointer,
+        get: _getWindowId,
+        set: _setWindowId,
+      );
+
+  static String _getWindowId(ZfaRouteState root) => root.windowId;
+
+  static ZfaRouteState _setWindowId(ZfaRouteState root, String value) =>
+      root.copyWith(windowId: value);
+
+  ZorphyLens<ZfaRouteState, String?> get tabId =>
+      const ZorphyLens<ZfaRouteState, String?>(
+        path: ZfaRouteState.tabIdPointer,
+        get: _getTabId,
+        set: _setTabId,
+      );
+
+  static String? _getTabId(ZfaRouteState root) => root.tabId;
+
+  static ZfaRouteState _setTabId(ZfaRouteState root, String? value) =>
+      root.copyWith(tabId: value);
+
+  ZorphyLens<ZfaRouteState, String?> get profileId =>
+      const ZorphyLens<ZfaRouteState, String?>(
+        path: ZfaRouteState.profileIdPointer,
+        get: _getProfileId,
+        set: _setProfileId,
+      );
+
+  static String? _getProfileId(ZfaRouteState root) => root.profileId;
+
+  static ZfaRouteState _setProfileId(ZfaRouteState root, String? value) =>
+      root.copyWith(profileId: value);
+
+  ZorphyLens<ZfaRouteState, ZfaRouteIngress> get ingress =>
+      const ZorphyLens<ZfaRouteState, ZfaRouteIngress>(
+        path: ZfaRouteState.ingressPointer,
+        get: _getIngress,
+        set: _setIngress,
+      );
+
+  static ZfaRouteIngress _getIngress(ZfaRouteState root) => root.ingress;
+
+  static ZfaRouteState _setIngress(ZfaRouteState root, ZfaRouteIngress value) =>
+      root.copyWith(ingress: value);
+
+  ZorphyLens<ZfaRouteState, String?> get sourceUri =>
+      const ZorphyLens<ZfaRouteState, String?>(
+        path: ZfaRouteState.sourceUriPointer,
+        get: _getSourceUri,
+        set: _setSourceUri,
+      );
+
+  static String? _getSourceUri(ZfaRouteState root) => root.sourceUri;
+
+  static ZfaRouteState _setSourceUri(ZfaRouteState root, String? value) =>
+      root.copyWith(sourceUri: value);
 }
 
 /// Typed field descriptors over [ZfaRouteState] — one
@@ -535,6 +773,51 @@ abstract final class ZfaRouteStateFields {
         set: _setQueryParameters,
       );
 
+  static const ZorphyField<ZfaRouteState, String> windowId =
+      ZorphyField<ZfaRouteState, String>(
+        name: 'windowId',
+        jsonKey: 'windowId',
+        pointer: ZfaRouteState.windowIdPointer,
+        get: _getWindowId,
+        set: _setWindowId,
+      );
+
+  static const ZorphyField<ZfaRouteState, String?> tabId =
+      ZorphyField<ZfaRouteState, String?>(
+        name: 'tabId',
+        jsonKey: 'tabId',
+        pointer: ZfaRouteState.tabIdPointer,
+        get: _getTabId,
+        set: _setTabId,
+      );
+
+  static const ZorphyField<ZfaRouteState, String?> profileId =
+      ZorphyField<ZfaRouteState, String?>(
+        name: 'profileId',
+        jsonKey: 'profileId',
+        pointer: ZfaRouteState.profileIdPointer,
+        get: _getProfileId,
+        set: _setProfileId,
+      );
+
+  static const ZorphyField<ZfaRouteState, ZfaRouteIngress> ingress =
+      ZorphyField<ZfaRouteState, ZfaRouteIngress>(
+        name: 'ingress',
+        jsonKey: 'ingress',
+        pointer: ZfaRouteState.ingressPointer,
+        get: _getIngress,
+        set: _setIngress,
+      );
+
+  static const ZorphyField<ZfaRouteState, String?> sourceUri =
+      ZorphyField<ZfaRouteState, String?>(
+        name: 'sourceUri',
+        jsonKey: 'sourceUri',
+        pointer: ZfaRouteState.sourceUriPointer,
+        get: _getSourceUri,
+        set: _setSourceUri,
+      );
+
   static final List<ZorphyField<ZfaRouteState, Object?>> all =
       List.unmodifiable([
         location.asObject,
@@ -542,6 +825,11 @@ abstract final class ZfaRouteStateFields {
         matchedLocation.asObject,
         pathParameters.asObject,
         queryParameters.asObject,
+        windowId.asObject,
+        tabId.asObject,
+        profileId.asObject,
+        ingress.asObject,
+        sourceUri.asObject,
       ]);
 
   static String _getLocation(ZfaRouteState root) => root.location;
@@ -574,4 +862,29 @@ abstract final class ZfaRouteStateFields {
     ZfaRouteState root,
     Map<String, String> value,
   ) => root.copyWith(queryParameters: value);
+
+  static String _getWindowId(ZfaRouteState root) => root.windowId;
+
+  static ZfaRouteState _setWindowId(ZfaRouteState root, String value) =>
+      root.copyWith(windowId: value);
+
+  static String? _getTabId(ZfaRouteState root) => root.tabId;
+
+  static ZfaRouteState _setTabId(ZfaRouteState root, String? value) =>
+      root.copyWith(tabId: value);
+
+  static String? _getProfileId(ZfaRouteState root) => root.profileId;
+
+  static ZfaRouteState _setProfileId(ZfaRouteState root, String? value) =>
+      root.copyWith(profileId: value);
+
+  static ZfaRouteIngress _getIngress(ZfaRouteState root) => root.ingress;
+
+  static ZfaRouteState _setIngress(ZfaRouteState root, ZfaRouteIngress value) =>
+      root.copyWith(ingress: value);
+
+  static String? _getSourceUri(ZfaRouteState root) => root.sourceUri;
+
+  static ZfaRouteState _setSourceUri(ZfaRouteState root, String? value) =>
+      root.copyWith(sourceUri: value);
 }

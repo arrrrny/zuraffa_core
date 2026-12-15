@@ -172,10 +172,10 @@ final class ZfaStoreBatch {
           _store._data.remove(bucketKey);
           continue;
         }
-        // The bucket existed when the batch started, so it is still there:
-        // nothing between the snapshot and the rollback removes a surviving
-        // bucket (only a bucket that did NOT exist is dropped whole, above).
-        final bucket = _store._data[bucketKey]!;
+        // The bucket existed when the batch recorded it, so this normally
+        // reads it; `??=` keeps the defensive re-create for a bucket the store
+        // no longer holds (a mid-apply dispose).
+        final bucket = _store._data[bucketKey] ??= <String, Object>{};
         if (entry.value == null) {
           bucket.remove(storedKey);
         } else {

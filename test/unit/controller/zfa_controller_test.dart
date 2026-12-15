@@ -203,7 +203,7 @@ void main() {
       },
     );
 
-    test('a dispatch after dispose answers a typed policy failure', () async {
+    test('a dispatch after dispose answers a policy failure', () async {
       final controller = succeedController();
       controller.dispose();
 
@@ -214,8 +214,10 @@ void main() {
 
       expect(result, isA<Err<Product?, AppFailure>>());
       final failure = (result as Err<Product?, AppFailure>).failure;
+      expect(failure, isA<PolicyDeniedFailure>());
       expect(failure.code, 'controller.disposed');
       expect(failure.message, contains('disposed'));
+      expect(controller.featureState.length, 0, reason: 'nothing was stored');
     });
 
     test('a state effect re-runs after a dispatch (state is live)', () async {

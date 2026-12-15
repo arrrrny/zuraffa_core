@@ -312,6 +312,20 @@
   `ZfaVirtualClock` drives a backoff without waiting in real time. An
   extension method would not have kept the break avoidable: extensions are
   statically dispatched, so a virtual clock could no longer override the wait.
+- **`ZfaStoreAdapter` gained `watchQuery(...)`, a breaking change for
+  external implementers (#345).** A reactive view of a query with
+  backpressure: while the subscription is paused every change collapses into
+  one pending re-evaluation, a `debounce` folds a burst, and a re-evaluation
+  equal to the last emission is dropped. The interface is an
+  `abstract interface class`, so every implementer must provide it; an
+  implementation with no reactive backing can answer `watch`'s stream for the
+  query it builds.
+- **`ZfaJournalSegment` gained `appendBytes`, `fsync` and `close` (#345).**
+  The append channel keeps journaling O(n) instead of O(n²) by never reading
+  the segment back; `ZfaWalJournal.flush` calls `fsync` before shutdown so an
+  accepted record reaches durable media; `close` releases the handle. Every
+  external segment must implement all three, and a segment that is already
+  durable answers `fsync` with a no-op.
 
 ## 8.0.0-dev.23
 
