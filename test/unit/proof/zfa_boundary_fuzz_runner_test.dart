@@ -220,6 +220,23 @@ void main() {
       expect(declared.passed, isTrue);
     });
 
+    test('a nullable field name the descriptor does not have is refused', () {
+      expect(
+        () => ZfaBoundaryFuzzRunner<Product>(
+          descriptor: ProductDescriptor.instance,
+          corpus: <Map<String, Object?>>[
+            <String, Object?>{'id': 'p1', 'name': 'Widget', 'price': 1.5},
+          ],
+          nullableFields: const <String>{'boddy'},
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'nullableFields')
+              .having((e) => e.message, 'message', 'is not a field of Product'),
+        ),
+      );
+    });
+
     test('a boundary that leaks a malformed value is a failed case', () {
       // A deliberately lax descriptor: it accepts anything, so every derived
       // case is accepted — the runner must report the leak, not a pass.

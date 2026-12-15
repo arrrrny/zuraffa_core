@@ -147,7 +147,8 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   /// [nullableFields] names the fields whose absent/`null` wire is valid: no
   /// `missing` or `null` case is derived for them, while the wrong-type case
   /// is kept. The descriptor cannot answer nullability, so the caller declares
-  /// it (issue #372).
+  /// it (issue #372). A name that is not a field of the descriptor is refused
+  /// with an [ArgumentError]: a typo would otherwise silently weaken the proof.
   ZfaBoundaryFuzzRunner({
     required this._descriptor,
     required List<Map<String, Object?>> corpus,
@@ -156,6 +157,18 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
        _nullableFields = <String>{...nullableFields} {
     if (_corpus.isEmpty) {
       throw ArgumentError.value(corpus, 'corpus', 'must not be empty');
+    }
+    final fieldNames = <String>{
+      for (final field in _descriptor.fields) field.name,
+    };
+    for (final name in _nullableFields) {
+      if (!fieldNames.contains(name)) {
+        throw ArgumentError.value(
+          name,
+          'nullableFields',
+          'is not a field of ${_descriptor.typeName}',
+        );
+      }
     }
   }
 
