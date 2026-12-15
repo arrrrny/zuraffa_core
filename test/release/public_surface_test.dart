@@ -775,7 +775,26 @@ void main() {
         'CachePolicyMockData',
         'CachePolicyWhenE',
         'CachedAsset',
+        r'$ZfaFlightRecord',
+        r'$ZfaIncidentBundle',
+        'InMemoryFlightRecorderArchive',
         'InMemoryIdempotencyStorage',
+        'ZfaFlightRecord',
+        'ZfaFlightRecordCopyWith',
+        'ZfaFlightRecordFields',
+        'ZfaFlightRecordKind',
+        'ZfaFlightRecordLenses',
+        'ZfaFlightRecordMockData',
+        'ZfaFlightRecorder',
+        'ZfaFlightRecorderArchive',
+        'ZfaIncidentBundle',
+        'ZfaIncidentBundleConnectivity',
+        'ZfaIncidentBundleCopyWith',
+        'ZfaIncidentBundleFields',
+        'ZfaIncidentBundleLenses',
+        'ZfaIncidentBundleMockData',
+        'ZfaIncidentBundleTraceJson',
+        'ZfaPiiRedactionPolicy',
         'InMemoryJournalSegment',
         'InMemoryJournalStorage',
         'InMemoryOutboxStorage',
@@ -883,6 +902,10 @@ void main() {
         'zfaSamePrincipalKey',
         'zfaStoreIndex',
         'zfaSyncIdempotencyKey',
+        'zfaDefaultSensitiveKeyFragments',
+        'zfaIncidentBundleFromTraceJson',
+        'zfaIncidentBundleSchemaVersion',
+        'zfaRedactedMarker',
       });
 
       // The fault injector is a test-only harness (issue #294): it belongs to
@@ -1011,6 +1034,9 @@ void main() {
         'ZfaProofSuiteReportFields',
         'ZfaProofSuiteReportLenses',
         'ZfaProofSuiteReportMockData',
+        'ZfaIncidentReplay',
+        'ZfaIncidentReplayHandler',
+        'ZfaIncidentReplayResult',
       });
 
       // Compile-time verification that the suite entrypoints resolve through
@@ -1035,6 +1061,7 @@ void main() {
       expect(testing.MockScenarioPolicy, isNotNull);
       expect(testing.NoopTelemetrySink, isNotNull);
       expect(testing.RecordingTelemetrySink, isNotNull);
+      expect(testing.ZfaIncidentReplay, isNotNull);
 
       // `ZfaSignalLeakDetector` is consumed by `zuraffa_flutter` under
       // `kDebugMode` / `assert` without a testing-barrel import, so it is

@@ -40,3 +40,4 @@ export 'src/testing/storage_conformance_suites.dart'
         runTaskStorageConformanceSuite;
 export 'src/testing/telemetry_sink_providers.dart'
     show NoopTelemetrySink, RecordingTelemetrySink;
+export 'src/testing/zfa_incident_replay.dart';

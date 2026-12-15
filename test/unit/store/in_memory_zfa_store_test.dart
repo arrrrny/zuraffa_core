@@ -636,6 +636,31 @@ void main() {
       await first.cancel();
     });
 
+    test(
+      'cancelling a debounced watchQuery cancels its pending timer',
+      () async {
+        final events = <List<Product>>[];
+        final subscription = adapter
+            .watchQuery(
+              adapter.query(),
+              debounce: const Duration(milliseconds: 100),
+            )
+            .listen(events.add);
+        await pumpEventQueue();
+        expect(events, hasLength(1), reason: 'the initial window is emitted');
+
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p3', name: 'C', price: 3),
+        );
+        // The mutation scheduled the debounce timer; cancel before it fires. A
+        // timer left pending would fire emit() on a detached watch (null).
+        await subscription.cancel();
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(events, hasLength(1), reason: 'a cancelled watch emits nothing');
+      },
+    );
+
     test('load returns every entity like readAll', () async {
       final loaded = await adapter.load();
       final all = await adapter.readAll();

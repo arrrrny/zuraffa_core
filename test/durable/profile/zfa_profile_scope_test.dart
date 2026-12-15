@@ -177,6 +177,7 @@ void main() {
       final work = root.forProfile(_work());
       final home = root.forProfile(_home());
       expect(work.profileScope, _work());
+      expect(work.forProfile(_work()), same(work));
 
       await work.upsertTask(_taskRecord('t1'));
       expect(await work.loadTask('t1'), isNotNull);
@@ -190,6 +191,7 @@ void main() {
       final work = root.forProfile(_work());
       final home = root.forProfile(_home());
       expect(work.profileScope, _work());
+      expect(work.forProfile(_work()), same(work));
 
       await work.saveCursor('cursor-1');
       expect(await work.loadCursor(), 'cursor-1');
@@ -204,12 +206,73 @@ void main() {
       final work = root.forProfile(_work());
       final home = root.forProfile(_home());
       expect(work.profileScope, _work());
+      expect(work.forProfile(_work()), same(work));
 
       final record = _idempotencyRecord('r1');
       expect(await work.tryAcquire(record, nowMillis: 0), isTrue);
       expect(await work.load('r1'), isNotNull);
       expect(await home.load('r1'), isNull);
       expect(await root.load('r1'), isNull);
+    });
+  });
+
+  group('storage profile fallbacks', () {
+    // A storage seam that does not opt into profiles: every member is
+    // forwarded to noSuchMethod, so only the profile extension itself is
+    // under test here.
+    void expectRootOnly<S extends Object>(
+      S storage, {
+      required S Function(ZfaProfileScope scope) forProfile,
+      required String typeName,
+    }) {
+      expect(storage, isNot(isA<ZfaProfileScoped<S>>()));
+      expect(forProfile(ZfaProfileScope.root), same(storage));
+      expect(
+        () => forProfile(_work()),
+        throwsA(
+          isA<UnsupportedError>().having(
+            (error) => error.message,
+            'message',
+            contains(typeName),
+          ),
+        ),
+      );
+    }
+
+    test('the task storage serves root and refuses a named profile', () {
+      final storage = _UnprofiledTaskStorage();
+      expectRootOnly<ZfaTaskStorage>(
+        storage,
+        forProfile: storage.forProfile,
+        typeName: 'ZfaTaskStorage',
+      );
+    });
+
+    test('the outbox storage serves root and refuses a named profile', () {
+      final storage = _UnprofiledOutboxStorage();
+      expectRootOnly<ZfaOutboxStorage>(
+        storage,
+        forProfile: storage.forProfile,
+        typeName: 'ZfaOutboxStorage',
+      );
+    });
+
+    test('the idempotency storage serves root and refuses a named profile', () {
+      final storage = _UnprofiledIdempotencyStorage();
+      expectRootOnly<ZfaIdempotencyStorage>(
+        storage,
+        forProfile: storage.forProfile,
+        typeName: 'ZfaIdempotencyStorage',
+      );
+    });
+
+    test('the journal storage serves root and refuses a named profile', () {
+      final storage = JsonlJournalStorage(InMemoryJournalSegment());
+      expectRootOnly<ZfaJournalStorage>(
+        storage,
+        forProfile: storage.forProfile,
+        typeName: 'ZfaJournalStorage',
+      );
     });
   });
 
@@ -237,4 +300,23 @@ void main() {
       expect(() => journal.forProfile(_work()), throwsUnsupportedError);
     });
   });
+}
+
+// Non-opting storage seams: they implement the interface but not
+// ZfaProfileScoped, so the profile extension's root fallback and its refusal
+// of a named scope are the only members that ever run. Every other member is
+// forwarded to noSuchMethod and never called by these tests.
+final class _UnprofiledTaskStorage implements ZfaTaskStorage {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _UnprofiledOutboxStorage implements ZfaOutboxStorage {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _UnprofiledIdempotencyStorage implements ZfaIdempotencyStorage {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

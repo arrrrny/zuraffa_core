@@ -9,6 +9,10 @@ lib/src/durable/canonical_json.dart 19
 lib/src/durable/idempotency/zfa_idempotency_store.dart 71
 lib/src/durable/migration/zfa_schema_migration.dart 17
 lib/src/durable/module/zfa_module.dart 4
+lib/src/durable/observability/zfa_flight_record.dart 0
+lib/src/durable/observability/zfa_flight_recorder.dart 27
+lib/src/durable/observability/zfa_incident_bundle.dart 7
+lib/src/durable/observability/zfa_pii_redaction.dart 66
 lib/src/durable/profile/zfa_profile_scope.dart 24
 lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart 4
 lib/src/durable/store/fault_injecting_store_adapter.dart 11
@@ -123,5 +127,6 @@ lib/src/testing/mock_scenario_policy.dart 0
 lib/src/testing/platform_conformance_suite.dart 9
 lib/src/testing/storage_conformance_suites.dart 0
 lib/src/testing/telemetry_sink_providers.dart 1
+lib/src/testing/zfa_incident_replay.dart 31
 lib/testing.dart 4
 lib/zuraffa_core.dart 0
