@@ -18,10 +18,13 @@ export 'src/durable/idempotency/zfa_idempotency_store.dart'
         ZfaIdempotencyStatus,
         ZfaIdempotencyStorage,
         ZfaIdempotencyStore,
+        ZfaIdempotencyStorageProfiles,
         ZfaReplayPolicy;
 export 'src/durable/migration/zfa_schema_migration.dart'
     show ZfaSchemaMigration, ZfaSchemaMigrationPlan;
 export 'src/durable/module/zfa_module.dart' show ZfaBootstrapBuilder, ZfaModule;
+export 'src/durable/profile/zfa_profile_scope.dart'
+    show ZfaProfileScope, ZfaProfileScoped;
 export 'src/durable/reaction/zfa_wal_reaction_dead_letter.dart'
     show ZfaWalReactionDeadLetter;
 export 'src/durable/store/in_memory_zfa_store.dart';
@@ -51,6 +54,7 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaOutboxStorage,
         ZfaSyncConflict,
         ZfaSyncOutbox,
+        ZfaOutboxStorageProfiles,
         ZfaSyncTick,
         zfaDecodeOutboxEntry,
         zfaDescriptorOutboxCodec,
@@ -77,7 +81,7 @@ export 'src/durable/task/zfa_task_runner.dart'
         ZfaTaskResumeOutcome,
         ZfaTaskRunner;
 export 'src/durable/task/zfa_task_storage.dart'
-    show InMemoryTaskStorage, ZfaTaskStorage;
+    show InMemoryTaskStorage, ZfaTaskStorage, ZfaTaskStorageProfiles;
 export 'src/durable/wal/jsonl_journal_storage.dart'
     show InMemoryJournalSegment, JsonlJournalStorage, ZfaJournalSegment;
 export 'src/durable/wal/zfa_wal_journal.dart'
@@ -85,6 +89,7 @@ export 'src/durable/wal/zfa_wal_journal.dart'
         InMemoryJournalStorage,
         ZfaIntentRegistry,
         ZfaJournalStorage,
+        ZfaJournalStorageProfiles,
         ZfaWalJournal,
         ZfaWalRecord,
         ZfaWalRecordKey,

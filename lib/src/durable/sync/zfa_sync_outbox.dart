@@ -1,6 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../profile/zfa_profile_scope.dart';
 import '../store/zfa_principal_key.dart';
 
 part 'zfa_sync_outbox.zorphy.dart';
@@ -167,19 +168,38 @@ abstract interface class ZfaOutboxStorage {
 /// `(entityType, keyDigest)` to that entry id, so [findByKey] is a lookup
 /// instead of a scan. The written record is the same either way — the index is
 /// derived from it, never a second copy of the entry.
-final class InMemoryOutboxStorage implements ZfaOutboxStorage {
-  final Map<String, ZfaOutboxEntry> _pending = <String, ZfaOutboxEntry>{};
+final class InMemoryOutboxStorage
+    implements ZfaOutboxStorage, ZfaProfileScoped<ZfaOutboxStorage> {
+  InMemoryOutboxStorage({this._profileScope = ZfaProfileScope.root})
+    : _states = <ZfaProfileScope, _OutboxState>{};
+
+  InMemoryOutboxStorage._(this._states, this._profileScope);
+
+  final Map<ZfaProfileScope, _OutboxState> _states;
+  final ZfaProfileScope _profileScope;
+
+  @override
+  ZfaProfileScope get profileScope => _profileScope;
+
+  @override
+  ZfaOutboxStorage forProfile(ZfaProfileScope scope) =>
+      scope == _profileScope ? this : InMemoryOutboxStorage._(_states, scope);
+
+  _OutboxState get _state =>
+      _states.putIfAbsent(_profileScope, _OutboxState.new);
+
+  Map<String, ZfaOutboxEntry> get _pending => _state.pending;
 
   /// The keyed read index: entity type, then canonical key digest, to the entry
   /// id holding it. Two levels rather than one joined string, so a type and a
   /// key can never alias each other into one row.
-  final Map<String, Map<String, String>> _entryIdByKey =
-      <String, Map<String, String>>{};
+  Map<String, Map<String, String>> get _entryIdByKey => _state.entryIdByKey;
 
-  final Set<String> _delivered = <String>{};
+  Set<String> get _delivered => _state.delivered;
 
   /// The base the last committed pull advanced to, or `null` for a full pull.
-  String? _cursor;
+  String? get _cursor => _state.cursor;
+  set _cursor(String? value) => _state.cursor = value;
 
   @override
   Future<String?> loadCursor() async => _cursor;
@@ -1071,4 +1091,40 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// and equal keys keep one.
   static String _entryIdFor(String requestId, Map<String, Object?> keyWire) =>
       '$requestId:${zfaPrincipalKeyWireDigest(keyWire)}';
+}
+
+/// One profile's queue inside an [InMemoryOutboxStorage].
+final class _OutboxState {
+  final Map<String, ZfaOutboxEntry> pending = <String, ZfaOutboxEntry>{};
+  final Map<String, Map<String, String>> entryIdByKey =
+      <String, Map<String, String>>{};
+  final Set<String> delivered = <String>{};
+  String? cursor;
+}
+
+/// The profile namespace of any [ZfaOutboxStorage] (issue #345).
+///
+/// A storage that implements [ZfaProfileScoped] partitions its state by
+/// namespace; one that does not is a single root namespace and refuses any
+/// other profile instead of silently sharing its records.
+extension ZfaOutboxStorageProfiles on ZfaOutboxStorage {
+  /// The namespace this storage is bound to, [ZfaProfileScope.root] when it
+  /// does not opt into profiles.
+  ZfaProfileScope get profileScope =>
+      zfaProfiled<ZfaOutboxStorage>(this)?.profileScope ?? ZfaProfileScope.root;
+
+  /// An isolated handle over [scope], or this storage when it does not opt
+  /// into profiles.
+  ///
+  /// Throws an [UnsupportedError] for a non-opting storage asked for a
+  /// non-root profile: sharing one record set between two profiles is the
+  /// leak this contract exists to prevent.
+  ZfaOutboxStorage forProfile(ZfaProfileScope scope) {
+    final scoped = zfaProfiled<ZfaOutboxStorage>(this);
+    if (scoped != null) return scoped.forProfile(scope);
+    if (scope == ZfaProfileScope.root) return this;
+    throw UnsupportedError(
+      'ZfaOutboxStorage $runtimeType does not support profiles',
+    );
+  }
 }

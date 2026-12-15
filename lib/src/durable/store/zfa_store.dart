@@ -5,6 +5,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/signals/zfa_signals.dart';
+import '../profile/zfa_profile_scope.dart';
 import 'zfa_document.dart';
 import 'zfa_index.dart';
 import 'zfa_principal_key.dart';
@@ -45,15 +46,27 @@ import 'zfa_type_registry.dart';
 final class ZfaStore {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
-  ZfaStore({required ZfaTypeRegistry registry, Object? owner})
-    : this._(registry, owner ?? Object());
+  ZfaStore({
+    required ZfaTypeRegistry registry,
+    Object? owner,
+    ZfaProfileScope profileScope = ZfaProfileScope.root,
+  }) : this._(registry, owner ?? Object(), profileScope);
 
-  ZfaStore._(this._registry, this._owner)
+  ZfaStore._(this._registry, this._owner, this._profileScope)
     : _revision = ZfaSignal<int>(_owner, 0);
 
   final ZfaTypeRegistry _registry;
   final Object _owner;
+  final ZfaProfileScope _profileScope;
   final ZfaSignal<int> _revision;
+
+  /// The isolated stores handed out by [forProfile], one per namespace.
+  ///
+  /// A profile is a separate store (its own data, revisions and indexes), not
+  /// a filtered view of this one: isolation cannot be undone by a key
+  /// collision, and [closeProfile] tears a profile down as one unit.
+  final Map<ZfaProfileScope, ZfaStore> _profiles =
+      <ZfaProfileScope, ZfaStore>{};
 
   /// Detachable subscriptions to [revision], registered through [onChange].
   ///
@@ -127,6 +140,34 @@ final class ZfaStore {
 
   /// The registry this store resolves descriptors through.
   ZfaTypeRegistry get registry => _registry;
+
+  /// The namespace this store is bound to (issue #345).
+  ZfaProfileScope get profileScope => _profileScope;
+
+  /// The isolated store for [scope], cached per scope (issue #345).
+  ///
+  /// The handle shares this store's [registry] and reactive island owner, but
+  /// owns its own entities, revisions and indexes: a browser profile's data
+  /// never leaks into another profile's. Asking for the current scope answers
+  /// this store. [closeProfile] tears one down.
+  ZfaStore forProfile(ZfaProfileScope scope) {
+    _ensureOpen();
+    if (scope == _profileScope) return this;
+    final existing = _profiles[scope];
+    if (existing != null) return existing;
+    final created = ZfaStore._(_registry, _owner, scope);
+    _profiles[scope] = created;
+    return created;
+  }
+
+  /// Releases the store cached for [scope] (issue #345).
+  ///
+  /// A handle still held afterwards reads empty and refuses mutations, exactly
+  /// like any disposed store; the next [forProfile] mints a fresh one. Closing
+  /// an unknown scope is a no-op.
+  void closeProfile(ZfaProfileScope scope) {
+    _profiles.remove(scope)?.dispose();
+  }
 
   /// A monotonically increasing change counter, bumped by every mutation.
   ///
@@ -536,6 +577,10 @@ final class ZfaStore {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    for (final profile in _profiles.values.toList(growable: false)) {
+      profile.dispose();
+    }
+    _profiles.clear();
     _data.clear();
     _indexes.clear();
     final next = zfaUntracked(() => _revision.value) + 1;

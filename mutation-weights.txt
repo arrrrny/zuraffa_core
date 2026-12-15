@@ -1,12 +1,15 @@
 # Mutant-mass weights for zmutation_gate
 # <repo-relative path> <mutant count>
+
 lib/durable.dart 33
 lib/runtime.dart 0
 lib/src/durable/cache/cache_policy.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 34
 lib/src/durable/canonical_json.dart 19
 lib/src/durable/idempotency/zfa_idempotency_store.dart 64
+lib/src/durable/migration/zfa_schema_migration.dart 31
 lib/src/durable/module/zfa_module.dart 3
+lib/src/durable/profile/zfa_profile_scope.dart 19
 lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart 4
 lib/src/durable/store/fault_injecting_store_adapter.dart 11
 lib/src/durable/store/in_memory_zfa_store.dart 9
@@ -45,6 +48,7 @@ lib/src/runtime/failure/failure_classifier.dart 9
 lib/src/runtime/failure/json_safety.dart 37
 lib/src/runtime/failure/network_failure_reason.dart 0
 lib/src/runtime/failure/result.dart 16
+lib/src/runtime/lifecycle/zfa_drain.dart 6
 lib/src/runtime/link/zfa_link.dart 18
 lib/src/runtime/pipeline/zfa_middleware.dart 7
 lib/src/runtime/pipeline/zfa_middlewares.dart 43

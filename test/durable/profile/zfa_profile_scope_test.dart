@@ -1,0 +1,208 @@
+import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+
+import '../../unit/store/fixtures.dart';
+
+ZfaProfileScope _work() => ZfaProfileScope.named('work');
+ZfaProfileScope _home() => ZfaProfileScope.named('home');
+
+ZfaWalRecord _walRecord(int sequence) => ZfaWalRecord.fromTrusted(
+  sequence: sequence,
+  intentName: 'TestIntent',
+  intentDigest: 'digest-$sequence',
+  status: ZfaWalStatus.pending,
+);
+
+ZfaTaskRecord _taskRecord(String taskId) => ZfaTaskRecord.fromTrusted(
+  taskId: taskId,
+  taskName: 'TestTask',
+  taskVersion: 1,
+  status: ZfaTaskStatus.running,
+  initialWireInput: const <String, Object?>{},
+  ownerId: 'owner',
+  leaseExpiresAtMillis: 1000,
+  attemptCount: 0,
+  createdAtMillis: 0,
+  updatedAtMillis: 0,
+);
+
+ZfaIdempotencyRecord _idempotencyRecord(String requestId) =>
+    ZfaIdempotencyRecord.fromTrusted(
+      requestId: requestId,
+      ownerId: 'owner',
+      leaseExpiresAtMillis: 1000,
+      status: ZfaIdempotencyStatus.inFlight,
+      replayPolicy: ZfaReplayPolicy.safe,
+    );
+
+void main() {
+  group('ZfaProfileScope', () {
+    test('root is the empty namespace and qualifies nothing', () {
+      expect(ZfaProfileScope.root.isRoot, isTrue);
+      expect(ZfaProfileScope.root.id, '');
+      expect(ZfaProfileScope.root.qualify('k'), 'k');
+      expect(ZfaProfileScope.root.toString(), 'ZfaProfileScope.root');
+    });
+
+    test('named scopes are values with a path id', () {
+      final scope = ZfaProfileScope.named('work');
+      expect(scope.isRoot, isFalse);
+      expect(scope.qualify('k'), 'work/k');
+      expect(scope, ZfaProfileScope.named('work'));
+      expect(scope.hashCode, ZfaProfileScope.named('work').hashCode);
+      expect(scope, isNot(ZfaProfileScope.root));
+      expect(scope, isNot(ZfaProfileScope.named('home')));
+      expect(scope.toString(), 'ZfaProfileScope(work)');
+    });
+
+    test('child nests one segment', () {
+      expect(ZfaProfileScope.root.child('a').id, 'a');
+      expect(ZfaProfileScope.named('a').child('b').id, 'a/b');
+      expect(ZfaProfileScope.named('a').child('b').qualify('k'), 'a/b/k');
+    });
+
+    test('rejects an empty or malformed id/segment', () {
+      expect(() => ZfaProfileScope.named(''), throwsArgumentError);
+      expect(() => ZfaProfileScope.named('a//b'), throwsArgumentError);
+      expect(() => ZfaProfileScope.named('/a'), throwsArgumentError);
+      expect(() => ZfaProfileScope.named('a/'), throwsArgumentError);
+      expect(() => ZfaProfileScope.root.child(''), throwsArgumentError);
+      expect(() => ZfaProfileScope.root.child('a/b'), throwsArgumentError);
+    });
+  });
+
+  group('ZfaStore profile isolation', () {
+    test('profiles are isolated stores with their own lifecycle', () {
+      final registry = ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+        ProductDescriptor.instance,
+      ]);
+      final store = ZfaStore(registry: registry);
+      final work = store.forProfile(_work());
+      final home = store.forProfile(_home());
+      expect(work, isNot(same(home)));
+      expect(work.profileScope, _work());
+      expect(store.profileScope, ZfaProfileScope.root);
+      expect(work.forProfile(_work()), same(work));
+      expect(store.forProfile(_work()), same(work));
+
+      final product = Product(id: 'p1', name: 'n', price: 1);
+      work.upsert(ProductDescriptor.instance, product);
+      expect(work.read(ProductDescriptor.instance, 'p1'), product);
+      expect(home.read(ProductDescriptor.instance, 'p1'), isNull);
+      expect(store.read(ProductDescriptor.instance, 'p1'), isNull);
+
+      store.closeProfile(_work());
+      expect(
+        () => work.upsert(ProductDescriptor.instance, product),
+        throwsStateError,
+        reason: 'a closed profile is disposed',
+      );
+      expect(
+        store.forProfile(_work()),
+        isNot(same(work)),
+        reason: 'the next handle is minted fresh',
+      );
+      // Closing an unknown scope is a no-op.
+      store.closeProfile(ZfaProfileScope.named('unknown'));
+    });
+
+    test('disposing the root disposes every profile', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+      );
+      final home = store.forProfile(_home());
+      store.dispose();
+      expect(
+        () => home.upsert(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'n', price: 1),
+        ),
+        throwsStateError,
+      );
+    });
+  });
+
+  group('storage profile namespaces', () {
+    test('the journal partitions records per profile', () async {
+      final root = InMemoryJournalStorage();
+      final work = root.forProfile(_work());
+      final home = root.forProfile(_home());
+      expect(work.profileScope, _work());
+      expect(work.forProfile(_work()), same(work));
+
+      await work.append(_walRecord(1));
+      expect(await work.readAll(), hasLength(1));
+      expect(await home.readAll(), isEmpty);
+      expect(await root.readAll(), isEmpty);
+      expect(await work.maxSequence(), 1);
+      expect(await home.maxSequence(), 0);
+    });
+
+    test('the task storage partitions records per profile', () async {
+      final root = InMemoryTaskStorage();
+      final work = root.forProfile(_work());
+      final home = root.forProfile(_home());
+      expect(work.profileScope, _work());
+
+      await work.upsertTask(_taskRecord('t1'));
+      expect(await work.loadTask('t1'), isNotNull);
+      expect(await home.loadTask('t1'), isNull);
+      expect(await root.loadTask('t1'), isNull);
+      expect(await home.listIncompleteTasks(), isEmpty);
+    });
+
+    test('the outbox storage partitions its cursor per profile', () async {
+      final root = InMemoryOutboxStorage();
+      final work = root.forProfile(_work());
+      final home = root.forProfile(_home());
+      expect(work.profileScope, _work());
+
+      await work.saveCursor('cursor-1');
+      expect(await work.loadCursor(), 'cursor-1');
+      expect(await home.loadCursor(), isNull);
+      expect(await root.loadCursor(), isNull);
+      await home.clearCursor();
+      expect(await work.loadCursor(), 'cursor-1');
+    });
+
+    test('the idempotency storage partitions records per profile', () async {
+      final root = InMemoryIdempotencyStorage();
+      final work = root.forProfile(_work());
+      final home = root.forProfile(_home());
+      expect(work.profileScope, _work());
+
+      final record = _idempotencyRecord('r1');
+      expect(await work.tryAcquire(record, nowMillis: 0), isTrue);
+      expect(await work.load('r1'), isNotNull);
+      expect(await home.load('r1'), isNull);
+      expect(await root.load('r1'), isNull);
+    });
+  });
+
+  group('ZfaWalJournal profile namespaces', () {
+    test('delegates to a partitionable storage', () async {
+      final journal = ZfaWalJournal(InMemoryJournalStorage());
+      final work = journal.forProfile(_work());
+      expect(journal.profileScope, ZfaProfileScope.root);
+      expect(work.profileScope, _work());
+
+      await work.appendWire(
+        intentName: 'I',
+        wirePayload: const <String, Object?>{'a': 1},
+      );
+      expect(await work.readAll(), hasLength(1));
+      expect(await journal.readAll(), isEmpty);
+    });
+
+    test('refuses a storage that cannot be partitioned', () {
+      final journal = ZfaWalJournal(
+        JsonlJournalStorage(InMemoryJournalSegment()),
+      );
+      expect(journal.profileScope, ZfaProfileScope.root);
+      expect(() => journal.forProfile(_work()), throwsUnsupportedError);
+    });
+  });
+}
