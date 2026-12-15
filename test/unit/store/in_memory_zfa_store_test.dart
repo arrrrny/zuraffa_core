@@ -5,6 +5,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'fixtures.dart';
+import 'indexed_fixtures.dart';
 import '../../support/single_key_descriptor_doubles.dart';
 
 /// The `<Entity>MockData` test double — the shape the zorphy generator emits
@@ -638,6 +639,36 @@ void main() {
       adapter.watch().listen(events.add, onDone: done.complete);
       await done.future.timeout(const Duration(seconds: 5));
       expect(events, isEmpty);
+    });
+
+    test('cancelling a watch stops the store listener', () async {
+      final evaluations = <int>[0];
+      final filter = countingNameField(evaluations).equals('A');
+      final subscription = adapter.watch(where: filter).listen((_) {});
+      await pumpEventQueue();
+      final before = evaluations[0];
+      expect(before, greaterThan(0));
+
+      await subscription.cancel();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p3', name: 'A', price: 3),
+      );
+      await pumpEventQueue();
+      expect(
+        evaluations[0],
+        before,
+        reason: 'a cancelled watch must not keep evaluating its filter',
+      );
+    });
+
+    test('dispose completes every live watch stream', () async {
+      final done = Completer<void>();
+      adapter.watch().listen((_) {}, onDone: done.complete);
+      await pumpEventQueue();
+
+      await adapter.dispose();
+      await done.future.timeout(const Duration(seconds: 5));
     });
   });
 }

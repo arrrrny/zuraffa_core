@@ -147,7 +147,7 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     // `finally` completes [renewalStop] and cancels the pending timer, so no
     // renewal closure outlives the child. A renewal that throws is treated as
     // a lost lease instead of escaping as an unhandled async error.
-    final renewal = () async {
+    Future<void> renewWhileChildRuns() async {
       final interval = ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration);
       while (!renewalStop.isCompleted) {
         final tick = Completer<void>();
@@ -167,8 +167,9 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
           return;
         }
       }
-    }();
-    unawaited(renewal);
+    }
+
+    unawaited(renewWhileChildRuns());
     try {
       final childResult = await runner.runOrResume(child, context);
       if (parentLeaseLost) {

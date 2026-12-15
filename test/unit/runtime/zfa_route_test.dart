@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -50,5 +52,31 @@ void main() {
         expect(withoutMiddleware.middleware, same(explicitEmpty.middleware));
       },
     );
+
+    test('the wire codec round-trips only an empty middleware list', () {
+      // Documented limitation of the generated codec: `middleware` is a
+      // `List<Type>`, and a `Type` has no JSON representation. `toWire` emits
+      // the raw `Type` objects, so encoding a route with guards throws...
+      const guarded = ZfaRoute(path: '/x', middleware: <Type>[ZfaRoute]);
+      expect(
+        () => jsonEncode(guarded.toJson()),
+        throwsA(isA<JsonUnsupportedObjectError>()),
+      );
+
+      // ...and `fromWire` requires each element to already be a `Type`, which
+      // a JSON decode can never produce (it yields strings), so the decode
+      // reports boundary violations instead of a route.
+      final fromJson = ZfaRoute.fromWire(<String, Object?>{
+        'path': '/x',
+        'middleware': <Object?>['ZfaRoute'],
+      });
+      expect(fromJson.isOk, isFalse);
+
+      // The one shape that survives both sides is the empty list.
+      const bare = ZfaRoute(path: '/orders');
+      final roundTrip = ZfaRoute.fromWire(bare.toWire());
+      expect(roundTrip.isOk, isTrue);
+      expect(roundTrip.getOrThrow().middleware, isEmpty);
+    });
   });
 }

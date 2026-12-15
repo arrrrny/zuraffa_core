@@ -1084,6 +1084,301 @@ void main() {
       expect(runner.inFlightTaskCount, 0);
     });
   });
+
+  group('ZfaTaskRunner.drainAndClose', () {
+    test('an idle runner drains at once and refuses new work', () async {
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      expect(
+        await runner.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+      expect(
+        () => runner.runOrResume(
+          _task(
+            'closed',
+            body: (runtime) async => Result<Object?, AppFailure>.ok(1),
+          ),
+          ZfaContext.root(),
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('waits for an in-flight task before answering drained', () async {
+      final release = Completer<void>();
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final run = runner.runOrResume(
+        _task(
+          'slow',
+          body: (runtime) async {
+            await release.future;
+            return Result<Object?, AppFailure>.ok(1);
+          },
+        ),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(runner.inFlightTaskCount, 1);
+
+      var drained = false;
+      final drain = runner.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(drained, isFalse, reason: 'the in-flight task has not finished');
+
+      release.complete();
+      await run;
+      expect(await drain, ZfaDrainOutcome.drained);
+    });
+
+    test('a task outliving the budget times out', () async {
+      final release = Completer<void>();
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final run = runner.runOrResume(
+        _task(
+          'very-slow',
+          body: (runtime) async {
+            await release.future;
+            return Result<Object?, AppFailure>.ok(1);
+          },
+        ),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        await runner.drainAndClose(const Duration(milliseconds: 10)),
+        ZfaDrainOutcome.timedOut,
+      );
+      release.complete();
+      await run;
+    });
+  });
+  group('ZfaTaskRunner connectivity', () {
+    late ZfaContext context;
+
+    setUp(() {
+      context = ZfaContext.root(clock: ZfaVirtualClock(1));
+    });
+
+    test(
+      'an offline link pauses runOrResume before a lease is taken',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final connectivity = ZfaConnectivityService(
+          initial: ZfaConnectivityState.offline,
+        );
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          ownerId: _owner,
+          connectivity: connectivity,
+        );
+        addTearDown(runner.dispose);
+
+        final result = await runner.runOrResume(
+          _task('paused', body: (_) async => const Ok(1)),
+          context,
+        );
+
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull!.code, 'task_runner_paused_offline');
+        expect(
+          await storage.loadTask('paused@v1#{"id":"i"}'),
+          isNull,
+          reason: 'a paused drive must not lease or persist the task',
+        );
+      },
+    );
+
+    test(
+      'resumeAll pauses to an empty sweep, even without a registry',
+      () async {
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+          connectivity: ZfaConnectivityService(
+            initial: ZfaConnectivityState.captivePortal,
+          ),
+        );
+        addTearDown(runner.dispose);
+
+        expect(await runner.resumeAll(context), isEmpty);
+      },
+    );
+
+    test('reconnecting re-drives the sweep an offline pause skipped', () async {
+      final storage = InMemoryTaskStorage();
+      final registry = ZfaTaskRegistry();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: _owner,
+        connectivity: connectivity,
+      );
+      addTearDown(runner.dispose);
+      registry.register<_Intent, int>(
+        taskName: 'flushed',
+        decodeInitialInput: (wire) => _Intent(wire['id']! as String),
+        buildTask: (input) => _task('flushed', body: (_) async => const Ok(7)),
+      );
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+          taskId: 'flushed@v1#{"id":"i"}',
+          taskName: 'flushed',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: <String, Object?>{'id': 'i'},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
+        ),
+      );
+
+      expect(await runner.resumeAll(context), isEmpty);
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      final settled = await storage.loadTask('flushed@v1#{"id":"i"}');
+      expect(settled!.status, ZfaTaskStatus.completed);
+    });
+
+    test(
+      'resumeDue pauses while offline and flushes on reconnection',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final registry = ZfaTaskRegistry();
+        final connectivity = ZfaConnectivityService(
+          initial: ZfaConnectivityState.offline,
+        );
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+          connectivity: connectivity,
+        );
+        addTearDown(runner.dispose);
+        registry.register<_Intent, int>(
+          taskName: 'due',
+          decodeInitialInput: (wire) => _Intent(wire['id']! as String),
+          buildTask: (input) => _task('due', body: (_) async => const Ok(7)),
+        );
+        const taskId = 'due@v1#{"id":"i"}';
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
+            taskId: taskId,
+            taskName: 'due',
+            taskVersion: 1,
+            status: ZfaTaskStatus.waiting,
+            initialWireInput: <String, Object?>{'id': 'i'},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+            nextAttemptAtMillis: 0,
+          ),
+        );
+
+        expect(await runner.resumeDue(context), isEmpty);
+        expect(
+          (await storage.loadTask(taskId))!.status,
+          ZfaTaskStatus.waiting,
+          reason: 'nothing may be driven while the link is unusable',
+        );
+
+        connectivity.update(ZfaConnectivityState.wifi);
+        await pumpEventQueue();
+
+        expect(
+          (await storage.loadTask(taskId))!.status,
+          ZfaTaskStatus.completed,
+        );
+      },
+    );
+
+    test('reconnecting re-drives one paused runOrResume', () async {
+      final storage = InMemoryTaskStorage();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+        connectivity: connectivity,
+      );
+      addTearDown(runner.dispose);
+
+      final paused = await runner.runOrResume(
+        _task('single', body: (_) async => const Ok(3)),
+        context,
+      );
+      expect(paused.isErr, isTrue);
+
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      final settled = await storage.loadTask('single@v1#{"id":"i"}');
+      expect(settled!.status, ZfaTaskStatus.completed);
+    });
+
+    test('dispose drops the reconnection flush', () async {
+      final storage = InMemoryTaskStorage();
+      final registry = ZfaTaskRegistry();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: _owner,
+        connectivity: connectivity,
+      );
+      registry.register<_Intent, int>(
+        taskName: 'never',
+        decodeInitialInput: (wire) => _Intent(wire['id']! as String),
+        buildTask: (input) => _task('never', body: (_) async => const Ok(7)),
+      );
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+          taskId: 'never@v1#{"id":"i"}',
+          taskName: 'never',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: <String, Object?>{'id': 'i'},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
+        ),
+      );
+
+      expect(await runner.resumeAll(context), isEmpty);
+      runner.dispose();
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      final settled = await storage.loadTask('never@v1#{"id":"i"}');
+      expect(settled!.status, ZfaTaskStatus.running);
+    });
+  });
 }
 
 final class _FailingDurable extends ZfaDurableUseCase<_Intent, int> {

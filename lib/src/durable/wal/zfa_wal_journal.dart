@@ -2,6 +2,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
 import '../canonical_json.dart';
+import '../profile/zfa_profile_scope.dart';
 
 part 'zfa_wal_journal.zorphy.dart';
 
@@ -48,6 +49,20 @@ extension ZfaWalRecordKey on ZfaWalRecord {
 }
 
 /// Persistence contract for the write-ahead log.
+/// A [ZfaJournalStorage] that can push its written bytes to durable media.
+///
+/// [ZfaWalJournal.flush] calls [fsync] once the append tail settles, so a
+/// coordinated shutdown leaves nothing of an accepted record in the OS write
+/// cache. A storage that does not implement this is either already durable or
+/// cannot say, and its flush is the append tail alone.
+abstract interface class ZfaJournalStorageDurability {
+  /// Flushes every written byte to durable storage.
+  Future<void> fsync();
+
+  /// Releases the storage's handle. Idempotent.
+  Future<void> close();
+}
+
 abstract interface class ZfaJournalStorage {
   Future<void> append(ZfaWalRecord record);
   Future<void> markCommitted(
@@ -61,11 +76,31 @@ abstract interface class ZfaJournalStorage {
 }
 
 /// In-memory [ZfaJournalStorage] for proofs and tests.
-final class InMemoryJournalStorage implements ZfaJournalStorage {
-  final List<ZfaWalRecord> _records = <ZfaWalRecord>[];
+final class InMemoryJournalStorage
+    implements ZfaJournalStorage, ZfaProfileScoped<ZfaJournalStorage> {
+  InMemoryJournalStorage({this._profileScope = ZfaProfileScope.root})
+    : _states = <ZfaProfileScope, _JournalState>{};
+
+  InMemoryJournalStorage._(this._states, this._profileScope);
+
+  final Map<ZfaProfileScope, _JournalState> _states;
+  final ZfaProfileScope _profileScope;
+
+  @override
+  ZfaProfileScope get profileScope => _profileScope;
+
+  @override
+  ZfaJournalStorage forProfile(ZfaProfileScope scope) =>
+      scope == _profileScope ? this : InMemoryJournalStorage._(_states, scope);
+
+  _JournalState get _state =>
+      _states.putIfAbsent(_profileScope, _JournalState.new);
+
+  List<ZfaWalRecord> get _records => _state.records;
   // Tracked apart from the live records: compaction drops records, but a WAL
   // sequence must never be reused, so the high-water mark survives it.
-  int _highestSequence = 0;
+  int get _highestSequence => _state.highestSequence;
+  set _highestSequence(int value) => _state.highestSequence = value;
 
   @override
   Future<void> append(ZfaWalRecord record) async {
@@ -114,6 +149,12 @@ final class InMemoryJournalStorage implements ZfaJournalStorage {
 
   @override
   Future<int> maxSequence() async => _highestSequence;
+}
+
+/// One profile's journal inside an [InMemoryJournalStorage].
+final class _JournalState {
+  final List<ZfaWalRecord> records = <ZfaWalRecord>[];
+  int highestSequence = 0;
 }
 
 /// The intent decoders a recovery sweep rehydrates journaled payloads with.
@@ -176,7 +217,7 @@ final class ZfaIntentRegistry {
 /// leaves an uncommitted record `recover` can replay. Only the storage-backed
 /// API exists — the legacy synchronous in-process list (`append` / `commit` /
 /// `recover` returning records) is gone.
-final class ZfaWalJournal {
+final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   /// Creates a journal over [storage]; [registry] is optional so a writer
   /// that never recovers needs no decoders.
   ZfaWalJournal([ZfaJournalStorage? storage, this.registry])
@@ -184,6 +225,42 @@ final class ZfaWalJournal {
 
   final ZfaJournalStorage storage;
   final ZfaIntentRegistry? registry;
+
+  /// The namespace this journal's storage is bound to (issue #345).
+  ///
+  /// A storage that is not [ZfaProfileScoped] is one un-namespaced journal, so
+  /// it answers [ZfaProfileScope.root].
+  @override
+  ZfaProfileScope get profileScope =>
+      _profiledStorage(storage)?.profileScope ?? ZfaProfileScope.root;
+
+  /// [storage] as a partitionable storage, or `null` when it is not one.
+  static ZfaProfileScoped<ZfaJournalStorage>? _profiledStorage(
+    ZfaJournalStorage storage,
+  ) => storage is ZfaProfileScoped<ZfaJournalStorage>
+      ? storage as ZfaProfileScoped<ZfaJournalStorage>
+      : null;
+
+  /// The journal for [scope], over the same storage backend (issue #345).
+  ///
+  /// A storage that cannot be partitioned refuses with an [UnsupportedError]
+  /// instead of silently sharing records between profiles: a single JSONL file
+  /// segment is one journal by design.
+  @override
+  ZfaWalJournal forProfile(ZfaProfileScope scope) {
+    // The current namespace is a no-op before the partitionability check: a
+    // non-partitionable storage is still already in root, and asking for the
+    // namespace it is in must not fail.
+    if (scope == profileScope) return this;
+    final current = _profiledStorage(storage);
+    if (current == null) {
+      throw UnsupportedError(
+        'ZfaWalJournal cannot be partitioned by profile: '
+        '${storage.runtimeType} does not implement ZfaProfileScoped',
+      );
+    }
+    return ZfaWalJournal(current.forProfile(scope), registry);
+  }
 
   /// Monotonic sequence allocation: the storage's max + 1, so numbering
   /// survives a reopen without a cached counter drifting.
@@ -261,6 +338,33 @@ final class ZfaWalJournal {
   Future<void> compactThrough(int sequenceNumber) =>
       storage.compactThrough(sequenceNumber);
 
+  /// Waits for every queued append to reach the storage, then flushes the
+  /// storage to durable media when it can (issue #345).
+  ///
+  /// The append tail never completes with an error, so a failed append does
+  /// not make the flush throw: it is the caller's next read that reports it.
+  /// A coordinated shutdown flushes before the process goes away, so an
+  /// accepted record is neither lost with the pending future nor left in the
+  /// OS write cache of a durable segment.
+  Future<void> flush() async {
+    await _appendTail;
+    if (storage case final ZfaJournalStorageDurability durable) {
+      await durable.fsync();
+    }
+  }
+
+  /// Releases the storage's handle when it holds one (issue #345).
+  ///
+  /// The host calls this when it will not use the journal again; a
+  /// coordinated shutdown [flush]es first. A storage with nothing to release
+  /// is a no-op.
+  Future<void> close() async {
+    await _appendTail;
+    if (storage case final ZfaJournalStorageDurability durable) {
+      await durable.close();
+    }
+  }
+
   /// Rehydrates the intent a pending [record] journaled, through the registry.
   Result<ZorphyIntentBase, AppFailure> resolveIntent(ZfaWalRecord record) {
     final activeRegistry = registry;
@@ -305,4 +409,32 @@ final class ZfaWalJournal {
   /// can never drift from the one `ZfaTask.taskId` is built from.
   static String computeIntentDigest(Map<String, Object?> wire) =>
       zfaCanonicalDigest(wire);
+}
+
+/// The profile namespace of any [ZfaJournalStorage] (issue #345).
+///
+/// A storage that implements [ZfaProfileScoped] partitions its state by
+/// namespace; one that does not is a single root namespace and refuses any
+/// other profile instead of silently sharing its records.
+extension ZfaJournalStorageProfiles on ZfaJournalStorage {
+  /// The namespace this storage is bound to, [ZfaProfileScope.root] when it
+  /// does not opt into profiles.
+  ZfaProfileScope get profileScope =>
+      zfaProfiled<ZfaJournalStorage>(this)?.profileScope ??
+      ZfaProfileScope.root;
+
+  /// An isolated handle over [scope], or this storage when it does not opt
+  /// into profiles.
+  ///
+  /// Throws an [UnsupportedError] for a non-opting storage asked for a
+  /// non-root profile: sharing one record set between two profiles is the
+  /// leak this contract exists to prevent.
+  ZfaJournalStorage forProfile(ZfaProfileScope scope) {
+    final scoped = zfaProfiled<ZfaJournalStorage>(this);
+    if (scoped != null) return scoped.forProfile(scope);
+    if (scope == ZfaProfileScope.root) return this;
+    throw UnsupportedError(
+      'ZfaJournalStorage $runtimeType does not support profiles',
+    );
+  }
 }

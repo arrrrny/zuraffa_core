@@ -77,9 +77,18 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     this._policy = const ZfaSyncDrainPolicy.manual(),
     this.pageSize,
     this.telemetry,
-  }) {
+    ZfaConnectivityService? connectivity,
+  }) : _connectivity = connectivity {
     if (_policy.drainsOnEnqueue) {
-      _stopDrainingOnEnqueue = _outbox.onEnqueued(_drainOnEnqueued);
+      _stopDrainingOnEnqueue = _outbox.onEnqueued(_requestDrain);
+    }
+    final link = connectivity;
+    if (link != null) {
+      // A drain skipped while offline would otherwise wait for the next
+      // scheduled tick: the reconnect is exactly when the queue is due again.
+      _stopWatchingConnectivity = link.onConnectivityChange((previous, next) {
+        if (!previous.isOnline && next.isOnline) _requestDrain();
+      });
     }
   }
 
@@ -87,6 +96,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   final ClockService _clock;
   final ZfaSyncTransport<T, K> _transport;
   final ZfaSyncDrainPolicy _policy;
+
+  /// The link state the worker obeys, when a host supplies one.
+  ///
+  /// Offline (or behind a captive portal) no drain touches the transport or
+  /// the retry stamping: the work is paused, not failed. A drain requested
+  /// while paused resumes as soon as the link reports online.
+  final ZfaConnectivityService? _connectivity;
+
+  void Function()? _stopWatchingConnectivity;
 
   /// How many entries one drain resolves, or `null` for every due entry.
   ///
@@ -158,6 +176,8 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   void dispose() {
     _stopDrainingOnEnqueue?.call();
     _stopDrainingOnEnqueue = null;
+    _stopWatchingConnectivity?.call();
+    _stopWatchingConnectivity = null;
     _drainRequested = false;
     _disposed = true;
     // Drop the registered listeners: a discarded worker must not retain the
@@ -167,6 +187,24 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
 
   /// Whether [dispose] has released this worker.
   bool _disposed = false;
+
+  /// Whether [drainAndClose] has stopped this worker from draining again.
+  bool _closed = false;
+
+  /// Stops draining and waits up to [timeout] for the drain in flight
+  /// (issue #345).
+  ///
+  /// [dispose] runs first so no new drain starts: it drops the enqueue
+  /// subscription and clears a queued re-drain. The captured drain still
+  /// finishes its push and retires the batch; when the budget expires the
+  /// worker answers [ZfaDrainOutcome.timedOut] and that drain keeps running to
+  /// its own end, its result stamped on the outbox as usual.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    _closed = true;
+    final inFlight = _inFlight;
+    dispose();
+    return zfaAwaitDrain(inFlight, timeout);
+  }
 
   /// Drains the queue once, now: read the remote patches, merge the due queue,
   /// push the merged batch, then retire it.
@@ -184,8 +222,28 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// `Err` carrying an `UnexpectedFailure`. Either way the patches stay queued
   /// and their retry state is stamped, so the next due tick retries them.
   Future<Result<ZfaSyncTick<T, K>, AppFailure>> tick() {
+    if (_closed) {
+      // A closed worker refuses new work with a typed failure: a drain started
+      // after shutdown would outlive the lifecycle that closed it.
+      return Future<Result<ZfaSyncTick<T, K>, AppFailure>>.value(
+        Result<ZfaSyncTick<T, K>, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'sync.worker.closed',
+            isRetryable: false,
+            message:
+                'ZfaSyncWorker is closed by drainAndClose and drains no more',
+          ),
+        ),
+      );
+    }
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
+    final paused = _pausedFailure();
+    if (paused != null) {
+      return Future<Result<ZfaSyncTick<T, K>, AppFailure>>.value(
+        Result<ZfaSyncTick<T, K>, AppFailure>.err(paused),
+      );
+    }
     final startedAt = _clock.now();
     final started = _drainOnce().then((result) {
       final endedAt = _clock.now();
@@ -210,6 +268,20 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     return started;
   }
 
+  /// The typed pause a drain returns while the link is unusable, or `null`.
+  ///
+  /// Nothing is stamped on the queue: an offline link is not a failed attempt,
+  /// so it must not spend the entries' retry budget. The returned failure is
+  /// retryable, so a caller that retries does so for free once online.
+  AppFailure? _pausedFailure() {
+    final link = _connectivity;
+    if (link == null || link.isOnline) return null;
+    return AppFailure.network(
+      message: 'Sync paused: connectivity is ${link.current.name}.',
+      code: 'sync_paused_offline',
+    );
+  }
+
   /// Waits out the policy's `tickDelay` on `ClockService`, then [tick]s once.
   ///
   /// The wait is the only difference from [tick]: a virtual clock answers it by
@@ -220,15 +292,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     return tick();
   }
 
-  /// Drains once because an entry was queued, under
-  /// [ZfaSyncDrainPolicy.drainsOnEnqueue].
+  /// Drains once because an entry was queued (under
+  /// [ZfaSyncDrainPolicy.drainsOnEnqueue]) or the link returned.
   ///
-  /// Fire and forget by design: the caller is an [ZfaSyncOutbox.enqueue], not
-  /// the caller of the drain, so there is no `Future` to return to it. Nothing
-  /// escapes unobserved — [tick] never throws, it reports through the `Err`
-  /// branch — and a failure that needs acting on is still readable from the
-  /// queue's stamped retry state.
-  void _drainOnEnqueued() {
+  /// Fire and forget by design: the caller is an [ZfaSyncOutbox.enqueue] or a
+  /// connectivity transition, not the caller of the drain, so there is no
+  /// `Future` to return to it. Nothing escapes unobserved — [tick] never
+  /// throws, it reports through the `Err` branch — and a failure that needs
+  /// acting on is still readable from the queue's stamped retry state.
+  void _requestDrain() {
     if (_disposed) return;
     if (_inFlight != null) {
       // tick() would answer with the in-flight future and this enqueue would
@@ -256,6 +328,9 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
       // source shape the gate cannot judge (#230 sweep, shard 2).
       while (_drainRequested && !_disposed) {
         _drainRequested = false;
+        // A drop between the request and this pass leaves the work to the
+        // reconnect listener; running it now would spend the retry budget.
+        if (_pausedFailure() != null) break;
         result = await _runTick();
       }
       return result;

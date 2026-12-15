@@ -123,6 +123,23 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase<Object?>> {
   /// more frequent than the changed bucket requires.
   Stream<List<T>> watch({ZorphyFilter<T>? where});
 
+  /// A reactive view of [query]'s result with backpressure (issue #345).
+  ///
+  /// Emits the current window on listen and re-evaluates after a mutation that
+  /// can change it, but never outruns the consumer: while the subscription is
+  /// paused, every change collapses into one pending re-evaluation delivered on
+  /// resume, so a slow subscriber never buffers an unbounded queue of stale
+  /// lists. [debounce] additionally folds a burst of changes inside the window
+  /// into a single emission, and a re-evaluation equal to the last emission is
+  /// dropped, so a mutation that does not change the window stays silent.
+  ///
+  /// [query] must be built against this adapter's backing store (as [query]
+  /// builds it); cancelling the subscription detaches from the store.
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  });
+
   /// Loads every entity of [descriptor]'s type.
   ///
   /// The async face of [readAll], typed like it: [Ok] carrying the entities,
