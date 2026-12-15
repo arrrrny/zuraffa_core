@@ -189,6 +189,37 @@ void main() {
       expect(wrongType.probe.wire['body'], isA<Map<Object?, Object?>>());
     });
 
+    test('a declared nullable field is not probed as missing or null', () {
+      // `body` is `String?` and NoteDescriptor accepts it absent/null, so
+      // those two probes are valid wire, not malformed ones (issue #372).
+      final corpus = <Map<String, Object?>>[
+        <String, Object?>{'id': 'n1', 'body': 'text'},
+      ];
+      final undeclared = ZfaBoundaryFuzzRunner<Note>(
+        descriptor: NoteDescriptor.instance,
+        corpus: corpus,
+      ).run();
+      expect(undeclared.leakedCases, 2);
+
+      final declared = ZfaBoundaryFuzzRunner<Note>(
+        descriptor: NoteDescriptor.instance,
+        corpus: corpus,
+        nullableFields: const <String>{'body'},
+      ).run();
+      final bodyCategories = <String>{
+        for (final row in declared.rows)
+          if (row.probe.pointer == '/body') row.probe.category,
+      };
+      expect(bodyCategories, <String>{'wrong-type'});
+      final idCategories = <String>{
+        for (final row in declared.rows)
+          if (row.probe.pointer == '/id') row.probe.category,
+      };
+      expect(idCategories, <String>{'missing', 'null', 'wrong-type'});
+      expect(declared.leakedCases, 0);
+      expect(declared.passed, isTrue);
+    });
+
     test('a boundary that leaks a malformed value is a failed case', () {
       // A deliberately lax descriptor: it accepts anything, so every derived
       // case is accepted — the runner must report the leak, not a pass.

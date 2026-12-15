@@ -127,6 +127,11 @@ extension ZfaFuzzReportDerived on ZfaFuzzReport {
 /// cases are derived mechanically — never from a hand-written list — so a new
 /// field cannot ship without its boundary cases.
 ///
+/// A [ZorphyEntityDescriptor.fields] entry carries no nullability, so a field
+/// whose absent/`null` wire is VALID is declared through [nullableFields]: it
+/// is still probed for a wrong type, but an absent or `null` value is not a
+/// malformed case (issue #372).
+///
 /// The run is deterministic: the same descriptor and corpus produce the same
 /// case ids in the same order, and repeated [run] calls are identical.
 ///
@@ -138,10 +143,17 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   ///
   /// The corpus must not be empty: a fuzz run with nothing to seed from would
   /// be a vacuous green, so it is refused here rather than reported as a pass.
+  ///
+  /// [nullableFields] names the fields whose absent/`null` wire is valid: no
+  /// `missing` or `null` case is derived for them, while the wrong-type case
+  /// is kept. The descriptor cannot answer nullability, so the caller declares
+  /// it (issue #372).
   ZfaBoundaryFuzzRunner({
     required this._descriptor,
     required List<Map<String, Object?>> corpus,
-  }) : _corpus = List<Map<String, Object?>>.of(corpus) {
+    Set<String> nullableFields = const <String>{},
+  }) : _corpus = List<Map<String, Object?>>.of(corpus),
+       _nullableFields = <String>{...nullableFields} {
     if (_corpus.isEmpty) {
       throw ArgumentError.value(corpus, 'corpus', 'must not be empty');
     }
@@ -149,6 +161,7 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
 
   final ZorphyEntityDescriptor<T> _descriptor;
   final List<Map<String, Object?>> _corpus;
+  final Set<String> _nullableFields;
 
   /// Runs every derived case over every usable corpus entry.
   ZfaFuzzReport run() {
@@ -195,8 +208,11 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
     final malformed = <String, Map<String, Object?>>{};
     for (final field in _descriptor.fields) {
       final name = field.name;
-      malformed['$name/missing'] = Map<String, Object?>.of(seed)..remove(name);
-      malformed['$name/null'] = <String, Object?>{...seed, name: null};
+      if (!_nullableFields.contains(name)) {
+        malformed['$name/missing'] = Map<String, Object?>.of(seed)
+          ..remove(name);
+        malformed['$name/null'] = <String, Object?>{...seed, name: null};
+      }
       malformed['$name/wrong-type'] = <String, Object?>{
         ...seed,
         name: _wrongTypeFor(seed[name]),
