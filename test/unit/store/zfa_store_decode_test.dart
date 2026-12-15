@@ -258,6 +258,21 @@ void main() {
       expect(_expectOk(result).name, 'Pooled');
     });
 
+    test('a compute pool keeps an inner decode failure', () async {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final adapter = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: _MigratingProductDescriptor.instance,
+      );
+
+      final result = await adapter.decode(<String, Object?>{
+        'id': 'p7',
+        'undeclared': true,
+      }, computePool: const InlineComputePool());
+
+      expect(result, isA<Err<Product, AppFailure>>());
+    });
+
     test('a failing compute pool answers its typed failure', () async {
       final store = ZfaStore(registry: ZfaTypeRegistry());
       final adapter = InMemoryZfaStore<Product>(

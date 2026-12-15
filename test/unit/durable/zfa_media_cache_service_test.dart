@@ -29,6 +29,20 @@ void main() {
       expect(asset.fromCache, isFalse);
     });
 
+    test('bytes are an unmodifiable copy', () {
+      final source = <int>[1, 2, 3];
+      final asset = CachedAsset(
+        uri: Uri.parse('https://cdn.example/c.png'),
+        bytes: source,
+        fetchedAt: DateTime.utc(2026),
+      );
+
+      source.add(4);
+
+      expect(asset.byteLength, 3);
+      expect(() => asset.bytes.add(5), throwsUnsupportedError);
+    });
+
     test('defaults to a cache hit with no media type or expiry', () {
       final asset = CachedAsset(
         uri: Uri.parse('https://cdn.example/b.png'),
@@ -157,6 +171,32 @@ void main() {
       expect(cache.entryCount, 2);
     });
 
+    test('prefetch refetches an expired entry', () async {
+      final clock = _MutableClock(DateTime.utc(2026));
+      final cache = _FakeMediaCache(
+        ttl: const Duration(minutes: 1),
+        now: clock.call,
+      );
+      await cache.getOrFetch(
+        first,
+        fetch: () async => const Ok<List<int>, AppFailure>(<int>[1]),
+      );
+      clock.advance(const Duration(minutes: 2));
+      final fetched = <Uri>[];
+
+      final result = await cache.prefetch(
+        <Uri>[first],
+        fetch: (uri) async {
+          fetched.add(uri);
+          return const Ok<List<int>, AppFailure>(<int>[7]);
+        },
+      );
+
+      expect(result.valueOrNull, 1);
+      expect(fetched, <Uri>[first]);
+      expect(cache.entries[first]!.bytes, <int>[7]);
+    });
+
     test(
       'prefetch stops at the first failure and keeps what it stored',
       () async {
@@ -218,6 +258,17 @@ void main() {
       expect(cache.entryCount, 0);
       expect(cache.usedBytes, 0);
       expect((await cache.clear()).isOk, isTrue);
+    });
+
+    test('clear observes a done context', () async {
+      final cache = _FakeMediaCache();
+      final context = ZfaContext.root(
+        cancellation: CancellationToken()..cancel('stop'),
+      );
+
+      final result = await cache.clear(context: context);
+
+      expect(result.errorOrNull, isA<CancelledFailure>());
     });
 
     test('the bounds are the contract surface', () {
@@ -301,7 +352,8 @@ final class _FakeMediaCache implements ZfaMediaCacheService {
   }) async {
     var stored = 0;
     for (final uri in uris) {
-      if (entries.containsKey(uri)) continue;
+      final existing = entries[uri];
+      if (existing != null && !_expired(existing)) continue;
       final result = await getOrFetch(
         uri,
         fetch: () => fetch(uri),
@@ -329,7 +381,9 @@ final class _FakeMediaCache implements ZfaMediaCacheService {
   }
 
   @override
-  Future<Result<void, AppFailure>> clear() async {
+  Future<Result<void, AppFailure>> clear({ZfaContext? context}) async {
+    final failure = context?.abortFailure;
+    if (failure != null) return Err<void, AppFailure>(failure);
     entries.clear();
     return Result<void, AppFailure>.ok(null);
   }

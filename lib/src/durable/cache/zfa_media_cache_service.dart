@@ -16,14 +16,18 @@ import '../../runtime/failure/result.dart';
 @immutable
 final class CachedAsset {
   /// Creates one cached asset view.
-  const CachedAsset({
+  ///
+  /// [bytes] is stored as an unmodifiable copy: neither the caller nor the
+  /// provider that built the asset can change its contents (and with them
+  /// [byteLength]) after construction.
+  CachedAsset({
     required this.uri,
-    required this.bytes,
+    required List<int> bytes,
     required this.fetchedAt,
     this.contentType,
     this.expiresAt,
     this.fromCache = true,
-  });
+  }) : bytes = List<int>.unmodifiable(bytes);
 
   /// The asset's address.
   final Uri uri;
@@ -116,6 +120,7 @@ abstract interface class ZfaMediaCacheService {
 
   /// Removes every entry and answers when the store is empty.
   ///
-  /// Idempotent: clearing an empty cache succeeds.
-  Future<Result<void, AppFailure>> clear();
+  /// Idempotent: clearing an empty cache succeeds. [context] is observed
+  /// before the wipe, so a caller can cancel a large one.
+  Future<Result<void, AppFailure>> clear({ZfaContext? context});
 }
