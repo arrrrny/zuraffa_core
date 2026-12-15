@@ -647,6 +647,8 @@ void main() {
         'zfaSpanRecord',
         'zfaTransportErrorTypeNames',
         'zfaUntracked',
+        'ZfaComputePool',
+        'InlineComputePool',
       });
 
       // The test-only proof/fuzz/fault harnesses live in `testing.dart`
@@ -810,6 +812,8 @@ void main() {
         'zfaSamePrincipalKey',
         'zfaStoreIndex',
         'zfaSyncIdempotencyKey',
+        'ZfaMediaCacheService',
+        'CachedAsset',
       });
 
       // The fault injector is a test-only harness (issue #294): it belongs to

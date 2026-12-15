@@ -41,6 +41,7 @@ export 'src/runtime/route/zfa_route_state.dart'
     show ZfaRouteIngress, ZfaRouteState;
 export 'src/runtime/service/telemetry_instrumentation.dart';
 export 'src/runtime/service/telemetry_record.dart';
+export 'src/runtime/service/zfa_compute_pool.dart';
 export 'src/runtime/service/zfa_service_registry.dart';
 export 'src/runtime/service/zfa_services.dart';
 export 'src/runtime/signals/zfa_signals.dart';

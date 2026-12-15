@@ -3,6 +3,7 @@
 lib/durable.dart 33
 lib/runtime.dart 0
 lib/src/durable/cache/cache_policy.dart 0
+lib/src/durable/cache/zfa_media_cache_service.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 38
 lib/src/durable/canonical_json.dart 19
 lib/src/durable/idempotency/zfa_idempotency_store.dart 64
@@ -82,6 +83,7 @@ lib/src/runtime/route/zfa_route_params.dart 0
 lib/src/runtime/route/zfa_route_state.dart 0
 lib/src/runtime/service/telemetry_instrumentation.dart 0
 lib/src/runtime/service/telemetry_record.dart 0
+lib/src/runtime/service/zfa_compute_pool.dart 2
 lib/src/runtime/service/zfa_service_registry.dart 26
 lib/src/runtime/service/zfa_services.dart 5
 lib/src/runtime/signals/zfa_signals.dart 27
