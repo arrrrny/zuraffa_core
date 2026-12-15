@@ -1,0 +1,248 @@
+import 'dart:async';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+/// zuraffa_core#346 — the single-flight token holder and the refresh
+/// middleware contract.
+void main() {
+  group('ZfaTokenRefresher', () {
+    test('a successful mint becomes the current token', () async {
+      final seen = <String?>[];
+      final refresher = ZfaTokenRefresher(
+        initialToken: 'stale',
+        mint: (staleToken) async {
+          seen.add(staleToken);
+          return const Ok<String, AppFailure>('fresh');
+        },
+      );
+      expect(refresher.currentToken, 'stale');
+      expect(refresher.isRefreshing, isFalse);
+      final result = await refresher.refresh();
+      expect(result.valueOrNull, 'fresh');
+      expect(refresher.currentToken, 'fresh');
+      expect(refresher.isRefreshing, isFalse);
+      expect(seen, <String?>['stale']);
+    });
+
+    test('concurrent refreshes share one mint', () async {
+      final gate = Completer<Result<String, AppFailure>>();
+      var calls = 0;
+      final refresher = ZfaTokenRefresher(
+        mint: (staleToken) {
+          calls++;
+          return gate.future;
+        },
+      );
+      final first = refresher.refresh();
+      final second = refresher.refresh();
+      expect(identical(first, second), isTrue);
+      expect(refresher.isRefreshing, isTrue);
+      expect(calls, 1);
+      gate.complete(const Ok<String, AppFailure>('fresh'));
+      expect((await first).valueOrNull, 'fresh');
+      expect((await second).valueOrNull, 'fresh');
+      expect(refresher.currentToken, 'fresh');
+      expect(refresher.isRefreshing, isFalse);
+    });
+
+    test('a failed mint keeps the token and allows a later retry', () async {
+      var calls = 0;
+      final refresher = ZfaTokenRefresher(
+        initialToken: 'stale',
+        mint: (staleToken) async {
+          calls++;
+          return calls == 1
+              ? const Err<String, AppFailure>(
+                  UnexpectedFailure(message: 'offline'),
+                )
+              : const Ok<String, AppFailure>('fresh');
+        },
+      );
+      final failed = await refresher.refresh();
+      expect(failed.isErr, isTrue);
+      expect(refresher.currentToken, 'stale');
+      expect(refresher.isRefreshing, isFalse);
+      final retried = await refresher.refresh();
+      expect(retried.valueOrNull, 'fresh');
+      expect(refresher.currentToken, 'fresh');
+      expect(calls, 2);
+    });
+
+    test('adopt replaces the token without a mint', () {
+      var calls = 0;
+      final refresher = ZfaTokenRefresher(
+        mint: (staleToken) async {
+          calls++;
+          return const Ok<String, AppFailure>('minted');
+        },
+      );
+      refresher.adopt('from-login');
+      expect(refresher.currentToken, 'from-login');
+      expect(calls, 0);
+    });
+  });
+
+  group('TokenRefreshMiddleware', () {
+    test('an Ok passes through without refreshing', () async {
+      var refreshes = 0;
+      final middleware = TokenRefreshMiddleware<int, String>(
+        refresher: ZfaTokenRefresher(
+          mint: (_) async {
+            refreshes++;
+            return const Ok<String, AppFailure>('fresh');
+          },
+        ),
+        isUnauthenticated: (_) => true,
+        withToken: (context, token) => context,
+      );
+      final result = await middleware.intercept(
+        1,
+        ZfaContext.root(),
+        (input, context) async => const Ok<String, AppFailure>('done'),
+      );
+      expect(result.valueOrNull, 'done');
+      expect(refreshes, 0);
+    });
+
+    test('an unrecognized failure passes through without refreshing', () async {
+      var refreshes = 0;
+      final middleware = TokenRefreshMiddleware<int, String>(
+        refresher: ZfaTokenRefresher(
+          mint: (_) async {
+            refreshes++;
+            return const Ok<String, AppFailure>('fresh');
+          },
+        ),
+        isUnauthenticated: (_) => false,
+        withToken: (context, token) => context,
+      );
+      final failure = UnexpectedFailure(message: 'boom');
+      final result = await middleware.intercept(
+        1,
+        ZfaContext.root(),
+        (input, context) async => Err<String, AppFailure>(failure),
+      );
+      expect(result.errorOrNull, same(failure));
+      expect(refreshes, 0);
+    });
+
+    test(
+      'an unauthenticated failure refreshes once and retries once',
+      () async {
+        final contexts = <ZfaContext>[];
+        final middleware = TokenRefreshMiddleware<int, String>(
+          refresher: ZfaTokenRefresher(
+            initialToken: 'stale',
+            mint: (_) async => const Ok<String, AppFailure>('fresh'),
+          ),
+          isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+          withToken: (context, token) =>
+              context.child(metadata: <String, Object>{'token': token}),
+        );
+        final context = ZfaContext.root();
+        var calls = 0;
+        final result = await middleware.intercept(1, context, (
+          input,
+          ctx,
+        ) async {
+          calls++;
+          contexts.add(ctx);
+          return calls == 1
+              ? const Err<String, AppFailure>(
+                  UnauthenticatedFailure(message: 'expired'),
+                )
+              : const Ok<String, AppFailure>('done');
+        });
+        expect(result.valueOrNull, 'done');
+        expect(calls, 2);
+        expect(contexts.first.metadata['token'], isNull);
+        expect(contexts.last.metadata['token'], 'fresh');
+        expect(contexts.last, isNot(equals(context)));
+      },
+    );
+
+    test('a failed refresh is returned and never retried', () async {
+      final middleware = TokenRefreshMiddleware<int, String>(
+        refresher: ZfaTokenRefresher(
+          mint: (_) async => const Err<String, AppFailure>(
+            UnexpectedFailure(message: 'offline'),
+          ),
+        ),
+        isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+        withToken: (context, token) => context,
+      );
+      var calls = 0;
+      final result = await middleware.intercept(1, ZfaContext.root(), (
+        input,
+        ctx,
+      ) async {
+        calls++;
+        return const Err<String, AppFailure>(
+          UnauthenticatedFailure(message: 'expired'),
+        );
+      });
+      expect(
+        result.errorOrNull,
+        isA<UnexpectedFailure>().having(
+          (failure) => failure.message,
+          'message',
+          'offline',
+        ),
+      );
+      expect(calls, 1);
+    });
+
+    test(
+      'a retry that fails again is returned, not retried a third time',
+      () async {
+        final middleware = TokenRefreshMiddleware<int, String>(
+          refresher: ZfaTokenRefresher(
+            mint: (_) async => const Ok<String, AppFailure>('fresh'),
+          ),
+          isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+          withToken: (context, token) => context,
+        );
+        var calls = 0;
+        final result = await middleware.intercept(1, ZfaContext.root(), (
+          input,
+          ctx,
+        ) async {
+          calls++;
+          return const Err<String, AppFailure>(
+            UnauthenticatedFailure(message: 'still expired'),
+          );
+        });
+        expect(result.errorOrNull, isA<UnauthenticatedFailure>());
+        expect(calls, 2);
+      },
+    );
+
+    test('two concurrent intercepts share one refresh', () async {
+      final gate = Completer<Result<String, AppFailure>>();
+      var mints = 0;
+      final middleware = TokenRefreshMiddleware<int, String>(
+        refresher: ZfaTokenRefresher(
+          mint: (_) {
+            mints++;
+            return gate.future;
+          },
+        ),
+        isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+        withToken: (context, token) => context,
+      );
+      Future<Result<String, AppFailure>> attempt() => middleware.intercept(
+        1,
+        ZfaContext.root(),
+        (input, ctx) async => const Err<String, AppFailure>(
+          UnauthenticatedFailure(message: 'expired'),
+        ),
+      );
+      final first = attempt();
+      final second = attempt();
+      gate.complete(const Ok<String, AppFailure>('fresh'));
+      await Future.wait(<Future<Result<String, AppFailure>>>[first, second]);
+      expect(mints, 1);
+    });
+  });
+}

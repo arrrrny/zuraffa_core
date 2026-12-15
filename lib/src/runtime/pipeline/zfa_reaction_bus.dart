@@ -243,7 +243,11 @@ class ZfaReactionBus {
   /// [maxCascadeDepth] must allow at least one hop: a guard below `1` would
   /// refuse every cascade, which is a wiring mistake, so it is rejected here
   /// rather than silently mis-bounding the choreography.
-  ZfaReactionBus({this.maxCascadeDepth = 8, this.maxBufferedRuns = 1024}) {
+  ZfaReactionBus({
+    this.maxCascadeDepth = 8,
+    this.maxBufferedRuns = 1024,
+    this.telemetry,
+  }) {
     if (maxCascadeDepth < 1) {
       throw ArgumentError.value(
         maxCascadeDepth,
@@ -269,6 +273,14 @@ class ZfaReactionBus {
   /// caller is completed, never left hanging), so a paused bus under a flood
   /// cannot grow without bound.
   final int maxBufferedRuns;
+
+  /// Receives one OTel span record per dispatched hop, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// The span is the hop's own context identity, its reaction id, its attempt
+  /// count and its measured duration, so a sink can reconstruct the chain
+  /// without parsing the bus's report.
+  final TelemetryInstrumentation? telemetry;
 
   final List<ZfaReaction<Object, Object>> _reactions =
       <ZfaReaction<Object, Object>>[];
@@ -481,6 +493,7 @@ class ZfaReactionBus {
     // fired past [maxCascadeDepth], so a mis-wired (or adversarial) graph
     // cannot spin it forever.
     while (true) {
+      final hopStarted = currentContext.clock.now;
       var attempts = 0;
       Result<Object?, AppFailure> result;
       while (true) {
@@ -496,6 +509,20 @@ class ZfaReactionBus {
         }
         await currentContext.clock.sleep(policy.delayFor(attempts));
       }
+      telemetry?.record(
+        zfaContextSpanRecord(
+          name: 'zfa.reaction.hop',
+          context: currentContext,
+          elapsed: currentContext.clock.now.difference(hopStarted),
+          status: result is Ok<Object?, AppFailure>
+              ? TelemetryStatus.ok
+              : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'reactionId': activeReaction?.reactionId,
+            'attempts': attempts,
+          },
+        ),
+      );
       if (result case Err<Object?, AppFailure>(:final failure)) {
         final hop = ZfaReactionHop(
           reactionId: activeReaction?.reactionId,

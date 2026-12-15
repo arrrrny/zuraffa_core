@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../runtime/context/zfa_clock.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/telemetry_instrumentation.dart';
 import '../../runtime/signals/zfa_signals.dart';
 import 'zfa_document.dart';
 import 'zfa_index.dart';
@@ -45,15 +47,30 @@ import 'zfa_type_registry.dart';
 final class ZfaStore {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
-  ZfaStore({required ZfaTypeRegistry registry, Object? owner})
-    : this._(registry, owner ?? Object());
+  ZfaStore({
+    required ZfaTypeRegistry registry,
+    Object? owner,
+    TelemetryInstrumentation? telemetry,
+    ZfaClock clock = const ZfaSystemClock(),
+  }) : this._(registry, owner ?? Object(), telemetry, clock);
 
-  ZfaStore._(this._registry, this._owner)
+  ZfaStore._(this._registry, this._owner, this._telemetry, this._telemetryClock)
     : _revision = ZfaSignal<int>(_owner, 0);
 
   final ZfaTypeRegistry _registry;
   final Object _owner;
   final ZfaSignal<int> _revision;
+
+  /// Receives one metric record per mutation, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// A store has no ambient [ZfaContext], so the record correlates by the
+  /// stable `zfa.store` trace id and names the mutated entity type and its
+  /// principal-key field in attributes.
+  final TelemetryInstrumentation? _telemetry;
+
+  /// The time source the telemetry timestamps are read from.
+  final ZfaClock _telemetryClock;
 
   /// Detachable subscriptions to [revision], registered through [onChange].
   ///
@@ -950,6 +967,15 @@ final class ZfaStore {
       _revision.value = next;
     });
     _dispatchChangeListeners();
+    _telemetry?.record(
+      zfaMetricRecord(
+        name: 'zfa.store.mutation',
+        timestamp: _telemetryClock.now,
+        traceId: 'zfa.store',
+        value: 1,
+        attributes: <String, Object?>{'type': bucket.$1, 'keyField': bucket.$2},
+      ),
+    );
   }
 
   void _touchType(String typeName, int revision) {
