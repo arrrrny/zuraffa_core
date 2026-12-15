@@ -291,6 +291,9 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
       },
       onCancel: () {
         _watches.remove(controller)?.call();
+        // A cancelled subscription is finished: close the controller so a
+        // store listener this cancel failed to release cannot add to it.
+        unawaited(controller.close());
       },
     );
     if (_disposed) {
