@@ -181,6 +181,210 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
       },
     );
 
+    harness.test(
+      'compareAndSet inserts when the predicate accepts an absent key',
+      () async {
+        final adapter = create();
+        final entity = buildEntity(0);
+        final key = adapter.descriptor.zfaPrincipalKeyOf(entity);
+        T? predicateSaw;
+        T? nextSaw;
+
+        final stored = _value(
+          harness,
+          await adapter.compareAndSet(
+            key,
+            (current) {
+              predicateSaw = current;
+              return current == null;
+            },
+            (current) {
+              nextSaw = current;
+              return entity;
+            },
+          ),
+          'compareAndSet',
+        );
+
+        harness.expectEqual(
+          stored,
+          entity,
+          reason: 'a compareAndSet the predicate accepts stores its next value',
+        );
+        harness.expectNull(
+          predicateSaw,
+          reason: 'the predicate must see the absent current value',
+        );
+        harness.expectNull(
+          nextSaw,
+          reason: 'next must see the same current value the predicate did',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          entity,
+          reason: 'the accepted swap must be readable under its key',
+        );
+      },
+    );
+
+    harness.test(
+      'compareAndSet replaces the entity the predicate accepts',
+      () async {
+        final adapter = create();
+        final before = buildEntity(0);
+        final patch = buildPatch(before);
+        final after = adapter.descriptor.applyPatch(before, patch);
+        _value(harness, await adapter.upsert(before), 'upsert');
+        final key = adapter.descriptor.zfaPrincipalKeyOf(before);
+
+        final stored = _value(
+          harness,
+          await adapter.compareAndSet(
+            key,
+            (current) => current == before,
+            (current) => adapter.descriptor.applyPatch(current!, patch),
+          ),
+          'compareAndSet',
+        );
+
+        harness.expectEqual(
+          stored,
+          after,
+          reason: 'the swap must answer the entity it stored',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          after,
+          reason: 'the swapped entity must replace the stored one',
+        );
+      },
+    );
+
+    harness.test(
+      'compareAndSet refuses without writing and without building a next '
+      'value',
+      () async {
+        final adapter = create();
+        final entity = buildEntity(0);
+        _value(harness, await adapter.upsert(entity), 'upsert');
+        final key = adapter.descriptor.zfaPrincipalKeyOf(entity);
+        var built = false;
+
+        final refused = _value(
+          harness,
+          await adapter.compareAndSet(key, (current) => false, (current) {
+            built = true;
+            return current!;
+          }),
+          'compareAndSet',
+        );
+
+        harness.expectNull(
+          refused,
+          reason: 'a refusal answers null, never a value',
+        );
+        harness.expectFalse(
+          built,
+          reason: 'next must not run when the predicate refuses',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          entity,
+          reason: 'a refusal must not write',
+        );
+      },
+    );
+
+    harness.test(
+      'compareAndSet folds a throwing predicate into an Err and writes '
+      'nothing',
+      () async {
+        final adapter = create();
+        final entity = buildEntity(0);
+        _value(harness, await adapter.upsert(entity), 'upsert');
+        final key = adapter.descriptor.zfaPrincipalKeyOf(entity);
+
+        final result = await adapter.compareAndSet(
+          key,
+          (current) => throw StateError('the predicate threw'),
+          (current) => current!,
+        );
+
+        harness.expectEqual(
+          result.isErr,
+          true,
+          reason: 'a throwing predicate must answer an Err, got $result',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          entity,
+          reason: 'a failed compare must not write',
+        );
+      },
+    );
+
+    harness.test(
+      'compareAndSet folds a throwing next builder into an Err and writes '
+      'nothing',
+      () async {
+        final adapter = create();
+        final entity = buildEntity(0);
+        _value(harness, await adapter.upsert(entity), 'upsert');
+        final key = adapter.descriptor.zfaPrincipalKeyOf(entity);
+
+        final result = await adapter.compareAndSet(
+          key,
+          (current) => true,
+          (current) => throw StateError('the builder threw'),
+        );
+
+        harness.expectEqual(
+          result.isErr,
+          true,
+          reason: 'a throwing next must answer an Err, got $result',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          entity,
+          reason: 'a failed swap must not write',
+        );
+      },
+    );
+
+    harness.test(
+      'compareAndSet lets exactly one of many racing inserts win',
+      () async {
+        final adapter = create();
+        final entity = buildEntity(0);
+        final key = adapter.descriptor.zfaPrincipalKeyOf(entity);
+
+        final results = await Future.wait(<Future<Result<T?, AppFailure>>>[
+          for (var attempt = 0; attempt < 8; attempt++)
+            adapter.compareAndSet(
+              key,
+              (current) => current == null,
+              (current) => entity,
+            ),
+        ]);
+
+        final winners = results
+            .where((result) => result.isOk && result.valueOrNull != null)
+            .length;
+        harness.expectEqual(
+          winners,
+          1,
+          reason:
+              'an atomic compareAndSet must let exactly one racing insert '
+              'win',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          entity,
+          reason: 'the winner is the one value stored',
+        );
+      },
+    );
+
     harness.test('load returns the stored entities', () async {
       final adapter = create();
       final first = buildEntity(0);

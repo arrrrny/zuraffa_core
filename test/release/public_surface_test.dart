@@ -1412,7 +1412,7 @@ void main() {
       expect(injecting.delegate, same(inMemory));
       expect(inMemory.store, same(store));
       expect(injecting.descriptor, same(ProductDescriptor.instance));
-      expect(ZfaStoreOp.values, hasLength(6));
+      expect(ZfaStoreOp.values, hasLength(7));
 
       injecting.inject(ZfaStoreOp.read, AppFailure.network(message: 'n'));
       expect(injecting.queuedFaults(ZfaStoreOp.read), 1);

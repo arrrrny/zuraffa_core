@@ -497,6 +497,193 @@ void main() {
     );
   });
 
+  group('InMemoryZfaStore — compareAndSet', () {
+    const original = Product(id: 'p1', name: 'A', price: 1);
+    const claimed = Product(id: 'p1', name: 'A-claimed', price: 1);
+
+    test('inserts when the predicate accepts an absent key', () async {
+      final result = await adapter.compareAndSet(
+        'p1',
+        (current) => current == null,
+        (current) => original,
+      );
+
+      expect(result, const Ok<Product?, AppFailure>(original));
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'), original);
+    });
+
+    test(
+      'replaces the entity the predicate accepts, handing both callbacks the '
+      'current value',
+      () async {
+        await adapter.upsert(original);
+        Product? predicateSaw;
+        Product? nextSaw;
+
+        final result = await adapter.compareAndSet(
+          'p1',
+          (current) {
+            predicateSaw = current;
+            return current == original;
+          },
+          (current) {
+            nextSaw = current;
+            return claimed;
+          },
+        );
+
+        expect(result, const Ok<Product?, AppFailure>(claimed));
+        expect(predicateSaw, original);
+        expect(nextSaw, original);
+        expect(store.read<Product>(ProductDescriptor.instance, 'p1'), claimed);
+      },
+    );
+
+    test('refuses without writing and without building a next value', () async {
+      await adapter.upsert(original);
+      var built = false;
+
+      final result = await adapter.compareAndSet('p1', (current) => false, (
+        current,
+      ) {
+        built = true;
+        return claimed;
+      });
+
+      expect(result, const Ok<Product?, AppFailure>(null));
+      expect(built, isFalse);
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'), original);
+      expect(store.revision, 1, reason: 'a refusal is not a mutation');
+    });
+
+    test(
+      'folds a throwing predicate into a typed failure and writes nothing',
+      () async {
+        await adapter.upsert(original);
+
+        final result = await adapter.compareAndSet(
+          'p1',
+          (current) => throw StateError('predicate refused'),
+          (current) => claimed,
+        );
+
+        final failure = result.fold(
+          (value) => fail('a throwing predicate must not succeed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.cas.invalid');
+        expect(store.read<Product>(ProductDescriptor.instance, 'p1'), original);
+      },
+    );
+
+    test(
+      'folds a throwing next builder into a typed failure and writes nothing',
+      () async {
+        await adapter.upsert(original);
+
+        final result = await adapter.compareAndSet(
+          'p1',
+          (current) => true,
+          (current) => throw StateError('builder refused'),
+        );
+
+        final failure = result.fold(
+          (value) => fail('a throwing next must not succeed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.cas.invalid');
+        expect(store.read<Product>(ProductDescriptor.instance, 'p1'), original);
+      },
+    );
+
+    test('refuses a next value keyed elsewhere and writes nothing', () async {
+      await adapter.upsert(original);
+
+      final result = await adapter.compareAndSet(
+        'p1',
+        (current) => true,
+        (current) => const Product(id: 'p2', name: 'other', price: 2),
+      );
+
+      final failure = result.fold(
+        (value) => fail('a key-drifting next must not succeed: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'store.cas.key');
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'), original);
+      expect(store.read<Product>(ProductDescriptor.instance, 'p2'), isNull);
+    });
+
+    test(
+      'answers a typed failure, never a throw, for an unaddressable key',
+      () async {
+        final result = await adapter.compareAndSet(
+          Uri.parse('https://example.com/x'),
+          (current) => true,
+          (current) => original,
+        );
+
+        final failure = result.fold(
+          (value) => fail('an unaddressable compare must not succeed: $value'),
+          (failure) => failure,
+        );
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'store.cas.invalid');
+      },
+    );
+
+    test('lets exactly one of many racing claims win', () async {
+      await adapter.upsert(original);
+
+      final results = await Future.wait(<Future<Result<Product?, AppFailure>>>[
+        for (var attempt = 0; attempt < 8; attempt++)
+          adapter.compareAndSet(
+            'p1',
+            (current) => current == original,
+            (current) => claimed,
+          ),
+      ]);
+
+      final winners = results
+          .where((result) => result.isOk && result.valueOrNull != null)
+          .length;
+      expect(winners, 1, reason: 'the check and the write must not interleave');
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'), claimed);
+    });
+
+    test(
+      'does not subscribe the calling node to the read it performs',
+      () async {
+        var evaluations = 0;
+        final effect = ZfaEffect(store, () {
+          evaluations++;
+          unawaited(
+            adapter.compareAndSet(
+              'p1',
+              (current) => false,
+              (current) => original,
+            ),
+          );
+        });
+        await pumpEventQueue();
+        final before = evaluations;
+
+        store.upsert<Product>(ProductDescriptor.instance, original);
+        await pumpEventQueue();
+
+        expect(
+          evaluations,
+          before,
+          reason: 'a conditional write must not track its own read',
+        );
+        effect.dispose();
+      },
+    );
+  });
+
   group('InMemoryZfaStore — query, watch, load and dispose', () {
     setUp(() {
       store.upsert<Product>(
