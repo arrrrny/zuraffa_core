@@ -121,7 +121,7 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
     // awaited: a single-subscription controller with no listener never drains
     // the done event, so awaiting it would hang a sender-side close. A
     // consumer that is listening gets the done on the next microtask.
-    _controller.close();
+    unawaited(_controller.close());
   }
 
   /// Feeds one received frame into the stream.

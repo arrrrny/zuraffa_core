@@ -133,7 +133,7 @@ extension ZfaFuzzReportDerived on ZfaFuzzReport {
 /// A corpus entry the decoder cannot round-trip is reported as a
 /// [ZfaFuzzRejection] and contributes no cases: a malformed seed cannot prove
 /// a boundary.
-final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase> {
+final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   /// Creates a fuzz runner over [_descriptor]'s boundary, seeding from [corpus].
   ///
   /// The corpus must not be empty: a fuzz run with nothing to seed from would

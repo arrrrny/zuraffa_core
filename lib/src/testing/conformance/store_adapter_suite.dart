@@ -22,7 +22,7 @@ import '../../durable/store/zfa_principal_key.dart';
 ///    the drift case below to expose a stale index after a patch it should
 ///    change a field [buildFilter] reads;
 ///  * [buildFilter] builds a filter matching exactly the entity it receives.
-void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase>({
+void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
   required ZfaConformanceHarness harness,
   required ZfaStoreAdapter<T> Function() createAdapter,
   required T Function(int seed) buildEntity,

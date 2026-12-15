@@ -42,7 +42,7 @@ import 'zfa_store.dart';
 /// when no sort already names it, so two pages can neither overlap nor skip a
 /// row. A bare [limit] with no order streams the store's candidates and stops
 /// as soon as its window is full.
-final class ZfaQuery<T extends ZorphyEntityBase> {
+final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
   /// Creates a query over [descriptor] in [store], optionally pre-filtered by
   /// [_filter], ordered by [sorts] (applied in order) and windowed by
   /// [_limit] / [_offset] / [_after].
