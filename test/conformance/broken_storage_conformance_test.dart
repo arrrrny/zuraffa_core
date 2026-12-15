@@ -8998,8 +8998,10 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase>
   }
 
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) =>
-      _inner.decode(raw);
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) => _inner.decode(raw, computePool: computePool);
 
   @override
   Future<Result<T, AppFailure>> upsert(T entity) => _inner.upsert(entity);

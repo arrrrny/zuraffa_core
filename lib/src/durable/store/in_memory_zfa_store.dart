@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/zfa_compute_pool.dart';
 import 'zfa_query.dart';
 import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
@@ -153,8 +154,29 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   /// is contract drift and answers an [Err] instead of being silently dropped
   /// (issue #223). The store migrates a behind-version payload before the
   /// strict validation runs.
+  ///
+  /// [computePool] is the optional offload hook (issue #349): when given, the
+  /// same pure decode runs through [ZfaComputePool.run] instead of inline, so
+  /// an isolate-backed provider keeps a large document off the UI isolate. A
+  /// `null` pool decodes inline, and [InlineComputePool] keeps a test
+  /// deterministic.
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async =>
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) async {
+    final pool = computePool;
+    if (pool == null) {
+      return _decodeInline(raw);
+    }
+    final outcome = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
+      raw,
+      _decodeInline,
+    );
+    return outcome.fold((decoded) => decoded, Err<T, AppFailure>.new);
+  }
+
+  Result<T, AppFailure> _decodeInline(Map<String, Object?> raw) =>
       _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
 
   @override

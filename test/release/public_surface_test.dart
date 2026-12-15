@@ -344,6 +344,10 @@ void main() {
           'FileWalPersistenceDescriptor',
           'ZfaPool',
           'ZfaPoolStats',
+          // The off-main-isolate execution seam and its deterministic
+          // in-process provider (#349).
+          'ZfaComputePool',
+          'InlineComputePool',
           // ZFC-004 signal primitives the store's watch signals are built on.
           'zfaBatch',
           'zfaUntracked',
@@ -482,6 +486,9 @@ void main() {
           // so a host pins replay identity against the same functions.
           'zfaCanonicalJson',
           'zfaCanonicalDigest',
+          // The disk-bounded LRU media cache seam and its asset view (#349).
+          'ZfaMediaCacheService',
+          'CachedAsset',
         ]),
       );
 

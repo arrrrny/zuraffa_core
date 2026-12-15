@@ -241,6 +241,37 @@ void main() {
         expect(result, isA<Err<Product, AppFailure>>());
       },
     );
+
+    test('a compute pool runs the decode and keeps the same outcome', () async {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final adapter = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: _MigratingProductDescriptor.instance,
+      );
+
+      final result = await adapter.decode(<String, Object?>{
+        'id': 'p7',
+        'title': 'Pooled',
+        'price': 7.0,
+      }, computePool: const InlineComputePool());
+
+      expect(_expectOk(result).name, 'Pooled');
+    });
+
+    test('a failing compute pool answers its typed failure', () async {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final adapter = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: _MigratingProductDescriptor.instance,
+      );
+      final failure = AppFailure.network(message: 'offline');
+
+      final result = await adapter.decode(<String, Object?>{
+        'id': 'p7',
+      }, computePool: _FailingComputePool(failure));
+
+      expect(result.errorOrNull, same(failure));
+    });
   });
 
   group('FaultInjectingStoreAdapter.decode — fault seam', () {
@@ -274,7 +305,40 @@ void main() {
       });
       expect(_expectOk(result).name, 'Through');
     });
+
+    test('the compute pool is forwarded to the wrapped adapter', () async {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final inner = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: _MigratingProductDescriptor.instance,
+      );
+      final injecting = FaultInjectingStoreAdapter<Product>(inner);
+      final failure = AppFailure.network(message: 'offline');
+
+      final result = await injecting.decode(<String, Object?>{
+        'id': 'p8',
+        'title': 'X',
+        'price': 1.0,
+      }, computePool: _FailingComputePool(failure));
+
+      expect(result.errorOrNull, same(failure));
+    });
   });
+}
+
+/// A [ZfaComputePool] that answers [failure] without running its work, so a
+/// caller can prove the pool reached it.
+final class _FailingComputePool implements ZfaComputePool {
+  _FailingComputePool(this.failure);
+
+  final AppFailure failure;
+
+  @override
+  Future<Result<O, AppFailure>> run<I, O>(
+    I input,
+    O Function(I) work, {
+    ZfaContext? context,
+  }) async => Err<O, AppFailure>(failure);
 }
 
 /// Asserts [result] is an [Ok] and returns its value, failing loudly otherwise.
