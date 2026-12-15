@@ -307,6 +307,9 @@ final class _MemoryNavigationPort implements ZfaNavigationPort {
   );
 
   @override
+  List<ZfaRouteState> get windowStates => <ZfaRouteState>[currentState];
+
+  @override
   Stream<ZfaRouteState> get stateStream => _states.stream;
 
   Future<Result<void, AppFailure>> _move(
@@ -361,6 +364,52 @@ final class _MemoryNavigationPort implements ZfaNavigationPort {
     Map<String, String> queryParameters = const <String, String>{},
     required ZfaContext context,
   }) => _move(name, pathParameters, queryParameters, replace: true);
+
+  @override
+  Future<Result<void, AppFailure>> goNamedScoped(
+    String name, {
+    String windowId = 'main',
+    String? tabId,
+    String? profileId,
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  }) {
+    _stack
+      ..clear()
+      ..add(name);
+    return _move(name, pathParameters, queryParameters, replace: true);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> openDeepLink(
+    Uri uri, {
+    required ZfaContext context,
+  }) {
+    if (_disposed) {
+      return Future<Result<void, AppFailure>>.value(
+        Result<void, AppFailure>.err(
+          AppFailure.policyDenied(message: 'navigation port disposed'),
+        ),
+      );
+    }
+    final path = uri.path.isEmpty ? uri.toString() : uri.path;
+    _stack
+      ..clear()
+      ..add(path);
+    _states.add(
+      ZfaRouteState.fromTrusted(
+        location: uri.toString(),
+        path: path,
+        matchedLocation: path,
+        ingress: ZfaRouteIngress.deepLink,
+        sourceUri: uri.toString(),
+      ),
+    );
+    return Future<Result<void, AppFailure>>.value(
+      const Result<void, AppFailure>.ok(null),
+    );
+  }
 
   @override
   Future<Result<void, AppFailure>> pop(ZfaContext context) {

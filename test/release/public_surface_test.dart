@@ -477,6 +477,7 @@ void main() {
         'Result',
         'RetryMiddleware',
         'SchedulerService',
+        'SecureCredentialService',
         'SessionService',
         'SocketZfaLink',
         'SqlitePersistenceDescriptor',
@@ -498,6 +499,7 @@ void main() {
         'SyncCursorRejectedFailureLenses',
         'SyncCursorRejectedFailureMockData',
         'SyncCursorRejectedFailureMorphing',
+        'TelemetryInstrumentation',
         'TelemetryMiddleware',
         'TelemetryRecord',
         'TelemetryRecordCopyWith',
@@ -505,13 +507,16 @@ void main() {
         'TelemetryRecordLenses',
         'TelemetryRecordMockData',
         'TelemetrySeverity',
+        'TelemetrySignalKind',
         'TelemetrySinkService',
+        'TelemetryStatus',
         'TimeoutFailure',
         'TimeoutFailureCopyWith',
         'TimeoutFailureFields',
         'TimeoutFailureLenses',
         'TimeoutFailureMockData',
         'TimeoutFailureMorphing',
+        'TokenRefreshMiddleware',
         'UnauthenticatedFailure',
         'UnauthenticatedFailureCopyWith',
         'UnauthenticatedFailureFields',
@@ -582,6 +587,8 @@ void main() {
         'ZfaPool',
         'ZfaPoolStats',
         'ZfaPresenter',
+        'ZfaPrincipal',
+        'ZfaPrincipalKind',
         'ZfaReaction',
         'ZfaReactionBus',
         'ZfaReactionDeadLetter',
@@ -597,9 +604,13 @@ void main() {
         'ZfaReplayDeclaringIntent',
         'ZfaRoute',
         'ZfaRouteGuard',
+        'ZfaRouteIngress',
         'ZfaRouteParams',
         'ZfaRouteState',
         'ZfaRuntimeTypeFailureClassifier',
+        'ZfaServiceKey',
+        'ZfaServiceRegistry',
+        'ZfaServiceScope',
         'ZfaSignal',
         'ZfaSignalLeakDetector',
         'ZfaSingletonPolicy',
@@ -619,6 +630,8 @@ void main() {
         'ZfaTestingContractFields',
         'ZfaTestingContractLenses',
         'ZfaTestingContractMockData',
+        'ZfaTokenMint',
+        'ZfaTokenRefresher',
         'ZfaTransportFailureClassifier',
         'ZfaUseCase',
         'ZfaWidgetBridgeDescriptor',
@@ -633,6 +646,9 @@ void main() {
         'tryDecodePluginContract',
         'zfaAwaitDrain',
         'zfaBatch',
+        'zfaContextSpanRecord',
+        'zfaMetricRecord',
+        'zfaSpanRecord',
         'zfaTransportErrorTypeNames',
         'zfaUntracked',
       });
@@ -1394,6 +1410,8 @@ void main() {
       expect(state, isA<ZfaRouteState>());
       expect(state.pathParameters['id'], '42');
       expect(state.queryParameters['page'], '2');
+      expect(state.windowId, 'main');
+      expect(state.ingress, ZfaRouteIngress.navigation);
       expect(ZfaRouteGuard, isNotNull);
       expect(ZfaRouteParams, isNotNull);
     });
@@ -1454,6 +1472,16 @@ void main() {
         expect(TelemetrySinkService, isNotNull);
         expect(TelemetryRecord, isNotNull);
         expect(TelemetrySeverity.values, hasLength(4));
+        expect(TelemetryStatus.values, hasLength(3));
+        expect(TelemetrySignalKind.values, hasLength(3));
+        expect(TelemetryInstrumentation, isNotNull);
+        // zuraffa_core#346: the auth, DI and navigation contracts.
+        expect(SecureCredentialService, isNotNull);
+        expect(ZfaPrincipal, isNotNull);
+        expect(ZfaServiceRegistry, isNotNull);
+        expect(ZfaServiceScope, isNotNull);
+        expect(ZfaTokenRefresher, isNotNull);
+        expect(TokenRefreshMiddleware, isNotNull);
         expect(ZfaCancellation, isNotNull);
         const misuse = ZfaMisuseError('m', fixHint: 'f');
         expect(misuse, isA<Exception>());

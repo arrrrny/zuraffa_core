@@ -2,6 +2,12 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'zfa_route_state.zorphy.dart';
 
+/// How the router arrived at a [ZfaRouteState] (zuraffa_core#346).
+///
+/// [navigation] is an in-app move, [deepLink] an OS open-URL (cold start
+/// included), and [restore] a state replayed from a saved session.
+enum ZfaRouteIngress { navigation, deepLink, restore }
+
 /// The router boundary value a [ZfaRouteGuard] receives (issue #189).
 ///
 /// The v8 route surface named this type but defined it nowhere: the pre-v8
@@ -37,11 +43,38 @@ class $ZfaRouteState {
   /// Query parameters from the URI.
   final Map<String, String> queryParameters;
 
+  /// The window this state belongs to (zuraffa_core#346).
+  ///
+  /// A desktop host runs more than one window over one router; `main` is the
+  /// window a single-window host reports, so the scoping fields stay
+  /// backward-compatible with the flat stack they extend.
+  final String windowId;
+
+  /// The tab within [windowId], when the host has tabs.
+  final String? tabId;
+
+  /// The profile the window is showing, when the host has profiles.
+  final String? profileId;
+
+  /// How the router arrived here.
+  final ZfaRouteIngress ingress;
+
+  /// The OS URL that produced this state on a [ZfaRouteIngress.deepLink].
+  ///
+  /// Kept as the raw URI string so it stays wire-safe; `null` for an in-app
+  /// navigation or a restore.
+  final String? sourceUri;
+
   const $ZfaRouteState({
     required this.location,
     required this.path,
     required this.matchedLocation,
     this.pathParameters = const <String, String>{},
     this.queryParameters = const <String, String>{},
+    this.windowId = 'main',
+    this.tabId,
+    this.profileId,
+    this.ingress = ZfaRouteIngress.navigation,
+    this.sourceUri,
   });
 }

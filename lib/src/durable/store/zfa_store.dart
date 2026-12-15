@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../runtime/context/zfa_clock.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/telemetry_instrumentation.dart';
 import '../../runtime/signals/zfa_signals.dart';
 import '../profile/zfa_profile_scope.dart';
 import 'zfa_document.dart';
@@ -56,12 +58,16 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     required ZfaTypeRegistry registry,
     Object? owner,
     ZfaProfileScope profileScope = ZfaProfileScope.root,
+    TelemetryInstrumentation? telemetry,
+    ZfaClock clock = const ZfaSystemClock(),
   }) : this._(
          registry,
          owner ?? Object(),
          profileScope,
          <ZfaProfileScope, ZfaStore>{},
          true,
+         telemetry,
+         clock,
        );
 
   ZfaStore._(
@@ -70,6 +76,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     this._profileScope,
     this._profiles,
     this._isRoot,
+    this._telemetry,
+    this._telemetryClock,
   ) : _revision = ZfaSignal<int>(_owner, 0) {
     // Every handle registers itself, root included: one scope is one store
     // whichever handle resolves it, so `forProfile(s)` and
@@ -96,6 +104,17 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// a filtered view of this one: isolation cannot be undone by a key
   /// collision, and [closeProfile] tears a profile down as one unit.
   final Map<ZfaProfileScope, ZfaStore> _profiles;
+
+  /// Receives one metric record per mutation, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// A store has no ambient [ZfaContext], so the record correlates by the
+  /// stable `zfa.store` trace id and names the mutated entity type and its
+  /// principal-key field in attributes.
+  final TelemetryInstrumentation? _telemetry;
+
+  /// The time source the telemetry timestamps are read from.
+  final ZfaClock _telemetryClock;
 
   /// Detachable subscriptions to [revision], registered through [onChange].
   ///
@@ -192,7 +211,15 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     // owner per profile: the closed handle is then the island's only strong
     // holder, so dropping it lets the signals be collected instead of growing
     // the root island on every open/close cycle.
-    return ZfaStore._(_registry, Object(), scope, _profiles, false);
+    return ZfaStore._(
+      _registry,
+      Object(),
+      scope,
+      _profiles,
+      false,
+      _telemetry,
+      _telemetryClock,
+    );
   }
 
   /// Releases the store cached for [scope] (issue #345).
@@ -1040,6 +1067,15 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
       _revision.value = next;
     });
     _dispatchChangeListeners();
+    _telemetry?.record(
+      zfaMetricRecord(
+        name: 'zfa.store.mutation',
+        timestamp: _telemetryClock.now,
+        traceId: 'zfa.store',
+        value: 1,
+        attributes: <String, Object?>{'type': bucket.$1, 'keyField': bucket.$2},
+      ),
+    );
   }
 
   void _touchType(String typeName, int revision) {

@@ -76,6 +76,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     required this._transport,
     this._policy = const ZfaSyncDrainPolicy.manual(),
     this.pageSize,
+    this.telemetry,
   }) {
     if (_policy.drainsOnEnqueue) {
       _stopDrainingOnEnqueue = _outbox.onEnqueued(_drainOnEnqueued);
@@ -92,6 +93,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// A page bounds the decode a tick pays for, so a queue of thousands drains
   /// in bounded passes instead of one unbounded read.
   final int? pageSize;
+
+  /// Receives one OTel span record per drain, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// A worker has no ambient [ZfaContext], so the record correlates by the
+  /// stable `zfa.sync` trace id and carries the pushed/conflict counts as
+  /// attributes; the timestamp and duration come from [_clock], so a virtual
+  /// clock keeps them deterministic.
+  final TelemetryInstrumentation? telemetry;
 
   void Function()? _stopDrainingOnEnqueue;
 
@@ -208,7 +218,26 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     }
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
-    final started = _drainOnce();
+    final startedAt = _clock.now();
+    final started = _drainOnce().then((result) {
+      final endedAt = _clock.now();
+      telemetry?.record(
+        zfaSpanRecord(
+          name: 'zfa.sync.tick',
+          timestamp: endedAt,
+          traceId: 'zfa.sync',
+          elapsed: endedAt.difference(startedAt),
+          status: result is Ok<ZfaSyncTick<T, K>, AppFailure>
+              ? TelemetryStatus.ok
+              : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'pushed': result.valueOrNull?.pushed.length ?? 0,
+            'conflicts': result.valueOrNull?.conflicts.length ?? 0,
+          },
+        ),
+      );
+      return result;
+    });
     _inFlight = started;
     return started;
   }
