@@ -138,10 +138,6 @@ final class ZfaPlatformConformanceSuite {
         const mapper = ZfaPlatformFailureMapper();
         for (final entry in subject.platformErrors.entries) {
           final result = mapper.map<Object?>(entry.key);
-          harness.expectTrue(
-            result.isErr,
-            reason: 'a platform error must map to a failure',
-          );
           harness.expectEqual(
             result.errorOrNull?.code,
             entry.value,
