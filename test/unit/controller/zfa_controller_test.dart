@@ -203,6 +203,22 @@ void main() {
       },
     );
 
+    test('a dispatch after dispose answers a policy failure', () async {
+      final controller = succeedController();
+      controller.dispose();
+
+      final result = await controller.dispatch(
+        const _LoadProductIntent('p1'),
+        ZfaContext.root(),
+      );
+
+      expect(result, isA<Err<Product?, AppFailure>>());
+      final failure = (result as Err<Product?, AppFailure>).failure;
+      expect(failure, isA<PolicyDeniedFailure>());
+      expect(failure.code, 'controller.disposed');
+      expect(controller.featureState.length, 0, reason: 'nothing was stored');
+    });
+
     test('a state effect re-runs after a dispatch (state is live)', () async {
       final controller = succeedController();
       var runs = 0;

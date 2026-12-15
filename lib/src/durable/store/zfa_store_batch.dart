@@ -172,10 +172,10 @@ final class ZfaStoreBatch {
           _store._data.remove(bucketKey);
           continue;
         }
-        final bucket = _store._data.putIfAbsent(
-          bucketKey,
-          () => <String, Object>{},
-        );
+        // The bucket existed when the batch recorded it, so this normally
+        // reads it; `??=` keeps the defensive re-create for a bucket the store
+        // no longer holds (a mid-apply dispose).
+        final bucket = _store._data[bucketKey] ??= <String, Object>{};
         if (entry.value == null) {
           bucket.remove(storedKey);
         } else {
