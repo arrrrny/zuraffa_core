@@ -240,6 +240,11 @@ package:zuraffa_core/zuraffa_core.dart:
   $ZfaRecoveryPolicy (class extends Object, abstract, immutable):
     deferRecovery (constructor: $ZfaRecoveryPolicy Function())
     recoverOnStartup (constructor: $ZfaRecoveryPolicy Function())
+  $ZfaRoute (class extends Object, immutable):
+    new (const constructor: $ZfaRoute Function({List<Type> middleware = [], String? name, required String path}))
+    middleware (getter: List<Type>)
+    name (getter: String?)
+    path (getter: String)
   $ZfaSingletonPolicy (class extends Object, abstract, immutable):
     eager (constructor: $ZfaSingletonPolicy Function())
     lazy (constructor: $ZfaSingletonPolicy Function())
@@ -2192,15 +2197,45 @@ package:zuraffa_core/zuraffa_core.dart:
     safe (enum constant: ZfaReplayPolicy)
     unsafe (enum constant: ZfaReplayPolicy)
     values (static const getter: List<ZfaReplayPolicy>)
-  ZfaRoute (class extends Object, final, immutable):
+  ZfaRoute (class extends Object implements ZorphyValueBase, ZorphyBoundedWireEncodable, final):
+    lenses (static const getter: ZfaRouteLenses = ZfaRouteLenses())
+    middlewarePointer (static const getter: String = '/middleware')
+    namePointer (static const getter: String = '/name')
+    pathPointer (static const getter: String = '/path')
+    fromJson (static method: ZorphyBoundaryResult<ZfaRoute> Function(Map<String, dynamic>))
+    fromWire (static method: ZorphyBoundaryResult<ZfaRoute> Function(Map<String, Object?>, {int depth = 0, int maxDepth = 64, ZorphyWireMode mode = ZorphyWireMode.tolerant}))
+    resolvePath (static method: ZorphyLens<ZfaRoute, Object?>? Function(String))
     new (const constructor: ZfaRoute Function({List<Type> middleware = [], String? name, required String path}))
+    fromTrusted (constructor: ZfaRoute Function({List<Type> middleware = [], String? name, required String path}))
+    copyWith (getter: ZfaRouteCopyWith)
+    hashCode (getter: int)
     middleware (getter: List<Type>)
     name (getter: String?)
     path (getter: String)
+    == (method: bool Function(Object))
+    toJson (method: Map<String, dynamic> Function())
+    toString (method: String Function())
+    toWire (method: Map<String, Object?> Function({int depth = 0, int maxDepth = 64}))
+  ZfaRouteCopyWith (class extends Object, abstract, interface):
+    call (method: ZfaRoute Function({List<Type>? middleware, String? name, String? path}))
+  ZfaRouteFields (class extends Object, abstract, final):
+    all (static getter: List<ZorphyField<ZfaRoute, Object?>>)
+    middleware (static const getter: ZorphyField<ZfaRoute, List<Type>>)
+    name (static const getter: ZorphyField<ZfaRoute, String?>)
+    path (static const getter: ZorphyField<ZfaRoute, String>)
   ZfaRouteGuard (class extends Object, abstract):
     new (const constructor: ZfaRouteGuard Function())
     canActivate (method: FutureOr<bool> Function(ZfaRouteState, ZfaContext))
     onRejected (method: FutureOr<String?> Function(ZfaRouteState, ZfaContext))
+  ZfaRouteLenses (class extends Object, final):
+    new (const constructor: ZfaRouteLenses Function())
+    middleware (getter: ZorphyLens<ZfaRoute, List<Type>>)
+    name (getter: ZorphyLens<ZfaRoute, String?>)
+    path (getter: ZorphyLens<ZfaRoute, String>)
+  ZfaRouteMockData (class extends Object):
+    list (static method: List<ZfaRoute> Function({int count = 10}))
+    maybeSingle (static method: ZfaRoute? Function({int depth = 0, int seed = 0}))
+    single (static method: ZfaRoute Function({int depth = 0, int seed = 0}))
   ZfaRouteParams (class extends Object, abstract):
     new (const constructor: ZfaRouteParams Function())
   ZfaRouteState (class extends Object implements ZorphyValueBase, ZorphyBoundedWireEncodable, final):
@@ -3187,6 +3222,7 @@ package:zuraffa_core/runtime.dart:
   $ZfaPersistenceDescriptor (see above)
   $ZfaPluginContract (see above)
   $ZfaRecoveryPolicy (see above)
+  $ZfaRoute (see above)
   $ZfaSingletonPolicy (see above)
   $ZfaTaskRecoveryOutcome (see above)
   $ZfaTestingContract (see above)
@@ -3394,7 +3430,11 @@ package:zuraffa_core/runtime.dart:
   ZfaRecoveryPolicyMockData (see above)
   ZfaReplayDeclaringIntent (see above)
   ZfaRoute (see above)
+  ZfaRouteCopyWith (see above)
+  ZfaRouteFields (see above)
   ZfaRouteGuard (see above)
+  ZfaRouteLenses (see above)
+  ZfaRouteMockData (see above)
   ZfaRouteParams (see above)
   ZfaRouteState (see above)
   ZfaRuntimeTypeFailureClassifier (see above)
@@ -4015,28 +4055,28 @@ dart:io:
 dart:isolate:
   ReceivePort (referenced)
   SendPort (referenced)
-package:zorphy_annotation/src/archetype_bases.dart (^3.9.0):
+package:zorphy_annotation/src/archetype_bases.dart (^3.9.1):
   ZorphyBoundedWireEncodable (referenced)
   ZorphyEntityBase (referenced)
   ZorphyIntentBase (referenced)
   ZorphyUnionBase (referenced)
   ZorphyValueBase (referenced)
-package:zorphy_annotation/src/boundary.dart (^3.9.0):
+package:zorphy_annotation/src/boundary.dart (^3.9.1):
   FieldViolation (see above)
   ZorphyBoundaryResult (referenced)
-package:zorphy_annotation/src/lens.dart (^3.9.0):
+package:zorphy_annotation/src/lens.dart (^3.9.1):
   ZorphyLens (referenced)
-package:zorphy_annotation/src/patch.dart (^3.9.0):
+package:zorphy_annotation/src/patch.dart (^3.9.1):
   ZorphyPatch (referenced)
-package:zorphy_annotation/src/query/field.dart (^3.9.0):
+package:zorphy_annotation/src/query/field.dart (^3.9.1):
   Field (referenced)
-package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.9.0):
+package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.9.1):
   ZorphyEntityDescriptor (referenced)
-package:zorphy_annotation/src/zorphy_field.dart (^3.9.0):
+package:zorphy_annotation/src/zorphy_field.dart (^3.9.1):
   ZorphyField (referenced)
   ZorphyIndex (referenced)
-package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.0):
+package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.1):
   ZorphyFilter (referenced)
   ZorphySort (referenced)
-package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.0):
+package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.1):
   ZorphyWireMode (referenced)

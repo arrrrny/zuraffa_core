@@ -1,4 +1,6 @@
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zfa_route.zorphy.dart';
 
 /// Layer 1's architectural decorator for a routable destination (issue #74).
 ///
@@ -18,17 +20,18 @@ import 'package:meta/meta.dart';
 /// Entity identity is Layer 0's job, so there is intentionally no `@ZfaEntity`:
 /// a duplicate entity decorator across layers is forbidden by the ruling.
 ///
-/// A decorator **cannot** be a `@ZorphyValue`: a Dart annotation must be a
-/// const-constructible invocation, and every zorphy-generated concrete class
-/// ships a non-const constructor because it normalizes its collection fields.
-/// The const-ness is why this class is hand-written and why the field set here
-/// is only what the emitter actually passes — `path`, `name` and `middleware`.
+/// The archetype is a `@ZorphyValue` (AGENTS.md rule 10) and its generated
+/// sibling mirrors this spec's `const` constructor (arrrrny/zorphy#823), so
+/// `const ZfaRoute(...)` stays legal where a Dart annotation requires a
+/// compile-time constant. The field set is only what the emitter actually
+/// passes — `path`, `name` and `middleware`.
 ///
-/// The type is `final` and `@immutable` (AGENTS.md rule 3): an annotation is a
-/// compile-time constant (`const ZfaRoute(...)`) whose fields are all final, so
-/// its value is fully determined by the arguments below.
+/// The generated type is `final` and `@immutable` (AGENTS.md rule 3): an
+/// annotation is a compile-time constant (`const ZfaRoute(...)`) whose fields
+/// are all final, so its value is fully determined by the arguments below.
+@ZorphyValue()
 @immutable
-final class ZfaRoute {
+class $ZfaRoute {
   /// The stable route path this destination is mounted at (e.g. `'/products'`).
   ///
   /// The consuming `RoutePlugin` reads this to build the typed `GoRouter` route
@@ -53,7 +56,7 @@ final class ZfaRoute {
   ///
   /// Every argument is named because the decorator is called by generated code:
   /// `RoutePlugin` emits `ZfaRoute(path: path, name: name, middleware: [...])`.
-  const ZfaRoute({
+  const $ZfaRoute({
     required this.path,
     this.name,
     this.middleware = const <Type>[],
