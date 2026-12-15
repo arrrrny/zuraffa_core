@@ -260,6 +260,43 @@ void main() {
       expect(store.readAll<Gadget>(GadgetDescriptor.instance), isEmpty);
     });
 
+    test('a mid-apply abort restores the touched rows', () {
+      final store = newStore();
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      final before = store.read<Product>(ProductDescriptor.instance, 'p1');
+      final revision = store.revision;
+      var notifications = 0;
+      store.onChange(() => notifications++);
+
+      expect(
+        () => store.batch((batch) {
+          // Lands before the abort: a key that did not exist...
+          batch.upsert<Product>(ProductDescriptor.instance, product('p2'));
+          // ...then a patch that passes staging and validation and throws
+          // only when the batch applies it.
+          batch.patch<Product>(
+            ProductDescriptor.instance,
+            'p1',
+            _ExplodingPatch(),
+          );
+        }),
+        throwsStateError,
+      );
+
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p2'),
+        isNull,
+        reason: 'the rollback removes a row the aborted batch created',
+      );
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        before,
+        reason: 'the rollback restores a row that existed before the batch',
+      );
+      expect(store.revision, revision);
+      expect(notifications, 0, reason: 'an aborted batch publishes nothing');
+    });
+
     test('a discarded batch cannot be committed', () {
       final store = newStore();
       late ZfaStoreBatch captured;
@@ -386,4 +423,38 @@ void main() {
       );
     });
   });
+}
+
+/// A patch over [Product] that succeeds while the batch stages and validates
+/// it and throws when the batch applies it, so a mid-apply abort (and the
+/// rollback behind it) is reachable.
+final class _ExplodingPatch implements ZorphyPatch<Product> {
+  int _calls = 0;
+
+  @override
+  bool get isEmpty => false;
+
+  @override
+  bool get isNotEmpty => true;
+
+  @override
+  Set<String> get changedPaths => <String>{'/price'};
+
+  @override
+  Product apply(Product target) {
+    _calls++;
+    // staging, then validation, then the apply that aborts
+    if (_calls > 2) throw StateError('the apply failed mid-batch');
+    return target.copyWith(price: 2);
+  }
+
+  @override
+  ZorphyPatch<Product> compose(covariant ZorphyPatch<Product> next) => next;
+
+  @override
+  ZorphyPatch<Product> invert(Product before) =>
+      const ProductPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{'price': 2};
 }

@@ -386,6 +386,34 @@ void main() {
       await server.close();
     });
 
+    test('a socket error surfaces as a typed AppFailure and tears the link '
+        'down', () async {
+      final socket = _ErroringSocket();
+      final link = SocketZfaLink<Product>(
+        socket: socket,
+        decoder: _decodeProduct,
+      );
+      final failure = Completer<Object?>();
+      final done = Completer<void>();
+      link.patches.listen(
+        (_) {},
+        onError: (Object error) => failure.complete(error),
+        onDone: () => done.complete(),
+      );
+
+      socket.fail(StateError('socket boom'), StackTrace.current);
+
+      final error = await failure.future.timeout(Duration(seconds: 5));
+      expect(error, isA<AppFailure>());
+      await done.future.timeout(Duration(seconds: 5));
+      expect(
+        socket.destroyed,
+        isTrue,
+        reason: 'the transport is released after the error',
+      );
+      await socket.close();
+    });
+
     test('serializes concurrent sends so flushes never overlap', () async {
       final socket = _FlushRaceSocket();
       final link = SocketZfaLink<Product>(
@@ -589,6 +617,40 @@ final class _FlushRaceSocket implements Socket {
 
   @override
   Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A socket whose incoming stream is driven by the test, so a transport error
+/// can be injected: the link's `onError` handler is otherwise unreachable.
+final class _ErroringSocket implements Socket {
+  final StreamController<Uint8List> _incoming = StreamController<Uint8List>();
+  bool destroyed = false;
+
+  void fail(Object error, StackTrace stackTrace) =>
+      _incoming.addError(error, stackTrace);
+
+  @override
+  StreamSubscription<Uint8List> listen(
+    void Function(Uint8List)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _incoming.stream.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  void destroy() => destroyed = true;
+
+  @override
+  Future<void> close() async {
+    if (!_incoming.isClosed) await _incoming.close();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

@@ -626,6 +626,59 @@ void main() {
       },
     );
 
+    test('a bus requires room for at least one buffered run', () {
+      // A zero bound would discard every run the moment it was buffered.
+      expect(
+        () => ZfaReactionBus(maxBufferedRuns: 0),
+        throwsA(
+          isA<ArgumentError>().having((e) => e.name, 'name', 'maxBufferedRuns'),
+        ),
+      );
+    });
+
+    test('a buffered run rejected on dispatch completes its caller with '
+        'the error', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+
+      // No intent codec beside a dead letter: `_runNow` rejects the run with an
+      // ArgumentError before dispatching. Held in the buffer, that rejection is
+      // delivered to the caller by the flush instead of escaping the drain.
+      final pending = bus.run(
+        1,
+        ZfaContext.root(),
+        deadLetter: InMemoryReactionDeadLetter(),
+        handler: (input, _) async => _ok(input),
+      );
+      final expectation = expectLater(pending, throwsA(isA<ArgumentError>()));
+
+      bus.resume();
+      await expectation;
+      expect(bus.isPaused, isFalse, reason: 'the drain survived the rejection');
+    });
+
+    test('unregister stops a reaction from firing', () async {
+      final bus = ZfaReactionBus();
+      final reaction = bus.onSuccess<int, int>((n, _) => n + 1);
+      expect(bus.reactions, contains(reaction));
+
+      bus.unregister(reaction);
+      expect(bus.reactions, isEmpty);
+      // Removing it twice is a no-op, never a throw.
+      bus.unregister(reaction);
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+      expect(
+        result.valueOrNull!.fired,
+        hasLength(1),
+        reason: 'the unregistered reaction never fired',
+      );
+    });
+
     test('an unpaused bus dispatches immediately', () async {
       final bus = ZfaReactionBus();
       var calls = 0;
