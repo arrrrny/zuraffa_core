@@ -388,19 +388,13 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
       'compareAndSet answers an Err, never a throw, for an unaddressable key',
       () async {
         final adapter = create();
-        Result<T?, AppFailure>? result;
-        try {
-          result = await adapter.compareAndSet(
-            Uri.parse('https://example.com/unaddressable'),
-            (current) => true,
-            (current) => buildEntity(0),
-          );
-        } on Object catch (error) {
-          harness.fail(
-            'compareAndSet threw "$error" for an unaddressable key; '
-            'the adapter contract answers an Err',
-          );
-        }
+        // A throw fails this test with the thrown error; the contract is an
+        // Err, so there is no separate failure branch to keep covered.
+        final result = await adapter.compareAndSet(
+          Uri.parse('https://example.com/unaddressable'),
+          (current) => true,
+          (current) => buildEntity(0),
+        );
         harness.expectEqual(
           result.isErr,
           true,
