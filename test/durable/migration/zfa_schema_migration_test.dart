@@ -132,6 +132,35 @@ void main() {
       expect(result.errorOrNull!.code, 'schema_migration_missing');
     });
 
+    test('refuses a record that sits between step boundaries', () {
+      // A step may span several versions (`1 -> 3` is legal), so a record
+      // stamped v2 has no step starting at its version even though the chain
+      // is contiguous between step endpoints.
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 3, _addField('c', 3)),
+      ]);
+      final result = plan.migrate(<String, Object?>{}, fromVersion: 2);
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull!.code, 'schema_migration_missing');
+      expect(
+        result.errorOrNull!.message,
+        contains('No migration step from schemaVersion 2'),
+      );
+      expect(result.valueOrNull, isNull);
+    });
+
+    test('a spanning step still migrates a record from its own version', () {
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 3, _addField('c', 3)),
+      ]);
+      final result = plan.migrate(<String, Object?>{'a': 1}, fromVersion: 1);
+      expect(result.valueOrNull, <String, Object?>{
+        'a': 1,
+        'c': 3,
+        'schemaVersion': 3,
+      });
+    });
+
     test('a throwing step fails typed and returns no partial record', () {
       final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
         _step(1, 2, _addField('b', 2)),
