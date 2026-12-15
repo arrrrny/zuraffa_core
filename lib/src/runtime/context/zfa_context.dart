@@ -63,6 +63,7 @@ class ZfaContext {
     this.metadata = const <String, Object>{},
     this.clock = const ZfaSystemClock(),
     this.ids,
+    this.principal = const ZfaPrincipal(),
   }) : _fixedBudget = budget;
 
   /// A fresh root context.
@@ -76,7 +77,7 @@ class ZfaContext {
   /// value this context compares by, not the limit enforced. Omitted
   /// dimensions are minted fresh: a new trace id, a fresh span id that never
   /// equals it, no deadline, a fresh root cancellation token, an unlimited
-  /// budget, the system clock and empty metadata.
+  /// budget, the system clock, empty metadata and an anonymous [principal].
   ///
   /// Identity is a function of [clock] and [ids] — never of the wall clock —
   /// so two roots built under the same pinned virtual clock and the same id
@@ -98,6 +99,7 @@ class ZfaContext {
     ZfaClock? clock,
     RandomIdService? ids,
     Map<String, Object>? metadata,
+    ZfaPrincipal? principal,
   }) {
     final resolvedClock = clock ?? const ZfaSystemClock();
     // The identity source is bound to the SAME clock the context carries, so a
@@ -115,6 +117,7 @@ class ZfaContext {
       clock: resolvedClock,
       ids: resolvedIds,
       metadata: metadata ?? const <String, Object>{},
+      principal: principal ?? const ZfaPrincipal(),
     );
   }
 
@@ -151,6 +154,13 @@ class ZfaContext {
 
   final Map<String, Object> metadata;
 
+  /// Who this context acts for (zuraffa_core#346).
+  ///
+  /// Anonymous by default; a child scope may replace it ([child]'s
+  /// `principal`), which is how a profile switch or a service identity is
+  /// applied to one branch of the context tree without touching its siblings.
+  final ZfaPrincipal principal;
+
   /// Deterministic time source observed at this context boundary.
   final ZfaClock clock;
 
@@ -183,8 +193,9 @@ class ZfaContext {
   /// Derives a child context: a fresh [spanId] under the same [traceId], the
   /// same (never extended) [deadline], a child of [cancellation], the same
   /// [costLedger] — and therefore the same [budget] — [metadata] merged over the
-  /// parent's, and the same [clock].
-  ZfaContext child({Map<String, Object>? metadata}) {
+  /// parent's, the same [clock], and [principal] when given (the parent's
+  /// otherwise).
+  ZfaContext child({Map<String, Object>? metadata, ZfaPrincipal? principal}) {
     return ZfaContext(
       traceId: traceId,
       spanId: _freshSpanId(idSource, traceId),
@@ -195,6 +206,7 @@ class ZfaContext {
       metadata: <String, Object>{...this.metadata, ...?metadata},
       clock: clock,
       ids: ids,
+      principal: principal ?? this.principal,
     );
   }
 
@@ -269,6 +281,7 @@ class ZfaContext {
     metadata: metadata,
     clock: clock,
     ids: ids,
+    principal: principal,
   );
 
   /// A fresh span id that never aliases its [traceId].
@@ -304,6 +317,7 @@ class ZfaContext {
           other._fixedBudget == _fixedBudget &&
           identical(other.clock, clock) &&
           identical(other.idSource, idSource) &&
+          other.principal == principal &&
           _mapsEqual(other.metadata, metadata);
 
   @override
@@ -316,6 +330,7 @@ class ZfaContext {
     _fixedBudget,
     clock,
     idSource,
+    principal,
     Object.hashAllUnordered(metadata.entries),
   );
 

@@ -46,12 +46,21 @@ final class ZfaTaskRunner {
   @visibleForTesting
   int get inFlightTaskCount => _inFlight.length;
 
+  /// Receives one OTel span record per [runOrResume] run, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// The span carries the task id and name, the outcome as status and the run's
+  /// measured duration; a queued call's wait for the previous run is not
+  /// counted, only the run it then performs.
+  final TelemetryInstrumentation? telemetry;
+
   ZfaTaskRunner({
     required this.storage,
     required this.ownerId,
     this.registry,
     this.leaseDuration = const Duration(seconds: 30),
     this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
+    this.telemetry,
   });
 
   /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
@@ -178,7 +187,23 @@ final class ZfaTaskRunner {
     _inFlight[task.taskId] = settled.future;
     Future<Result<O, AppFailure>> run() async {
       if (previous != null) await previous;
-      return _runOrResume(task, context);
+      final started = context.clock.now;
+      final result = await _runOrResume(task, context);
+      telemetry?.record(
+        zfaContextSpanRecord(
+          name: 'zfa.task.run',
+          context: context,
+          elapsed: context.clock.now.difference(started),
+          status: result is Ok<O, AppFailure>
+              ? TelemetryStatus.ok
+              : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'taskName': task.name,
+            'taskId': task.taskId,
+          },
+        ),
+      );
+      return result;
     }
 
     return run().whenComplete(() {

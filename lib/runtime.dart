@@ -17,6 +17,8 @@ export 'src/runtime/context/cost_ledger.dart' show ZfaCostLedger;
 export 'src/runtime/context/zfa_clock.dart' show ZfaClock, ZfaSystemClock;
 export 'src/runtime/context/zfa_context.dart'
     show ZfaContext, ZfaContextAbortedException;
+export 'src/runtime/context/zfa_principal.dart'
+    show ZfaPrincipal, ZfaPrincipalKind;
 export 'src/runtime/controller/zfa_controller.dart';
 export 'src/runtime/descriptor/zfa_descriptor_key.dart';
 export 'src/runtime/failure/app_failure.dart';
@@ -29,14 +31,18 @@ export 'src/runtime/pipeline/zfa_middleware.dart';
 export 'src/runtime/pipeline/zfa_middlewares.dart';
 export 'src/runtime/pipeline/zfa_reaction_bus.dart';
 export 'src/runtime/pipeline/zfa_reaction_dead_letter.dart';
+export 'src/runtime/pipeline/zfa_token_refresh.dart';
 export 'src/runtime/plugin/zfa_plugin_contract.dart';
 export 'src/runtime/proof/zfa_proof.dart';
 export 'src/runtime/route/zfa_navigation_port.dart' show ZfaNavigationPort;
 export 'src/runtime/route/zfa_route_guard.dart' show ZfaRouteGuard;
 export 'src/runtime/route/zfa_route_params.dart' show ZfaRouteParams;
-export 'src/runtime/route/zfa_route_state.dart' show ZfaRouteState;
+export 'src/runtime/route/zfa_route_state.dart'
+    show ZfaRouteIngress, ZfaRouteState;
+export 'src/runtime/service/telemetry_instrumentation.dart';
 export 'src/runtime/service/telemetry_record.dart';
 export 'src/runtime/service/zfa_compute_pool.dart';
+export 'src/runtime/service/zfa_service_registry.dart';
 export 'src/runtime/service/zfa_services.dart';
 export 'src/runtime/signals/zfa_signals.dart';
 export 'src/runtime/zfa_pool.dart' show ZfaPool, ZfaPoolStats;

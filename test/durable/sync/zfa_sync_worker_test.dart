@@ -2035,6 +2035,77 @@ void main() {
       },
     );
   });
+  group('ZfaSyncWorker telemetry', () {
+    test('a tick emits one span with the pushed and conflict counts', () async {
+      final sink = RecordingTelemetrySink();
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{},
+        ),
+        telemetry: sink,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      final outcome = await worker.tick();
+      expect(outcome.isOk, isTrue);
+      final record = sink.records.single;
+      expect(record.name, 'zfa.sync.tick');
+      expect(record.traceId, 'zfa.sync');
+      expect(record.kind, TelemetrySignalKind.span);
+      expect(record.status, TelemetryStatus.ok);
+      expect(record.attributes['pushed'], 1);
+      expect(record.attributes['conflicts'], 0);
+      expect(record.durationMicros, isNotNull);
+    });
+
+    test(
+      'a failed tick is an error span, and no telemetry is a no-op',
+      () async {
+        final sink = RecordingTelemetrySink();
+        final outbox = newOutbox(InMemoryOutboxStorage());
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: RecordingTransport(
+            remote: () async => <String, ZorphyPatch<Doc>>{},
+            remoteFailure: UnexpectedFailure(
+              message: 'boom',
+              isRetryable: false,
+            ),
+          ),
+          telemetry: sink,
+        );
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        final outcome = await worker.tick();
+        expect(outcome.isErr, isTrue);
+        final record = sink.records.single;
+        expect(record.status, TelemetryStatus.error);
+        expect(record.attributes['pushed'], 0);
+        expect(record.attributes['conflicts'], 0);
+
+        final quiet = ZfaSyncWorker<Doc, String>(
+          outbox: newOutbox(InMemoryOutboxStorage()),
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: RecordingTransport(
+            remote: () async => <String, ZorphyPatch<Doc>>{},
+          ),
+        );
+        expect((await quiet.tick()).isOk, isTrue);
+        expect(sink.records, hasLength(1));
+      },
+    );
+  });
 }
 
 /// A [ZfaOutboxStorage] whose next [markDelivered] throws, modelling a process

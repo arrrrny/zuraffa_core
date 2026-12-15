@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/testing.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../support/zorphy_polymorphic_doubles.dart';
@@ -435,6 +436,88 @@ void main() {
       );
       expect(useCase.toUseCase(), isA<ZfaUseCase<_Intent, int>>());
     });
+  });
+  group('ZfaTaskRunner telemetry', () {
+    ZfaTask<_Intent, int> task({
+      required String name,
+      required Result<Object?, AppFailure> Function() execute,
+    }) => ZfaTask<_Intent, int>(
+      name: name,
+      version: 1,
+      input: const _Intent(orderId: 'o1'),
+      extractIdentity: (i) => <String, Object?>{'orderId': i.orderId},
+      encodeInitialInput: (i) => <String, Object?>{'orderId': i.orderId},
+      decodeFinalOutput: (wire) => wire['total']! as int,
+      phases: <ZfaTaskPhase<Object?, Object?>>[
+        ZfaTaskPhase<Object?, Object?>(
+          name: 'count',
+          decodeInput: (wire) => Map<String, Object?>.from(wire),
+          encodeInput: (wire) => Map<String, Object?>.from(wire as Map),
+          decodeOutput: (wire) => wire,
+          encodeOutput: (value) => <String, Object?>{'total': value},
+          execute: (input, runtime) async => execute(),
+        ),
+      ],
+    );
+
+    test('a run emits one span naming the task and its outcome', () async {
+      final sink = RecordingTelemetrySink();
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+        telemetry: sink,
+      );
+      final unit = task(
+        name: 'thing',
+        execute: () => Result<Object?, AppFailure>.ok(7),
+      );
+      final context = ZfaContext.root(clock: ZfaVirtualClock(2));
+      final result = await runner.runOrResume(unit, context);
+      expect(result.valueOrNull, 7);
+      final record = sink.records.single;
+      expect(record.name, 'zfa.task.run');
+      expect(record.kind, TelemetrySignalKind.span);
+      expect(record.status, TelemetryStatus.ok);
+      expect(record.traceId, context.traceId);
+      expect(record.spanId, context.spanId);
+      expect(record.attributes['taskName'], 'thing');
+      expect(record.attributes['taskId'], unit.taskId);
+    });
+
+    test(
+      'a failed run is an error span, and no telemetry is a no-op',
+      () async {
+        final sink = RecordingTelemetrySink();
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+          telemetry: sink,
+        );
+        final failing = task(
+          name: 'failing',
+          execute: () => Result<Object?, AppFailure>.err(
+            UnexpectedFailure(message: 'boom', isRetryable: false),
+          ),
+        );
+        final failed = await runner.runOrResume(
+          failing,
+          ZfaContext.root(clock: ZfaVirtualClock(2)),
+        );
+        expect(failed.isErr, isTrue);
+        expect(sink.records.single.status, TelemetryStatus.error);
+
+        final quiet = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
+        final ok = await quiet.runOrResume(
+          task(name: 'quiet', execute: () => Result<Object?, AppFailure>.ok(1)),
+          ZfaContext.root(),
+        );
+        expect(ok.isOk, isTrue);
+        expect(sink.records, hasLength(1));
+      },
+    );
   });
 }
 

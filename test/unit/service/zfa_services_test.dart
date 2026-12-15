@@ -55,6 +55,22 @@ void main() {
     });
   });
 
+  group('SecureCredentialService', () {
+    test('read / write / delete are the async contract surface', () async {
+      final credentials = _FakeSecureCredentials();
+      expect((await credentials.read('token')).valueOrNull, isNull);
+      expect((await credentials.write('token', 'secret')).isOk, isTrue);
+      expect((await credentials.read('token')).valueOrNull, 'secret');
+      expect((await credentials.delete('token')).isOk, isTrue);
+      expect((await credentials.read('token')).valueOrNull, isNull);
+      expect(
+        (await credentials.delete('token')).isOk,
+        isTrue,
+        reason: 'deleting an absent key is a no-op success',
+      );
+    });
+  });
+
   group('IdempotencyOwnerService', () {
     test('ownerId is the contract surface', () {
       final owner = _FakeIdempotencyOwner();
@@ -215,6 +231,26 @@ final class _FakeSession implements SessionService {
 
   @override
   void clear() => _data.clear();
+}
+
+final class _FakeSecureCredentials implements SecureCredentialService {
+  final Map<String, String> _secrets = <String, String>{};
+
+  @override
+  Future<Result<String?, AppFailure>> read(String key) async =>
+      Result<String?, AppFailure>.ok(_secrets[key]);
+
+  @override
+  Future<Result<void, AppFailure>> write(String key, String secret) async {
+    _secrets[key] = secret;
+    return Result<void, AppFailure>.ok(null);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> delete(String key) async {
+    _secrets.remove(key);
+    return Result<void, AppFailure>.ok(null);
+  }
 }
 
 final class _FakeIdempotencyOwner implements IdempotencyOwnerService {
