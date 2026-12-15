@@ -1,0 +1,416 @@
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../../runtime/connectivity/zfa_connectivity_service.dart';
+import '../../runtime/context/zfa_clock.dart';
+import '../../runtime/context/zfa_market_context.dart';
+import '../../runtime/context/zfa_virtual_clock.dart';
+import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/json_safety.dart';
+import '../../runtime/service/telemetry_record.dart';
+import '../canonical_json.dart';
+import 'zfa_flight_record.dart';
+import 'zfa_incident_bundle.dart';
+import 'zfa_pii_redaction.dart';
+
+/// A persistence seam for a flight recorder's ring buffer (issue #351).
+///
+/// The recorder owns the bounding policy (entry and byte caps); the archive
+/// only stores what it is handed, so a disk-backed implementation is a plain
+/// adapter and the kernel stays free of `dart:io` (AGENTS.md effect-domain
+/// layout). [read] returns the last persisted ring, oldest first.
+abstract interface class ZfaFlightRecorderArchive {
+  /// The persisted ring, oldest first.
+  List<ZfaFlightRecord> read();
+
+  /// Replaces the persisted ring with [records].
+  void write(List<ZfaFlightRecord> records);
+
+  /// Drops everything persisted.
+  void clear();
+}
+
+/// The in-memory [ZfaFlightRecorderArchive] used by proofs and tests.
+///
+/// It keeps its own copy of every written list, so a caller mutating the list
+/// it passed cannot rewrite the archive behind the recorder's back.
+final class InMemoryFlightRecorderArchive implements ZfaFlightRecorderArchive {
+  List<ZfaFlightRecord> _records = const <ZfaFlightRecord>[];
+
+  @override
+  List<ZfaFlightRecord> read() => List<ZfaFlightRecord>.unmodifiable(_records);
+
+  @override
+  void write(List<ZfaFlightRecord> records) {
+    _records = List<ZfaFlightRecord>.of(records);
+  }
+
+  @override
+  void clear() {
+    _records = const <ZfaFlightRecord>[];
+  }
+}
+
+/// A bounded, PII-redacted flight recorder for production incidents
+/// (issue #351).
+///
+/// It is a ring buffer with two independent caps: [maxEntries] bounds the count
+/// and [maxBytes] the UTF-8 size of the canonical JSON of every record. When a
+/// new record pushes the buffer past a cap, the oldest entries are evicted and
+/// counted in [droppedRecords] until it fits again. The newest record is always
+/// kept, even when it alone exceeds [maxBytes] — losing the record that
+/// explains the incident is worse than exceeding a soft byte bound.
+///
+/// Every captured payload goes through [redaction] before it is stored
+/// ([ZfaPiiRedactionPolicy]), so the buffer and the bundle it exports never
+/// hold a raw token or PII value. The timeline is stamped by [clock], which a
+/// proof pins to a `ZfaVirtualClock` for deterministic replay.
+///
+/// The recorder is not an event bus: it is written to explicitly at the seams
+/// that already know something happened (a use case ran, a failure escaped, a
+/// span closed), and [export] freezes the current ring into one
+/// [ZfaIncidentBundle].
+final class ZfaFlightRecorder {
+  /// Creates a recorder bounding its ring by [maxEntries] and [maxBytes].
+  ///
+  /// Both caps must be positive. A [archive] that already holds a ring
+  /// restores it (oldest first), continues its sequence numbering, and is
+  /// re-bounded by the caps like any live append; [connectivity] is the state
+  /// reported until a transition is recorded.
+  ZfaFlightRecorder({
+    required this.clock,
+    required this.maxEntries,
+    required this.maxBytes,
+    this.redaction = const ZfaPiiRedactionPolicy(),
+    this.archive,
+    ZfaConnectivityState initialConnectivity = ZfaConnectivityState.offline,
+  }) : _connectivity = initialConnectivity {
+    if (maxEntries < 1) {
+      throw ArgumentError.value(
+        maxEntries,
+        'maxEntries',
+        'must allow at least one entry',
+      );
+    }
+    if (maxBytes < 1) {
+      throw ArgumentError.value(
+        maxBytes,
+        'maxBytes',
+        'must allow at least one byte',
+      );
+    }
+    for (final record in archive?.read() ?? const <ZfaFlightRecord>[]) {
+      _records.addLast(record);
+      _byteSize += _sizeOf(record);
+      if (record.sequence >= _sequence) {
+        _sequence = record.sequence + 1;
+      }
+    }
+    _trim();
+    _persist();
+  }
+
+  /// The time source every record is stamped from.
+  final ZfaClock clock;
+
+  /// The maximum number of records the ring holds.
+  final int maxEntries;
+
+  /// The maximum canonical-JSON byte size the ring holds.
+  final int maxBytes;
+
+  /// The redaction rules applied to every captured payload.
+  final ZfaPiiRedactionPolicy redaction;
+
+  /// The optional persistence seam mirroring the ring.
+  final ZfaFlightRecorderArchive? archive;
+
+  /// How many appends may accumulate before the archive mirror is rewritten.
+  ///
+  /// [ZfaFlightRecorderArchive.write] takes the whole ring, so persisting on
+  /// every append makes a long-lived recorder quadratic in its own bound.
+  /// [export] and [clear] always flush; in between, the mirror is at most this
+  /// many records behind, which a restore tolerates.
+  static const int _archiveFlushThreshold = 16;
+  final Queue<ZfaFlightRecord> _records = Queue<ZfaFlightRecord>();
+  final Map<String, String> _storeRevisions = <String, String>{};
+  int _byteSize = 0;
+  int _sequence = 0;
+  int _dropped = 0;
+  int _pendingArchiveWrites = 0;
+  ZfaConnectivityState _connectivity;
+  ZfaMarketContext? _marketContext;
+
+  /// The number of records currently in the ring.
+  int get entryCount => _records.length;
+
+  /// The UTF-8 size of the ring's canonical JSON payloads.
+  int get byteSize => _byteSize;
+
+  /// How many records the ring evicted since it was created or cleared.
+  int get droppedRecords => _dropped;
+
+  /// The sequence number the next record will carry.
+  int get nextSequence => _sequence;
+
+  /// The last recorded connectivity state.
+  ZfaConnectivityState get connectivity => _connectivity;
+
+  /// The last recorded market context, or `null` before one is captured.
+  ZfaMarketContext? get marketContext => _marketContext;
+
+  /// The store revision hashes recorded so far.
+  Map<String, String> get storeRevisions =>
+      Map<String, String>.unmodifiable(_storeRevisions);
+
+  /// The ring's records, oldest first.
+  List<ZfaFlightRecord> get records =>
+      List<ZfaFlightRecord>.unmodifiable(_records);
+
+  /// Captures a redacted intent envelope.
+  ///
+  /// The intent's wire form is redacted by [redaction]: fields declared for
+  /// the record's name, plus [redactedFields] when the caller knows the
+  /// archetype's `@ZorphyRedacted()` set. The record name is [name] when
+  /// given, else the runtime type.
+  ///
+  /// `runtimeType.toString()` is not a stable identity: obfuscation renames
+  /// types and a generic intent embeds its type arguments, so a bundle
+  /// exported from a release build may register no decoder when it is
+  /// replayed later. A production caller passes [name] from the archetype's
+  /// stable descriptor (for a `ZorphyIntent`, its intent name); the runtime
+  /// type stays the convenient default for tests and proofs.
+  ZfaFlightRecord recordIntent(
+    ZorphyIntentBase intent, {
+    required String traceId,
+    String? spanId,
+    Set<String>? redactedFields,
+    String? name,
+  }) {
+    final effectiveName = name ?? intent.runtimeType.toString();
+    return _append(
+      kind: ZfaFlightRecordKind.intent,
+      name: effectiveName,
+      traceId: traceId,
+      spanId: spanId,
+      data: redaction.redact(
+        intent.toWire(),
+        redactedFields: <String>{
+          ...redaction.redactedFieldsFor(effectiveName),
+          ...?redactedFields,
+        },
+      ),
+    );
+  }
+
+  /// Captures a failure's redacted wire form.
+  ///
+  /// The record name is [name] when given, else the runtime type; the
+  /// obfuscation caveat of [recordIntent] applies here too.
+  ZfaFlightRecord recordFailure(
+    AppFailure failure, {
+    required String traceId,
+    String? spanId,
+    String? name,
+  }) {
+    final effectiveName = name ?? failure.runtimeType.toString();
+    return _append(
+      kind: ZfaFlightRecordKind.failure,
+      name: effectiveName,
+      traceId: traceId,
+      spanId: spanId,
+      data: redaction.redact(
+        failure.toWire(),
+        redactedFields: redaction.redactedFieldsFor(effectiveName),
+      ),
+    );
+  }
+
+  /// Captures one telemetry record (span, metric or event).
+  ///
+  /// Its own trace/span identity is kept and its attributes are redacted like
+  /// every other payload; the record is stamped with the recorder's clock, not
+  /// the event's timestamp (the event's own instant survives inside its wire
+  /// form), so the timeline stays monotonic by construction.
+  ZfaFlightRecord recordTelemetry(TelemetryRecord record) => _append(
+    kind: ZfaFlightRecordKind.telemetry,
+    name: record.name,
+    traceId: record.traceId,
+    spanId: record.spanId,
+    data: redaction.redact(
+      record.toWire(),
+      redactedFields: redaction.redactedFieldsFor('TelemetryRecord'),
+    ),
+  );
+
+  /// Captures a cold-start boot milestone.
+  ZfaFlightRecord recordBootMilestone(
+    String milestone, {
+    String traceId = '',
+    Map<String, Object?> data = const <String, Object?>{},
+  }) => _append(
+    kind: ZfaFlightRecordKind.boot,
+    name: milestone,
+    traceId: traceId,
+    data: redaction.redact(data),
+  );
+
+  /// Captures the market context and keeps it for [export].
+  ZfaFlightRecord recordMarketContext(ZfaMarketContext market) {
+    _marketContext = market;
+    return _append(
+      kind: ZfaFlightRecordKind.market,
+      name: 'market.${market.countryCode}',
+      traceId: '',
+      data: redaction.redact(
+        market.toWire(),
+        redactedFields: redaction.redactedFieldsFor('ZfaMarketContext'),
+      ),
+    );
+  }
+
+  /// Captures a connectivity transition and keeps it for [export].
+  ZfaFlightRecord recordConnectivity(ZfaConnectivityState state) {
+    _connectivity = state;
+    return _append(
+      kind: ZfaFlightRecordKind.connectivity,
+      name: 'connectivity.${state.name}',
+      traceId: '',
+      data: <String, Object?>{'state': state.name},
+    );
+  }
+
+  /// Captures a store revision hash and keeps it for [export].
+  ZfaFlightRecord recordStoreRevision(String store, String revision) {
+    _storeRevisions[store] = revision;
+    return _append(
+      kind: ZfaFlightRecordKind.storeRevision,
+      name: 'store.$store',
+      traceId: '',
+      data: <String, Object?>{'store': store, 'revision': revision},
+    );
+  }
+
+  /// Freezes the ring and the captured context into one incident bundle.
+  ///
+  /// [failure] is the failure that triggered the export, when there is one;
+  /// it is redacted like every other captured payload before it enters the
+  /// bundle, so the artifact never carries a raw token or PII value. [appVersion]
+  /// and [bootId] identify the build and the process boot.
+  ///
+  /// Flushes the archive mirror first: an export is the one moment the ring is
+  /// known to matter.
+  ZfaIncidentBundle export({
+    required String appVersion,
+    String? bootId,
+    AppFailure? failure,
+  }) {
+    _persist();
+    return ZfaIncidentBundle.fromTrusted(
+      schemaVersion: zfaIncidentBundleSchemaVersion,
+      createdAt: clock.now,
+      appVersion: appVersion,
+      bootId: bootId,
+      clockEpoch: _clockEpoch,
+      connectivity: _connectivity.name,
+      marketContext: _marketContext,
+      storeRevisions: Map<String, String>.unmodifiable(_storeRevisions),
+      failure: _redactedFailure(failure),
+      droppedRecords: _dropped,
+      records: List<ZfaFlightRecord>.unmodifiable(_records),
+    );
+  }
+
+  /// Empties the ring, the captured context, the counters and the archive.
+  void clear() {
+    _records.clear();
+    _byteSize = 0;
+    _dropped = 0;
+    _sequence = 0;
+    _marketContext = null;
+    _connectivity = ZfaConnectivityState.offline;
+    _storeRevisions.clear();
+    _pendingArchiveWrites = 0;
+    archive?.clear();
+  }
+
+  /// The replay epoch: a virtual clock's own epoch, else the oldest surviving
+  /// record's instant (the clock's current instant when the ring is empty).
+  ///
+  /// The export instant is not an epoch for a wall clock: every record was
+  /// stamped before it, so a replay starting there sees a negative delta per
+  /// record, clamps them all to zero, reports the timeline as non-monotonic
+  /// and loses the recorded span.
+  DateTime get _clockEpoch {
+    final clock = this.clock;
+    if (clock is ZfaVirtualClock) return clock.epoch;
+    return _records.isEmpty ? clock.now : _records.first.timestamp;
+  }
+
+  /// [failure] with [redaction] applied to its wire form, or `null`.
+  ///
+  /// The bundle carries the same guarantee as the timeline: no raw token or
+  /// PII value. A failure whose redacted wire form no longer decodes is
+  /// dropped rather than exported raw.
+  AppFailure? _redactedFailure(AppFailure? failure) {
+    if (failure == null) return null;
+    final name = failure.runtimeType.toString();
+    return AppFailure.fromWire(
+      redaction.redact(
+        failure.toWire(),
+        redactedFields: redaction.redactedFieldsFor(name),
+      ),
+    ).valueOrNull;
+  }
+
+  ZfaFlightRecord _append({
+    required ZfaFlightRecordKind kind,
+    required String name,
+    required String traceId,
+    String? spanId,
+    required Map<String, Object?> data,
+  }) {
+    zfaCheckJsonValue(data, path: '/data');
+    final record = ZfaFlightRecord.fromTrusted(
+      sequence: _sequence,
+      kind: kind,
+      timestamp: clock.now,
+      traceId: traceId,
+      spanId: spanId,
+      name: name,
+      data: data,
+    );
+    _sequence++;
+    _records.addLast(record);
+    _byteSize += _sizeOf(record);
+    _trim();
+    _markArchiveDirty();
+    return record;
+  }
+
+  void _trim() {
+    while (_records.length > maxEntries ||
+        (_byteSize > maxBytes && _records.length > 1)) {
+      final removed = _records.removeFirst();
+      _byteSize -= _sizeOf(removed);
+      _dropped++;
+    }
+  }
+
+  void _markArchiveDirty() {
+    _pendingArchiveWrites++;
+    if (_pendingArchiveWrites >= _archiveFlushThreshold) {
+      _persist();
+    }
+  }
+
+  void _persist() {
+    _pendingArchiveWrites = 0;
+    archive?.write(List<ZfaFlightRecord>.of(_records));
+  }
+
+  int _sizeOf(ZfaFlightRecord record) =>
+      utf8.encode(zfaCanonicalJson(record.toWire())).length;
+}

@@ -24,6 +24,10 @@ export 'src/durable/idempotency/zfa_idempotency_store.dart'
 export 'src/durable/migration/zfa_schema_migration.dart'
     show ZfaSchemaMigration, ZfaSchemaMigrationPlan;
 export 'src/durable/module/zfa_module.dart' show ZfaBootstrapBuilder, ZfaModule;
+export 'src/durable/observability/zfa_flight_record.dart';
+export 'src/durable/observability/zfa_flight_recorder.dart';
+export 'src/durable/observability/zfa_incident_bundle.dart';
+export 'src/durable/observability/zfa_pii_redaction.dart';
 export 'src/durable/profile/zfa_profile_scope.dart'
     show ZfaProfileScope, ZfaProfileScoped;
 export 'src/durable/reaction/zfa_wal_reaction_dead_letter.dart'
