@@ -278,16 +278,25 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
     return _cached;
   }
 
-  /// Releases the computed: it drops every dependency it read, leaves the
-  /// pending queue and detaches from its owner, so nothing schedules it again
-  /// and a long-lived owner does not retain it.
+  /// Releases the computed: it drops every dependency it read, detaches from
+  /// its dependents and its owner, and leaves the pending queue, so nothing
+  /// schedules it again and nothing retains it.
   ///
   /// Idempotent. Reading [value] after disposal throws a [StateError].
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     _clearDependencies();
+    // Reverse-detach: a dependent that read this computed still holds it in
+    // its `_dependencies`, so without this a long-lived effect keeps the
+    // disposed computed alive and its next recompute reads `value` and
+    // throws.
+    for (final subscriber in List<_Node>.of(_subscribers)) {
+      subscriber._dependencies.remove(this);
+    }
+    _subscribers.clear();
     _queue.remove(this);
+    _queued = false;
     _detach();
   }
 
@@ -333,6 +342,7 @@ final class ZfaEffect extends _Owned with _Node {
     _disposed = true;
     _clearDependencies();
     _queue.remove(this);
+    _queued = false;
     _rerunRequested = false;
     _detach();
   }

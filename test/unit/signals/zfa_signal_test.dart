@@ -75,4 +75,23 @@ void main() {
       expect(runs, 2);
     });
   });
+
+  group('ZfaComputed', () {
+    test('dispose detaches it from its dependents', () {
+      final owner = Object();
+      final signal = ZfaSignal<int>(owner, 2);
+      final computed = ZfaComputed<int>(owner, () => signal.value * 2);
+      final effect = ZfaEffect(owner, () => computed.value);
+      expect(computed.value, 4);
+
+      // The dependent read the computed, so it is subscribed to it; disposing
+      // the computed must reverse-detach that edge instead of leaving the
+      // dependent holding a dead node.
+      computed.dispose();
+      expect(() => computed.value, throwsStateError);
+      signal.value = 3;
+      // The effect is not scheduled by the disposed computed.
+      effect.dispose();
+    });
+  });
 }

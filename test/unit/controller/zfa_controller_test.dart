@@ -224,6 +224,39 @@ void main() {
       expect(controller.state.value.length, 1);
     });
 
+    test(
+      'a failed dispatch does not poison the dispatches queued behind it',
+      () async {
+        final controller = succeedController();
+        // A status subscriber that throws while the dispatch writes its loading
+        // slice makes that dispatch's future complete with an error (the write
+        // is outside `_dispatchNow`'s try).
+        final effect = ZfaEffect(Object(), () {
+          if (controller.status.value is AsyncSliceLoading<Product>) {
+            throw StateError('subscriber boom');
+          }
+        });
+
+        final poisoned = controller.dispatch(
+          const _LoadProductIntent('p1'),
+          ZfaContext.root(),
+        );
+        final queued = controller.dispatch(
+          const _LoadProductIntent('p2'),
+          ZfaContext.root(),
+        );
+
+        await expectLater(poisoned, throwsA(isA<StateError>()));
+        final result = await queued;
+        expect(
+          result,
+          isA<Ok<Product?, AppFailure>>(),
+          reason: 'the queued intent still runs after the earlier failure',
+        );
+        effect.dispose();
+      },
+    );
+
     test('the published state is a snapshot, not the live instance', () async {
       final controller = succeedController();
 

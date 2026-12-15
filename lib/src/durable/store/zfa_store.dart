@@ -1135,12 +1135,28 @@ final class ZfaStoreBatch {
       );
     }
     final entries = <ZfaStoreMutationEntry>[];
-    // A batch is ONE change: snapshot the buckets so a mid-apply throw can
-    // restore them instead of leaving partial, unnotified writes behind.
-    final snapshot = <(String, String), Map<String, Object>>{
-      for (final entry in _store._data.entries)
-        entry.key: Map<String, Object>.of(entry.value),
-    };
+    // A batch is ONE change: record the pre-batch state of every entry the
+    // staged operations can touch, so a mid-apply throw restores exactly
+    // those writes instead of copying the whole store. An empty batch
+    // records nothing and returns below without touching the store.
+    final touchedBuckets = <(String, String), bool>{};
+    final touchedEntries = <(String, String, String), Object?>{};
+    for (final operation in _operations) {
+      final bucketKey = _store._bucketKeyFor(operation.descriptor);
+      final storedKey = _store._storedKeyFor(
+        operation.descriptor,
+        operation.key,
+      );
+      touchedBuckets.putIfAbsent(
+        bucketKey,
+        () => _store._data.containsKey(bucketKey),
+      );
+      touchedEntries.putIfAbsent((
+        bucketKey.$1,
+        bucketKey.$2,
+        storedKey,
+      ), () => _store._data[bucketKey]?[storedKey]);
+    }
     try {
       for (final operation in _operations) {
         entries.add(_apply(operation));
@@ -1149,9 +1165,23 @@ final class ZfaStoreBatch {
       // The batch aborted after some writes landed: roll them back. The
       // indexes are derived state and rebuild from the restored data on next
       // use, and the queued touches belong to writes that no longer exist.
-      _store._data
-        ..clear()
-        ..addAll(snapshot);
+      for (final entry in touchedEntries.entries) {
+        final bucketKey = (entry.key.$1, entry.key.$2);
+        final storedKey = entry.key.$3;
+        if (!touchedBuckets[bucketKey]!) {
+          _store._data.remove(bucketKey);
+          continue;
+        }
+        final bucket = _store._data.putIfAbsent(
+          bucketKey,
+          () => <String, Object>{},
+        );
+        if (entry.value == null) {
+          bucket.remove(storedKey);
+        } else {
+          bucket[storedKey] = entry.value!;
+        }
+      }
       _store._indexes.clear();
       _store._discardIndexTouches();
       rethrow;

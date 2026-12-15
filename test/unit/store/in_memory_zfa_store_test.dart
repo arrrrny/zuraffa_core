@@ -613,6 +613,32 @@ void main() {
       await adapter.dispose();
       await adapter.dispose();
     });
+
+    test('dispose detaches each watch listener from the store', () async {
+      final events = <List<Product>>[];
+      adapter.watch().listen(events.add);
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+
+      await adapter.dispose();
+      // The watch's store listener was stopped: a mutation after dispose
+      // never reaches the closed controller.
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p4', name: 'D', price: 4),
+      );
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+    });
+
+    test('a watch created after dispose is already done', () async {
+      await adapter.dispose();
+      final events = <List<Product>>[];
+      final done = Completer<void>();
+      adapter.watch().listen(events.add, onDone: done.complete);
+      await done.future.timeout(const Duration(seconds: 5));
+      expect(events, isEmpty);
+    });
   });
 }
 

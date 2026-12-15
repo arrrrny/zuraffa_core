@@ -257,26 +257,38 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   @override
   Stream<List<T>> watch({ZorphyFilter<T>? where}) {
     late final StreamController<List<T>> controller;
-    void Function()? stop;
     controller = StreamController<List<T>>(
       onListen: () {
+        if (_disposed) {
+          unawaited(controller.close());
+          return;
+        }
         void emit() => controller.add(query(where: where).all());
-        stop = _store.onChange(emit);
+        _watches[controller] = _store.onChange(emit);
         emit();
       },
       onCancel: () {
-        stop?.call();
-        _watches.remove(controller);
+        _watches.remove(controller)?.call();
       },
     );
-    _watches.add(controller);
+    if (_disposed) {
+      // Refuse after dispose: a watch registered now would be completed by
+      // nobody, so it closes at once instead.
+      unawaited(controller.close());
+    } else {
+      _watches[controller] = null;
+    }
     return controller.stream;
   }
 
-  /// The live watch controllers, so [dispose] can complete them: a listener
+  /// The live watch controllers and their store-listener `stop` callbacks, so
+  /// [dispose] can complete them and release every listener: a listener
   /// awaiting the next update would otherwise wait forever on an adapter that
-  /// is gone.
-  final Set<StreamController<List<T>>> _watches = <StreamController<List<T>>>{};
+  /// is gone, and the store would keep one listener closure per watch.
+  final Map<StreamController<List<T>>, void Function()?> _watches =
+      <StreamController<List<T>>, void Function()?>{};
+
+  bool _disposed = false;
 
   /// The in-memory adapter's store is already the loaded state, so [load] is
   /// [readAll]: every entity of [descriptor]'s type, typed as a [Result].
@@ -287,11 +299,20 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase>
   /// in-memory adapter owns no backing data (the [ZfaStore] owns it and
   /// outlives the adapter), but a watch listener would wait forever on an
   /// adapter that is gone. Calling it twice is fine.
+  ///
+  /// Closing a controller completes only when its done event is delivered: a
+  /// paused subscription defers that forever, so the closes are bounded
+  /// instead of awaited one by one, and each watch's store listener is
+  /// stopped here (closing does not invoke `onCancel`).
   @override
   Future<void> dispose() async {
-    for (final controller in List<StreamController<List<T>>>.of(_watches)) {
-      await controller.close();
+    _disposed = true;
+    final watches = <StreamController<List<T>>>[..._watches.keys];
+    for (final controller in watches) {
+      _watches.remove(controller)?.call();
     }
-    _watches.clear();
+    await Future.wait<void>(<Future<void>>[
+      for (final controller in watches) controller.close(),
+    ]).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);
   }
 }

@@ -1229,16 +1229,25 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     // A failed renewal means another owner took the parent, so the child's
     // answer is no longer recordable and is reported as a superseded lease.
     var parentLeaseLost = false;
-    var renewalStopped = false;
-    // The renewal cadence is driven by the CONTEXT clock, never a wall-clock
-    // Timer.periodic: a virtual clock in a test (or a host-supplied clock)
-    // decides when a lease is renewed, and a renewal that throws is treated as
+    final renewalStop = Completer<void>();
+    Timer? renewalTimer;
+    // The renewal cadence runs on the WALL clock, never on `context.clock`:
+    // the context is also the child's time source, and a virtual clock's
+    // `sleep` advances simulated time, so renewing through it would leap the
+    // child's deadlines and due comparisons forward. The wait is cancellable:
+    // `finally` completes [renewalStop] and cancels the pending timer, so no
+    // renewal closure outlives the child. A renewal that throws is treated as
     // a lost lease instead of escaping as an unhandled async error.
     final renewal = () async {
       final interval = ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration);
-      while (!renewalStopped) {
-        await context.clock.sleep(interval);
-        if (renewalStopped) return;
+      while (!renewalStop.isCompleted) {
+        final tick = Completer<void>();
+        renewalTimer = Timer(interval, () {
+          if (!tick.isCompleted) tick.complete();
+        });
+        await Future.any<void>(<Future<void>>[tick.future, renewalStop.future]);
+        renewalTimer?.cancel();
+        if (renewalStop.isCompleted) return;
         try {
           if (!await renewLease()) {
             parentLeaseLost = true;
@@ -1270,7 +1279,8 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
       }
       return childResult;
     } finally {
-      renewalStopped = true;
+      if (!renewalStop.isCompleted) renewalStop.complete();
+      renewalTimer?.cancel();
     }
   }
 

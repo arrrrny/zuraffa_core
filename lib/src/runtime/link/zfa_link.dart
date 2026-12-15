@@ -271,6 +271,10 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
   @override
   Future<void> _writeFrame(Map<String, Object?> frame) {
     final write = _writeChain.then((_) async {
+      // `close()` may have run while this write queued behind an in-flight
+      // flush: a send after close is a no-op, not a write to a destroyed
+      // socket that would fail its caller.
+      if (_closed) return;
       _socket.add(utf8.encode('${jsonEncode(frame)}\n'));
       await _socket.flush();
     });
@@ -281,6 +285,12 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
   @override
   Future<void> _dispose() async {
     await _subscription.cancel();
+    // Drain the write chain before destroying the socket: a write already
+    // queued behind an in-flight flush would otherwise run after `destroy()`
+    // and fail, where the close contract promises a no-op. The chain swallows
+    // write errors (their send callers already received them), so awaiting it
+    // cannot throw here.
+    await _writeChain;
     _socket.destroy();
   }
 }

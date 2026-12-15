@@ -138,7 +138,12 @@ final class ZfaDefaultController<
     ZorphyIntentBase intent,
     ZfaContext ctx,
   ) async {
-    if (previous != null) await previous;
+    if (previous != null) {
+      // Await the previous dispatch defensively: one that completed with an
+      // error (a throwing status subscriber, an unguarded `_fail` write) must
+      // not poison every dispatch queued behind it.
+      await previous.then<void>((_) {}, onError: (Object _) {});
+    }
     if (_disposed) {
       return Result<D?, AppFailure>.err(
         AppFailure.policyDenied(
@@ -189,6 +194,9 @@ final class ZfaDefaultController<
     // controller, and the last data reference is dropped.
     _disposed = true;
     _lastData = null;
+    // The completed tail future retains its value (`Ok(data)` carrying the
+    // last entity): dropping it is what actually releases that reference.
+    _tail = null;
   }
 
   Result<D?, AppFailure> _fail(AppFailure failure) {

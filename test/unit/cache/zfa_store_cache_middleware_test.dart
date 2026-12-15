@@ -665,5 +665,94 @@ void main() {
 
       expect(failures.single, isA<StateError>());
     });
+
+    test(
+      'cacheFirst evicts the least recently used entry, not the oldest stored',
+      () async {
+        final clock = _Clock(DateTime(2026));
+        var calls = 0;
+        final cache = ZfaStoreCacheMiddleware<String, String>(
+          policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+          decode: _okDecoder,
+          clock: clock.now,
+          maxEntries: 2,
+        );
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[cache],
+        );
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext ctx,
+        ) {
+          calls++;
+          return _handler('v')(input, ctx);
+        }
+
+        await pipeline.run('a', ZfaContext.root(), handler: handler);
+        await pipeline.run('b', ZfaContext.root(), handler: handler);
+        // A hit on 'a' makes it the most recently used entry.
+        await pipeline.run('a', ZfaContext.root(), handler: handler);
+        expect(calls, 2, reason: "the second read of 'a' is a cache hit");
+
+        // Overflow evicts 'b' (least recently used), never 'a'.
+        await pipeline.run('c', ZfaContext.root(), handler: handler);
+        expect(calls, 3);
+
+        await pipeline.run('a', ZfaContext.root(), handler: handler);
+        expect(
+          calls,
+          3,
+          reason: "a hit refreshed 'a', so it survived the eviction",
+        );
+        await pipeline.run('b', ZfaContext.root(), handler: handler);
+        expect(calls, 4, reason: "'b' was the LRU entry and was evicted");
+      },
+    );
+
+    test('clear drops a refresh that was in flight', () async {
+      final clock = _Clock(DateTime(2026));
+      final gate = Completer<void>();
+      var calls = 0;
+      final cache = ZfaStoreCacheMiddleware<String, String>(
+        policy: CachePolicy.staleWhileRevalidate(
+          maxAge: const Duration(seconds: 10),
+        ),
+        decode: _okDecoder,
+        clock: clock.now,
+      );
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[cache],
+      );
+
+      Future<Result<String, AppFailure>> handler(String input, ZfaContext ctx) {
+        calls++;
+        if (calls == 2) {
+          return gate.future.then(
+            (_) => Result<String, AppFailure>.ok('v2:$input'),
+          );
+        }
+        return _handler('v$calls')(input, ctx);
+      }
+
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      // Stale serve: the refresh starts and parks on the gate.
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      expect(calls, 2);
+
+      // Clearing while the refresh is in flight: its result must not
+      // re-populate the emptied cache when it lands.
+      cache.clear();
+      gate.complete();
+      await pumpEventQueue();
+
+      final after = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(after, Ok<String, AppFailure>('v3:a'));
+      expect(calls, 3, reason: 'the post-clear read reloads from the source');
+    });
   });
 }

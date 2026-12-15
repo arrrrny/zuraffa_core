@@ -59,8 +59,9 @@ class CancellationToken {
 
   /// Fires [onCancel] exactly once, immediately if already cancelled.
   ///
-  /// The returned future completes when cancellation reaches this token. It is
-  /// a single-subscription future, so it may be awaited only once.
+  /// The returned future completes when cancellation reaches this token. The
+  /// same future is shared by every read, and a Dart future may be awaited any
+  /// number of times.
   Future<void> get onCancel {
     if (_isCancelled) return Future<void>.value();
     // One completer per token, not one per read: a hot path that reads
