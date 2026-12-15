@@ -9079,5 +9079,11 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase>
   }
 
   @override
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) => _inner.watchQuery(query, debounce: debounce);
+
+  @override
   Future<void> dispose() => _inner.dispose();
 }
