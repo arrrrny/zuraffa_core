@@ -19,6 +19,8 @@ export 'src/durable/idempotency/zfa_idempotency_store.dart'
         ZfaIdempotencyStorage,
         ZfaIdempotencyStore,
         ZfaReplayPolicy;
+export 'src/durable/migration/zfa_schema_migration.dart'
+    show ZfaSchemaMigration, ZfaSchemaMigrationPlan;
 export 'src/durable/module/zfa_module.dart' show ZfaBootstrapBuilder, ZfaModule;
 export 'src/durable/reaction/zfa_wal_reaction_dead_letter.dart'
     show ZfaWalReactionDeadLetter;
