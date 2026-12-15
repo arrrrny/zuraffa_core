@@ -958,6 +958,34 @@ void main() {
       expect((await running).isOk, isTrue);
     });
 
+    test('joins a drain already started by resume', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+      final release = Completer<void>();
+      final started = Completer<void>();
+      final running = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          started.complete();
+          await release.future;
+          return _ok(input);
+        },
+      );
+
+      // resume() starts a drain with no completer of its own; drainAndClose
+      // must mint one and wait on it instead of starting a second drain.
+      bus.resume();
+      await started.future;
+
+      final closing = bus.drainAndClose(const Duration(seconds: 5));
+      await Future<void>.delayed(Duration.zero);
+      release.complete();
+
+      expect(await closing, ZfaDrainOutcome.drained);
+      expect((await running).isOk, isTrue);
+    });
+
     test('a pause mid-drain does not strand buffered callers', () async {
       final bus = ZfaReactionBus();
       bus.pause();

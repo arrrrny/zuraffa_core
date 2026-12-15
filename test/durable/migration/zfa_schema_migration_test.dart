@@ -67,7 +67,13 @@ void main() {
           _step(1, 2, (record) => record),
           _step(3, 4, (record) => record),
         ]),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('step 2 starts at 3 but step 1 ends at 2'),
+          ),
+        ),
       );
     });
 
@@ -126,6 +132,35 @@ void main() {
       expect(result.errorOrNull!.code, 'schema_migration_missing');
     });
 
+    test('refuses a record that sits between step boundaries', () {
+      // A step may span several versions (`1 -> 3` is legal), so a record
+      // stamped v2 has no step starting at its version even though the chain
+      // is contiguous between step endpoints.
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 3, _addField('c', 3)),
+      ]);
+      final result = plan.migrate(<String, Object?>{}, fromVersion: 2);
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull!.code, 'schema_migration_missing');
+      expect(
+        result.errorOrNull!.message,
+        contains('No migration step from schemaVersion 2'),
+      );
+      expect(result.valueOrNull, isNull);
+    });
+
+    test('a spanning step still migrates a record from its own version', () {
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 3, _addField('c', 3)),
+      ]);
+      final result = plan.migrate(<String, Object?>{'a': 1}, fromVersion: 1);
+      expect(result.valueOrNull, <String, Object?>{
+        'a': 1,
+        'c': 3,
+        'schemaVersion': 3,
+      });
+    });
+
     test('a throwing step fails typed and returns no partial record', () {
       final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
         _step(1, 2, _addField('b', 2)),
@@ -136,6 +171,7 @@ void main() {
       expect(result.isErr, isTrue);
       expect(result.errorOrNull, isA<StorageFailure>());
       expect(result.errorOrNull!.code, 'schema_migration_failed');
+      expect(result.errorOrNull!.message, contains('Migration 2 -> 3 failed'));
       expect(result.errorOrNull!.message, contains('bad payload 2'));
       expect(result.valueOrNull, isNull);
       // The caller's record is untouched: every step ran on a copy.
