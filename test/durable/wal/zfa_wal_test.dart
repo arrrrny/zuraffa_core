@@ -67,10 +67,11 @@ final class _PlainIntent
   final String id;
 }
 
-/// What a GENERATED `@ZorphyIntent` leaf looks like from the kernel's side: the
-/// `replaySafe` getter is there (zorphy emits it from the archetype's
-/// `@ZorphyIntent(replaySafe:)`), but the class implements no kernel interface —
-/// the emitter drops a declaration's `implements` clause (arrrrny/zorphy#864).
+/// What a PRE-#864 generated `@ZorphyIntent` leaf looks like from the kernel's
+/// side: the `replaySafe` getter is there (zorphy emits it from the archetype's
+/// `@ZorphyIntent(replaySafe:)`), but the class implements no kernel interface
+/// because the old emitter dropped a declaration's `implements` clause. The
+/// kernel reads the contract nominally now, so this legacy shape fails closed.
 final class _StructuralIntent
     with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
     implements ZorphyIntentBase {
@@ -843,14 +844,16 @@ void main() {
     });
 
     test(
-      'appendIntent reads the structural getter a generated leaf carries',
+      'appendIntent fails closed on a legacy leaf carrying only the getter',
       () async {
+        // Pre-#864 parts have the getter but cannot implement the kernel
+        // interface; the nominal read treats them as undeclared.
         final journal = ZfaWalJournal(InMemoryJournalStorage());
         final record = await journal.appendIntent(
           const _StructuralIntent('g'),
           encodeWire: _encodeStructural,
         );
-        expect(record.replaySafe, isTrue);
+        expect(record.replaySafe, isFalse);
       },
     );
 

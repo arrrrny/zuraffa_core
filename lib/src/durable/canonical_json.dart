@@ -21,6 +21,18 @@ import 'dart:convert';
 /// the WAL journal both call it, and `tool/check_invariants.dart` fails on a
 /// second copy.
 ///
+/// **Not the intent digest.** `zorphy_annotation` also ships a canonical
+/// encoder, [ZorphyIntentDigest] (`intent.dart`): it serializes
+/// `{'intentName': …, 'fields': …}` with sorted object keys and takes a
+/// **SHA-256 over the UTF-8 bytes**. It answers a different question and is
+/// deliberately not substituted here. The intent digest names one intent's
+/// *meaning* for in-process dedup and equality; this encoding names a
+/// *persisted record* and is pinned by a golden fixture, hashed with FNV-1a
+/// over UTF-16 code units. Swapping one for the other would fork every
+/// `taskId` and WAL `recordId` already on disk. Use
+/// [ZorphyIntentDigest.compute] for intent identity and this encoder for
+/// durable identity.
+///
 /// The rules, in full:
 ///
 /// - A **map** is encoded as an object whose entries are sorted by their
