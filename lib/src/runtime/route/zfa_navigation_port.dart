@@ -28,7 +28,17 @@ import 'zfa_route_state.dart';
 /// enforce cancellation, deadline and budget before it moves the router.
 abstract interface class ZfaNavigationPort {
   /// The route state the router is on now.
+  ///
+  /// For a multi-window host this is the focused window's state; [windowStates]
+  /// is every window's.
   ZfaRouteState get currentState;
+
+  /// Every open window's route state, in host order (zuraffa_core#346).
+  ///
+  /// A single-window host answers the one [currentState]; a desktop host
+  /// answers one entry per window, each carrying its own [ZfaRouteState.windowId]
+  /// / [ZfaRouteState.tabId] / [ZfaRouteState.profileId] scoping.
+  List<ZfaRouteState> get windowStates;
 
   /// Every route state the router moves to, as it moves.
   ///
@@ -69,6 +79,37 @@ abstract interface class ZfaNavigationPort {
     String name, {
     Map<String, String> pathParameters = const <String, String>{},
     Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  });
+
+  /// Navigates [name] inside one window/tab/profile scope (zuraffa_core#346).
+  ///
+  /// It is [goNamed] with an explicit target: the host routes the location into
+  /// [windowId] (opening it when it is not open), the [tabId] within it, and the
+  /// [profileId] whose session the window shows. The defaults name the focused
+  /// single-window target, so a host that ignores scoping behaves like
+  /// [goNamed]. Parameters stay wire-safe strings, exactly as on [goNamed].
+  Future<Result<void, AppFailure>> goNamedScoped(
+    String name, {
+    String windowId = 'main',
+    String? tabId,
+    String? profileId,
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  });
+
+  /// Handles an OS deep link / open-URL, cold start included
+  /// (zuraffa_core#346).
+  ///
+  /// This is the ingress a platform hands a URL to before any in-app route
+  /// exists: the host resolves [uri] to a named location (or an unknown-route
+  /// failure), opens or focuses the window/tab/profile it names, and publishes
+  /// the resulting [ZfaRouteState] with [ZfaRouteState.ingress] `deepLink` and
+  /// its [ZfaRouteState.sourceUri]. A refused or unresolvable link is an [Err]
+  /// carrying the typed [AppFailure], never a thrown platform exception.
+  Future<Result<void, AppFailure>> openDeepLink(
+    Uri uri, {
     required ZfaContext context,
   });
 

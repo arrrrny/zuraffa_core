@@ -23,6 +23,32 @@ void main() {
       expect(violation!.path, '/partialOutput/1/1');
       expect(violation.reason, contains('Uri'));
     });
+
+    test('the root of an implicit path is /', () {
+      final violation = zfaJsonValueViolation(DateTime(2026));
+
+      expect(violation, isNotNull);
+      expect(violation!.path, '/');
+    });
+
+    test('zfaIsJsonValue reports a root violation at /', () {
+      expect(zfaIsJsonValue(DateTime(2026)), isFalse);
+      expect(zfaIsJsonValue(<Object?>[DateTime(2026)]), isFalse);
+    });
+
+    test('a non-finite number names itself as non-finite', () {
+      final violation = zfaJsonValueViolation(double.nan);
+
+      expect(violation, isNotNull);
+      expect(violation!.reason, contains('non-finite'));
+    });
+  });
+
+  group('edge values', () {
+    test('null is a JSON value', () {
+      expect(zfaIsJsonValue(null), isTrue);
+      expect(zfaJsonValueViolation(null), isNull);
+    });
   });
 
   group('cycle guard', () {
@@ -56,6 +82,12 @@ void main() {
 
       expect(zfaIsJsonValue(<Object?>[shared, shared]), isTrue);
     });
+
+    test('accepts a shared but acyclic map', () {
+      final shared = <String, Object?>{'a': 1};
+
+      expect(zfaIsJsonValue(<Object?>[shared, shared]), isTrue);
+    });
   });
 
   group('depth guard', () {
@@ -83,6 +115,19 @@ void main() {
           ),
         ),
       );
+    });
+
+    Object? nestedMap(int levels) {
+      Object? value = 'leaf';
+      for (var i = 0; i < levels; i++) {
+        value = <String, Object?>{'k': value};
+      }
+      return value;
+    }
+
+    test('accepts and rejects nested maps at the same bound', () {
+      expect(zfaIsJsonValue(nestedMap(64)), isTrue);
+      expect(zfaIsJsonValue(nestedMap(65)), isFalse);
     });
   });
 }

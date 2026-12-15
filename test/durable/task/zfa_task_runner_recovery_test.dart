@@ -1084,6 +1084,88 @@ void main() {
       expect(runner.inFlightTaskCount, 0);
     });
   });
+
+  group('ZfaTaskRunner.drainAndClose', () {
+    test('an idle runner drains at once and refuses new work', () async {
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      expect(
+        await runner.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+      expect(
+        () => runner.runOrResume(
+          _task(
+            'closed',
+            body: (runtime) async => Result<Object?, AppFailure>.ok(1),
+          ),
+          ZfaContext.root(),
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('waits for an in-flight task before answering drained', () async {
+      final release = Completer<void>();
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final run = runner.runOrResume(
+        _task(
+          'slow',
+          body: (runtime) async {
+            await release.future;
+            return Result<Object?, AppFailure>.ok(1);
+          },
+        ),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(runner.inFlightTaskCount, 1);
+
+      var drained = false;
+      final drain = runner.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(drained, isFalse, reason: 'the in-flight task has not finished');
+
+      release.complete();
+      await run;
+      expect(await drain, ZfaDrainOutcome.drained);
+    });
+
+    test('a task outliving the budget times out', () async {
+      final release = Completer<void>();
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final run = runner.runOrResume(
+        _task(
+          'very-slow',
+          body: (runtime) async {
+            await release.future;
+            return Result<Object?, AppFailure>.ok(1);
+          },
+        ),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        await runner.drainAndClose(const Duration(milliseconds: 10)),
+        ZfaDrainOutcome.timedOut,
+      );
+      release.complete();
+      await run;
+    });
+  });
 }
 
 final class _FailingDurable extends ZfaDurableUseCase<_Intent, int> {

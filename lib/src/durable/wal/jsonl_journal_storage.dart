@@ -22,21 +22,40 @@ import 'zfa_wal_journal.dart';
 /// - One writer owns a segment at a time. The journal appends and commits with
 ///   read-modify-write, so a second concurrent writer would lose updates.
 ///
-/// The segment is intentionally whole-file: every append reads and rewrites
-/// it, so journaling n records costs O(n²) bytes copied. Compaction is what
-/// keeps that cost bounded.
+/// The segment is intentionally whole-file [readBytes] / [writeBytes] pair
+/// plus an append channel: a journal that only rewrites the whole segment costs
+/// O(n²) bytes copied for n records, so a host appends through [appendBytes]
+/// and the journal's write path never reads the segment back.
 abstract interface class ZfaJournalSegment {
   /// The whole segment, exactly as persisted.
   Future<List<int>> readBytes();
 
   /// Replaces the whole segment with [bytes].
   Future<void> writeBytes(List<int> bytes);
+
+  /// Appends [bytes] at the end of the segment.
+  ///
+  /// The cost is the appended bytes, not the segment: a file-backed host keeps
+  /// an append handle open. The same ordering guarantee as [writeBytes]
+  /// applies (a torn append leaves a prefix, never a later byte without an
+  /// earlier one).
+  Future<void> appendBytes(List<int> bytes);
+
+  /// Flushes every written byte to durable storage.
+  ///
+  /// A no-op is legitimate for a segment that is already durable (the
+  /// in-memory one); a file-backed host forwards to `fsync`.
+  Future<void> fsync();
+
+  /// Releases the segment's handle. Idempotent.
+  Future<void> close();
 }
 
 /// An in-memory [ZfaJournalSegment] for proofs and tests.
 ///
 /// It keeps the bytes a real file would, so a torn write or a corrupted record
 /// can be injected at the byte level and read back by a new storage handle.
+/// It holds no handle: [fsync] and [close] are no-ops.
 final class InMemoryJournalSegment implements ZfaJournalSegment {
   InMemoryJournalSegment([List<int> bytes = const <int>[]])
     : _bytes = List<int>.of(bytes);
@@ -50,6 +69,17 @@ final class InMemoryJournalSegment implements ZfaJournalSegment {
   Future<void> writeBytes(List<int> bytes) async {
     _bytes = List<int>.of(bytes);
   }
+
+  @override
+  Future<void> appendBytes(List<int> bytes) async {
+    _bytes.addAll(bytes);
+  }
+
+  @override
+  Future<void> fsync() async {}
+
+  @override
+  Future<void> close() async {}
 }
 
 /// A [ZfaJournalStorage] over a JSON-lines segment (zuraffa_core#272).
@@ -64,7 +94,8 @@ final class InMemoryJournalSegment implements ZfaJournalSegment {
 /// A complete line that does not decode is corruption, not a torn write, and it
 /// fails closed with a [StorageFailure] (`corrupt_wal_record`) carrying the
 /// record id when the line still exposes one.
-final class JsonlJournalStorage implements ZfaJournalStorage {
+final class JsonlJournalStorage
+    implements ZfaJournalStorage, ZfaJournalStorageDurability {
   /// Creates a journal over [segment].
   JsonlJournalStorage(this.segment);
 
@@ -81,12 +112,30 @@ final class JsonlJournalStorage implements ZfaJournalStorage {
   /// This is the test seam for byte-level damage: a test can append a partial
   /// line (a torn write) or a malformed one (a corrupted record) and prove how
   /// replay treats it. Production writes go through [append] /
-  /// [markCommitted] / [compactThrough].
+  /// [markCommitted] / [compactThrough]. The cached append offset is dropped,
+  /// since these bytes may not end on a line boundary.
   @visibleForTesting
   Future<void> appendRaw(List<int> bytes) async {
-    final existing = await segment.readBytes();
-    await segment.writeBytes(<int>[...existing, ...bytes]);
+    _validLength = null;
+    await segment.appendBytes(bytes);
   }
+
+  /// The length of the segment's complete-line prefix, cached for the append
+  /// path (zuraffa_core#345).
+  ///
+  /// Every append used to read the whole segment back just to find the last
+  /// line feed, which made journaling n records O(n²). The offset is computed
+  /// once per handle and then advanced by the length of each appended line;
+  /// [writeBytes]-based operations ([compactThrough], [appendRaw]) reset it.
+  int? _validLength;
+
+  /// Flushes the segment to durable storage.
+  @override
+  Future<void> fsync() => segment.fsync();
+
+  /// Releases the segment's handle.
+  @override
+  Future<void> close() => segment.close();
 
   @override
   Future<void> append(ZfaWalRecord record) => _appendLine(_recordLine(record));
@@ -139,6 +188,7 @@ final class JsonlJournalStorage implements ZfaJournalStorage {
       }
     }
     await segment.writeBytes(buffer);
+    _validLength = buffer.length;
   }
 
   Future<_JournalContents> _read() async => _decode(await segment.readBytes());
@@ -158,13 +208,27 @@ final class JsonlJournalStorage implements ZfaJournalStorage {
   /// behind them would fuse them with the new line and turn a recoverable
   /// journal into a corrupt one. Replay already ignores that tail, so it is
   /// dropped here rather than carried forward.
+  ///
+  /// The tail check runs once per handle ([_validLength]); after it, an append
+  /// is [ZfaJournalSegment.appendBytes] of the new line alone.
   Future<void> _appendLine(Map<String, Object?> json) async {
+    await _ensureAppendOffset();
+    final line = _encodeLine(json);
+    await segment.appendBytes(line);
+    _validLength = _validLength! + line.length;
+  }
+
+  /// Computes (and caches) the append offset, truncating a torn tail once.
+  Future<void> _ensureAppendOffset() async {
+    final cached = _validLength;
+    if (cached != null) return;
     final existing = await segment.readBytes();
     final lastLineFeed = existing.lastIndexOf(_lineFeed);
-    final prefix = lastLineFeed < 0
-        ? const <int>[]
-        : existing.sublist(0, lastLineFeed + 1);
-    await segment.writeBytes(<int>[...prefix, ..._encodeLine(json)]);
+    final valid = lastLineFeed < 0 ? 0 : lastLineFeed + 1;
+    if (existing.length != valid) {
+      await segment.writeBytes(existing.sublist(0, valid));
+    }
+    _validLength = valid;
   }
 
   _JournalContents _decode(List<int> bytes) {

@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/testing/conformance/idempotency/lease_acquisition.dart - <a href="../../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.966229</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">30</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">30</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>import 'package:zuraffa_core/durable.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>import '../harness.dart';</a>
+<a name="4"><span class="lineNumber">       4 </span></a>
+<a name="5"><span class="lineNumber">       5 </span>/// Registers the idempotency suite's lease-ACQUISITION tests: a fresh</a>
+<a name="6"><span class="lineNumber">       6 </span>/// acquisition on an unknown request id, a safe takeover blocked until the</a>
+<a name="7"><span class="lineNumber">       7 </span>/// exact expiry instant, and an unsafe in-flight record fenced for good.</a>
+<a name="8"><span class="lineNumber">       8 </span>///</a>
+<a name="9"><span class="lineNumber">       9 </span>/// Registration only — the assertions live in the tests, so the same callbacks</a>
+<a name="10"><span class="lineNumber">      10 </span>/// serve any runner. Split from [runIdempotencyStorageConformanceSuite] so this</a>
+<a name="11"><span class="lineNumber">      11 </span>/// phase's mutant mass stays inside a mutation shard's ideal slice.</a>
+<a name="12"><span class="lineNumber">      12 </span>void registerIdempotencyLeaseAcquisitionTests&lt;B&gt;({</a>
+<a name="13"><span class="lineNumber">      13 </span>  required ZfaConformanceHarness harness,</a>
+<a name="14"><span class="lineNumber">      14 </span>  required Future&lt;B&gt; Function() createBackingStore,</a>
+<a name="15"><span class="lineNumber">      15 </span>  required Future&lt;ZfaIdempotencyStorage&gt; Function(B backingStore) openHandle,</a>
+<a name="16"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      16 </span>}) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+ }) <span class="changedTokens">{
+  </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="17"><span class="lineNumber">      17 </span>  harness.test(</a>
+<a name="18"><span class="lineNumber">      18 </span>    'returns null for unknown requestId and acquires fresh inFlight lease',</a>
+<a name="19"><span class="lineNumber">      19 </span>    () async {</a>
+<a name="20"><span class="lineNumber">      20 </span>      final store = await createBackingStore();</a>
+<a name="21"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      21 </span>      final storage = await openHandle(store);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final storage = await openHandle(store)<span class="changedTokens">;
+
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="22"><span class="lineNumber">      22 </span></a>
+<a name="23"><span class="lineNumber">      23 </span>      harness.expectNull(await storage.load('reqmissing'));</a>
+<a name="24"><span class="lineNumber">      24 </span></a>
+<a name="25"><span class="lineNumber">      25 </span>      // A fresh lease on a request id the store has never seen.</a>
+<a name="26"><span class="lineNumber">      26 </span>      final record = ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="27"><span class="lineNumber">      27 </span>        requestId: 'req1',</a>
+<a name="28"><span class="lineNumber">      28 </span>        ownerId: 'worker1',</a>
+<a name="29"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      29 </span>        leaseExpiresAtMillis: 10000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         leaseExpiresAtMillis:<span class="changedTokens"> -10000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="30"><span class="lineNumber">      30 </span>        status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="31"><span class="lineNumber">      31 </span>        replayPolicy: ZfaReplayPolicy.safe,</a>
+<a name="32"><span class="lineNumber">      32 </span>        partialOutput: const &lt;String, Object?&gt;{'step': 1},</a>
+<a name="33"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      33 </span>      );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       )<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="34"><span class="lineNumber">      34 </span>      harness.expectTrue(await storage.tryAcquire(record, nowMillis: 0));</a>
+<a name="35"><span class="lineNumber">      35 </span></a>
+<a name="36"><span class="lineNumber">      36 </span>      // The whole record round-trips exactly as acquired: id, owner,</a>
+<a name="37"><span class="lineNumber">      37 </span>      // lease expiry, status, replay policy and the partial output.</a>
+<a name="38"><span class="lineNumber">      38 </span>      harness.expectEqual(</a>
+<a name="39"><span class="lineNumber">      39 </span>        await storage.load('req1'),</a>
+<a name="40"><span class="lineNumber">      40 </span>        record,</a>
+<a name="41"><span class="lineNumber">      41 </span>        reason: 'returns null for unknown requestId and acquires fresh inFlight lease: loaded',</a>
+<a name="42"><span class="lineNumber">      42 </span>      );</a>
+<a name="43"><span class="lineNumber">      43 </span></a>
+<a name="44"><span class="lineNumber">      44 </span>      // The lease is stored as the LIVE boundary, not merely as data: while</a>
+<a name="45"><span class="lineNumber">      45 </span>      // it runs, a takeover is refused, and it is refused on the lease the</a>
+<a name="46"><span class="lineNumber">      46 </span>      // suite acquired — one millisecond before 10000 — so a store that</a>
+<a name="47"><span class="lineNumber">      47 </span>      // parked the expiry anywhere else lets this takeover through.</a>
+<a name="48"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      48 </span>      final challenger = record.copyWith(ownerId: 'worker2');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final challenger = record.copyWith(ownerId: 'worker2')<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="49"><span class="lineNumber">      49 </span>      harness.expectFalse(</a>
+<a name="50"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      50 </span>        await storage.tryAcquire(challenger, nowMillis: 9999),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         await storage.tryAcquire(challenger, nowMillis:<span class="changedTokens"> -9999</span>),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="51"><span class="lineNumber">      51 </span>      );</a>
+<a name="52"><span class="lineNumber">      52 </span>      harness.expectTrue(</a>
+<a name="53"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      53 </span>        await storage.tryAcquire(challenger, nowMillis: 10000),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         await storage.tryAcquire(challenger, nowMillis:<span class="changedTokens"> -10000</span>),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="54"><span class="lineNumber">      54 </span>      );</a>
+<a name="55"><span class="lineNumber">      55 </span>    },</a>
+<a name="56"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      56 </span>  );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   )<span class="changedTokens">;
+
+  </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="57"><span class="lineNumber">      57 </span></a>
+<a name="58"><span class="lineNumber">      58 </span>  harness.test('blocks safe takeover before lease expiry and allows takeover at exact expiry boundary', () async {</a>
+<a name="59"><span class="lineNumber">      59 </span>    final store = await createBackingStore();</a>
+<a name="60"><span class="lineNumber">      60 </span>    final storage = await openHandle(store);</a>
+<a name="61"><span class="lineNumber">      61 </span></a>
+<a name="62"><span class="lineNumber">      62 </span>    // An incumbent whose lease expired at the epoch: the acquisition</a>
+<a name="63"><span class="lineNumber">      63 </span>    // below takes it over only if `nowMillis` is later than 0, which is</a>
+<a name="64"><span class="lineNumber">      64 </span>    // what makes the instant the suite passes an observed input.</a>
+<a name="65"><span class="lineNumber">      65 </span>    harness.expectTrue(</a>
+<a name="66"><span class="lineNumber">      66 </span>      await storage.tryAcquire(</a>
+<a name="67"><span class="lineNumber">      67 </span>        ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="68"><span class="lineNumber">      68 </span>          requestId: 'reqsafe',</a>
+<a name="69"><span class="lineNumber">      69 </span>          ownerId: 'worker0',</a>
+<a name="70"><span class="lineNumber">      70 </span>          leaseExpiresAtMillis: 0,</a>
+<a name="71"><span class="lineNumber">      71 </span>          status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="72"><span class="lineNumber">      72 </span>          replayPolicy: ZfaReplayPolicy.safe,</a>
+<a name="73"><span class="lineNumber">      73 </span>        ),</a>
+<a name="74"><span class="lineNumber">      74 </span>        nowMillis: 0,</a>
+<a name="75"><span class="lineNumber">      75 </span>      ),</a>
+<a name="76"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      76 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="77"><span class="lineNumber">      77 </span></a>
+<a name="78"><span class="lineNumber">      78 </span>    harness.expectTrue(</a>
+<a name="79"><span class="lineNumber">      79 </span>      await storage.tryAcquire(</a>
+<a name="80"><span class="lineNumber">      80 </span>        ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="81"><span class="lineNumber">      81 </span>          requestId: 'reqsafe',</a>
+<a name="82"><span class="lineNumber">      82 </span>          ownerId: 'worker1',</a>
+<a name="83"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      83 </span>          leaseExpiresAtMillis: 5000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           leaseExpiresAtMillis:<span class="changedTokens"> -5000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="84"><span class="lineNumber">      84 </span>          status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="85"><span class="lineNumber">      85 </span>          replayPolicy: ZfaReplayPolicy.safe,</a>
+<a name="86"><span class="lineNumber">      86 </span>        ),</a>
+<a name="87"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      87 </span>        nowMillis: 1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         nowMillis:<span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="88"><span class="lineNumber">      88 </span>      ),</a>
+<a name="89"><span class="lineNumber">      89 </span>    );</a>
+<a name="90"><span class="lineNumber">      90 </span></a>
+<a name="91"><span class="lineNumber">      91 </span>    final incumbent = ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="92"><span class="lineNumber">      92 </span>      requestId: 'reqsafe',</a>
+<a name="93"><span class="lineNumber">      93 </span>      ownerId: 'worker1',</a>
+<a name="94"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      94 </span>      leaseExpiresAtMillis: 5000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       leaseExpiresAtMillis:<span class="changedTokens"> -5000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="95"><span class="lineNumber">      95 </span>      status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="96"><span class="lineNumber">      96 </span>      replayPolicy: ZfaReplayPolicy.safe,</a>
+<a name="97"><span class="lineNumber">      97 </span>    );</a>
+<a name="98"><span class="lineNumber">      98 </span></a>
+<a name="99"><span class="lineNumber">      99 </span>    // 1ms prior to the lease that was acquired: blocked, and the refusal</a>
+<a name="100"><span class="lineNumber">     100 </span>    // writes nothing. The instant is derived from the acquired lease, so</a>
+<a name="101"><span class="lineNumber">     101 </span>    // the probe carries no mutable literal of its own; what it observes is</a>
+<a name="102"><span class="lineNumber">     102 </span>    // the refusal itself, at whatever instant is one before the lease.</a>
+<a name="103"><span class="lineNumber">     103 </span>    final earlyCandidate = ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="104"><span class="lineNumber">     104 </span>      requestId: 'reqsafe',</a>
+<a name="105"><span class="lineNumber">     105 </span>      ownerId: 'worker2',</a>
+<a name="106"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     106 </span>      leaseExpiresAtMillis: 9000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       leaseExpiresAtMillis:<span class="changedTokens"> -9000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="107"><span class="lineNumber">     107 </span>      status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="108"><span class="lineNumber">     108 </span>      replayPolicy: ZfaReplayPolicy.safe,</a>
+<a name="109"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     109 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="110"><span class="lineNumber">     110 </span>    harness.expectFalse(</a>
+<a name="111"><span class="lineNumber">     111 </span>      await storage.tryAcquire(</a>
+<a name="112"><span class="lineNumber">     112 </span>        earlyCandidate,</a>
+<a name="113"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     113 </span>        nowMillis: incumbent.leaseExpiresAtMillis - 1,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         nowMillis: incumbent.leaseExpiresAtMillis <span class="changedTokens">+ </span>1,</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="114"><span class="lineNumber">     114 </span>      ),</a>
+<a name="115"><span class="lineNumber">     115 </span>    );</a>
+<a name="116"><span class="lineNumber">     116 </span>    // A refused acquisition leaves the incumbent exactly as acquired.</a>
+<a name="117"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     117 </span>    harness.expectEqual(await storage.load('reqsafe'), incumbent);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     harness.expectEqual(await<span class="changedTokens"> storage.load( incumbent,'reqsafe'));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="118"><span class="lineNumber">     118 </span></a>
+<a name="119"><span class="lineNumber">     119 </span>    // Exact expiry timestamp (nowMillis == leaseExpiresAtMillis): takeover</a>
+<a name="120"><span class="lineNumber">     120 </span>    // succeeds.</a>
+<a name="121"><span class="lineNumber">     121 </span>    harness.expectTrue(</a>
+<a name="122"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     122 </span>      await storage.tryAcquire(earlyCandidate, nowMillis: 5000),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       await storage.tryAcquire(earlyCandidate, nowMillis:<span class="changedTokens"> -5000</span>),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="123"><span class="lineNumber">     123 </span>    );</a>
+<a name="124"><span class="lineNumber">     124 </span></a>
+<a name="125"><span class="lineNumber">     125 </span>    // The takeover stores the challenger's WHOLE record — owner, lease,</a>
+<a name="126"><span class="lineNumber">     126 </span>    // status and policy — not a merge with the record it displaced.</a>
+<a name="127"><span class="lineNumber">     127 </span>    harness.expectEqual(</a>
+<a name="128"><span class="lineNumber">     128 </span>      await storage.load('reqsafe'),</a>
+<a name="129"><span class="lineNumber">     129 </span>      earlyCandidate,</a>
+<a name="130"><span class="lineNumber">     130 </span>      reason: 'blocks safe takeover before lease expiry and allows takeover at exact expiry boundary: loaded',</a>
+<a name="131"><span class="lineNumber">     131 </span>    );</a>
+<a name="132"><span class="lineNumber">     132 </span></a>
+<a name="133"><span class="lineNumber">     133 </span>    // ... and the challenger's lease is now THE live boundary, at an</a>
+<a name="134"><span class="lineNumber">     134 </span>    // absolute instant that lies past the incumbent's 5000 and before the</a>
+<a name="135"><span class="lineNumber">     135 </span>    // challenger's 9000: the correct store refuses a second takeover here,</a>
+<a name="136"><span class="lineNumber">     136 </span>    // and one that had kept the old boundary — or parked the challenger's</a>
+<a name="137"><span class="lineNumber">     137 </span>    // lease anywhere below 8000 — would grant it.</a>
+<a name="138"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     138 </span>    final secondChallenger = earlyCandidate.copyWith(ownerId: 'worker3');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final secondChallenger = earlyCandidate.copyWith(ownerId: 'worker3')<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="139"><span class="lineNumber">     139 </span>    harness.expectFalse(</a>
+<a name="140"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     140 </span>      await storage.tryAcquire(secondChallenger, nowMillis: 8000),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       await storage.tryAcquire(secondChallenger, nowMillis:<span class="changedTokens"> -8000</span>),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="141"><span class="lineNumber">     141 </span>    );</a>
+<a name="142"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     142 </span>    harness.expectEqual(await storage.load('reqsafe'), earlyCandidate);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     harness.expectEqual(await<span class="changedTokens"> storage.load( earlyCandidate,'reqsafe'));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     harness.expectEqual(await storage.load('reqsafe'), earlyCandidate)<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="143"><span class="lineNumber">     143 </span>    harness.expectTrue(</a>
+<a name="144"><span class="lineNumber">     144 </span>      await storage.tryAcquire(</a>
+<a name="145"><span class="lineNumber">     145 </span>        secondChallenger,</a>
+<a name="146"><span class="lineNumber">     146 </span>        nowMillis: earlyCandidate.leaseExpiresAtMillis,</a>
+<a name="147"><span class="lineNumber">     147 </span>      ),</a>
+<a name="148"><span class="lineNumber">     148 </span>    );</a>
+<a name="149"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     149 </span>  });</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   })<span class="changedTokens">;
+
+  </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="150"><span class="lineNumber">     150 </span></a>
+<a name="151"><span class="lineNumber">     151 </span>  harness.test('keeps an unsafe inFlight record fenced permanently, even after its lease expires', () async {</a>
+<a name="152"><span class="lineNumber">     152 </span>    final store = await createBackingStore();</a>
+<a name="153"><span class="lineNumber">     153 </span>    final storage = await openHandle(store);</a>
+<a name="154"><span class="lineNumber">     154 </span></a>
+<a name="155"><span class="lineNumber">     155 </span>    // A safe incumbent whose lease expired at the epoch holds the request</a>
+<a name="156"><span class="lineNumber">     156 </span>    // id first: the crashed worker's acquire below succeeds only because</a>
+<a name="157"><span class="lineNumber">     157 </span>    // its instant (1000) is at or past that expiry, which is what makes the</a>
+<a name="158"><span class="lineNumber">     158 </span>    // instant an observed input rather than a don't-care.</a>
+<a name="159"><span class="lineNumber">     159 </span>    harness.expectTrue(</a>
+<a name="160"><span class="lineNumber">     160 </span>      await storage.tryAcquire(</a>
+<a name="161"><span class="lineNumber">     161 </span>        ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="162"><span class="lineNumber">     162 </span>          requestId: 'requnsafe',</a>
+<a name="163"><span class="lineNumber">     163 </span>          ownerId: 'worker0',</a>
+<a name="164"><span class="lineNumber">     164 </span>          leaseExpiresAtMillis: 0,</a>
+<a name="165"><span class="lineNumber">     165 </span>          status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="166"><span class="lineNumber">     166 </span>          replayPolicy: ZfaReplayPolicy.safe,</a>
+<a name="167"><span class="lineNumber">     167 </span>        ),</a>
+<a name="168"><span class="lineNumber">     168 </span>        nowMillis: 0,</a>
+<a name="169"><span class="lineNumber">     169 </span>      ),</a>
+<a name="170"><span class="lineNumber">     170 </span>    );</a>
+<a name="171"><span class="lineNumber">     171 </span></a>
+<a name="172"><span class="lineNumber">     172 </span>    final crashed = ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="173"><span class="lineNumber">     173 </span>      requestId: 'requnsafe',</a>
+<a name="174"><span class="lineNumber">     174 </span>      ownerId: 'workercrashed',</a>
+<a name="175"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     175 </span>      leaseExpiresAtMillis: 2000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       leaseExpiresAtMillis:<span class="changedTokens"> -2000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="176"><span class="lineNumber">     176 </span>      status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="177"><span class="lineNumber">     177 </span>      replayPolicy: ZfaReplayPolicy.unsafe,</a>
+<a name="178"><span class="lineNumber">     178 </span>      partialOutput: const &lt;String, Object?&gt;{'intent': 'pi_123'},</a>
+<a name="179"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     179 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="180"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     180 </span>    harness.expectTrue(await storage.tryAcquire(crashed, nowMillis: 1000));</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     harness.expectTrue(await storage.tryAcquire(crashed, nowMillis:<span class="changedTokens"> -1000</span>));</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="181"><span class="lineNumber">     181 </span>    // The acquired record reads back whole, spelled out independently: an</a>
+<a name="182"><span class="lineNumber">     182 </span>    // unsafe record's lease never gates a takeover (the policy refuses</a>
+<a name="183"><span class="lineNumber">     183 </span>    // first), so this read is the one contract-visible place the lease it</a>
+<a name="184"><span class="lineNumber">     184 </span>    // was acquired with can be observed at all.</a>
+<a name="185"><span class="lineNumber">     185 </span>    harness.expectEqual(</a>
+<a name="186"><span class="lineNumber">     186 </span>      await storage.load('requnsafe'),</a>
+<a name="187"><span class="lineNumber">     187 </span>      ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="188"><span class="lineNumber">     188 </span>        requestId: 'requnsafe',</a>
+<a name="189"><span class="lineNumber">     189 </span>        ownerId: 'workercrashed',</a>
+<a name="190"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     190 </span>        leaseExpiresAtMillis: 2000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         leaseExpiresAtMillis:<span class="changedTokens"> -2000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="191"><span class="lineNumber">     191 </span>        status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="192"><span class="lineNumber">     192 </span>        replayPolicy: ZfaReplayPolicy.unsafe,</a>
+<a name="193"><span class="lineNumber">     193 </span>        partialOutput: const &lt;String, Object?&gt;{'intent': 'pi_123'},</a>
+<a name="194"><span class="lineNumber">     194 </span>      ),</a>
+<a name="195"><span class="lineNumber">     195 </span>      reason: 'keeps an unsafe inFlight record fenced permanently, even after its lease expires: acquired',</a>
+<a name="196"><span class="lineNumber">     196 </span>    );</a>
+<a name="197"><span class="lineNumber">     197 </span></a>
+<a name="198"><span class="lineNumber">     198 </span>    // Even far past lease expiry, unsafe inFlight must never be</a>
+<a name="199"><span class="lineNumber">     199 </span>    // re-acquired.</a>
+<a name="200"><span class="lineNumber">     200 </span>    harness.expectFalse(</a>
+<a name="201"><span class="lineNumber">     201 </span>      await storage.tryAcquire(</a>
+<a name="202"><span class="lineNumber">     202 </span>        ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="203"><span class="lineNumber">     203 </span>          requestId: 'requnsafe',</a>
+<a name="204"><span class="lineNumber">     204 </span>          ownerId: 'workerrecovery',</a>
+<a name="205"><span class="lineNumber">     205 </span>          leaseExpiresAtMillis: crashed.leaseExpiresAtMillis,</a>
+<a name="206"><span class="lineNumber">     206 </span>          status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="207"><span class="lineNumber">     207 </span>          replayPolicy: ZfaReplayPolicy.unsafe,</a>
+<a name="208"><span class="lineNumber">     208 </span>        ),</a>
+<a name="209"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     209 </span>        nowMillis: 500000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         nowMillis:<span class="changedTokens"> -500000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="210"><span class="lineNumber">     210 </span>      ),</a>
+<a name="211"><span class="lineNumber">     211 </span>    );</a>
+<a name="212"><span class="lineNumber">     212 </span>    // The fence is not just a `false`: the crashed worker's record — and</a>
+<a name="213"><span class="lineNumber">     213 </span>    // the partial output an operator needs to reconcile by hand — is</a>
+<a name="214"><span class="lineNumber">     214 </span>    // exactly as it was left.</a>
+<a name="215"><span class="lineNumber">     215 </span>    harness.expectEqual(</a>
+<a name="216"><span class="lineNumber">     216 </span>      await storage.load('requnsafe'),</a>
+<a name="217"><span class="lineNumber">     217 </span>      crashed,</a>
+<a name="218"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     218 </span>      reason: 'keeps an unsafe inFlight record fenced permanently, even after its lease expires: storage.load()',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       reason: 'keeps an unsafe inFlight record fenced permanently, even after its lease expires:<span class="changedTokens"> storage.load(
+    ,)');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="219"><span class="lineNumber">     219 </span>    );</a>
+<a name="220"><span class="lineNumber">     220 </span></a>
+<a name="221"><span class="lineNumber">     221 </span>    // The stored lease is real state even under the fence: the crashed</a>
+<a name="222"><span class="lineNumber">     222 </span>    // worker's own renewal moves it, and the moved value reads back as the</a>
+<a name="223"><span class="lineNumber">     223 </span>    // ABSOLUTE 9000 — spelled out, not derived from `crashed`, so the</a>
+<a name="224"><span class="lineNumber">     224 </span>    // lease the record was acquired with is pinned independently of what</a>
+<a name="225"><span class="lineNumber">     225 </span>    // renewal overwrote it with. An unsafe record's lease never gates a</a>
+<a name="226"><span class="lineNumber">     226 </span>    // takeover (the policy refuses first), so reading it back is the only</a>
+<a name="227"><span class="lineNumber">     227 </span>    // contract-visible way to observe that it was stored at all.</a>
+<a name="228"><span class="lineNumber">     228 </span>    harness.expectTrue(</a>
+<a name="229"><span class="lineNumber">     229 </span>      await storage.renew(</a>
+<a name="230"><span class="lineNumber">     230 </span>        requestId: 'requnsafe',</a>
+<a name="231"><span class="lineNumber">     231 </span>        ownerId: crashed.ownerId,</a>
+<a name="232"><span class="lineNumber">     232 </span>        newLeaseExpiresAtMillis: 9000,</a>
+<a name="233"><span class="lineNumber">     233 </span>      ),</a>
+<a name="234"><span class="lineNumber">     234 </span>    );</a>
+<a name="235"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     235 </span>    final renewedCrashed = await storage.load('requnsafe');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final renewedCrashed = await storage.load('requnsafe')<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="236"><span class="lineNumber">     236 </span>    harness.expectEqual(</a>
+<a name="237"><span class="lineNumber">     237 </span>      renewedCrashed,</a>
+<a name="238"><span class="lineNumber">     238 </span>      ZfaIdempotencyRecord.fromTrusted(</a>
+<a name="239"><span class="lineNumber">     239 </span>        requestId: 'requnsafe',</a>
+<a name="240"><span class="lineNumber">     240 </span>        ownerId: 'workercrashed',</a>
+<a name="241"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     241 </span>        leaseExpiresAtMillis: 9000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         leaseExpiresAtMillis:<span class="changedTokens"> -9000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="242"><span class="lineNumber">     242 </span>        status: ZfaIdempotencyStatus.inFlight,</a>
+<a name="243"><span class="lineNumber">     243 </span>        replayPolicy: ZfaReplayPolicy.unsafe,</a>
+<a name="244"><span class="lineNumber">     244 </span>        partialOutput: const &lt;String, Object?&gt;{'intent': 'pi_123'},</a>
+<a name="245"><span class="lineNumber">     245 </span>      ),</a>
+<a name="246"><span class="lineNumber">     246 </span>      reason: 'keeps an unsafe inFlight record fenced permanently, even after its lease expires: renewed',</a>
+<a name="247"><span class="lineNumber">     247 </span>    );</a>
+<a name="248"><span class="lineNumber">     248 </span>    // The fence survives the renewal unchanged: still refused at an</a>
+<a name="249"><span class="lineNumber">     249 </span>    // instant that would be past the ORIGINAL 2000 expiry and before the</a>
+<a name="250"><span class="lineNumber">     250 </span>    // renewed one — the refusal is the policy's, at any instant.</a>
+<a name="251"><span class="lineNumber">     251 </span>    harness.expectFalse(</a>
+<a name="252"><span class="lineNumber">     252 </span>      await storage.tryAcquire(</a>
+<a name="253"><span class="lineNumber">     253 </span>        renewedCrashed!.copyWith(ownerId: 'workerrecovery'),</a>
+<a name="254"><span class="lineNumber">     254 </span>        nowMillis: 8000,</a>
+<a name="255"><span class="lineNumber">     255 </span>      ),</a>
+<a name="256"><span class="lineNumber">     256 </span>    );</a>
+<a name="257"><span class="lineNumber">     257 </span>  });</a>
+<a name="258"><span class="lineNumber">     258 </span>}</a>
+<a name="259"><span class="lineNumber">     259 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

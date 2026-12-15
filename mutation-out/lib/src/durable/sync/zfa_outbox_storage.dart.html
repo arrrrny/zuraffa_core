@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/durable/sync/zfa_outbox_storage.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.994547</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">25</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">25</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>part of 'zfa_sync_outbox.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>/// Persistence contract for pending entity mutations awaiting sync.</a>
+<a name="4"><span class="lineNumber">       4 </span>///</a>
+<a name="5"><span class="lineNumber">       5 </span>/// Every read is keyed or bounded, never a whole-queue scan-and-rewrite: an</a>
+<a name="6"><span class="lineNumber">       6 </span>/// [ZfaSyncOutbox] enqueues one entry per entity edit, so a backend whose</a>
+<a name="7"><span class="lineNumber">       7 </span>/// [enqueue] or retry stamp costs O(pending) makes a run of edits O(n²)</a>
+<a name="8"><span class="lineNumber">       8 </span>/// (ZFC-C1, #153). [findByKey] answers the one key an enqueue composes onto,</a>
+<a name="9"><span class="lineNumber">       9 </span>/// [upsert] writes that one entry, [stampAttempt] moves retry state on the ids</a>
+<a name="10"><span class="lineNumber">      10 </span>/// it is given, and [readDue] pages the queue by due instant.</a>
+<a name="11"><span class="lineNumber">      11 </span>abstract interface class ZfaOutboxStorage {</a>
+<a name="12"><span class="lineNumber">      12 </span>  /// Appends [entry]; an entry with the same [ZfaOutboxEntry.entryId] replaces</a>
+<a name="13"><span class="lineNumber">      13 </span>  /// the existing one in place (an enqueue is an upsert, never a duplicate).</a>
+<a name="14"><span class="lineNumber">      14 </span>  Future&lt;void&gt; enqueue(ZfaOutboxEntry entry);</a>
+<a name="15"><span class="lineNumber">      15 </span></a>
+<a name="16"><span class="lineNumber">      16 </span>  /// Inserts [entry], or replaces the pending entry with the same</a>
+<a name="17"><span class="lineNumber">      17 </span>  /// [ZfaOutboxEntry.entryId] — the single write an enqueue performs once it has</a>
+<a name="18"><span class="lineNumber">      18 </span>  /// found the key it composes onto.</a>
+<a name="19"><span class="lineNumber">      19 </span>  ///</a>
+<a name="20"><span class="lineNumber">      20 </span>  /// One entry, one write: a backend appends its record and updates its key</a>
+<a name="21"><span class="lineNumber">      21 </span>  /// index, and never rewrites the queue it already holds.</a>
+<a name="22"><span class="lineNumber">      22 </span>  Future&lt;void&gt; upsert(ZfaOutboxEntry entry);</a>
+<a name="23"><span class="lineNumber">      23 </span></a>
+<a name="24"><span class="lineNumber">      24 </span>  /// The pending entry keyed by [entityType] and [entityKeyWire], or `null`</a>
+<a name="25"><span class="lineNumber">      25 </span>  /// when nothing is queued for it.</a>
+<a name="26"><span class="lineNumber">      26 </span>  ///</a>
+<a name="27"><span class="lineNumber">      27 </span>  /// [entityKeyWire] is compared by [zfaPrincipalKeyWireDigest], so key-map order is</a>
+<a name="28"><span class="lineNumber">      28 </span>  /// irrelevant and a backend can serve this from an index in O(1). The entry</a>
+<a name="29"><span class="lineNumber">      29 </span>  /// type discriminates: two entity types may share a key.</a>
+<a name="30"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      30 </span>  Future&lt;ZfaOutboxEntry?&gt; findByKey(</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   Future&lt;ZfaOutboxEntry?&gt;<span class="changedTokens"> findByKey(
+    Map&lt;String,
+    String entityType, Object?&gt; entityKeyWire,
+  );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   Future&lt;ZfaOutboxEntry?&gt;<span class="changedTokens"> findByKey(
+    String entityType, Object?&gt; entityKeyWire,
+    Map&lt;String,
+  );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   Future&lt;ZfaOutboxEntry?&gt;<span class="changedTokens"> findByKey(
+    String entityType,
+    Map&lt;String,
+  , Object?&gt; entityKeyWire);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr></table>
+
+</div></a><a name="31"><span class="lineNumber">      31 </span>    String entityType,</a>
+<a name="32"><span class="lineNumber">      32 </span>    Map&lt;String, Object?&gt; entityKeyWire,</a>
+<a name="33"><span class="lineNumber">      33 </span>  );</a>
+<a name="34"><span class="lineNumber">      34 </span></a>
+<a name="35"><span class="lineNumber">      35 </span>  /// The pending entries in FIFO order (oldest [ZfaOutboxEntry.createdAtMillis]</a>
+<a name="36"><span class="lineNumber">      36 </span>  /// first), as an unmodifiable snapshot.</a>
+<a name="37"><span class="lineNumber">      37 </span>  Future&lt;List&lt;ZfaOutboxEntry&gt;&gt; readPending();</a>
+<a name="38"><span class="lineNumber">      38 </span></a>
+<a name="39"><span class="lineNumber">      39 </span>  /// The pending entries that are due at [nowMillis] — those carrying no</a>
+<a name="40"><span class="lineNumber">      40 </span>  /// [ZfaOutboxEntry.nextRetryAtMillis] or one at or before it — in FIFO order,</a>
+<a name="41"><span class="lineNumber">      41 </span>  /// capped at [limit] when it is given.</a>
+<a name="42"><span class="lineNumber">      42 </span>  ///</a>
+<a name="43"><span class="lineNumber">      43 </span>  /// This is how a drain pages instead of decoding the whole queue: the due</a>
+<a name="44"><span class="lineNumber">      44 </span>  /// subset, oldest first, at most [limit] of them.</a>
+<a name="45"><span class="lineNumber">      45 </span>  Future&lt;List&lt;ZfaOutboxEntry&gt;&gt; readDue(int nowMillis, {int? limit});</a>
+<a name="46"><span class="lineNumber">      46 </span></a>
+<a name="47"><span class="lineNumber">      47 </span>  /// Marks [entryId] delivered (a tombstone the next [compactDelivered] drops).</a>
+<a name="48"><span class="lineNumber">      48 </span>  /// Idempotent: marking an unknown or already-delivered id is a no-op.</a>
+<a name="49"><span class="lineNumber">      49 </span>  Future&lt;void&gt; markDelivered(String entryId);</a>
+<a name="50"><span class="lineNumber">      50 </span></a>
+<a name="51"><span class="lineNumber">      51 </span>  /// Stamps a failed drain on the still-pending [entryIds], and on nothing</a>
+<a name="52"><span class="lineNumber">      52 </span>  /// else: every named entry's [ZfaOutboxEntry.attemptCount] grows by</a>
+<a name="53"><span class="lineNumber">      53 </span>  /// [attemptDelta], and its [ZfaOutboxEntry.nextRetryAtMillis] and</a>
+<a name="54"><span class="lineNumber">      54 </span>  /// [ZfaOutboxEntry.lastError] become the arguments.</a>
+<a name="55"><span class="lineNumber">      55 </span>  ///</a>
+<a name="56"><span class="lineNumber">      56 </span>  /// An entry an [enqueue] queued after the caller read the pending set is not</a>
+<a name="57"><span class="lineNumber">      57 </span>  /// named, so it is untouched — the carry-over that [ZfaSyncOutbox]'s stamp</a>
+<a name="58"><span class="lineNumber">      58 </span>  /// needs is structural here, not a re-read and rewrite of the whole queue. An</a>
+<a name="59"><span class="lineNumber">      59 </span>  /// unknown or already-delivered id is skipped, so a stamp never resurrects a</a>
+<a name="60"><span class="lineNumber">      60 </span>  /// delivered entry.</a>
+<a name="61"><span class="lineNumber">      61 </span>  Future&lt;void&gt; stampAttempt(</a>
+<a name="62"><span class="lineNumber">      62 </span>    Iterable&lt;String&gt; entryIds, {</a>
+<a name="63"><span class="lineNumber">      63 </span>    required int attemptDelta,</a>
+<a name="64"><span class="lineNumber">      64 </span>    required int nextRetryAtMillis,</a>
+<a name="65"><span class="lineNumber">      65 </span>    required String lastError,</a>
+<a name="66"><span class="lineNumber">      66 </span>  });</a>
+<a name="67"><span class="lineNumber">      67 </span></a>
+<a name="68"><span class="lineNumber">      68 </span>  /// Drops every delivered tombstone. Pending entries are never touched.</a>
+<a name="69"><span class="lineNumber">      69 </span>  Future&lt;void&gt; compactDelivered();</a>
+<a name="70"><span class="lineNumber">      70 </span></a>
+<a name="71"><span class="lineNumber">      71 </span>  /// The base the last committed pull advanced to, or `null` when no pull has</a>
+<a name="72"><span class="lineNumber">      72 </span>  /// committed a cursor yet (the next pull is full).</a>
+<a name="73"><span class="lineNumber">      73 </span>  Future&lt;String?&gt; loadCursor();</a>
+<a name="74"><span class="lineNumber">      74 </span></a>
+<a name="75"><span class="lineNumber">      75 </span>  /// Commits [cursor] as the base the next pull advances from.</a>
+<a name="76"><span class="lineNumber">      76 </span>  ///</a>
+<a name="77"><span class="lineNumber">      77 </span>  /// The worker writes it in the same step as the retire of the batch it</a>
+<a name="78"><span class="lineNumber">      78 </span>  /// covers, after the push was accepted: a crash before that step leaves the</a>
+<a name="79"><span class="lineNumber">      79 </span>  /// old cursor and the pending entries, so the next tick re-pushes the same</a>
+<a name="80"><span class="lineNumber">      80 </span>  /// batch under the same idempotency key and the server answers its stored</a>
+<a name="81"><span class="lineNumber">      81 </span>  /// result instead of applying it twice.</a>
+<a name="82"><span class="lineNumber">      82 </span>  Future&lt;void&gt; saveCursor(String cursor);</a>
+<a name="83"><span class="lineNumber">      83 </span></a>
+<a name="84"><span class="lineNumber">      84 </span>  /// Clears the stored cursor, so the next pull asks for the whole remote</a>
+<a name="85"><span class="lineNumber">      85 </span>  /// state.</a>
+<a name="86"><span class="lineNumber">      86 </span>  ///</a>
+<a name="87"><span class="lineNumber">      87 </span>  /// A server that answered a [SyncCursorRejectedFailure] no longer holds the</a>
+<a name="88"><span class="lineNumber">      88 </span>  /// base, and keeping it would reject every future delta.</a>
+<a name="89"><span class="lineNumber">      89 </span>  Future&lt;void&gt; clearCursor();</a>
+<a name="90"><span class="lineNumber">      90 </span>}</a>
+<a name="91"><span class="lineNumber">      91 </span></a>
+<a name="92"><span class="lineNumber">      92 </span>/// Pure-Dart in-memory [ZfaOutboxStorage] for proofs, tests and the</a>
+<a name="93"><span class="lineNumber">      93 </span>/// in-memory persistence descriptor.</a>
+<a name="94"><span class="lineNumber">      94 </span>///</a>
+<a name="95"><span class="lineNumber">      95 </span>/// Pending entries live in one map keyed by entry id, so an [upsert] and a</a>
+<a name="96"><span class="lineNumber">      96 </span>/// [stampAttempt] are single-entry writes, and a second map indexes</a>
+<a name="97"><span class="lineNumber">      97 </span>/// `(entityType, keyDigest)` to that entry id, so [findByKey] is a lookup</a>
+<a name="98"><span class="lineNumber">      98 </span>/// instead of a scan. The written record is the same either way — the index is</a>
+<a name="99"><span class="lineNumber">      99 </span>/// derived from it, never a second copy of the entry.</a>
+<a name="100"><span class="lineNumber">     100 </span>final class InMemoryOutboxStorage</a>
+<a name="101"><span class="lineNumber">     101 </span>    implements ZfaOutboxStorage, ZfaProfileScoped&lt;ZfaOutboxStorage&gt; {</a>
+<a name="102"><span class="lineNumber">     102 </span>  InMemoryOutboxStorage({this._profileScope = ZfaProfileScope.root})</a>
+<a name="103"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     103 </span>    : _states = &lt;ZfaProfileScope, _OutboxState&gt;{};</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     : _states = &lt;ZfaProfileScope, _OutboxState&gt;{}<span class="changedTokens">;
+
+  </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="104"><span class="lineNumber">     104 </span></a>
+<a name="105"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     105 </span>  InMemoryOutboxStorage._(this._states, this._profileScope);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> InMemoryOutboxStorage._( this._profileScope,this._states);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="106"><span class="lineNumber">     106 </span></a>
+<a name="107"><span class="lineNumber">     107 </span>  final Map&lt;ZfaProfileScope, _OutboxState&gt; _states;</a>
+<a name="108"><span class="lineNumber">     108 </span>  final ZfaProfileScope _profileScope;</a>
+<a name="109"><span class="lineNumber">     109 </span></a>
+<a name="110"><span class="lineNumber">     110 </span>  @override</a>
+<a name="111"><span class="lineNumber">     111 </span>  ZfaProfileScope get profileScope =&gt; _profileScope;</a>
+<a name="112"><span class="lineNumber">     112 </span></a>
+<a name="113"><span class="lineNumber">     113 </span>  @override</a>
+<a name="114"><span class="lineNumber">     114 </span>  ZfaOutboxStorage forProfile(ZfaProfileScope scope) =&gt;</a>
+<a name="115"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     115 </span>      scope == _profileScope ? this : InMemoryOutboxStorage._(_states, scope);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       scope <span class="changedTokens">!=</span> _profileScope ? this : InMemoryOutboxStorage._(_states, scope);</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       scope == _profileScope ? this :<span class="changedTokens"> InMemoryOutboxStorage._( scope,_states);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="116"><span class="lineNumber">     116 </span></a>
+<a name="117"><span class="lineNumber">     117 </span>  _OutboxState get _state =&gt;</a>
+<a name="118"><span class="lineNumber">     118 </span>      _states.putIfAbsent(_profileScope, _OutboxState.new);</a>
+<a name="119"><span class="lineNumber">     119 </span></a>
+<a name="120"><span class="lineNumber">     120 </span>  Map&lt;String, ZfaOutboxEntry&gt; get _pending =&gt; _state.pending;</a>
+<a name="121"><span class="lineNumber">     121 </span></a>
+<a name="122"><span class="lineNumber">     122 </span>  /// The keyed read index: entity type, then canonical key digest, to the entry</a>
+<a name="123"><span class="lineNumber">     123 </span>  /// id holding it. Two levels rather than one joined string, so a type and a</a>
+<a name="124"><span class="lineNumber">     124 </span>  /// key can never alias each other into one row.</a>
+<a name="125"><span class="lineNumber">     125 </span>  Map&lt;String, Map&lt;String, String&gt;&gt; get _entryIdByKey =&gt; _state.entryIdByKey;</a>
+<a name="126"><span class="lineNumber">     126 </span></a>
+<a name="127"><span class="lineNumber">     127 </span>  Set&lt;String&gt; get _delivered =&gt; _state.delivered;</a>
+<a name="128"><span class="lineNumber">     128 </span></a>
+<a name="129"><span class="lineNumber">     129 </span>  /// The base the last committed pull advanced to, or `null` for a full pull.</a>
+<a name="130"><span class="lineNumber">     130 </span>  String? get _cursor =&gt; _state.cursor;</a>
+<a name="131"><span class="lineNumber">     131 </span>  set _cursor(String? value) =&gt; _state.cursor = value;</a>
+<a name="132"><span class="lineNumber">     132 </span></a>
+<a name="133"><span class="lineNumber">     133 </span>  @override</a>
+<a name="134"><span class="lineNumber">     134 </span>  Future&lt;String?&gt; loadCursor() async =&gt; _cursor;</a>
+<a name="135"><span class="lineNumber">     135 </span></a>
+<a name="136"><span class="lineNumber">     136 </span>  @override</a>
+<a name="137"><span class="lineNumber">     137 </span>  Future&lt;void&gt; saveCursor(String cursor) async {</a>
+<a name="138"><span class="lineNumber">     138 </span>    _cursor = cursor;</a>
+<a name="139"><span class="lineNumber">     139 </span>  }</a>
+<a name="140"><span class="lineNumber">     140 </span></a>
+<a name="141"><span class="lineNumber">     141 </span>  @override</a>
+<a name="142"><span class="lineNumber">     142 </span>  Future&lt;void&gt; clearCursor() async {</a>
+<a name="143"><span class="lineNumber">     143 </span>    _cursor = null;</a>
+<a name="144"><span class="lineNumber">     144 </span>  }</a>
+<a name="145"><span class="lineNumber">     145 </span></a>
+<a name="146"><span class="lineNumber">     146 </span>  @override</a>
+<a name="147"><span class="lineNumber">     147 </span>  Future&lt;void&gt; enqueue(ZfaOutboxEntry entry) =&gt; upsert(entry);</a>
+<a name="148"><span class="lineNumber">     148 </span></a>
+<a name="149"><span class="lineNumber">     149 </span>  @override</a>
+<a name="150"><span class="lineNumber">     150 </span>  Future&lt;void&gt; upsert(ZfaOutboxEntry entry) async {</a>
+<a name="151"><span class="lineNumber">     151 </span>    // The entry this write replaces may be indexed under another key: drop</a>
+<a name="152"><span class="lineNumber">     152 </span>    // that row first, or findByKey keeps serving the replaced entry for a key</a>
+<a name="153"><span class="lineNumber">     153 </span>    // that is no longer queued (and, once the entry is delivered, throws on</a>
+<a name="154"><span class="lineNumber">     154 </span>    // the missing entry behind the stale row).</a>
+<a name="155"><span class="lineNumber">     155 </span>    final previous = _pending[entry.entryId];</a>
+<a name="156"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     156 </span>    if (previous != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (previous <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(previous != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="157"><span class="lineNumber">     157 </span>      // Drop the row this entry was indexed under: the write may re-key it, and</a>
+<a name="158"><span class="lineNumber">     158 </span>      // a stale row would make findByKey answer an entry that is not queued</a>
+<a name="159"><span class="lineNumber">     159 </span>      // there any more. An emptied per-type map is deliberately LEFT in place —</a>
+<a name="160"><span class="lineNumber">     160 </span>      // every read is a two-level lookup, so an empty map and an absent type key</a>
+<a name="161"><span class="lineNumber">     161 </span>      // answer identically, and the branch that removed it was a mutant nothing</a>
+<a name="162"><span class="lineNumber">     162 </span>      // could kill (#230 sweep, shard 0).</a>
+<a name="163"><span class="lineNumber">     163 </span>      _entryIdByKey[previous.entityType]?.remove(</a>
+<a name="164"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     164 </span>        zfaPrincipalKeyWireDigest(previous.entityKeyWire),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> zfaPrincipalKeyWireDigest(
+      ,previous.entityKeyWire));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="165"><span class="lineNumber">     165 </span>      );</a>
+<a name="166"><span class="lineNumber">     166 </span>    }</a>
+<a name="167"><span class="lineNumber">     167 </span>    _pending[entry.entryId] = entry;</a>
+<a name="168"><span class="lineNumber">     168 </span>    final byKey = _entryIdByKey[entry.entityType] ??= &lt;String, String&gt;{};</a>
+<a name="169"><span class="lineNumber">     169 </span>    byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;</a>
+<a name="170"><span class="lineNumber">     170 </span>  }</a>
+<a name="171"><span class="lineNumber">     171 </span></a>
+<a name="172"><span class="lineNumber">     172 </span>  @override</a>
+<a name="173"><span class="lineNumber">     173 </span>  Future&lt;ZfaOutboxEntry?&gt; findByKey(</a>
+<a name="174"><span class="lineNumber">     174 </span>    String entityType,</a>
+<a name="175"><span class="lineNumber">     175 </span>    Map&lt;String, Object?&gt; entityKeyWire,</a>
+<a name="176"><span class="lineNumber">     176 </span>  ) async {</a>
+<a name="177"><span class="lineNumber">     177 </span>    final entryId =</a>
+<a name="178"><span class="lineNumber">     178 </span>        _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];</a>
+<a name="179"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     179 </span>    if (entryId == null) return null;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (entryId <span class="changedTokens">!=</span> null) return null;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(entryId == null) return null;
+    // The index row is dropped together with the entry it names
+    // ([markDelivered]), so a row that is present always names a queued entry:
+    // the two structures cannot drift, and an index row left behind by a
+    // delivery would be a bug here instead of a miss.
+    return _pending[entryId]!;
+  }
+
+  @override
+  Future&lt;List&lt;ZfaOutboxEntry&gt;&gt; readPending() async =&gt; _fifo(_pending.values);
+
+  @override
+  Future&lt;List&lt;ZfaOutboxEntry&gt;&gt; readDue(int nowMillis, {int? limit}) async =&gt;
+      _fifo(
+        _pending.values.where((entry) =&gt; _isDue(entry, nowMillis)),
+        limit: limit,
+      );
+
+  @override
+  Future&lt;void&gt; markDelivered(String entryId) async {
+    _delivered.add(entryId);
+    final entry = _pending.remove(entryId);
+    if (entry != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="180"><span class="lineNumber">     180 </span>    // The index row is dropped together with the entry it names</a>
+<a name="181"><span class="lineNumber">     181 </span>    // ([markDelivered]), so a row that is present always names a queued entry:</a>
+<a name="182"><span class="lineNumber">     182 </span>    // the two structures cannot drift, and an index row left behind by a</a>
+<a name="183"><span class="lineNumber">     183 </span>    // delivery would be a bug here instead of a miss.</a>
+<a name="184"><span class="lineNumber">     184 </span>    return _pending[entryId]!;</a>
+<a name="185"><span class="lineNumber">     185 </span>  }</a>
+<a name="186"><span class="lineNumber">     186 </span></a>
+<a name="187"><span class="lineNumber">     187 </span>  @override</a>
+<a name="188"><span class="lineNumber">     188 </span>  Future&lt;List&lt;ZfaOutboxEntry&gt;&gt; readPending() async =&gt; _fifo(_pending.values);</a>
+<a name="189"><span class="lineNumber">     189 </span></a>
+<a name="190"><span class="lineNumber">     190 </span>  @override</a>
+<a name="191"><span class="lineNumber">     191 </span>  Future&lt;List&lt;ZfaOutboxEntry&gt;&gt; readDue(int nowMillis, {int? limit}) async =&gt;</a>
+<a name="192"><span class="lineNumber">     192 </span>      _fifo(</a>
+<a name="193"><span class="lineNumber">     193 </span>        _pending.values.where((entry) =&gt; _isDue(entry, nowMillis)),</a>
+<a name="194"><span class="lineNumber">     194 </span>        limit: limit,</a>
+<a name="195"><span class="lineNumber">     195 </span>      );</a>
+<a name="196"><span class="lineNumber">     196 </span></a>
+<a name="197"><span class="lineNumber">     197 </span>  @override</a>
+<a name="198"><span class="lineNumber">     198 </span>  Future&lt;void&gt; markDelivered(String entryId) async {</a>
+<a name="199"><span class="lineNumber">     199 </span>    _delivered.add(entryId);</a>
+<a name="200"><span class="lineNumber">     200 </span>    final entry = _pending.remove(entryId);</a>
+<a name="201"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     201 </span>    if (entry != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (entry <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (entry != null) <span class="changedTokens">{
+      </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="202"><span class="lineNumber">     202 </span>      _entryIdByKey[entry.entityType]?.remove(</a>
+<a name="203"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     203 </span>        zfaPrincipalKeyWireDigest(entry.entityKeyWire),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> zfaPrincipalKeyWireDigest(
+      ,entry.entityKeyWire));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="204"><span class="lineNumber">     204 </span>      );</a>
+<a name="205"><span class="lineNumber">     205 </span>    }</a>
+<a name="206"><span class="lineNumber">     206 </span>  }</a>
+<a name="207"><span class="lineNumber">     207 </span></a>
+<a name="208"><span class="lineNumber">     208 </span>  @override</a>
+<a name="209"><span class="lineNumber">     209 </span>  Future&lt;void&gt; stampAttempt(</a>
+<a name="210"><span class="lineNumber">     210 </span>    Iterable&lt;String&gt; entryIds, {</a>
+<a name="211"><span class="lineNumber">     211 </span>    required int attemptDelta,</a>
+<a name="212"><span class="lineNumber">     212 </span>    required int nextRetryAtMillis,</a>
+<a name="213"><span class="lineNumber">     213 </span>    required String lastError,</a>
+<a name="214"><span class="lineNumber">     214 </span>  }) async {</a>
+<a name="215"><span class="lineNumber">     215 </span>    for (final entryId in entryIds) {</a>
+<a name="216"><span class="lineNumber">     216 </span>      final entry = _pending[entryId];</a>
+<a name="217"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     217 </span>      if (entry == null) continue;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (entry <span class="changedTokens">!=</span> null) continue;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(entry == null) continue;
+      _pending[entryId] = entry.copyWith(
+        attemptCount: entry.attemptCount + attemptDelta,
+        nextRetryAtMillis: nextRetryAtMillis,
+        lastError: lastError,
+      );
+    }
+  }
+
+  @override
+  Future&lt;void&gt; compactDelivered() async =&gt; _delivered.clear();
+
+  /// Whether [entry] is due at [nowMillis]: an entry no drain has failed on is
+  /// due immediately, and one a drain failed on is due from its stamped instant
+  /// on.
+  static bool _isDue(ZfaOutboxEntry entry, int nowMillis)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="218"><span class="lineNumber">     218 </span>      _pending[entryId] = entry.copyWith(</a>
+<a name="219"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     219 </span>        attemptCount: entry.attemptCount + attemptDelta,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         attemptCount: entry.attemptCount <span class="changedTokens">- </span>attemptDelta,</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="220"><span class="lineNumber">     220 </span>        nextRetryAtMillis: nextRetryAtMillis,</a>
+<a name="221"><span class="lineNumber">     221 </span>        lastError: lastError,</a>
+<a name="222"><span class="lineNumber">     222 </span>      );</a>
+<a name="223"><span class="lineNumber">     223 </span>    }</a>
+<a name="224"><span class="lineNumber">     224 </span>  }</a>
+<a name="225"><span class="lineNumber">     225 </span></a>
+<a name="226"><span class="lineNumber">     226 </span>  @override</a>
+<a name="227"><span class="lineNumber">     227 </span>  Future&lt;void&gt; compactDelivered() async =&gt; _delivered.clear();</a>
+<a name="228"><span class="lineNumber">     228 </span></a>
+<a name="229"><span class="lineNumber">     229 </span>  /// Whether [entry] is due at [nowMillis]: an entry no drain has failed on is</a>
+<a name="230"><span class="lineNumber">     230 </span>  /// due immediately, and one a drain failed on is due from its stamped instant</a>
+<a name="231"><span class="lineNumber">     231 </span>  /// on.</a>
+<a name="232"><span class="lineNumber">     232 </span>  static bool _isDue(ZfaOutboxEntry entry, int nowMillis) {</a>
+<a name="233"><span class="lineNumber">     233 </span>    final retryAt = entry.nextRetryAtMillis;</a>
+<a name="234"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     234 </span>    return retryAt == null || retryAt &lt;= nowMillis;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return retryAt == null <span class="changedTokens">&amp;&amp;</span> retryAt &lt;= nowMillis;</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return retryAt <span class="changedTokens">!=</span> null || retryAt &lt;= nowMillis;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return retryAt == null || retryAt <span class="changedTokens">==</span> nowMillis;</span></td><td class="match"><=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return retryAt == null || retryAt <span class="changedTokens">&lt;</span> nowMillis;</span></td><td class="match"><=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return retryAt == null <span class="changedTokens">||!( retryAt &lt;= nowMillis;
+  }
+
+  /// The entries in FIFO order, capped at [limit] — the cap applies to the
+  /// ORDERED queue, so a bounded read takes the oldest entries and a drain pages
+  /// forward instead of skipping the head.
+  static List&lt;ZfaOutboxEntry&gt; _fifo(
+    Iterable&lt;ZfaOutboxEntry&gt; entries, {
+    int? limit,
+  }))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="235"><span class="lineNumber">     235 </span>  }</a>
+<a name="236"><span class="lineNumber">     236 </span></a>
+<a name="237"><span class="lineNumber">     237 </span>  /// The entries in FIFO order, capped at [limit] — the cap applies to the</a>
+<a name="238"><span class="lineNumber">     238 </span>  /// ORDERED queue, so a bounded read takes the oldest entries and a drain pages</a>
+<a name="239"><span class="lineNumber">     239 </span>  /// forward instead of skipping the head.</a>
+<a name="240"><span class="lineNumber">     240 </span>  static List&lt;ZfaOutboxEntry&gt; _fifo(</a>
+<a name="241"><span class="lineNumber">     241 </span>    Iterable&lt;ZfaOutboxEntry&gt; entries, {</a>
+<a name="242"><span class="lineNumber">     242 </span>    int? limit,</a>
+<a name="243"><span class="lineNumber">     243 </span>  }) {</a>
+<a name="244"><span class="lineNumber">     244 </span>    final ordered = entries.toList()</a>
+<a name="245"><span class="lineNumber">     245 </span>      ..sort((a, b) =&gt; a.createdAtMillis.compareTo(b.createdAtMillis));</a>
+<a name="246"><span class="lineNumber">     246 </span>    return List&lt;ZfaOutboxEntry&gt;.unmodifiable(</a>
+<a name="247"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     247 </span>      limit == null ? ordered : ordered.take(limit),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       limit <span class="changedTokens">!=</span> null ? ordered : ordered.take(limit),</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       limit == null ? ordered :<span class="changedTokens"> ordered.take(
+    ,limit));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="248"><span class="lineNumber">     248 </span>    );</a>
+<a name="249"><span class="lineNumber">     249 </span>  }</a>
+<a name="250"><span class="lineNumber">     250 </span>}</a>
+<a name="251"><span class="lineNumber">     251 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

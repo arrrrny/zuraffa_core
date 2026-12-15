@@ -281,10 +281,10 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
     late final StreamController<List<T>> controller;
     controller = StreamController<List<T>>(
       onListen: () {
-        if (_disposed) {
-          unawaited(controller.close());
-          return;
-        }
+        // watch() after dispose already closed this controller, and dispose()
+        // closes every controller it registered: a late listener gets a done
+        // stream, nothing to register.
+        if (_disposed) return;
         void emit() => controller.add(query(where: where).all());
         _watches[controller] = _store.onChange(emit);
         emit();
@@ -296,6 +296,101 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
     if (_disposed) {
       // Refuse after dispose: a watch registered now would be completed by
       // nobody, so it closes at once instead.
+      unawaited(controller.close());
+    } else {
+      _watches[controller] = null;
+    }
+    return controller.stream;
+  }
+
+  /// A backpressured live view of [query]'s window (issue #345).
+  ///
+  /// The store's own [ZfaStore.watchQuery] does the scoped recomputation: the
+  /// watch subscribes to the query's index/type scopes, so a mutation outside
+  /// them never re-evaluates the window. This adapter adds the stream contract
+  /// on top of it:
+  ///
+  /// * a paused subscription sets a single pending flag instead of buffering
+  ///   one list per change; the flag is flushed once on resume;
+  /// * [debounce] restarts a timer per change, so a burst emits once;
+  /// * a re-evaluation deep-equal to the last emission is dropped.
+  ///
+  /// The watch's effect is disposed when the subscription is cancelled (or the
+  /// adapter is), so a cancelled stream leaves nothing subscribed.
+  @override
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) {
+    late final StreamController<List<T>> controller;
+    ZfaWatch<List<T>>? watch;
+    void Function()? stop;
+    Timer? timer;
+    List<T>? last;
+    var pending = false;
+
+    bool sameAsLast(List<T> next) {
+      final previous = last;
+      if (previous == null || previous.length != next.length) return false;
+      for (var index = 0; index < next.length; index++) {
+        if (previous[index] != next[index]) return false;
+      }
+      return true;
+    }
+
+    void emit() {
+      timer?.cancel();
+      timer = null;
+      if (controller.isClosed) return;
+      if (controller.isPaused) {
+        pending = true;
+        return;
+      }
+      pending = false;
+      final next = watch!.value;
+      if (sameAsLast(next)) return;
+      last = next;
+      controller.add(next);
+    }
+
+    void schedule() {
+      if (debounce == Duration.zero) {
+        emit();
+        return;
+      }
+      timer?.cancel();
+      timer = Timer(debounce, emit);
+    }
+
+    void detach() {
+      timer?.cancel();
+      timer = null;
+      stop?.call();
+      stop = null;
+      watch?.dispose();
+      watch = null;
+    }
+
+    controller = StreamController<List<T>>(
+      onListen: () {
+        if (_disposed) {
+          unawaited(controller.close());
+          return;
+        }
+        watch = _store.watchQuery(query);
+        stop = _store.onChange(schedule);
+        _watches[controller] = detach;
+        emit();
+      },
+      onResume: () {
+        if (pending) emit();
+      },
+      onCancel: () {
+        _watches.remove(controller);
+        detach();
+      },
+    );
+    if (_disposed) {
       unawaited(controller.close());
     } else {
       _watches[controller] = null;

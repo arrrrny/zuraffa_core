@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../runtime/context/zfa_clock.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/telemetry_instrumentation.dart';
 import '../../runtime/signals/zfa_signals.dart';
+import '../profile/zfa_profile_scope.dart';
 import 'zfa_document.dart';
 import 'zfa_index.dart';
 import 'zfa_principal_key.dart';
@@ -46,19 +49,72 @@ part 'zfa_store_index.dart';
 ///
 /// The store is the single owner of its reactive island: pass [owner] to keep
 /// the store and every document/query derived from it on one GC root, or let it
-/// mint a private one. [dispose] releases that island.
-final class ZfaStore {
+/// mint a private one. [dispose] releases that island; a profile minted by
+/// [forProfile] owns an island of its own, released by [closeProfile].
+final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
-  ZfaStore({required ZfaTypeRegistry registry, Object? owner})
-    : this._(registry, owner ?? Object());
+  ZfaStore({
+    required ZfaTypeRegistry registry,
+    Object? owner,
+    ZfaProfileScope profileScope = ZfaProfileScope.root,
+    TelemetryInstrumentation? telemetry,
+    ZfaClock clock = const ZfaSystemClock(),
+  }) : this._(
+         registry,
+         owner ?? Object(),
+         profileScope,
+         <ZfaProfileScope, ZfaStore>{},
+         true,
+         telemetry,
+         clock,
+       );
 
-  ZfaStore._(this._registry, this._owner)
-    : _revision = ZfaSignal<int>(_owner, 0);
+  ZfaStore._(
+    this._registry,
+    this._owner,
+    this._profileScope,
+    this._profiles,
+    this._isRoot,
+    this._telemetry,
+    this._telemetryClock,
+  ) : _revision = ZfaSignal<int>(_owner, 0) {
+    // Every handle registers itself, root included: one scope is one store
+    // whichever handle resolves it, so `forProfile(s)` and
+    // `forProfile(other).forProfile(s)` answer the same instance over the
+    // same data.
+    _profiles[_profileScope] = this;
+  }
 
   final ZfaTypeRegistry _registry;
   final Object _owner;
+  final ZfaProfileScope _profileScope;
   final ZfaSignal<int> _revision;
+
+  /// Whether this handle is the one that minted [_profiles].
+  ///
+  /// Only the root tears the whole cache down on [dispose]; a profile's
+  /// dispose releases its own island and leaves the cache to the root.
+  final bool _isRoot;
+
+  /// The isolated stores handed out by [forProfile], one per namespace,
+  /// shared by every handle of this store.
+  ///
+  /// A profile is a separate store (its own data, revisions and indexes), not
+  /// a filtered view of this one: isolation cannot be undone by a key
+  /// collision, and [closeProfile] tears a profile down as one unit.
+  final Map<ZfaProfileScope, ZfaStore> _profiles;
+
+  /// Receives one metric record per mutation, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// A store has no ambient [ZfaContext], so the record correlates by the
+  /// stable `zfa.store` trace id and names the mutated entity type and its
+  /// principal-key field in attributes.
+  final TelemetryInstrumentation? _telemetry;
+
+  /// The time source the telemetry timestamps are read from.
+  final ZfaClock _telemetryClock;
 
   /// Detachable subscriptions to [revision], registered through [onChange].
   ///
@@ -132,6 +188,48 @@ final class ZfaStore {
 
   /// The registry this store resolves descriptors through.
   ZfaTypeRegistry get registry => _registry;
+
+  /// The namespace this store is bound to (issue #345).
+  @override
+  ZfaProfileScope get profileScope => _profileScope;
+
+  /// The isolated store for [scope], cached per scope (issue #345).
+  ///
+  /// The handle shares this store's [registry] and profile cache, but owns its
+  /// own reactive island, entities, revisions and indexes: a browser profile's
+  /// data never leaks into another profile's. One scope resolves to one store
+  /// from every handle, so two paths to the same scope see the same records.
+  /// Asking for the current scope answers this store. [closeProfile] tears one
+  /// down and releases its island.
+  @override
+  ZfaStore forProfile(ZfaProfileScope scope) {
+    _ensureOpen();
+    if (scope == _profileScope) return this;
+    final existing = _profiles[scope];
+    if (existing != null) return existing;
+    // The constructor registers the new handle in the shared cache. A fresh
+    // owner per profile: the closed handle is then the island's only strong
+    // holder, so dropping it lets the signals be collected instead of growing
+    // the root island on every open/close cycle.
+    return ZfaStore._(
+      _registry,
+      Object(),
+      scope,
+      _profiles,
+      false,
+      _telemetry,
+      _telemetryClock,
+    );
+  }
+
+  /// Releases the store cached for [scope] (issue #345).
+  ///
+  /// A handle still held afterwards reads empty and refuses mutations, exactly
+  /// like any disposed store; the next [forProfile] mints a fresh one. Closing
+  /// an unknown scope is a no-op.
+  void closeProfile(ZfaProfileScope scope) {
+    _profiles.remove(scope)?.dispose();
+  }
 
   /// A monotonically increasing change counter, bumped by every mutation.
   ///
@@ -547,6 +645,12 @@ final class ZfaStore {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    if (_isRoot) {
+      for (final profile in _profiles.values.toList(growable: false)) {
+        profile.dispose();
+      }
+      _profiles.clear();
+    }
     _data.clear();
     _indexes.clear();
     final next = zfaUntracked(() => _revision.value) + 1;
@@ -963,6 +1067,15 @@ final class ZfaStore {
       _revision.value = next;
     });
     _dispatchChangeListeners();
+    _telemetry?.record(
+      zfaMetricRecord(
+        name: 'zfa.store.mutation',
+        timestamp: _telemetryClock.now,
+        traceId: 'zfa.store',
+        value: 1,
+        attributes: <String, Object?>{'type': bucket.$1, 'keyField': bucket.$2},
+      ),
+    );
   }
 
   void _touchType(String typeName, int revision) {
