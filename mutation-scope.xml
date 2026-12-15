@@ -72,6 +72,7 @@
     <file>lib/src/runtime/context/cost_ledger.dart</file>
     <file>lib/src/runtime/context/zfa_clock.dart</file>
     <file>lib/src/runtime/context/zfa_context.dart</file>
+    <file>lib/src/runtime/context/zfa_market_context.dart</file>
     <file>lib/src/runtime/context/zfa_principal.dart</file>
     <file>lib/src/runtime/context/zfa_virtual_clock.dart</file>
     <file>lib/src/runtime/controller/zfa_controller.dart</file>
@@ -84,6 +85,8 @@
     <file>lib/src/runtime/failure/result.dart</file>
     <file>lib/src/runtime/lifecycle/zfa_drain.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
+    <file>lib/src/runtime/money/zfa_money.dart</file>
+    <file>lib/src/runtime/money/zfa_money_extensions.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/runtime/pipeline/zfa_resilience_middlewares.dart</file>

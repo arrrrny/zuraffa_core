@@ -51,7 +51,8 @@ lib/src/runtime/context/cancellation_token.dart 17
 lib/src/runtime/context/cost_budget.dart 35
 lib/src/runtime/context/cost_ledger.dart 19
 lib/src/runtime/context/zfa_clock.dart 0
-lib/src/runtime/context/zfa_context.dart 58
+lib/src/runtime/context/zfa_context.dart 61
+lib/src/runtime/context/zfa_market_context.dart 0
 lib/src/runtime/context/zfa_principal.dart 0
 lib/src/runtime/context/zfa_virtual_clock.dart 6
 lib/src/runtime/controller/zfa_controller.dart 5
@@ -64,6 +65,8 @@ lib/src/runtime/failure/network_failure_reason.dart 0
 lib/src/runtime/failure/result.dart 16
 lib/src/runtime/lifecycle/zfa_drain.dart 1
 lib/src/runtime/link/zfa_link.dart 24
+lib/src/runtime/money/zfa_money.dart 0
+lib/src/runtime/money/zfa_money_extensions.dart 40
 lib/src/runtime/pipeline/zfa_middleware.dart 7
 lib/src/runtime/pipeline/zfa_middlewares.dart 43
 lib/src/runtime/pipeline/zfa_reaction.dart 9
@@ -90,7 +93,7 @@ lib/src/runtime/service/telemetry_instrumentation.dart 0
 lib/src/runtime/service/telemetry_record.dart 0
 lib/src/runtime/service/zfa_compute_pool.dart 2
 lib/src/runtime/service/zfa_service_registry.dart 28
-lib/src/runtime/service/zfa_services.dart 5
+lib/src/runtime/service/zfa_services.dart 53
 lib/src/runtime/signals/zfa_signals.dart 21
 lib/src/runtime/spec/zfa_layer_spec.dart 9
 lib/src/runtime/state/async_slice.dart 30

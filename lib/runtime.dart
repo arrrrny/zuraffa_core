@@ -18,6 +18,7 @@ export 'src/runtime/context/cost_ledger.dart' show ZfaCostLedger;
 export 'src/runtime/context/zfa_clock.dart' show ZfaClock, ZfaSystemClock;
 export 'src/runtime/context/zfa_context.dart'
     show ZfaContext, ZfaContextAbortedException;
+export 'src/runtime/context/zfa_market_context.dart';
 export 'src/runtime/context/zfa_principal.dart'
     show ZfaPrincipal, ZfaPrincipalKind;
 export 'src/runtime/controller/zfa_controller.dart';
@@ -29,6 +30,8 @@ export 'src/runtime/failure/network_failure_reason.dart';
 export 'src/runtime/failure/result.dart';
 export 'src/runtime/lifecycle/zfa_drain.dart';
 export 'src/runtime/link/zfa_link.dart';
+export 'src/runtime/money/zfa_money.dart';
+export 'src/runtime/money/zfa_money_extensions.dart';
 export 'src/runtime/pipeline/zfa_middleware.dart';
 export 'src/runtime/pipeline/zfa_middlewares.dart';
 export 'src/runtime/pipeline/zfa_resilience_middlewares.dart';

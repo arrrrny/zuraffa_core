@@ -1,0 +1,1654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">top level</td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.801779</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">2496</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">2496</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     <tr>
+     <td class="ItemLabel" width="10%">Quality rating:</td>
+     <td class="ItemText" width="35%">F</td>
+     <td class="ItemLabel" width="10%">Success:</td>
+     <td class="ItemText" width="15%">false</td>
+     <td class="ItemText" width="15%"></td>
+     <td class="ItemText" width="15%"></td>
+     </tr>
+       </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<center>
+<table width ="80%" cellspacing="1" border="0">
+     <tbody>
+     <tr><td width="60%"></td><td width="10%"></td><td width="10%"></td><td width="10%"></td><td width="10%"></td></tr>
+     <tr><td class="ItemHead" width="60%">Path</td><td class="ItemHead" width="30%" colspan="3">Detection rate</td><td class="ItemHead" width="10%">Blocked</td></tr>
+<tr><td class="FileLink" width="60%"><a href="lib/durable.dart.html">lib/durable.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 33</td>
+  <td class="ItemReportHigh" width="10%">0 / 33</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/runtime.dart.html">lib/runtime.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/cache/cache_policy.dart.html">lib/src/durable/cache/cache_policy.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/cache/zfa_media_cache_service.dart.html">lib/src/durable/cache/zfa_media_cache_service.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/cache/zfa_store_cache_middleware.dart.html">lib/src/durable/cache/zfa_store_cache_middleware.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 38</td>
+  <td class="ItemReportHigh" width="10%">0 / 38</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/canonical_json.dart.html">lib/src/durable/canonical_json.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 19</td>
+  <td class="ItemReportHigh" width="10%">0 / 19</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/idempotency/zfa_idempotency_store.dart.html">lib/src/durable/idempotency/zfa_idempotency_store.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 71</td>
+  <td class="ItemReportHigh" width="10%">0 / 71</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart.html">lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 4</td>
+  <td class="ItemReportHigh" width="10%">0 / 4</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/fault_injecting_store_adapter.dart.html">lib/src/durable/store/fault_injecting_store_adapter.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 11</td>
+  <td class="ItemReportHigh" width="10%">0 / 11</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/in_memory_zfa_store.dart.html">lib/src/durable/store/in_memory_zfa_store.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 39</td>
+  <td class="ItemReportHigh" width="10%">0 / 39</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_document.dart.html">lib/src/durable/store/zfa_document.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 3</td>
+  <td class="ItemReportHigh" width="10%">0 / 3</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_index.dart.html">lib/src/durable/store/zfa_index.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 80</td>
+  <td class="ItemReportHigh" width="10%">0 / 80</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_principal_key.dart.html">lib/src/durable/store/zfa_principal_key.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 51</td>
+  <td class="ItemReportHigh" width="10%">0 / 51</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_query.dart.html">lib/src/durable/store/zfa_query.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 54</td>
+  <td class="ItemReportHigh" width="10%">0 / 54</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/profile/zfa_profile_scope.dart.html">lib/src/durable/profile/zfa_profile_scope.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 24</td>
+  <td class="ItemReportHigh" width="10%">0 / 24</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_store.dart.html">lib/src/durable/store/zfa_store.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 125</td>
+  <td class="ItemReportHigh" width="10%">0 / 125</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_store_adapter.dart.html">lib/src/durable/store/zfa_store_adapter.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_type_registry.dart.html">lib/src/durable/store/zfa_type_registry.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/migration/zfa_schema_migration.dart.html">lib/src/durable/migration/zfa_schema_migration.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 17</td>
+  <td class="ItemReportHigh" width="10%">0 / 17</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/module/zfa_module.dart.html">lib/src/durable/module/zfa_module.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 4</td>
+  <td class="ItemReportHigh" width="10%">0 / 4</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/supervisor/zfa_supervisor.dart.html">lib/src/durable/supervisor/zfa_supervisor.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 34</td>
+  <td class="ItemReportHigh" width="10%">0 / 34</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_sync_drain_policy.dart.html">lib/src/durable/sync/zfa_sync_drain_policy.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 24</td>
+  <td class="ItemReportHigh" width="10%">0 / 24</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_sync_outbox.dart.html">lib/src/durable/sync/zfa_sync_outbox.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 34</td>
+  <td class="ItemReportHigh" width="10%">0 / 34</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_sync_transport.dart.html">lib/src/durable/sync/zfa_sync_transport.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_sync_worker.dart.html">lib/src/durable/sync/zfa_sync_worker.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 22</td>
+  <td class="ItemReportHigh" width="10%">0 / 22</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_memo.dart.html">lib/src/durable/task/zfa_memo.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 13</td>
+  <td class="ItemReportHigh" width="10%">0 / 13</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_task_checkpoint.dart.html">lib/src/durable/task/zfa_task_checkpoint.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_task_runner.dart.html">lib/src/durable/task/zfa_task_runner.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 133</td>
+  <td class="ItemReportHigh" width="10%">0 / 133</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_task_storage.dart.html">lib/src/durable/task/zfa_task_storage.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 89</td>
+  <td class="ItemReportHigh" width="10%">0 / 89</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/wal/jsonl_journal_storage.dart.html">lib/src/durable/wal/jsonl_journal_storage.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 47</td>
+  <td class="ItemReportHigh" width="10%">0 / 47</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/wal/zfa_wal_journal.dart.html">lib/src/durable/wal/zfa_wal_journal.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 40</td>
+  <td class="ItemReportHigh" width="10%">0 / 40</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/annotation/zfa_durable_task.dart.html">lib/src/runtime/annotation/zfa_durable_task.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/annotation/zfa_phase.dart.html">lib/src/runtime/annotation/zfa_phase.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/annotation/zfa_route.dart.html">lib/src/runtime/annotation/zfa_route.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/cancellation_token.dart.html">lib/src/runtime/context/cancellation_token.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 17</td>
+  <td class="ItemReportHigh" width="10%">0 / 17</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/cost_budget.dart.html">lib/src/runtime/context/cost_budget.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 35</td>
+  <td class="ItemReportHigh" width="10%">0 / 35</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/cost_ledger.dart.html">lib/src/runtime/context/cost_ledger.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 19</td>
+  <td class="ItemReportHigh" width="10%">0 / 19</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/zfa_clock.dart.html">lib/src/runtime/context/zfa_clock.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/zfa_context.dart.html">lib/src/runtime/context/zfa_context.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 61</td>
+  <td class="ItemReportHigh" width="10%">0 / 61</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/zfa_market_context.dart.html">lib/src/runtime/context/zfa_market_context.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/zfa_principal.dart.html">lib/src/runtime/context/zfa_principal.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/context/zfa_virtual_clock.dart.html">lib/src/runtime/context/zfa_virtual_clock.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 6</td>
+  <td class="ItemReportHigh" width="10%">0 / 6</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/controller/zfa_controller.dart.html">lib/src/runtime/controller/zfa_controller.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 5</td>
+  <td class="ItemReportHigh" width="10%">0 / 5</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/descriptor/zfa_descriptor_key.dart.html">lib/src/runtime/descriptor/zfa_descriptor_key.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 6</td>
+  <td class="ItemReportHigh" width="10%">0 / 6</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/failure/app_failure.dart.html">lib/src/runtime/failure/app_failure.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 6</td>
+  <td class="ItemReportHigh" width="10%">0 / 6</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/failure/app_failure_extensions.dart.html">lib/src/runtime/failure/app_failure_extensions.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 9</td>
+  <td class="ItemReportHigh" width="10%">0 / 9</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/failure/failure_classifier.dart.html">lib/src/runtime/failure/failure_classifier.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 9</td>
+  <td class="ItemReportHigh" width="10%">0 / 9</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/failure/json_safety.dart.html">lib/src/runtime/failure/json_safety.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 35</td>
+  <td class="ItemReportHigh" width="10%">0 / 35</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/failure/network_failure_reason.dart.html">lib/src/runtime/failure/network_failure_reason.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/failure/result.dart.html">lib/src/runtime/failure/result.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 16</td>
+  <td class="ItemReportHigh" width="10%">0 / 16</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/lifecycle/zfa_drain.dart.html">lib/src/runtime/lifecycle/zfa_drain.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 1</td>
+  <td class="ItemReportHigh" width="10%">0 / 1</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/link/zfa_link.dart.html">lib/src/runtime/link/zfa_link.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 24</td>
+  <td class="ItemReportHigh" width="10%">0 / 24</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/money/zfa_money.dart.html">lib/src/runtime/money/zfa_money.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/money/zfa_money_extensions.dart.html">lib/src/runtime/money/zfa_money_extensions.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 27</td>
+  <td class="ItemReportHigh" width="10%">0 / 27</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_middleware.dart.html">lib/src/runtime/pipeline/zfa_middleware.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 7</td>
+  <td class="ItemReportHigh" width="10%">0 / 7</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_middlewares.dart.html">lib/src/runtime/pipeline/zfa_middlewares.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 43</td>
+  <td class="ItemReportHigh" width="10%">0 / 43</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_reaction_bus.dart.html">lib/src/runtime/pipeline/zfa_reaction_bus.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 99</td>
+  <td class="ItemReportHigh" width="10%">0 / 99</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart.html">lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 7</td>
+  <td class="ItemReportHigh" width="10%">0 / 7</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_token_refresh.dart.html">lib/src/runtime/pipeline/zfa_token_refresh.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 11</td>
+  <td class="ItemReportHigh" width="10%">0 / 11</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/plugin/zfa_plugin_contract.dart.html">lib/src/runtime/plugin/zfa_plugin_contract.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 4</td>
+  <td class="ItemReportHigh" width="10%">0 / 4</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart.html">lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 27</td>
+  <td class="ItemReportHigh" width="10%">0 / 27</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_deep_equals.dart.html">lib/src/runtime/proof/zfa_deep_equals.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 17</td>
+  <td class="ItemReportHigh" width="10%">0 / 17</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_proof.dart.html">lib/src/runtime/proof/zfa_proof.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_proof_harness.dart.html">lib/src/runtime/proof/zfa_proof_harness.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 13</td>
+  <td class="ItemReportHigh" width="10%">0 / 13</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_proof_suite.dart.html">lib/src/runtime/proof/zfa_proof_suite.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 15</td>
+  <td class="ItemReportHigh" width="10%">0 / 15</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_signal_leak_detector.dart.html">lib/src/runtime/proof/zfa_signal_leak_detector.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 5</td>
+  <td class="ItemReportHigh" width="10%">0 / 5</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_wire_boundary_proof.dart.html">lib/src/runtime/proof/zfa_wire_boundary_proof.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 39</td>
+  <td class="ItemReportHigh" width="10%">0 / 39</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/proof/zfa_world_differential_gate.dart.html">lib/src/runtime/proof/zfa_world_differential_gate.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 38</td>
+  <td class="ItemReportHigh" width="10%">0 / 38</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/route/zfa_route_guard.dart.html">lib/src/runtime/route/zfa_route_guard.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/route/zfa_route_params.dart.html">lib/src/runtime/route/zfa_route_params.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/route/zfa_route_state.dart.html">lib/src/runtime/route/zfa_route_state.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/route/zfa_navigation_port.dart.html">lib/src/runtime/route/zfa_navigation_port.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/service/telemetry_instrumentation.dart.html">lib/src/runtime/service/telemetry_instrumentation.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/service/telemetry_record.dart.html">lib/src/runtime/service/telemetry_record.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/service/zfa_compute_pool.dart.html">lib/src/runtime/service/zfa_compute_pool.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/service/zfa_service_registry.dart.html">lib/src/runtime/service/zfa_service_registry.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 28</td>
+  <td class="ItemReportHigh" width="10%">0 / 28</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/service/zfa_services.dart.html">lib/src/runtime/service/zfa_services.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 53</td>
+  <td class="ItemReportHigh" width="10%">0 / 53</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/signals/zfa_signals.dart.html">lib/src/runtime/signals/zfa_signals.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 21</td>
+  <td class="ItemReportHigh" width="10%">0 / 21</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/spec/zfa_layer_spec.dart.html">lib/src/runtime/spec/zfa_layer_spec.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 9</td>
+  <td class="ItemReportHigh" width="10%">0 / 9</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/state/async_slice.dart.html">lib/src/runtime/state/async_slice.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 30</td>
+  <td class="ItemReportHigh" width="10%">0 / 30</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/state/zfa_feature_state.dart.html">lib/src/runtime/state/zfa_feature_state.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 9</td>
+  <td class="ItemReportHigh" width="10%">0 / 9</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/usecase/zfa_usecase.dart.html">lib/src/runtime/usecase/zfa_usecase.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 40</td>
+  <td class="ItemReportHigh" width="10%">0 / 40</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/zfa_pool.dart.html">lib/src/runtime/zfa_pool.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 30</td>
+  <td class="ItemReportHigh" width="10%">0 / 30</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/zfa_task_retry_policy.dart.html">lib/src/runtime/zfa_task_retry_policy.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 32</td>
+  <td class="ItemReportHigh" width="10%">0 / 32</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/harness.dart.html">lib/src/testing/conformance/harness.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 13</td>
+  <td class="ItemReportHigh" width="10%">0 / 13</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/idempotency/committed_records.dart.html">lib/src/testing/conformance/idempotency/committed_records.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 32</td>
+  <td class="ItemReportHigh" width="10%">0 / 32</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/idempotency/lease_acquisition.dart.html">lib/src/testing/conformance/idempotency/lease_acquisition.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 30</td>
+  <td class="ItemReportHigh" width="10%">0 / 30</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/idempotency/lease_ownership.dart.html">lib/src/testing/conformance/idempotency/lease_ownership.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 56</td>
+  <td class="ItemReportHigh" width="10%">0 / 56</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/idempotency_suite.dart.html">lib/src/testing/conformance/idempotency_suite.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/journal_suite.dart.html">lib/src/testing/conformance/journal_suite.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 28</td>
+  <td class="ItemReportHigh" width="10%">0 / 28</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/outbox_suite.dart.html">lib/src/testing/conformance/outbox_suite.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 97</td>
+  <td class="ItemReportHigh" width="10%">0 / 97</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/store_adapter_suite.dart.html">lib/src/testing/conformance/store_adapter_suite.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 76</td>
+  <td class="ItemReportHigh" width="10%">0 / 76</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/conformance/task_suite.dart.html">lib/src/testing/conformance/task_suite.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 65</td>
+  <td class="ItemReportHigh" width="10%">0 / 65</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/mock_scenario_policy.dart.html">lib/src/testing/mock_scenario_policy.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/storage_conformance_suites.dart.html">lib/src/testing/storage_conformance_suites.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/testing/telemetry_sink_providers.dart.html">lib/src/testing/telemetry_sink_providers.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 1</td>
+  <td class="ItemReportHigh" width="10%">0 / 1</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/testing.dart.html">lib/testing.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 4</td>
+  <td class="ItemReportHigh" width="10%">0 / 4</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/zuraffa_core.dart.html">lib/zuraffa_core.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_reaction.dart.html">lib/src/runtime/pipeline/zfa_reaction.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 9</td>
+  <td class="ItemReportHigh" width="10%">0 / 9</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_reaction_buffer.dart.html">lib/src/runtime/pipeline/zfa_reaction_buffer.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 4</td>
+  <td class="ItemReportHigh" width="10%">0 / 4</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/runtime/pipeline/zfa_reaction_retry_policy.dart.html">lib/src/runtime/pipeline/zfa_reaction_retry_policy.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_store_batch.dart.html">lib/src/durable/store/zfa_store_batch.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 41</td>
+  <td class="ItemReportHigh" width="10%">0 / 41</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_store_index.dart.html">lib/src/durable/store/zfa_store_index.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 7</td>
+  <td class="ItemReportHigh" width="10%">0 / 7</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_store_mutation.dart.html">lib/src/durable/store/zfa_store_mutation.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barHi" width="100.0%" height="10"></td>
+    <td class="barBg" width="0.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportHigh" width="10%">100.0 %</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+  <td class="ItemReportHigh" width="10%">0 / 0</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/store/zfa_store_watch.dart.html">lib/src/durable/store/zfa_store_watch.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_durable_use_case.dart.html">lib/src/durable/task/zfa_durable_use_case.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_task_model.dart.html">lib/src/durable/task/zfa_task_model.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 17</td>
+  <td class="ItemReportHigh" width="10%">0 / 17</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_task_phase_runtime.dart.html">lib/src/durable/task/zfa_task_phase_runtime.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 40</td>
+  <td class="ItemReportHigh" width="10%">0 / 40</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/task/zfa_task_registry.dart.html">lib/src/durable/task/zfa_task_registry.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 29</td>
+  <td class="ItemReportHigh" width="10%">0 / 29</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_outbox_codec.dart.html">lib/src/durable/sync/zfa_outbox_codec.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 4</td>
+  <td class="ItemReportHigh" width="10%">0 / 4</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_outbox_storage.dart.html">lib/src/durable/sync/zfa_outbox_storage.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 25</td>
+  <td class="ItemReportHigh" width="10%">0 / 25</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_sync_conflict.dart.html">lib/src/durable/sync/zfa_sync_conflict.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 2</td>
+  <td class="ItemReportHigh" width="10%">0 / 2</td>
+</tr>
+<tr><td class="FileLink" width="60%"><a href="lib/src/durable/sync/zfa_sync_drain.dart.html">lib/src/durable/sync/zfa_sync_drain.dart</a></td>
+  <td class="ItemReport" width="10%">
+  <table width="100%" cellpadding="0" border="1"><tr>
+    <td class="barLo" width="0.0%" height="10"></td>
+    <td class="barBg" width="100.0%" height="10"></td>
+  </tr></table>
+  </td>
+  <td class="ItemReportLow" width="10%">0.0 %</td>
+  <td class="ItemReportLow" width="10%">0 / 40</td>
+  <td class="ItemReportHigh" width="10%">0 / 40</td>
+</tr>
+    </tbody>
+</table>
+</center>
+
+
+<table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

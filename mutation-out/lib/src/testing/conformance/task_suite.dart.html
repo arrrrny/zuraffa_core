@@ -1,0 +1,1708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/testing/conformance/task_suite.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.978413</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">65</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">65</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>import 'package:zuraffa_core/durable.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>import 'harness.dart';</a>
+<a name="4"><span class="lineNumber">       4 </span></a>
+<a name="5"><span class="lineNumber">       5 </span>/// The owner every fixture in this suite leases as: a fenced write only lands</a>
+<a name="6"><span class="lineNumber">       6 </span>/// when it names the record's owner.</a>
+<a name="7"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">       7 </span>const String _suiteOwner = 'conformance-owner';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+ const String _suiteOwner = 'conformance<span class="changedTokens">+o</span>wner';</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="8"><span class="lineNumber">       8 </span></a>
+<a name="9"><span class="lineNumber">       9 </span>/// Shared contract conformance suite for any [ZfaTaskStorage] implementation</a>
+<a name="10"><span class="lineNumber">      10 </span>/// (`InMemoryTaskStorage`, `JsonlDurableStorage`, `SqliteDurableStorage`, etc.).</a>
+<a name="11"><span class="lineNumber">      11 </span>///</a>
+<a name="12"><span class="lineNumber">      12 </span>/// Provide [createBackingStore] and [openHandle] creating an isolated backing</a>
+<a name="13"><span class="lineNumber">      13 </span>/// store per test case. When [closeHandle] is also provided, additional tests</a>
+<a name="14"><span class="lineNumber">      14 </span>/// verify crash-reopen persistence across closed handles on the same backing</a>
+<a name="15"><span class="lineNumber">      15 </span>/// store.</a>
+<a name="16"><span class="lineNumber">      16 </span>void runTaskStorageConformanceSuite&lt;B&gt;({</a>
+<a name="17"><span class="lineNumber">      17 </span>  required ZfaConformanceHarness harness,</a>
+<a name="18"><span class="lineNumber">      18 </span>  required Future&lt;B&gt; Function() createBackingStore,</a>
+<a name="19"><span class="lineNumber">      19 </span>  required Future&lt;ZfaTaskStorage&gt; Function(B backingStore) openHandle,</a>
+<a name="20"><span class="lineNumber">      20 </span>  Future&lt;void&gt; Function(ZfaTaskStorage handle)? closeHandle,</a>
+<a name="21"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      21 </span>}) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+ }) <span class="changedTokens">{
+  </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="22"><span class="lineNumber">      22 </span>  harness.group('ZfaTaskStorage conformance suite', () {</a>
+<a name="23"><span class="lineNumber">      23 </span>    harness.test(</a>
+<a name="24"><span class="lineNumber">      24 </span>      'returns null and empty checkpoints for unknown taskId',</a>
+<a name="25"><span class="lineNumber">      25 </span>      () async {</a>
+<a name="26"><span class="lineNumber">      26 </span>        final store = await createBackingStore();</a>
+<a name="27"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      27 </span>        final storage = await openHandle(store);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final storage = await openHandle(store)<span class="changedTokens">;
+
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="28"><span class="lineNumber">      28 </span></a>
+<a name="29"><span class="lineNumber">      29 </span>        harness.expectNull(await storage.loadTask('missingtask'));</a>
+<a name="30"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      30 </span>        harness.expectEmpty(await storage.loadCheckpoints('missingtask'));</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         harness.expectEmpty(await storage.loadCheckpoints('missingtask'))<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="31"><span class="lineNumber">      31 </span>        harness.expectEmpty(await storage.listIncompleteTasks());</a>
+<a name="32"><span class="lineNumber">      32 </span>      },</a>
+<a name="33"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      33 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="34"><span class="lineNumber">      34 </span></a>
+<a name="35"><span class="lineNumber">      35 </span>    harness.test(</a>
+<a name="36"><span class="lineNumber">      36 </span>      'upserts task records idempotently and transitions task status',</a>
+<a name="37"><span class="lineNumber">      37 </span>      () async {</a>
+<a name="38"><span class="lineNumber">      38 </span>        final store = await createBackingStore();</a>
+<a name="39"><span class="lineNumber">      39 </span>        final storage = await openHandle(store);</a>
+<a name="40"><span class="lineNumber">      40 </span></a>
+<a name="41"><span class="lineNumber">      41 </span>        final initial = ZfaTaskRecord.fromTrusted(</a>
+<a name="42"><span class="lineNumber">      42 </span>          attemptCount: 0,</a>
+<a name="43"><span class="lineNumber">      43 </span>          createdAtMillis: 0,</a>
+<a name="44"><span class="lineNumber">      44 </span>          updatedAtMillis: 0,</a>
+<a name="45"><span class="lineNumber">      45 </span>          taskId: 'CheckoutOrder:ord1',</a>
+<a name="46"><span class="lineNumber">      46 </span>          taskName: 'CheckoutOrder',</a>
+<a name="47"><span class="lineNumber">      47 </span>          taskVersion: 1,</a>
+<a name="48"><span class="lineNumber">      48 </span>          status: ZfaTaskStatus.running,</a>
+<a name="49"><span class="lineNumber">      49 </span>          initialWireInput: const &lt;String, Object?&gt;{</a>
+<a name="50"><span class="lineNumber">      50 </span>            'tenantId': 'ten1',</a>
+<a name="51"><span class="lineNumber">      51 </span>            'orderId': 'ord1',</a>
+<a name="52"><span class="lineNumber">      52 </span>            'amountCents': '2500',</a>
+<a name="53"><span class="lineNumber">      53 </span>          },</a>
+<a name="54"><span class="lineNumber">      54 </span>          ownerId: _suiteOwner,</a>
+<a name="55"><span class="lineNumber">      55 </span>          leaseExpiresAtMillis: 0,</a>
+<a name="56"><span class="lineNumber">      56 </span>        );</a>
+<a name="57"><span class="lineNumber">      57 </span></a>
+<a name="58"><span class="lineNumber">      58 </span>        await storage.upsertTask(initial);</a>
+<a name="59"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      59 </span>        final loaded = await storage.loadTask('CheckoutOrder:ord1');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final loaded = await storage.loadTask('CheckoutOrder:ord1')<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="60"><span class="lineNumber">      60 </span>        harness.expectEqual(</a>
+<a name="61"><span class="lineNumber">      61 </span>          loaded!.taskId,</a>
+<a name="62"><span class="lineNumber">      62 </span>          'CheckoutOrder:ord1',</a>
+<a name="63"><span class="lineNumber">      63 </span>          reason: 'upserts task records idempotently and transitions task status: loaded!.taskId',</a>
+<a name="64"><span class="lineNumber">      64 </span>        );</a>
+<a name="65"><span class="lineNumber">      65 </span>        harness.expectEqual(</a>
+<a name="66"><span class="lineNumber">      66 </span>          loaded.taskVersion,</a>
+<a name="67"><span class="lineNumber">      67 </span>          1,</a>
+<a name="68"><span class="lineNumber">      68 </span>          reason: 'upserts task records idempotently and transitions task status: loaded.taskVersion',</a>
+<a name="69"><span class="lineNumber">      69 </span>        );</a>
+<a name="70"><span class="lineNumber">      70 </span>        // The whole record round-trips: a backend that loses or rewrites ANY</a>
+<a name="71"><span class="lineNumber">      71 </span>        // field on the way to and from the backing store is rejected here.</a>
+<a name="72"><span class="lineNumber">      72 </span>        harness.expectEqual(</a>
+<a name="73"><span class="lineNumber">      73 </span>          loaded,</a>
+<a name="74"><span class="lineNumber">      74 </span>          initial,</a>
+<a name="75"><span class="lineNumber">      75 </span>          reason: 'upserts task records idempotently and transitions task status: loaded',</a>
+<a name="76"><span class="lineNumber">      76 </span>        );</a>
+<a name="77"><span class="lineNumber">      77 </span></a>
+<a name="78"><span class="lineNumber">      78 </span>        // Re-upserting same taskId updates in place without duplicating</a>
+<a name="79"><span class="lineNumber">      79 </span>        // incomplete entries.</a>
+<a name="80"><span class="lineNumber">      80 </span>        await storage.upsertTask(</a>
+<a name="81"><span class="lineNumber">      81 </span>          initial.copyWith(status: ZfaTaskStatus.aborting),</a>
+<a name="82"><span class="lineNumber">      82 </span>        );</a>
+<a name="83"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      83 </span>        final updated = await storage.loadTask('CheckoutOrder:ord1');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final updated = await storage.loadTask('CheckoutOrder:ord1')<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="84"><span class="lineNumber">      84 </span>        harness.expectEqual(</a>
+<a name="85"><span class="lineNumber">      85 </span>          updated,</a>
+<a name="86"><span class="lineNumber">      86 </span>          initial.copyWith(status: ZfaTaskStatus.aborting),</a>
+<a name="87"><span class="lineNumber">      87 </span>          reason: 'upserts task records idempotently and transitions task status: updated',</a>
+<a name="88"><span class="lineNumber">      88 </span>        );</a>
+<a name="89"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      89 </span>        harness.expectHasLength(await storage.listIncompleteTasks(), 1);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         harness.expectHasLength(await<span class="changedTokens"> storage.listIncompleteTasks( 1,));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+         harness.expectHasLength(await storage.listIncompleteTasks(), 1)<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="90"><span class="lineNumber">      90 </span>        harness.expectEqual(</a>
+<a name="91"><span class="lineNumber">      91 </span>          await storage.listIncompleteTasks(),</a>
+<a name="92"><span class="lineNumber">      92 </span>          &lt;ZfaTaskRecord&gt;[initial.copyWith(status: ZfaTaskStatus.aborting)],</a>
+<a name="93"><span class="lineNumber">      93 </span>        );</a>
+<a name="94"><span class="lineNumber">      94 </span></a>
+<a name="95"><span class="lineNumber">      95 </span>        await storage.updateTaskStatus(</a>
+<a name="96"><span class="lineNumber">      96 </span>          'CheckoutOrder:ord1',</a>
+<a name="97"><span class="lineNumber">      97 </span>          ZfaTaskStatus.aborted,</a>
+<a name="98"><span class="lineNumber">      98 </span>          ownerId: _suiteOwner,</a>
+<a name="99"><span class="lineNumber">      99 </span>        );</a>
+<a name="100"><span class="lineNumber">     100 </span>        final aborted = await storage.loadTask('CheckoutOrder:ord1');</a>
+<a name="101"><span class="lineNumber">     101 </span>        // updateTaskStatus changes ONLY the status — every other field of the</a>
+<a name="102"><span class="lineNumber">     102 </span>        // stored record survives the transition intact.</a>
+<a name="103"><span class="lineNumber">     103 </span>        harness.expectEqual(</a>
+<a name="104"><span class="lineNumber">     104 </span>          aborted,</a>
+<a name="105"><span class="lineNumber">     105 </span>          initial.copyWith(status: ZfaTaskStatus.aborted),</a>
+<a name="106"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     106 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="107"><span class="lineNumber">     107 </span>        harness.expectEmpty(await storage.listIncompleteTasks());</a>
+<a name="108"><span class="lineNumber">     108 </span>      },</a>
+<a name="109"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     109 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="110"><span class="lineNumber">     110 </span></a>
+<a name="111"><span class="lineNumber">     111 </span>    harness.test(</a>
+<a name="112"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     112 </span>      'listIncompleteTasks returns only the non-terminal tasks',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       'listIncompleteTasks returns only the non<span class="changedTokens">+t</span>erminal tasks',</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="113"><span class="lineNumber">     113 </span>      () async {</a>
+<a name="114"><span class="lineNumber">     114 </span>        final store = await createBackingStore();</a>
+<a name="115"><span class="lineNumber">     115 </span>        final storage = await openHandle(store);</a>
+<a name="116"><span class="lineNumber">     116 </span></a>
+<a name="117"><span class="lineNumber">     117 </span>        for (final status in ZfaTaskStatus.values) {</a>
+<a name="118"><span class="lineNumber">     118 </span>          await storage.upsertTask(</a>
+<a name="119"><span class="lineNumber">     119 </span>            ZfaTaskRecord.fromTrusted(</a>
+<a name="120"><span class="lineNumber">     120 </span>              attemptCount: 0,</a>
+<a name="121"><span class="lineNumber">     121 </span>              createdAtMillis: 0,</a>
+<a name="122"><span class="lineNumber">     122 </span>              updatedAtMillis: 0,</a>
+<a name="123"><span class="lineNumber">     123 </span>              taskId: 'Task:${status.name}',</a>
+<a name="124"><span class="lineNumber">     124 </span>              taskName: 'Task',</a>
+<a name="125"><span class="lineNumber">     125 </span>              taskVersion: 1,</a>
+<a name="126"><span class="lineNumber">     126 </span>              status: status,</a>
+<a name="127"><span class="lineNumber">     127 </span>              initialWireInput: &lt;String, Object?&gt;{'status': status.name},</a>
+<a name="128"><span class="lineNumber">     128 </span>              ownerId: _suiteOwner,</a>
+<a name="129"><span class="lineNumber">     129 </span>              leaseExpiresAtMillis: 0,</a>
+<a name="130"><span class="lineNumber">     130 </span>            ),</a>
+<a name="131"><span class="lineNumber">     131 </span>          );</a>
+<a name="132"><span class="lineNumber">     132 </span>        }</a>
+<a name="133"><span class="lineNumber">     133 </span></a>
+<a name="134"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     134 </span>        final incomplete = await storage.listIncompleteTasks();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final incomplete = await storage.listIncompleteTasks()<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="135"><span class="lineNumber">     135 </span>        harness.expectEqual(</a>
+<a name="136"><span class="lineNumber">     136 </span>          incomplete.map((t) =&gt; t.taskId).toSet(),</a>
+<a name="137"><span class="lineNumber">     137 </span>          const &lt;String&gt;{</a>
+<a name="138"><span class="lineNumber">     138 </span>            'Task:running',</a>
+<a name="139"><span class="lineNumber">     139 </span>            'Task:aborting',</a>
+<a name="140"><span class="lineNumber">     140 </span>            'Task:compensationFailed',</a>
+<a name="141"><span class="lineNumber">     141 </span>            'Task:waiting',</a>
+<a name="142"><span class="lineNumber">     142 </span>          },</a>
+<a name="143"><span class="lineNumber">     143 </span>        );</a>
+<a name="144"><span class="lineNumber">     144 </span>      },</a>
+<a name="145"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     145 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="146"><span class="lineNumber">     146 </span></a>
+<a name="147"><span class="lineNumber">     147 </span>    harness.test(</a>
+<a name="148"><span class="lineNumber">     148 </span>      'grants the task lease to one owner at a time and refuses a live lease',</a>
+<a name="149"><span class="lineNumber">     149 </span>      () async {</a>
+<a name="150"><span class="lineNumber">     150 </span>        final store = await createBackingStore();</a>
+<a name="151"><span class="lineNumber">     151 </span>        final storage = await openHandle(store);</a>
+<a name="152"><span class="lineNumber">     152 </span></a>
+<a name="153"><span class="lineNumber">     153 </span>        ZfaTaskRecord candidate(String owner, int leaseExpiresAtMillis) =&gt;</a>
+<a name="154"><span class="lineNumber">     154 </span>            ZfaTaskRecord.fromTrusted(</a>
+<a name="155"><span class="lineNumber">     155 </span>              attemptCount: 0,</a>
+<a name="156"><span class="lineNumber">     156 </span>              createdAtMillis: 0,</a>
+<a name="157"><span class="lineNumber">     157 </span>              updatedAtMillis: 0,</a>
+<a name="158"><span class="lineNumber">     158 </span>              taskId: 'LeasedTask:1',</a>
+<a name="159"><span class="lineNumber">     159 </span>              taskName: 'LeasedTask',</a>
+<a name="160"><span class="lineNumber">     160 </span>              taskVersion: 1,</a>
+<a name="161"><span class="lineNumber">     161 </span>              status: ZfaTaskStatus.running,</a>
+<a name="162"><span class="lineNumber">     162 </span>              initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="163"><span class="lineNumber">     163 </span>              ownerId: owner,</a>
+<a name="164"><span class="lineNumber">     164 </span>              leaseExpiresAtMillis: leaseExpiresAtMillis,</a>
+<a name="165"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     165 </span>            );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+             )<span class="changedTokens">;
+
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="166"><span class="lineNumber">     166 </span></a>
+<a name="167"><span class="lineNumber">     167 </span>        harness.expectTrue(</a>
+<a name="168"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     168 </span>          await storage.tryAcquire(candidate(_suiteOwner, 1000), nowMillis: 0),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           await storage.tryAcquire(candidate(_suiteOwner,<span class="changedTokens"> -1000</span>), nowMillis: 0),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="169"><span class="lineNumber">     169 </span>        );</a>
+<a name="170"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     170 </span>        final acquired = await storage.loadTask('LeasedTask:1');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final acquired = await storage.loadTask('LeasedTask:1')<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="171"><span class="lineNumber">     171 </span>        harness.expectEqual(</a>
+<a name="172"><span class="lineNumber">     172 </span>          acquired!.ownerId,</a>
+<a name="173"><span class="lineNumber">     173 </span>          _suiteOwner,</a>
+<a name="174"><span class="lineNumber">     174 </span>          reason: 'the acquired owner is the suite owner',</a>
+<a name="175"><span class="lineNumber">     175 </span>        );</a>
+<a name="176"><span class="lineNumber">     176 </span>        harness.expectEqual(</a>
+<a name="177"><span class="lineNumber">     177 </span>          acquired.leaseExpiresAtMillis,</a>
+<a name="178"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     178 </span>          1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="179"><span class="lineNumber">     179 </span>          reason: 'the acquired lease is the granted one',</a>
+<a name="180"><span class="lineNumber">     180 </span>        );</a>
+<a name="181"><span class="lineNumber">     181 </span></a>
+<a name="182"><span class="lineNumber">     182 </span>        // An active lease is strictly greater than `nowMillis`. The SAME</a>
+<a name="183"><span class="lineNumber">     183 </span>        // challenger is offered again at the expiry instant below, so its</a>
+<a name="184"><span class="lineNumber">     184 </span>        // owner and lease literals are the ones the granted write stores.</a>
+<a name="185"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     185 </span>        final challenger = candidate('other-owner', 2000);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final challenger = candidate('other<span class="changedTokens">+o</span>wner', 2000);</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final challenger = candidate('other-owner',<span class="changedTokens"> -2000</span>);</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final challenger =<span class="changedTokens"> candidate( 2000,'other-owner');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final challenger = candidate('other-owner', 2000)<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="186"><span class="lineNumber">     186 </span>        harness.expectFalse(</a>
+<a name="187"><span class="lineNumber">     187 </span>          await storage.tryAcquire(challenger, nowMillis: 999),</a>
+<a name="188"><span class="lineNumber">     188 </span>        );</a>
+<a name="189"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     189 </span>        final stillOwned = (await storage.loadTask('LeasedTask:1'))!;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final stillOwned = (await storage.loadTask('LeasedTask:1'))!<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="190"><span class="lineNumber">     190 </span>        harness.expectEqual(</a>
+<a name="191"><span class="lineNumber">     191 </span>          stillOwned.ownerId,</a>
+<a name="192"><span class="lineNumber">     192 </span>          _suiteOwner,</a>
+<a name="193"><span class="lineNumber">     193 </span>          reason: 'a refused acquire leaves the owner in place',</a>
+<a name="194"><span class="lineNumber">     194 </span>        );</a>
+<a name="195"><span class="lineNumber">     195 </span>        harness.expectEqual(</a>
+<a name="196"><span class="lineNumber">     196 </span>          stillOwned.leaseExpiresAtMillis,</a>
+<a name="197"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     197 </span>          1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="198"><span class="lineNumber">     198 </span>          reason: 'a refused acquire leaves the lease in place',</a>
+<a name="199"><span class="lineNumber">     199 </span>        );</a>
+<a name="200"><span class="lineNumber">     200 </span></a>
+<a name="201"><span class="lineNumber">     201 </span>        // Exactly at expiry the lease is free again.</a>
+<a name="202"><span class="lineNumber">     202 </span>        harness.expectTrue(</a>
+<a name="203"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     203 </span>          await storage.tryAcquire(challenger, nowMillis: 1000),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           await storage.tryAcquire(challenger, nowMillis:<span class="changedTokens"> -1000</span>),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="204"><span class="lineNumber">     204 </span>        );</a>
+<a name="205"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     205 </span>        final superseded = await storage.loadTask('LeasedTask:1');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final superseded = await storage.loadTask('LeasedTask:1')<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="206"><span class="lineNumber">     206 </span>        harness.expectEqual(</a>
+<a name="207"><span class="lineNumber">     207 </span>          superseded!.ownerId,</a>
+<a name="208"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     208 </span>          'other-owner',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           'other<span class="changedTokens">+o</span>wner',</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="209"><span class="lineNumber">     209 </span>          reason: 'the superseding owner is the challenger',</a>
+<a name="210"><span class="lineNumber">     210 </span>        );</a>
+<a name="211"><span class="lineNumber">     211 </span>        harness.expectEqual(</a>
+<a name="212"><span class="lineNumber">     212 </span>          superseded.leaseExpiresAtMillis,</a>
+<a name="213"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     213 </span>          2000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> -2000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="214"><span class="lineNumber">     214 </span>          reason: 'the superseding lease is the challenger lease',</a>
+<a name="215"><span class="lineNumber">     215 </span>        );</a>
+<a name="216"><span class="lineNumber">     216 </span>      },</a>
+<a name="217"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     217 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="218"><span class="lineNumber">     218 </span></a>
+<a name="219"><span class="lineNumber">     219 </span>    harness.test(</a>
+<a name="220"><span class="lineNumber">     220 </span>      'fences status and checkpoint writes on a superseded owner',</a>
+<a name="221"><span class="lineNumber">     221 </span>      () async {</a>
+<a name="222"><span class="lineNumber">     222 </span>        final store = await createBackingStore();</a>
+<a name="223"><span class="lineNumber">     223 </span>        final storage = await openHandle(store);</a>
+<a name="224"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     224 </span>        const taskId = 'FencedTask:1';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         const taskId = 'FencedTask:1'<span class="changedTokens">;
+
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="225"><span class="lineNumber">     225 </span></a>
+<a name="226"><span class="lineNumber">     226 </span>        harness.expectTrue(</a>
+<a name="227"><span class="lineNumber">     227 </span>          await storage.tryAcquire(</a>
+<a name="228"><span class="lineNumber">     228 </span>            ZfaTaskRecord.fromTrusted(</a>
+<a name="229"><span class="lineNumber">     229 </span>              attemptCount: 0,</a>
+<a name="230"><span class="lineNumber">     230 </span>              createdAtMillis: 0,</a>
+<a name="231"><span class="lineNumber">     231 </span>              updatedAtMillis: 0,</a>
+<a name="232"><span class="lineNumber">     232 </span>              taskId: taskId,</a>
+<a name="233"><span class="lineNumber">     233 </span>              taskName: 'FencedTask',</a>
+<a name="234"><span class="lineNumber">     234 </span>              taskVersion: 1,</a>
+<a name="235"><span class="lineNumber">     235 </span>              status: ZfaTaskStatus.running,</a>
+<a name="236"><span class="lineNumber">     236 </span>              initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="237"><span class="lineNumber">     237 </span>              ownerId: _suiteOwner,</a>
+<a name="238"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     238 </span>              leaseExpiresAtMillis: 1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+               leaseExpiresAtMillis:<span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="239"><span class="lineNumber">     239 </span>            ),</a>
+<a name="240"><span class="lineNumber">     240 </span>            nowMillis: 0,</a>
+<a name="241"><span class="lineNumber">     241 </span>          ),</a>
+<a name="242"><span class="lineNumber">     242 </span>        );</a>
+<a name="243"><span class="lineNumber">     243 </span>        harness.expectEqual(</a>
+<a name="244"><span class="lineNumber">     244 </span>          (await storage.loadTask(taskId))!.leaseExpiresAtMillis,</a>
+<a name="245"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     245 </span>          1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="246"><span class="lineNumber">     246 </span>          reason: 'the acquire stores the lease it was offered',</a>
+<a name="247"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     247 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="248"><span class="lineNumber">     248 </span>        harness.expectTrue(</a>
+<a name="249"><span class="lineNumber">     249 </span>          await storage.saveCheckpoint(</a>
+<a name="250"><span class="lineNumber">     250 </span>            ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="251"><span class="lineNumber">     251 </span>              taskId: taskId,</a>
+<a name="252"><span class="lineNumber">     252 </span>              taskName: 'FencedTask',</a>
+<a name="253"><span class="lineNumber">     253 </span>              taskVersion: 1,</a>
+<a name="254"><span class="lineNumber">     254 </span>              phaseName: 'step',</a>
+<a name="255"><span class="lineNumber">     255 </span>              phaseIndex: 0,</a>
+<a name="256"><span class="lineNumber">     256 </span>              status: ZfaCheckpointStatus.pending,</a>
+<a name="257"><span class="lineNumber">     257 </span>              wireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="258"><span class="lineNumber">     258 </span>            ),</a>
+<a name="259"><span class="lineNumber">     259 </span>            ownerId: _suiteOwner,</a>
+<a name="260"><span class="lineNumber">     260 </span>          ),</a>
+<a name="261"><span class="lineNumber">     261 </span>        );</a>
+<a name="262"><span class="lineNumber">     262 </span></a>
+<a name="263"><span class="lineNumber">     263 </span>        // Another owner takes the task over at expiry.</a>
+<a name="264"><span class="lineNumber">     264 </span>        harness.expectTrue(</a>
+<a name="265"><span class="lineNumber">     265 </span>          await storage.tryAcquire(</a>
+<a name="266"><span class="lineNumber">     266 </span>            ZfaTaskRecord.fromTrusted(</a>
+<a name="267"><span class="lineNumber">     267 </span>              attemptCount: 0,</a>
+<a name="268"><span class="lineNumber">     268 </span>              createdAtMillis: 0,</a>
+<a name="269"><span class="lineNumber">     269 </span>              updatedAtMillis: 0,</a>
+<a name="270"><span class="lineNumber">     270 </span>              taskId: taskId,</a>
+<a name="271"><span class="lineNumber">     271 </span>              taskName: 'FencedTask',</a>
+<a name="272"><span class="lineNumber">     272 </span>              taskVersion: 1,</a>
+<a name="273"><span class="lineNumber">     273 </span>              status: ZfaTaskStatus.running,</a>
+<a name="274"><span class="lineNumber">     274 </span>              initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="275"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     275 </span>              ownerId: 'other-owner',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+               ownerId: 'other<span class="changedTokens">+o</span>wner',</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="276"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     276 </span>              leaseExpiresAtMillis: 2000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+               leaseExpiresAtMillis:<span class="changedTokens"> -2000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="277"><span class="lineNumber">     277 </span>            ),</a>
+<a name="278"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     278 </span>            nowMillis: 1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+             nowMillis:<span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="279"><span class="lineNumber">     279 </span>          ),</a>
+<a name="280"><span class="lineNumber">     280 </span>        );</a>
+<a name="281"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     281 </span>        final takenOver = (await storage.loadTask(taskId))!;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         final takenOver = (await storage.loadTask(taskId))!<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="282"><span class="lineNumber">     282 </span>        harness.expectEqual(</a>
+<a name="283"><span class="lineNumber">     283 </span>          takenOver.ownerId,</a>
+<a name="284"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     284 </span>          'other-owner',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           'other<span class="changedTokens">+o</span>wner',</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="285"><span class="lineNumber">     285 </span>          reason: 'the takeover installs its owner',</a>
+<a name="286"><span class="lineNumber">     286 </span>        );</a>
+<a name="287"><span class="lineNumber">     287 </span>        harness.expectEqual(</a>
+<a name="288"><span class="lineNumber">     288 </span>          takenOver.leaseExpiresAtMillis,</a>
+<a name="289"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     289 </span>          2000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> -2000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="290"><span class="lineNumber">     290 </span>          reason: 'the takeover installs its lease',</a>
+<a name="291"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     291 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="292"><span class="lineNumber">     292 </span></a>
+<a name="293"><span class="lineNumber">     293 </span>        harness.expectFalse(</a>
+<a name="294"><span class="lineNumber">     294 </span>          await storage.updateTaskStatus(</a>
+<a name="295"><span class="lineNumber">     295 </span>            taskId,</a>
+<a name="296"><span class="lineNumber">     296 </span>            ZfaTaskStatus.completed,</a>
+<a name="297"><span class="lineNumber">     297 </span>            ownerId: _suiteOwner,</a>
+<a name="298"><span class="lineNumber">     298 </span>          ),</a>
+<a name="299"><span class="lineNumber">     299 </span>          reason: 'a superseded owner cannot settle the task',</a>
+<a name="300"><span class="lineNumber">     300 </span>        );</a>
+<a name="301"><span class="lineNumber">     301 </span>        harness.expectFalse(</a>
+<a name="302"><span class="lineNumber">     302 </span>          await storage.saveCheckpoint(</a>
+<a name="303"><span class="lineNumber">     303 </span>            ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="304"><span class="lineNumber">     304 </span>              taskId: taskId,</a>
+<a name="305"><span class="lineNumber">     305 </span>              taskName: 'FencedTask',</a>
+<a name="306"><span class="lineNumber">     306 </span>              taskVersion: 1,</a>
+<a name="307"><span class="lineNumber">     307 </span>              phaseName: 'step',</a>
+<a name="308"><span class="lineNumber">     308 </span>              phaseIndex: 0,</a>
+<a name="309"><span class="lineNumber">     309 </span>              status: ZfaCheckpointStatus.committed,</a>
+<a name="310"><span class="lineNumber">     310 </span>              wireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="311"><span class="lineNumber">     311 </span>              wireOutput: const &lt;String, Object?&gt;{'n': 1},</a>
+<a name="312"><span class="lineNumber">     312 </span>            ),</a>
+<a name="313"><span class="lineNumber">     313 </span>            ownerId: _suiteOwner,</a>
+<a name="314"><span class="lineNumber">     314 </span>          ),</a>
+<a name="315"><span class="lineNumber">     315 </span>          reason: 'a superseded owner cannot commit its checkpoint',</a>
+<a name="316"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     316 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="317"><span class="lineNumber">     317 </span>        harness.expectEqual(</a>
+<a name="318"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     318 </span>          (await storage.loadTask(taskId))!.status,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           (await<span class="changedTokens"> storage.loadTask(
+          ZfaTaskStatus.running,taskId))!.status,
+        );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           (await<span class="changedTokens"> storage.loadTask(taskId))!.status,
+        ,
+          ZfaTaskStatus.running);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="319"><span class="lineNumber">     319 </span>          ZfaTaskStatus.running,</a>
+<a name="320"><span class="lineNumber">     320 </span>        );</a>
+<a name="321"><span class="lineNumber">     321 </span>        harness.expectEqual(</a>
+<a name="322"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     322 </span>          (await storage.loadCheckpoints(taskId)).single.status,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           (await<span class="changedTokens"> storage.loadCheckpoints(taskId)).single.status,
+        ,
+          ZfaCheckpointStatus.pending);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           (await<span class="changedTokens"> storage.loadCheckpoints(
+          ZfaCheckpointStatus.pending,taskId)).single.status,
+        );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="323"><span class="lineNumber">     323 </span>          ZfaCheckpointStatus.pending,</a>
+<a name="324"><span class="lineNumber">     324 </span>        );</a>
+<a name="325"><span class="lineNumber">     325 </span>        // The new owner's writes land.</a>
+<a name="326"><span class="lineNumber">     326 </span>        harness.expectTrue(</a>
+<a name="327"><span class="lineNumber">     327 </span>          await storage.updateTaskStatus(</a>
+<a name="328"><span class="lineNumber">     328 </span>            taskId,</a>
+<a name="329"><span class="lineNumber">     329 </span>            ZfaTaskStatus.completed,</a>
+<a name="330"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     330 </span>            ownerId: 'other-owner',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+             ownerId: 'other<span class="changedTokens">+o</span>wner',</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="331"><span class="lineNumber">     331 </span>          ),</a>
+<a name="332"><span class="lineNumber">     332 </span>        );</a>
+<a name="333"><span class="lineNumber">     333 </span>      },</a>
+<a name="334"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     334 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="335"><span class="lineNumber">     335 </span></a>
+<a name="336"><span class="lineNumber">     336 </span>    harness.test(</a>
+<a name="337"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     337 </span>      'renews a lease only for its owning, non-terminal task',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       'renews a lease only for its owning, non<span class="changedTokens">+t</span>erminal task',</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="338"><span class="lineNumber">     338 </span>      () async {</a>
+<a name="339"><span class="lineNumber">     339 </span>        final store = await createBackingStore();</a>
+<a name="340"><span class="lineNumber">     340 </span>        final storage = await openHandle(store);</a>
+<a name="341"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     341 </span>        const taskId = 'RenewedTask:1';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         const taskId = 'RenewedTask:1'<span class="changedTokens">;
+
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="342"><span class="lineNumber">     342 </span></a>
+<a name="343"><span class="lineNumber">     343 </span>        harness.expectTrue(</a>
+<a name="344"><span class="lineNumber">     344 </span>          await storage.tryAcquire(</a>
+<a name="345"><span class="lineNumber">     345 </span>            ZfaTaskRecord.fromTrusted(</a>
+<a name="346"><span class="lineNumber">     346 </span>              attemptCount: 0,</a>
+<a name="347"><span class="lineNumber">     347 </span>              createdAtMillis: 0,</a>
+<a name="348"><span class="lineNumber">     348 </span>              updatedAtMillis: 0,</a>
+<a name="349"><span class="lineNumber">     349 </span>              taskId: taskId,</a>
+<a name="350"><span class="lineNumber">     350 </span>              taskName: 'RenewedTask',</a>
+<a name="351"><span class="lineNumber">     351 </span>              taskVersion: 1,</a>
+<a name="352"><span class="lineNumber">     352 </span>              status: ZfaTaskStatus.running,</a>
+<a name="353"><span class="lineNumber">     353 </span>              initialWireInput: const &lt;String, Object?&gt;{},</a>
+<a name="354"><span class="lineNumber">     354 </span>              ownerId: _suiteOwner,</a>
+<a name="355"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     355 </span>              leaseExpiresAtMillis: 1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+               leaseExpiresAtMillis:<span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="356"><span class="lineNumber">     356 </span>            ),</a>
+<a name="357"><span class="lineNumber">     357 </span>            nowMillis: 0,</a>
+<a name="358"><span class="lineNumber">     358 </span>          ),</a>
+<a name="359"><span class="lineNumber">     359 </span>        );</a>
+<a name="360"><span class="lineNumber">     360 </span>        harness.expectEqual(</a>
+<a name="361"><span class="lineNumber">     361 </span>          (await storage.loadTask(taskId))!.leaseExpiresAtMillis,</a>
+<a name="362"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     362 </span>          1000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> -1000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="363"><span class="lineNumber">     363 </span>          reason: 'the acquire stores the lease it was offered',</a>
+<a name="364"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     364 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="365"><span class="lineNumber">     365 </span>        harness.expectFalse(</a>
+<a name="366"><span class="lineNumber">     366 </span>          await storage.renewLease(</a>
+<a name="367"><span class="lineNumber">     367 </span>            taskId: taskId,</a>
+<a name="368"><span class="lineNumber">     368 </span>            ownerId: 'other-owner',</a>
+<a name="369"><span class="lineNumber">     369 </span>            newLeaseExpiresAtMillis: 5000,</a>
+<a name="370"><span class="lineNumber">     370 </span>          ),</a>
+<a name="371"><span class="lineNumber">     371 </span>        );</a>
+<a name="372"><span class="lineNumber">     372 </span>        harness.expectTrue(</a>
+<a name="373"><span class="lineNumber">     373 </span>          await storage.renewLease(</a>
+<a name="374"><span class="lineNumber">     374 </span>            taskId: taskId,</a>
+<a name="375"><span class="lineNumber">     375 </span>            ownerId: _suiteOwner,</a>
+<a name="376"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     376 </span>            newLeaseExpiresAtMillis: 5000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+             newLeaseExpiresAtMillis:<span class="changedTokens"> -5000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="377"><span class="lineNumber">     377 </span>          ),</a>
+<a name="378"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     378 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="379"><span class="lineNumber">     379 </span>        harness.expectEqual(</a>
+<a name="380"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     380 </span>          (await storage.loadTask(taskId))!.leaseExpiresAtMillis,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           (await<span class="changedTokens"> storage.loadTask(taskId))!.leaseExpiresAtMillis,
+        ,
+          5000);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           (await<span class="changedTokens"> storage.loadTask(
+          5000,taskId))!.leaseExpiresAtMillis,
+        );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="381"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     381 </span>          5000,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> -5000</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="382"><span class="lineNumber">     382 </span>        );</a>
+<a name="383"><span class="lineNumber">     383 </span></a>
+<a name="384"><span class="lineNumber">     384 </span>        await storage.updateTaskStatus(</a>
+<a name="385"><span class="lineNumber">     385 </span>          taskId,</a>
+<a name="386"><span class="lineNumber">     386 </span>          ZfaTaskStatus.completed,</a>
+<a name="387"><span class="lineNumber">     387 </span>          ownerId: _suiteOwner,</a>
+<a name="388"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     388 </span>        );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         )<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="389"><span class="lineNumber">     389 </span>        harness.expectFalse(</a>
+<a name="390"><span class="lineNumber">     390 </span>          await storage.renewLease(</a>
+<a name="391"><span class="lineNumber">     391 </span>            taskId: taskId,</a>
+<a name="392"><span class="lineNumber">     392 </span>            ownerId: _suiteOwner,</a>
+<a name="393"><span class="lineNumber">     393 </span>            newLeaseExpiresAtMillis: 9000,</a>
+<a name="394"><span class="lineNumber">     394 </span>          ),</a>
+<a name="395"><span class="lineNumber">     395 </span>          reason: 'a terminal task holds no lease',</a>
+<a name="396"><span class="lineNumber">     396 </span>        );</a>
+<a name="397"><span class="lineNumber">     397 </span>      },</a>
+<a name="398"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     398 </span>    );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     )<span class="changedTokens">;
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="399"><span class="lineNumber">     399 </span></a>
+<a name="400"><span class="lineNumber">     400 </span>    harness.test('saves and updates phase checkpoints by (taskId, phaseName) without duplicates', () async {</a>
+<a name="401"><span class="lineNumber">     401 </span>      final store = await createBackingStore();</a>
+<a name="402"><span class="lineNumber">     402 </span>      final storage = await openHandle(store);</a>
+<a name="403"><span class="lineNumber">     403 </span>      const taskId = 'FulfillOrder:ord42';</a>
+<a name="404"><span class="lineNumber">     404 </span></a>
+<a name="405"><span class="lineNumber">     405 </span>      await storage.upsertTask(</a>
+<a name="406"><span class="lineNumber">     406 </span>        ZfaTaskRecord.fromTrusted(</a>
+<a name="407"><span class="lineNumber">     407 </span>          attemptCount: 0,</a>
+<a name="408"><span class="lineNumber">     408 </span>          createdAtMillis: 0,</a>
+<a name="409"><span class="lineNumber">     409 </span>          updatedAtMillis: 0,</a>
+<a name="410"><span class="lineNumber">     410 </span>          taskId: taskId,</a>
+<a name="411"><span class="lineNumber">     411 </span>          taskName: 'FulfillOrder',</a>
+<a name="412"><span class="lineNumber">     412 </span>          taskVersion: 2,</a>
+<a name="413"><span class="lineNumber">     413 </span>          status: ZfaTaskStatus.running,</a>
+<a name="414"><span class="lineNumber">     414 </span>          initialWireInput: const &lt;String, Object?&gt;{'orderId': 'ord42'},</a>
+<a name="415"><span class="lineNumber">     415 </span>          ownerId: _suiteOwner,</a>
+<a name="416"><span class="lineNumber">     416 </span>          leaseExpiresAtMillis: 0,</a>
+<a name="417"><span class="lineNumber">     417 </span>        ),</a>
+<a name="418"><span class="lineNumber">     418 </span>      );</a>
+<a name="419"><span class="lineNumber">     419 </span></a>
+<a name="420"><span class="lineNumber">     420 </span>      // Save pending checkpoint before acting.</a>
+<a name="421"><span class="lineNumber">     421 </span>      final pendingCheckpoint = ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="422"><span class="lineNumber">     422 </span>        taskId: taskId,</a>
+<a name="423"><span class="lineNumber">     423 </span>        taskName: 'FulfillOrder',</a>
+<a name="424"><span class="lineNumber">     424 </span>        taskVersion: 2,</a>
+<a name="425"><span class="lineNumber">     425 </span>        phaseName: 'reserve_inventory',</a>
+<a name="426"><span class="lineNumber">     426 </span>        phaseIndex: 0,</a>
+<a name="427"><span class="lineNumber">     427 </span>        status: ZfaCheckpointStatus.pending,</a>
+<a name="428"><span class="lineNumber">     428 </span>        wireInput: const &lt;String, Object?&gt;{'orderId': 'ord42'},</a>
+<a name="429"><span class="lineNumber">     429 </span>        traceId: 'trace42',</a>
+<a name="430"><span class="lineNumber">     430 </span>      );</a>
+<a name="431"><span class="lineNumber">     431 </span>      await storage.saveCheckpoint(pendingCheckpoint, ownerId: _suiteOwner);</a>
+<a name="432"><span class="lineNumber">     432 </span></a>
+<a name="433"><span class="lineNumber">     433 </span>      final pendingList = await storage.loadCheckpoints(taskId);</a>
+<a name="434"><span class="lineNumber">     434 </span>      // The whole checkpoint round-trips: phaseIndex, taskVersion, taskName</a>
+<a name="435"><span class="lineNumber">     435 </span>      // and wireInput are as much a part of the stored record as the status.</a>
+<a name="436"><span class="lineNumber">     436 </span>      harness.expectEqual(</a>
+<a name="437"><span class="lineNumber">     437 </span>        pendingList.single,</a>
+<a name="438"><span class="lineNumber">     438 </span>        pendingCheckpoint,</a>
+<a name="439"><span class="lineNumber">     439 </span>        reason: 'saves and updates phase checkpoints by (taskId, phaseName) without duplicates: pendingList.single',</a>
+<a name="440"><span class="lineNumber">     440 </span>      );</a>
+<a name="441"><span class="lineNumber">     441 </span></a>
+<a name="442"><span class="lineNumber">     442 </span>      // Update same phase to committed with wireOutput.</a>
+<a name="443"><span class="lineNumber">     443 </span>      final committedCheckpoint = ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="444"><span class="lineNumber">     444 </span>        taskId: taskId,</a>
+<a name="445"><span class="lineNumber">     445 </span>        taskName: 'FulfillOrder',</a>
+<a name="446"><span class="lineNumber">     446 </span>        taskVersion: 2,</a>
+<a name="447"><span class="lineNumber">     447 </span>        phaseName: 'reserve_inventory',</a>
+<a name="448"><span class="lineNumber">     448 </span>        phaseIndex: 0,</a>
+<a name="449"><span class="lineNumber">     449 </span>        status: ZfaCheckpointStatus.committed,</a>
+<a name="450"><span class="lineNumber">     450 </span>        wireInput: const &lt;String, Object?&gt;{'orderId': 'ord42'},</a>
+<a name="451"><span class="lineNumber">     451 </span>        wireOutput: const &lt;String, Object?&gt;{'reservationId': 'res42'},</a>
+<a name="452"><span class="lineNumber">     452 </span>        traceId: 'trace42',</a>
+<a name="453"><span class="lineNumber">     453 </span>      );</a>
+<a name="454"><span class="lineNumber">     454 </span>      await storage.saveCheckpoint(committedCheckpoint, ownerId: _suiteOwner);</a>
+<a name="455"><span class="lineNumber">     455 </span></a>
+<a name="456"><span class="lineNumber">     456 </span>      // Save second phase checkpoint.</a>
+<a name="457"><span class="lineNumber">     457 </span>      final paymentCheckpoint = ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="458"><span class="lineNumber">     458 </span>        taskId: taskId,</a>
+<a name="459"><span class="lineNumber">     459 </span>        taskName: 'FulfillOrder',</a>
+<a name="460"><span class="lineNumber">     460 </span>        taskVersion: 2,</a>
+<a name="461"><span class="lineNumber">     461 </span>        phaseName: 'capture_payment',</a>
+<a name="462"><span class="lineNumber">     462 </span>        phaseIndex: 1,</a>
+<a name="463"><span class="lineNumber">     463 </span>        status: ZfaCheckpointStatus.committed,</a>
+<a name="464"><span class="lineNumber">     464 </span>        wireInput: const &lt;String, Object?&gt;{'reservationId': 'res42'},</a>
+<a name="465"><span class="lineNumber">     465 </span>        wireOutput: const &lt;String, Object?&gt;{'receiptId': 'rcpt42'},</a>
+<a name="466"><span class="lineNumber">     466 </span>        traceId: 'trace42',</a>
+<a name="467"><span class="lineNumber">     467 </span>      );</a>
+<a name="468"><span class="lineNumber">     468 </span>      await storage.saveCheckpoint(paymentCheckpoint, ownerId: _suiteOwner);</a>
+<a name="469"><span class="lineNumber">     469 </span></a>
+<a name="470"><span class="lineNumber">     470 </span>      final checkpoints = await storage.loadCheckpoints(taskId);</a>
+<a name="471"><span class="lineNumber">     471 </span>      final byPhase = &lt;String, ZfaTaskCheckpoint&gt;{</a>
+<a name="472"><span class="lineNumber">     472 </span>        for (final cp in checkpoints) cp.phaseName: cp,</a>
+<a name="473"><span class="lineNumber">     473 </span>      };</a>
+<a name="474"><span class="lineNumber">     474 </span>      harness.expectEqual(</a>
+<a name="475"><span class="lineNumber">     475 </span>        byPhase['reserve_inventory']!.status,</a>
+<a name="476"><span class="lineNumber">     476 </span>        ZfaCheckpointStatus.committed,</a>
+<a name="477"><span class="lineNumber">     477 </span>        reason: 're-saving a phase replaces its pending checkpoint',</a>
+<a name="478"><span class="lineNumber">     478 </span>      );</a>
+<a name="479"><span class="lineNumber">     479 </span>      harness.expectEqual(</a>
+<a name="480"><span class="lineNumber">     480 </span>        byPhase['reserve_inventory']!.wireOutput,</a>
+<a name="481"><span class="lineNumber">     481 </span>        const &lt;String, Object?&gt;{'reservationId': 'res42'},</a>
+<a name="482"><span class="lineNumber">     482 </span>      );</a>
+<a name="483"><span class="lineNumber">     483 </span>      harness.expectEqual(</a>
+<a name="484"><span class="lineNumber">     484 </span>        byPhase['capture_payment']!.wireOutput,</a>
+<a name="485"><span class="lineNumber">     485 </span>        const &lt;String, Object?&gt;{'receiptId': 'rcpt42'},</a>
+<a name="486"><span class="lineNumber">     486 </span>      );</a>
+<a name="487"><span class="lineNumber">     487 </span>      // Each stored phase is EXACTLY the last checkpoint written for it —</a>
+<a name="488"><span class="lineNumber">     488 </span>      // the re-save replaced the pending record rather than merging into it</a>
+<a name="489"><span class="lineNumber">     489 </span>      // or leaving a second entry behind.</a>
+<a name="490"><span class="lineNumber">     490 </span>      harness.expectEqual(</a>
+<a name="491"><span class="lineNumber">     491 </span>        byPhase['reserve_inventory'],</a>
+<a name="492"><span class="lineNumber">     492 </span>        committedCheckpoint,</a>
+<a name="493"><span class="lineNumber">     493 </span>        reason: "saves and updates phase checkpoints by (taskId, phaseName) without duplicates: byPhase['reserve_inventory']",</a>
+<a name="494"><span class="lineNumber">     494 </span>      );</a>
+<a name="495"><span class="lineNumber">     495 </span>      harness.expectEqual(</a>
+<a name="496"><span class="lineNumber">     496 </span>        byPhase['capture_payment'],</a>
+<a name="497"><span class="lineNumber">     497 </span>        paymentCheckpoint,</a>
+<a name="498"><span class="lineNumber">     498 </span>        reason: "saves and updates phase checkpoints by (taskId, phaseName) without duplicates: byPhase['capture_payment']",</a>
+<a name="499"><span class="lineNumber">     499 </span>      );</a>
+<a name="500"><span class="lineNumber">     500 </span>    });</a>
+<a name="501"><span class="lineNumber">     501 </span></a>
+<a name="502"><span class="lineNumber">     502 </span>    harness.test('compactCompletedBefore evicts oldest terminal tasks and checkpoints while retaining recent and incomplete tasks', () async {</a>
+<a name="503"><span class="lineNumber">     503 </span>      final store = await createBackingStore();</a>
+<a name="504"><span class="lineNumber">     504 </span>      final storage = await openHandle(store);</a>
+<a name="505"><span class="lineNumber">     505 </span></a>
+<a name="506"><span class="lineNumber">     506 </span>      Future&lt;void&gt; seedTerminal(String id, ZfaTaskStatus terminalStatus) async {</a>
+<a name="507"><span class="lineNumber">     507 </span>        await storage.upsertTask(</a>
+<a name="508"><span class="lineNumber">     508 </span>          ZfaTaskRecord.fromTrusted(</a>
+<a name="509"><span class="lineNumber">     509 </span>            attemptCount: 0,</a>
+<a name="510"><span class="lineNumber">     510 </span>            createdAtMillis: 0,</a>
+<a name="511"><span class="lineNumber">     511 </span>            updatedAtMillis: 0,</a>
+<a name="512"><span class="lineNumber">     512 </span>            taskId: id,</a>
+<a name="513"><span class="lineNumber">     513 </span>            taskName: 'BatchJob',</a>
+<a name="514"><span class="lineNumber">     514 </span>            taskVersion: 1,</a>
+<a name="515"><span class="lineNumber">     515 </span>            status: ZfaTaskStatus.running,</a>
+<a name="516"><span class="lineNumber">     516 </span>            initialWireInput: &lt;String, Object?&gt;{'id': id},</a>
+<a name="517"><span class="lineNumber">     517 </span>            ownerId: _suiteOwner,</a>
+<a name="518"><span class="lineNumber">     518 </span>            leaseExpiresAtMillis: 0,</a>
+<a name="519"><span class="lineNumber">     519 </span>          ),</a>
+<a name="520"><span class="lineNumber">     520 </span>        );</a>
+<a name="521"><span class="lineNumber">     521 </span>        await storage.saveCheckpoint(</a>
+<a name="522"><span class="lineNumber">     522 </span>          ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="523"><span class="lineNumber">     523 </span>            taskId: id,</a>
+<a name="524"><span class="lineNumber">     524 </span>            taskName: 'BatchJob',</a>
+<a name="525"><span class="lineNumber">     525 </span>            taskVersion: 1,</a>
+<a name="526"><span class="lineNumber">     526 </span>            phaseName: 'step_1',</a>
+<a name="527"><span class="lineNumber">     527 </span>            phaseIndex: 0,</a>
+<a name="528"><span class="lineNumber">     528 </span>            status: ZfaCheckpointStatus.committed,</a>
+<a name="529"><span class="lineNumber">     529 </span>            wireInput: &lt;String, Object?&gt;{'id': id},</a>
+<a name="530"><span class="lineNumber">     530 </span>            wireOutput: const &lt;String, Object?&gt;{'done': true},</a>
+<a name="531"><span class="lineNumber">     531 </span>          ),</a>
+<a name="532"><span class="lineNumber">     532 </span>          ownerId: _suiteOwner,</a>
+<a name="533"><span class="lineNumber">     533 </span>        );</a>
+<a name="534"><span class="lineNumber">     534 </span>        await storage.updateTaskStatus(</a>
+<a name="535"><span class="lineNumber">     535 </span>          id,</a>
+<a name="536"><span class="lineNumber">     536 </span>          terminalStatus,</a>
+<a name="537"><span class="lineNumber">     537 </span>          ownerId: _suiteOwner,</a>
+<a name="538"><span class="lineNumber">     538 </span>        );</a>
+<a name="539"><span class="lineNumber">     539 </span>      }</a>
+<a name="540"><span class="lineNumber">     540 </span></a>
+<a name="541"><span class="lineNumber">     541 </span>      await seedTerminal('job1', ZfaTaskStatus.completed);</a>
+<a name="542"><span class="lineNumber">     542 </span>      await seedTerminal('job2', ZfaTaskStatus.failed);</a>
+<a name="543"><span class="lineNumber">     543 </span>      await seedTerminal('job3', ZfaTaskStatus.aborted);</a>
+<a name="544"><span class="lineNumber">     544 </span></a>
+<a name="545"><span class="lineNumber">     545 </span>      // Active running task must never be evicted.</a>
+<a name="546"><span class="lineNumber">     546 </span>      await storage.upsertTask(</a>
+<a name="547"><span class="lineNumber">     547 </span>        ZfaTaskRecord.fromTrusted(</a>
+<a name="548"><span class="lineNumber">     548 </span>          attemptCount: 0,</a>
+<a name="549"><span class="lineNumber">     549 </span>          createdAtMillis: 0,</a>
+<a name="550"><span class="lineNumber">     550 </span>          updatedAtMillis: 0,</a>
+<a name="551"><span class="lineNumber">     551 </span>          taskId: 'jobrunning',</a>
+<a name="552"><span class="lineNumber">     552 </span>          taskName: 'BatchJob',</a>
+<a name="553"><span class="lineNumber">     553 </span>          taskVersion: 1,</a>
+<a name="554"><span class="lineNumber">     554 </span>          status: ZfaTaskStatus.running,</a>
+<a name="555"><span class="lineNumber">     555 </span>          initialWireInput: const &lt;String, Object?&gt;{'id': 'jobrunning'},</a>
+<a name="556"><span class="lineNumber">     556 </span>          ownerId: _suiteOwner,</a>
+<a name="557"><span class="lineNumber">     557 </span>          leaseExpiresAtMillis: 0,</a>
+<a name="558"><span class="lineNumber">     558 </span>        ),</a>
+<a name="559"><span class="lineNumber">     559 </span>      );</a>
+<a name="560"><span class="lineNumber">     560 </span>      await storage.saveCheckpoint(</a>
+<a name="561"><span class="lineNumber">     561 </span>        ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="562"><span class="lineNumber">     562 </span>          taskId: 'jobrunning',</a>
+<a name="563"><span class="lineNumber">     563 </span>          taskName: 'BatchJob',</a>
+<a name="564"><span class="lineNumber">     564 </span>          taskVersion: 1,</a>
+<a name="565"><span class="lineNumber">     565 </span>          phaseName: 'step_1',</a>
+<a name="566"><span class="lineNumber">     566 </span>          phaseIndex: 0,</a>
+<a name="567"><span class="lineNumber">     567 </span>          status: ZfaCheckpointStatus.pending,</a>
+<a name="568"><span class="lineNumber">     568 </span>          wireInput: const &lt;String, Object?&gt;{'id': 'jobrunning'},</a>
+<a name="569"><span class="lineNumber">     569 </span>        ),</a>
+<a name="570"><span class="lineNumber">     570 </span>        ownerId: _suiteOwner,</a>
+<a name="571"><span class="lineNumber">     571 </span>      );</a>
+<a name="572"><span class="lineNumber">     572 </span></a>
+<a name="573"><span class="lineNumber">     573 </span>      await storage.compactCompletedBefore(1);</a>
+<a name="574"><span class="lineNumber">     574 </span></a>
+<a name="575"><span class="lineNumber">     575 </span>      harness.expectNull(await storage.loadTask('job1'));</a>
+<a name="576"><span class="lineNumber">     576 </span>      harness.expectEmpty(await storage.loadCheckpoints('job1'));</a>
+<a name="577"><span class="lineNumber">     577 </span>      harness.expectNull(await storage.loadTask('job2'));</a>
+<a name="578"><span class="lineNumber">     578 </span>      harness.expectEmpty(await storage.loadCheckpoints('job2'));</a>
+<a name="579"><span class="lineNumber">     579 </span></a>
+<a name="580"><span class="lineNumber">     580 </span>      harness.expectNotNull(await storage.loadTask('job3'));</a>
+<a name="581"><span class="lineNumber">     581 </span>      harness.expectHasLength(await storage.loadCheckpoints('job3'), 1);</a>
+<a name="582"><span class="lineNumber">     582 </span></a>
+<a name="583"><span class="lineNumber">     583 </span>      harness.expectNotNull(await storage.loadTask('jobrunning'));</a>
+<a name="584"><span class="lineNumber">     584 </span>      harness.expectHasLength(await storage.loadCheckpoints('jobrunning'), 1);</a>
+<a name="585"><span class="lineNumber">     585 </span>      // Compaction evicts; it never rewrites. Every surviving record is</a>
+<a name="586"><span class="lineNumber">     586 </span>      // byte-for-byte what was stored before the sweep.</a>
+<a name="587"><span class="lineNumber">     587 </span>      harness.expectEqual(</a>
+<a name="588"><span class="lineNumber">     588 </span>        await storage.loadTask('job3'),</a>
+<a name="589"><span class="lineNumber">     589 </span>        ZfaTaskRecord.fromTrusted(</a>
+<a name="590"><span class="lineNumber">     590 </span>          attemptCount: 0,</a>
+<a name="591"><span class="lineNumber">     591 </span>          createdAtMillis: 0,</a>
+<a name="592"><span class="lineNumber">     592 </span>          updatedAtMillis: 0,</a>
+<a name="593"><span class="lineNumber">     593 </span>          taskId: 'job3',</a>
+<a name="594"><span class="lineNumber">     594 </span>          taskName: 'BatchJob',</a>
+<a name="595"><span class="lineNumber">     595 </span>          taskVersion: 1,</a>
+<a name="596"><span class="lineNumber">     596 </span>          status: ZfaTaskStatus.aborted,</a>
+<a name="597"><span class="lineNumber">     597 </span>          initialWireInput: &lt;String, Object?&gt;{'id': 'job3'},</a>
+<a name="598"><span class="lineNumber">     598 </span>          ownerId: _suiteOwner,</a>
+<a name="599"><span class="lineNumber">     599 </span>          leaseExpiresAtMillis: 0,</a>
+<a name="600"><span class="lineNumber">     600 </span>        ),</a>
+<a name="601"><span class="lineNumber">     601 </span>      );</a>
+<a name="602"><span class="lineNumber">     602 </span>      harness.expectEqual(</a>
+<a name="603"><span class="lineNumber">     603 </span>        await storage.loadCheckpoints('job3'),</a>
+<a name="604"><span class="lineNumber">     604 </span>        &lt;ZfaTaskCheckpoint&gt;[</a>
+<a name="605"><span class="lineNumber">     605 </span>          ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="606"><span class="lineNumber">     606 </span>            taskId: 'job3',</a>
+<a name="607"><span class="lineNumber">     607 </span>            taskName: 'BatchJob',</a>
+<a name="608"><span class="lineNumber">     608 </span>            taskVersion: 1,</a>
+<a name="609"><span class="lineNumber">     609 </span>            phaseName: 'step_1',</a>
+<a name="610"><span class="lineNumber">     610 </span>            phaseIndex: 0,</a>
+<a name="611"><span class="lineNumber">     611 </span>            status: ZfaCheckpointStatus.committed,</a>
+<a name="612"><span class="lineNumber">     612 </span>            wireInput: &lt;String, Object?&gt;{'id': 'job3'},</a>
+<a name="613"><span class="lineNumber">     613 </span>            wireOutput: const &lt;String, Object?&gt;{'done': true},</a>
+<a name="614"><span class="lineNumber">     614 </span>          ),</a>
+<a name="615"><span class="lineNumber">     615 </span>        ],</a>
+<a name="616"><span class="lineNumber">     616 </span>      );</a>
+<a name="617"><span class="lineNumber">     617 </span>      harness.expectEqual(</a>
+<a name="618"><span class="lineNumber">     618 </span>        await storage.loadTask('jobrunning'),</a>
+<a name="619"><span class="lineNumber">     619 </span>        ZfaTaskRecord.fromTrusted(</a>
+<a name="620"><span class="lineNumber">     620 </span>          attemptCount: 0,</a>
+<a name="621"><span class="lineNumber">     621 </span>          createdAtMillis: 0,</a>
+<a name="622"><span class="lineNumber">     622 </span>          updatedAtMillis: 0,</a>
+<a name="623"><span class="lineNumber">     623 </span>          taskId: 'jobrunning',</a>
+<a name="624"><span class="lineNumber">     624 </span>          taskName: 'BatchJob',</a>
+<a name="625"><span class="lineNumber">     625 </span>          taskVersion: 1,</a>
+<a name="626"><span class="lineNumber">     626 </span>          status: ZfaTaskStatus.running,</a>
+<a name="627"><span class="lineNumber">     627 </span>          initialWireInput: const &lt;String, Object?&gt;{'id': 'jobrunning'},</a>
+<a name="628"><span class="lineNumber">     628 </span>          ownerId: _suiteOwner,</a>
+<a name="629"><span class="lineNumber">     629 </span>          leaseExpiresAtMillis: 0,</a>
+<a name="630"><span class="lineNumber">     630 </span>        ),</a>
+<a name="631"><span class="lineNumber">     631 </span>      );</a>
+<a name="632"><span class="lineNumber">     632 </span>      harness.expectEqual(</a>
+<a name="633"><span class="lineNumber">     633 </span>        await storage.listIncompleteTasks().then((tasks) =&gt; tasks.length),</a>
+<a name="634"><span class="lineNumber">     634 </span>        1,</a>
+<a name="635"><span class="lineNumber">     635 </span>      );</a>
+<a name="636"><span class="lineNumber">     636 </span>    });</a>
+<a name="637"><span class="lineNumber">     637 </span></a>
+<a name="638"><span class="lineNumber">     638 </span>    harness.test(</a>
+<a name="639"><span class="lineNumber">     639 </span>      'listDueTasks answers only due waiting tasks, oldest due first',</a>
+<a name="640"><span class="lineNumber">     640 </span>      () async {</a>
+<a name="641"><span class="lineNumber">     641 </span>        final store = await createBackingStore();</a>
+<a name="642"><span class="lineNumber">     642 </span>        final storage = await openHandle(store);</a>
+<a name="643"><span class="lineNumber">     643 </span></a>
+<a name="644"><span class="lineNumber">     644 </span>        Future&lt;void&gt; seed(</a>
+<a name="645"><span class="lineNumber">     645 </span>          String id,</a>
+<a name="646"><span class="lineNumber">     646 </span>          ZfaTaskStatus status,</a>
+<a name="647"><span class="lineNumber">     647 </span>          int? nextAttemptAtMillis,</a>
+<a name="648"><span class="lineNumber">     648 </span>        ) =&gt; storage.upsertTask(</a>
+<a name="649"><span class="lineNumber">     649 </span>          ZfaTaskRecord.fromTrusted(</a>
+<a name="650"><span class="lineNumber">     650 </span>            attemptCount: 0,</a>
+<a name="651"><span class="lineNumber">     651 </span>            createdAtMillis: 0,</a>
+<a name="652"><span class="lineNumber">     652 </span>            updatedAtMillis: 0,</a>
+<a name="653"><span class="lineNumber">     653 </span>            taskId: id,</a>
+<a name="654"><span class="lineNumber">     654 </span>            taskName: 'DueTask',</a>
+<a name="655"><span class="lineNumber">     655 </span>            taskVersion: 1,</a>
+<a name="656"><span class="lineNumber">     656 </span>            status: status,</a>
+<a name="657"><span class="lineNumber">     657 </span>            initialWireInput: &lt;String, Object?&gt;{'id': id},</a>
+<a name="658"><span class="lineNumber">     658 </span>            ownerId: _suiteOwner,</a>
+<a name="659"><span class="lineNumber">     659 </span>            leaseExpiresAtMillis: 0,</a>
+<a name="660"><span class="lineNumber">     660 </span>            nextAttemptAtMillis: nextAttemptAtMillis,</a>
+<a name="661"><span class="lineNumber">     661 </span>          ),</a>
+<a name="662"><span class="lineNumber">     662 </span>        );</a>
+<a name="663"><span class="lineNumber">     663 </span></a>
+<a name="664"><span class="lineNumber">     664 </span>        await seed('Due:late', ZfaTaskStatus.waiting, 300);</a>
+<a name="665"><span class="lineNumber">     665 </span>        await seed('Due:early-b', ZfaTaskStatus.waiting, 100);</a>
+<a name="666"><span class="lineNumber">     666 </span>        await seed('Due:early-a', ZfaTaskStatus.waiting, 100);</a>
+<a name="667"><span class="lineNumber">     667 </span>        await seed('Due:unscheduled', ZfaTaskStatus.waiting, null);</a>
+<a name="668"><span class="lineNumber">     668 </span>        await seed('Due:running', ZfaTaskStatus.running, 100);</a>
+<a name="669"><span class="lineNumber">     669 </span>        await seed('Due:future', ZfaTaskStatus.waiting, 301);</a>
+<a name="670"><span class="lineNumber">     670 </span></a>
+<a name="671"><span class="lineNumber">     671 </span>        harness.expectEqual(</a>
+<a name="672"><span class="lineNumber">     672 </span>          (await storage.listDueTasks(300)).map((task) =&gt; task.taskId).toList(),</a>
+<a name="673"><span class="lineNumber">     673 </span>          &lt;String&gt;['Due:early-a', 'Due:early-b', 'Due:late'],</a>
+<a name="674"><span class="lineNumber">     674 </span>          reason:</a>
+<a name="675"><span class="lineNumber">     675 </span>              'exactly the waiting tasks due at 300, oldest due first, '</a>
+<a name="676"><span class="lineNumber">     676 </span>              'ties by taskId',</a>
+<a name="677"><span class="lineNumber">     677 </span>        );</a>
+<a name="678"><span class="lineNumber">     678 </span>        harness.expectEmpty(await storage.listDueTasks(99));</a>
+<a name="679"><span class="lineNumber">     679 </span>      },</a>
+<a name="680"><span class="lineNumber">     680 </span>    );</a>
+<a name="681"><span class="lineNumber">     681 </span></a>
+<a name="682"><span class="lineNumber">     682 </span>    harness.test('recordAttempt parks a retry: waiting, due instant stored, lease released', () async {</a>
+<a name="683"><span class="lineNumber">     683 </span>      final store = await createBackingStore();</a>
+<a name="684"><span class="lineNumber">     684 </span>      final storage = await openHandle(store);</a>
+<a name="685"><span class="lineNumber">     685 </span>      const taskId = 'AttemptTask:park';</a>
+<a name="686"><span class="lineNumber">     686 </span>      await storage.upsertTask(</a>
+<a name="687"><span class="lineNumber">     687 </span>        ZfaTaskRecord.fromTrusted(</a>
+<a name="688"><span class="lineNumber">     688 </span>          attemptCount: 0,</a>
+<a name="689"><span class="lineNumber">     689 </span>          createdAtMillis: 1,</a>
+<a name="690"><span class="lineNumber">     690 </span>          updatedAtMillis: 1,</a>
+<a name="691"><span class="lineNumber">     691 </span>          taskId: taskId,</a>
+<a name="692"><span class="lineNumber">     692 </span>          taskName: 'AttemptTask',</a>
+<a name="693"><span class="lineNumber">     693 </span>          taskVersion: 1,</a>
+<a name="694"><span class="lineNumber">     694 </span>          status: ZfaTaskStatus.running,</a>
+<a name="695"><span class="lineNumber">     695 </span>          initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="696"><span class="lineNumber">     696 </span>          ownerId: _suiteOwner,</a>
+<a name="697"><span class="lineNumber">     697 </span>          leaseExpiresAtMillis: 9000,</a>
+<a name="698"><span class="lineNumber">     698 </span>        ),</a>
+<a name="699"><span class="lineNumber">     699 </span>      );</a>
+<a name="700"><span class="lineNumber">     700 </span></a>
+<a name="701"><span class="lineNumber">     701 </span>      harness.expectTrue(</a>
+<a name="702"><span class="lineNumber">     702 </span>        await storage.recordAttempt(</a>
+<a name="703"><span class="lineNumber">     703 </span>          taskId: taskId,</a>
+<a name="704"><span class="lineNumber">     704 </span>          ownerId: _suiteOwner,</a>
+<a name="705"><span class="lineNumber">     705 </span>          attemptCount: 1,</a>
+<a name="706"><span class="lineNumber">     706 </span>          nextAttemptAtMillis: 5000,</a>
+<a name="707"><span class="lineNumber">     707 </span>          lastFailure: const &lt;String, Object?&gt;{'code': 'network'},</a>
+<a name="708"><span class="lineNumber">     708 </span>          updatedAtMillis: 4000,</a>
+<a name="709"><span class="lineNumber">     709 </span>        ),</a>
+<a name="710"><span class="lineNumber">     710 </span>      );</a>
+<a name="711"><span class="lineNumber">     711 </span></a>
+<a name="712"><span class="lineNumber">     712 </span>      final parked = (await storage.loadTask(taskId))!;</a>
+<a name="713"><span class="lineNumber">     713 </span>      harness.expectEqual(parked.status, ZfaTaskStatus.waiting);</a>
+<a name="714"><span class="lineNumber">     714 </span>      harness.expectEqual(parked.attemptCount, 1);</a>
+<a name="715"><span class="lineNumber">     715 </span>      harness.expectEqual(parked.nextAttemptAtMillis, 5000);</a>
+<a name="716"><span class="lineNumber">     716 </span>      harness.expectEqual(parked.lastFailure, const &lt;String, Object?&gt;{</a>
+<a name="717"><span class="lineNumber">     717 </span>        'code': 'network',</a>
+<a name="718"><span class="lineNumber">     718 </span>      });</a>
+<a name="719"><span class="lineNumber">     719 </span>      harness.expectEqual(parked.updatedAtMillis, 4000);</a>
+<a name="720"><span class="lineNumber">     720 </span>      harness.expectEqual(</a>
+<a name="721"><span class="lineNumber">     721 </span>        parked.leaseExpiresAtMillis,</a>
+<a name="722"><span class="lineNumber">     722 </span>        0,</a>
+<a name="723"><span class="lineNumber">     723 </span>        reason: 'a parked task is not running, so its lease is released',</a>
+<a name="724"><span class="lineNumber">     724 </span>      );</a>
+<a name="725"><span class="lineNumber">     725 </span>      harness.expectEqual(</a>
+<a name="726"><span class="lineNumber">     726 </span>        parked.createdAtMillis,</a>
+<a name="727"><span class="lineNumber">     727 </span>        1,</a>
+<a name="728"><span class="lineNumber">     728 </span>        reason: 'an attempt write does not re-stamp creation',</a>
+<a name="729"><span class="lineNumber">     729 </span>      );</a>
+<a name="730"><span class="lineNumber">     730 </span>      harness.expectEqual(</a>
+<a name="731"><span class="lineNumber">     731 </span>        (await storage.listDueTasks(5000)).single.taskId,</a>
+<a name="732"><span class="lineNumber">     732 </span>        taskId,</a>
+<a name="733"><span class="lineNumber">     733 </span>        reason: 'the parked task is due at the stored instant',</a>
+<a name="734"><span class="lineNumber">     734 </span>      );</a>
+<a name="735"><span class="lineNumber">     735 </span>    });</a>
+<a name="736"><span class="lineNumber">     736 </span></a>
+<a name="737"><span class="lineNumber">     737 </span>    harness.test('recordAttempt on a terminal attempt keeps status and lease, clears the due instant', () async {</a>
+<a name="738"><span class="lineNumber">     738 </span>      final store = await createBackingStore();</a>
+<a name="739"><span class="lineNumber">     739 </span>      final storage = await openHandle(store);</a>
+<a name="740"><span class="lineNumber">     740 </span>      const taskId = 'AttemptTask:terminal';</a>
+<a name="741"><span class="lineNumber">     741 </span>      await storage.upsertTask(</a>
+<a name="742"><span class="lineNumber">     742 </span>        ZfaTaskRecord.fromTrusted(</a>
+<a name="743"><span class="lineNumber">     743 </span>          attemptCount: 1,</a>
+<a name="744"><span class="lineNumber">     744 </span>          createdAtMillis: 1,</a>
+<a name="745"><span class="lineNumber">     745 </span>          updatedAtMillis: 1,</a>
+<a name="746"><span class="lineNumber">     746 </span>          taskId: taskId,</a>
+<a name="747"><span class="lineNumber">     747 </span>          taskName: 'AttemptTask',</a>
+<a name="748"><span class="lineNumber">     748 </span>          taskVersion: 1,</a>
+<a name="749"><span class="lineNumber">     749 </span>          status: ZfaTaskStatus.running,</a>
+<a name="750"><span class="lineNumber">     750 </span>          initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="751"><span class="lineNumber">     751 </span>          ownerId: _suiteOwner,</a>
+<a name="752"><span class="lineNumber">     752 </span>          leaseExpiresAtMillis: 9000,</a>
+<a name="753"><span class="lineNumber">     753 </span>          nextAttemptAtMillis: 5000,</a>
+<a name="754"><span class="lineNumber">     754 </span>        ),</a>
+<a name="755"><span class="lineNumber">     755 </span>      );</a>
+<a name="756"><span class="lineNumber">     756 </span></a>
+<a name="757"><span class="lineNumber">     757 </span>      harness.expectTrue(</a>
+<a name="758"><span class="lineNumber">     758 </span>        await storage.recordAttempt(</a>
+<a name="759"><span class="lineNumber">     759 </span>          taskId: taskId,</a>
+<a name="760"><span class="lineNumber">     760 </span>          ownerId: _suiteOwner,</a>
+<a name="761"><span class="lineNumber">     761 </span>          attemptCount: 2,</a>
+<a name="762"><span class="lineNumber">     762 </span>          nextAttemptAtMillis: null,</a>
+<a name="763"><span class="lineNumber">     763 </span>          lastFailure: const &lt;String, Object?&gt;{'code': 'network'},</a>
+<a name="764"><span class="lineNumber">     764 </span>          updatedAtMillis: 4000,</a>
+<a name="765"><span class="lineNumber">     765 </span>        ),</a>
+<a name="766"><span class="lineNumber">     766 </span>      );</a>
+<a name="767"><span class="lineNumber">     767 </span></a>
+<a name="768"><span class="lineNumber">     768 </span>      final failed = (await storage.loadTask(taskId))!;</a>
+<a name="769"><span class="lineNumber">     769 </span>      harness.expectEqual(</a>
+<a name="770"><span class="lineNumber">     770 </span>        failed.status,</a>
+<a name="771"><span class="lineNumber">     771 </span>        ZfaTaskStatus.running,</a>
+<a name="772"><span class="lineNumber">     772 </span>        reason: 'a terminal attempt is recorded before the sweep settles it',</a>
+<a name="773"><span class="lineNumber">     773 </span>      );</a>
+<a name="774"><span class="lineNumber">     774 </span>      harness.expectEqual(</a>
+<a name="775"><span class="lineNumber">     775 </span>        failed.leaseExpiresAtMillis,</a>
+<a name="776"><span class="lineNumber">     776 </span>        9000,</a>
+<a name="777"><span class="lineNumber">     777 </span>        reason: 'the compensating owner keeps its lease',</a>
+<a name="778"><span class="lineNumber">     778 </span>      );</a>
+<a name="779"><span class="lineNumber">     779 </span>      harness.expectEqual(failed.attemptCount, 2);</a>
+<a name="780"><span class="lineNumber">     780 </span>      harness.expectEqual(failed.nextAttemptAtMillis, null);</a>
+<a name="781"><span class="lineNumber">     781 </span>      harness.expectEqual(failed.lastFailure, const &lt;String, Object?&gt;{</a>
+<a name="782"><span class="lineNumber">     782 </span>        'code': 'network',</a>
+<a name="783"><span class="lineNumber">     783 </span>      });</a>
+<a name="784"><span class="lineNumber">     784 </span>      harness.expectEqual(failed.updatedAtMillis, 4000);</a>
+<a name="785"><span class="lineNumber">     785 </span>    });</a>
+<a name="786"><span class="lineNumber">     786 </span></a>
+<a name="787"><span class="lineNumber">     787 </span>    harness.test(</a>
+<a name="788"><span class="lineNumber">     788 </span>      'recordAttempt refuses an unknown task or a superseded owner',</a>
+<a name="789"><span class="lineNumber">     789 </span>      () async {</a>
+<a name="790"><span class="lineNumber">     790 </span>        final store = await createBackingStore();</a>
+<a name="791"><span class="lineNumber">     791 </span>        final storage = await openHandle(store);</a>
+<a name="792"><span class="lineNumber">     792 </span>        const taskId = 'AttemptTask:fenced';</a>
+<a name="793"><span class="lineNumber">     793 </span>        final seeded = ZfaTaskRecord.fromTrusted(</a>
+<a name="794"><span class="lineNumber">     794 </span>          attemptCount: 0,</a>
+<a name="795"><span class="lineNumber">     795 </span>          createdAtMillis: 1,</a>
+<a name="796"><span class="lineNumber">     796 </span>          updatedAtMillis: 1,</a>
+<a name="797"><span class="lineNumber">     797 </span>          taskId: taskId,</a>
+<a name="798"><span class="lineNumber">     798 </span>          taskName: 'AttemptTask',</a>
+<a name="799"><span class="lineNumber">     799 </span>          taskVersion: 1,</a>
+<a name="800"><span class="lineNumber">     800 </span>          status: ZfaTaskStatus.running,</a>
+<a name="801"><span class="lineNumber">     801 </span>          initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="802"><span class="lineNumber">     802 </span>          ownerId: _suiteOwner,</a>
+<a name="803"><span class="lineNumber">     803 </span>          leaseExpiresAtMillis: 9000,</a>
+<a name="804"><span class="lineNumber">     804 </span>        );</a>
+<a name="805"><span class="lineNumber">     805 </span>        await storage.upsertTask(seeded);</a>
+<a name="806"><span class="lineNumber">     806 </span></a>
+<a name="807"><span class="lineNumber">     807 </span>        Future&lt;bool&gt; attempt(String id, String owner) =&gt; storage.recordAttempt(</a>
+<a name="808"><span class="lineNumber">     808 </span>          taskId: id,</a>
+<a name="809"><span class="lineNumber">     809 </span>          ownerId: owner,</a>
+<a name="810"><span class="lineNumber">     810 </span>          attemptCount: 1,</a>
+<a name="811"><span class="lineNumber">     811 </span>          nextAttemptAtMillis: 5000,</a>
+<a name="812"><span class="lineNumber">     812 </span>          lastFailure: const &lt;String, Object?&gt;{'code': 'network'},</a>
+<a name="813"><span class="lineNumber">     813 </span>          updatedAtMillis: 4000,</a>
+<a name="814"><span class="lineNumber">     814 </span>        );</a>
+<a name="815"><span class="lineNumber">     815 </span></a>
+<a name="816"><span class="lineNumber">     816 </span>        harness.expectFalse(await attempt('AttemptTask:missing', _suiteOwner));</a>
+<a name="817"><span class="lineNumber">     817 </span>        harness.expectFalse(await attempt(taskId, 'other-owner'));</a>
+<a name="818"><span class="lineNumber">     818 </span>        harness.expectEqual(</a>
+<a name="819"><span class="lineNumber">     819 </span>          await storage.loadTask(taskId),</a>
+<a name="820"><span class="lineNumber">     820 </span>          seeded,</a>
+<a name="821"><span class="lineNumber">     821 </span>          reason: 'a refused attempt leaves the record untouched',</a>
+<a name="822"><span class="lineNumber">     822 </span>        );</a>
+<a name="823"><span class="lineNumber">     823 </span>      },</a>
+<a name="824"><span class="lineNumber">     824 </span>    );</a>
+<a name="825"><span class="lineNumber">     825 </span></a>
+<a name="826"><span class="lineNumber">     826 </span>    harness.test(</a>
+<a name="827"><span class="lineNumber">     827 </span>      'tryAcquire clears a parked due instant and keeps the attempt count',</a>
+<a name="828"><span class="lineNumber">     828 </span>      () async {</a>
+<a name="829"><span class="lineNumber">     829 </span>        final store = await createBackingStore();</a>
+<a name="830"><span class="lineNumber">     830 </span>        final storage = await openHandle(store);</a>
+<a name="831"><span class="lineNumber">     831 </span>        const taskId = 'AttemptTask:acquired';</a>
+<a name="832"><span class="lineNumber">     832 </span>        await storage.upsertTask(</a>
+<a name="833"><span class="lineNumber">     833 </span>          ZfaTaskRecord.fromTrusted(</a>
+<a name="834"><span class="lineNumber">     834 </span>            attemptCount: 3,</a>
+<a name="835"><span class="lineNumber">     835 </span>            createdAtMillis: 1,</a>
+<a name="836"><span class="lineNumber">     836 </span>            updatedAtMillis: 1,</a>
+<a name="837"><span class="lineNumber">     837 </span>            taskId: taskId,</a>
+<a name="838"><span class="lineNumber">     838 </span>            taskName: 'AttemptTask',</a>
+<a name="839"><span class="lineNumber">     839 </span>            taskVersion: 1,</a>
+<a name="840"><span class="lineNumber">     840 </span>            status: ZfaTaskStatus.waiting,</a>
+<a name="841"><span class="lineNumber">     841 </span>            initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="842"><span class="lineNumber">     842 </span>            ownerId: 'old-owner',</a>
+<a name="843"><span class="lineNumber">     843 </span>            leaseExpiresAtMillis: 0,</a>
+<a name="844"><span class="lineNumber">     844 </span>            nextAttemptAtMillis: 5000,</a>
+<a name="845"><span class="lineNumber">     845 </span>          ),</a>
+<a name="846"><span class="lineNumber">     846 </span>        );</a>
+<a name="847"><span class="lineNumber">     847 </span></a>
+<a name="848"><span class="lineNumber">     848 </span>        harness.expectTrue(</a>
+<a name="849"><span class="lineNumber">     849 </span>          await storage.tryAcquire(</a>
+<a name="850"><span class="lineNumber">     850 </span>            ZfaTaskRecord.fromTrusted(</a>
+<a name="851"><span class="lineNumber">     851 </span>              attemptCount: 0,</a>
+<a name="852"><span class="lineNumber">     852 </span>              createdAtMillis: 2,</a>
+<a name="853"><span class="lineNumber">     853 </span>              updatedAtMillis: 2,</a>
+<a name="854"><span class="lineNumber">     854 </span>              taskId: taskId,</a>
+<a name="855"><span class="lineNumber">     855 </span>              taskName: 'AttemptTask',</a>
+<a name="856"><span class="lineNumber">     856 </span>              taskVersion: 1,</a>
+<a name="857"><span class="lineNumber">     857 </span>              status: ZfaTaskStatus.running,</a>
+<a name="858"><span class="lineNumber">     858 </span>              initialWireInput: const &lt;String, Object?&gt;{'id': '1'},</a>
+<a name="859"><span class="lineNumber">     859 </span>              ownerId: 'new-owner',</a>
+<a name="860"><span class="lineNumber">     860 </span>              leaseExpiresAtMillis: 1000,</a>
+<a name="861"><span class="lineNumber">     861 </span>            ),</a>
+<a name="862"><span class="lineNumber">     862 </span>            nowMillis: 0,</a>
+<a name="863"><span class="lineNumber">     863 </span>          ),</a>
+<a name="864"><span class="lineNumber">     864 </span>        );</a>
+<a name="865"><span class="lineNumber">     865 </span></a>
+<a name="866"><span class="lineNumber">     866 </span>        final acquired = (await storage.loadTask(taskId))!;</a>
+<a name="867"><span class="lineNumber">     867 </span>        harness.expectEqual(acquired.status, ZfaTaskStatus.running);</a>
+<a name="868"><span class="lineNumber">     868 </span>        harness.expectEqual(acquired.ownerId, 'new-owner');</a>
+<a name="869"><span class="lineNumber">     869 </span>        harness.expectEqual(</a>
+<a name="870"><span class="lineNumber">     870 </span>          acquired.nextAttemptAtMillis,</a>
+<a name="871"><span class="lineNumber">     871 </span>          null,</a>
+<a name="872"><span class="lineNumber">     872 </span>          reason: 'an owned task is not parked',</a>
+<a name="873"><span class="lineNumber">     873 </span>        );</a>
+<a name="874"><span class="lineNumber">     874 </span>        harness.expectEqual(</a>
+<a name="875"><span class="lineNumber">     875 </span>          acquired.attemptCount,</a>
+<a name="876"><span class="lineNumber">     876 </span>          3,</a>
+<a name="877"><span class="lineNumber">     877 </span>          reason: 'acquisition keeps the attempt history',</a>
+<a name="878"><span class="lineNumber">     878 </span>        );</a>
+<a name="879"><span class="lineNumber">     879 </span>      },</a>
+<a name="880"><span class="lineNumber">     880 </span>    );</a>
+<a name="881"><span class="lineNumber">     881 </span></a>
+<a name="882"><span class="lineNumber">     882 </span>    if (closeHandle != null) {</a>
+<a name="883"><span class="lineNumber">     883 </span>      harness.test(</a>
+<a name="884"><span class="lineNumber">     884 </span>        'persists tasks and checkpoints across handle close and reopen',</a>
+<a name="885"><span class="lineNumber">     885 </span>        () async {</a>
+<a name="886"><span class="lineNumber">     886 </span>          final store = await createBackingStore();</a>
+<a name="887"><span class="lineNumber">     887 </span>          final h1 = await openHandle(store);</a>
+<a name="888"><span class="lineNumber">     888 </span></a>
+<a name="889"><span class="lineNumber">     889 </span>          final task = ZfaTaskRecord.fromTrusted(</a>
+<a name="890"><span class="lineNumber">     890 </span>            attemptCount: 2,</a>
+<a name="891"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     891 </span>            createdAtMillis: 10,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+             createdAtMillis:<span class="changedTokens"> -10</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="892"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     892 </span>            updatedAtMillis: 20,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+             updatedAtMillis:<span class="changedTokens"> -20</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="893"><span class="lineNumber">     893 </span>            taskId: 'ReopenTask:1',</a>
+<a name="894"><span class="lineNumber">     894 </span>            taskName: 'ReopenTask',</a>
+<a name="895"><span class="lineNumber">     895 </span>            taskVersion: 1,</a>
+<a name="896"><span class="lineNumber">     896 </span>            status: ZfaTaskStatus.running,</a>
+<a name="897"><span class="lineNumber">     897 </span>            initialWireInput: const &lt;String, Object?&gt;{'k': 'v'},</a>
+<a name="898"><span class="lineNumber">     898 </span>            ownerId: _suiteOwner,</a>
+<a name="899"><span class="lineNumber">     899 </span>            leaseExpiresAtMillis: 0,</a>
+<a name="900"><span class="lineNumber">     900 </span>            lastFailure: const &lt;String, Object?&gt;{'code': 'network'},</a>
+<a name="901"><span class="lineNumber">     901 </span>          );</a>
+<a name="902"><span class="lineNumber">     902 </span>          await h1.upsertTask(task);</a>
+<a name="903"><span class="lineNumber">     903 </span>          final checkpoint = ZfaTaskCheckpoint.fromTrusted(</a>
+<a name="904"><span class="lineNumber">     904 </span>            taskId: 'ReopenTask:1',</a>
+<a name="905"><span class="lineNumber">     905 </span>            taskName: 'ReopenTask',</a>
+<a name="906"><span class="lineNumber">     906 </span>            taskVersion: 1,</a>
+<a name="907"><span class="lineNumber">     907 </span>            phaseName: 'p1',</a>
+<a name="908"><span class="lineNumber">     908 </span>            phaseIndex: 0,</a>
+<a name="909"><span class="lineNumber">     909 </span>            status: ZfaCheckpointStatus.committed,</a>
+<a name="910"><span class="lineNumber">     910 </span>            wireInput: const &lt;String, Object?&gt;{'k': 'v'},</a>
+<a name="911"><span class="lineNumber">     911 </span>            wireOutput: const &lt;String, Object?&gt;{'out': '99'},</a>
+<a name="912"><span class="lineNumber">     912 </span>          );</a>
+<a name="913"><span class="lineNumber">     913 </span>          await h1.saveCheckpoint(checkpoint, ownerId: _suiteOwner);</a>
+<a name="914"><span class="lineNumber">     914 </span>          await closeHandle(h1);</a>
+<a name="915"><span class="lineNumber">     915 </span></a>
+<a name="916"><span class="lineNumber">     916 </span>          final h2 = await openHandle(store);</a>
+<a name="917"><span class="lineNumber">     917 </span>          final reopenedTask = await h2.loadTask('ReopenTask:1');</a>
+<a name="918"><span class="lineNumber">     918 </span>          final checkpoints = await h2.loadCheckpoints('ReopenTask:1');</a>
+<a name="919"><span class="lineNumber">     919 </span>          // Reopening must hand back exactly what was closed: no field is</a>
+<a name="920"><span class="lineNumber">     920 </span>          // lost across the serialization boundary.</a>
+<a name="921"><span class="lineNumber">     921 </span>          harness.expectEqual(</a>
+<a name="922"><span class="lineNumber">     922 </span>            reopenedTask,</a>
+<a name="923"><span class="lineNumber">     923 </span>            task,</a>
+<a name="924"><span class="lineNumber">     924 </span>            reason: 'persists tasks and checkpoints across handle close and reopen: reopenedTask',</a>
+<a name="925"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     925 </span>          );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           )<span class="changedTokens">;
+          </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="926"><span class="lineNumber">     926 </span>          harness.expectEqual(</a>
+<a name="927"><span class="lineNumber">     927 </span>            reopenedTask!.createdAtMillis,</a>
+<a name="928"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     928 </span>            10,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+            <span class="changedTokens"> -10</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="929"><span class="lineNumber">     929 </span>            reason: 'the creation stamp survives the reopen',</a>
+<a name="930"><span class="lineNumber">     930 </span>          );</a>
+<a name="931"><span class="lineNumber">     931 </span>          harness.expectEqual(</a>
+<a name="932"><span class="lineNumber">     932 </span>            reopenedTask.updatedAtMillis,</a>
+<a name="933"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     933 </span>            20,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+            <span class="changedTokens"> -20</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="934"><span class="lineNumber">     934 </span>            reason: 'the update stamp survives the reopen',</a>
+<a name="935"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     935 </span>          );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           )<span class="changedTokens">;
+          </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="936"><span class="lineNumber">     936 </span>          harness.expectEqual(</a>
+<a name="937"><span class="lineNumber">     937 </span>            checkpoints.single,</a>
+<a name="938"><span class="lineNumber">     938 </span>            checkpoint,</a>
+<a name="939"><span class="lineNumber">     939 </span>            reason: 'persists tasks and checkpoints across handle close and reopen: checkpoints.single',</a>
+<a name="940"><span class="lineNumber">     940 </span>          );</a>
+<a name="941"><span class="lineNumber">     941 </span>        },</a>
+<a name="942"><span class="lineNumber">     942 </span>      );</a>
+<a name="943"><span class="lineNumber">     943 </span>    }</a>
+<a name="944"><span class="lineNumber">     944 </span>  });</a>
+<a name="945"><span class="lineNumber">     945 </span>}</a>
+<a name="946"><span class="lineNumber">     946 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>
