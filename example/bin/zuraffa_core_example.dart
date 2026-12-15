@@ -175,10 +175,32 @@ final class _I18nProvider implements I18nService {
   @override
   String get activeLocale => 'en';
   @override
+  String get defaultLocale => 'en';
+  @override
+  List<String> get fallbackChain =>
+      I18nService.fallbackChainFor(activeLocale, defaultLocale: defaultLocale);
+  @override
   String t(String key, [Map<String, Object?>? params]) {
     final p = params ?? const <String, Object?>{};
     return '$key:${p['sku'] ?? ''}';
   }
+
+  @override
+  String? resolve(String key) => null;
+
+  @override
+  String plural(String key, num count, [Map<String, Object?>? params]) {
+    final p = params ?? const <String, Object?>{};
+    return '$key:$count:${p['sku'] ?? ''}';
+  }
+
+  @override
+  Future<void> applyOverlay(Map<String, String> messages) =>
+      Future<void>.value();
+
+  @override
+  Stream<Map<String, String>> get overlayUpdates =>
+      const Stream<Map<String, String>>.empty();
 }
 
 final class _SessionProvider implements SessionService {
