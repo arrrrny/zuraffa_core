@@ -950,7 +950,68 @@ void main() {
       gate.complete();
       await dispatch;
     });
+
+    test('bounds the journal flush by the same budget', () async {
+      final gate = Completer<void>();
+      final supervisor = ZfaSupervisor(
+        storage: _HangingAppendStorage(gate.future),
+      );
+      final append = supervisor.journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('a')),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final stopwatch = Stopwatch()..start();
+      expect(
+        await supervisor.drainAndClose(const Duration(milliseconds: 20)),
+        ZfaDrainOutcome.timedOut,
+      );
+      stopwatch.stop();
+      expect(
+        stopwatch.elapsed,
+        lessThan(const Duration(seconds: 5)),
+        reason: 'the flush is bounded by the remaining budget',
+      );
+
+      gate.complete();
+      await append;
+    });
   });
+}
+
+/// A [ZfaJournalStorage] whose [append] never completes until [gate] does,
+/// modelling a stuck disk that an unbounded flush would hang on.
+final class _HangingAppendStorage implements ZfaJournalStorage {
+  _HangingAppendStorage(this.gate);
+
+  final Future<void> gate;
+  final InMemoryJournalStorage _inner = InMemoryJournalStorage();
+
+  @override
+  Future<void> append(ZfaWalRecord record) async {
+    await gate;
+    await _inner.append(record);
+  }
+
+  @override
+  Future<void> markCommitted(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
+  }) => _inner.markCommitted(recordId, commitMetadata: commitMetadata);
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _inner.readUncommitted();
+
+  @override
+  Future<List<ZfaWalRecord>> readAll() => _inner.readAll();
+
+  @override
+  Future<void> compactThrough(int sequenceNumber) =>
+      _inner.compactThrough(sequenceNumber);
+
+  @override
+  Future<int> maxSequence() => _inner.maxSequence();
 }
 
 /// A use case that stays in flight until [gate] completes, so a drain has

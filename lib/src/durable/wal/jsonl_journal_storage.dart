@@ -94,7 +94,8 @@ final class InMemoryJournalSegment implements ZfaJournalSegment {
 /// A complete line that does not decode is corruption, not a torn write, and it
 /// fails closed with a [StorageFailure] (`corrupt_wal_record`) carrying the
 /// record id when the line still exposes one.
-final class JsonlJournalStorage implements ZfaJournalStorage {
+final class JsonlJournalStorage
+    implements ZfaJournalStorage, ZfaJournalStorageDurability {
   /// Creates a journal over [segment].
   JsonlJournalStorage(this.segment);
 
@@ -129,9 +130,11 @@ final class JsonlJournalStorage implements ZfaJournalStorage {
   int? _validLength;
 
   /// Flushes the segment to durable storage.
+  @override
   Future<void> fsync() => segment.fsync();
 
   /// Releases the segment's handle.
+  @override
   Future<void> close() => segment.close();
 
   @override

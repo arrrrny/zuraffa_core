@@ -10,9 +10,9 @@ enum ZfaDrainOutcome {
   /// Every in-flight unit settled inside the budget.
   drained,
 
-  /// The budget expired with work still running; whatever could be cancelled
-  /// was, and the rest was left to settle on its own (a running handler is
-  /// never torn down mid-flight).
+  /// The budget expired with work still running: the seam released what it
+  /// could (a buffered run, a queued item), and the rest was left to settle on
+  /// its own (a running handler is never torn down mid-flight).
   timedOut,
 }
 

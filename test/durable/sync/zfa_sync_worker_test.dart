@@ -2103,6 +2103,32 @@ void main() {
       gate.complete();
       await tick;
     });
+
+    test('a closed worker refuses a later tick without draining', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final transport = RecordingTransport();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      expect(
+        await worker.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+
+      final refused = await worker.tick();
+      expect(refused.isErr, isTrue);
+      expect(refused.errorOrNull!.code, 'sync.worker.closed');
+      expect(transport.requestedCursors, isEmpty, reason: 'no pull happened');
+      expect(transport.idempotencyKeys, isEmpty, reason: 'no push happened');
+      expect(await outbox.pendingCount, 1, reason: 'the entry stays queued');
+    });
   });
 }
 

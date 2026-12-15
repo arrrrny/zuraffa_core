@@ -103,6 +103,29 @@ void main() {
       expect(segment.fsyncs, 1);
       expect(segment.closes, 1);
     });
+
+    test('a journal flush fsyncs and a journal close releases', () async {
+      final segment = _CountingSegment();
+      final journal = ZfaWalJournal(JsonlJournalStorage(segment));
+      await journal.appendWire(
+        intentName: 'I',
+        wirePayload: const <String, Object?>{'a': 1},
+      );
+      await journal.flush();
+      expect(segment.fsyncs, 1, reason: 'the flush reaches durable media');
+      await journal.close();
+      expect(segment.closes, 1);
+    });
+
+    test('a supervisor drain fsyncs the journal segment', () async {
+      final segment = _CountingSegment();
+      final supervisor = ZfaSupervisor(storage: JsonlJournalStorage(segment));
+      expect(
+        await supervisor.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+      expect(segment.fsyncs, 1);
+    });
   });
 
   group('JsonlJournalStorage', () {

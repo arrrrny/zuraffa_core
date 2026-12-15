@@ -179,17 +179,27 @@ final class ZfaSupervisor {
   /// the sweep is refused. A dispatch already running is never torn down
   /// mid-intent; on expiry the supervisor answers [ZfaDrainOutcome.timedOut]
   /// and that dispatch keeps running, its record committed by its own path.
-  /// The journal's queued appends are flushed either way, so no accepted
-  /// record is lost when the process goes away right after.
+  /// [timeout] bounds the whole shutdown: the dispatch wait and the journal
+  /// flush share one budget. The flush is started even when the dispatch wait
+  /// spent the budget, so a queued append still reaches the storage; it is
+  /// just not awaited past it.
   Future<ZfaDrainOutcome> drainAndClose(Duration timeout) async {
     _closed = true;
+    final stopwatch = Stopwatch()..start();
     final pending = _inFlight.toList(growable: false);
-    final outcome = await zfaAwaitDrain(
+    final dispatchOutcome = await zfaAwaitDrain(
       pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {}),
       timeout,
     );
-    await journal.flush();
-    return outcome;
+    final remaining = timeout - stopwatch.elapsed;
+    final flushOutcome = await zfaAwaitDrain(
+      journal.flush(),
+      remaining.isNegative ? Duration.zero : remaining,
+    );
+    return dispatchOutcome == ZfaDrainOutcome.timedOut ||
+            flushOutcome == ZfaDrainOutcome.timedOut
+        ? ZfaDrainOutcome.timedOut
+        : ZfaDrainOutcome.drained;
   }
 
   /// Replays the pending journal records, oldest first, through their

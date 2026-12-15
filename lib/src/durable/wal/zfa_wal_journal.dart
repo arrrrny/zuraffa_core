@@ -49,6 +49,20 @@ extension ZfaWalRecordKey on ZfaWalRecord {
 }
 
 /// Persistence contract for the write-ahead log.
+/// A [ZfaJournalStorage] that can push its written bytes to durable media.
+///
+/// [ZfaWalJournal.flush] calls [fsync] once the append tail settles, so a
+/// coordinated shutdown leaves nothing of an accepted record in the OS write
+/// cache. A storage that does not implement this is either already durable or
+/// cannot say, and its flush is the append tail alone.
+abstract interface class ZfaJournalStorageDurability {
+  /// Flushes every written byte to durable storage.
+  Future<void> fsync();
+
+  /// Releases the storage's handle. Idempotent.
+  Future<void> close();
+}
+
 abstract interface class ZfaJournalStorage {
   Future<void> append(ZfaWalRecord record);
   Future<void> markCommitted(
@@ -324,13 +338,32 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   Future<void> compactThrough(int sequenceNumber) =>
       storage.compactThrough(sequenceNumber);
 
-  /// Waits for every queued append to reach the storage (issue #345).
+  /// Waits for every queued append to reach the storage, then flushes the
+  /// storage to durable media when it can (issue #345).
   ///
   /// The append tail never completes with an error, so a failed append does
   /// not make the flush throw: it is the caller's next read that reports it.
   /// A coordinated shutdown flushes before the process goes away, so an
-  /// accepted record is never lost with the pending future.
-  Future<void> flush() => _appendTail;
+  /// accepted record is neither lost with the pending future nor left in the
+  /// OS write cache of a durable segment.
+  Future<void> flush() async {
+    await _appendTail;
+    if (storage case final ZfaJournalStorageDurability durable) {
+      await durable.fsync();
+    }
+  }
+
+  /// Releases the storage's handle when it holds one (issue #345).
+  ///
+  /// The host calls this when it will not use the journal again; a
+  /// coordinated shutdown [flush]es first. A storage with nothing to release
+  /// is a no-op.
+  Future<void> close() async {
+    await _appendTail;
+    if (storage case final ZfaJournalStorageDurability durable) {
+      await durable.close();
+    }
+  }
 
   /// Rehydrates the intent a pending [record] journaled, through the registry.
   Result<ZorphyIntentBase, AppFailure> resolveIntent(ZfaWalRecord record) {
