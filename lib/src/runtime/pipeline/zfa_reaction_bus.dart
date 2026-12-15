@@ -275,6 +275,8 @@ class ZfaReactionBus {
 
   bool _paused = false;
   bool _draining = false;
+  bool _closed = false;
+  Completer<void>? _drainDone;
   final DoubleLinkedQueue<_BufferedReaction> _buffer =
       DoubleLinkedQueue<_BufferedReaction>();
 
@@ -320,7 +322,35 @@ class ZfaReactionBus {
       }
     } finally {
       _draining = false;
+      _drainDone?.complete();
+      _drainDone = null;
     }
+  }
+
+  /// Stops accepting reactions and drains the buffer within [timeout]
+  /// (issue #345).
+  ///
+  /// New [run]s are refused from now on, the buffer is flushed in FIFO order,
+  /// and the bus waits for the drain. When the budget expires the runs still
+  /// buffered are discarded (each caller completes with
+  /// `reaction.bufferCleared`) and the bus answers [ZfaDrainOutcome.timedOut];
+  /// a handler already executing is never torn down mid-hop.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) async {
+    _closed = true;
+    _paused = false;
+    if (_draining) {
+      // A drain started by resume() has no completer yet; mint the one its
+      // finally will complete. No await sits between the check and the mint,
+      // so the drain cannot finish in between.
+      _drainDone ??= Completer<void>();
+    } else if (_buffer.isNotEmpty) {
+      _draining = true;
+      _drainDone = Completer<void>();
+      unawaited(_drain());
+    }
+    final outcome = await zfaAwaitDrain(_drainDone?.future, timeout);
+    if (outcome == ZfaDrainOutcome.timedOut) clearBuffer();
+    return outcome;
   }
 
   /// Discards every buffered run without invoking its handler.
@@ -350,6 +380,19 @@ class ZfaReactionBus {
     ZfaReactionDeadLetter? deadLetter,
     ZfaReactionIntentCodec? intentCodec,
   }) {
+    if (_closed) {
+      return Future<Result<ZfaReactionRun, AppFailure>>.value(
+        Result<ZfaReactionRun, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'reaction.bus.closed',
+            isRetryable: false,
+            message:
+                'ZfaReactionBus is closed by drainAndClose and accepts no '
+                'reaction',
+          ),
+        ),
+      );
+    }
     if (!_paused && !_draining) {
       return _runNow(
         intent,

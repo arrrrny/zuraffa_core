@@ -59,6 +59,13 @@ final class ZfaSupervisor {
   final Map<String, ZfaReactionRunner> _reactionReplays =
       <String, ZfaReactionRunner>{};
 
+  /// The dispatches this supervisor accepted and has not settled, so
+  /// [drainAndClose] can wait for them (issue #345).
+  final Set<Future<void>> _inFlight = <Future<void>>{};
+
+  /// Whether [drainAndClose] has stopped this supervisor from accepting work.
+  bool _closed = false;
+
   /// Binds [useCase] to [intentName]: [decodeIntent] rehydrates the journaled
   /// payload.
   ///
@@ -96,6 +103,29 @@ final class ZfaSupervisor {
   /// so a payload that cannot be rehydrated is reported instead of journaled —
   /// a record recovery could never replay is not worth writing.
   Future<Result<Object?, AppFailure>> dispatch(
+    String intentName,
+    Map<String, Object?> wirePayload,
+    ZfaContext context,
+  ) {
+    if (_closed) {
+      return Future<Result<Object?, AppFailure>>.value(
+        Result<Object?, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'supervisor.closed',
+            isRetryable: false,
+            message:
+                'ZfaSupervisor is closed by drainAndClose and accepts no '
+                'dispatch',
+          ),
+        ),
+      );
+    }
+    final started = _dispatchNow(intentName, wirePayload, context);
+    _inFlight.add(started);
+    return started.whenComplete(() => _inFlight.remove(started));
+  }
+
+  Future<Result<Object?, AppFailure>> _dispatchNow(
     String intentName,
     Map<String, Object?> wirePayload,
     ZfaContext context,
@@ -139,6 +169,27 @@ final class ZfaSupervisor {
     final swept = await _recoverJournal(context);
     if (swept.isErr) return swept;
     return _recoverReactions(context, swept.valueOrNull!);
+  }
+
+  /// Stops accepting dispatches and waits up to [timeout] for the ones this
+  /// supervisor already accepted to finish, then flushes the journal
+  /// (issue #345).
+  ///
+  /// Closing first is what makes the drain bounded: a dispatch accepted after
+  /// the sweep is refused. A dispatch already running is never torn down
+  /// mid-intent; on expiry the supervisor answers [ZfaDrainOutcome.timedOut]
+  /// and that dispatch keeps running, its record committed by its own path.
+  /// The journal's queued appends are flushed either way, so no accepted
+  /// record is lost when the process goes away right after.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) async {
+    _closed = true;
+    final pending = _inFlight.toList(growable: false);
+    final outcome = await zfaAwaitDrain(
+      pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {}),
+      timeout,
+    );
+    await journal.flush();
+    return outcome;
   }
 
   /// Replays the pending journal records, oldest first, through their

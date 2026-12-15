@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
@@ -875,4 +877,92 @@ void main() {
       expect(record.replaySafe, isFalse);
     });
   });
+
+  group('ZfaSupervisor.drainAndClose', () {
+    test('refuses a dispatch once closed', () async {
+      final supervisor = ZfaSupervisor(storage: InMemoryJournalStorage());
+      expect(
+        await supervisor.drainAndClose(Duration.zero),
+        ZfaDrainOutcome.drained,
+      );
+      final refused = await supervisor.dispatch(
+        'anything',
+        const <String, Object?>{},
+        ZfaContext.root(),
+      );
+      expect(refused.isErr, isTrue);
+      expect(refused.errorOrNull!.code, 'supervisor.closed');
+    });
+
+    test('waits for the dispatch in flight', () async {
+      final gate = Completer<void>();
+      final supervisor = ZfaSupervisor(storage: InMemoryJournalStorage())
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _GatedUseCase(gate.future),
+        );
+      final dispatch = supervisor.dispatch(
+        _intentName,
+        _encode(const _Intent('a')),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      var drained = false;
+      final drain = supervisor.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(drained, isFalse, reason: 'the dispatch is still running');
+
+      gate.complete();
+      expect((await dispatch).valueOrNull, 'ok:a');
+      expect(await drain, ZfaDrainOutcome.drained);
+      // The committed record is on the storage: the drain flushed the journal.
+      expect(
+        (await supervisor.journal.readAll()).single.status,
+        ZfaWalStatus.committed,
+      );
+    });
+
+    test('a dispatch outliving the budget times out', () async {
+      final gate = Completer<void>();
+      final supervisor = ZfaSupervisor(storage: InMemoryJournalStorage())
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _GatedUseCase(gate.future),
+        );
+      final dispatch = supervisor.dispatch(
+        _intentName,
+        _encode(const _Intent('a')),
+        ZfaContext.root(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        await supervisor.drainAndClose(const Duration(milliseconds: 10)),
+        ZfaDrainOutcome.timedOut,
+      );
+      gate.complete();
+      await dispatch;
+    });
+  });
+}
+
+/// A use case that stays in flight until [gate] completes, so a drain has
+/// something to wait for.
+final class _GatedUseCase extends ZfaUseCase<_Intent, String> {
+  _GatedUseCase(this.gate);
+
+  final Future<void> gate;
+
+  @override
+  Future<String> execute(_Intent intent, ZfaContext ctx) async {
+    await gate;
+    return 'ok:${intent.id}';
+  }
 }

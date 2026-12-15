@@ -2035,6 +2035,75 @@ void main() {
       },
     );
   });
+
+  group('ZfaSyncWorker.drainAndClose', () {
+    test('an idle worker drains at once', () async {
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: newOutbox(InMemoryOutboxStorage()),
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(),
+      );
+      expect(
+        await worker.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+    });
+
+    test('waits for the drain in flight', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final gate = Completer<void>();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(pushGate: gate.future),
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      final tick = worker.tick();
+      await Future<void>.delayed(Duration.zero);
+
+      var drained = false;
+      final drain = worker.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(drained, isFalse, reason: 'the drain is still pushing');
+
+      gate.complete();
+      await tick;
+      expect(await drain, ZfaDrainOutcome.drained);
+    });
+
+    test('a drain outliving the budget times out', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final gate = Completer<void>();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(pushGate: gate.future),
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      final tick = worker.tick();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        await worker.drainAndClose(const Duration(milliseconds: 10)),
+        ZfaDrainOutcome.timedOut,
+      );
+      gate.complete();
+      await tick;
+    });
+  });
 }
 
 /// A [ZfaOutboxStorage] whose next [markDelivered] throws, modelling a process

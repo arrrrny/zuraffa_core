@@ -428,6 +428,28 @@ final class ZfaTaskRunner {
   /// is re-entrant for the same owner, and the same runner is one owner.
   final Map<String, Future<void>> _inFlight = <String, Future<void>>{};
 
+  /// Whether [drainAndClose] has stopped this runner from accepting work.
+  bool _closed = false;
+
+  /// Stops accepting new work and waits up to [timeout] for the runs this
+  /// runner already owns to finish (issue #345).
+  ///
+  /// The runner is closed FIRST, so a run started after this call is refused:
+  /// a shutdown that kept accepting work could never drain. A task already
+  /// executing is never torn down mid-phase (its side effects would be left
+  /// half-applied); when the budget expires the runner answers
+  /// [ZfaDrainOutcome.timedOut] and the remaining tasks keep running to their
+  /// own settle. The tail futures never complete with an error, so a failed
+  /// task still counts as drained.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    _closed = true;
+    final pending = _inFlight.values.toList(growable: false);
+    return zfaAwaitDrain(
+      pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {}),
+      timeout,
+    );
+  }
+
   /// How many `taskId`s this runner is running or has a call queued behind.
   ///
   /// The coalescing queue in [runOrResume] is invisible from outside, and its
@@ -515,6 +537,13 @@ final class ZfaTaskRunner {
     return activeRegistry;
   }
 
+  /// Refuses new work once [drainAndClose] has closed this runner.
+  void _ensureOpen() {
+    if (_closed) {
+      throw StateError('ZfaTaskRunner has been closed by drainAndClose');
+    }
+  }
+
   /// Re-drives ONE persisted task and reports its [ZfaTaskResumeOutcome].
   ///
   /// A hydrator that throws is reported as a retryable `err`, never rethrown.
@@ -522,6 +551,7 @@ final class ZfaTaskRunner {
     ZfaTaskRecord record,
     ZfaContext context,
   ) async {
+    _ensureOpen();
     final activeRegistry = _requireRegistry();
     Result<Object?, AppFailure> result;
     try {
@@ -564,6 +594,7 @@ final class ZfaTaskRunner {
     ZfaTask<I, O> task,
     ZfaContext context,
   ) {
+    _ensureOpen();
     final previous = _inFlight[task.taskId];
     final settled = Completer<void>();
     _inFlight[task.taskId] = settled.future;

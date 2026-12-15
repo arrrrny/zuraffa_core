@@ -158,6 +158,20 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// Whether [dispose] has released this worker.
   bool _disposed = false;
 
+  /// Stops draining and waits up to [timeout] for the drain in flight
+  /// (issue #345).
+  ///
+  /// [dispose] runs first so no new drain starts: it drops the enqueue
+  /// subscription and clears a queued re-drain. The captured drain still
+  /// finishes its push and retires the batch; when the budget expires the
+  /// worker answers [ZfaDrainOutcome.timedOut] and that drain keeps running to
+  /// its own end, its result stamped on the outbox as usual.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    final inFlight = _inFlight;
+    dispose();
+    return zfaAwaitDrain(inFlight, timeout);
+  }
+
   /// Drains the queue once, now: read the remote patches, merge the due queue,
   /// push the merged batch, then retire it.
   ///

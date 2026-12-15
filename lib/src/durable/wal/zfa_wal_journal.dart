@@ -261,6 +261,14 @@ final class ZfaWalJournal {
   Future<void> compactThrough(int sequenceNumber) =>
       storage.compactThrough(sequenceNumber);
 
+  /// Waits for every queued append to reach the storage (issue #345).
+  ///
+  /// The append tail never completes with an error, so a failed append does
+  /// not make the flush throw: it is the caller's next read that reports it.
+  /// A coordinated shutdown flushes before the process goes away, so an
+  /// accepted record is never lost with the pending future.
+  Future<void> flush() => _appendTail;
+
   /// Rehydrates the intent a pending [record] journaled, through the registry.
   Result<ZorphyIntentBase, AppFailure> resolveIntent(ZfaWalRecord record) {
     final activeRegistry = registry;

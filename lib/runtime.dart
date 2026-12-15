@@ -24,6 +24,7 @@ export 'src/runtime/failure/app_failure_extensions.dart';
 export 'src/runtime/failure/failure_classifier.dart';
 export 'src/runtime/failure/network_failure_reason.dart';
 export 'src/runtime/failure/result.dart';
+export 'src/runtime/lifecycle/zfa_drain.dart';
 export 'src/runtime/link/zfa_link.dart';
 export 'src/runtime/pipeline/zfa_middleware.dart';
 export 'src/runtime/pipeline/zfa_middlewares.dart';
