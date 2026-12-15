@@ -35,6 +35,7 @@
     <file>lib/durable.dart</file>
     <file>lib/runtime.dart</file>
     <file>lib/src/durable/cache/cache_policy.dart</file>
+    <file>lib/src/durable/cache/zfa_media_cache_service.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/durable/canonical_json.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
@@ -99,6 +100,7 @@
     <file>lib/src/runtime/route/zfa_route_state.dart</file>
     <file>lib/src/runtime/route/zfa_navigation_port.dart</file>
     <file>lib/src/runtime/service/telemetry_record.dart</file>
+    <file>lib/src/runtime/service/zfa_compute_pool.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
