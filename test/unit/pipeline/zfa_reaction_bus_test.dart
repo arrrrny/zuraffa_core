@@ -732,5 +732,66 @@ void main() {
         await running;
       },
     );
+
+    test('waits for a direct run that bypassed the buffer', () async {
+      final bus = ZfaReactionBus();
+      final release = Completer<void>();
+      final started = Completer<void>();
+      final running = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          started.complete();
+          await release.future;
+          return _ok(input);
+        },
+      );
+      await started.future;
+
+      var drained = false;
+      final closing = bus
+          .drainAndClose(const Duration(seconds: 5))
+          .then((outcome) {
+            drained = true;
+            return outcome;
+          });
+      await Future<void>.delayed(Duration.zero);
+      expect(drained, isFalse, reason: 'the direct run still holds the bus');
+
+      release.complete();
+      expect(await closing, ZfaDrainOutcome.drained);
+      expect((await running).isOk, isTrue);
+    });
+
+    test('a pause mid-drain does not strand buffered callers', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+      final ran = <Object?>[];
+      final first = bus.run(
+        1,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          ran.add(input);
+          bus.pause();
+          return _ok(input);
+        },
+      );
+      final second = bus.run(
+        2,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          ran.add(input);
+          return _ok(input);
+        },
+      );
+
+      expect(
+        await bus.drainAndClose(const Duration(seconds: 5)),
+        ZfaDrainOutcome.drained,
+      );
+      expect(ran, <Object?>[1, 2]);
+      expect((await first).isOk, isTrue);
+      expect((await second).isOk, isTrue);
+    });
   });
 }

@@ -2,8 +2,16 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:zuraffa_core/runtime.dart'
-    show AppFailure, Err, Ok, Result, ZfaContext, ZfaContextAbortedException;
+    show
+        AppFailure,
+        Err,
+        Ok,
+        PolicyDeniedFailure,
+        Result,
+        ZfaContext,
+        ZfaContextAbortedException;
 
+import '../lifecycle/zfa_drain.dart';
 import 'zfa_reaction_dead_letter.dart';
 
 import 'zfa_reaction.dart';
@@ -113,6 +121,11 @@ class ZfaReactionBus {
   final DoubleLinkedQueue<ZfaReactionBufferEntry> _buffer =
       DoubleLinkedQueue<ZfaReactionBufferEntry>();
 
+  /// The direct dispatches [run] started outside the buffer, so
+  /// [drainAndClose] waits for them too: a run that bypassed `_drain` is
+  /// tracked by neither `_draining` nor [_drainDone].
+  final Set<Future<void>> _inFlight = <Future<void>>{};
+
   /// Whether [run] buffers instead of dispatching.
   ///
   /// Set by [pause], cleared by [resume] once its drain is done. It is a state
@@ -149,11 +162,17 @@ class ZfaReactionBus {
   Future<void> _drain() async {
     try {
       // Re-checked per item: a pause() (or a clearBuffer() that empties the
-      // queue) stops the drain between dispatches, never mid-run.
-      while (_buffer.isNotEmpty && !_paused) {
+      // queue) stops the drain between dispatches, never mid-run. A closed bus
+      // ignores the pause: a handler pausing mid-teardown must not strand the
+      // callers still buffered behind it.
+      while (_buffer.isNotEmpty && (!_paused || _closed)) {
         await _buffer.removeFirst().flush();
       }
     } finally {
+      // A closed bus is never reported drained with callers still buffered:
+      // discard them (each completes with `reaction.bufferCleared`) instead of
+      // completing [_drainDone] under them.
+      if (_closed && _buffer.isNotEmpty) clearBuffer();
       _draining = false;
       _drainDone?.complete();
       _drainDone = null;
@@ -181,7 +200,16 @@ class ZfaReactionBus {
       _drainDone = Completer<void>();
       unawaited(_drain());
     }
-    final outcome = await zfaAwaitDrain(_drainDone?.future, timeout);
+    // The in-flight set is snapshotted now, while still synchronous: a closed
+    // bus starts no new direct run, so this is every one that can outlive the
+    // buffer drain.
+    final pending = <Future<void>>[..._inFlight];
+    final drainDone = _drainDone;
+    if (drainDone != null) pending.add(drainDone.future);
+    final outcome = await zfaAwaitDrain(
+      pending.isEmpty ? null : Future.wait(pending),
+      timeout,
+    );
     if (outcome == ZfaDrainOutcome.timedOut) clearBuffer();
     return outcome;
   }
@@ -227,13 +255,21 @@ class ZfaReactionBus {
       );
     }
     if (!_paused && !_draining) {
-      return _runNow(
+      final running = _runNow(
         intent,
         context,
         handler: handler,
         deadLetter: deadLetter,
         intentCodec: intentCodec,
       );
+      // Mirror the run into the in-flight set without altering what the caller
+      // receives: the tracked future never carries the run's error.
+      late final Future<void> tracked;
+      tracked = running
+          .then<void>((_) {}, onError: (Object _) {})
+          .whenComplete(() => _inFlight.remove(tracked));
+      _inFlight.add(tracked);
+      return running;
     }
     final buffered = ZfaReactionBufferEntry(
       () => _runNow(
