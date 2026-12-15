@@ -202,13 +202,30 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
 /// layer is a pure observer: it returns the inner result unchanged and never
 /// rewrites it. A `null` [onEvent] (the default) makes the layer a no-op, so an
 /// un-instrumented pipeline pays only the indirection.
+///
+/// [instrumentation] is the structured half (zuraffa_core#346): when given, one
+/// OTel span record is emitted per pass with [name], the outcome as status and
+/// attributes, the measured duration, and the context's trace/span identity. It
+/// is independent of [onEvent], so a host can keep the string tap, the
+/// structured span, or both.
 @immutable
 final class TelemetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
-  /// Creates a tap that reports to [onEvent], or a no-op when it is `null`.
-  const TelemetryMiddleware({this.onEvent});
+  /// Creates a tap that reports to [onEvent] and [instrumentation], each
+  /// optional, naming its span [name].
+  const TelemetryMiddleware({
+    this.onEvent,
+    this.instrumentation,
+    this.name = 'pipeline',
+  });
 
   /// Receives `'start'`, then `'ok'` or `'error'`, with the ambient context.
   final void Function(String event, ZfaContext context)? onEvent;
+
+  /// Receives one structured span record per pass, or `null` for none.
+  final TelemetryInstrumentation? instrumentation;
+
+  /// The middleware name stamped on the emitted span's attributes.
+  final String name;
 
   @override
   Future<Result<O, AppFailure>> intercept(
@@ -217,8 +234,22 @@ final class TelemetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaNext<I, O> next,
   ) async {
     onEvent?.call('start', context);
+    final started = context.clock.now;
     final result = await next(input, context);
-    onEvent?.call(result is Ok<O, AppFailure> ? 'ok' : 'error', context);
+    final ok = result is Ok<O, AppFailure>;
+    onEvent?.call(ok ? 'ok' : 'error', context);
+    instrumentation?.record(
+      zfaContextSpanRecord(
+        name: 'zfa.pipeline',
+        context: context,
+        elapsed: context.clock.now.difference(started),
+        status: ok ? TelemetryStatus.ok : TelemetryStatus.error,
+        attributes: <String, Object?>{
+          'middleware': name,
+          'outcome': ok ? 'ok' : 'error',
+        },
+      ),
+    );
     return result;
   }
 }

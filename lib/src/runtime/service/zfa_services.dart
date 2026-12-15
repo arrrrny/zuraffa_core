@@ -13,6 +13,7 @@ import '../context/zfa_context.dart';
 import '../failure/app_failure.dart';
 import '../failure/result.dart';
 import '../signals/zfa_signals.dart';
+import 'telemetry_instrumentation.dart';
 import 'telemetry_record.dart';
 
 /// A monotonic time source and a cancellable sleep (ZFC-020).
@@ -64,6 +65,29 @@ abstract class SessionService {
 
   /// Removes every stored entry.
   void clear();
+}
+
+/// An asynchronous secure credential store (zuraffa_core#346).
+///
+/// The seam a host backs with the platform's protected storage (macOS / iOS
+/// Keychain, Android Keystore). Unlike the synchronous [SessionService]
+/// snapshot, every call crosses that protected boundary, so each answers a
+/// typed [Result] instead of throwing across it (AGENTS.md rule 4): a missing
+/// entry is `Ok(null)`, a refused platform call is an `Err` carrying its
+/// [AppFailure].
+///
+/// [write] stores [secret] under [key], replacing any previous value; [delete]
+/// removes it, and is a no-op success when it is already absent, so a logout
+/// path never has to read first.
+abstract class SecureCredentialService {
+  /// The secret stored under [key], or `null` when absent.
+  Future<Result<String?, AppFailure>> read(String key);
+
+  /// Stores [secret] under [key].
+  Future<Result<void, AppFailure>> write(String key, String secret);
+
+  /// Removes the secret stored under [key].
+  Future<Result<void, AppFailure>> delete(String key);
 }
 
 /// The cancellation handle a scheduled callback returns.
@@ -125,10 +149,7 @@ abstract class KeyValueStore {
 /// exhausted budget answers `Err` with the context's typed [AppFailure] (the
 /// same ordered probe as [ZfaContext.abortFailure]) instead of throwing, so a
 /// caller never sees a raw exception across this boundary (AGENTS.md rule 4).
-abstract class TelemetrySinkService {
-  /// Accepts one structured event.
-  void record(TelemetryRecord record);
-
+abstract class TelemetrySinkService implements TelemetryInstrumentation {
   /// Flushes buffered events, observing [context]'s cancellation, deadline
   /// and budget.
   ///

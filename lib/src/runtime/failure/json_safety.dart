@@ -34,7 +34,7 @@ const int _maxJsonDepth = 64;
 /// A self-referential list or map is rejected too: the walk tracks the
 /// containers on the current path by identity, so a cycle fails fast exactly
 /// as `jsonEncode` rejects one.
-bool zfaIsJsonValue(Object? value) => _jsonViolation(value, '/') == null;
+bool zfaIsJsonValue(Object? value) => zfaJsonValueViolation(value) == null;
 
 /// The first non-JSON entry under [path], as its RFC 6901 pointer and the
 /// reason it was rejected, or `null` when [value] is a JSON value.
@@ -141,7 +141,7 @@ void zfaCheckJsonValue(Object? value, {String path = ''}) {
   int depth,
   Set<Object> seen,
 ) {
-  if (depth >= _maxJsonDepth) {
+  if (depth + 1 > _maxJsonDepth) {
     return (
       path: path,
       reason:

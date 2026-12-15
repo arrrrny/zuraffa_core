@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/zfa_compute_pool.dart';
 import 'zfa_query.dart';
 import 'zfa_store.dart';
 
@@ -67,7 +68,17 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase<Object?>> {
   ///
   /// A malformed payload answers an [Err] carrying an [AppFailure]; a raw
   /// exception never crosses the adapter boundary.
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw);
+  ///
+  /// [computePool] is the optional offload hook (issue #349): when given, the
+  /// decode runs through [ZfaComputePool.run] instead of inline, so a Layer 3
+  /// isolate pool keeps a large document off the UI isolate. The work is the
+  /// same pure decode either way, and the synchronous provider
+  /// ([InlineComputePool]) keeps a test deterministic. A `null` pool decodes
+  /// inline, exactly as before.
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  });
 
   /// Inserts or replaces [entity], keyed by its principal key.
   Future<Result<T, AppFailure>> upsert(T entity);
@@ -111,6 +122,23 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase<Object?>> {
   /// every watch. The emissions are always correct (a filtered re-read), just
   /// more frequent than the changed bucket requires.
   Stream<List<T>> watch({ZorphyFilter<T>? where});
+
+  /// A reactive view of [query]'s result with backpressure (issue #345).
+  ///
+  /// Emits the current window on listen and re-evaluates after a mutation that
+  /// can change it, but never outruns the consumer: while the subscription is
+  /// paused, every change collapses into one pending re-evaluation delivered on
+  /// resume, so a slow subscriber never buffers an unbounded queue of stale
+  /// lists. [debounce] additionally folds a burst of changes inside the window
+  /// into a single emission, and a re-evaluation equal to the last emission is
+  /// dropped, so a mutation that does not change the window stays silent.
+  ///
+  /// [query] must be built against this adapter's backing store (as [query]
+  /// builds it); cancelling the subscription detaches from the store.
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  });
 
   /// Loads every entity of [descriptor]'s type.
   ///

@@ -76,6 +76,7 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     required this._transport,
     this._policy = const ZfaSyncDrainPolicy.manual(),
     this.pageSize,
+    this.telemetry,
     ZfaConnectivityService? connectivity,
   }) : _connectivity = connectivity {
     if (_policy.drainsOnEnqueue) {
@@ -110,6 +111,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// A page bounds the decode a tick pays for, so a queue of thousands drains
   /// in bounded passes instead of one unbounded read.
   final int? pageSize;
+
+  /// Receives one OTel span record per drain, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// A worker has no ambient [ZfaContext], so the record correlates by the
+  /// stable `zfa.sync` trace id and carries the pushed/conflict counts as
+  /// attributes; the timestamp and duration come from [_clock], so a virtual
+  /// clock keeps them deterministic.
+  final TelemetryInstrumentation? telemetry;
 
   void Function()? _stopDrainingOnEnqueue;
 
@@ -178,6 +188,24 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// Whether [dispose] has released this worker.
   bool _disposed = false;
 
+  /// Whether [drainAndClose] has stopped this worker from draining again.
+  bool _closed = false;
+
+  /// Stops draining and waits up to [timeout] for the drain in flight
+  /// (issue #345).
+  ///
+  /// [dispose] runs first so no new drain starts: it drops the enqueue
+  /// subscription and clears a queued re-drain. The captured drain still
+  /// finishes its push and retires the batch; when the budget expires the
+  /// worker answers [ZfaDrainOutcome.timedOut] and that drain keeps running to
+  /// its own end, its result stamped on the outbox as usual.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    _closed = true;
+    final inFlight = _inFlight;
+    dispose();
+    return zfaAwaitDrain(inFlight, timeout);
+  }
+
   /// Drains the queue once, now: read the remote patches, merge the due queue,
   /// push the merged batch, then retire it.
   ///
@@ -194,6 +222,20 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// `Err` carrying an `UnexpectedFailure`. Either way the patches stay queued
   /// and their retry state is stamped, so the next due tick retries them.
   Future<Result<ZfaSyncTick<T, K>, AppFailure>> tick() {
+    if (_closed) {
+      // A closed worker refuses new work with a typed failure: a drain started
+      // after shutdown would outlive the lifecycle that closed it.
+      return Future<Result<ZfaSyncTick<T, K>, AppFailure>>.value(
+        Result<ZfaSyncTick<T, K>, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'sync.worker.closed',
+            isRetryable: false,
+            message:
+                'ZfaSyncWorker is closed by drainAndClose and drains no more',
+          ),
+        ),
+      );
+    }
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
     final paused = _pausedFailure();
@@ -202,7 +244,26 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
         Result<ZfaSyncTick<T, K>, AppFailure>.err(paused),
       );
     }
-    final started = _drainOnce();
+    final startedAt = _clock.now();
+    final started = _drainOnce().then((result) {
+      final endedAt = _clock.now();
+      telemetry?.record(
+        zfaSpanRecord(
+          name: 'zfa.sync.tick',
+          timestamp: endedAt,
+          traceId: 'zfa.sync',
+          elapsed: endedAt.difference(startedAt),
+          status: result is Ok<ZfaSyncTick<T, K>, AppFailure>
+              ? TelemetryStatus.ok
+              : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'pushed': result.valueOrNull?.pushed.length ?? 0,
+            'conflicts': result.valueOrNull?.conflicts.length ?? 0,
+          },
+        ),
+      );
+      return result;
+    });
     _inFlight = started;
     return started;
   }
