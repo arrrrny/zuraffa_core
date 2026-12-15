@@ -75,9 +75,15 @@ including AOT-compiled server and CLI targets.
 
 ## Install
 
-`zuraffa_core` is not yet published to pub.dev; the `8.0.0-dev.N` line ships as
-part of the mono-versioned Zuraffa fleet. Until the first carrier is on pub.dev,
-depend on it by path or git:
+`zuraffa_core` is published on pub.dev on the `8.0.0-dev.N` prerelease line
+that ships as part of the mono-versioned Zuraffa fleet:
+
+```yaml
+dependencies:
+  zuraffa_core: ^8.0.0-dev.40
+```
+
+For an unreleased commit, depend on it by path or git instead:
 
 ```yaml
 dependencies:
@@ -93,7 +99,7 @@ dependencies:
       ref: master
 ```
 
-The package requires Dart `^3.8.0` and nothing else at runtime beyond
+The package requires Dart `^3.13.0` and nothing else at runtime beyond
 `zorphy_annotation`, `meta` and `logging`.
 
 ## The kernel at a glance

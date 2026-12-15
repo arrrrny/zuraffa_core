@@ -51,7 +51,7 @@ typedef ZfaMockSeedBuilder<T> = T Function({int seed});
 /// in-memory one) still answers through this contract, so a consumer written
 /// against the adapter — and a fault-injecting wrapper around it — is the same
 /// code whether the entity lives in memory, on disk or behind a wire.
-abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase> {
+abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase<Object?>> {
   /// The descriptor every operation resolves keys, patches and codecs through.
   ZorphyEntityDescriptor<T> get descriptor;
 

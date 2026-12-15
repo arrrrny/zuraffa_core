@@ -8964,7 +8964,7 @@ enum _StoreBreak {
 
 /// A [ZfaStoreAdapter] that delegates to a correct in-memory adapter and breaks
 /// exactly one clause named by [_breakage].
-final class _BrokenStoreAdapter<T extends ZorphyEntityBase>
+final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
     implements ZfaStoreAdapter<T> {
   _BrokenStoreAdapter(this._inner, this._breakage, this._sample);
 
