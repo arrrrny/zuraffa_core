@@ -4557,7 +4557,7 @@ package:zuraffa_core/testing.dart:
     flush (method: Future<Result<void, AppFailure>> Function({required ZfaContext context}))
     record (method: void Function(TelemetryRecord))
   ZfaBoundaryFuzzRunner (class<T extends ZorphyEntityBase<Object?>> extends Object, final):
-    new (constructor: ZfaBoundaryFuzzRunner<T> Function({required List<Map<String, Object?>> corpus, required ZorphyEntityDescriptor<T> descriptor}))
+    new (constructor: ZfaBoundaryFuzzRunner<T> Function({required List<Map<String, Object?>> corpus, required ZorphyEntityDescriptor<T> descriptor, Set<String> nullableFields = {}}))
     run (method: ZfaFuzzReport Function())
   ZfaConformanceHarness (class extends Object, final, immutable):
     new (const constructor: ZfaConformanceHarness Function({void Function(FutureOr<void> Function())? addTearDown, required void Function(Object?, Object?, {String? reason}) expectEqual, required Never Function(String) fail, required void Function(String, void Function()) group, required void Function(String, FutureOr<void> Function()) test}))
