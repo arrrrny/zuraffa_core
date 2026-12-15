@@ -352,6 +352,64 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
     );
 
     harness.test(
+      'compareAndSet refuses a next value keyed elsewhere and writes nothing',
+      () async {
+        final adapter = create();
+        final entity = buildEntity(0);
+        final other = buildEntity(1);
+        _value(harness, await adapter.upsert(entity), 'upsert');
+        final key = adapter.descriptor.zfaPrincipalKeyOf(entity);
+        final otherKey = adapter.descriptor.zfaPrincipalKeyOf(other);
+
+        final result = await adapter.compareAndSet(
+          key,
+          (current) => true,
+          (current) => other,
+        );
+
+        harness.expectEqual(
+          result.errorOrNull?.code,
+          'store.cas.key',
+          reason: 'a next keyed elsewhere must be refused with store.cas.key',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          entity,
+          reason: 'the refused swap must leave the row under key untouched',
+        );
+        harness.expectNull(
+          _value(harness, await adapter.read(otherKey), 'read'),
+          reason: 'the refused swap must not write the replacement key',
+        );
+      },
+    );
+
+    harness.test(
+      'compareAndSet answers an Err, never a throw, for an unaddressable key',
+      () async {
+        final adapter = create();
+        Result<T?, AppFailure>? result;
+        try {
+          result = await adapter.compareAndSet(
+            Uri.parse('https://example.com/unaddressable'),
+            (current) => true,
+            (current) => buildEntity(0),
+          );
+        } on Object catch (error) {
+          harness.fail(
+            'compareAndSet threw "$error" for an unaddressable key; '
+            'the adapter contract answers an Err',
+          );
+        }
+        harness.expectEqual(
+          result.isErr,
+          true,
+          reason: 'an unaddressable key must answer an Err, got $result',
+        );
+      },
+    );
+
+    harness.test(
       'compareAndSet lets exactly one of many racing inserts win',
       () async {
         final adapter = create();
@@ -380,6 +438,43 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
         harness.expectEqual(
           _value(harness, await adapter.read(key), 'read'),
           entity,
+          reason: 'the winner is the one value stored',
+        );
+      },
+    );
+
+    harness.test(
+      'compareAndSet lets exactly one of many racing replaces win',
+      () async {
+        final adapter = create();
+        final before = buildEntity(0);
+        final patch = buildPatch(before);
+        final after = adapter.descriptor.applyPatch(before, patch);
+        _value(harness, await adapter.upsert(before), 'upsert');
+        final key = adapter.descriptor.zfaPrincipalKeyOf(before);
+
+        final results = await Future.wait(<Future<Result<T?, AppFailure>>>[
+          for (var attempt = 0; attempt < 8; attempt++)
+            adapter.compareAndSet(
+              key,
+              (current) => current == before,
+              (current) => after,
+            ),
+        ]);
+
+        final winners = results
+            .where((result) => result.isOk && result.valueOrNull != null)
+            .length;
+        harness.expectEqual(
+          winners,
+          1,
+          reason:
+              'an atomic compareAndSet must let exactly one racing replace '
+              'win',
+        );
+        harness.expectEqual(
+          _value(harness, await adapter.read(key), 'read'),
+          after,
           reason: 'the winner is the one value stored',
         );
       },

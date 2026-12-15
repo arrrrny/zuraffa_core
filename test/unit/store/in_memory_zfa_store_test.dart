@@ -631,7 +631,7 @@ void main() {
           (failure) => failure,
         );
         expect(failure, isA<StorageFailure>());
-        expect(failure.code, 'store.cas.invalid');
+        expect(failure.code, 'store.cas.unsupported');
       },
     );
 

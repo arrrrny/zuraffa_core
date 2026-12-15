@@ -29,11 +29,15 @@ enum ZfaStoreOp {
   /// A patch application.
   patch,
 
-  /// An atomic compare-and-set.
-  compareAndSet,
-
   /// A delete.
   delete,
+
+  /// An atomic compare-and-set.
+  ///
+  /// Appended after [delete] on purpose: [ZfaStoreOp] is public, so an external
+  /// consumer may iterate or persist `values` by index, and inserting a member
+  /// mid-enum renumbers every operation after it.
+  compareAndSet,
 }
 
 /// The reflection-free `<Entity>MockData.single` seam (ZFC-012).
@@ -111,7 +115,9 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase<Object?>> {
   /// [Ok] carrying `null` when [predicate] refused (nothing is written and
   /// [next] is not called), and [Err] carrying an [AppFailure] when the key
   /// cannot be addressed, [predicate] or [next] throws, or the backing store
-  /// refuses the write.
+  /// refuses the write. An unaddressable key answers code
+  /// `store.cas.unsupported`; a throwing [predicate] or [next] answers
+  /// `store.cas.invalid`.
   Future<Result<T?, AppFailure>> compareAndSet(
     Object key,
     bool Function(T? current) predicate,

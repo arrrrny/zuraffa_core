@@ -240,19 +240,38 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   /// The read is untracked on purpose: a conditional write performed inside a
   /// reactive node must not subscribe that node to the revision the write is
   /// about to bump, or its own write re-enters it.
+  ///
+  /// A key the descriptor cannot address answers code `store.cas.unsupported`
+  /// (the same split [read] and [delete] make), while a throwing [predicate] or
+  /// [next] answers `store.cas.invalid` — so an operator reading a failure can
+  /// tell a bad key from a bad callback.
   @override
   Future<Result<T?, AppFailure>> compareAndSet(
     Object key,
     bool Function(T? current) predicate,
     T Function(T? current) next,
   ) async {
+    final T? current;
+    final String keyDigest;
     try {
-      final current = zfaUntracked(() => _store.read<T>(_descriptor, key));
+      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);
+      current = zfaUntracked(() => _store.read<T>(_descriptor, key));
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _storageFailure(
+          'compareAndSet failed',
+          error,
+          stackTrace,
+          code: 'store.cas.unsupported',
+        ),
+      );
+    }
+    try {
       if (!predicate(current)) {
         return Result<T?, AppFailure>.ok(null);
       }
       final replacement = next(current);
-      if (zfaPrincipalKeyDigest(_descriptor, key) !=
+      if (keyDigest !=
           zfaPrincipalKeyDigest(
             _descriptor,
             _descriptor.zfaPrincipalKeyOf(replacement),

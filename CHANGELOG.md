@@ -326,6 +326,17 @@
   accepted record reaches durable media; `close` releases the handle. Every
   external segment must implement all three, and a segment that is already
   durable answers `fsync` with a no-op.
+- **`ZfaStoreAdapter` gained `compareAndSet(...)`, a breaking change for
+  external implementers (#374).** The kernel's atomic conditional write: the
+  predicate sees the current value (`null` when the key is absent), the read,
+  the check and the write run in one atomic section, and a `next` keyed
+  elsewhere is refused with `store.cas.key` instead of written. The interface
+  is an `abstract interface class`, so every implementer must provide it, and
+  `ZfaStoreOp` gains a `compareAndSet` member (appended last so existing
+  `values` indices stay stable). An unaddressable key answers
+  `store.cas.unsupported`; a throwing predicate or `next` answers
+  `store.cas.invalid`. A backend with no conditional write must still answer
+  the documented `Result`, never throw.
 
 ## 8.0.0-dev.23
 
