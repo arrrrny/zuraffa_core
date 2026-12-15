@@ -110,6 +110,14 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase<Object?>>
   Stream<List<T>> watch({ZorphyFilter<T>? where}) =>
       delegate.watch(where: where);
 
+  /// Delegated unfaulted, for the same reason as [watch]: a stream is not a
+  /// [Result]-returning operation, so there is no fault to surface.
+  @override
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) => delegate.watchQuery(query, debounce: debounce);
+
   /// Consumes a queued [ZfaStoreOp.readAll] fault, exactly like [readAll]:
   /// [load] is the async face of the same whole-type read and returns the same
   /// [Result] shape, so a fault armed for one surfaces through the other.

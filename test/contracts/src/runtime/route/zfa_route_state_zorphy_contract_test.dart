@@ -18,6 +18,8 @@ void main() {
         queryParameters: <String, String>{
           'queryParametersKey-alpha-5': 'queryParametersValue-alpha-6',
         },
+        windowId: 'windowId-alpha-5',
+        ingress: ZfaRouteIngress.navigation,
       );
       final clone = ZfaRouteState.fromTrusted(
         location: 'location-alpha-0',
@@ -29,6 +31,8 @@ void main() {
         queryParameters: <String, String>{
           'queryParametersKey-alpha-5': 'queryParametersValue-alpha-6',
         },
+        windowId: 'windowId-alpha-5',
+        ingress: ZfaRouteIngress.navigation,
       );
       expect(baseline, equals(clone));
       expect(clone, equals(baseline));
@@ -50,6 +54,8 @@ void main() {
         queryParameters: <String, String>{
           'queryParametersKey-alpha-1': 'queryParametersValue-alpha-2',
         },
+        windowId: 'windowId-alpha-0',
+        ingress: ZfaRouteIngress.navigation,
       );
       expect(trusted, isA<ZfaRouteState>());
       final rendered = baseline.toString();
@@ -59,6 +65,11 @@ void main() {
       expect(rendered, contains('matchedLocation'));
       expect(rendered, contains('pathParameters'));
       expect(rendered, contains('queryParameters'));
+      expect(rendered, contains('windowId'));
+      expect(rendered, contains('tabId'));
+      expect(rendered, contains('profileId'));
+      expect(rendered, contains('ingress'));
+      expect(rendered, contains('sourceUri'));
     });
     test('resolves every declared JSON pointer', () {
       final lensLocation = ZfaRouteState.resolvePath('/location');
@@ -76,6 +87,21 @@ void main() {
       final lensQueryParameters = ZfaRouteState.resolvePath('/queryParameters');
       expect(lensQueryParameters, isNotNull);
       expect(lensQueryParameters!.path, equals('/queryParameters'));
+      final lensWindowId = ZfaRouteState.resolvePath('/windowId');
+      expect(lensWindowId, isNotNull);
+      expect(lensWindowId!.path, equals('/windowId'));
+      final lensTabId = ZfaRouteState.resolvePath('/tabId');
+      expect(lensTabId, isNotNull);
+      expect(lensTabId!.path, equals('/tabId'));
+      final lensProfileId = ZfaRouteState.resolvePath('/profileId');
+      expect(lensProfileId, isNotNull);
+      expect(lensProfileId!.path, equals('/profileId'));
+      final lensIngress = ZfaRouteState.resolvePath('/ingress');
+      expect(lensIngress, isNotNull);
+      expect(lensIngress!.path, equals('/ingress'));
+      final lensSourceUri = ZfaRouteState.resolvePath('/sourceUri');
+      expect(lensSourceUri, isNotNull);
+      expect(lensSourceUri!.path, equals('/sourceUri'));
     });
     test('isolates every field in ==, hashCode and copyWith', () {
       final baseline = ZfaRouteState.fromTrusted(
@@ -88,6 +114,8 @@ void main() {
         queryParameters: <String, String>{
           'queryParametersKey-alpha-5': 'queryParametersValue-alpha-6',
         },
+        windowId: 'windowId-alpha-5',
+        ingress: ZfaRouteIngress.navigation,
       );
       final updated0 = baseline.copyWith(location: 'location-beta-1');
       expect(updated0.location, equals('location-beta-1'));
@@ -144,6 +172,53 @@ void main() {
       expect(updated4 != baseline, isTrue);
       expect(baseline != updated4, isTrue);
       expect(updated4.hashCode, isNot(equals(baseline.hashCode)));
+      final updated5 = baseline.copyWith(windowId: 'windowId-beta-6');
+      expect(updated5.windowId, equals('windowId-beta-6'));
+      expect(updated5, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated5)));
+      expect(updated5 != baseline, isTrue);
+      expect(baseline != updated5, isTrue);
+      expect(updated5.hashCode, isNot(equals(baseline.hashCode)));
+      final updated6 = baseline.copyWith(tabId: 'tabId-beta-7');
+      expect(updated6.tabId, equals('tabId-beta-7'));
+      expect(updated6, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated6)));
+      expect(updated6 != baseline, isTrue);
+      expect(baseline != updated6, isTrue);
+      expect(updated6.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared6 = updated6.copyWith(tabId: null);
+      expect(cleared6.tabId, isNull);
+      expect(cleared6 != updated6, isTrue);
+      expect(cleared6, isNot(equals(updated6)));
+      final updated7 = baseline.copyWith(profileId: 'profileId-beta-8');
+      expect(updated7.profileId, equals('profileId-beta-8'));
+      expect(updated7, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated7)));
+      expect(updated7 != baseline, isTrue);
+      expect(baseline != updated7, isTrue);
+      expect(updated7.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared7 = updated7.copyWith(profileId: null);
+      expect(cleared7.profileId, isNull);
+      expect(cleared7 != updated7, isTrue);
+      expect(cleared7, isNot(equals(updated7)));
+      final updated8 = baseline.copyWith(ingress: ZfaRouteIngress.deepLink);
+      expect(updated8.ingress, equals(ZfaRouteIngress.deepLink));
+      expect(updated8, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated8)));
+      expect(updated8 != baseline, isTrue);
+      expect(baseline != updated8, isTrue);
+      expect(updated8.hashCode, isNot(equals(baseline.hashCode)));
+      final updated9 = baseline.copyWith(sourceUri: 'sourceUri-beta-10');
+      expect(updated9.sourceUri, equals('sourceUri-beta-10'));
+      expect(updated9, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated9)));
+      expect(updated9 != baseline, isTrue);
+      expect(baseline != updated9, isTrue);
+      expect(updated9.hashCode, isNot(equals(baseline.hashCode)));
+      final cleared9 = updated9.copyWith(sourceUri: null);
+      expect(cleared9.sourceUri, isNull);
+      expect(cleared9 != updated9, isTrue);
+      expect(cleared9, isNot(equals(updated9)));
     });
     test('names the offending pointer on a bad wire field', () {
       final baseline = ZfaRouteState.fromTrusted(
@@ -156,6 +231,8 @@ void main() {
         queryParameters: <String, String>{
           'queryParametersKey-alpha-5': 'queryParametersValue-alpha-6',
         },
+        windowId: 'windowId-alpha-5',
+        ingress: ZfaRouteIngress.navigation,
       );
       final validWire = baseline.toWire();
       final bad0Wire = Map<String, Object?>.of(validWire);
@@ -231,6 +308,111 @@ void main() {
         isTrue,
       );
       expect(() => bad4.getOrThrow(), throwsStateError);
+      final bad5Wire = Map<String, Object?>.of(validWire);
+      bad5Wire['windowId'] = Object();
+      final bad5 = ZfaRouteState.fromWire(bad5Wire);
+      expect(bad5.isOk, isFalse);
+      expect(bad5, isA<BoundaryErr<ZfaRouteState>>());
+      expect(
+        (bad5 as BoundaryErr<ZfaRouteState>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/windowId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad5.getOrThrow(), throwsStateError);
+      final bad6Wire = Map<String, Object?>.of(validWire);
+      bad6Wire['tabId'] = Object();
+      final bad6 = ZfaRouteState.fromWire(bad6Wire);
+      expect(bad6.isOk, isFalse);
+      expect(bad6, isA<BoundaryErr<ZfaRouteState>>());
+      expect(
+        (bad6 as BoundaryErr<ZfaRouteState>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/tabId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad6.getOrThrow(), throwsStateError);
+      final omittedNullable_6Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_6Wire.remove('tabId');
+      final omittedNullable_6 = ZfaRouteState.fromWire(omittedNullable_6Wire);
+      expect(omittedNullable_6.isOk, isTrue);
+      expect(omittedNullable_6.valueOrNull?.tabId, isNull);
+      final nullNullable_6Wire = Map<String, Object?>.of(validWire);
+      nullNullable_6Wire['tabId'] = null;
+      final nullNullable_6 = ZfaRouteState.fromWire(nullNullable_6Wire);
+      expect(nullNullable_6.isOk, isTrue);
+      expect(nullNullable_6.valueOrNull?.tabId, isNull);
+      final bad7Wire = Map<String, Object?>.of(validWire);
+      bad7Wire['profileId'] = Object();
+      final bad7 = ZfaRouteState.fromWire(bad7Wire);
+      expect(bad7.isOk, isFalse);
+      expect(bad7, isA<BoundaryErr<ZfaRouteState>>());
+      expect(
+        (bad7 as BoundaryErr<ZfaRouteState>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/profileId' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad7.getOrThrow(), throwsStateError);
+      final omittedNullable_7Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_7Wire.remove('profileId');
+      final omittedNullable_7 = ZfaRouteState.fromWire(omittedNullable_7Wire);
+      expect(omittedNullable_7.isOk, isTrue);
+      expect(omittedNullable_7.valueOrNull?.profileId, isNull);
+      final nullNullable_7Wire = Map<String, Object?>.of(validWire);
+      nullNullable_7Wire['profileId'] = null;
+      final nullNullable_7 = ZfaRouteState.fromWire(nullNullable_7Wire);
+      expect(nullNullable_7.isOk, isTrue);
+      expect(nullNullable_7.valueOrNull?.profileId, isNull);
+      final bad8Wire = Map<String, Object?>.of(validWire);
+      bad8Wire['ingress'] = Object();
+      final bad8 = ZfaRouteState.fromWire(bad8Wire);
+      expect(bad8.isOk, isFalse);
+      expect(bad8, isA<BoundaryErr<ZfaRouteState>>());
+      expect(
+        (bad8 as BoundaryErr<ZfaRouteState>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/ingress' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad8.getOrThrow(), throwsStateError);
+      final bad9Wire = Map<String, Object?>.of(validWire);
+      bad9Wire['sourceUri'] = Object();
+      final bad9 = ZfaRouteState.fromWire(bad9Wire);
+      expect(bad9.isOk, isFalse);
+      expect(bad9, isA<BoundaryErr<ZfaRouteState>>());
+      expect(
+        (bad9 as BoundaryErr<ZfaRouteState>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/sourceUri' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad9.getOrThrow(), throwsStateError);
+      final omittedNullable_9Wire = Map<String, Object?>.of(validWire);
+      omittedNullable_9Wire.remove('sourceUri');
+      final omittedNullable_9 = ZfaRouteState.fromWire(omittedNullable_9Wire);
+      expect(omittedNullable_9.isOk, isTrue);
+      expect(omittedNullable_9.valueOrNull?.sourceUri, isNull);
+      final nullNullable_9Wire = Map<String, Object?>.of(validWire);
+      nullNullable_9Wire['sourceUri'] = null;
+      final nullNullable_9 = ZfaRouteState.fromWire(nullNullable_9Wire);
+      expect(nullNullable_9.isOk, isTrue);
+      expect(nullNullable_9.valueOrNull?.sourceUri, isNull);
     });
     test('names the offending entry path inside a map-typed field', () {
       final baseline = ZfaRouteState.fromTrusted(
@@ -243,6 +425,8 @@ void main() {
         queryParameters: <String, String>{
           'queryParametersKey-alpha-5': 'queryParametersValue-alpha-6',
         },
+        windowId: 'windowId-alpha-5',
+        ingress: ZfaRouteIngress.navigation,
       );
       final validWire = baseline.toWire();
       final badEntry0Wire = Map<String, Object?>.of(validWire);
@@ -316,7 +500,22 @@ void main() {
         ZfaRouteStateFields.queryParameters.pointer,
         equals('/queryParameters'),
       );
-      expect(ZfaRouteStateFields.all.length, 5);
+      expect(ZfaRouteStateFields.windowId.name, equals('windowId'));
+      expect(ZfaRouteStateFields.windowId.jsonKey, equals('windowId'));
+      expect(ZfaRouteStateFields.windowId.pointer, equals('/windowId'));
+      expect(ZfaRouteStateFields.tabId.name, equals('tabId'));
+      expect(ZfaRouteStateFields.tabId.jsonKey, equals('tabId'));
+      expect(ZfaRouteStateFields.tabId.pointer, equals('/tabId'));
+      expect(ZfaRouteStateFields.profileId.name, equals('profileId'));
+      expect(ZfaRouteStateFields.profileId.jsonKey, equals('profileId'));
+      expect(ZfaRouteStateFields.profileId.pointer, equals('/profileId'));
+      expect(ZfaRouteStateFields.ingress.name, equals('ingress'));
+      expect(ZfaRouteStateFields.ingress.jsonKey, equals('ingress'));
+      expect(ZfaRouteStateFields.ingress.pointer, equals('/ingress'));
+      expect(ZfaRouteStateFields.sourceUri.name, equals('sourceUri'));
+      expect(ZfaRouteStateFields.sourceUri.jsonKey, equals('sourceUri'));
+      expect(ZfaRouteStateFields.sourceUri.pointer, equals('/sourceUri'));
+      expect(ZfaRouteStateFields.all.length, 10);
       expect(ZfaRouteStateFields.all.first.name, equals('location'));
       expect(
         ZfaRouteStateFields.all.map((f) => f.name).toSet(),
@@ -326,6 +525,11 @@ void main() {
           'matchedLocation',
           'pathParameters',
           'queryParameters',
+          'windowId',
+          'tabId',
+          'profileId',
+          'ingress',
+          'sourceUri',
         }),
       );
     });

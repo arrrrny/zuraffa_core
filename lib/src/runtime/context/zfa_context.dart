@@ -61,8 +61,10 @@ class ZfaContext {
     required CostBudget budget,
     this.costLedger,
     this.metadata = const <String, Object>{},
+    this.market,
     this.clock = const ZfaSystemClock(),
     this.ids,
+    this.principal = const ZfaPrincipal(),
   }) : _fixedBudget = budget;
 
   /// A fresh root context.
@@ -76,7 +78,7 @@ class ZfaContext {
   /// value this context compares by, not the limit enforced. Omitted
   /// dimensions are minted fresh: a new trace id, a fresh span id that never
   /// equals it, no deadline, a fresh root cancellation token, an unlimited
-  /// budget, the system clock and empty metadata.
+  /// budget, the system clock, empty metadata and an anonymous [principal].
   ///
   /// Identity is a function of [clock] and [ids] — never of the wall clock —
   /// so two roots built under the same pinned virtual clock and the same id
@@ -98,6 +100,8 @@ class ZfaContext {
     ZfaClock? clock,
     RandomIdService? ids,
     Map<String, Object>? metadata,
+    ZfaMarketContext? market,
+    ZfaPrincipal? principal,
   }) {
     final resolvedClock = clock ?? const ZfaSystemClock();
     // The identity source is bound to the SAME clock the context carries, so a
@@ -115,6 +119,8 @@ class ZfaContext {
       clock: resolvedClock,
       ids: resolvedIds,
       metadata: metadata ?? const <String, Object>{},
+      market: market,
+      principal: principal ?? const ZfaPrincipal(),
     );
   }
 
@@ -151,6 +157,22 @@ class ZfaContext {
 
   final Map<String, Object> metadata;
 
+  /// The market this context runs in (#347), or `null` when the host supplies
+  /// none.
+  ///
+  /// Language, country, currency, time zone and text direction arrive as one
+  /// decoupled value ([ZfaMarketContext]) instead of being inferred from each
+  /// other: a translation catalog is keyed by language while settlement and
+  /// formatting are keyed by market.
+  final ZfaMarketContext? market;
+
+  /// Who this context acts for (zuraffa_core#346).
+  ///
+  /// Anonymous by default; a child scope may replace it ([child]'s
+  /// `principal`), which is how a profile switch or a service identity is
+  /// applied to one branch of the context tree without touching its siblings.
+  final ZfaPrincipal principal;
+
   /// Deterministic time source observed at this context boundary.
   final ZfaClock clock;
 
@@ -183,8 +205,9 @@ class ZfaContext {
   /// Derives a child context: a fresh [spanId] under the same [traceId], the
   /// same (never extended) [deadline], a child of [cancellation], the same
   /// [costLedger] — and therefore the same [budget] — [metadata] merged over the
-  /// parent's, and the same [clock].
-  ZfaContext child({Map<String, Object>? metadata}) {
+  /// parent's, the same [market], the same [clock], and [principal] when given
+  /// (the parent's otherwise).
+  ZfaContext child({Map<String, Object>? metadata, ZfaPrincipal? principal}) {
     return ZfaContext(
       traceId: traceId,
       spanId: _freshSpanId(idSource, traceId),
@@ -193,8 +216,10 @@ class ZfaContext {
       budget: _fixedBudget,
       costLedger: costLedger,
       metadata: <String, Object>{...this.metadata, ...?metadata},
+      market: market,
       clock: clock,
       ids: ids,
+      principal: principal ?? this.principal,
     );
   }
 
@@ -257,9 +282,9 @@ class ZfaContext {
   }
 
   /// Cleanup context that cannot inherit cancellation, deadline, or budget
-  /// poisoning from the parent. Identity, metadata and clock are preserved;
-  /// compensation gets a fresh cancellation token, no ledger, unlimited budget
-  /// and a bounded 30-second deadline.
+  /// poisoning from the parent. Identity, metadata, market and clock are
+  /// preserved; compensation gets a fresh cancellation token, no ledger,
+  /// unlimited budget and a bounded 30-second deadline.
   ZfaContext withoutCancellation() => ZfaContext(
     traceId: traceId,
     spanId: spanId,
@@ -267,8 +292,10 @@ class ZfaContext {
     cancellation: CancellationToken(),
     budget: const CostBudget.unlimited(),
     metadata: metadata,
+    market: market,
     clock: clock,
     ids: ids,
+    principal: principal,
   );
 
   /// A fresh span id that never aliases its [traceId].
@@ -302,8 +329,10 @@ class ZfaContext {
           other.cancellation == cancellation &&
           identical(other.costLedger, costLedger) &&
           other._fixedBudget == _fixedBudget &&
+          other.market == market &&
           identical(other.clock, clock) &&
           identical(other.idSource, idSource) &&
+          other.principal == principal &&
           _mapsEqual(other.metadata, metadata);
 
   @override
@@ -314,15 +343,17 @@ class ZfaContext {
     cancellation,
     costLedger,
     _fixedBudget,
+    market,
     clock,
     idSource,
+    principal,
     Object.hashAllUnordered(metadata.entries),
   );
 
   @override
   String toString() =>
       'ZfaContext(traceId: $traceId, spanId: $spanId, '
-      'deadline: $deadline, metadata: $metadata)';
+      'deadline: $deadline, metadata: $metadata, market: $market)';
 
   static bool _mapsEqual(Map<String, Object> a, Map<String, Object> b) {
     if (identical(a, b)) return true;

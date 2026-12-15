@@ -15,6 +15,11 @@ import 'package:zuraffa_core/runtime.dart';
 /// (zuraffa_core#154): the supervisor journals the decision
 /// [replaySafeOf] reads, so no call-site flag can widen an archetype that says
 /// `replaySafe: false` into a replay after a crash.
+///
+/// Both a hand-written intent and a generated `@ZorphyIntent` leaf can state
+/// the contract by implementing this interface: since arrrrny/zorphy#864 the
+/// emitter carries a `$` declaration's `implements` clause onto the generated
+/// class.
 abstract interface class ZfaReplayDeclaringIntent implements ZorphyIntentBase {
   /// Whether replaying this intent after a crash is side-effect-safe.
   bool get replaySafe;
@@ -22,25 +27,14 @@ abstract interface class ZfaReplayDeclaringIntent implements ZorphyIntentBase {
   /// The replay decision [intent] declares, or `false` — the crash-fence
   /// default — when it declares none.
   ///
-  /// The read is structural because a GENERATED intent cannot implement this
-  /// interface yet: the emitter drops an `implements` clause written on the `$`
-  /// declaration, so the generated class names only `ZorphyIntentBase`
-  /// (arrrrny/zorphy#864). What it does carry is the `bool get replaySafe`
-  /// getter — the archetype's own decision — so that is what is read here, in
-  /// one place, rather than a nominal check that a generated intent would fail.
-  ///
-  /// Fail-closed in both directions: an intent that declares nothing, and an
-  /// intent whose `replaySafe` is not a `bool`, are journaled
-  /// `replaySafe: false`, so an undeclared intent is never replayed.
-  static bool replaySafeOf(ZorphyIntentBase intent) {
-    try {
-      // ignore: avoid_dynamic_calls — the structural read the tracker owns.
-      final declared = (intent as dynamic).replaySafe;
-      return declared is bool && declared;
-    } on NoSuchMethodError {
-      return false;
-    }
-  }
+  /// The read is nominal: a generated intent opts in by writing
+  /// `implements ZfaReplayDeclaringIntent` on its `$` declaration, and the
+  /// emitter carries that clause onto the generated class
+  /// (arrrrny/zorphy#864). An intent that does not implement the interface
+  /// declares no contract this kernel can read, so it is journaled
+  /// `replaySafe: false` and is never replayed.
+  static bool replaySafeOf(ZorphyIntentBase intent) =>
+      intent is ZfaReplayDeclaringIntent && intent.replaySafe;
 }
 
 /// The async request/response use case (ZFC-006).

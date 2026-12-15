@@ -1,6 +1,7 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../profile/zfa_profile_scope.dart';
 import '../store/zfa_principal_key.dart';
 
 part 'zfa_sync_outbox.zorphy.dart';
@@ -505,4 +506,40 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// and equal keys keep one.
   static String _entryIdFor(String requestId, Map<String, Object?> keyWire) =>
       '$requestId:${zfaPrincipalKeyWireDigest(keyWire)}';
+}
+
+/// One profile's queue inside an [InMemoryOutboxStorage].
+final class _OutboxState {
+  final Map<String, ZfaOutboxEntry> pending = <String, ZfaOutboxEntry>{};
+  final Map<String, Map<String, String>> entryIdByKey =
+      <String, Map<String, String>>{};
+  final Set<String> delivered = <String>{};
+  String? cursor;
+}
+
+/// The profile namespace of any [ZfaOutboxStorage] (issue #345).
+///
+/// A storage that implements [ZfaProfileScoped] partitions its state by
+/// namespace; one that does not is a single root namespace and refuses any
+/// other profile instead of silently sharing its records.
+extension ZfaOutboxStorageProfiles on ZfaOutboxStorage {
+  /// The namespace this storage is bound to, [ZfaProfileScope.root] when it
+  /// does not opt into profiles.
+  ZfaProfileScope get profileScope =>
+      zfaProfiled<ZfaOutboxStorage>(this)?.profileScope ?? ZfaProfileScope.root;
+
+  /// An isolated handle over [scope], or this storage when it does not opt
+  /// into profiles.
+  ///
+  /// Throws an [UnsupportedError] for a non-opting storage asked for a
+  /// non-root profile: sharing one record set between two profiles is the
+  /// leak this contract exists to prevent.
+  ZfaOutboxStorage forProfile(ZfaProfileScope scope) {
+    final scoped = zfaProfiled<ZfaOutboxStorage>(this);
+    if (scoped != null) return scoped.forProfile(scope);
+    if (scope == ZfaProfileScope.root) return this;
+    throw UnsupportedError(
+      'ZfaOutboxStorage $runtimeType does not support profiles',
+    );
+  }
 }

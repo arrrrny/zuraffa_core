@@ -37,6 +37,28 @@ final class ZfaTaskRunner {
   /// is re-entrant for the same owner, and the same runner is one owner.
   final Map<String, Future<void>> _inFlight = <String, Future<void>>{};
 
+  /// Whether [drainAndClose] has stopped this runner from accepting work.
+  bool _closed = false;
+
+  /// Stops accepting new work and waits up to [timeout] for the runs this
+  /// runner already owns to finish (issue #345).
+  ///
+  /// The runner is closed FIRST, so a run started after this call is refused:
+  /// a shutdown that kept accepting work could never drain. A task already
+  /// executing is never torn down mid-phase (its side effects would be left
+  /// half-applied); when the budget expires the runner answers
+  /// [ZfaDrainOutcome.timedOut] and the remaining tasks keep running to their
+  /// own settle. The tail futures never complete with an error, so a failed
+  /// task still counts as drained.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    _closed = true;
+    final pending = _inFlight.values.toList(growable: false);
+    return zfaAwaitDrain(
+      pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {}),
+      timeout,
+    );
+  }
+
   /// How many `taskId`s this runner is running or has a call queued behind.
   ///
   /// The coalescing queue in [runOrResume] is invisible from outside, and its
@@ -46,13 +68,59 @@ final class ZfaTaskRunner {
   @visibleForTesting
   int get inFlightTaskCount => _inFlight.length;
 
+  /// Receives one OTel span record per [runOrResume] run, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// The span carries the task id and name, the outcome as status and the run's
+  /// measured duration; a queued call's wait for the previous run is not
+  /// counted, only the run it then performs.
+  final TelemetryInstrumentation? telemetry;
+
   ZfaTaskRunner({
     required this.storage,
     required this.ownerId,
     this.registry,
     this.leaseDuration = const Duration(seconds: 30),
     this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
-  });
+    this.telemetry,
+    ZfaConnectivityService? connectivity,
+  }) : _connectivity = connectivity {
+    final link = connectivity;
+    if (link != null) {
+      // Reconnected: re-drive whatever the offline pause skipped, once.
+      _stopWatchingConnectivity = link.onConnectivityChange((previous, next) {
+        if (!previous.isOnline && next.isOnline) _flushPausedWork();
+      });
+    }
+  }
+
+  /// The link state the runner obeys, when a host supplies one.
+  ///
+  /// While offline (or behind a captive portal) the runner pauses instead of
+  /// driving tasks: [resumeAll] and [resumeDue] answer no outcomes and
+  /// [runOrResume] answers a retryable pause failure. Nothing is leased,
+  /// attempted or compensated, so the pause spends no retry budget. The work
+  /// that was skipped is remembered in [_pausedFlush] and re-driven once when
+  /// the link returns.
+  final ZfaConnectivityService? _connectivity;
+
+  void Function()? _stopWatchingConnectivity;
+
+  /// The last drive an offline pause skipped, re-run on reconnection.
+  ///
+  /// A single slot: a later paused drive supersedes an earlier one (they all
+  /// address the same persisted task store, and the resume path re-reads it).
+  Future<void> Function()? _pausedFlush;
+
+  /// Releases the connectivity subscription, if a host supplied a service.
+  ///
+  /// Idempotent. The runner itself stays usable; it only stops re-driving
+  /// paused work on reconnection.
+  void dispose() {
+    _stopWatchingConnectivity?.call();
+    _stopWatchingConnectivity = null;
+    _pausedFlush = null;
+  }
 
   /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
   /// sorted by `taskId`.
@@ -61,6 +129,11 @@ final class ZfaTaskRunner {
   /// bounded/concurrent sweep and drives [resumeOne] through `ZfaPool`, so the
   /// kernel exposes the per-task entry point only.
   Future<List<ZfaTaskResumeOutcome>> resumeAll(ZfaContext context) async {
+    if (_pauseForOffline(() async {
+      await resumeAll(context);
+    })) {
+      return const <ZfaTaskResumeOutcome>[];
+    }
     // Fail fast on a misconfigured runner: an empty store would otherwise
     // report a clean sweep while every future task silently finds no hydrator.
     _requireRegistry();
@@ -95,6 +168,11 @@ final class ZfaTaskRunner {
     ZfaContext context, {
     ZfaPool? pool,
   }) async {
+    if (_pauseForOffline(() async {
+      await resumeDue(context, pool: pool);
+    })) {
+      return const <ZfaTaskResumeOutcome>[];
+    }
     _requireRegistry();
     final due = await storage.listDueTasks(context.clock.nowMillis);
     if (pool == null) {
@@ -113,6 +191,47 @@ final class ZfaTaskRunner {
     return pooled.valueOrNull ?? const <ZfaTaskResumeOutcome>[];
   }
 
+  /// Whether an offline link pauses this drive, remembering [flush] for the
+  /// reconnection.
+  ///
+  /// When it answers `true` the drive must return without touching the store.
+  bool _pauseForOffline(Future<void> Function() flush) {
+    if (_offlineFailure() == null) return false;
+    _pausedFlush = flush;
+    return true;
+  }
+
+  /// The typed pause an unusable link produces, or `null` when it is online.
+  AppFailure? _offlineFailure() {
+    final link = _connectivity;
+    if (link == null || link.isOnline) return null;
+    return AppFailure.network(
+      message: 'Task runner paused: connectivity is ${link.current.name}.',
+      code: 'task_runner_paused_offline',
+    );
+  }
+
+  /// Re-drives the work an offline pause skipped, once, on reconnection.
+  ///
+  /// Fire and forget: the caller is a connectivity transition, not the caller
+  /// of the drive, so there is no `Future` to return to it. The drive's own
+  /// typed failures are its outcome; a throwing sweep is contained here so an
+  /// unobserved error never escapes the listener.
+  void _flushPausedWork() {
+    final flush = _pausedFlush;
+    _pausedFlush = null;
+    if (flush == null) return;
+    unawaited(_contained(flush));
+  }
+
+  Future<void> _contained(Future<void> Function() flush) async {
+    try {
+      await flush();
+    } on Object {
+      // Contained by design: see _flushPausedWork.
+    }
+  }
+
   ZfaTaskRegistry _requireRegistry() {
     final activeRegistry = registry;
     if (activeRegistry == null) {
@@ -124,6 +243,13 @@ final class ZfaTaskRunner {
     return activeRegistry;
   }
 
+  /// Refuses new work once [drainAndClose] has closed this runner.
+  void _ensureOpen() {
+    if (_closed) {
+      throw StateError('ZfaTaskRunner has been closed by drainAndClose');
+    }
+  }
+
   /// Re-drives ONE persisted task and reports its [ZfaTaskResumeOutcome].
   ///
   /// A hydrator that throws is reported as a retryable `err`, never rethrown.
@@ -131,6 +257,7 @@ final class ZfaTaskRunner {
     ZfaTaskRecord record,
     ZfaContext context,
   ) async {
+    _ensureOpen();
     final activeRegistry = _requireRegistry();
     Result<Object?, AppFailure> result;
     try {
@@ -173,12 +300,38 @@ final class ZfaTaskRunner {
     ZfaTask<I, O> task,
     ZfaContext context,
   ) {
+    _ensureOpen();
+    final paused = _offlineFailure();
+    if (paused != null) {
+      _pausedFlush = () async {
+        await runOrResume(task, context);
+      };
+      return Future<Result<O, AppFailure>>.value(
+        Result<O, AppFailure>.err(paused),
+      );
+    }
     final previous = _inFlight[task.taskId];
     final settled = Completer<void>();
     _inFlight[task.taskId] = settled.future;
     Future<Result<O, AppFailure>> run() async {
       if (previous != null) await previous;
-      return _runOrResume(task, context);
+      final started = context.clock.now;
+      final result = await _runOrResume(task, context);
+      telemetry?.record(
+        zfaContextSpanRecord(
+          name: 'zfa.task.run',
+          context: context,
+          elapsed: context.clock.now.difference(started),
+          status: result is Ok<O, AppFailure>
+              ? TelemetryStatus.ok
+              : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'taskName': task.name,
+            'taskId': task.taskId,
+          },
+        ),
+      );
+      return result;
     }
 
     return run().whenComplete(() {

@@ -3,6 +3,14 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 void main() {
   group('ZfaPluginContract', () {
+    test('the archetype declares the pinned defaults it generates from', () {
+      // The `$` spec is what `zorphy build` emits the concrete class from, so
+      // its defaults are the source of truth the generated sibling copies.
+      const archetype = $ZfaPluginContract();
+      expect(archetype.protocol, 'json-rpc');
+      expect(archetype.capabilities, <String>['json-rpc', 'stdio']);
+    });
+
     test('pins pluginApiVersion to 1', () {
       expect(kZfaPluginApiVersion, 1);
     });

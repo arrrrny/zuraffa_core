@@ -26,7 +26,8 @@ class LoadPriceIntent
     implements
         ZorphyIntentBase,
         ZorphyBoundedWireEncodable,
-        ZorphyIntentDigestible {
+        ZorphyIntentDigestible,
+        ZfaReplayDeclaringIntent {
   LoadPriceIntent({required this.sku});
 
   final String sku;

@@ -2035,6 +2035,387 @@ void main() {
       },
     );
   });
+
+  group('ZfaSyncWorker.drainAndClose', () {
+    test('an idle worker drains at once', () async {
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: newOutbox(InMemoryOutboxStorage()),
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(),
+      );
+      expect(
+        await worker.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+    });
+
+    test('waits for the drain in flight', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final gate = Completer<void>();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(pushGate: gate.future),
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      final tick = worker.tick();
+      await Future<void>.delayed(Duration.zero);
+
+      var drained = false;
+      final drain = worker.drainAndClose(const Duration(seconds: 5)).then((
+        outcome,
+      ) {
+        drained = true;
+        return outcome;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(drained, isFalse, reason: 'the drain is still pushing');
+
+      gate.complete();
+      await tick;
+      expect(await drain, ZfaDrainOutcome.drained);
+    });
+
+    test('a drain outliving the budget times out', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final gate = Completer<void>();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(pushGate: gate.future),
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      final tick = worker.tick();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        await worker.drainAndClose(const Duration(milliseconds: 10)),
+        ZfaDrainOutcome.timedOut,
+      );
+      gate.complete();
+      await tick;
+    });
+
+    test('a closed worker refuses a later tick without draining', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final transport = RecordingTransport();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      expect(
+        await worker.drainAndClose(const Duration(seconds: 1)),
+        ZfaDrainOutcome.drained,
+      );
+
+      final refused = await worker.tick();
+      expect(refused.isErr, isTrue);
+      expect(refused.errorOrNull!.code, 'sync.worker.closed');
+      expect(transport.requestedCursors, isEmpty, reason: 'no pull happened');
+      expect(transport.idempotencyKeys, isEmpty, reason: 'no push happened');
+      expect(await outbox.pendingCount, 1, reason: 'the entry stays queued');
+    });
+  });
+
+  group('ZfaSyncWorker telemetry', () {
+    test('a tick emits one span with the pushed and conflict counts', () async {
+      final sink = RecordingTelemetrySink();
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{},
+        ),
+        telemetry: sink,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      final outcome = await worker.tick();
+      expect(outcome.isOk, isTrue);
+      final record = sink.records.single;
+      expect(record.name, 'zfa.sync.tick');
+      expect(record.traceId, 'zfa.sync');
+      expect(record.kind, TelemetrySignalKind.span);
+      expect(record.status, TelemetryStatus.ok);
+      expect(record.attributes['pushed'], 1);
+      expect(record.attributes['conflicts'], 0);
+      expect(record.durationMicros, isNotNull);
+    });
+
+    test(
+      'a failed tick is an error span, and no telemetry is a no-op',
+      () async {
+        final sink = RecordingTelemetrySink();
+        final outbox = newOutbox(InMemoryOutboxStorage());
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: RecordingTransport(
+            remote: () async => <String, ZorphyPatch<Doc>>{},
+            remoteFailure: UnexpectedFailure(
+              message: 'boom',
+              isRetryable: false,
+            ),
+          ),
+          telemetry: sink,
+        );
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        final outcome = await worker.tick();
+        expect(outcome.isErr, isTrue);
+        final record = sink.records.single;
+        expect(record.status, TelemetryStatus.error);
+        expect(record.attributes['pushed'], 0);
+        expect(record.attributes['conflicts'], 0);
+
+        final quiet = ZfaSyncWorker<Doc, String>(
+          outbox: newOutbox(InMemoryOutboxStorage()),
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: RecordingTransport(
+            remote: () async => <String, ZorphyPatch<Doc>>{},
+          ),
+        );
+        expect((await quiet.tick()).isOk, isTrue);
+        expect(sink.records, hasLength(1));
+      },
+    );
+  });
+  group('ZfaSyncWorker connectivity', () {
+    test('an offline link pauses the drain without a transport call or a '
+        'retry stamp', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final transport = RecordingTransport();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+        connectivity: connectivity,
+      );
+      addTearDown(worker.dispose);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final outcome = await worker.tick();
+
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull!.code, 'sync_paused_offline');
+      expect(transport.requestedCursors, isEmpty);
+      expect(transport.pushed, isEmpty);
+      expect(await outbox.pendingCount, 1);
+      final entry = (await storage.readPending()).single;
+      expect(entry.attemptCount, 0, reason: 'a pause spends no retry budget');
+      expect(entry.nextRetryAtMillis, isNull);
+    });
+
+    test('a captive portal pauses like offline', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final transport = RecordingTransport();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+        connectivity: ZfaConnectivityService(
+          initial: ZfaConnectivityState.captivePortal,
+        ),
+      );
+      addTearDown(worker.dispose);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final outcome = await worker.tick();
+
+      expect(outcome.errorOrNull!.code, 'sync_paused_offline');
+      expect(transport.pushed, isEmpty);
+    });
+
+    test('reconnecting flushes the queue a pause skipped', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final transport = RecordingTransport();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+        connectivity: connectivity,
+      );
+      addTearDown(worker.dispose);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      expect((await worker.tick()).isErr, isTrue);
+
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      expect(await outbox.pendingCount, 0);
+      expect(transport.pushed, hasLength(1));
+    });
+
+    test(
+      'a drain already in flight is answered even after going offline',
+      () async {
+        final outbox = newOutbox(InMemoryOutboxStorage());
+        final gate = Completer<void>();
+        final transport = RecordingTransport(pushGate: gate.future);
+        final connectivity = ZfaConnectivityService();
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+          connectivity: connectivity,
+        );
+        addTearDown(worker.dispose);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+
+        final running = worker.tick();
+        await pumpEventQueue();
+        connectivity.update(ZfaConnectivityState.offline);
+        final second = worker.tick();
+        expect(identical(second, running), isTrue);
+
+        gate.complete();
+        expect((await running).isOk, isTrue);
+        expect(await outbox.pendingCount, 0);
+      },
+    );
+
+    test('a requested follow-up drain does not run while offline', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final gate = Completer<void>();
+      final transport = RecordingTransport(pushGate: gate.future);
+      final connectivity = ZfaConnectivityService();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+        connectivity: connectivity,
+      );
+      addTearDown(worker.dispose);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      final running = worker.tick();
+      await pumpEventQueue();
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'B'}),
+        requestId: 'r2',
+      );
+      // A reconnect asks for a follow-up drain while this one is in flight...
+      connectivity.update(ZfaConnectivityState.offline);
+      connectivity.update(ZfaConnectivityState.wifi);
+      // ...and the link drops again before the current drain ends.
+      connectivity.update(ZfaConnectivityState.offline);
+
+      gate.complete();
+      await running;
+
+      expect(
+        transport.requestedCursors,
+        hasLength(1),
+        reason: 'the follow-up drain is left to the reconnect listener',
+      );
+      expect(await outbox.pendingCount, 1);
+    });
+
+    test('dispose drops the reconnection flush', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final transport = RecordingTransport();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+        connectivity: connectivity,
+      );
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      expect((await worker.tick()).isErr, isTrue);
+
+      worker.dispose();
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      expect(await outbox.pendingCount, 1);
+      expect(transport.pushed, isEmpty);
+    });
+
+    test('an online-to-online transition does not flush', () async {
+      final outbox = newOutbox(InMemoryOutboxStorage());
+      final transport = RecordingTransport();
+      final connectivity = ZfaConnectivityService();
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+        connectivity: connectivity,
+      );
+      addTearDown(worker.dispose);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      connectivity.update(ZfaConnectivityState.metered);
+      await pumpEventQueue();
+
+      expect(
+        await outbox.pendingCount,
+        1,
+        reason: 'only a return from offline is a reconnection',
+      );
+      expect(transport.pushed, isEmpty);
+    });
+  });
 }
 
 /// A [ZfaOutboxStorage] whose next [markDelivered] throws, modelling a process

@@ -490,6 +490,53 @@ void main() {
       expect(cleanup.budget.isExhausted, isFalse);
       expect(cleanup.isDone, isFalse);
     });
+
+    test('root carries the market and derived contexts preserve it', () {
+      const market = ZfaMarketContext(
+        languageTag: 'tr',
+        countryCode: 'TR',
+        currencyCode: 'TRY',
+        timeZoneId: 'Europe/Istanbul',
+        isRtl: false,
+      );
+      final ctx = ZfaContext.root(market: market);
+      expect(ctx.market, market);
+      expect(ctx.child().market, market);
+      expect(ctx.withoutCancellation().market, market);
+      expect(ZfaContext.root().market, isNull);
+    });
+
+    test('equality and hashCode include the market', () {
+      final base = ZfaContext.root();
+      ZfaContext withMarket(ZfaMarketContext market) => ZfaContext(
+        traceId: base.traceId,
+        spanId: base.spanId,
+        deadline: base.deadline,
+        cancellation: base.cancellation,
+        budget: base.budget,
+        ids: base.ids,
+        market: market,
+      );
+
+      const tr = ZfaMarketContext(
+        languageTag: 'tr',
+        countryCode: 'TR',
+        currencyCode: 'TRY',
+        timeZoneId: 'Europe/Istanbul',
+        isRtl: false,
+      );
+      const ar = ZfaMarketContext(
+        languageTag: 'ar',
+        countryCode: 'SA',
+        currencyCode: 'SAR',
+        timeZoneId: 'Asia/Riyadh',
+        isRtl: true,
+      );
+      expect(withMarket(tr), isNot(withMarket(ar)));
+      expect(withMarket(tr), isNot(base));
+      expect(withMarket(tr).hashCode, isNot(withMarket(ar).hashCode));
+      expect(withMarket(tr).hashCode, withMarket(tr).hashCode);
+    });
   });
 
   // Issue #109 — `CostBudget` had no meter, so `isDone`'s exhaustion branch was

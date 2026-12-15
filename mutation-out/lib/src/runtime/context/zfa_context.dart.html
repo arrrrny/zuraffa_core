@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/runtime/context/zfa_context.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.906188</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">61</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">61</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>import 'package:meta/meta.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>import 'package:zuraffa_core/runtime.dart';</a>
+<a name="4"><span class="lineNumber">       4 </span></a>
+<a name="5"><span class="lineNumber">       5 </span>/// The exception [ZfaContext.throwIfCancelled] raises when a context is done.</a>
+<a name="6"><span class="lineNumber">       6 </span>///</a>
+<a name="7"><span class="lineNumber">       7 </span>/// It wraps the typed [failure] the cooperative checkpoint selected</a>
+<a name="8"><span class="lineNumber">       8 </span>/// ([CancelledFailure] for a cancelled token, [TimeoutFailure] for an elapsed</a>
+<a name="9"><span class="lineNumber">       9 </span>/// deadline, [PolicyDeniedFailure] for an exhausted budget) and never carries</a>
+<a name="10"><span class="lineNumber">      10 </span>/// anything else: a raw exception still never crosses a boundary (AGENTS.md</a>
+<a name="11"><span class="lineNumber">      11 </span>/// rule 4). Wrapping is what keeps a cooperative abort distinguishable from an</a>
+<a name="12"><span class="lineNumber">      12 </span>/// [AppFailure] *returned* by a use case — `on ZfaContextAbortedException`</a>
+<a name="13"><span class="lineNumber">      13 </span>/// catches the abort and passes [failure] into compensation, while an</a>
+<a name="14"><span class="lineNumber">      14 </span>/// `on AppFailure` handler cannot accidentally swallow it (zuraffa_core#79,</a>
+<a name="15"><span class="lineNumber">      15 </span>/// ruling Q3).</a>
+<a name="16"><span class="lineNumber">      16 </span>@immutable</a>
+<a name="17"><span class="lineNumber">      17 </span>final class ZfaContextAbortedException implements Exception {</a>
+<a name="18"><span class="lineNumber">      18 </span>  /// The typed failure describing why the context is done.</a>
+<a name="19"><span class="lineNumber">      19 </span>  final AppFailure failure;</a>
+<a name="20"><span class="lineNumber">      20 </span></a>
+<a name="21"><span class="lineNumber">      21 </span>  /// The stack trace captured at the checkpoint that raised this abort.</a>
+<a name="22"><span class="lineNumber">      22 </span>  final StackTrace? stackTrace;</a>
+<a name="23"><span class="lineNumber">      23 </span></a>
+<a name="24"><span class="lineNumber">      24 </span>  const ZfaContextAbortedException(this.failure, {this.stackTrace});</a>
+<a name="25"><span class="lineNumber">      25 </span></a>
+<a name="26"><span class="lineNumber">      26 </span>  /// The wrapped failure's message (the `Exception.message` contract).</a>
+<a name="27"><span class="lineNumber">      27 </span>  String get message =&gt; failure.message;</a>
+<a name="28"><span class="lineNumber">      28 </span></a>
+<a name="29"><span class="lineNumber">      29 </span>  @override</a>
+<a name="30"><span class="lineNumber">      30 </span>  String toString() =&gt;</a>
+<a name="31"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      31 </span>      'ZfaContextAbortedException: $failure${stackTrace == null ? '' : '\n$stackTrace'}';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       'ZfaContextAbortedException: $failure${stackTrace <span class="changedTokens">!=</span> null ? '' : '\n$stackTrace'}';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="32"><span class="lineNumber">      32 </span>}</a>
+<a name="33"><span class="lineNumber">      33 </span></a>
+<a name="34"><span class="lineNumber">      34 </span>/// The ambient execution context carried across an operation (ZFC-003).</a>
+<a name="35"><span class="lineNumber">      35 </span>///</a>
+<a name="36"><span class="lineNumber">      36 </span>/// A [ZfaContext] bundles the four cross-cutting concerns every async boundary</a>
+<a name="37"><span class="lineNumber">      37 </span>/// in the kernel observes: distributed-tracing identity ([traceId] / [spanId]),</a>
+<a name="38"><span class="lineNumber">      38 </span>/// a [deadline], a cooperative [CancellationToken] tree, and a [CostBudget]. A</a>
+<a name="39"><span class="lineNumber">      39 </span>/// [costLedger] attaches the meter the work spends through, and then `budget` is</a>
+<a name="40"><span class="lineNumber">      40 </span>/// read through that ledger, so recorded spend is what [isDone] enforces. It</a>
+<a name="41"><span class="lineNumber">      41 </span>/// also carries free-form [metadata] for correlation and the [clock] every</a>
+<a name="42"><span class="lineNumber">      42 </span>/// kernel time read goes through.</a>
+<a name="43"><span class="lineNumber">      43 </span>///</a>
+<a name="44"><span class="lineNumber">      44 </span>/// Contexts are immutable and hierarchical: [child] derives a new context with</a>
+<a name="45"><span class="lineNumber">      45 </span>/// a fresh span id from the same [idSource], the same trace id, an inherited</a>
+<a name="46"><span class="lineNumber">      46 </span>/// (never extended) deadline, a child cancellation token, and the same budget</a>
+<a name="47"><span class="lineNumber">      47 </span>/// (through the same ledger). This is the value that flows through the runtime</a>
+<a name="48"><span class="lineNumber">      48 </span>/// so cancellation, deadlines and budget are enforced at async boundaries.</a>
+<a name="49"><span class="lineNumber">      49 </span>///</a>
+<a name="50"><span class="lineNumber">      50 </span>/// Identity never aliases across levels: a root [spanId] is always distinct</a>
+<a name="51"><span class="lineNumber">      51 </span>/// from its [traceId] (a root span is a span), and every derived child mints a</a>
+<a name="52"><span class="lineNumber">      52 </span>/// fresh span from [idSource].</a>
+<a name="53"><span class="lineNumber">      53 </span>@immutable</a>
+<a name="54"><span class="lineNumber">      54 </span>class ZfaContext {</a>
+<a name="55"><span class="lineNumber">      55 </span>  /// A root context with the given identity, deadline, cancellation and budget.</a>
+<a name="56"><span class="lineNumber">      56 </span>  const ZfaContext({</a>
+<a name="57"><span class="lineNumber">      57 </span>    required this.traceId,</a>
+<a name="58"><span class="lineNumber">      58 </span>    required this.spanId,</a>
+<a name="59"><span class="lineNumber">      59 </span>    required this.deadline,</a>
+<a name="60"><span class="lineNumber">      60 </span>    required this.cancellation,</a>
+<a name="61"><span class="lineNumber">      61 </span>    required CostBudget budget,</a>
+<a name="62"><span class="lineNumber">      62 </span>    this.costLedger,</a>
+<a name="63"><span class="lineNumber">      63 </span>    this.metadata = const &lt;String, Object&gt;{},</a>
+<a name="64"><span class="lineNumber">      64 </span>    this.market,</a>
+<a name="65"><span class="lineNumber">      65 </span>    this.clock = const ZfaSystemClock(),</a>
+<a name="66"><span class="lineNumber">      66 </span>    this.ids,</a>
+<a name="67"><span class="lineNumber">      67 </span>    this.principal = const ZfaPrincipal(),</a>
+<a name="68"><span class="lineNumber">      68 </span>  }) : _fixedBudget = budget;</a>
+<a name="69"><span class="lineNumber">      69 </span></a>
+<a name="70"><span class="lineNumber">      70 </span>  /// A fresh root context.</a>
+<a name="71"><span class="lineNumber">      71 </span>  ///</a>
+<a name="72"><span class="lineNumber">      72 </span>  /// Every dimension is optional: [traceId] pins the trace identity, [ids]</a>
+<a name="73"><span class="lineNumber">      73 </span>  /// supplies the identity generator (defaults to one bound to [clock]),</a>
+<a name="74"><span class="lineNumber">      74 </span>  /// [cancellation] supplies a pre-built token tree, [clock] pins the time</a>
+<a name="75"><span class="lineNumber">      75 </span>  /// source (proofs pass a [ZfaVirtualClock]), and [deadline] / [budget] bound</a>
+<a name="76"><span class="lineNumber">      76 </span>  /// the work. [costLedger] supplies the meter the work spends through: when</a>
+<a name="77"><span class="lineNumber">      77 </span>  /// given, it owns [budget] — a [budget] passed beside it is only the fixed</a>
+<a name="78"><span class="lineNumber">      78 </span>  /// value this context compares by, not the limit enforced. Omitted</a>
+<a name="79"><span class="lineNumber">      79 </span>  /// dimensions are minted fresh: a new trace id, a fresh span id that never</a>
+<a name="80"><span class="lineNumber">      80 </span>  /// equals it, no deadline, a fresh root cancellation token, an unlimited</a>
+<a name="81"><span class="lineNumber">      81 </span>  /// budget, the system clock, empty metadata and an anonymous [principal].</a>
+<a name="82"><span class="lineNumber">      82 </span>  ///</a>
+<a name="83"><span class="lineNumber">      83 </span>  /// Identity is a function of [clock] and [ids] — never of the wall clock —</a>
+<a name="84"><span class="lineNumber">      84 </span>  /// so two roots built under the same pinned virtual clock and the same id</a>
+<a name="85"><span class="lineNumber">      85 </span>  /// source mint identical ids, which is what makes a proof reproducible</a>
+<a name="86"><span class="lineNumber">      86 </span>  /// (zuraffa_core#155).</a>
+<a name="87"><span class="lineNumber">      87 </span>  ///</a>
+<a name="88"><span class="lineNumber">      88 </span>  /// **Uniqueness is the clock's, not the kernel's.** With no [ids], the</a>
+<a name="89"><span class="lineNumber">      89 </span>  /// default source derives each id from `[clock].now` alone, so two roots</a>
+<a name="90"><span class="lineNumber">      90 </span>  /// constructed in the same clock tick share one identity. A caller that</a>
+<a name="91"><span class="lineNumber">      91 </span>  /// needs guaranteed-unique roots — a fan-out, a per-request handler —</a>
+<a name="92"><span class="lineNumber">      92 </span>  /// supplies a [RandomIdService], the same host-owned provider that carries</a>
+<a name="93"><span class="lineNumber">      93 </span>  /// cross-isolate uniqueness.</a>
+<a name="94"><span class="lineNumber">      94 </span>  factory ZfaContext.root({</a>
+<a name="95"><span class="lineNumber">      95 </span>    String? traceId,</a>
+<a name="96"><span class="lineNumber">      96 </span>    DateTime? deadline,</a>
+<a name="97"><span class="lineNumber">      97 </span>    CancellationToken? cancellation,</a>
+<a name="98"><span class="lineNumber">      98 </span>    CostBudget? budget,</a>
+<a name="99"><span class="lineNumber">      99 </span>    ZfaCostLedger? costLedger,</a>
+<a name="100"><span class="lineNumber">     100 </span>    ZfaClock? clock,</a>
+<a name="101"><span class="lineNumber">     101 </span>    RandomIdService? ids,</a>
+<a name="102"><span class="lineNumber">     102 </span>    Map&lt;String, Object&gt;? metadata,</a>
+<a name="103"><span class="lineNumber">     103 </span>    ZfaMarketContext? market,</a>
+<a name="104"><span class="lineNumber">     104 </span>    ZfaPrincipal? principal,</a>
+<a name="105"><span class="lineNumber">     105 </span>  }) {</a>
+<a name="106"><span class="lineNumber">     106 </span>    final resolvedClock = clock ?? const ZfaSystemClock();</a>
+<a name="107"><span class="lineNumber">     107 </span>    // The identity source is bound to the SAME clock the context carries, so a</a>
+<a name="108"><span class="lineNumber">     108 </span>    // proof under a virtual clock mints reproducible ids and the wall clock is</a>
+<a name="109"><span class="lineNumber">     109 </span>    // never consulted for identity (zuraffa_core#155).</a>
+<a name="110"><span class="lineNumber">     110 </span>    final resolvedIds = ids ?? _ClockSequenceIds(resolvedClock);</a>
+<a name="111"><span class="lineNumber">     111 </span>    final resolvedTraceId = traceId ?? resolvedIds.nextId();</a>
+<a name="112"><span class="lineNumber">     112 </span>    return ZfaContext(</a>
+<a name="113"><span class="lineNumber">     113 </span>      traceId: resolvedTraceId,</a>
+<a name="114"><span class="lineNumber">     114 </span>      spanId: _freshSpanId(resolvedIds, resolvedTraceId),</a>
+<a name="115"><span class="lineNumber">     115 </span>      deadline: deadline,</a>
+<a name="116"><span class="lineNumber">     116 </span>      cancellation: cancellation ?? CancellationToken(),</a>
+<a name="117"><span class="lineNumber">     117 </span>      budget: budget ?? costLedger?.limits ?? const CostBudget.unlimited(),</a>
+<a name="118"><span class="lineNumber">     118 </span>      costLedger: costLedger,</a>
+<a name="119"><span class="lineNumber">     119 </span>      clock: resolvedClock,</a>
+<a name="120"><span class="lineNumber">     120 </span>      ids: resolvedIds,</a>
+<a name="121"><span class="lineNumber">     121 </span>      metadata: metadata ?? const &lt;String, Object&gt;{},</a>
+<a name="122"><span class="lineNumber">     122 </span>      market: market,</a>
+<a name="123"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     123 </span>      principal: principal ?? const ZfaPrincipal(),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       principal: principal ?? const<span class="changedTokens"> ZfaPrincipal(
+    ,));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="124"><span class="lineNumber">     124 </span>    );</a>
+<a name="125"><span class="lineNumber">     125 </span>  }</a>
+<a name="126"><span class="lineNumber">     126 </span></a>
+<a name="127"><span class="lineNumber">     127 </span>  /// The trace identity this context belongs to.</a>
+<a name="128"><span class="lineNumber">     128 </span>  ///</a>
+<a name="129"><span class="lineNumber">     129 </span>  /// Opaque: the default source mints 16-character hex, and a supplied</a>
+<a name="130"><span class="lineNumber">     130 </span>  /// [RandomIdService] defines its own shape.</a>
+<a name="131"><span class="lineNumber">     131 </span>  final String traceId;</a>
+<a name="132"><span class="lineNumber">     132 </span></a>
+<a name="133"><span class="lineNumber">     133 </span>  /// The span identity within [traceId].</a>
+<a name="134"><span class="lineNumber">     134 </span>  ///</a>
+<a name="135"><span class="lineNumber">     135 </span>  /// Opaque like [traceId], and always distinct from it: a root span is a</a>
+<a name="136"><span class="lineNumber">     136 </span>  /// span, never a copy of the trace it belongs to (zuraffa_core#155).</a>
+<a name="137"><span class="lineNumber">     137 </span>  final String spanId;</a>
+<a name="138"><span class="lineNumber">     138 </span>  final DateTime? deadline;</a>
+<a name="139"><span class="lineNumber">     139 </span>  final CancellationToken cancellation;</a>
+<a name="140"><span class="lineNumber">     140 </span></a>
+<a name="141"><span class="lineNumber">     141 </span>  /// The meter this context spends through, or `null` when it carries a fixed</a>
+<a name="142"><span class="lineNumber">     142 </span>  /// budget (issue #109).</a>
+<a name="143"><span class="lineNumber">     143 </span>  ///</a>
+<a name="144"><span class="lineNumber">     144 </span>  /// When set, [budget] is read from it, so spend recorded on the ledger is</a>
+<a name="145"><span class="lineNumber">     145 </span>  /// what drives [isDone].</a>
+<a name="146"><span class="lineNumber">     146 </span>  final ZfaCostLedger? costLedger;</a>
+<a name="147"><span class="lineNumber">     147 </span></a>
+<a name="148"><span class="lineNumber">     148 </span>  final CostBudget _fixedBudget;</a>
+<a name="149"><span class="lineNumber">     149 </span></a>
+<a name="150"><span class="lineNumber">     150 </span>  /// The budget this context enforces.</a>
+<a name="151"><span class="lineNumber">     151 </span>  ///</a>
+<a name="152"><span class="lineNumber">     152 </span>  /// With a [costLedger] attached this is the ledger's live</a>
+<a name="153"><span class="lineNumber">     153 </span>  /// [ZfaCostLedger.costSnapshot], so [ZfaCostLedger.recordCost] is what can</a>
+<a name="154"><span class="lineNumber">     154 </span>  /// exhaust it; without one it is the fixed budget the context was built</a>
+<a name="155"><span class="lineNumber">     155 </span>  /// with.</a>
+<a name="156"><span class="lineNumber">     156 </span>  CostBudget get budget =&gt; costLedger?.costSnapshot ?? _fixedBudget;</a>
+<a name="157"><span class="lineNumber">     157 </span></a>
+<a name="158"><span class="lineNumber">     158 </span>  final Map&lt;String, Object&gt; metadata;</a>
+<a name="159"><span class="lineNumber">     159 </span></a>
+<a name="160"><span class="lineNumber">     160 </span>  /// The market this context runs in (#347), or `null` when the host supplies</a>
+<a name="161"><span class="lineNumber">     161 </span>  /// none.</a>
+<a name="162"><span class="lineNumber">     162 </span>  ///</a>
+<a name="163"><span class="lineNumber">     163 </span>  /// Language, country, currency, time zone and text direction arrive as one</a>
+<a name="164"><span class="lineNumber">     164 </span>  /// decoupled value ([ZfaMarketContext]) instead of being inferred from each</a>
+<a name="165"><span class="lineNumber">     165 </span>  /// other: a translation catalog is keyed by language while settlement and</a>
+<a name="166"><span class="lineNumber">     166 </span>  /// formatting are keyed by market.</a>
+<a name="167"><span class="lineNumber">     167 </span>  final ZfaMarketContext? market;</a>
+<a name="168"><span class="lineNumber">     168 </span>  /// Who this context acts for (zuraffa_core#346).</a>
+<a name="169"><span class="lineNumber">     169 </span>  ///</a>
+<a name="170"><span class="lineNumber">     170 </span>  /// Anonymous by default; a child scope may replace it ([child]'s</a>
+<a name="171"><span class="lineNumber">     171 </span>  /// `principal`), which is how a profile switch or a service identity is</a>
+<a name="172"><span class="lineNumber">     172 </span>  /// applied to one branch of the context tree without touching its siblings.</a>
+<a name="173"><span class="lineNumber">     173 </span>  final ZfaPrincipal principal;</a>
+<a name="174"><span class="lineNumber">     174 </span></a>
+<a name="175"><span class="lineNumber">     175 </span>  /// Deterministic time source observed at this context boundary.</a>
+<a name="176"><span class="lineNumber">     176 </span>  final ZfaClock clock;</a>
+<a name="177"><span class="lineNumber">     177 </span></a>
+<a name="178"><span class="lineNumber">     178 </span>  /// The generator this context mints identities from, or `null` when it was</a>
+<a name="179"><span class="lineNumber">     179 </span>  /// constructed without one.</a>
+<a name="180"><span class="lineNumber">     180 </span>  ///</a>
+<a name="181"><span class="lineNumber">     181 </span>  /// [ZfaContext.root] always supplies one — bound to the [clock] it was given</a>
+<a name="182"><span class="lineNumber">     182 </span>  /// — so every identity derived from a root is reproducible under a pinned</a>
+<a name="183"><span class="lineNumber">     183 </span>  /// clock. A directly constructed context may leave it `null` and mint from</a>
+<a name="184"><span class="lineNumber">     184 </span>  /// the isolate default instead.</a>
+<a name="185"><span class="lineNumber">     185 </span>  final RandomIdService? ids;</a>
+<a name="186"><span class="lineNumber">     186 </span></a>
+<a name="187"><span class="lineNumber">     187 </span>  /// The generator [child] and [ZfaContext.root] mint identities from.</a>
+<a name="188"><span class="lineNumber">     188 </span>  ///</a>
+<a name="189"><span class="lineNumber">     189 </span>  /// A conforming [RandomIdService] never issues the same id twice, so sibling</a>
+<a name="190"><span class="lineNumber">     190 </span>  /// spans stay distinct without any isolate-global counter; cross-isolate</a>
+<a name="191"><span class="lineNumber">     191 </span>  /// uniqueness is the host's by supplying the provider (a Layer 3</a>
+<a name="192"><span class="lineNumber">     192 </span>  /// implementation of [RandomIdService]).</a>
+<a name="193"><span class="lineNumber">     193 </span>  RandomIdService get idSource =&gt; ids ?? _isolateIdSource;</a>
+<a name="194"><span class="lineNumber">     194 </span></a>
+<a name="195"><span class="lineNumber">     195 </span>  /// The isolate-wide source a directly constructed context falls back to.</a>
+<a name="196"><span class="lineNumber">     196 </span>  ///</a>
+<a name="197"><span class="lineNumber">     197 </span>  /// One instance, not one per context, so two contexts built from the same</a>
+<a name="198"><span class="lineNumber">     198 </span>  /// dimensions stay equal (equality compares the source by identity) while</a>
+<a name="199"><span class="lineNumber">     199 </span>  /// their child spans still advance through one sequence.</a>
+<a name="200"><span class="lineNumber">     200 </span>  static final RandomIdService _isolateIdSource = _ClockSequenceIds(</a>
+<a name="201"><span class="lineNumber">     201 </span>    const ZfaSystemClock(),</a>
+<a name="202"><span class="lineNumber">     202 </span>  );</a>
+<a name="203"><span class="lineNumber">     203 </span></a>
+<a name="204"><span class="lineNumber">     204 </span>  /// Derives a child context: a fresh [spanId] under the same [traceId], the</a>
+<a name="205"><span class="lineNumber">     205 </span>  /// same (never extended) [deadline], a child of [cancellation], the same</a>
+<a name="206"><span class="lineNumber">     206 </span>  /// [costLedger] — and therefore the same [budget] — [metadata] merged over the</a>
+<a name="207"><span class="lineNumber">     207 </span>  /// parent's, the same [clock], and [principal] when given (the parent's</a>
+<a name="208"><span class="lineNumber">     208 </span>  /// otherwise).</a>
+<a name="209"><span class="lineNumber">     209 </span>  ZfaContext child({Map&lt;String, Object&gt;? metadata, ZfaPrincipal? principal}) {</a>
+<a name="210"><span class="lineNumber">     210 </span>    return ZfaContext(</a>
+<a name="211"><span class="lineNumber">     211 </span>      traceId: traceId,</a>
+<a name="212"><span class="lineNumber">     212 </span>      spanId: _freshSpanId(idSource, traceId),</a>
+<a name="213"><span class="lineNumber">     213 </span>      deadline: deadline,</a>
+<a name="214"><span class="lineNumber">     214 </span>      cancellation: cancellation.newChild(),</a>
+<a name="215"><span class="lineNumber">     215 </span>      budget: _fixedBudget,</a>
+<a name="216"><span class="lineNumber">     216 </span>      costLedger: costLedger,</a>
+<a name="217"><span class="lineNumber">     217 </span>      metadata: &lt;String, Object&gt;{...this.metadata, ...?metadata},</a>
+<a name="218"><span class="lineNumber">     218 </span>      market: market,</a>
+<a name="219"><span class="lineNumber">     219 </span>      clock: clock,</a>
+<a name="220"><span class="lineNumber">     220 </span>      ids: ids,</a>
+<a name="221"><span class="lineNumber">     221 </span>      principal: principal ?? this.principal,</a>
+<a name="222"><span class="lineNumber">     222 </span>    );</a>
+<a name="223"><span class="lineNumber">     223 </span>  }</a>
+<a name="224"><span class="lineNumber">     224 </span></a>
+<a name="225"><span class="lineNumber">     225 </span>  /// Whether the deadline has passed at [now] (defaults to [clock]'s now).</a>
+<a name="226"><span class="lineNumber">     226 </span>  bool isExpired([DateTime? now]) {</a>
+<a name="227"><span class="lineNumber">     227 </span>    final at = now ?? clock.now;</a>
+<a name="228"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     228 </span>    return deadline != null &amp;&amp; !at.isBefore(deadline!);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return deadline != null <span class="changedTokens">&amp;&amp;!( !at.isBefore(deadline!))</span>;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return deadline != null <span class="changedTokens">||</span> !at.isBefore(deadline!);</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return deadline <span class="changedTokens">==</span> null &amp;&amp; !at.isBefore(deadline!);</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="229"><span class="lineNumber">     229 </span>  }</a>
+<a name="230"><span class="lineNumber">     230 </span></a>
+<a name="231"><span class="lineNumber">     231 </span>  /// Whether this context is cancelled, its deadline has passed, or its budget</a>
+<a name="232"><span class="lineNumber">     232 </span>  /// is exhausted.</a>
+<a name="233"><span class="lineNumber">     233 </span>  bool get isDone =&gt;</a>
+<a name="234"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     234 </span>      cancellation.isCancelled || isExpired() || _isBudgetExhausted;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       cancellation.isCancelled <span class="changedTokens">&amp;&amp;</span> isExpired() || _isBudgetExhausted;</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       cancellation.isCancelled || isExpired() <span class="changedTokens">&amp;&amp;</span> _isBudgetExhausted;</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       cancellation.isCancelled <span class="changedTokens">||!( isExpired())</span> || _isBudgetExhausted;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="235"><span class="lineNumber">     235 </span></a>
+<a name="236"><span class="lineNumber">     236 </span>  /// Whether the enforced budget is spent, read without building a snapshot.</a>
+<a name="237"><span class="lineNumber">     237 </span>  ///</a>
+<a name="238"><span class="lineNumber">     238 </span>  /// [CostBudget.isExhausted] on the fixed budget, or</a>
+<a name="239"><span class="lineNumber">     239 </span>  /// [ZfaCostLedger.isExhausted] when a meter owns it — [isDone] is probed at</a>
+<a name="240"><span class="lineNumber">     240 </span>  /// every cooperative checkpoint, so this path must not allocate.</a>
+<a name="241"><span class="lineNumber">     241 </span>  bool get _isBudgetExhausted =&gt;</a>
+<a name="242"><span class="lineNumber">     242 </span>      costLedger?.isExhausted ?? _fixedBudget.isExhausted;</a>
+<a name="243"><span class="lineNumber">     243 </span></a>
+<a name="244"><span class="lineNumber">     244 </span>  /// The cooperative checkpoint for an async boundary (ZFC-003).</a>
+<a name="245"><span class="lineNumber">     245 </span>  ///</a>
+<a name="246"><span class="lineNumber">     246 </span>  /// Enforces all three dimensions in order — cancellation, then deadline,</a>
+<a name="247"><span class="lineNumber">     247 </span>  /// then budget — raising a [ZfaContextAbortedException] that wraps the</a>
+<a name="248"><span class="lineNumber">     248 </span>  /// matching typed [AppFailure]; a bare [AppFailure] never crosses this</a>
+<a name="249"><span class="lineNumber">     249 </span>  /// checkpoint (AGENTS.md rule 4). Returns normally when the context is live.</a>
+<a name="250"><span class="lineNumber">     250 </span>  ///</a>
+<a name="251"><span class="lineNumber">     251 </span>  /// The order is the contract: a context that is done in more than one</a>
+<a name="252"><span class="lineNumber">     252 </span>  /// dimension always reports the same, most-specific abort, so a caller can</a>
+<a name="253"><span class="lineNumber">     253 </span>  /// branch on the variant without worrying about which check happened to run</a>
+<a name="254"><span class="lineNumber">     254 </span>  /// first (zuraffa_core#73).</a>
+<a name="255"><span class="lineNumber">     255 </span>  void throwIfCancelled() {</a>
+<a name="256"><span class="lineNumber">     256 </span>    final failure = _abortFailure();</a>
+<a name="257"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     257 </span>    if (failure != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(failure != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (failure <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="258"><span class="lineNumber">     258 </span>      throw ZfaContextAbortedException(failure);</a>
+<a name="259"><span class="lineNumber">     259 </span>    }</a>
+<a name="260"><span class="lineNumber">     260 </span>  }</a>
+<a name="261"><span class="lineNumber">     261 </span></a>
+<a name="262"><span class="lineNumber">     262 </span>  /// The typed failure this context is done with, or `null` when it is live.</a>
+<a name="263"><span class="lineNumber">     263 </span>  ///</a>
+<a name="264"><span class="lineNumber">     264 </span>  /// The same ordered probe [throwIfCancelled] uses, as a value: a caller that</a>
+<a name="265"><span class="lineNumber">     265 </span>  /// wants the variant without the throw reads this instead of catching.</a>
+<a name="266"><span class="lineNumber">     266 </span>  AppFailure? get abortFailure =&gt; _abortFailure();</a>
+<a name="267"><span class="lineNumber">     267 </span></a>
+<a name="268"><span class="lineNumber">     268 </span>  AppFailure? _abortFailure() {</a>
+<a name="269"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     269 </span>    if (cancellation.isCancelled) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(cancellation.isCancelled)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="270"><span class="lineNumber">     270 </span>      return AppFailure.cancelled(</a>
+<a name="271"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     271 </span>        message: cancellation.reason?.toString() ?? 'Operation cancelled',</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         message:<span class="changedTokens"> cancellation.reason?.toString(
+      ,) ?? 'Operation cancelled');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="272"><span class="lineNumber">     272 </span>      );</a>
+<a name="273"><span class="lineNumber">     273 </span>    }</a>
+<a name="274"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     274 </span>    if (isExpired()) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(isExpired())) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="275"><span class="lineNumber">     275 </span>      return AppFailure.timeout(message: 'Deadline exceeded');</a>
+<a name="276"><span class="lineNumber">     276 </span>    }</a>
+<a name="277"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     277 </span>    if (_isBudgetExhausted) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_isBudgetExhausted)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="278"><span class="lineNumber">     278 </span>      return budget.exhaustedFailure();</a>
+<a name="279"><span class="lineNumber">     279 </span>    }</a>
+<a name="280"><span class="lineNumber">     280 </span>    return null;</a>
+<a name="281"><span class="lineNumber">     281 </span>  }</a>
+<a name="282"><span class="lineNumber">     282 </span></a>
+<a name="283"><span class="lineNumber">     283 </span>  /// Cleanup context that cannot inherit cancellation, deadline, or budget</a>
+<a name="284"><span class="lineNumber">     284 </span>  /// poisoning from the parent. Identity, metadata and clock are preserved;</a>
+<a name="285"><span class="lineNumber">     285 </span>  /// compensation gets a fresh cancellation token, no ledger, unlimited budget</a>
+<a name="286"><span class="lineNumber">     286 </span>  /// and a bounded 30-second deadline.</a>
+<a name="287"><span class="lineNumber">     287 </span>  ZfaContext withoutCancellation() =&gt; ZfaContext(</a>
+<a name="288"><span class="lineNumber">     288 </span>    traceId: traceId,</a>
+<a name="289"><span class="lineNumber">     289 </span>    spanId: spanId,</a>
+<a name="290"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     290 </span>    deadline: clock.now.add(const Duration(seconds: 30)),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     deadline: clock.now.add(const Duration(seconds:<span class="changedTokens"> -30</span>)),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="291"><span class="lineNumber">     291 </span>    cancellation: CancellationToken(),</a>
+<a name="292"><span class="lineNumber">     292 </span>    budget: const CostBudget.unlimited(),</a>
+<a name="293"><span class="lineNumber">     293 </span>    metadata: metadata,</a>
+<a name="294"><span class="lineNumber">     294 </span>    market: market,</a>
+<a name="295"><span class="lineNumber">     295 </span>    clock: clock,</a>
+<a name="296"><span class="lineNumber">     296 </span>    ids: ids,</a>
+<a name="297"><span class="lineNumber">     297 </span>    principal: principal,</a>
+<a name="298"><span class="lineNumber">     298 </span>  );</a>
+<a name="299"><span class="lineNumber">     299 </span></a>
+<a name="300"><span class="lineNumber">     300 </span>  /// A fresh span id that never aliases its [traceId].</a>
+<a name="301"><span class="lineNumber">     301 </span>  ///</a>
+<a name="302"><span class="lineNumber">     302 </span>  /// A conforming [RandomIdService] issues each id at most once, so the guard</a>
+<a name="303"><span class="lineNumber">     303 </span>  /// only fires for a degenerate source — but even then a root span is a span,</a>
+<a name="304"><span class="lineNumber">     304 </span>  /// never a copy of the trace it belongs to (zuraffa_core#155).</a>
+<a name="305"><span class="lineNumber">     305 </span>  static String _freshSpanId(RandomIdService source, String traceId) {</a>
+<a name="306"><span class="lineNumber">     306 </span>    final next = source.nextId();</a>
+<a name="307"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     307 </span>    return next == traceId ? 'span-$next' : next;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return next == traceId ? 'span<span class="changedTokens">+$</span>next' : next;</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return next <span class="changedTokens">!=</span> traceId ? 'span-$next' : next;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="308"><span class="lineNumber">     308 </span>  }</a>
+<a name="309"><span class="lineNumber">     309 </span></a>
+<a name="310"><span class="lineNumber">     310 </span>  /// Equality is value-based for all dimensions **except** [cancellation],</a>
+<a name="311"><span class="lineNumber">     311 </span>  /// [costLedger], [clock] and [idSource], which compare by identity.</a>
+<a name="312"><span class="lineNumber">     312 </span>  /// [cancellation] and [costLedger] are mutable coordination</a>
+<a name="313"><span class="lineNumber">     313 </span>  /// primitives — [CancellationToken] (like a [Completer]) and the</a>
+<a name="314"><span class="lineNumber">     314 </span>  /// [ZfaCostLedger] meter — so value-based equality over them would be</a>
+<a name="315"><span class="lineNumber">     315 </span>  /// unsound: two contexts that are equal at one instant diverge the moment</a>
+<a name="316"><span class="lineNumber">     316 </span>  /// either the token is cancelled or the ledger records more spend. The</a>
+<a name="317"><span class="lineNumber">     317 </span>  /// budget compared here is the fixed [_fixedBudget] the context was built</a>
+<a name="318"><span class="lineNumber">     318 </span>  /// with, not the ledger's live [costSnapshot]. Callers that need value</a>
+<a name="319"><span class="lineNumber">     319 </span>  /// semantics for those dimensions must compare `cancellation.isCancelled` /</a>
+<a name="320"><span class="lineNumber">     320 </span>  /// `cancellation.reason` and `budget` explicitly.</a>
+<a name="321"><span class="lineNumber">     321 </span>  @override</a>
+<a name="322"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     322 </span>  bool operator ==(Object other) =&gt;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool operator <span class="changedTokens">!=</span>(Object other) =&gt;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="323"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     323 </span>      identical(this, other) ||</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       identical(this, other) <span class="changedTokens">&amp;&amp;</span></span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr></table>
+
+</div></a><a name="324"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     324 </span>      other is ZfaContext &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       other is ZfaContext <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       other is ZfaContext &amp;<span class="changedTokens">&amp;!(
+          other.traceId == traceId )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="325"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     325 </span>          other.traceId == traceId &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.traceId == traceId <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.traceId <span class="changedTokens">!=</span> traceId &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.traceId == traceId &amp;<span class="changedTokens">&amp;!(
+          other.spanId == spanId )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="326"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     326 </span>          other.spanId == spanId &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.spanId <span class="changedTokens">!=</span> spanId &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.spanId == spanId <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.spanId == spanId &amp;<span class="changedTokens">&amp;!(
+          other.deadline == deadline )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="327"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     327 </span>          other.deadline == deadline &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.deadline == deadline <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.deadline <span class="changedTokens">!=</span> deadline &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.deadline == deadline &amp;<span class="changedTokens">&amp;!(
+          other.cancellation == cancellation )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="328"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     328 </span>          other.cancellation == cancellation &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.cancellation == cancellation <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.cancellation == cancellation <span class="changedTokens">&amp;&amp;!(
+          identical(other.costLedger, costLedger))</span> &amp;&amp;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.cancellation <span class="changedTokens">!=</span> cancellation &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="329"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     329 </span>          identical(other.costLedger, costLedger) &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           identical(other.costLedger, costLedger) &amp;<span class="changedTokens">&amp;!(
+          other._fixedBudget == _fixedBudget )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           identical(other.costLedger, costLedger) <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="330"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     330 </span>          other._fixedBudget == _fixedBudget &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other._fixedBudget == _fixedBudget <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other._fixedBudget <span class="changedTokens">!=</span> _fixedBudget &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other._fixedBudget == _fixedBudget &amp;<span class="changedTokens">&amp;!(
+          other.market == market )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="331"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     331 </span>          other.market == market &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.market == market <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.market == market <span class="changedTokens">&amp;&amp;!(
+          identical(other.clock, clock))</span> &amp;&amp;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.market <span class="changedTokens">!=</span> market &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="332"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     332 </span>          identical(other.clock, clock) &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           identical(other.clock, clock) <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           identical(other.clock, clock) <span class="changedTokens">&amp;&amp;!(
+          identical(other.idSource, idSource))</span> &amp;&amp;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="333"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     333 </span>          identical(other.idSource, idSource) &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           identical(other.idSource, idSource) &amp;<span class="changedTokens">&amp;!(
+          other.principal == principal )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&([^&()]+?)& flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           identical(other.idSource, idSource) <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="334"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     334 </span>          other.principal == principal &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.principal == principal <span class="changedTokens">&amp;&amp;!(
+          _mapsEqual(other.metadata, metadata))</span>;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.principal <span class="changedTokens">!=</span> principal &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+           other.principal == principal <span class="changedTokens">||</span></span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="335"><span class="lineNumber">     335 </span>          _mapsEqual(other.metadata, metadata);</a>
+<a name="336"><span class="lineNumber">     336 </span></a>
+<a name="337"><span class="lineNumber">     337 </span>  @override</a>
+<a name="338"><span class="lineNumber">     338 </span>  int get hashCode =&gt; Object.hash(</a>
+<a name="339"><span class="lineNumber">     339 </span>    traceId,</a>
+<a name="340"><span class="lineNumber">     340 </span>    spanId,</a>
+<a name="341"><span class="lineNumber">     341 </span>    deadline,</a>
+<a name="342"><span class="lineNumber">     342 </span>    cancellation,</a>
+<a name="343"><span class="lineNumber">     343 </span>    costLedger,</a>
+<a name="344"><span class="lineNumber">     344 </span>    _fixedBudget,</a>
+<a name="345"><span class="lineNumber">     345 </span>    market,</a>
+<a name="346"><span class="lineNumber">     346 </span>    clock,</a>
+<a name="347"><span class="lineNumber">     347 </span>    idSource,</a>
+<a name="348"><span class="lineNumber">     348 </span>    principal,</a>
+<a name="349"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     349 </span>    Object.hashAllUnordered(metadata.entries),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> Object.hashAllUnordered(
+  ,metadata.entries));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="350"><span class="lineNumber">     350 </span>  );</a>
+<a name="351"><span class="lineNumber">     351 </span></a>
+<a name="352"><span class="lineNumber">     352 </span>  @override</a>
+<a name="353"><span class="lineNumber">     353 </span>  String toString() =&gt;</a>
+<a name="354"><span class="lineNumber">     354 </span>      'ZfaContext(traceId: $traceId, spanId: $spanId, '</a>
+<a name="355"><span class="lineNumber">     355 </span>      'deadline: $deadline, metadata: $metadata, market: $market)';</a>
+<a name="356"><span class="lineNumber">     356 </span></a>
+<a name="357"><span class="lineNumber">     357 </span>  static bool _mapsEqual(Map&lt;String, Object&gt; a, Map&lt;String, Object&gt; b) {</a>
+<a name="358"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     358 </span>    if (identical(a, b)) return true;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="359"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     359 </span>    if (a.length != b.length) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (a.length <span class="changedTokens">==</span> b.length) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="360"><span class="lineNumber">     360 </span>    for (final entry in a.entries) {</a>
+<a name="361"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     361 </span>      if (!b.containsKey(entry.key) || b[entry.key] != entry.value) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey<span class="changedTokens">(!(entry.key) )|| b[entry.key] != entry.value)</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(!b.containsKey(entry.key) || b[entry.key] != entry.value)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey(entry.key) || b[entry.key] <span class="changedTokens">==</span> entry.value) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey(entry.key) <span class="changedTokens">||!( b[entry.key] != entry.value))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey(entry.key) <span class="changedTokens">&amp;&amp;</span> b[entry.key] != entry.value) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!b.containsKey<span class="changedTokens">(entry.key) ||!( b[entry.key] != entry.value))</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr></table>
+
+</div></a><a name="362"><span class="lineNumber">     362 </span>        return false;</a>
+<a name="363"><span class="lineNumber">     363 </span>      }</a>
+<a name="364"><span class="lineNumber">     364 </span>    }</a>
+<a name="365"><span class="lineNumber">     365 </span>    return true;</a>
+<a name="366"><span class="lineNumber">     366 </span>  }</a>
+<a name="367"><span class="lineNumber">     367 </span>}</a>
+<a name="368"><span class="lineNumber">     368 </span></a>
+<a name="369"><span class="lineNumber">     369 </span>/// The kernel's default [RandomIdService]: ids derived from a [ZfaClock].</a>
+<a name="370"><span class="lineNumber">     370 </span>///</a>
+<a name="371"><span class="lineNumber">     371 </span>/// The derivation is pure integer arithmetic over the clock instant plus a</a>
+<a name="372"><span class="lineNumber">     372 </span>/// per-instance slot, so two contexts under one pinned instant mint identical</a>
+<a name="373"><span class="lineNumber">     373 </span>/// ids — the reproducibility a proof needs — while contexts built as real time</a>
+<a name="374"><span class="lineNumber">     374 </span>/// advances mint distinct ones. Nothing here reads the wall clock directly, and</a>
+<a name="375"><span class="lineNumber">     375 </span>/// nothing depends on isolate-global mutable state: uniqueness across isolates</a>
+<a name="376"><span class="lineNumber">     376 </span>/// is a host concern, supplied through [ZfaContext.ids].</a>
+<a name="377"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     377 </span>final class _ClockSequenceIds implements RandomIdService {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+ final class _ClockSequenceIds implements RandomIdService <span class="changedTokens">{
+  </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="378"><span class="lineNumber">     378 </span>  _ClockSequenceIds(this._clock);</a>
+<a name="379"><span class="lineNumber">     379 </span></a>
+<a name="380"><span class="lineNumber">     380 </span>  final ZfaClock _clock;</a>
+<a name="381"><span class="lineNumber">     381 </span>  int _issued = 0;</a>
+<a name="382"><span class="lineNumber">     382 </span></a>
+<a name="383"><span class="lineNumber">     383 </span>  @override</a>
+<a name="384"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     384 </span>  String nextId() =&gt; (_clock.now.microsecondsSinceEpoch * 8 + _issued++)</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   String nextId() =&gt; (_clock.now.microsecondsSinceEpoch * 8 <span class="changedTokens">- </span>_issued++)</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   String nextId() =&gt; (_clock.now.microsecondsSinceEpoch <span class="changedTokens">/ </span>8 + _issued++)</span></td><td class="match">RegExp: pattern=\*([^=]) flags=m<span class="tooltip">Id: builtin.arith.mul</span></td></tr></table>
+
+</div></a><a name="385"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     385 </span>      .toRadixString(16)</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       .toRadixString<span class="changedTokens">(-16</span>)</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="386"><span class="lineNumber">     386 </span>      .padLeft(16, '0');</a>
+<a name="387"><span class="lineNumber">     387 </span>}</a>
+<a name="388"><span class="lineNumber">     388 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>
