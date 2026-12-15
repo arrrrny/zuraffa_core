@@ -143,10 +143,13 @@ abstract class I18nService {
 }
 
 /// A BCP-47 script subtag: exactly four ASCII letters.
-final RegExp _scriptSubtag = RegExp(r'^[A-Za-z]{4}$');
+final RegExp _scriptSubtag = RegExp(r'^[a-z]{4}$', caseSensitive: false);
 
 /// A BCP-47 region subtag: two ASCII letters or three ASCII digits.
-final RegExp _regionSubtag = RegExp(r'^(?:[A-Za-z]{2}|[0-9]{3})$');
+final RegExp _regionSubtag = RegExp(
+  r'^(?:[a-z]{2}|\d{3})$',
+  caseSensitive: false,
+);
 
 bool _isScriptSubtag(String subtag) => _scriptSubtag.hasMatch(subtag);
 

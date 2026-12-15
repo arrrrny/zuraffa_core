@@ -139,6 +139,12 @@ void main() {
             .isErr,
         isTrue,
       );
+      expect(
+        usd
+            .add(jpy, fxRate: const ZfaFxRate(numerator: 1, denominator: -200))
+            .isErr,
+        isTrue,
+      );
     });
 
     test('ignores the rate when both amounts share a currency', () {

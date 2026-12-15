@@ -116,15 +116,26 @@ extension ZfaMoneyArithmetic on ZfaMoney {
       );
     }
     final int numerator =
-        other.amountMinor * fxRate.numerator * _powersOfTen[minorUnitDigits];
+        other.amountMinor *
+        fxRate.numerator *
+        _minorUnitFactor(minorUnitDigits);
     final int denominator =
-        fxRate.denominator * _powersOfTen[other.minorUnitDigits];
+        fxRate.denominator * _minorUnitFactor(other.minorUnitDigits);
     return Ok(_divideRounded(numerator, denominator));
   }
 }
 
-/// Powers of ten indexed by an ISO-4217 minor-unit exponent (0 through 4).
-const List<int> _powersOfTen = <int>[1, 10, 100, 1000, 10000];
+/// The number of minor units in one major unit for an ISO-4217 exponent.
+///
+/// Only the exponents the table can produce are named: 0, 3 and 4, with 2
+/// (the ISO default) as the fallback. No ISO-4217 currency counts ten minor
+/// units per major unit, so exponent 1 has no distinct factor.
+int _minorUnitFactor(int exponent) {
+  if (exponent == 0) return 1;
+  if (exponent == 3) return 1000;
+  if (exponent == 4) return 10000;
+  return 100;
+}
 
 /// [numerator] ÷ [denominator], rounded to the nearest integer, half away from
 /// zero. [denominator] is positive.
