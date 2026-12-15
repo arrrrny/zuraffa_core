@@ -34,15 +34,56 @@ final class _TokenGuard extends ZfaRouteGuard {
 
 /// A navigation port double: records every wire-safe call the port makes.
 final class _RecordingNavigationPort implements ZfaNavigationPort {
-  _RecordingNavigationPort(this._state);
+  _RecordingNavigationPort(this._state) {
+    _windows[_state.windowId] = _state;
+  }
 
   final StreamController<ZfaRouteState> _states =
       StreamController<ZfaRouteState>.broadcast();
   final List<String> calls = <String>[];
+  final Map<String, ZfaRouteState> _windows = <String, ZfaRouteState>{};
   ZfaRouteState _state;
 
   @override
   ZfaRouteState get currentState => _state;
+
+  @override
+  List<ZfaRouteState> get windowStates =>
+      List<ZfaRouteState>.unmodifiable(_windows.values);
+
+  @override
+  Future<Result<void, AppFailure>> goNamedScoped(
+    String name, {
+    String windowId = 'main',
+    String? tabId,
+    String? profileId,
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  }) async {
+    calls.add(
+      'goScoped:$windowId:${tabId ?? ''}:${profileId ?? ''}:$name:'
+      '${pathParameters['id']}:${queryParameters['page']}',
+    );
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> openDeepLink(
+    Uri uri, {
+    required ZfaContext context,
+  }) async {
+    calls.add('deepLink:$uri:${context.traceId.isNotEmpty}');
+    final linked = ZfaRouteState.fromTrusted(
+      location: uri.toString(),
+      path: uri.path,
+      matchedLocation: uri.path,
+      ingress: ZfaRouteIngress.deepLink,
+      sourceUri: uri.toString(),
+    );
+    await moveTo(linked);
+    return const Ok<void, AppFailure>(null);
+  }
 
   @override
   Stream<ZfaRouteState> get stateStream => _states.stream;
@@ -91,6 +132,7 @@ final class _RecordingNavigationPort implements ZfaNavigationPort {
 
   Future<void> moveTo(ZfaRouteState state) async {
     _state = state;
+    _windows[state.windowId] = state;
     _states.add(state);
   }
 
@@ -148,6 +190,33 @@ void main() {
 
     test('round-trips through its wire codec', () {
       final state = _state();
+      final decoded = ZfaRouteState.fromWire(state.toWire());
+      expect(decoded.isOk, isTrue);
+      expect(decoded.getOrThrow(), equals(state));
+    });
+
+    test('defaults to the main window and an in-app navigation', () {
+      final state = _state();
+      expect(state.windowId, 'main');
+      expect(state.tabId, isNull);
+      expect(state.profileId, isNull);
+      expect(state.ingress, ZfaRouteIngress.navigation);
+      expect(state.sourceUri, isNull);
+    });
+
+    test('scopes a state to a window, tab, profile and ingress', () {
+      final state = _state().copyWith(
+        windowId: 'window-2',
+        tabId: 'tab-1',
+        profileId: 'work',
+        ingress: ZfaRouteIngress.deepLink,
+        sourceUri: 'zikzak://orders/42',
+      );
+      expect(state.windowId, 'window-2');
+      expect(state.tabId, 'tab-1');
+      expect(state.profileId, 'work');
+      expect(state.ingress, ZfaRouteIngress.deepLink);
+      expect(state.sourceUri, 'zikzak://orders/42');
       final decoded = ZfaRouteState.fromWire(state.toWire());
       expect(decoded.isOk, isTrue);
       expect(decoded.getOrThrow(), equals(state));
@@ -239,6 +308,57 @@ void main() {
         await port.dispose();
       },
     );
+
+    test('scoped navigation targets a window, tab and profile', () async {
+      final port = _RecordingNavigationPort(_state());
+      final context = ZfaContext.root();
+      final scoped = await port.goNamedScoped(
+        'productDetail',
+        windowId: 'w2',
+        tabId: 't1',
+        profileId: 'work',
+        pathParameters: const <String, String>{'id': '7'},
+        queryParameters: const <String, String>{'page': '3'},
+        context: context,
+      );
+      expect(scoped, isA<Ok<void, AppFailure>>());
+      expect(port.calls, <String>['goScoped:w2:t1:work:productDetail:7:3']);
+
+      final defaults = await port.goNamedScoped('home', context: context);
+      expect(defaults.isOk, isTrue);
+      expect(port.calls.last, 'goScoped:main:::home:null:null');
+      await port.dispose();
+    });
+
+    test('deep-link ingress publishes a scoped deep-link state', () async {
+      final port = _RecordingNavigationPort(_state());
+      final context = ZfaContext.root();
+      final deep = await port.openDeepLink(
+        Uri.parse('zikzak://orders/42?tab=t1'),
+        context: context,
+      );
+      expect(deep, isA<Ok<void, AppFailure>>());
+      expect(port.calls, <String>['deepLink:zikzak://orders/42?tab=t1:true']);
+      expect(port.currentState.ingress, ZfaRouteIngress.deepLink);
+      expect(port.currentState.sourceUri, 'zikzak://orders/42?tab=t1');
+      expect(port.currentState.location, 'zikzak://orders/42?tab=t1');
+      await port.dispose();
+    });
+
+    test('windowStates reports every open window', () async {
+      final port = _RecordingNavigationPort(_state());
+      expect(port.windowStates.map((state) => state.windowId), <String>[
+        'main',
+      ]);
+      await port.moveTo(
+        _state(matchedLocation: '/products/7').copyWith(windowId: 'w2'),
+      );
+      expect(port.windowStates.map((state) => state.windowId), <String>[
+        'main',
+        'w2',
+      ]);
+      await port.dispose();
+    });
   });
 
   group('ZfaRouteParams (#189)', () {

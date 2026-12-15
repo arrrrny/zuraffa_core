@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../profile/zfa_profile_scope.dart';
+
 part 'zfa_idempotency_store.zorphy.dart';
 
 /// Lifecycle state of a persisted idempotency record.
@@ -86,9 +88,29 @@ abstract interface class ZfaIdempotencyStorage {
 
 /// Pure-Dart in-memory [ZfaIdempotencyStorage] enforcing strict `>` active
 /// lease checks and permanent `unsafe` crash fencing.
-final class InMemoryIdempotencyStorage implements ZfaIdempotencyStorage {
-  final Map<String, ZfaIdempotencyRecord> _records =
-      <String, ZfaIdempotencyRecord>{};
+final class InMemoryIdempotencyStorage
+    implements ZfaIdempotencyStorage, ZfaProfileScoped<ZfaIdempotencyStorage> {
+  InMemoryIdempotencyStorage({this._profileScope = ZfaProfileScope.root})
+    : _states = <ZfaProfileScope, Map<String, ZfaIdempotencyRecord>>{};
+
+  InMemoryIdempotencyStorage._(this._states, this._profileScope);
+
+  final Map<ZfaProfileScope, Map<String, ZfaIdempotencyRecord>> _states;
+  final ZfaProfileScope _profileScope;
+
+  @override
+  ZfaProfileScope get profileScope => _profileScope;
+
+  @override
+  ZfaIdempotencyStorage forProfile(ZfaProfileScope scope) =>
+      scope == _profileScope
+      ? this
+      : InMemoryIdempotencyStorage._(_states, scope);
+
+  Map<String, ZfaIdempotencyRecord> get _records => _states.putIfAbsent(
+    _profileScope,
+    () => <String, ZfaIdempotencyRecord>{},
+  );
 
   @override
   Future<ZfaIdempotencyRecord?> load(String requestId) async =>
@@ -419,4 +441,32 @@ final class ZfaIdempotencyStore {
   static String _describeViolation(FieldViolation violation) =>
       '${violation.path} expected ${violation.expected} '
       'but got ${violation.actual}';
+}
+
+/// The profile namespace of any [ZfaIdempotencyStorage] (issue #345).
+///
+/// A storage that implements [ZfaProfileScoped] partitions its state by
+/// namespace; one that does not is a single root namespace and refuses any
+/// other profile instead of silently sharing its records.
+extension ZfaIdempotencyStorageProfiles on ZfaIdempotencyStorage {
+  /// The namespace this storage is bound to, [ZfaProfileScope.root] when it
+  /// does not opt into profiles.
+  ZfaProfileScope get profileScope =>
+      zfaProfiled<ZfaIdempotencyStorage>(this)?.profileScope ??
+      ZfaProfileScope.root;
+
+  /// An isolated handle over [scope], or this storage when it does not opt
+  /// into profiles.
+  ///
+  /// Throws an [UnsupportedError] for a non-opting storage asked for a
+  /// non-root profile: sharing one record set between two profiles is the
+  /// leak this contract exists to prevent.
+  ZfaIdempotencyStorage forProfile(ZfaProfileScope scope) {
+    final scoped = zfaProfiled<ZfaIdempotencyStorage>(this);
+    if (scoped != null) return scoped.forProfile(scope);
+    if (scope == ZfaProfileScope.root) return this;
+    throw UnsupportedError(
+      'ZfaIdempotencyStorage $runtimeType does not support profiles',
+    );
+  }
 }

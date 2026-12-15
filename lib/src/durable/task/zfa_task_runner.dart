@@ -37,6 +37,28 @@ final class ZfaTaskRunner {
   /// is re-entrant for the same owner, and the same runner is one owner.
   final Map<String, Future<void>> _inFlight = <String, Future<void>>{};
 
+  /// Whether [drainAndClose] has stopped this runner from accepting work.
+  bool _closed = false;
+
+  /// Stops accepting new work and waits up to [timeout] for the runs this
+  /// runner already owns to finish (issue #345).
+  ///
+  /// The runner is closed FIRST, so a run started after this call is refused:
+  /// a shutdown that kept accepting work could never drain. A task already
+  /// executing is never torn down mid-phase (its side effects would be left
+  /// half-applied); when the budget expires the runner answers
+  /// [ZfaDrainOutcome.timedOut] and the remaining tasks keep running to their
+  /// own settle. The tail futures never complete with an error, so a failed
+  /// task still counts as drained.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    _closed = true;
+    final pending = _inFlight.values.toList(growable: false);
+    return zfaAwaitDrain(
+      pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {}),
+      timeout,
+    );
+  }
+
   /// How many `taskId`s this runner is running or has a call queued behind.
   ///
   /// The coalescing queue in [runOrResume] is invisible from outside, and its
@@ -46,12 +68,21 @@ final class ZfaTaskRunner {
   @visibleForTesting
   int get inFlightTaskCount => _inFlight.length;
 
+  /// Receives one OTel span record per [runOrResume] run, or `null` for none
+  /// (zuraffa_core#346).
+  ///
+  /// The span carries the task id and name, the outcome as status and the run's
+  /// measured duration; a queued call's wait for the previous run is not
+  /// counted, only the run it then performs.
+  final TelemetryInstrumentation? telemetry;
+
   ZfaTaskRunner({
     required this.storage,
     required this.ownerId,
     this.registry,
     this.leaseDuration = const Duration(seconds: 30),
     this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
+    this.telemetry,
   });
 
   /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
@@ -124,6 +155,13 @@ final class ZfaTaskRunner {
     return activeRegistry;
   }
 
+  /// Refuses new work once [drainAndClose] has closed this runner.
+  void _ensureOpen() {
+    if (_closed) {
+      throw StateError('ZfaTaskRunner has been closed by drainAndClose');
+    }
+  }
+
   /// Re-drives ONE persisted task and reports its [ZfaTaskResumeOutcome].
   ///
   /// A hydrator that throws is reported as a retryable `err`, never rethrown.
@@ -131,6 +169,7 @@ final class ZfaTaskRunner {
     ZfaTaskRecord record,
     ZfaContext context,
   ) async {
+    _ensureOpen();
     final activeRegistry = _requireRegistry();
     Result<Object?, AppFailure> result;
     try {
@@ -173,12 +212,29 @@ final class ZfaTaskRunner {
     ZfaTask<I, O> task,
     ZfaContext context,
   ) {
+    _ensureOpen();
     final previous = _inFlight[task.taskId];
     final settled = Completer<void>();
     _inFlight[task.taskId] = settled.future;
     Future<Result<O, AppFailure>> run() async {
       if (previous != null) await previous;
-      return _runOrResume(task, context);
+      final started = context.clock.now;
+      final result = await _runOrResume(task, context);
+      telemetry?.record(
+        zfaContextSpanRecord(
+          name: 'zfa.task.run',
+          context: context,
+          elapsed: context.clock.now.difference(started),
+          status: result is Ok<O, AppFailure>
+              ? TelemetryStatus.ok
+              : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'taskName': task.name,
+            'taskId': task.taskId,
+          },
+        ),
+      );
+      return result;
     }
 
     return run().whenComplete(() {

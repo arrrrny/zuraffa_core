@@ -35,6 +35,7 @@
     <file>lib/durable.dart</file>
     <file>lib/runtime.dart</file>
     <file>lib/src/durable/cache/cache_policy.dart</file>
+    <file>lib/src/durable/cache/zfa_media_cache_service.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/durable/canonical_json.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
@@ -45,9 +46,11 @@
     <file>lib/src/durable/store/zfa_index.dart</file>
     <file>lib/src/durable/store/zfa_principal_key.dart</file>
     <file>lib/src/durable/store/zfa_query.dart</file>
+    <file>lib/src/durable/profile/zfa_profile_scope.dart</file>
     <file>lib/src/durable/store/zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
+    <file>lib/src/durable/migration/zfa_schema_migration.dart</file>
     <file>lib/src/durable/module/zfa_module.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
     <file>lib/src/durable/sync/zfa_sync_drain_policy.dart</file>
@@ -68,6 +71,7 @@
     <file>lib/src/runtime/context/cost_ledger.dart</file>
     <file>lib/src/runtime/context/zfa_clock.dart</file>
     <file>lib/src/runtime/context/zfa_context.dart</file>
+    <file>lib/src/runtime/context/zfa_principal.dart</file>
     <file>lib/src/runtime/context/zfa_virtual_clock.dart</file>
     <file>lib/src/runtime/controller/zfa_controller.dart</file>
     <file>lib/src/runtime/descriptor/zfa_descriptor_key.dart</file>
@@ -77,11 +81,13 @@
     <file>lib/src/runtime/failure/json_safety.dart</file>
     <file>lib/src/runtime/failure/network_failure_reason.dart</file>
     <file>lib/src/runtime/failure/result.dart</file>
+    <file>lib/src/runtime/lifecycle/zfa_drain.dart</file>
     <file>lib/src/runtime/link/zfa_link.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_token_refresh.dart</file>
     <file>lib/src/runtime/plugin/zfa_plugin_contract.dart</file>
     <file>lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart</file>
     <file>lib/src/runtime/proof/zfa_deep_equals.dart</file>
@@ -95,7 +101,10 @@
     <file>lib/src/runtime/route/zfa_route_params.dart</file>
     <file>lib/src/runtime/route/zfa_route_state.dart</file>
     <file>lib/src/runtime/route/zfa_navigation_port.dart</file>
+    <file>lib/src/runtime/service/telemetry_instrumentation.dart</file>
     <file>lib/src/runtime/service/telemetry_record.dart</file>
+    <file>lib/src/runtime/service/zfa_compute_pool.dart</file>
+    <file>lib/src/runtime/service/zfa_service_registry.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>

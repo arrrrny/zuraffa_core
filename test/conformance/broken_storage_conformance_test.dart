@@ -8998,8 +8998,10 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
   }
 
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) =>
-      _inner.decode(raw);
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) => _inner.decode(raw, computePool: computePool);
 
   @override
   Future<Result<T, AppFailure>> upsert(T entity) => _inner.upsert(entity);
@@ -9077,6 +9079,12 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
     }
     return _inner.watch(where: where);
   }
+
+  @override
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) => _inner.watchQuery(query, debounce: debounce);
 
   @override
   Future<void> dispose() => _inner.dispose();

@@ -73,6 +73,40 @@ void main() {
     });
   });
 
+  group('ZfaStoreCacheMiddleware construction', () {
+    test('rejects a zero-capacity cache, naming the bound', () {
+      expect(
+        () => ZfaStoreCacheMiddleware<CachePolicy, String>(
+          policy: CachePolicy.noCache(),
+          maxEntries: 0,
+          decode: (raw, mode) => CachePolicy.fromWire(raw, mode: mode),
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'maxEntries')
+              .having((e) => e.message, 'message', contains('zero-capacity')),
+        ),
+      );
+    });
+  });
+
+  group('ZfaStoreCacheMiddleware capacity', () {
+    test('rejects a maxEntries below one', () {
+      // A zero-capacity cache could never serve a hit: every insert would evict
+      // the entry it just stored, so the constructor refuses it up front.
+      expect(
+        () => ZfaStoreCacheMiddleware<String, String>(
+          policy: CachePolicy.noCache(),
+          decode: _okDecoder,
+          maxEntries: 0,
+        ),
+        throwsA(
+          isA<ArgumentError>().having((e) => e.name, 'name', 'maxEntries'),
+        ),
+      );
+    });
+  });
+
   group('ZfaStoreCacheMiddleware cache policies', () {
     test('noCache always runs the handler', () async {
       final clock = _Clock(DateTime(2026));

@@ -4,6 +4,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
+import '../../runtime/service/zfa_compute_pool.dart';
 import 'zfa_query.dart';
 import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
@@ -60,10 +61,13 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase<Object?>>
   }
 
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async {
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) async {
     final fault = _take(ZfaStoreOp.decode);
     if (fault != null) return Result<T, AppFailure>.err(fault);
-    return delegate.decode(raw);
+    return delegate.decode(raw, computePool: computePool);
   }
 
   @override
@@ -105,6 +109,14 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase<Object?>>
   @override
   Stream<List<T>> watch({ZorphyFilter<T>? where}) =>
       delegate.watch(where: where);
+
+  /// Delegated unfaulted, for the same reason as [watch]: a stream is not a
+  /// [Result]-returning operation, so there is no fault to surface.
+  @override
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) => delegate.watchQuery(query, debounce: debounce);
 
   /// Consumes a queued [ZfaStoreOp.readAll] fault, exactly like [readAll]:
   /// [load] is the async face of the same whole-type read and returns the same

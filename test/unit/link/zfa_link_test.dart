@@ -47,6 +47,45 @@ void _collect(
   );
 }
 
+/// A [Socket] whose incoming stream the test drives: only the members
+/// [SocketZfaLink] uses are real, everything else is unsupported.
+final class _FakeSocket extends Stream<Uint8List> implements Socket {
+  final StreamController<Uint8List> _incoming = StreamController<Uint8List>();
+  bool destroyed = false;
+
+  /// Emits a transport error, as a reset peer connection would.
+  void fail(Object error) => _incoming.addError(error);
+
+  @override
+  StreamSubscription<Uint8List> listen(
+    void Function(Uint8List event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _incoming.stream.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  void add(List<int> data) {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  void destroy() {
+    destroyed = true;
+    _incoming.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
+}
+
 void main() {
   group('InMemoryZfaLink', () {
     test('streams patches in order', () async {
@@ -386,6 +425,34 @@ void main() {
       await server.close();
     });
 
+    test('a socket error surfaces as a typed AppFailure and tears the link '
+        'down', () async {
+      final socket = _ErroringSocket();
+      final link = SocketZfaLink<Product>(
+        socket: socket,
+        decoder: _decodeProduct,
+      );
+      final failure = Completer<Object?>();
+      final done = Completer<void>();
+      link.patches.listen(
+        (_) {},
+        onError: (Object error) => failure.complete(error),
+        onDone: () => done.complete(),
+      );
+
+      socket.fail(StateError('socket boom'), StackTrace.current);
+
+      final error = await failure.future.timeout(Duration(seconds: 5));
+      expect(error, isA<AppFailure>());
+      await done.future.timeout(Duration(seconds: 5));
+      expect(
+        socket.destroyed,
+        isTrue,
+        reason: 'the transport is released after the error',
+      );
+      await socket.close();
+    });
+
     test('serializes concurrent sends so flushes never overlap', () async {
       final socket = _FlushRaceSocket();
       final link = SocketZfaLink<Product>(
@@ -452,6 +519,34 @@ void main() {
       await accepted.close();
       await server.close();
     });
+
+    test(
+      'a socket error surfaces a typed failure and tears the link down',
+      () async {
+        final socket = _FakeSocket();
+        final link = SocketZfaLink<Product>(
+          socket: socket,
+          decoder: _decodeProduct,
+        );
+        final errors = <Object>[];
+        final done = Completer<void>();
+        link.patches.listen((_) {}, onError: errors.add, onDone: done.complete);
+
+        socket.fail(StateError('connection reset'));
+        await done.future.timeout(const Duration(seconds: 5));
+
+        expect(errors, hasLength(1));
+        expect(errors.single, isA<AppFailure>());
+        expect(
+          socket.destroyed,
+          isTrue,
+          reason: 'the link released the socket',
+        );
+        // The link already destroyed it; the second call is a no-op and tells
+        // the analyzer this Socket is not leaked.
+        socket.destroy();
+      },
+    );
   });
 
   group('ZfaLink backpressure policy', () {
@@ -589,6 +684,40 @@ final class _FlushRaceSocket implements Socket {
 
   @override
   Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A socket whose incoming stream is driven by the test, so a transport error
+/// can be injected: the link's `onError` handler is otherwise unreachable.
+final class _ErroringSocket implements Socket {
+  final StreamController<Uint8List> _incoming = StreamController<Uint8List>();
+  bool destroyed = false;
+
+  void fail(Object error, StackTrace stackTrace) =>
+      _incoming.addError(error, stackTrace);
+
+  @override
+  StreamSubscription<Uint8List> listen(
+    void Function(Uint8List)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _incoming.stream.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  void destroy() => destroyed = true;
+
+  @override
+  Future<void> close() async {
+    if (!_incoming.isClosed) await _incoming.close();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
