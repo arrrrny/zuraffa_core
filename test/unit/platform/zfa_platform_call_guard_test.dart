@@ -54,6 +54,19 @@ void main() {
       },
     );
 
+    test(
+      'answers the abort failure when a cancelled call completes with an error',
+      () async {
+        final context = ZfaContext.root();
+        final completer = Completer<int>();
+        final pending = guard.run(() => completer.future, context: context);
+        context.cancellation.cancel();
+        completer.completeError(StateError('native teardown'));
+        final result = await pending;
+        expect(result.errorOrNull, isA<CancelledFailure>());
+      },
+    );
+
     test('bounds the call by the context deadline', () async {
       final context = ZfaContext.root(
         deadline: DateTime.now().add(const Duration(milliseconds: 20)),

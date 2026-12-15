@@ -359,22 +359,6 @@
       granted renew above.
     -->
     <regex pattern="newLeaseExpiresAtMillis: 9000,"/>
-    <!--
-      Equivalent mutants (zuraffa_core#362) in ZfaPlatformConformanceSuite's
-      taxonomy check: the two assertions inside the
-      `for (final error in subject.platformErrors)` loop can never fail. The
-      canonical ZfaPlatformFailureMapper is total by construction (its last
-      branch is an Err), so `result.isErr` is always true and `errorOrNull` is
-      always non-null; removing either assertion therefore changes no test
-      outcome, and no test can distinguish the removal. The check stays as the
-      executable contract every platform package runs, and the mapper's
-      totality is asserted directly by
-      test/unit/platform/zfa_platform_failure_mapper_test.dart (one test per
-      taxonomy branch, each pinning the resulting failure type). This regex is
-      anchored on the loop's own header and closes on its brace, so it goes
-      inert the moment the loop is reshaped.
-    -->
-    <regex pattern="for \(final error in subject\.platformErrors\) \{.*?\n        \}" dotAll="true"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test</command>

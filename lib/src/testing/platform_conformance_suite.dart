@@ -58,12 +58,16 @@ abstract interface class ZfaPlatformConformanceSubject {
   /// meaningful if this is the path an application takes.
   Future<Result<Object?, AppFailure>> invoke(ZfaContext context);
 
-  /// The error shapes this platform can throw, one representative each.
+  /// The error shapes this platform can throw, one representative each,
+  /// mapped to the [AppFailure.code] the canonical taxonomy must classify it
+  /// as.
   ///
-  /// The suite maps every one through [ZfaPlatformFailureMapper], so a shape
-  /// the canonical taxonomy cannot classify (a raw `Object` with no failure)
-  /// is caught here rather than in an application.
-  List<Object> get platformErrors;
+  /// The suite maps every entry through [ZfaPlatformFailureMapper] and
+  /// requires the declared code, so a shape the taxonomy cannot classify (a
+  /// raw `Object` with no failure) or misclassifies (a missing-plugin error
+  /// landing in `UnexpectedFailure`) is caught here rather than in an
+  /// application.
+  Map<Object, String> get platformErrors;
 
   /// Runs the implementation's `registerWith()` and answers the port it
   /// bound, or `null` when it bound none.
@@ -132,15 +136,16 @@ final class ZfaPlatformConformanceSuite {
 
       harness.test('every platform error maps to a typed failure', () {
         const mapper = ZfaPlatformFailureMapper();
-        for (final error in subject.platformErrors) {
-          final result = mapper.map<Object?>(error);
+        for (final entry in subject.platformErrors.entries) {
+          final result = mapper.map<Object?>(entry.key);
           harness.expectTrue(
             result.isErr,
             reason: 'a platform error must map to a failure',
           );
-          harness.expectNotNull(
-            result.errorOrNull,
-            reason: 'a platform error must map to a failure carrying a value',
+          harness.expectEqual(
+            result.errorOrNull?.code,
+            entry.value,
+            reason: 'a platform error must map to its declared failure code',
           );
         }
       });
@@ -150,24 +155,27 @@ final class ZfaPlatformConformanceSuite {
         () async {
           final ledger = _TimerLedger();
           await runZoned(() async {
-            final started = await subject.module.start(subject.liveContext());
-            harness.expectTrue(
-              started.isOk,
-              reason: 'the module must start for its teardown to be proven',
-            );
-            await subject.module.stop();
-            await subject.module.stop();
+            try {
+              final started = await subject.module.start(subject.liveContext());
+              harness.expectTrue(
+                started.isOk,
+                reason: 'the module must start for its teardown to be proven',
+              );
+            } finally {
+              await subject.module.stop();
+              await subject.module.stop();
+              harness.expectEqual(
+                ledger.activeCount,
+                0,
+                reason: 'stop() must leave no active timer',
+              );
+              harness.expectEqual(
+                subject.liveResourceCount,
+                0,
+                reason: 'stop() must release every live resource',
+              );
+            }
           }, zoneSpecification: ledger.specification);
-          harness.expectEqual(
-            ledger.activeCount,
-            0,
-            reason: 'stop() must leave no active timer',
-          );
-          harness.expectEqual(
-            subject.liveResourceCount,
-            0,
-            reason: 'stop() must release every live resource',
-          );
         },
       );
     });

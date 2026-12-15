@@ -10,8 +10,8 @@
 /// - the context is checked BEFORE the call (a cancelled or expired call never
 ///   reaches the platform);
 /// - the await is bounded by the context's deadline;
-/// - the context is checked AFTER the call (a value that arrived after a
-///   cancel is discarded in favour of the abort failure);
+/// - the context is checked AFTER the call (a value or error that arrived
+///   after a cancel is discarded in favour of the abort failure);
 /// - every thrown error is mapped through [ZfaPlatformFailureMapper], so the
 ///   method's `Future<Result<T, AppFailure>>` never completes with an error.
 library;
@@ -57,7 +57,7 @@ final class ZfaPlatformCallGuard {
   ///    by the time remaining on the context's clock; a call that outlives it
   ///    answers a timeout failure.
   /// 3. POST-FLIGHT: a call that completed after the context became done
-  ///    answers the abort failure instead of its value.
+  ///    answers the abort failure instead of its value or mapped error.
   ///
   /// A synchronous throw from [invoke], a faulted future and an expired
   /// deadline all leave through the same [ZfaPlatformFailureMapper] path, so
@@ -82,6 +82,10 @@ final class ZfaPlatformCallGuard {
       }
       return Result.ok(value);
     } on Object catch (error) {
+      final abort = context.abortFailure;
+      if (abort != null) {
+        return Result.err(abort);
+      }
       return mapper.map(error);
     }
   }

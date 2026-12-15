@@ -119,7 +119,9 @@ final class _ConformingSubject implements ZfaPlatformConformanceSubject {
   }
 
   @override
-  List<Object> get platformErrors => <Object>[StateError('native')];
+  Map<Object, String> get platformErrors => <Object, String>{
+    StateError('native'): zfaPlatformNativeErrorCode,
+  };
 
   @override
   ZfaPlatformPort? registerWith() => port;
@@ -168,7 +170,10 @@ final class _LeakySubject implements ZfaPlatformConformanceSubject {
       const Ok<Object?, AppFailure>('value');
 
   @override
-  List<Object> get platformErrors => const <Object>[];
+  Map<Object, String> get platformErrors => <Object, String>{
+    // Deliberately misclassified: a native error declared as a channel one.
+    StateError('native'): zfaPlatformChannelErrorCode,
+  };
 
   @override
   ZfaPlatformPort? registerWith() => null;
@@ -210,6 +215,7 @@ void main() {
         'registerWith() must bind a platform port',
         'a cancelled context must answer a failure: expected <false>, actual <true>',
         'a cancelled context must answer a CancelledFailure: expected <true>, actual <false>',
+        'a platform error must map to its declared failure code: expected <platform_channel_error>, actual <platform_native_error>',
         'the module must start for its teardown to be proven: expected <true>, actual <false>',
         'stop() must leave no active timer: expected <0>, actual <1>',
         'stop() must release every live resource: expected <0>, actual <1>',
