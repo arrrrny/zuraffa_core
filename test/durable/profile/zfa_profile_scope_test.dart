@@ -177,6 +177,7 @@ void main() {
       final work = root.forProfile(_work());
       final home = root.forProfile(_home());
       expect(work.profileScope, _work());
+      expect(work.forProfile(_work()), same(work));
 
       await work.upsertTask(_taskRecord('t1'));
       expect(await work.loadTask('t1'), isNotNull);
@@ -190,6 +191,7 @@ void main() {
       final work = root.forProfile(_work());
       final home = root.forProfile(_home());
       expect(work.profileScope, _work());
+      expect(work.forProfile(_work()), same(work));
 
       await work.saveCursor('cursor-1');
       expect(await work.loadCursor(), 'cursor-1');
@@ -204,6 +206,7 @@ void main() {
       final work = root.forProfile(_work());
       final home = root.forProfile(_home());
       expect(work.profileScope, _work());
+      expect(work.forProfile(_work()), same(work));
 
       final record = _idempotencyRecord('r1');
       expect(await work.tryAcquire(record, nowMillis: 0), isTrue);
