@@ -21,6 +21,13 @@ void main() {
       );
       expect(stringKey.toString(), 'ZfaServiceKey<String>(session)');
     });
+
+    test('is symmetric and type-exact under covariant spelling', () {
+      const objectKey = ZfaServiceKey<Object>('session');
+      expect(stringKey, isNot(objectKey));
+      expect(objectKey, isNot(stringKey));
+      expect(stringKey.hashCode, isNot(objectKey.hashCode));
+    });
   });
 
   group('ZfaServiceScope', () {
@@ -117,6 +124,42 @@ void main() {
         throwsA(isA<StateError>()),
       );
       scope.dispose();
+    });
+
+    test('a covariant key never resolves another type registration', () {
+      final scope = ZfaServiceScope();
+      scope.register(stringKey, 'token');
+      expect(
+        scope.maybeResolve(const ZfaServiceKey<Object>('session')),
+        isNull,
+      );
+      expect(
+        () => scope.resolve(const ZfaServiceKey<Object>('session')),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('a cyclic lazy registration fails with a named error', () {
+      final scope = ZfaServiceScope();
+      scope.registerLazy(
+        stringKey,
+        (resolving) => resolving.resolve(stringKey),
+      );
+      expect(
+        () => scope.resolve(stringKey),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains(
+              'Cyclic lazy service registration for '
+              'ZfaServiceKey<String>(session)',
+            ),
+          ),
+        ),
+      );
+      scope.register(stringKey, 'direct');
+      expect(scope.resolve(stringKey), 'direct');
     });
 
     test('a registered nullable service resolves as null, not absent', () {

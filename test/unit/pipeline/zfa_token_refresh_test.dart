@@ -69,6 +69,31 @@ void main() {
       expect(calls, 2);
     });
 
+    test('adopt mid-flight wins over the in-flight mint', () async {
+      final gate = Completer<Result<String, AppFailure>>();
+      final seen = <String?>[];
+      final refresher = ZfaTokenRefresher(
+        initialToken: 'stale',
+        mint: (staleToken) {
+          seen.add(staleToken);
+          return seen.length == 1
+              ? gate.future
+              : Future<Result<String, AppFailure>>.value(
+                  const Ok<String, AppFailure>('fresh'),
+                );
+        },
+      );
+      final pending = refresher.refresh();
+      refresher.adopt('from-login');
+      expect(refresher.currentToken, 'from-login');
+      gate.complete(const Ok<String, AppFailure>('minted'));
+      expect((await pending).valueOrNull, 'from-login');
+      expect(refresher.currentToken, 'from-login');
+      expect(refresher.isRefreshing, isFalse);
+      expect((await refresher.refresh()).valueOrNull, 'fresh');
+      expect(seen, <String?>['stale', 'from-login']);
+    });
+
     test('adopt replaces the token without a mint', () {
       var calls = 0;
       final refresher = ZfaTokenRefresher(

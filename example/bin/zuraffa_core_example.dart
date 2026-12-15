@@ -386,6 +386,13 @@ final class _MemoryNavigationPort implements ZfaNavigationPort {
     Uri uri, {
     required ZfaContext context,
   }) {
+    if (_disposed) {
+      return Future<Result<void, AppFailure>>.value(
+        Result<void, AppFailure>.err(
+          AppFailure.policyDenied(message: 'navigation port disposed'),
+        ),
+      );
+    }
     final path = uri.path.isEmpty ? uri.toString() : uri.path;
     _stack
       ..clear()

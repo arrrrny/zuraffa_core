@@ -17,10 +17,12 @@ final class ZfaServiceKey<T> {
 
   @override
   bool operator ==(Object other) =>
-      other is ZfaServiceKey<T> && other.name == name;
+      other is ZfaServiceKey<T> &&
+      other.runtimeType == runtimeType &&
+      other.name == name;
 
   @override
-  int get hashCode => Object.hash(T.toString(), name);
+  int get hashCode => Object.hash(runtimeType, name);
 
   @override
   String toString() => 'ZfaServiceKey<$T>($name)';
@@ -89,6 +91,11 @@ final class ZfaServiceScope implements ZfaServiceRegistry {
   final Map<ZfaServiceKey<Object?>, Object?> _entries =
       <ZfaServiceKey<Object?>, Object?>{};
 
+  /// The lazy keys currently being created, so a factory that resolves its own
+  /// key (directly or through another lazy service) fails with a named error
+  /// instead of recursing until the stack overflows.
+  final Set<ZfaServiceKey<Object?>> _resolving = <ZfaServiceKey<Object?>>{};
+
   bool _disposed = false;
 
   @override
@@ -115,9 +122,20 @@ final class ZfaServiceScope implements ZfaServiceRegistry {
     if (_entries.containsKey(key)) {
       final entry = _entries[key];
       if (entry is _LazyService) {
-        final created = entry.create(this) as T;
-        _entries[key] = created;
-        return created;
+        if (!_resolving.add(key)) {
+          throw StateError(
+            'Cyclic lazy service registration for $key '
+            '--> fix: break the cycle by registering one of the services '
+            'directly (register(key, service)).',
+          );
+        }
+        try {
+          final created = entry.create(this) as T;
+          _entries[key] = created;
+          return created;
+        } finally {
+          _resolving.remove(key);
+        }
       }
       return entry as T;
     }

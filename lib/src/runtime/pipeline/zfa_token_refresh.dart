@@ -1,6 +1,9 @@
 import 'package:meta/meta.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import 'zfa_middleware.dart';
 
 /// Mints a fresh access token from the one a request was rejected with
 /// (zuraffa_core#346).
@@ -34,6 +37,7 @@ final class ZfaTokenRefresher {
   final ZfaTokenMint mint;
   String? _token;
   Future<Result<String, AppFailure>>? _inFlight;
+  int _generation = 0;
 
   /// The token the next request should carry, or `null` when none is held.
   String? get currentToken => _token;
@@ -42,8 +46,14 @@ final class ZfaTokenRefresher {
   bool get isRefreshing => _inFlight != null;
 
   /// Replaces the held token without a mint (a login, or a token a host stored).
+  ///
+  /// An adopted token WINS over a mint already in flight: the mint's result
+  /// never overwrites it, every caller joined to that mint retries with the
+  /// adopted token, and the next [refresh] mints from it.
   void adopt(String token) {
     _token = token;
+    _generation++;
+    _inFlight = null;
   }
 
   /// Mints a fresh token, or joins the mint already in flight.
@@ -53,16 +63,22 @@ final class ZfaTokenRefresher {
   Future<Result<String, AppFailure>> refresh() {
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
+    final generation = _generation;
     late final Future<Result<String, AppFailure>> started;
     started = mint(_token)
         .then((result) {
+          if (generation != _generation) {
+            // A token was adopted while this mint ran: it wins, so joined
+            // callers retry with it and the stale mint result is discarded.
+            return Ok<String, AppFailure>(_token as String);
+          }
           if (result case Ok<String, AppFailure>(:final value)) {
             _token = value;
           }
           return result;
         })
         .whenComplete(() {
-          _inFlight = null;
+          if (identical(_inFlight, started)) _inFlight = null;
         });
     _inFlight = started;
     return started;

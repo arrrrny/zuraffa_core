@@ -12,6 +12,11 @@ import 'telemetry_record.dart';
 /// is un-instrumented and pays only the null check.
 abstract interface class TelemetryInstrumentation {
   /// Accepts one structured event.
+  ///
+  /// Implementations MUST NOT throw: components call this inline on their
+  /// success path, so a throwing sink would turn an `Ok` into a thrown
+  /// exception and fail the operation telemetry only observes. A sink that
+  /// cannot accept an event drops it.
   void record(TelemetryRecord record);
 }
 

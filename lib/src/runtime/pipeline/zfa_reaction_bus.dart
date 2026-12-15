@@ -2,7 +2,16 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:zuraffa_core/runtime.dart'
-    show AppFailure, Err, Ok, Result, ZfaContext, ZfaContextAbortedException;
+    show
+        AppFailure,
+        Err,
+        Ok,
+        Result,
+        TelemetryInstrumentation,
+        TelemetryStatus,
+        ZfaContext,
+        ZfaContextAbortedException,
+        zfaContextSpanRecord;
 
 import 'zfa_reaction_dead_letter.dart';
 
