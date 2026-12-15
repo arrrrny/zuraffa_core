@@ -1,0 +1,486 @@
+import 'dart:async';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zuraffa_core/testing.dart';
+
+ZfaNext<String, String> _next(
+  FutureOr<Result<String, AppFailure>> Function(String input) body,
+) =>
+    (input, _) async => body(input);
+
+ZfaNext<String, String> _ok([String value = 'ok']) =>
+    _next((input) => Ok<String, AppFailure>('$value:$input'));
+
+ZfaNext<String, String> _fail(AppFailure failure) =>
+    _next((_) => Err<String, AppFailure>(failure));
+
+AppFailure _retryable([String message = 'boom']) =>
+    AppFailure.network(message: message);
+
+AppFailure _permanent() => AppFailure.policyDenied(message: 'nope');
+
+/// Matches an [ArgumentError] naming [name] as the offending parameter.
+Matcher _argumentError(String name) =>
+    throwsA(isA<ArgumentError>().having((error) => error.name, 'name', name));
+
+void main() {
+  group('CircuitBreakerMiddleware', () {
+    late ZfaVirtualClock clock;
+    late ZfaContext context;
+
+    setUp(() {
+      clock = ZfaVirtualClock(1);
+      context = ZfaContext.root(clock: clock);
+    });
+
+    CircuitBreakerMiddleware<String, String> breaker({
+      int failureThreshold = 2,
+      Duration resetTimeout = const Duration(seconds: 10),
+    }) => CircuitBreakerMiddleware<String, String>(
+      clock: clock,
+      failureThreshold: failureThreshold,
+      resetTimeout: resetTimeout,
+      channel: 'api',
+    );
+
+    test('rejects a non-positive threshold and a non-positive timeout', () {
+      expect(
+        () => CircuitBreakerMiddleware<String, String>(
+          clock: clock,
+          failureThreshold: 0,
+        ),
+        _argumentError('failureThreshold'),
+      );
+      expect(
+        () => CircuitBreakerMiddleware<String, String>(
+          clock: clock,
+          resetTimeout: Duration.zero,
+        ),
+        _argumentError('resetTimeout'),
+      );
+      expect(
+        () => CircuitBreakerMiddleware<String, String>(
+          clock: clock,
+          resetTimeout: const Duration(seconds: -1),
+        ),
+        _argumentError('resetTimeout'),
+      );
+    });
+
+    test('the default reset timeout is a usable thirty seconds', () async {
+      final circuit = CircuitBreakerMiddleware<String, String>(clock: clock);
+      expect(circuit.resetTimeout, const Duration(seconds: 30));
+      expect((await circuit.intercept('a', context, _ok())).isOk, isTrue);
+    });
+
+    test('closed passes calls through and an Ok resets the count', () async {
+      final circuit = breaker();
+      var calls = 0;
+      Future<Result<String, AppFailure>> counting(
+        String input,
+        ZfaContext context,
+      ) async {
+        calls++;
+        return Ok<String, AppFailure>('ok:$input');
+      }
+
+      expect(
+        (await circuit.intercept('a', context, _fail(_retryable()))).isErr,
+        isTrue,
+      );
+      expect(circuit.consecutiveFailures, 1);
+      expect(circuit.state, ZfaCircuitState.closed);
+
+      final recovered = await circuit.intercept('a', context, counting);
+      expect(recovered.valueOrNull, 'ok:a');
+      expect(calls, 1);
+      expect(circuit.consecutiveFailures, 0);
+      expect(circuit.state, ZfaCircuitState.closed);
+    });
+
+    test(
+      'opens at the threshold and fails fast without calling next',
+      () async {
+        final circuit = breaker();
+        var calls = 0;
+        Future<Result<String, AppFailure>> failing(
+          String input,
+          ZfaContext context,
+        ) async {
+          calls++;
+          return Err<String, AppFailure>(_retryable());
+        }
+
+        await circuit.intercept('a', context, failing);
+        expect(circuit.state, ZfaCircuitState.closed, reason: 'one below');
+        await circuit.intercept('a', context, failing);
+        expect(circuit.state, ZfaCircuitState.open);
+        expect(circuit.consecutiveFailures, 2);
+
+        final fast = await circuit.intercept('a', context, failing);
+        expect(calls, 2, reason: 'the open breaker never reaches next');
+        expect(fast.errorOrNull, isA<NetworkFailure>());
+        expect(fast.errorOrNull!.code, 'circuit_open');
+        expect(
+          (fast.errorOrNull! as NetworkFailure).retryAfter,
+          const Duration(seconds: 10),
+        );
+      },
+    );
+
+    test('retryAfter counts down with the clock', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+
+      clock.advance(const Duration(seconds: 4));
+
+      final fast = await circuit.intercept('a', context, _ok());
+      expect(
+        (fast.errorOrNull! as NetworkFailure).retryAfter,
+        const Duration(seconds: 6),
+      );
+    });
+
+    test('a non-retryable failure neither counts nor resets', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_permanent()));
+      expect(circuit.consecutiveFailures, 1);
+      expect(circuit.state, ZfaCircuitState.closed);
+
+      await circuit.intercept('a', context, _fail(_retryable()));
+      expect(circuit.state, ZfaCircuitState.open);
+    });
+
+    test('at the reset instant one probe runs and an Ok closes it', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      expect(circuit.state, ZfaCircuitState.open);
+
+      clock.advance(const Duration(seconds: 10));
+      // The raw state stays open until a call asks to be the probe.
+      expect(circuit.state, ZfaCircuitState.open);
+
+      final probe = await circuit.intercept('a', context, _ok());
+      expect(probe.valueOrNull, 'ok:a');
+      expect(circuit.state, ZfaCircuitState.closed);
+      expect(circuit.consecutiveFailures, 0);
+    });
+
+    test(
+      'one microsecond before the reset instant it still fails fast',
+      () async {
+        final circuit = breaker();
+        await circuit.intercept('a', context, _fail(_retryable()));
+        await circuit.intercept('a', context, _fail(_retryable()));
+
+        clock.advance(
+          const Duration(seconds: 10) - const Duration(microseconds: 1),
+        );
+
+        final fast = await circuit.intercept('a', context, _ok());
+        expect(fast.isErr, isTrue);
+        expect(fast.errorOrNull!.code, 'circuit_open');
+      },
+    );
+
+    test('a failed probe re-opens with a fresh reset instant', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      clock.advance(const Duration(seconds: 10));
+
+      final probe = await circuit.intercept('a', context, _fail(_retryable()));
+      expect(probe.isErr, isTrue);
+      expect(circuit.state, ZfaCircuitState.open);
+
+      final fast = await circuit.intercept('a', context, _ok());
+      expect(
+        (fast.errorOrNull! as NetworkFailure).retryAfter,
+        const Duration(seconds: 10),
+        reason: 'the reset instant restarted at the failed probe',
+      );
+    });
+
+    test('a second call during the probe fails fast', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      clock.advance(const Duration(seconds: 10));
+
+      final gate = Completer<Result<String, AppFailure>>();
+      final probe = circuit.intercept('a', context, (_, _) => gate.future);
+      expect(circuit.state, ZfaCircuitState.halfOpen);
+
+      final second = await circuit.intercept('a', context, _ok());
+      expect(second.errorOrNull!.code, 'circuit_open');
+      expect(
+        (second.errorOrNull! as NetworkFailure).retryAfter,
+        Duration.zero,
+        reason: 'a probe is in flight, so no wait is known',
+      );
+
+      gate.complete(Ok<String, AppFailure>('probe'));
+      expect((await probe).valueOrNull, 'probe');
+      expect(circuit.state, ZfaCircuitState.closed);
+    });
+  });
+
+  group('BulkheadMiddleware', () {
+    late ZfaContext context;
+
+    setUp(() {
+      context = ZfaContext.root(clock: ZfaVirtualClock(1));
+    });
+
+    test('rejects a non-positive concurrency and a negative queue', () {
+      expect(
+        () => BulkheadMiddleware<String, String>(maxConcurrent: 0),
+        _argumentError('maxConcurrent'),
+      );
+      expect(
+        () => BulkheadMiddleware<String, String>(maxWaiting: -1),
+        _argumentError('maxWaiting'),
+      );
+    });
+
+    test('a call is rejected only once the queue is full', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final second = bulkhead.intercept('b', context, _ok());
+      expect(bulkhead.waiting, 1, reason: 'the one queue slot was free');
+
+      final third = await bulkhead.intercept('c', context, _ok());
+      expect(third.isErr, isTrue);
+
+      gate.complete(Ok<String, AppFailure>('a'));
+      await first;
+      await second;
+      expect(bulkhead.inFlight, 0);
+    });
+
+    test('rejects a call once in-flight and queue are full', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 0,
+        channel: 'scraper',
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+
+      final rejected = await bulkhead.intercept('b', context, _ok());
+      expect(rejected.errorOrNull, isA<RateLimitFailure>());
+      expect(rejected.errorOrNull!.message, contains('scraper'));
+      expect((rejected.errorOrNull! as RateLimitFailure).scope, 'scraper');
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      expect((await first).valueOrNull, 'first');
+      expect(bulkhead.inFlight, 0);
+    });
+
+    test('a waiter takes the freed slot in FIFO order', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 2,
+      );
+      final started = <String>[];
+      final gates = <Completer<Result<String, AppFailure>>>[];
+      Future<Result<String, AppFailure>> slow(
+        String input,
+        ZfaContext context,
+      ) {
+        started.add(input);
+        final gate = Completer<Result<String, AppFailure>>();
+        gates.add(gate);
+        return gate.future;
+      }
+
+      final first = bulkhead.intercept('a', context, slow);
+      final second = bulkhead.intercept('b', context, slow);
+      final third = bulkhead.intercept('c', context, slow);
+      await pumpEventQueue();
+      expect(bulkhead.inFlight, 1);
+      expect(bulkhead.waiting, 2);
+
+      gates[0].complete(Ok<String, AppFailure>('a'));
+      await first;
+      await pumpEventQueue();
+      expect(started, ['a', 'b']);
+      expect(bulkhead.inFlight, 1);
+      expect(bulkhead.waiting, 1);
+
+      gates[1].complete(Ok<String, AppFailure>('b'));
+      await second;
+      await pumpEventQueue();
+      expect(started, ['a', 'b', 'c']);
+
+      gates[2].complete(Ok<String, AppFailure>('c'));
+      await third;
+      expect(bulkhead.inFlight, 0);
+      expect(bulkhead.waiting, 0);
+    });
+
+    test('a throwing call releases its slot', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(maxConcurrent: 1);
+      final throwing = bulkhead.intercept(
+        'a',
+        context,
+        (_, _) async => throw StateError('handler exploded'),
+      );
+      await expectLater(throwing, throwsStateError);
+      expect(bulkhead.inFlight, 0);
+
+      expect(
+        (await bulkhead.intercept('b', context, _ok())).valueOrNull,
+        'ok:b',
+      );
+    });
+
+    test(
+      'a cancelled waiter unwinds with its typed abort after admission',
+      () async {
+        final bulkhead = BulkheadMiddleware<String, String>(
+          maxConcurrent: 1,
+          maxWaiting: 1,
+        );
+        final cancellation = CancellationToken();
+        final cancelledContext = ZfaContext.root(
+          clock: ZfaVirtualClock(1),
+          cancellation: cancellation,
+        );
+        final gate = Completer<Result<String, AppFailure>>();
+        final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+        final second = bulkhead.intercept('b', cancelledContext, _ok());
+
+        cancellation.cancel('user left');
+        gate.complete(Ok<String, AppFailure>('first'));
+        await first;
+
+        await expectLater(second, throwsA(isA<ZfaContextAbortedException>()));
+        expect(bulkhead.inFlight, 0);
+      },
+    );
+  });
+
+  group('RateLimitMiddleware', () {
+    late ZfaVirtualClock clock;
+    late ZfaContext context;
+
+    setUp(() {
+      clock = ZfaVirtualClock(1);
+      context = ZfaContext.root(clock: clock);
+    });
+
+    RateLimitMiddleware<String, String> bucket({
+      int maxTokens = 2,
+      Duration refillInterval = const Duration(seconds: 1),
+    }) => RateLimitMiddleware<String, String>(
+      clock: clock,
+      maxTokens: maxTokens,
+      refillInterval: refillInterval,
+      channel: 'media',
+    );
+
+    test('rejects a non-positive capacity and a non-positive interval', () {
+      expect(
+        () => RateLimitMiddleware<String, String>(clock: clock, maxTokens: 0),
+        _argumentError('maxTokens'),
+      );
+      expect(
+        () => RateLimitMiddleware<String, String>(
+          clock: clock,
+          refillInterval: Duration.zero,
+        ),
+        _argumentError('refillInterval'),
+      );
+      expect(
+        () => RateLimitMiddleware<String, String>(
+          clock: clock,
+          refillInterval: const Duration(seconds: -1),
+        ),
+        _argumentError('refillInterval'),
+      );
+    });
+
+    test('the default bucket holds ten tokens', () {
+      final limit = RateLimitMiddleware<String, String>(clock: clock);
+      expect(limit.maxTokens, 10);
+      expect(limit.availableTokens, 10);
+    });
+
+    test('allows the full burst, then fails fast with the wait', () async {
+      final limit = bucket();
+      expect((await limit.intercept('a', context, _ok())).valueOrNull, 'ok:a');
+      expect((await limit.intercept('a', context, _ok())).valueOrNull, 'ok:a');
+
+      final rejected = await limit.intercept('a', context, _ok());
+      expect(rejected.errorOrNull, isA<RateLimitFailure>());
+      expect(rejected.errorOrNull!.message, contains('media'));
+      expect((rejected.errorOrNull! as RateLimitFailure).scope, 'media');
+      expect(
+        (rejected.errorOrNull! as RateLimitFailure).retryAfter,
+        const Duration(seconds: 1),
+      );
+    });
+
+    test('retryAfter is the remaining fraction of the interval', () async {
+      final limit = bucket(maxTokens: 1);
+      await limit.intercept('a', context, _ok());
+
+      clock.advance(const Duration(milliseconds: 400));
+
+      final rejected = await limit.intercept('a', context, _ok());
+      expect(
+        (rejected.errorOrNull! as RateLimitFailure).retryAfter,
+        const Duration(milliseconds: 600),
+      );
+    });
+
+    test('a whole interval refills exactly one token', () async {
+      final limit = bucket(maxTokens: 1);
+      await limit.intercept('a', context, _ok());
+      clock.advance(const Duration(seconds: 1));
+      expect((await limit.intercept('a', context, _ok())).isOk, isTrue);
+      expect((await limit.intercept('a', context, _ok())).isErr, isTrue);
+    });
+
+    test('refill is capped at the capacity', () async {
+      final limit = bucket();
+      await limit.intercept('a', context, _ok());
+      await limit.intercept('a', context, _ok());
+      clock.advance(const Duration(seconds: 100));
+      expect(limit.availableTokens, 2);
+    });
+
+    test('idle time is not banked while the bucket is full', () async {
+      final limit = bucket(maxTokens: 1);
+      // A hundred intervals pass with the bucket full; the refill cursor
+      // still advances, so the token spent now is not instantly replaced.
+      clock.advance(const Duration(seconds: 100));
+      await limit.intercept('a', context, _ok());
+
+      final rejected = await limit.intercept('a', context, _ok());
+      expect(rejected.isErr, isTrue);
+      expect(
+        (rejected.errorOrNull! as RateLimitFailure).retryAfter,
+        const Duration(seconds: 1),
+      );
+    });
+
+    test('availableTokens applies elapsed refill without spending', () async {
+      final limit = bucket(maxTokens: 2);
+      expect(limit.availableTokens, 2);
+      clock.advance(const Duration(seconds: 1));
+      expect(limit.availableTokens, 2, reason: 'capped');
+      await limit.intercept('a', context, _ok());
+      expect(limit.availableTokens, 1);
+    });
+  });
+}

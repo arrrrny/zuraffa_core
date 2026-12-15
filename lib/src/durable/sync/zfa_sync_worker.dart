@@ -76,9 +76,18 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     required this._transport,
     this._policy = const ZfaSyncDrainPolicy.manual(),
     this.pageSize,
-  }) {
+    ZfaConnectivityService? connectivity,
+  }) : _connectivity = connectivity {
     if (_policy.drainsOnEnqueue) {
-      _stopDrainingOnEnqueue = _outbox.onEnqueued(_drainOnEnqueued);
+      _stopDrainingOnEnqueue = _outbox.onEnqueued(_requestDrain);
+    }
+    final link = connectivity;
+    if (link != null) {
+      // A drain skipped while offline would otherwise wait for the next
+      // scheduled tick: the reconnect is exactly when the queue is due again.
+      _stopWatchingConnectivity = link.onConnectivityChange((previous, next) {
+        if (!previous.isOnline && next.isOnline) _requestDrain();
+      });
     }
   }
 
@@ -86,6 +95,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   final ClockService _clock;
   final ZfaSyncTransport<T, K> _transport;
   final ZfaSyncDrainPolicy _policy;
+
+  /// The link state the worker obeys, when a host supplies one.
+  ///
+  /// Offline (or behind a captive portal) no drain touches the transport or
+  /// the retry stamping: the work is paused, not failed. A drain requested
+  /// while paused resumes as soon as the link reports online.
+  final ZfaConnectivityService? _connectivity;
+
+  void Function()? _stopWatchingConnectivity;
 
   /// How many entries one drain resolves, or `null` for every due entry.
   ///
@@ -148,6 +166,8 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   void dispose() {
     _stopDrainingOnEnqueue?.call();
     _stopDrainingOnEnqueue = null;
+    _stopWatchingConnectivity?.call();
+    _stopWatchingConnectivity = null;
     _drainRequested = false;
     _disposed = true;
     // Drop the registered listeners: a discarded worker must not retain the
@@ -176,9 +196,29 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   Future<Result<ZfaSyncTick<T, K>, AppFailure>> tick() {
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
+    final paused = _pausedFailure();
+    if (paused != null) {
+      return Future<Result<ZfaSyncTick<T, K>, AppFailure>>.value(
+        Result<ZfaSyncTick<T, K>, AppFailure>.err(paused),
+      );
+    }
     final started = _drainOnce();
     _inFlight = started;
     return started;
+  }
+
+  /// The typed pause a drain returns while the link is unusable, or `null`.
+  ///
+  /// Nothing is stamped on the queue: an offline link is not a failed attempt,
+  /// so it must not spend the entries' retry budget. The returned failure is
+  /// retryable, so a caller that retries does so for free once online.
+  AppFailure? _pausedFailure() {
+    final link = _connectivity;
+    if (link == null || link.isOnline) return null;
+    return AppFailure.network(
+      message: 'Sync paused: connectivity is ${link.current.name}.',
+      code: 'sync_paused_offline',
+    );
   }
 
   /// Waits out the policy's `tickDelay` on `ClockService`, then [tick]s once.
@@ -191,15 +231,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
     return tick();
   }
 
-  /// Drains once because an entry was queued, under
-  /// [ZfaSyncDrainPolicy.drainsOnEnqueue].
+  /// Drains once because an entry was queued (under
+  /// [ZfaSyncDrainPolicy.drainsOnEnqueue]) or the link returned.
   ///
-  /// Fire and forget by design: the caller is an [ZfaSyncOutbox.enqueue], not
-  /// the caller of the drain, so there is no `Future` to return to it. Nothing
-  /// escapes unobserved — [tick] never throws, it reports through the `Err`
-  /// branch — and a failure that needs acting on is still readable from the
-  /// queue's stamped retry state.
-  void _drainOnEnqueued() {
+  /// Fire and forget by design: the caller is an [ZfaSyncOutbox.enqueue] or a
+  /// connectivity transition, not the caller of the drain, so there is no
+  /// `Future` to return to it. Nothing escapes unobserved — [tick] never
+  /// throws, it reports through the `Err` branch — and a failure that needs
+  /// acting on is still readable from the queue's stamped retry state.
+  void _requestDrain() {
     if (_disposed) return;
     if (_inFlight != null) {
       // tick() would answer with the in-flight future and this enqueue would

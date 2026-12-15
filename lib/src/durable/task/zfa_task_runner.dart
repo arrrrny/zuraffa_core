@@ -52,7 +52,44 @@ final class ZfaTaskRunner {
     this.registry,
     this.leaseDuration = const Duration(seconds: 30),
     this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
-  });
+    ZfaConnectivityService? connectivity,
+  }) : _connectivity = connectivity {
+    final link = connectivity;
+    if (link != null) {
+      // Reconnected: re-drive whatever the offline pause skipped, once.
+      _stopWatchingConnectivity = link.onConnectivityChange((previous, next) {
+        if (!previous.isOnline && next.isOnline) _flushPausedWork();
+      });
+    }
+  }
+
+  /// The link state the runner obeys, when a host supplies one.
+  ///
+  /// While offline (or behind a captive portal) the runner pauses instead of
+  /// driving tasks: [resumeAll] and [resumeDue] answer no outcomes and
+  /// [runOrResume] answers a retryable pause failure. Nothing is leased,
+  /// attempted or compensated, so the pause spends no retry budget. The work
+  /// that was skipped is remembered in [_pausedFlush] and re-driven once when
+  /// the link returns.
+  final ZfaConnectivityService? _connectivity;
+
+  void Function()? _stopWatchingConnectivity;
+
+  /// The last drive an offline pause skipped, re-run on reconnection.
+  ///
+  /// A single slot: a later paused drive supersedes an earlier one (they all
+  /// address the same persisted task store, and the resume path re-reads it).
+  Future<void> Function()? _pausedFlush;
+
+  /// Releases the connectivity subscription, if a host supplied a service.
+  ///
+  /// Idempotent. The runner itself stays usable; it only stops re-driving
+  /// paused work on reconnection.
+  void dispose() {
+    _stopWatchingConnectivity?.call();
+    _stopWatchingConnectivity = null;
+    _pausedFlush = null;
+  }
 
   /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
   /// sorted by `taskId`.
@@ -61,6 +98,11 @@ final class ZfaTaskRunner {
   /// bounded/concurrent sweep and drives [resumeOne] through `ZfaPool`, so the
   /// kernel exposes the per-task entry point only.
   Future<List<ZfaTaskResumeOutcome>> resumeAll(ZfaContext context) async {
+    if (_pauseForOffline(() async {
+      await resumeAll(context);
+    })) {
+      return const <ZfaTaskResumeOutcome>[];
+    }
     // Fail fast on a misconfigured runner: an empty store would otherwise
     // report a clean sweep while every future task silently finds no hydrator.
     _requireRegistry();
@@ -95,6 +137,11 @@ final class ZfaTaskRunner {
     ZfaContext context, {
     ZfaPool? pool,
   }) async {
+    if (_pauseForOffline(() async {
+      await resumeDue(context, pool: pool);
+    })) {
+      return const <ZfaTaskResumeOutcome>[];
+    }
     _requireRegistry();
     final due = await storage.listDueTasks(context.clock.nowMillis);
     if (pool == null) {
@@ -111,6 +158,47 @@ final class ZfaTaskRunner {
       ),
     );
     return pooled.valueOrNull ?? const <ZfaTaskResumeOutcome>[];
+  }
+
+  /// Whether an offline link pauses this drive, remembering [flush] for the
+  /// reconnection.
+  ///
+  /// When it answers `true` the drive must return without touching the store.
+  bool _pauseForOffline(Future<void> Function() flush) {
+    if (_offlineFailure() == null) return false;
+    _pausedFlush = flush;
+    return true;
+  }
+
+  /// The typed pause an unusable link produces, or `null` when it is online.
+  AppFailure? _offlineFailure() {
+    final link = _connectivity;
+    if (link == null || link.isOnline) return null;
+    return AppFailure.network(
+      message: 'Task runner paused: connectivity is ${link.current.name}.',
+      code: 'task_runner_paused_offline',
+    );
+  }
+
+  /// Re-drives the work an offline pause skipped, once, on reconnection.
+  ///
+  /// Fire and forget: the caller is a connectivity transition, not the caller
+  /// of the drive, so there is no `Future` to return to it. The drive's own
+  /// typed failures are its outcome; a throwing sweep is contained here so an
+  /// unobserved error never escapes the listener.
+  void _flushPausedWork() {
+    final flush = _pausedFlush;
+    _pausedFlush = null;
+    if (flush == null) return;
+    unawaited(_contained(flush));
+  }
+
+  Future<void> _contained(Future<void> Function() flush) async {
+    try {
+      await flush();
+    } on Object {
+      // Contained by design: see _flushPausedWork.
+    }
   }
 
   ZfaTaskRegistry _requireRegistry() {
@@ -173,6 +261,15 @@ final class ZfaTaskRunner {
     ZfaTask<I, O> task,
     ZfaContext context,
   ) {
+    final paused = _offlineFailure();
+    if (paused != null) {
+      _pausedFlush = () async {
+        await runOrResume(task, context);
+      };
+      return Future<Result<O, AppFailure>>.value(
+        Result<O, AppFailure>.err(paused),
+      );
+    }
     final previous = _inFlight[task.taskId];
     final settled = Completer<void>();
     _inFlight[task.taskId] = settled.future;
