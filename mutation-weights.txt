@@ -46,6 +46,11 @@ lib/src/durable/wal/zfa_wal_journal.dart 40
 lib/src/runtime/annotation/zfa_durable_task.dart 0
 lib/src/runtime/annotation/zfa_phase.dart 0
 lib/src/runtime/annotation/zfa_route.dart 0
+lib/src/runtime/config/app_version_gate_service.dart 30
+lib/src/runtime/config/feature_flag_service.dart 69
+lib/src/runtime/config/zfa_app_version.dart 6
+lib/src/runtime/config/zfa_app_version_policy.dart 0
+lib/src/runtime/config/zfa_feature_flag.dart 0
 lib/src/runtime/connectivity/zfa_connectivity_service.dart 6
 lib/src/runtime/context/cancellation_token.dart 17
 lib/src/runtime/context/cost_budget.dart 35
@@ -113,6 +118,7 @@ lib/src/testing/conformance/journal_suite.dart 28
 lib/src/testing/conformance/outbox_suite.dart 97
 lib/src/testing/conformance/store_adapter_suite.dart 76
 lib/src/testing/conformance/task_suite.dart 65
+lib/src/testing/config_providers.dart 5
 lib/src/testing/mock_scenario_policy.dart 0
 lib/src/testing/platform_conformance_suite.dart 9
 lib/src/testing/storage_conformance_suites.dart 0

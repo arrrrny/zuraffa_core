@@ -18,6 +18,11 @@ export 'src/runtime/proof/zfa_proof_harness.dart';
 export 'src/runtime/proof/zfa_proof_suite.dart';
 export 'src/runtime/proof/zfa_wire_boundary_proof.dart';
 export 'src/runtime/proof/zfa_world_differential_gate.dart';
+export 'src/testing/config_providers.dart'
+    show
+        InMemoryAppVersionPolicySource,
+        InMemoryFeatureFlagCache,
+        InMemoryFeatureFlagSource;
 export 'src/testing/mock_scenario_policy.dart';
 export 'src/testing/platform_conformance_suite.dart';
 export 'src/testing/storage_conformance_suites.dart'
