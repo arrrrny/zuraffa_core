@@ -47,7 +47,8 @@ part 'zfa_store_index.dart';
 ///
 /// The store is the single owner of its reactive island: pass [owner] to keep
 /// the store and every document/query derived from it on one GC root, or let it
-/// mint a private one. [dispose] releases that island.
+/// mint a private one. [dispose] releases that island; a profile minted by
+/// [forProfile] owns an island of its own, released by [closeProfile].
 final class ZfaStore {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
@@ -55,23 +56,46 @@ final class ZfaStore {
     required ZfaTypeRegistry registry,
     Object? owner,
     ZfaProfileScope profileScope = ZfaProfileScope.root,
-  }) : this._(registry, owner ?? Object(), profileScope);
+  }) : this._(
+         registry,
+         owner ?? Object(),
+         profileScope,
+         <ZfaProfileScope, ZfaStore>{},
+         true,
+       );
 
-  ZfaStore._(this._registry, this._owner, this._profileScope)
-    : _revision = ZfaSignal<int>(_owner, 0);
+  ZfaStore._(
+    this._registry,
+    this._owner,
+    this._profileScope,
+    this._profiles,
+    this._isRoot,
+  ) : _revision = ZfaSignal<int>(_owner, 0) {
+    // Every handle registers itself, root included: one scope is one store
+    // whichever handle resolves it, so `forProfile(s)` and
+    // `forProfile(other).forProfile(s)` answer the same instance over the
+    // same data.
+    _profiles[_profileScope] = this;
+  }
 
   final ZfaTypeRegistry _registry;
   final Object _owner;
   final ZfaProfileScope _profileScope;
   final ZfaSignal<int> _revision;
 
-  /// The isolated stores handed out by [forProfile], one per namespace.
+  /// Whether this handle is the one that minted [_profiles].
+  ///
+  /// Only the root tears the whole cache down on [dispose]; a profile's
+  /// dispose releases its own island and leaves the cache to the root.
+  final bool _isRoot;
+
+  /// The isolated stores handed out by [forProfile], one per namespace,
+  /// shared by every handle of this store.
   ///
   /// A profile is a separate store (its own data, revisions and indexes), not
   /// a filtered view of this one: isolation cannot be undone by a key
   /// collision, and [closeProfile] tears a profile down as one unit.
-  final Map<ZfaProfileScope, ZfaStore> _profiles =
-      <ZfaProfileScope, ZfaStore>{};
+  final Map<ZfaProfileScope, ZfaStore> _profiles;
 
   /// Detachable subscriptions to [revision], registered through [onChange].
   ///
@@ -151,18 +175,22 @@ final class ZfaStore {
 
   /// The isolated store for [scope], cached per scope (issue #345).
   ///
-  /// The handle shares this store's [registry] and reactive island owner, but
-  /// owns its own entities, revisions and indexes: a browser profile's data
-  /// never leaks into another profile's. Asking for the current scope answers
-  /// this store. [closeProfile] tears one down.
+  /// The handle shares this store's [registry] and profile cache, but owns its
+  /// own reactive island, entities, revisions and indexes: a browser profile's
+  /// data never leaks into another profile's. One scope resolves to one store
+  /// from every handle, so two paths to the same scope see the same records.
+  /// Asking for the current scope answers this store. [closeProfile] tears one
+  /// down and releases its island.
   ZfaStore forProfile(ZfaProfileScope scope) {
     _ensureOpen();
     if (scope == _profileScope) return this;
     final existing = _profiles[scope];
     if (existing != null) return existing;
-    final created = ZfaStore._(_registry, _owner, scope);
-    _profiles[scope] = created;
-    return created;
+    // The constructor registers the new handle in the shared cache. A fresh
+    // owner per profile: the closed handle is then the island's only strong
+    // holder, so dropping it lets the signals be collected instead of growing
+    // the root island on every open/close cycle.
+    return ZfaStore._(_registry, Object(), scope, _profiles, false);
   }
 
   /// Releases the store cached for [scope] (issue #345).
@@ -588,10 +616,12 @@ final class ZfaStore {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    for (final profile in _profiles.values.toList(growable: false)) {
-      profile.dispose();
+    if (_isRoot) {
+      for (final profile in _profiles.values.toList(growable: false)) {
+        profile.dispose();
+      }
+      _profiles.clear();
     }
-    _profiles.clear();
     _data.clear();
     _indexes.clear();
     final next = zfaUntracked(() => _revision.value) + 1;

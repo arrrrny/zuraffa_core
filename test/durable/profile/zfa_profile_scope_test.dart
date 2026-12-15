@@ -86,9 +86,17 @@ void main() {
       expect(work.forProfile(_work()), same(work));
       expect(store.forProfile(_work()), same(work));
 
+      // One scope is one store whichever handle resolves it: the cache is the
+      // root's, not per handle.
+      expect(work.forProfile(_home()), same(home));
+      expect(home.forProfile(_work()), same(work));
+      expect(work.forProfile(ZfaProfileScope.root), same(store));
+
       final product = Product(id: 'p1', name: 'n', price: 1);
       work.upsert(ProductDescriptor.instance, product);
       expect(work.read(ProductDescriptor.instance, 'p1'), product);
+      expect(work.forProfile(_work()).read(ProductDescriptor.instance, 'p1'),
+          product);
       expect(home.read(ProductDescriptor.instance, 'p1'), isNull);
       expect(store.read(ProductDescriptor.instance, 'p1'), isNull);
 
