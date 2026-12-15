@@ -93,6 +93,9 @@
     <file>lib/src/runtime/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart</file>
     <file>lib/src/runtime/pipeline/zfa_token_refresh.dart</file>
+    <file>lib/src/runtime/platform/zfa_platform_call_guard.dart</file>
+    <file>lib/src/runtime/platform/zfa_platform_failure_mapper.dart</file>
+    <file>lib/src/runtime/platform/zfa_platform_port.dart</file>
     <file>lib/src/runtime/plugin/zfa_plugin_contract.dart</file>
     <file>lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart</file>
     <file>lib/src/runtime/proof/zfa_deep_equals.dart</file>
@@ -128,6 +131,7 @@
     <file>lib/src/testing/conformance/store_adapter_suite.dart</file>
     <file>lib/src/testing/conformance/task_suite.dart</file>
     <file>lib/src/testing/mock_scenario_policy.dart</file>
+    <file>lib/src/testing/platform_conformance_suite.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
     <file>lib/src/testing/telemetry_sink_providers.dart</file>
     <file>lib/testing.dart</file>

@@ -76,6 +76,9 @@ lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 7
 lib/src/runtime/pipeline/zfa_reaction_retry_policy.dart 0
 lib/src/runtime/pipeline/zfa_resilience_middlewares.dart 74
 lib/src/runtime/pipeline/zfa_token_refresh.dart 11
+lib/src/runtime/platform/zfa_platform_call_guard.dart 7
+lib/src/runtime/platform/zfa_platform_failure_mapper.dart 3
+lib/src/runtime/platform/zfa_platform_port.dart 5
 lib/src/runtime/plugin/zfa_plugin_contract.dart 4
 lib/src/runtime/proof/zfa_boundary_fuzz_runner.dart 27
 lib/src/runtime/proof/zfa_deep_equals.dart 17
@@ -111,6 +114,7 @@ lib/src/testing/conformance/outbox_suite.dart 97
 lib/src/testing/conformance/store_adapter_suite.dart 76
 lib/src/testing/conformance/task_suite.dart 65
 lib/src/testing/mock_scenario_policy.dart 0
+lib/src/testing/platform_conformance_suite.dart 9
 lib/src/testing/storage_conformance_suites.dart 0
 lib/src/testing/telemetry_sink_providers.dart 1
 lib/testing.dart 4
