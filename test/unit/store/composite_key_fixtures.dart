@@ -41,7 +41,7 @@ final class Keyed
 /// Structural equality for the fixture's [Keyed.key], so a test that stores two
 /// structurally-equal keys can assert which entity won the bucket entry.
 bool zfaKeyedSame(Object a, Object b) {
-  if (a is Map && b is Map) {
+  if (a is Map<Object?, Object?> && b is Map<Object?, Object?>) {
     if (a.length != b.length) return false;
     for (final entry in a.entries) {
       if (!b.containsKey(entry.key)) return false;
@@ -49,7 +49,7 @@ bool zfaKeyedSame(Object a, Object b) {
     }
     return true;
   }
-  if (a is List && b is List) {
+  if (a is List<Object?> && b is List<Object?>) {
     if (a.length != b.length) return false;
     for (var index = 0; index < a.length; index++) {
       if (!zfaKeyedSame(a[index]!, b[index]!)) return false;

@@ -21,7 +21,7 @@ import 'zfa_store.dart';
 /// [T] is the entity type; the [descriptor] is the reflection-free seam that
 /// resolves the principal key, diff and patch, so a document is valid under AOT
 /// with no `dart:mirrors`.
-final class ZfaDocument<T extends ZorphyEntityBase> {
+final class ZfaDocument<T extends ZorphyEntityBase<Object?>> {
   /// Creates a document over [key] in [store], scoped to [owner]'s reactive
   /// island.
   ZfaDocument(

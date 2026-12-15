@@ -554,6 +554,7 @@ void main() {
       await closed.future.timeout(const Duration(seconds: 5));
       expect(errors, hasLength(1));
       expect(values.length, lessThanOrEqualTo(1));
+      await subscription.cancel();
       await upstream.close();
     });
 
@@ -580,7 +581,7 @@ void main() {
       _ControlledStreamUseCase(upstream)
           .call(const _AddIntent(1, 2), ctx)
           .listen((_) {}, onError: errors.add, onDone: closed.complete);
-      upstream.close();
+      unawaited(upstream.close());
       ctx.cancellation.cancel('race');
       await closed.future.timeout(const Duration(seconds: 5));
       expect(errors.length, lessThanOrEqualTo(1));
@@ -933,6 +934,7 @@ void main() {
       await source.close();
 
       await done.future.timeout(Duration(seconds: 5));
+      await subscription.cancel();
       expect(received, const <int>[1, 2, 3, 4]);
     });
 
@@ -955,6 +957,7 @@ void main() {
         subscription.resume();
 
         await done.future.timeout(Duration(seconds: 5));
+        await subscription.cancel();
         expect(received, const <int>[1]);
       },
     );
@@ -1009,7 +1012,7 @@ void main() {
       // and keeps buffering into the policy's buffer forever.
       expect(sourceCancelled, isTrue);
       expect(source.hasListener, isFalse);
-      source.close();
+      await source.close();
     });
 
     test('refuses a capacity below 1 on every variant', () {

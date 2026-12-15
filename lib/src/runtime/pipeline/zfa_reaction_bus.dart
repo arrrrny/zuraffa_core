@@ -1,184 +1,17 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:meta/meta.dart';
+import 'package:zuraffa_core/runtime.dart'
+    show AppFailure, Err, Ok, Result, ZfaContext, ZfaContextAbortedException;
 
-import 'package:zuraffa_core/runtime.dart';
+import 'zfa_reaction_dead_letter.dart';
 
-/// Executes one intent under a [ZfaContext] (ZFC-005).
-///
-/// The bus is decoupled from concrete use cases: the caller supplies a runner
-/// that dispatches any intent to the use case that handles it. One runner call
-/// is one reaction hop.
-typedef ZfaReactionRunner = Future<Result<Object?, AppFailure>> Function(
-  Object? intent,
-  ZfaContext context,
-);
+import 'zfa_reaction.dart';
+import 'zfa_reaction_buffer.dart';
+import 'zfa_reaction_retry_policy.dart';
 
-/// The zero wait of a policy that schedules no backoff.
-Duration _noBackoff(int attempt) => Duration.zero;
-
-/// How often a failing reaction hop is retried, and how long it waits between
-/// attempts (zuraffa_core#241).
-///
-/// It is applied only to a retryable [AppFailure] ([AppFailure.isRetryable]),
-/// and the wait is spent on [ZfaContext.clock] so a [ZfaVirtualClock] drives
-/// the schedule with no real sleep. It carries no clock: [delayFor] answers the
-/// wait, and the bus advances the context's clock by it.
-@immutable
-final class ZfaReactionRetryPolicy {
-  const ZfaReactionRetryPolicy({
-    required this.maxAttempts,
-    this.backoff = _noBackoff,
-  });
-
-  /// The most dispatches a hop may make, counting the first.
-  ///
-  /// Must be at least `1`; [ZfaReactionBus.onSuccess] rejects a policy below
-  /// that, the way it rejects a `maxDepth` below one.
-  final int maxAttempts;
-
-  /// The wait before the next attempt, as a pure function of the 1-based
-  /// attempt that just failed.
-  final Duration Function(int attempt) backoff;
-
-  /// The wait after failed attempt [attempt]; nothing before the first one.
-  Duration delayFor(int attempt) =>
-      attempt < 1 ? Duration.zero : backoff(attempt);
-}
-
-/// A typed reaction: when a hop consumes an [I] and produces an [O], map the
-/// pair to the next intent (ZFC-005).
-///
-/// Reactions are stored type-erased by [ZfaReactionBus] and matched against a
-/// hop's runtime `(intent, output)` types through [matches], so a reaction only
-/// ever fires for the pair it was registered for.
-@immutable
-class ZfaReaction<I extends Object, O extends Object> {
-  /// Creates a reaction named [reactionId] that maps `(input, output)` to the
-  /// next intent.
-  ///
-  /// [maxDepth] bounds how many times THIS reaction may fire in one run
-  /// (`null` inherits [ZfaReactionBus.maxCascadeDepth]), [retryKey] names
-  /// the field that makes each attempt of a legitimately recursive reaction
-  /// distinct (zuraffa_core#155), and [retryPolicy] schedules the retries of a
-  /// retryable failure of the hop this reaction resolved (zuraffa_core#241).
-  const ZfaReaction({
-    required this.reactionId,
-    required this.toIntent,
-    this.maxDepth,
-    this.retryKey,
-    this.retryPolicy,
-  });
-
-  /// The causal name of this hop; it is stamped on the child context and
-  /// reported when a cycle is halted.
-  final String reactionId;
-
-  /// Maps a matched `(input, output)` pair to the next intent.
-  final Object? Function(I input, O output) toIntent;
-
-  /// The most hops this reaction may fire in one [ZfaReactionBus.run], or
-  /// `null` to use the bus's [ZfaReactionBus.maxCascadeDepth].
-  final int? maxDepth;
-
-  /// Names what makes each attempt distinct, or `null` when a value-equal
-  /// intent means the chain re-entered a state it already occupied.
-  ///
-  /// A refresh-style reaction maps `(run, outcome)` to the next refresh intent,
-  /// which is *value-equal* to the one it just consumed whenever the intent is
-  /// a plain request — the bus would halt it as a cycle on the second firing.
-  /// With a `retryKey` the bus tracks the `(reaction, retryKey)` pair instead
-  /// of the intent, so each attempt is distinct as long as the key is.
-  final Object? Function(I input, O output)? retryKey;
-
-  /// The retry schedule for a hop this reaction resolved, or `null` for one
-  /// attempt and no retry.
-  final ZfaReactionRetryPolicy? retryPolicy;
-
-  /// Whether this reaction handles the given runtime `(intent, output)` pair.
-  bool matches(Object? intent, Object? output) => intent is I && output is O;
-
-  /// Computes the next intent for a matched pair.
-  Object? resolve(Object? intent, Object? output) =>
-      toIntent(intent! as I, output! as O);
-
-  /// The identity this hop re-enters on: the declared [retryKey] when there is
-  /// one, otherwise the consumed intent itself (compared by value, as before).
-  Object? cycleKey(Object? intent, Object? output) =>
-      retryKey == null ? intent : retryKey!(intent! as I, output! as O);
-}
-
-/// One dispatched hop of a reaction chain (zuraffa_core#241).
-///
-/// [reactionId] names the reaction that resolved [intent] (`null` for the root
-/// dispatch), [attempts] counts every dispatch the hop made, and exactly one of
-/// [output] / [failure] is set.
-@immutable
-final class ZfaReactionHop {
-  const ZfaReactionHop({
-    required this.intent,
-    required this.attempts,
-    this.reactionId,
-    this.output,
-    this.failure,
-  });
-
-  /// The reaction that resolved [intent], or `null` for the root dispatch.
-  final String? reactionId;
-
-  /// The intent this hop dispatched.
-  final Object? intent;
-
-  /// The hop's answer when it succeeded.
-  final Object? output;
-
-  /// The hop's failure when it did not.
-  final AppFailure? failure;
-
-  /// Every dispatch this hop made, retries included.
-  final int attempts;
-}
-
-/// The report of one [ZfaReactionBus.run] (zuraffa_core#241).
-///
-/// [fired] is every hop the chain dispatched, in order and including the failed
-/// one; [failedHop] / [failedIntent] / [failure] describe the ending when it was
-/// a failure, and [output] carries the terminal output when it was not. Both
-/// guard halts (`reaction.cycle`, `reaction.cycleDepth`) are reported this way:
-/// a caller reads the code from [failure] and the progress from [fired].
-@immutable
-final class ZfaReactionRun {
-  ZfaReactionRun({
-    required List<ZfaReactionHop> fired,
-    this.failedHop,
-    this.failedIntent,
-    this.failure,
-    this.output,
-  }) : fired = List<ZfaReactionHop>.unmodifiable(fired);
-
-  /// Every hop the chain dispatched, in order, including the failed one.
-  final List<ZfaReactionHop> fired;
-
-  /// The hop that ended the chain in failure, or `null`.
-  final ZfaReactionHop? failedHop;
-
-  /// The intent [failedHop] dispatched.
-  final Object? failedIntent;
-
-  /// Why the chain ended in failure, or `null` on success.
-  final AppFailure? failure;
-
-  /// The chain's terminal output on success.
-  final Object? output;
-
-  /// Whether the chain ended in failure.
-  ///
-  /// [ZfaReactionBus.run] answers `Ok` whenever it produced a report, even for
-  /// a failed chain: the report carries the failure. A caller written as
-  /// `if (result.isErr)` must therefore also check this getter.
-  bool get hasFailure => failure != null;
-}
+export 'zfa_reaction.dart';
+export 'zfa_reaction_retry_policy.dart';
 
 /// A reaction that fired, together with the identity it re-enters on.
 typedef _Hop = ({ZfaReaction<Object, Object> reaction, Object? key});
@@ -287,8 +120,8 @@ class ZfaReactionBus {
 
   bool _paused = false;
   bool _draining = false;
-  final DoubleLinkedQueue<_BufferedReaction> _buffer =
-      DoubleLinkedQueue<_BufferedReaction>();
+  final DoubleLinkedQueue<ZfaReactionBufferEntry> _buffer =
+      DoubleLinkedQueue<ZfaReactionBufferEntry>();
 
   /// Whether [run] buffers instead of dispatching.
   ///
@@ -342,7 +175,7 @@ class ZfaReactionBus {
   /// Phase 3 rollback tears modules down and must not leave a caller waiting on
   /// a reaction it will never dispatch.
   void clearBuffer() {
-    final pending = List<_BufferedReaction>.of(_buffer);
+    final pending = List<ZfaReactionBufferEntry>.of(_buffer);
     _buffer.clear();
     for (final reaction in pending) {
       reaction.discard();
@@ -371,7 +204,7 @@ class ZfaReactionBus {
         intentCodec: intentCodec,
       );
     }
-    final buffered = _BufferedReaction(
+    final buffered = ZfaReactionBufferEntry(
       () => _runNow(
         intent,
         context,
@@ -731,44 +564,4 @@ class ZfaReactionBus {
   /// Keep the root per operation, not per process, on a hot path.
   static ZfaContext _childContext(ZfaContext parent, String reactionId) =>
       parent.child(metadata: <String, Object>{'reactionId': reactionId});
-}
-
-/// One [ZfaReactionBus.run] held while the bus is paused.
-///
-/// The caller received [future] at call time, so the run's outcome is delivered
-/// through [_completer] when the bus flushes it ([flush]) or discards it
-/// ([discard]).
-final class _BufferedReaction {
-  _BufferedReaction(this._dispatch);
-
-  final Future<Result<ZfaReactionRun, AppFailure>> Function() _dispatch;
-  final Completer<Result<ZfaReactionRun, AppFailure>> _completer =
-      Completer<Result<ZfaReactionRun, AppFailure>>();
-
-  Future<Result<ZfaReactionRun, AppFailure>> get future => _completer.future;
-
-  /// Dispatches the held run and delivers its result (or error) to the caller.
-  Future<void> flush() async {
-    try {
-      _completer.complete(await _dispatch());
-    } on Object catch (error, stackTrace) {
-      _completer.completeError(error, stackTrace);
-    }
-  }
-
-  /// Drops the held run, completing its caller with a typed policy failure.
-  ///
-  /// [code] and [message] distinguish why it was dropped: the default is an
-  /// explicit teardown ([clearBuffer]), while an overflow discard passes its
-  /// own code so a flood is not reported as a teardown.
-  void discard({
-    String code = 'reaction.bufferCleared',
-    String message = 'Buffered reaction discarded before dispatch',
-  }) {
-    _completer.complete(
-      Result<ZfaReactionRun, AppFailure>.err(
-        AppFailure.policyDenied(message: message, code: code),
-      ),
-    );
-  }
 }

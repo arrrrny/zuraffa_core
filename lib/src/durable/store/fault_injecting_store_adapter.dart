@@ -20,7 +20,7 @@ import 'zfa_store_adapter.dart';
 /// This is the failure-path seam the rest of the kernel is written against: a
 /// cache, a sync outbox or a controller is exercised against the same typed
 /// [AppFailure] a real backend would produce, with no bespoke stub per test.
-final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase>
+final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase<Object?>>
     implements ZfaStoreAdapter<T> {
   /// Creates an injecting wrapper around [delegate].
   FaultInjectingStoreAdapter(this.delegate);

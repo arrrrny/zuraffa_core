@@ -83,7 +83,7 @@ abstract interface class ZfaPresenter<S extends Object, VM extends Object> {
 /// The controller is pure Dart: it imports no Flutter and emits no code, so it
 /// is fully unit-testable and mutation-testable in the hand-written kernel.
 final class ZfaDefaultController<
-  D extends ZorphyEntityBase,
+  D extends ZorphyEntityBase<Object?>,
   U extends ZfaUseCase<ZorphyIntentBase, D>
 >
     extends ZfaController<ZfaFeatureState<D>, ZorphyIntentBase, D> {

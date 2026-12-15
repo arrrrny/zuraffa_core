@@ -25,7 +25,7 @@ import 'zfa_principal_key.dart';
 /// consumer's one call from an empty store to a populated one. Generation is
 /// deterministic (`single(seed: index)` for `index` in `0..count-1`), so a test
 /// that seeds and a test that asserts the same seeds agree without a fixture.
-final class InMemoryZfaStore<T extends ZorphyEntityBase>
+final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
     implements ZfaStoreAdapter<T> {
   /// Creates an adapter over [_store]'s bucket for [_descriptor]'s type.
   /// Not `const`: the adapter tracks its live watch controllers so [dispose]

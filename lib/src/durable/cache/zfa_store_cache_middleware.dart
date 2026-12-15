@@ -40,7 +40,6 @@ typedef ZfaCacheDecoder<I> = ZorphyBoundaryResult<I> Function(
 /// The layer is stateful (the cache map) but, like [DedupeMiddleware], mutates
 /// it only on the synchronous path before a future settles, so two pipelines
 /// built from the same instance share one cache.
-@immutable
 final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a cache layer over [policy], decoding wire with [decode] under
   /// [mode] (default [ZorphyWireMode.tolerant]).
@@ -101,7 +100,7 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
   /// Bumped by [clear]: a refresh that started before the clear must not
   /// store its result into the emptied cache. A final holder keeps the
-  /// middleware's `@immutable` contract while the counter moves.
+  /// generation identity stable while the counter moves.
   final _CacheGeneration _generation = _CacheGeneration();
 
   /// Decodes untrusted [raw] wire data into [I] under the configured [mode].
