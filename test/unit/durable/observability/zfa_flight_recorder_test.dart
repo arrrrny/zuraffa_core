@@ -65,8 +65,30 @@ ZfaFlightRecorder _recorder({
 void main() {
   group('ZfaFlightRecorder', () {
     test('rejects a non-positive entry or byte cap', () {
-      expect(() => _recorder(maxEntries: 0), throwsA(isA<ArgumentError>()));
-      expect(() => _recorder(maxBytes: 0), throwsA(isA<ArgumentError>()));
+      expect(
+        () => _recorder(maxEntries: 0),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'maxEntries')
+              .having(
+                (error) => error.message,
+                'message',
+                'must allow at least one entry',
+              ),
+        ),
+      );
+      expect(
+        () => _recorder(maxBytes: 0),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'maxBytes')
+              .having(
+                (error) => error.message,
+                'message',
+                'must allow at least one byte',
+              ),
+        ),
+      );
     });
 
     test('records every kind in order and exports the incident bundle', () {
@@ -277,8 +299,10 @@ void main() {
       first.recordBootMilestone('three');
       expect(archive.read(), hasLength(2));
 
+      final liveBytes = first.byteSize;
       final second = _recorder(clock: clock, maxEntries: 2, archive: archive);
       expect(second.entryCount, 2);
+      expect(second.byteSize, liveBytes);
       expect(second.droppedRecords, 0);
       expect(second.nextSequence, 3);
       expect(second.records.map((record) => record.name), <String>[
@@ -320,7 +344,15 @@ void main() {
           'bad',
           data: <String, Object?>{'when': DateTime.utc(2026)},
         ),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', '/data')
+              .having(
+                (error) => error.message,
+                'message',
+                contains('/data/when'),
+              ),
+        ),
       );
       expect(recorder.entryCount, 0);
     });

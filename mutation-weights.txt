@@ -12,7 +12,7 @@ lib/src/durable/module/zfa_module.dart 4
 lib/src/durable/observability/zfa_flight_record.dart 0
 lib/src/durable/observability/zfa_flight_recorder.dart 27
 lib/src/durable/observability/zfa_incident_bundle.dart 7
-lib/src/durable/observability/zfa_pii_redaction.dart 67
+lib/src/durable/observability/zfa_pii_redaction.dart 66
 lib/src/durable/profile/zfa_profile_scope.dart 24
 lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart 4
 lib/src/durable/store/fault_injecting_store_adapter.dart 11

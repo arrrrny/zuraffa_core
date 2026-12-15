@@ -119,6 +119,25 @@ void main() {
       );
     });
 
+    test('scrubs every character class of the credential shapes', () {
+      final redacted = policy.redact(<String, Object?>{
+        'note': 'Bearer AQq5/-',
+        'detail': 'eyJab-cd.ef5-g.hiQ5-j',
+        'contact': 'Q5+.z-9@Q5-ex.example.Qz',
+        'contactExtra': 'Q5+.z&9@Q5-ex.example.Qz',
+      });
+
+      expect(redacted['note'], 'Bearer $zfaRedactedMarker');
+      expect(redacted['detail'], zfaRedactedMarker);
+      expect(redacted['contact'], zfaRedactedMarker);
+      expect(redacted['contactExtra'], 'Q5+.z&$zfaRedactedMarker');
+    });
+
+    test('normalizes separators out of keys before matching', () {
+      expect(policy.isSensitiveKey('to+ken'), isTrue);
+      expect(policy.isSensitiveKey('X_API_KEY'), isTrue);
+    });
+
     test('leaves non-string scalars and null untouched', () {
       final redacted = policy.redact(<String, Object?>{
         'count': 3,
@@ -201,6 +220,21 @@ void main() {
             (error) => error.message,
             'message',
             contains('/message'),
+          ),
+        ),
+      );
+    });
+
+    test('assertRedacted rejects a jwt left in a plain string', () {
+      expect(
+        () => policy.assertRedacted(<String, Object?>{
+          'message': 'eyJab-cd.ef5-g.hiQ5-j',
+        }),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('credential-shaped value at /message'),
           ),
         ),
       );

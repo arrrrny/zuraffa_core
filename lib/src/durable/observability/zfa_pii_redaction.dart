@@ -63,8 +63,12 @@ const Set<String> zfaDefaultSensitiveKeyFragments = <String>{
 };
 
 /// A bearer credential inside a free-form string.
+///
+/// The class is lowercase-only on purpose: the pattern is case-insensitive, so
+/// an `A-Z` range beside `a-z` is redundant and makes its own range mutant
+/// equivalent (unkillable). One letter range keeps every mutant testable.
 final RegExp _bearerPattern = RegExp(
-  r'Bearer\s+[A-Za-z0-9._~+/=-]+',
+  r'Bearer\s+[a-z0-9._~+/=-]+',
   caseSensitive: false,
 );
 
