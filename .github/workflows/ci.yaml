@@ -424,8 +424,18 @@ jobs:
       - name: Install the zorphy CLI
         # The generator is the only supported author of an archetype part
         # (AGENTS rule 12): regenerate with it, never hand-edit one.
+        # Pin to the version pubspec.lock resolved: an unpinned activate
+        # silently follows the latest release, so a newer zorphy patch can
+        # change emitted bytes and turn this golden red with no repo change.
         run: |
-          dart pub global activate zorphy
+          ZORPHY_VERSION="$(sed -n '/^  zorphy:$/,/^  [a-z]/p' pubspec.lock \
+            | sed -n 's/^    version: "\(.*\)"$/\1/p' | head -n1)"
+          if [ -z "$ZORPHY_VERSION" ]; then
+            echo "::error::could not read zorphy's locked version from pubspec.lock"
+            exit 1
+          fi
+          echo "Pinning zorphy CLI to $ZORPHY_VERSION (from pubspec.lock)"
+          dart pub global activate zorphy "$ZORPHY_VERSION"
           echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
       - name: Re-emit every archetype part
         run: zorphy build

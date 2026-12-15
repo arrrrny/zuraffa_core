@@ -66,6 +66,7 @@
     <file>lib/src/runtime/annotation/zfa_durable_task.dart</file>
     <file>lib/src/runtime/annotation/zfa_phase.dart</file>
     <file>lib/src/runtime/annotation/zfa_route.dart</file>
+    <file>lib/src/runtime/connectivity/zfa_connectivity_service.dart</file>
     <file>lib/src/runtime/context/cancellation_token.dart</file>
     <file>lib/src/runtime/context/cost_budget.dart</file>
     <file>lib/src/runtime/context/cost_ledger.dart</file>
@@ -88,6 +89,7 @@
     <file>lib/src/runtime/money/zfa_money_extensions.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middleware.dart</file>
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_resilience_middlewares.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_bus.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart</file>
     <file>lib/src/runtime/pipeline/zfa_token_refresh.dart</file>
