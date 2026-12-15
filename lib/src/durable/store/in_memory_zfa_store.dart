@@ -281,10 +281,10 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
     late final StreamController<List<T>> controller;
     controller = StreamController<List<T>>(
       onListen: () {
-        if (_disposed) {
-          unawaited(controller.close());
-          return;
-        }
+        // watch() after dispose already closed this controller, and dispose()
+        // closes every controller it registered: a late listener gets a done
+        // stream, nothing to register.
+        if (_disposed) return;
         void emit() => controller.add(query(where: where).all());
         _watches[controller] = _store.onChange(emit);
         emit();

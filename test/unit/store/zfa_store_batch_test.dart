@@ -3,6 +3,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'fixtures.dart';
+import 'indexed_fixtures.dart';
 
 void main() {
   Product product(String id, {double price = 1}) =>
@@ -421,6 +422,173 @@ void main() {
         ),
         throwsUnsupportedError,
       );
+    });
+  });
+
+  group('batch commit bookkeeping', () {
+    test('a batch bumps the store revision by exactly one', () {
+      final store = newStore();
+      final before = store.revision;
+
+      store.batch((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        batch.upsert<Product>(ProductDescriptor.instance, product('p2'));
+      });
+
+      expect(store.revision, before + 1);
+    });
+
+    test('a batch flushes the index touches it recorded', () {
+      final descriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        zfaStoreIndex<Product>(
+          fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+        ),
+      ]);
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+      );
+
+      store.batch((batch) {
+        batch.upsert<Product>(descriptor, product('p1'));
+      });
+
+      expect(
+        store
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A'))
+            .all()
+            .map((entity) => entity.id),
+        <String>['p1'],
+      );
+    });
+
+    test('a batch publishes its index touches to watchers', () {
+      final descriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        zfaStoreIndex<Product>(
+          fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+        ),
+      ]);
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+      );
+      var runs = 0;
+      ZfaEffect(Object(), () {
+        runs++;
+        store.watchPlan(
+          store
+              .query<Product>(descriptor)
+              .where(ProductFields.name.equals('A'))
+              .plan,
+        );
+      });
+      final initial = runs;
+
+      store.batch((batch) {
+        batch.upsert<Product>(descriptor, product('p1'));
+      });
+
+      expect(
+        runs,
+        initial + 1,
+        reason: 'the batch must flush the index scope it touched',
+      );
+    });
+  });
+
+  group('batch rollback', () {
+    // An index whose extraction throws for the entity named 'boom': the only
+    // way an APPLIED operation fails after validation, which is what the
+    // rollback restores.
+    final throwingDescriptor = IndexedProductDescriptor(
+      <ZfaStoreIndex<Product>>[
+        zfaStoreIndex<Product>(
+          fields: <ZorphyField<Product, Object?>>[
+            ZorphyField<Product, Object?>(
+              name: 'name',
+              jsonKey: 'name',
+              pointer: '/name',
+              get: (entity) {
+                if (entity.name == 'boom') {
+                  throw StateError('index extraction failed');
+                }
+                return entity.name;
+              },
+              set: (entity, value) => entity.copyWith(name: value as String),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    ZfaStore indexedStore() => ZfaStore(
+      registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[throwingDescriptor]),
+    );
+
+    test('a throw while applying removes a bucket the batch created', () {
+      final store = indexedStore();
+      final before = store.revision;
+      expect(store.readAll<Product>(throwingDescriptor), isEmpty);
+
+      expect(
+        () => store.batch((batch) {
+          batch.upsert<Product>(throwingDescriptor, product('p1'));
+          batch.upsert<Product>(
+            throwingDescriptor,
+            const Product(id: 'p2', name: 'boom', price: 1),
+          );
+        }),
+        throwsStateError,
+      );
+
+      expect(
+        store.readAll<Product>(throwingDescriptor),
+        isEmpty,
+        reason: 'the bucket the batch created is dropped whole',
+      );
+      expect(store.revision, before);
+    });
+
+    test('a throw while applying an upsert restores the bucket', () {
+      final store = indexedStore();
+      store.upsert<Product>(throwingDescriptor, product('seed'));
+      final before = store.readAll<Product>(throwingDescriptor);
+      final revision = store.revision;
+
+      expect(
+        () => store.batch((batch) {
+          batch.upsert<Product>(throwingDescriptor, product('p1'));
+          batch.upsert<Product>(
+            throwingDescriptor,
+            const Product(id: 'p2', name: 'boom', price: 1),
+          );
+        }),
+        throwsStateError,
+      );
+
+      expect(store.readAll<Product>(throwingDescriptor), before);
+      expect(store.revision, revision);
+    });
+
+    test('a throw while applying a patch restores the previous value', () {
+      final store = indexedStore();
+      store.upsert<Product>(throwingDescriptor, product('seed'));
+      final before = store.readAll<Product>(throwingDescriptor);
+      final revision = store.revision;
+
+      expect(
+        () => store.batch((batch) {
+          batch.upsert<Product>(throwingDescriptor, product('p1'));
+          batch.patch<Product>(
+            throwingDescriptor,
+            'seed',
+            const ProductPatch(<String, Object?>{'name': 'boom'}),
+          );
+        }),
+        throwsStateError,
+      );
+
+      expect(store.readAll<Product>(throwingDescriptor), before);
+      expect(store.revision, revision);
     });
   });
 }

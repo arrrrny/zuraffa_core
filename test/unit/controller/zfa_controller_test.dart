@@ -216,6 +216,7 @@ void main() {
       final failure = (result as Err<Product?, AppFailure>).failure;
       expect(failure, isA<PolicyDeniedFailure>());
       expect(failure.code, 'controller.disposed');
+      expect(failure.message, contains('disposed'));
       expect(controller.featureState.length, 0, reason: 'nothing was stored');
     });
 

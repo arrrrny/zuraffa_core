@@ -73,6 +73,23 @@ void main() {
     });
   });
 
+  group('ZfaStoreCacheMiddleware construction', () {
+    test('rejects a zero-capacity cache, naming the bound', () {
+      expect(
+        () => ZfaStoreCacheMiddleware<CachePolicy, String>(
+          policy: CachePolicy.noCache(),
+          maxEntries: 0,
+          decode: (raw, mode) => CachePolicy.fromWire(raw, mode: mode),
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'maxEntries')
+              .having((e) => e.message, 'message', contains('zero-capacity')),
+        ),
+      );
+    });
+  });
+
   group('ZfaStoreCacheMiddleware capacity', () {
     test('rejects a maxEntries below one', () {
       // A zero-capacity cache could never serve a hit: every insert would evict
