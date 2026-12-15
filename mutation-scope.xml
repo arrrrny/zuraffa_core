@@ -52,6 +52,10 @@
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
     <file>lib/src/durable/migration/zfa_schema_migration.dart</file>
     <file>lib/src/durable/module/zfa_module.dart</file>
+    <file>lib/src/durable/observability/zfa_flight_record.dart</file>
+    <file>lib/src/durable/observability/zfa_flight_recorder.dart</file>
+    <file>lib/src/durable/observability/zfa_incident_bundle.dart</file>
+    <file>lib/src/durable/observability/zfa_pii_redaction.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
     <file>lib/src/durable/sync/zfa_sync_drain_policy.dart</file>
     <file>lib/src/durable/sync/zfa_sync_outbox.dart</file>
@@ -134,6 +138,7 @@
     <file>lib/src/testing/platform_conformance_suite.dart</file>
     <file>lib/src/testing/storage_conformance_suites.dart</file>
     <file>lib/src/testing/telemetry_sink_providers.dart</file>
+    <file>lib/src/testing/zfa_incident_replay.dart</file>
     <file>lib/testing.dart</file>
     <file>lib/zuraffa_core.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction.dart</file>
