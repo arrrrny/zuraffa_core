@@ -5,6 +5,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/service/zfa_compute_pool.dart';
+import '../../runtime/signals/zfa_signals.dart';
 import 'zfa_query.dart';
 import 'zfa_store.dart';
 import 'zfa_store_adapter.dart';
@@ -225,6 +226,77 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
       );
     }
     return Result<T, AppFailure>.ok(next);
+  }
+
+  /// Compares and swaps one entity with no suspension point in between.
+  ///
+  /// The read, [predicate], [next] and write run in one synchronous section,
+  /// so no other task on this isolate can observe or change the row between
+  /// the value [predicate] accepted and the write of [next]'s result. That is
+  /// the whole atomicity an in-memory store can offer; a backend shared by
+  /// several processes reaches the same guarantee with one conditional
+  /// statement.
+  ///
+  /// The read is untracked on purpose: a conditional write performed inside a
+  /// reactive node must not subscribe that node to the revision the write is
+  /// about to bump, or its own write re-enters it.
+  ///
+  /// A key the descriptor cannot address answers code `store.cas.unsupported`
+  /// (the same split [read] and [delete] make), while a throwing [predicate] or
+  /// [next] answers `store.cas.invalid` — so an operator reading a failure can
+  /// tell a bad key from a bad callback.
+  @override
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) async {
+    final T? current;
+    final String keyDigest;
+    try {
+      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);
+      current = zfaUntracked(() => _store.read<T>(_descriptor, key));
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _storageFailure(
+          'compareAndSet failed',
+          error,
+          stackTrace,
+          code: 'store.cas.unsupported',
+        ),
+      );
+    }
+    try {
+      if (!predicate(current)) {
+        return Result<T?, AppFailure>.ok(null);
+      }
+      final replacement = next(current);
+      if (keyDigest !=
+          zfaPrincipalKeyDigest(
+            _descriptor,
+            _descriptor.zfaPrincipalKeyOf(replacement),
+          )) {
+        return Result<T?, AppFailure>.err(
+          AppFailure.storage(
+            message:
+                'compareAndSet under "$key" built a '
+                '${_descriptor.typeName} keyed elsewhere',
+            code: 'store.cas.key',
+          ),
+        );
+      }
+      _store.upsert<T>(_descriptor, replacement);
+      return Result<T?, AppFailure>.ok(replacement);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        _storageFailure(
+          'compareAndSet failed',
+          error,
+          stackTrace,
+          code: 'store.cas.invalid',
+        ),
+      );
+    }
   }
 
   @override

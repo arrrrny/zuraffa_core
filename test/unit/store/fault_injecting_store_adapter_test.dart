@@ -177,6 +177,7 @@ void main() {
         ZfaStoreOp.readAll: AppFailure.network(message: 'readAll'),
         ZfaStoreOp.upsert: AppFailure.network(message: 'upsert'),
         ZfaStoreOp.patch: AppFailure.network(message: 'patch'),
+        ZfaStoreOp.compareAndSet: AppFailure.network(message: 'cas'),
         ZfaStoreOp.delete: AppFailure.network(message: 'delete'),
       };
       for (final entry in failures.entries) {
@@ -203,10 +204,38 @@ void main() {
         Err<Product, AppFailure>(failures[ZfaStoreOp.patch]!),
       );
       expect(
+        await adapter.compareAndSet(
+          'p1',
+          (current) => true,
+          (current) => const Product(id: 'p1', name: 'B', price: 2),
+        ),
+        Err<Product?, AppFailure>(failures[ZfaStoreOp.compareAndSet]!),
+      );
+      expect(
         await adapter.delete('p1'),
         Err<bool, AppFailure>(failures[ZfaStoreOp.delete]!),
       );
     });
+
+    test(
+      'an injected compareAndSet fault never reaches the delegate',
+      () async {
+        final failure = AppFailure.storage(message: 'cas refused');
+        adapter.inject(ZfaStoreOp.compareAndSet, failure);
+        var built = false;
+
+        final result = await adapter.compareAndSet('p1', (current) => true, (
+          current,
+        ) {
+          built = true;
+          return const Product(id: 'p1', name: 'A', price: 1);
+        });
+
+        expect(result, Err<Product?, AppFailure>(failure));
+        expect(built, isFalse);
+        expect(store.read<Product>(ProductDescriptor.instance, 'p1'), isNull);
+      },
+    );
   });
 
   group('FaultInjectingStoreAdapter — query, watch, load, dispose', () {

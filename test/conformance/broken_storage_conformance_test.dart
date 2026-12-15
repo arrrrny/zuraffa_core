@@ -263,6 +263,21 @@ abstract final class _OnStore {
       'readAll';
   static const patch =
       'ZfaStoreAdapter conformance suite patch applies to the stored entity';
+  static const casRefused =
+      'ZfaStoreAdapter conformance suite compareAndSet refuses without '
+      'writing and without building a next value';
+  static const casInserts =
+      'ZfaStoreAdapter conformance suite compareAndSet inserts when the '
+      'predicate accepts an absent key';
+  static const casReplaces =
+      'ZfaStoreAdapter conformance suite compareAndSet replaces the entity '
+      'the predicate accepts';
+  static const casPredicateThrows =
+      'ZfaStoreAdapter conformance suite compareAndSet folds a throwing '
+      'predicate into an Err and writes nothing';
+  static const casNextThrows =
+      'ZfaStoreAdapter conformance suite compareAndSet folds a throwing next '
+      'builder into an Err and writes nothing';
   static const delete =
       'ZfaStoreAdapter conformance suite delete reports presence and removes '
       'the entity';
@@ -1937,6 +1952,50 @@ void main() {
         await run(_StoreBreak.patchUnchanged),
         'answers the unpatched entity',
         expected: [_OnStore.patch],
+      );
+    });
+
+    test('applies a compareAndSet its predicate refused', () async {
+      _expectRejected(
+        await run(_StoreBreak.casIgnoresPredicate),
+        'applies a compareAndSet its predicate refused',
+        expected: [_OnStore.casRefused],
+      );
+    });
+
+    test('answers the current value instead of the stored one', () async {
+      _expectRejected(
+        await run(_StoreBreak.casAnswersCurrent),
+        'answers the current value instead of the stored one',
+        expected: [
+          _OnStore.casInserts,
+          _OnStore.casReplaces,
+          _OnStore.casRefused,
+        ],
+      );
+    });
+
+    test('hands next a fabricated current value', () async {
+      _expectRejected(
+        await run(_StoreBreak.casFabricatesCurrent),
+        'hands next a fabricated current value',
+        expected: [_OnStore.casInserts],
+      );
+    });
+
+    test('deletes the entity a refused compareAndSet left alone', () async {
+      _expectRejected(
+        await run(_StoreBreak.casDeletesOnRefusal),
+        'deletes the entity a refused compareAndSet left alone',
+        expected: [_OnStore.casRefused],
+      );
+    });
+
+    test('swallows a throwing compareAndSet callback', () async {
+      _expectRejected(
+        await run(_StoreBreak.casSwallowsCallbackError),
+        'swallows a throwing compareAndSet callback',
+        expected: [_OnStore.casPredicateThrows, _OnStore.casNextThrows],
       );
     });
 
@@ -8953,6 +9012,11 @@ enum _StoreBreak {
   readFails,
   readAllEmpty,
   patchUnchanged,
+  casIgnoresPredicate,
+  casAnswersCurrent,
+  casFabricatesCurrent,
+  casDeletesOnRefusal,
+  casSwallowsCallbackError,
   deleteKeeps,
   batchKeepsWrites,
   batchRewritesFailure,
@@ -9013,6 +9077,46 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
       return result.map((value) => value as T);
     }
     return _inner.patch(key, patch);
+  }
+
+  @override
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) async {
+    switch (_breakage) {
+      case _StoreBreak.casIgnoresPredicate:
+        final current = (await _inner.read(key)).valueOrNull;
+        return _inner.upsert(next(current));
+      case _StoreBreak.casAnswersCurrent:
+        final current = (await _inner.read(key)).valueOrNull;
+        if (predicate(current)) await _inner.upsert(next(current));
+        return Result<T?, AppFailure>.ok(current);
+      case _StoreBreak.casFabricatesCurrent:
+        return _inner.compareAndSet(
+          key,
+          predicate,
+          (current) => next(_sample()),
+        );
+      case _StoreBreak.casDeletesOnRefusal:
+        final current = (await _inner.read(key)).valueOrNull;
+        if (predicate(current)) {
+          return _inner.compareAndSet(key, (_) => true, next);
+        }
+        await _inner.delete(key);
+        return Result<T?, AppFailure>.ok(null);
+      case _StoreBreak.casSwallowsCallbackError:
+        final current = (await _inner.read(key)).valueOrNull;
+        try {
+          if (!predicate(current)) return Result<T?, AppFailure>.ok(current);
+          return await _inner.upsert(next(current));
+        } on Object {
+          return Result<T?, AppFailure>.ok(current);
+        }
+      default:
+        return _inner.compareAndSet(key, predicate, next);
+    }
   }
 
   @override

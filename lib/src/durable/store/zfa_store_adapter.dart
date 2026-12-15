@@ -31,6 +31,13 @@ enum ZfaStoreOp {
 
   /// A delete.
   delete,
+
+  /// An atomic compare-and-set.
+  ///
+  /// Appended after [delete] on purpose: [ZfaStoreOp] is public, so an external
+  /// consumer may iterate or persist `values` by index, and inserting a member
+  /// mid-enum renumbers every operation after it.
+  compareAndSet,
 }
 
 /// The reflection-free `<Entity>MockData.single` seam (ZFC-012).
@@ -88,6 +95,34 @@ abstract interface class ZfaStoreAdapter<T extends ZorphyEntityBase<Object?>> {
   /// An absent [key] is an [Err] carrying an [NotFoundFailure] with code
   /// `store.missing`.
   Future<Result<T, AppFailure>> patch(Object key, ZorphyPatch<T> patch);
+
+  /// Atomically replaces the entity stored under [key] when [predicate]
+  /// accepts the current value.
+  ///
+  /// [predicate] receives the entity currently stored under [key] (`null` when
+  /// nothing is) and decides whether the swap may happen; [next] then builds
+  /// the replacement from that same current value. Both run inside one atomic
+  /// section of the backing store: an in-memory adapter performs the read, the
+  /// check and the write with no suspension point between them, and a durable
+  /// backend reaches the same guarantee through the backend itself (one
+  /// conditional statement), so two processes or isolates racing on one key
+  /// can never both observe the same current value and both write.
+  ///
+  /// [next] must return an entity whose principal key is [key]; a replacement
+  /// keyed elsewhere is refused (code `store.cas.key`) instead of written.
+  ///
+  /// Answers [Ok] carrying the stored replacement when the swap happened,
+  /// [Ok] carrying `null` when [predicate] refused (nothing is written and
+  /// [next] is not called), and [Err] carrying an [AppFailure] when the key
+  /// cannot be addressed, [predicate] or [next] throws, or the backing store
+  /// refuses the write. An unaddressable key answers code
+  /// `store.cas.unsupported`; a throwing [predicate] or [next] answers
+  /// `store.cas.invalid`.
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  );
 
   /// Removes the entity stored under [key], reporting whether one was present.
   Future<Result<bool, AppFailure>> delete(Object key);

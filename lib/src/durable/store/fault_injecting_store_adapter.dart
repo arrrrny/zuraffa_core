@@ -85,6 +85,17 @@ final class FaultInjectingStoreAdapter<T extends ZorphyEntityBase<Object?>>
   }
 
   @override
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) async {
+    final fault = _take(ZfaStoreOp.compareAndSet);
+    if (fault != null) return Result<T?, AppFailure>.err(fault);
+    return delegate.compareAndSet(key, predicate, next);
+  }
+
+  @override
   Future<Result<bool, AppFailure>> delete(Object key) async {
     final fault = _take(ZfaStoreOp.delete);
     if (fault != null) return Result<bool, AppFailure>.err(fault);

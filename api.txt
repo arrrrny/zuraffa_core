@@ -993,6 +993,7 @@ package:zuraffa_core/zuraffa_core.dart:
     descriptor (getter: ZorphyEntityDescriptor<T>)
     store (getter: ZfaStore)
     batch (method: Future<Result<ZfaStoreMutation, AppFailure>> Function(void Function(ZfaStoreBatch)))
+    compareAndSet (method: Future<Result<T?, AppFailure>> Function(Object, bool Function(T?), T Function(T?)))
     decode (method: Future<Result<T, AppFailure>> Function(Map<String, Object?>, {ZfaComputePool? computePool}))
     delete (method: Future<Result<bool, AppFailure>> Function(Object))
     dispose (method: Future<void> Function())
@@ -3113,6 +3114,7 @@ package:zuraffa_core/zuraffa_core.dart:
   ZfaStoreAdapter (class<T extends ZorphyEntityBase<Object?>> extends Object, abstract, interface):
     descriptor (getter: ZorphyEntityDescriptor<T>)
     batch (method: Future<Result<ZfaStoreMutation, AppFailure>> Function(void Function(ZfaStoreBatch)))
+    compareAndSet (method: Future<Result<T?, AppFailure>> Function(Object, bool Function(T?), T Function(T?)))
     decode (method: Future<Result<T, AppFailure>> Function(Map<String, Object?>, {ZfaComputePool? computePool}))
     delete (method: Future<Result<bool, AppFailure>> Function(Object))
     dispose (method: Future<void> Function())
@@ -3159,6 +3161,7 @@ package:zuraffa_core/zuraffa_core.dart:
     upsert (enum constant: ZfaStoreMutationKind)
     values (static const getter: List<ZfaStoreMutationKind>)
   ZfaStoreOp (enum):
+    compareAndSet (enum constant: ZfaStoreOp)
     decode (enum constant: ZfaStoreOp)
     delete (enum constant: ZfaStoreOp)
     patch (enum constant: ZfaStoreOp)
@@ -4505,6 +4508,7 @@ package:zuraffa_core/testing.dart:
     delegate (getter: ZfaStoreAdapter<T>)
     descriptor (getter: ZorphyEntityDescriptor<T>)
     batch (method: Future<Result<ZfaStoreMutation, AppFailure>> Function(void Function(ZfaStoreBatch)))
+    compareAndSet (method: Future<Result<T?, AppFailure>> Function(Object, bool Function(T?), T Function(T?)))
     decode (method: Future<Result<T, AppFailure>> Function(Map<String, Object?>, {ZfaComputePool? computePool}))
     delete (method: Future<Result<bool, AppFailure>> Function(Object))
     dispose (method: Future<void> Function())
