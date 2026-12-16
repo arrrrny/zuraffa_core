@@ -5057,28 +5057,28 @@ dart:io:
 dart:isolate:
   ReceivePort (referenced)
   SendPort (referenced)
-package:zorphy_annotation/src/archetype_bases.dart (^3.9.1):
+package:zorphy_annotation/src/archetype_bases.dart (^3.9.3):
   ZorphyBoundedWireEncodable (referenced)
   ZorphyEntityBase (referenced)
   ZorphyIntentBase (referenced)
   ZorphyUnionBase (referenced)
   ZorphyValueBase (referenced)
-package:zorphy_annotation/src/boundary.dart (^3.9.1):
+package:zorphy_annotation/src/boundary.dart (^3.9.3):
   FieldViolation (see above)
   ZorphyBoundaryResult (referenced)
-package:zorphy_annotation/src/lens.dart (^3.9.1):
+package:zorphy_annotation/src/lens.dart (^3.9.3):
   ZorphyLens (referenced)
-package:zorphy_annotation/src/patch.dart (^3.9.1):
+package:zorphy_annotation/src/patch.dart (^3.9.3):
   ZorphyPatch (referenced)
-package:zorphy_annotation/src/query/field.dart (^3.9.1):
+package:zorphy_annotation/src/query/field.dart (^3.9.3):
   Field (referenced)
-package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.9.3):
   ZorphyEntityDescriptor (referenced)
-package:zorphy_annotation/src/zorphy_field.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_field.dart (^3.9.3):
   ZorphyField (referenced)
   ZorphyIndex (referenced)
-package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.9.3):
   ZorphyFilter (referenced)
   ZorphySort (referenced)
-package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.1):
+package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.9.3):
   ZorphyWireMode (referenced)
