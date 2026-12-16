@@ -90,54 +90,6 @@ class $AsyncSliceFailed<T> implements $AsyncSlice<T> {
   const $AsyncSliceFailed({required this.failure, this.staleData});
 }
 
-/// Renders this slice as wire JSON, delegating the carried element values to
-/// [codec].
-///
-/// Named `toWireWith`, not `toWire`: zorphy 3.7.0's archetype base declares an
-/// instance `toWire`, and an instance member always wins over an extension
-/// member of the same name, so the codec-aware surface keeps its own name. The
-/// generated `toWire` now takes a parameterized `encodeT` callback and covers
-/// `data` / `staleData` with it, but inside this generic archetype it still
-/// writes the nested `failure` field as the live `AppFailure` object instead of
-/// the failure's wire map, so a failed slice's generated encode is not
-/// decodable by [asyncSliceFromWire]. Use this method for the wire contract;
-/// the remaining gap is tracked upstream as arrrrny/zorphy#1115.
-extension AsyncSliceWire<T> on AsyncSlice<T> {
-  Map<String, Object?> toWireWith({
-    required ZfaCodec<T> codec,
-    int depth = 0,
-    int maxDepth = 64,
-  }) {
-    if (depth > maxDepth) {
-      throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding AsyncSlice',
-      );
-    }
-    final slice = this;
-    switch (slice) {
-      case AsyncSliceIdle<T>():
-        return <String, Object?>{'kind': 'async_slice_idle'};
-      case AsyncSliceLoading<T>():
-        return <String, Object?>{'kind': 'async_slice_loading'};
-      case AsyncSliceReady<T>(:final data, :final isRefreshing):
-        return <String, Object?>{
-          'kind': 'async_slice_ready',
-          'data': codec.encode(data),
-          'isRefreshing': isRefreshing,
-        };
-      case AsyncSliceFailed<T>(:final failure, :final staleData):
-        final map = <String, Object?>{
-          'kind': 'async_slice_failed',
-          'failure': failure.toWire(depth: depth + 1, maxDepth: maxDepth),
-        };
-        if (staleData != null) {
-          map['staleData'] = codec.encode(staleData);
-        }
-        return map;
-    }
-  }
-}
-
 /// Decodes a wire map back into an [AsyncSlice], delegating the carried element
 /// values to [codec]. Never leaks a raw [TypeError]/[CastError]: a malformed
 /// payload answers a [BoundaryErr] naming the offending field.

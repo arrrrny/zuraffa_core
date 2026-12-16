@@ -19,21 +19,21 @@ void main() {
   group('AsyncSlice wire round-trip (generic codec)', () {
     test('idle round-trips', () {
       final slice = AsyncSlice<int>.idle();
-      final wire = slice.toWireWith(codec: intCodec);
+      final wire = slice.toWire();
       final back = asyncSliceFromWire<int>(wire, codec: intCodec);
       expect(back.getOrThrow(), isA<AsyncSliceIdle<int>>());
     });
 
     test('loading round-trips', () {
       final slice = AsyncSlice<int>.loading();
-      final wire = slice.toWireWith(codec: intCodec);
+      final wire = slice.toWire();
       final back = asyncSliceFromWire<int>(wire, codec: intCodec);
       expect(back.getOrThrow(), isA<AsyncSliceLoading<int>>());
     });
 
     test('ready round-trips data and isRefreshing', () {
       final slice = AsyncSlice<int>.ready(data: 9, isRefreshing: true);
-      final wire = slice.toWireWith(codec: intCodec);
+      final wire = slice.toWire();
       final back = asyncSliceFromWire<int>(wire, codec: intCodec).getOrThrow();
       expect(back, isA<AsyncSliceReady<int>>());
       final ready = back as AsyncSliceReady<int>;
@@ -46,7 +46,7 @@ void main() {
         failure: AppFailure.conflict(message: 'dup'),
         staleData: 4,
       );
-      final wire = slice.toWireWith(codec: intCodec);
+      final wire = slice.toWire();
       final back = asyncSliceFromWire<int>(wire, codec: intCodec).getOrThrow();
       expect(back, isA<AsyncSliceFailed<int>>());
       final failed = back as AsyncSliceFailed<int>;
@@ -58,7 +58,7 @@ void main() {
       final slice = AsyncSlice<int>.failed(
         failure: AppFailure.unexpected(message: 'boom'),
       );
-      final wire = slice.toWireWith(codec: intCodec);
+      final wire = slice.toWire();
       final back = asyncSliceFromWire<int>(wire, codec: intCodec).getOrThrow();
       final failed = back as AsyncSliceFailed<int>;
       expect(failed.staleData, isNull);
@@ -104,10 +104,7 @@ void main() {
 
     test('toWire throws a StateError past maxDepth', () {
       final slice = AsyncSlice<int>.idle();
-      expect(
-        () => slice.toWireWith(codec: intCodec, depth: 65),
-        throwsStateError,
-      );
+      expect(() => slice.toWire(depth: 65), throwsStateError);
     });
 
     test('fromWire returns a BoundaryErr past maxDepth', () {
@@ -160,7 +157,7 @@ void main() {
     });
   });
 
-  group('generated toWire is codec-free (the supported path is toWireWith)', () {
+  group('generated toWire is the supported wire path', () {
     final intCodec = ZfaCodec<int>(
       encode: (value) => value,
       decode: (raw) => raw is int
@@ -171,17 +168,20 @@ void main() {
             ),
     );
 
-    test('a failed slice writes the live failure, not its wire map', () {
-      final slice = AsyncSlice<int>.failed(
-        failure: AppFailure.unexpected(message: 'boom'),
-      );
-      final wire = slice.toWire();
-      // zorphy 3.7.0 emits `map['failure'] = this.failure` instead of the
-      // failure's wire map (arrrrny/zorphy#1039), so the codec-free encode and
-      // asyncSliceFromWire disagree about the shape of the same field.
-      expect(wire['failure'], isA<AppFailure>());
-      expect(asyncSliceFromWire<int>(wire, codec: intCodec).isOk, isFalse);
-    });
+    test(
+      'a failed slice writes the failure wire map, decodable by fromWire',
+      () {
+        final slice = AsyncSlice<int>.failed(
+          failure: AppFailure.unexpected(message: 'boom'),
+        );
+        final wire = slice.toWire();
+        // zorphy 3.9.2+ encodes the nested failure field through its wire codec
+        // (arrrrny/zorphy#1115), so the generated encode and asyncSliceFromWire
+        // agree about the shape of the same field.
+        expect(wire['failure'], isA<Map<String, Object?>>());
+        expect(asyncSliceFromWire<int>(wire, codec: intCodec).isOk, isTrue);
+      },
+    );
 
     test('a collection payload no longer needs the codec (zorphy 3.8.0)', () {
       // zorphy #1039 made the no-encoder fallback recurse into a collection, so
@@ -195,15 +195,15 @@ void main() {
       expect(slice.toWire()['data'], <int>[1, 2]);
       final listCodec = ZfaCodec<List<int>>(
         encode: (value) => value,
-        decode: (raw) => raw is List<int>
-            ? BoundaryOk<List<int>>(raw)
+        decode: (raw) => raw is List
+            ? BoundaryOk<List<int>>(raw.cast<int>())
             : const BoundaryErr<List<int>>(
                 targetType: 'List<int>',
                 violations: <FieldViolation>[],
               ),
       );
       final back = asyncSliceFromWire<List<int>>(
-        slice.toWireWith(codec: listCodec),
+        slice.toWire(),
         codec: listCodec,
       ).getOrThrow();
       expect(back, isA<AsyncSliceReady<List<int>>>());

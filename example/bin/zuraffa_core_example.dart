@@ -1288,10 +1288,7 @@ void _featureStateAndAsyncSlice() {
             violations: const <FieldViolation>[],
           ),
   );
-  final wire = AsyncSlice.ready(
-    data: 7,
-    isRefreshing: true,
-  ).toWireWith(codec: codec);
+  final wire = AsyncSlice.ready(data: 7, isRefreshing: true).toWire();
   final back = asyncSliceFromWire<int>(wire, codec: codec);
   _check(back is BoundaryOk<AsyncSlice<int>>, 'slice wire round-trip');
 
@@ -2163,10 +2160,10 @@ Future<void> _servicesAndMiddleware() async {
         ? BoundaryOk<int>(raw)
         : BoundaryErr<int>(targetType: 'int', violations: const []),
   );
-  final wire = AsyncSliceWire<int>(slice).toWireWith(codec: codec);
+  final wire = slice.toWire();
   _check(
     asyncSliceFromWire<int>(wire, codec: codec) is BoundaryOk<AsyncSlice<int>>,
-    'the AsyncSliceWire extension is invoked explicitly',
+    'the generated toWire round-trips with the codec',
   );
 }
 

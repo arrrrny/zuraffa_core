@@ -1,17 +1,20 @@
 // dart format width=80
 part of 'load_price_intent.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
 }
 
 T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
-  if (value is T) return value;
+  if (value is T) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
@@ -22,7 +25,27 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
   return null;
 }
 
-class LoadPriceIntent
+/// Typed lenses over [LoadPriceIntent] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `LoadPriceIntent.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class LoadPriceIntentLenses {
+  const LoadPriceIntentLenses();
+
+  ZorphyLens<LoadPriceIntent, String> get sku =>
+      const ZorphyLens<LoadPriceIntent, String>(
+        path: LoadPriceIntent.skuPointer,
+        get: _getSku,
+        set: _setSku,
+      );
+
+  static String _getSku(LoadPriceIntent root) => root.sku;
+
+  static LoadPriceIntent _setSku(LoadPriceIntent root, String value) =>
+      root.copyWith(sku: value);
+}
+
+final class LoadPriceIntent
     implements
         ZorphyIntentBase,
         ZorphyBoundedWireEncodable,
@@ -34,6 +57,10 @@ class LoadPriceIntent
 
   static const ZorphyIntentDescriptor<LoadPriceIntent> descriptor =
       _LoadPriceIntentDescriptor._();
+
+  static const LoadPriceIntentLenses lenses = LoadPriceIntentLenses();
+
+  static const String skuPointer = '/sku';
 
   static ZorphyBoundaryResult<LoadPriceIntent> fromWire(
     Map<String, Object?> raw, {
@@ -129,6 +156,50 @@ class LoadPriceIntent
 
   String intentDigest() =>
       ZorphyIntentDigest.compute(intentName, {'sku': this.sku});
+
+  LoadPriceIntentCopyWith get copyWith => _LoadPriceIntentCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (_zorphyIntentIdentical(this, other)) return true;
+    return other is LoadPriceIntent && this.sku == other.sku;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([sku]);
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [LoadPriceIntent].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<LoadPriceIntent, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      skuPointer => ZorphyLens<LoadPriceIntent, Object?>(
+        path: skuPointer,
+        get: (root) => root.sku,
+        set: (root, value) => root.copyWith(sku: value as String),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class LoadPriceIntentCopyWith {
+  LoadPriceIntent call({String? sku});
+}
+
+final class _LoadPriceIntentCopyWith implements LoadPriceIntentCopyWith {
+  const _LoadPriceIntentCopyWith(this._value);
+
+  final LoadPriceIntent _value;
+
+  @override
+  LoadPriceIntent call({Object? sku}) {
+    _value;
+    return LoadPriceIntent(sku: sku == null ? _value.sku : sku as String);
+  }
 }
 
 class _LoadPriceIntentDescriptor
@@ -151,6 +222,10 @@ class _LoadPriceIntentDescriptor
   ) {
     return LoadPriceIntent.fromWire(raw);
   }
+}
+
+bool _zorphyIntentIdentical(Object? a, Object? b) {
+  return identical(a, b);
 }
 
 class LoadPriceIntentMockData {

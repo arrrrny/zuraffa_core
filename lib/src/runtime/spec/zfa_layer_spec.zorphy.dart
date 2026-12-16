@@ -1,7 +1,6 @@
 // dart format width=80
 part of 'zfa_layer_spec.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class _ZorphyCopyWithSentinel {
   const _ZorphyCopyWithSentinel();
@@ -2688,8 +2687,7 @@ final class ZfaDiBootstrapDescriptor
         return ZorphyLens<ZfaDiBootstrapDescriptor, ZfaSingletonPolicy>(
           path: singletonPolicyPointer,
           get: (root) => root.singletonPolicy,
-          set: (root, value) =>
-              root.copyWith(singletonPolicy: value as ZfaSingletonPolicy),
+          set: (root, value) => root.copyWith(singletonPolicy: value),
         ).then(nested);
       }
       if (pointer.startsWith('/recoveryPolicy/')) {
@@ -2698,8 +2696,7 @@ final class ZfaDiBootstrapDescriptor
         return ZorphyLens<ZfaDiBootstrapDescriptor, ZfaRecoveryPolicy>(
           path: recoveryPolicyPointer,
           get: (root) => root.recoveryPolicy,
-          set: (root, value) =>
-              root.copyWith(recoveryPolicy: value as ZfaRecoveryPolicy),
+          set: (root, value) => root.copyWith(recoveryPolicy: value),
         ).then(nested);
       }
     }
@@ -3628,8 +3625,7 @@ final class ZfaLayerSpec
         return ZorphyLens<ZfaLayerSpec, ZfaPersistenceDescriptor>(
           path: persistencePointer,
           get: (root) => root.persistence,
-          set: (root, value) =>
-              root.copyWith(persistence: value as ZfaPersistenceDescriptor),
+          set: (root, value) => root.copyWith(persistence: value),
         ).then(nested);
       }
       if (pointer.startsWith('/diContract/')) {
@@ -3638,8 +3634,7 @@ final class ZfaLayerSpec
         return ZorphyLens<ZfaLayerSpec, ZfaDiBootstrapDescriptor>(
           path: diContractPointer,
           get: (root) => root.diContract,
-          set: (root, value) =>
-              root.copyWith(diContract: value as ZfaDiBootstrapDescriptor),
+          set: (root, value) => root.copyWith(diContract: value),
         ).then(nested);
       }
       if (pointer.startsWith('/testingContract/')) {
@@ -3648,8 +3643,7 @@ final class ZfaLayerSpec
         return ZorphyLens<ZfaLayerSpec, ZfaTestingContract>(
           path: testingContractPointer,
           get: (root) => root.testingContract,
-          set: (root, value) =>
-              root.copyWith(testingContract: value as ZfaTestingContract),
+          set: (root, value) => root.copyWith(testingContract: value),
         ).then(nested);
       }
       if (pointer.startsWith('/flutterBridge/')) {
@@ -3658,8 +3652,7 @@ final class ZfaLayerSpec
         return ZorphyLens<ZfaLayerSpec, ZfaWidgetBridgeDescriptor>(
           path: flutterBridgePointer,
           get: (root) => root.flutterBridge,
-          set: (root, value) =>
-              root.copyWith(flutterBridge: value as ZfaWidgetBridgeDescriptor),
+          set: (root, value) => root.copyWith(flutterBridge: value),
         ).then(nested);
       }
     }
@@ -3811,7 +3804,9 @@ class ZfaLayerSpecMockData {
 }
 
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
@@ -3834,7 +3829,9 @@ List<FieldViolation> _boundaryPrefix(
 }
 
 T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
-  if (value is T) return value;
+  if (value is T) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
@@ -3850,7 +3847,9 @@ Map<String, Object?>? _boundaryObject(
   String path,
   List<FieldViolation> violations,
 ) {
-  if (value is Map<String, Object?>) return value;
+  if (value is Map<String, Object?>) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
@@ -3866,8 +3865,12 @@ List<Object?>? _boundaryList(
   String path,
   List<FieldViolation> violations,
 ) {
-  if (value is List<Object?>) return value;
-  if (value is List) return List<Object?>.of(value);
+  if (value is List<Object?>) {
+    return value;
+  }
+  if (value is List) {
+    return List<Object?>.of(value);
+  }
   violations.add(
     FieldViolation(
       path: path,

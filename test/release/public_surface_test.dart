@@ -377,7 +377,6 @@ void main() {
         'AsyncSliceReadyCopyWith',
         'AsyncSliceReadyMorphing',
         'AsyncSliceWhenE',
-        'AsyncSliceWire',
         'BoundaryViolationFailure',
         'BoundaryViolationFailureCopyWith',
         'BoundaryViolationFailureFields',

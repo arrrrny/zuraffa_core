@@ -1,7 +1,6 @@
 // dart format width=80
 part of 'cache_policy.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class _ZorphyCopyWithSentinel {
   const _ZorphyCopyWithSentinel();
@@ -384,7 +383,7 @@ final class CacheFirstPolicy extends CachePolicy
     final Object? raw_ttl = rawMap['ttl'];
     Duration? _ttl;
     if (raw_ttl != null) {
-      _ttl = _boundaryAs<Duration>(raw_ttl, ttlPointer, violations);
+      _ttl = ZorphyPatchWire.asDuration(raw_ttl, ttlPointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<CacheFirstPolicy>(
@@ -406,7 +405,7 @@ final class CacheFirstPolicy extends CachePolicy
     final map = <String, Object?>{'kind': 'cache_first_policy'};
     final _ttl = this.ttl;
     if (_ttl != null) {
-      map['ttl'] = _ttl;
+      map['ttl'] = _ttl.inMicroseconds;
     }
     return map;
   }
@@ -553,7 +552,7 @@ final class NetworkFirstPolicy extends CachePolicy
     final Object? raw_ttl = rawMap['ttl'];
     Duration? _ttl;
     if (raw_ttl != null) {
-      _ttl = _boundaryAs<Duration>(raw_ttl, ttlPointer, violations);
+      _ttl = ZorphyPatchWire.asDuration(raw_ttl, ttlPointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<NetworkFirstPolicy>(
@@ -575,7 +574,7 @@ final class NetworkFirstPolicy extends CachePolicy
     final map = <String, Object?>{'kind': 'network_first_policy'};
     final _ttl = this.ttl;
     if (_ttl != null) {
-      map['ttl'] = _ttl;
+      map['ttl'] = _ttl.inMicroseconds;
     }
     return map;
   }
@@ -722,7 +721,7 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
       }
     }
     final Object? raw_maxAge = rawMap['maxAge'];
-    final Duration? _maxAge = _boundaryAs<Duration>(
+    final Duration? _maxAge = ZorphyPatchWire.asDuration(
       raw_maxAge,
       maxAgePointer,
       violations,
@@ -745,7 +744,7 @@ final class StaleWhileRevalidatePolicy extends CachePolicy
       );
     }
     final map = <String, Object?>{'kind': 'stale_while_revalidate_policy'};
-    map['maxAge'] = this.maxAge;
+    map['maxAge'] = this.maxAge.inMicroseconds;
     return map;
   }
 
@@ -919,22 +918,12 @@ class StaleWhileRevalidatePolicyMockData {
 }
 
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
-}
-
-T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
-  if (value is T) return value;
-  violations.add(
-    FieldViolation(
-      path: path,
-      expected: '$T',
-      actual: _boundaryDescribe(value),
-    ),
-  );
-  return null;
 }
 
 /// Typed lenses over [CacheFirstPolicy] — one per writable field.

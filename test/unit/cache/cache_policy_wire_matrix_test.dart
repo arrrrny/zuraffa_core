@@ -155,7 +155,7 @@ void main() {
         }),
       );
       expect(v.path, '/ttl');
-      expect(v.expected, 'Duration');
+      expect(v.expected, 'Duration (microseconds int)');
       expect(v.actual, 'String ("not-a-duration")');
     });
 
@@ -165,12 +165,12 @@ void main() {
         final v = singleViolation(
           StaleWhileRevalidatePolicy.fromWire(const {
             'kind': 'stale_while_revalidate_policy',
-            'maxAge': 5,
+            'maxAge': true,
           }),
         );
         expect(v.path, '/maxAge');
-        expect(v.expected, 'Duration');
-        expect(v.actual, 'int ("5")');
+        expect(v.expected, 'Duration (microseconds int)');
+        expect(v.actual, 'bool ("true")');
       },
     );
 
@@ -388,7 +388,7 @@ void main() {
         }),
       );
       expect(v.path, '/ttl');
-      expect(v.expected, 'Duration');
+      expect(v.expected, 'Duration (microseconds int)');
       expect(v.actual, 'String ("not-a-duration")');
     });
 
@@ -400,7 +400,7 @@ void main() {
         }),
       );
       expect(v.path, '/maxAge');
-      expect(v.expected, 'Duration');
+      expect(v.expected, 'Duration (microseconds int)');
       expect(v.actual, 'String ("nope")');
     });
   });
@@ -415,7 +415,7 @@ void main() {
       });
       expect(CacheFirstPolicy.fromTrusted(ttl: Duration(seconds: 5)).toWire(), {
         'kind': 'cache_first_policy',
-        'ttl': const Duration(seconds: 5),
+        'ttl': const Duration(seconds: 5).inMicroseconds,
       });
     });
 
@@ -425,7 +425,7 @@ void main() {
             .toWire(),
         {
           'kind': 'stale_while_revalidate_policy',
-          'maxAge': const Duration(days: 7),
+          'maxAge': const Duration(days: 7).inMicroseconds,
         },
       );
     });
@@ -436,7 +436,7 @@ void main() {
       );
       expect(union.toWire(), {
         'kind': 'cache_first_policy',
-        'ttl': const Duration(seconds: 3),
+        'ttl': const Duration(seconds: 3).inMicroseconds,
       });
     });
   });

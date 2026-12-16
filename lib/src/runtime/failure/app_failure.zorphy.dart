@@ -1,7 +1,6 @@
 // dart format width=80
 part of 'app_failure.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class _ZorphyCopyWithSentinel {
   const _ZorphyCopyWithSentinel();
@@ -987,7 +986,7 @@ final class NetworkFailure extends AppFailure
     final Object? raw_retryAfter = rawMap['retryAfter'];
     Duration? _retryAfter;
     if (raw_retryAfter != null) {
-      _retryAfter = _boundaryAs<Duration>(
+      _retryAfter = ZorphyPatchWire.asDuration(
         raw_retryAfter,
         retryAfterPointer,
         violations,
@@ -996,11 +995,7 @@ final class NetworkFailure extends AppFailure
     final Object? raw_requestUri = rawMap['requestUri'];
     Uri? _requestUri;
     if (raw_requestUri != null) {
-      _requestUri = _boundaryAs<Uri>(
-        raw_requestUri,
-        requestUriPointer,
-        violations,
-      );
+      _requestUri = _boundaryUri(raw_requestUri, requestUriPointer, violations);
     }
     final Object? raw_reason = rawMap['reason'];
     NetworkFailureReason? _reason;
@@ -1067,11 +1062,11 @@ final class NetworkFailure extends AppFailure
     }
     final _retryAfter = this.retryAfter;
     if (_retryAfter != null) {
-      map['retryAfter'] = _retryAfter;
+      map['retryAfter'] = _retryAfter.inMicroseconds;
     }
     final _requestUri = this.requestUri;
     if (_requestUri != null) {
-      map['requestUri'] = _requestUri;
+      map['requestUri'] = _requestUri.toString();
     }
     final _reason = this.reason;
     if (_reason != null) {
@@ -1392,7 +1387,7 @@ final class RateLimitFailure extends AppFailure
     final Object? raw_retryAfter = rawMap['retryAfter'];
     Duration? _retryAfter;
     if (raw_retryAfter != null) {
-      _retryAfter = _boundaryAs<Duration>(
+      _retryAfter = ZorphyPatchWire.asDuration(
         raw_retryAfter,
         retryAfterPointer,
         violations,
@@ -1442,7 +1437,7 @@ final class RateLimitFailure extends AppFailure
     }
     final _retryAfter = this.retryAfter;
     if (_retryAfter != null) {
-      map['retryAfter'] = _retryAfter;
+      map['retryAfter'] = _retryAfter.inMicroseconds;
     }
     final _scope = this.scope;
     if (_scope != null) {
@@ -5230,6 +5225,7 @@ class NetworkFailureMockData {
       code: 'code-${seed}',
       statusCode: seed % 97 + 535,
       retryAfter: Duration(hours: seed + 84),
+      requestUri: Uri.parse('https://example.com/${seed}'),
       reason: NetworkFailureReason
           .values[seed % NetworkFailureReason.values.length],
       vendorCode: 'vendorcode-${seed}',
@@ -5622,7 +5618,9 @@ class InterruptedFailureMockData {
 }
 
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
@@ -5645,7 +5643,9 @@ List<FieldViolation> _boundaryPrefix(
 }
 
 T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
-  if (value is T) return value;
+  if (value is T) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
@@ -5661,7 +5661,9 @@ Map<String, Object?>? _boundaryObject(
   String path,
   List<FieldViolation> violations,
 ) {
-  if (value is Map<String, Object?>) return value;
+  if (value is Map<String, Object?>) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
@@ -5677,12 +5679,36 @@ List<Object?>? _boundaryList(
   String path,
   List<FieldViolation> violations,
 ) {
-  if (value is List<Object?>) return value;
-  if (value is List) return List<Object?>.of(value);
+  if (value is List<Object?>) {
+    return value;
+  }
+  if (value is List) {
+    return List<Object?>.of(value);
+  }
   violations.add(
     FieldViolation(
       path: path,
       expected: 'List<Object?>',
+      actual: _boundaryDescribe(value),
+    ),
+  );
+  return null;
+}
+
+Uri? _boundaryUri(Object? value, String path, List<FieldViolation> violations) {
+  if (value is Uri) {
+    return value;
+  }
+  if (value is String) {
+    final parsed = Uri.tryParse(value);
+    if (parsed != null) {
+      return parsed;
+    }
+  }
+  violations.add(
+    FieldViolation(
+      path: path,
+      expected: 'Uri (String)',
       actual: _boundaryDescribe(value),
     ),
   );
