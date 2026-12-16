@@ -1,3 +1,8 @@
+## 8.0.0-dev.45
+
+### Changed
+- **The zorphy floor moves to `^3.9.5`.** zorphy 3.9.5 fixes the promoted-field `copyWith` carrier cast (#1160): a parameter promoted by its `== null` check no longer casts to `Object`, so the generated part stays `--fatal-infos` clean. The generated parts are re-emitted with the 3.9.5 CLI.
+
 ## 8.0.0-dev.44
 
 ### Change
