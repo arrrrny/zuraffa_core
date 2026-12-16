@@ -831,7 +831,7 @@ void main() {
         scope: 'api.github.com',
       );
       final wire = original.toWire();
-      expect(wire['retryAfter'], const Duration(seconds: 30));
+      expect(wire['retryAfter'], const Duration(seconds: 30).inMicroseconds);
       expect(wire['scope'], 'api.github.com');
       expect(AppFailure.fromWire(wire).valueOrNull, original);
     });
