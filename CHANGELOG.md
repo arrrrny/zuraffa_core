@@ -1,3 +1,19 @@
+## [8.0.0-dev.41] - 2026-12-16
+
+### Added
+
+- **`ZfaMoney` and `ZfaMarketContext` are published (#347).** `ZfaMoney` is an
+  exact monetary amount — an integer count of ISO-4217 minor units plus the
+  currency code, never a `double` — with the exact-rational `ZfaFxRate` and the
+  currency-exponent helpers in `zfa_money_extensions.dart`. `ZfaMarketContext`
+  carries the market dimensions (language tag, country, currency, time zone,
+  text direction) decoupled from the translation language, so a country costs
+  one market row instead of a whole `language × country` catalog. This is the
+  release `zuraffa_ui#177` needs to format prices with exact minor units.
+- Also carries the master line merged since `8.0.0-dev.40` (store
+  `compareAndSet`, feature-flag/version-gate services, the PII-redacted flight
+  recorder and incident bundle, and the `zorphy` 3.9.1 alignment).
+
 ## [8.0.0-dev.40] - 2026-12-14
 
 ### Changed
