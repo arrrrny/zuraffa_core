@@ -69,7 +69,7 @@ void main() {
   });
 
   group('AsyncSlice wire depth increment into the failure', () {
-    test('toWireWith calls failure.toWire at depth + 1 (throws at the boundary)', () {
+    test('toWire calls failure.toWire at depth + 1 (throws at the boundary)', () {
       final failed = AsyncSlice<int>.failed(
         failure: AppFailure.network(message: 'x'),
         staleData: 1,
@@ -78,10 +78,7 @@ void main() {
       // nested failure.toWire is invoked at depth + 1 == maxDepth + 1 and must
       // throw. A `depth - 1` mutant would keep the inner call in range and not
       // throw.
-      expect(
-        () => failed.toWireWith(codec: intCodec, depth: 64),
-        throwsStateError,
-      );
+      expect(() => failed.toWire(depth: 64), throwsStateError);
     });
 
     test(

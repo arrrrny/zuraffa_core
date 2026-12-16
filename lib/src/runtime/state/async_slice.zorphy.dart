@@ -1,7 +1,6 @@
 // dart format width=80
 part of 'async_slice.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class _ZorphyCopyWithSentinel {
   const _ZorphyCopyWithSentinel();
@@ -533,7 +532,12 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
       if (plain is ZorphyBoundedWireEncodable)
         return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
       return ((Object? v) {
-        Object? encode(Object? e) {
+        Object? encode(Object? e, int depth) {
+          if (depth > maxDepth) {
+            throw StateError(
+              'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding a type parameter',
+            );
+          }
           if (e == null) return null;
           if (e is DateTime) return e.toIso8601String();
           if (e is Enum) return e.name;
@@ -541,7 +545,7 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
           if (e is num || e is bool || e is String) return e;
           if (e is ZorphyPolymorphicBase)
             return e.toWire(depth: depth + 1, maxDepth: maxDepth);
-          if (e is Iterable) return e.map(encode).toList();
+          if (e is Iterable) return e.map((e) => encode(e, depth + 1)).toList();
           if (e is Map)
             return e.map((key, value) {
               if (key is! String)
@@ -550,12 +554,12 @@ final class AsyncSliceReady<T> extends AsyncSlice<T>
                   "key",
                   "Unsupported wire map key type",
                 );
-              return MapEntry(key, encode(value));
+              return MapEntry(key, encode(value, depth + 1));
             });
           throw ArgumentError.value(e, "value", "Unsupported wire value type");
         }
 
-        return encode(v);
+        return encode(v, depth);
       })(plain);
     })();
     map['isRefreshing'] = this.isRefreshing;
@@ -690,11 +694,22 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
       }
     }
     final Object? raw_failure = rawMap['failure'];
-    final AppFailure? _failure = _boundaryAs<AppFailure>(
-      raw_failure,
-      '/failure',
-      violations,
-    );
+    AppFailure? _failure;
+    final map_failure = _boundaryObject(raw_failure, '/failure', violations);
+    if (map_failure != null) {
+      AppFailure.fromWire(
+        map_failure,
+        mode: mode,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      ).fold(
+        (value) {
+          _failure = value;
+        },
+        (error) =>
+            violations.addAll(_boundaryPrefix(error.violations, '/failure')),
+      );
+    }
     final Object? raw_staleData = rawMap['staleData'];
     T? _staleData;
     if (raw_staleData != null) {
@@ -741,7 +756,7 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
       );
     }
     final map = <String, Object?>{'kind': 'async_slice_failed'};
-    map['failure'] = this.failure;
+    map['failure'] = this.failure.toWire(depth: depth + 1, maxDepth: maxDepth);
     final _staleData = this.staleData;
     if (_staleData != null) {
       map['staleData'] = (() {
@@ -753,7 +768,12 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
         if (plain is ZorphyBoundedWireEncodable)
           return plain.toWire(depth: depth + 1, maxDepth: maxDepth);
         return ((Object? v) {
-          Object? encode(Object? e) {
+          Object? encode(Object? e, int depth) {
+            if (depth > maxDepth) {
+              throw StateError(
+                'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding a type parameter',
+              );
+            }
             if (e == null) return null;
             if (e is DateTime) return e.toIso8601String();
             if (e is Enum) return e.name;
@@ -761,7 +781,8 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
             if (e is num || e is bool || e is String) return e;
             if (e is ZorphyPolymorphicBase)
               return e.toWire(depth: depth + 1, maxDepth: maxDepth);
-            if (e is Iterable) return e.map(encode).toList();
+            if (e is Iterable)
+              return e.map((e) => encode(e, depth + 1)).toList();
             if (e is Map)
               return e.map((key, value) {
                 if (key is! String)
@@ -770,7 +791,7 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
                     "key",
                     "Unsupported wire map key type",
                   );
-                return MapEntry(key, encode(value));
+                return MapEntry(key, encode(value, depth + 1));
               });
             throw ArgumentError.value(
               e,
@@ -779,7 +800,7 @@ final class AsyncSliceFailed<T> extends AsyncSlice<T>
             );
           }
 
-          return encode(v);
+          return encode(v, depth);
         })(plain);
       })();
     }
@@ -810,7 +831,9 @@ final class _AsyncSliceFailedCopyWith<T>
 }
 
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
@@ -833,7 +856,9 @@ List<FieldViolation> _boundaryPrefix(
 }
 
 T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
-  if (value is T) return value;
+  if (value is T) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
@@ -849,7 +874,9 @@ Map<String, Object?>? _boundaryObject(
   String path,
   List<FieldViolation> violations,
 ) {
-  if (value is Map<String, Object?>) return value;
+  if (value is Map<String, Object?>) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,

@@ -353,6 +353,13 @@
   `store.cas.unsupported`; a throwing predicate or `next` answers
   `store.cas.invalid`. A backend with no conditional write must still answer
   the documented `Result`, never throw.
+- **`AsyncSliceWire.toWireWith` is retired (#367).** The generated
+  `AsyncSlice.toWire(...)` now encodes the nested `failure` field through its
+  wire codec (arrrrny/zorphy#1115, released in zorphy 3.9.2), so a failed
+  slice's generated encode is decodable by `asyncSliceFromWire` and the
+  hand-written codec-aware extension duplicated the generated wire contract.
+  A `ZfaCodec` is now decode-side only (`asyncSliceFromWire`); for a `T` whose
+  wire form is a map, `toWire(encodeT: ...)` still takes the element encoder.
 
 ## 8.0.0-dev.23
 
