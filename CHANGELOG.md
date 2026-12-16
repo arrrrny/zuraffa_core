@@ -360,6 +360,10 @@
   hand-written codec-aware extension duplicated the generated wire contract.
   A `ZfaCodec` is now decode-side only (`asyncSliceFromWire`); for a `T` whose
   wire form is a map, `toWire(encodeT: ...)` still takes the element encoder.
+  The 3.9.3 regeneration that landed this also changes consumer-visible wire
+  shapes: `Duration` fields encode as integer microseconds and `Uri` fields as
+  strings, and several public signatures move from
+  `ZorphyEntityBase<dynamic>` to `ZorphyEntityBase<Object?>`.
 
 ## 8.0.0-dev.23
 
