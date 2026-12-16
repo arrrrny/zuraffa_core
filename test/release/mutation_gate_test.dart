@@ -191,7 +191,7 @@ void main() {
       setUpRepo(mode: 'test-only', writeReport: false);
       final (code, out) = gate(['--base', 'HEAD~1', '--head', 'HEAD']);
       expect(code, 0, reason: out);
-      expect(out, contains('touches no file in the mutation scope'));
+      expect(out, contains('SKIPPED: diff touches no scoped files'));
     });
 
     test('--require-report removes the exemption', () {
