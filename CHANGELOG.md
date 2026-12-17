@@ -1,3 +1,8 @@
+## 8.0.0-dev.46
+
+### Added
+- **`ZfaSignal.dispose()` (#390).** An owned signal can release its island explicitly instead of relying on the leak check alone; the chore scoping and its leak proof were hardened in review (#391).
+
 ## 8.0.0-dev.45
 
 ### Changed
