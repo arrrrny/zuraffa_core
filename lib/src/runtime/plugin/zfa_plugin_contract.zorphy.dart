@@ -43,6 +43,9 @@ final class ZfaPluginContract
 
   static const ZfaPluginContractLenses lenses = ZfaPluginContractLenses();
 
+  static const ZorphyValueDescriptor<ZfaPluginContract> descriptor =
+      _ZfaPluginContractDescriptor._();
+
   static const String pluginApiVersionPointer = '/pluginApiVersion';
 
   static const String protocolPointer = '/protocol';
@@ -666,4 +669,71 @@ abstract final class ZfaPluginContractFields {
     ZfaPluginContract root,
     List<String> value,
   ) => root.copyWith(capabilities: value);
+}
+
+/// The reflection-free value descriptor for [ZfaPluginContract] (arrrrny/zorphy#1167).
+final class _ZfaPluginContractDescriptor
+    implements ZorphyValueDescriptor<ZfaPluginContract> {
+  const _ZfaPluginContractDescriptor._();
+
+  String get typeName {
+    return 'ZfaPluginContract';
+  }
+
+  List<Field<ZfaPluginContract, Object?>> get fields {
+    return [
+      Field<ZfaPluginContract, Object?>(
+        'pluginApiVersion',
+        (entity) => entity.pluginApiVersion,
+        (entity, value) => entity.copyWith(pluginApiVersion: value as int),
+      ),
+      Field<ZfaPluginContract, Object?>(
+        'protocol',
+        (entity) => entity.protocol,
+        (entity, value) => entity.copyWith(protocol: value as String),
+      ),
+      Field<ZfaPluginContract, Object?>(
+        'transport',
+        (entity) => entity.transport,
+        (entity, value) => entity.copyWith(transport: value as String),
+      ),
+      Field<ZfaPluginContract, Object?>(
+        'configKey',
+        (entity) => entity.configKey,
+        (entity, value) => entity.copyWith(configKey: value as String),
+      ),
+      Field<ZfaPluginContract, Object?>(
+        'generatedFileSpecType',
+        (entity) => entity.generatedFileSpecType,
+        (entity, value) =>
+            entity.copyWith(generatedFileSpecType: value as String),
+      ),
+      Field<ZfaPluginContract, Object?>(
+        'capabilities',
+        (entity) => entity.capabilities,
+        (entity, value) => entity.copyWith(capabilities: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaPluginContract entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaPluginContract> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaPluginContract.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaPluginContract, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

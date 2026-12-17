@@ -4854,6 +4854,9 @@ final class InterruptedFailure extends AppFailure
 
   static const InterruptedFailureLenses lenses = InterruptedFailureLenses();
 
+  static const ZorphyValueDescriptor<InterruptedFailure> descriptor =
+      _InterruptedFailureDescriptor._();
+
   static const String messagePointer = '/message';
 
   static const String traceIdPointer = '/traceId';
@@ -8043,6 +8046,73 @@ abstract final class InterruptedFailureFields {
     InterruptedFailure root,
     Map<String, Object?>? value,
   ) => root.copyWith(partialOutput: value);
+}
+
+/// The reflection-free value descriptor for [InterruptedFailure] (arrrrny/zorphy#1167).
+final class _InterruptedFailureDescriptor
+    implements ZorphyValueDescriptor<InterruptedFailure> {
+  const _InterruptedFailureDescriptor._();
+
+  String get typeName {
+    return 'InterruptedFailure';
+  }
+
+  List<Field<InterruptedFailure, Object?>> get fields {
+    return [
+      Field<InterruptedFailure, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      Field<InterruptedFailure, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+      Field<InterruptedFailure, Object?>(
+        'isRetryable',
+        (entity) => entity.isRetryable,
+        (entity, value) => entity.copyWith(isRetryable: value as bool),
+      ),
+      Field<InterruptedFailure, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String?),
+      ),
+      Field<InterruptedFailure, Object?>(
+        'requestId',
+        (entity) => entity.requestId,
+        (entity, value) => entity.copyWith(requestId: value as String?),
+      ),
+      Field<InterruptedFailure, Object?>(
+        'partialOutput',
+        (entity) => entity.partialOutput,
+        (entity, value) =>
+            entity.copyWith(partialOutput: value as Map<String, Object?>?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(InterruptedFailure entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<InterruptedFailure> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return InterruptedFailure.fromWire(raw, mode: mode);
+  }
+
+  Field<InterruptedFailure, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
 
 extension AppFailureWhenE on AppFailure {

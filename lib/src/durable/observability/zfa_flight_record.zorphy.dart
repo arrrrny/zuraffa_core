@@ -56,6 +56,9 @@ final class ZfaFlightRecord
 
   static const ZfaFlightRecordLenses lenses = ZfaFlightRecordLenses();
 
+  static const ZorphyValueDescriptor<ZfaFlightRecord> descriptor =
+      _ZfaFlightRecordDescriptor._();
+
   static const String sequencePointer = '/sequence';
 
   static const String kindPointer = '/kind';
@@ -679,4 +682,75 @@ abstract final class ZfaFlightRecordFields {
     ZfaFlightRecord root,
     Map<String, Object?> value,
   ) => root.copyWith(data: value);
+}
+
+/// The reflection-free value descriptor for [ZfaFlightRecord] (arrrrny/zorphy#1167).
+final class _ZfaFlightRecordDescriptor
+    implements ZorphyValueDescriptor<ZfaFlightRecord> {
+  const _ZfaFlightRecordDescriptor._();
+
+  String get typeName {
+    return 'ZfaFlightRecord';
+  }
+
+  List<Field<ZfaFlightRecord, Object?>> get fields {
+    return [
+      Field<ZfaFlightRecord, Object?>(
+        'sequence',
+        (entity) => entity.sequence,
+        (entity, value) => entity.copyWith(sequence: value as int),
+      ),
+      Field<ZfaFlightRecord, Object?>(
+        'kind',
+        (entity) => entity.kind,
+        (entity, value) => entity.copyWith(kind: value as ZfaFlightRecordKind),
+      ),
+      Field<ZfaFlightRecord, Object?>(
+        'timestamp',
+        (entity) => entity.timestamp,
+        (entity, value) => entity.copyWith(timestamp: value as DateTime),
+      ),
+      Field<ZfaFlightRecord, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String),
+      ),
+      Field<ZfaFlightRecord, Object?>(
+        'spanId',
+        (entity) => entity.spanId,
+        (entity, value) => entity.copyWith(spanId: value as String?),
+      ),
+      Field<ZfaFlightRecord, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<ZfaFlightRecord, Object?>(
+        'data',
+        (entity) => entity.data,
+        (entity, value) => entity.copyWith(data: value as Map<String, Object?>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFlightRecord entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFlightRecord> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFlightRecord.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFlightRecord, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

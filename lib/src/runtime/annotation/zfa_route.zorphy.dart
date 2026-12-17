@@ -39,6 +39,9 @@ final class ZfaRoute implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const ZfaRouteLenses lenses = ZfaRouteLenses();
 
+  static const ZorphyValueDescriptor<ZfaRoute> descriptor =
+      _ZfaRouteDescriptor._();
+
   static const String pathPointer = '/path';
 
   static const String namePointer = '/name';
@@ -419,4 +422,54 @@ abstract final class ZfaRouteFields {
 
   static ZfaRoute _setMiddleware(ZfaRoute root, List<Type> value) =>
       root.copyWith(middleware: value);
+}
+
+/// The reflection-free value descriptor for [ZfaRoute] (arrrrny/zorphy#1167).
+final class _ZfaRouteDescriptor implements ZorphyValueDescriptor<ZfaRoute> {
+  const _ZfaRouteDescriptor._();
+
+  String get typeName {
+    return 'ZfaRoute';
+  }
+
+  List<Field<ZfaRoute, Object?>> get fields {
+    return [
+      Field<ZfaRoute, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<ZfaRoute, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String?),
+      ),
+      Field<ZfaRoute, Object?>(
+        'middleware',
+        (entity) => entity.middleware,
+        (entity, value) => entity.copyWith(middleware: value as List<Type>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaRoute entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaRoute> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaRoute.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaRoute, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

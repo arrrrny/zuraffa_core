@@ -65,6 +65,9 @@ final class ZfaOutboxEntry
 
   static const ZfaOutboxEntryLenses lenses = ZfaOutboxEntryLenses();
 
+  static const ZorphyValueDescriptor<ZfaOutboxEntry> descriptor =
+      _ZfaOutboxEntryDescriptor._();
+
   static const String entryIdPointer = '/entryId';
 
   static const String entityTypePointer = '/entityType';
@@ -823,4 +826,87 @@ abstract final class ZfaOutboxEntryFields {
 
   static ZfaOutboxEntry _setLastError(ZfaOutboxEntry root, String? value) =>
       root.copyWith(lastError: value);
+}
+
+/// The reflection-free value descriptor for [ZfaOutboxEntry] (arrrrny/zorphy#1167).
+final class _ZfaOutboxEntryDescriptor
+    implements ZorphyValueDescriptor<ZfaOutboxEntry> {
+  const _ZfaOutboxEntryDescriptor._();
+
+  String get typeName {
+    return 'ZfaOutboxEntry';
+  }
+
+  List<Field<ZfaOutboxEntry, Object?>> get fields {
+    return [
+      Field<ZfaOutboxEntry, Object?>(
+        'entryId',
+        (entity) => entity.entryId,
+        (entity, value) => entity.copyWith(entryId: value as String),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'entityType',
+        (entity) => entity.entityType,
+        (entity, value) => entity.copyWith(entityType: value as String),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'entityKeyWire',
+        (entity) => entity.entityKeyWire,
+        (entity, value) =>
+            entity.copyWith(entityKeyWire: value as Map<String, Object?>),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'requestId',
+        (entity) => entity.requestId,
+        (entity, value) => entity.copyWith(requestId: value as String),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'patchWire',
+        (entity) => entity.patchWire,
+        (entity, value) =>
+            entity.copyWith(patchWire: value as Map<String, Object?>),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'createdAtMillis',
+        (entity) => entity.createdAtMillis,
+        (entity, value) => entity.copyWith(createdAtMillis: value as int),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'attemptCount',
+        (entity) => entity.attemptCount,
+        (entity, value) => entity.copyWith(attemptCount: value as int),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'nextRetryAtMillis',
+        (entity) => entity.nextRetryAtMillis,
+        (entity, value) => entity.copyWith(nextRetryAtMillis: value as int?),
+      ),
+      Field<ZfaOutboxEntry, Object?>(
+        'lastError',
+        (entity) => entity.lastError,
+        (entity, value) => entity.copyWith(lastError: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaOutboxEntry entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaOutboxEntry> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaOutboxEntry.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaOutboxEntry, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

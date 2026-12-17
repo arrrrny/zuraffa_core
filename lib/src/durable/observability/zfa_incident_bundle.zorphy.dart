@@ -73,6 +73,9 @@ final class ZfaIncidentBundle
 
   static const ZfaIncidentBundleLenses lenses = ZfaIncidentBundleLenses();
 
+  static const ZorphyValueDescriptor<ZfaIncidentBundle> descriptor =
+      _ZfaIncidentBundleDescriptor._();
+
   static const String schemaVersionPointer = '/schemaVersion';
 
   static const String createdAtPointer = '/createdAt';
@@ -1040,4 +1043,98 @@ abstract final class ZfaIncidentBundleFields {
     ZfaIncidentBundle root,
     List<ZfaFlightRecord> value,
   ) => root.copyWith(records: value);
+}
+
+/// The reflection-free value descriptor for [ZfaIncidentBundle] (arrrrny/zorphy#1167).
+final class _ZfaIncidentBundleDescriptor
+    implements ZorphyValueDescriptor<ZfaIncidentBundle> {
+  const _ZfaIncidentBundleDescriptor._();
+
+  String get typeName {
+    return 'ZfaIncidentBundle';
+  }
+
+  List<Field<ZfaIncidentBundle, Object?>> get fields {
+    return [
+      Field<ZfaIncidentBundle, Object?>(
+        'schemaVersion',
+        (entity) => entity.schemaVersion,
+        (entity, value) => entity.copyWith(schemaVersion: value as String),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'createdAt',
+        (entity) => entity.createdAt,
+        (entity, value) => entity.copyWith(createdAt: value as DateTime),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'appVersion',
+        (entity) => entity.appVersion,
+        (entity, value) => entity.copyWith(appVersion: value as String),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'bootId',
+        (entity) => entity.bootId,
+        (entity, value) => entity.copyWith(bootId: value as String?),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'clockEpoch',
+        (entity) => entity.clockEpoch,
+        (entity, value) => entity.copyWith(clockEpoch: value as DateTime),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'connectivity',
+        (entity) => entity.connectivity,
+        (entity, value) => entity.copyWith(connectivity: value as String),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'marketContext',
+        (entity) => entity.marketContext,
+        (entity, value) =>
+            entity.copyWith(marketContext: value as ZfaMarketContext?),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'storeRevisions',
+        (entity) => entity.storeRevisions,
+        (entity, value) =>
+            entity.copyWith(storeRevisions: value as Map<String, String>),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'failure',
+        (entity) => entity.failure,
+        (entity, value) => entity.copyWith(failure: value as AppFailure?),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'droppedRecords',
+        (entity) => entity.droppedRecords,
+        (entity, value) => entity.copyWith(droppedRecords: value as int),
+      ),
+      Field<ZfaIncidentBundle, Object?>(
+        'records',
+        (entity) => entity.records,
+        (entity, value) =>
+            entity.copyWith(records: value as List<ZfaFlightRecord>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaIncidentBundle entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaIncidentBundle> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaIncidentBundle.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaIncidentBundle, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

@@ -47,6 +47,9 @@ final class ZfaIdempotencyRecord
 
   static const ZfaIdempotencyRecordLenses lenses = ZfaIdempotencyRecordLenses();
 
+  static const ZorphyValueDescriptor<ZfaIdempotencyRecord> descriptor =
+      _ZfaIdempotencyRecordDescriptor._();
+
   static const String requestIdPointer = '/requestId';
 
   static const String ownerIdPointer = '/ownerId';
@@ -790,4 +793,84 @@ abstract final class ZfaIdempotencyRecordFields {
     ZfaIdempotencyRecord root,
     int? value,
   ) => root.copyWith(completedAtMillis: value);
+}
+
+/// The reflection-free value descriptor for [ZfaIdempotencyRecord] (arrrrny/zorphy#1167).
+final class _ZfaIdempotencyRecordDescriptor
+    implements ZorphyValueDescriptor<ZfaIdempotencyRecord> {
+  const _ZfaIdempotencyRecordDescriptor._();
+
+  String get typeName {
+    return 'ZfaIdempotencyRecord';
+  }
+
+  List<Field<ZfaIdempotencyRecord, Object?>> get fields {
+    return [
+      Field<ZfaIdempotencyRecord, Object?>(
+        'requestId',
+        (entity) => entity.requestId,
+        (entity, value) => entity.copyWith(requestId: value as String),
+      ),
+      Field<ZfaIdempotencyRecord, Object?>(
+        'ownerId',
+        (entity) => entity.ownerId,
+        (entity, value) => entity.copyWith(ownerId: value as String),
+      ),
+      Field<ZfaIdempotencyRecord, Object?>(
+        'leaseExpiresAtMillis',
+        (entity) => entity.leaseExpiresAtMillis,
+        (entity, value) => entity.copyWith(leaseExpiresAtMillis: value as int),
+      ),
+      Field<ZfaIdempotencyRecord, Object?>(
+        'status',
+        (entity) => entity.status,
+        (entity, value) =>
+            entity.copyWith(status: value as ZfaIdempotencyStatus),
+      ),
+      Field<ZfaIdempotencyRecord, Object?>(
+        'replayPolicy',
+        (entity) => entity.replayPolicy,
+        (entity, value) =>
+            entity.copyWith(replayPolicy: value as ZfaReplayPolicy),
+      ),
+      Field<ZfaIdempotencyRecord, Object?>(
+        'wireOutput',
+        (entity) => entity.wireOutput,
+        (entity, value) =>
+            entity.copyWith(wireOutput: value as Map<String, Object?>?),
+      ),
+      Field<ZfaIdempotencyRecord, Object?>(
+        'partialOutput',
+        (entity) => entity.partialOutput,
+        (entity, value) =>
+            entity.copyWith(partialOutput: value as Map<String, Object?>?),
+      ),
+      Field<ZfaIdempotencyRecord, Object?>(
+        'completedAtMillis',
+        (entity) => entity.completedAtMillis,
+        (entity, value) => entity.copyWith(completedAtMillis: value as int?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaIdempotencyRecord entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaIdempotencyRecord> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaIdempotencyRecord.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaIdempotencyRecord, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

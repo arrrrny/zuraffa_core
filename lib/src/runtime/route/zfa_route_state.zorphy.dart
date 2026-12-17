@@ -69,6 +69,9 @@ final class ZfaRouteState
 
   static const ZfaRouteStateLenses lenses = ZfaRouteStateLenses();
 
+  static const ZorphyValueDescriptor<ZfaRouteState> descriptor =
+      _ZfaRouteStateDescriptor._();
+
   static const String locationPointer = '/location';
 
   static const String pathPointer = '/path';
@@ -892,4 +895,92 @@ abstract final class ZfaRouteStateFields {
 
   static ZfaRouteState _setSourceUri(ZfaRouteState root, String? value) =>
       root.copyWith(sourceUri: value);
+}
+
+/// The reflection-free value descriptor for [ZfaRouteState] (arrrrny/zorphy#1167).
+final class _ZfaRouteStateDescriptor
+    implements ZorphyValueDescriptor<ZfaRouteState> {
+  const _ZfaRouteStateDescriptor._();
+
+  String get typeName {
+    return 'ZfaRouteState';
+  }
+
+  List<Field<ZfaRouteState, Object?>> get fields {
+    return [
+      Field<ZfaRouteState, Object?>(
+        'location',
+        (entity) => entity.location,
+        (entity, value) => entity.copyWith(location: value as String),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'matchedLocation',
+        (entity) => entity.matchedLocation,
+        (entity, value) => entity.copyWith(matchedLocation: value as String),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'pathParameters',
+        (entity) => entity.pathParameters,
+        (entity, value) =>
+            entity.copyWith(pathParameters: value as Map<String, String>),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'queryParameters',
+        (entity) => entity.queryParameters,
+        (entity, value) =>
+            entity.copyWith(queryParameters: value as Map<String, String>),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'windowId',
+        (entity) => entity.windowId,
+        (entity, value) => entity.copyWith(windowId: value as String),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'tabId',
+        (entity) => entity.tabId,
+        (entity, value) => entity.copyWith(tabId: value as String?),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'profileId',
+        (entity) => entity.profileId,
+        (entity, value) => entity.copyWith(profileId: value as String?),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'ingress',
+        (entity) => entity.ingress,
+        (entity, value) => entity.copyWith(ingress: value as ZfaRouteIngress),
+      ),
+      Field<ZfaRouteState, Object?>(
+        'sourceUri',
+        (entity) => entity.sourceUri,
+        (entity, value) => entity.copyWith(sourceUri: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaRouteState entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaRouteState> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaRouteState.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaRouteState, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

@@ -43,6 +43,9 @@ final class ZfaWalRecord
 
   static const ZfaWalRecordLenses lenses = ZfaWalRecordLenses();
 
+  static const ZorphyValueDescriptor<ZfaWalRecord> descriptor =
+      _ZfaWalRecordDescriptor._();
+
   static const String sequencePointer = '/sequence';
 
   static const String intentNamePointer = '/intentName';
@@ -610,4 +613,71 @@ abstract final class ZfaWalRecordFields {
 
   static ZfaWalRecord _setStatus(ZfaWalRecord root, ZfaWalStatus value) =>
       root.copyWith(status: value);
+}
+
+/// The reflection-free value descriptor for [ZfaWalRecord] (arrrrny/zorphy#1167).
+final class _ZfaWalRecordDescriptor
+    implements ZorphyValueDescriptor<ZfaWalRecord> {
+  const _ZfaWalRecordDescriptor._();
+
+  String get typeName {
+    return 'ZfaWalRecord';
+  }
+
+  List<Field<ZfaWalRecord, Object?>> get fields {
+    return [
+      Field<ZfaWalRecord, Object?>(
+        'sequence',
+        (entity) => entity.sequence,
+        (entity, value) => entity.copyWith(sequence: value as int),
+      ),
+      Field<ZfaWalRecord, Object?>(
+        'intentName',
+        (entity) => entity.intentName,
+        (entity, value) => entity.copyWith(intentName: value as String),
+      ),
+      Field<ZfaWalRecord, Object?>(
+        'intentDigest',
+        (entity) => entity.intentDigest,
+        (entity, value) => entity.copyWith(intentDigest: value as String),
+      ),
+      Field<ZfaWalRecord, Object?>(
+        'wirePayload',
+        (entity) => entity.wirePayload,
+        (entity, value) =>
+            entity.copyWith(wirePayload: value as Map<String, Object?>),
+      ),
+      Field<ZfaWalRecord, Object?>(
+        'replaySafe',
+        (entity) => entity.replaySafe,
+        (entity, value) => entity.copyWith(replaySafe: value as bool),
+      ),
+      Field<ZfaWalRecord, Object?>(
+        'status',
+        (entity) => entity.status,
+        (entity, value) => entity.copyWith(status: value as ZfaWalStatus),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaWalRecord entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaWalRecord> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaWalRecord.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaWalRecord, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
