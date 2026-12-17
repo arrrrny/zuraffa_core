@@ -143,6 +143,10 @@ void main() {
         final report = await detector.verify(() async {
           collected = await _forceGc();
         });
+        expect(
+          owner,
+          isNotNull,
+        ); // the owner stays reachable through the verdict
         expect(signal.isOwnerAlive, isTrue); // the signal outlives the verdict
         expect(report.watchedCount, 1);
         expect(report.retained, isEmpty);
