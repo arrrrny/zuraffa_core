@@ -23,6 +23,20 @@ void _buildIsland(ZfaSignalLeakDetector detector) {
     ..watch(effect);
 }
 
+/// Builds an effect owned by a throwaway owner that subscribes to [signal],
+/// registers it with [detector], and returns — so neither the owner nor the
+/// effect is strongly referenced from the caller afterwards.
+void _subscribeAndForget(
+  ZfaSignalLeakDetector detector,
+  ZfaSignal<int> signal,
+) {
+  final Object owner = Object();
+  final effect = ZfaEffect(owner, () {
+    signal.value;
+  });
+  detector.watch(effect);
+}
+
 /// Real collection pressure: allocate until a probe weak reference clears,
 /// yielding between rounds. Returns whether a collection was actually observed.
 Future<bool> _forceGc() async {
@@ -86,6 +100,57 @@ void main() {
       expect(report.retained, containsAll(<int>[0, 2]));
       expect(report.retained, isNot(contains(1)));
     });
+
+    test(
+      'a disposed signal is reclaimed while its owner stays alive',
+      () async {
+        final detector = ZfaSignalLeakDetector();
+        final owner = Object();
+        // The effect stays alive (owned by `owner`) and holds a dependency edge
+        // on the signal until dispose reverse-detaches it.
+        final cell = <ZfaSignal<int>>[ZfaSignal<int>(owner, 2)];
+        final effect = ZfaEffect(owner, () {
+          cell.first.value;
+        });
+        detector.watch(cell.first);
+        cell.first.dispose();
+        cell.clear(); // the effect's closure no longer holds the signal
+        var collected = false;
+        final report = await detector.verify(() async {
+          collected = await _forceGc();
+        });
+        // Both stay reachable through the verdict: the owner is the point of
+        // the test, and the effect is the subscriber dispose must release.
+        expect(owner, isNotNull);
+        expect(effect.isDisposed, isFalse);
+        expect(report.watchedCount, 1);
+        expect(report.retained, isEmpty);
+        if (!collected) {
+          markTestSkipped('GC did not run — inconclusive, not a leak');
+        }
+      },
+    );
+
+    test(
+      'a disposed signal releases its subscribers while it stays alive',
+      () async {
+        final detector = ZfaSignalLeakDetector();
+        final owner = Object();
+        final signal = ZfaSignal<int>(owner, 1);
+        _subscribeAndForget(detector, signal);
+        signal.dispose();
+        var collected = false;
+        final report = await detector.verify(() async {
+          collected = await _forceGc();
+        });
+        expect(signal.isOwnerAlive, isTrue); // the signal outlives the verdict
+        expect(report.watchedCount, 1);
+        expect(report.retained, isEmpty);
+        if (!collected) {
+          markTestSkipped('GC did not run — inconclusive, not a leak');
+        }
+      },
+    );
 
     test('an explicitly unwatched node is not reported', () async {
       final detector = ZfaSignalLeakDetector();

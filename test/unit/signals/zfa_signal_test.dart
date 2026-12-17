@@ -58,6 +58,28 @@ void main() {
       expect(b.value, 100);
     });
 
+    test('dispose is idempotent', () {
+      final owner = Object();
+      final signal = ZfaSignal<int>(owner, 1);
+      signal.dispose();
+      signal.dispose();
+      expect(() => signal.value, throwsStateError);
+    });
+
+    test('reading value after dispose throws a StateError', () {
+      final owner = Object();
+      final signal = ZfaSignal<int>(owner, 1);
+      signal.dispose();
+      expect(() => signal.value, throwsStateError);
+    });
+
+    test('writing value after dispose throws a StateError', () {
+      final owner = Object();
+      final signal = ZfaSignal<int>(owner, 1);
+      signal.dispose();
+      expect(() => signal.value = 2, throwsStateError);
+    });
+
     test('a signal of one owner does not notify another owner\'s effect', () {
       final ownerA = Object();
       final ownerB = Object();

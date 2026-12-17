@@ -215,9 +215,15 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
   ZfaSignal(super.owner, T initial) : _value = initial;
 
   T _value;
+  bool _disposed = false;
 
   /// The current value. Reading it inside a tracked node subscribes the node.
+  ///
+  /// After [dispose] this throws a [StateError], matching [ZfaComputed].
   T get value {
+    if (_disposed) {
+      throw StateError('ZfaSignal has been disposed');
+    }
     _currentObserver?._addDependency(this);
     return _value;
   }
@@ -229,7 +235,12 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
   /// which never compares equal to itself, notifies subscribers on every write;
   /// value types that treat NaN as a stable value must normalize it before
   /// assignment.
+  ///
+  /// After [dispose] this throws a [StateError], matching [ZfaComputed].
   set value(T value) {
+    if (_disposed) {
+      throw StateError('ZfaSignal has been disposed');
+    }
     if (_value == value) return;
     _value = value;
     // The node whose run performs this write, if any: a subscriber that is
@@ -240,6 +251,25 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
     for (final subscriber in List<_Node>.of(_subscribers)) {
       subscriber._schedule(writer);
     }
+  }
+
+  /// Releases the signal: it drops every subscriber and detaches from its
+  /// owner's node list, so a disposed signal is not retained by a long-lived
+  /// owner and nothing subscribes to it again.
+  ///
+  /// Idempotent. Reading or writing [value] after disposal throws a
+  /// [StateError], matching [ZfaComputed].
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    // Reverse-detach: a dependent that read this signal still holds it in its
+    // `_dependencies`, so without this a long-lived effect keeps the disposed
+    // signal alive.
+    for (final subscriber in List<_Node>.of(_subscribers)) {
+      subscriber._dependencies.remove(this);
+    }
+    _subscribers.clear();
+    _detach();
   }
 }
 

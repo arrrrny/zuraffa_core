@@ -3063,6 +3063,7 @@ package:zuraffa_core/zuraffa_core.dart:
     new (constructor: ZfaSignal<T> Function(Object, T))
     value (getter: T)
     value= (setter: T)
+    dispose (method: void Function())
   ZfaSignalLeakDetector (class extends Object, final):
     new (constructor: ZfaSignalLeakDetector Function())
     watchedCount (getter: int)
