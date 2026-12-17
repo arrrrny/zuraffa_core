@@ -119,15 +119,19 @@ void main() {
         final report = await detector.verify(() async {
           collected = await _forceGc();
         });
+        // A GC hiccup is inconclusive, not a leak: check it before asserting,
+        // or the retained assertion turns the skip into a red test.
+        if (!collected) {
+          markTestSkipped('GC did not run — inconclusive, not a leak');
+          return;
+        }
         // Both stay reachable through the verdict: the owner is the point of
         // the test, and the effect is the subscriber dispose must release.
+        // The owner reference is a reachability anchor, not a claim.
         expect(owner, isNotNull);
         expect(effect.isDisposed, isFalse);
         expect(report.watchedCount, 1);
         expect(report.retained, isEmpty);
-        if (!collected) {
-          markTestSkipped('GC did not run — inconclusive, not a leak');
-        }
       },
     );
 
@@ -143,16 +147,18 @@ void main() {
         final report = await detector.verify(() async {
           collected = await _forceGc();
         });
-        expect(
-          owner,
-          isNotNull,
-        ); // the owner stays reachable through the verdict
+        // A GC hiccup is inconclusive, not a leak: check it before asserting,
+        // or the retained assertion turns the skip into a red test.
+        if (!collected) {
+          markTestSkipped('GC did not run — inconclusive, not a leak');
+          return;
+        }
+        // The owner reference is a reachability anchor, not a claim; the
+        // observable version of it is `isOwnerAlive` below.
+        expect(owner, isNotNull);
         expect(signal.isOwnerAlive, isTrue); // the signal outlives the verdict
         expect(report.watchedCount, 1);
         expect(report.retained, isEmpty);
-        if (!collected) {
-          markTestSkipped('GC did not run — inconclusive, not a leak');
-        }
       },
     );
 

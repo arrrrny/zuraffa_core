@@ -80,6 +80,28 @@ void main() {
       expect(() => signal.value = 2, throwsStateError);
     });
 
+    test('disposing inside an open batch after a write surfaces on drain', () {
+      final owner = Object();
+      final signal = ZfaSignal<int>(owner, 1);
+      var runs = 0;
+      final effect = ZfaEffect(owner, () {
+        runs++;
+        signal.value;
+      });
+      expect(runs, 1);
+
+      // Documented limitation: the write queues the subscriber and dispose
+      // cannot recall it, so the drain-time run reads the disposed signal.
+      expect(
+        () => zfaBatch(() {
+          signal.value = 2;
+          signal.dispose();
+        }),
+        throwsStateError,
+      );
+      effect.dispose();
+    });
+
     test('a signal of one owner does not notify another owner\'s effect', () {
       final ownerA = Object();
       final ownerB = Object();

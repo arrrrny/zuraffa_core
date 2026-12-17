@@ -259,6 +259,11 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
   ///
   /// Idempotent. Reading or writing [value] after disposal throws a
   /// [StateError], matching [ZfaComputed].
+  ///
+  /// Dispose outside an open [zfaBatch], or dispose the subscribers too: a
+  /// write earlier in the same batch has already queued them, and disposal
+  /// cannot recall that, so their drain-time run reads [value] and throws the
+  /// same [StateError].
   void dispose() {
     if (_disposed) return;
     _disposed = true;
