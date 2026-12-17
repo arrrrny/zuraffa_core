@@ -38,6 +38,9 @@ final class ZfaFuzzCase implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const ZfaFuzzCaseLenses lenses = ZfaFuzzCaseLenses();
 
+  static const ZorphyValueDescriptor<ZfaFuzzCase> descriptor =
+      _ZfaFuzzCaseDescriptor._();
+
   static const String idPointer = '/id';
 
   static const String pointerPointer = '/pointer';
@@ -344,6 +347,9 @@ final class ZfaFuzzOutcome
 
   static const ZfaFuzzOutcomeLenses lenses = ZfaFuzzOutcomeLenses();
 
+  static const ZorphyValueDescriptor<ZfaFuzzOutcome> descriptor =
+      _ZfaFuzzOutcomeDescriptor._();
+
   static const String probePointer = '/probe';
 
   static const String refusedPointer = '/refused';
@@ -583,6 +589,9 @@ final class ZfaFuzzRejection
 
   static const ZfaFuzzRejectionLenses lenses = ZfaFuzzRejectionLenses();
 
+  static const ZorphyValueDescriptor<ZfaFuzzRejection> descriptor =
+      _ZfaFuzzRejectionDescriptor._();
+
   static const String indexPointer = '/index';
 
   static const String reasonPointer = '/reason';
@@ -799,6 +808,9 @@ final class ZfaFuzzReport
   final int corpusSize;
 
   static const ZfaFuzzReportLenses lenses = ZfaFuzzReportLenses();
+
+  static const ZorphyValueDescriptor<ZfaFuzzReport> descriptor =
+      _ZfaFuzzReportDescriptor._();
 
   static const String rowsPointer = '/rows';
 
@@ -1567,4 +1579,209 @@ abstract final class ZfaFuzzReportFields {
 
   static ZfaFuzzReport _setCorpusSize(ZfaFuzzReport root, int value) =>
       root.copyWith(corpusSize: value);
+}
+
+/// The reflection-free value descriptor for [ZfaFuzzCase] (arrrrny/zorphy#1167).
+final class _ZfaFuzzCaseDescriptor
+    implements ZorphyValueDescriptor<ZfaFuzzCase> {
+  const _ZfaFuzzCaseDescriptor._();
+
+  String get typeName {
+    return 'ZfaFuzzCase';
+  }
+
+  List<Field<ZfaFuzzCase, Object?>> get fields {
+    return [
+      Field<ZfaFuzzCase, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<ZfaFuzzCase, Object?>(
+        'pointer',
+        (entity) => entity.pointer,
+        (entity, value) => entity.copyWith(pointer: value as String),
+      ),
+      Field<ZfaFuzzCase, Object?>(
+        'category',
+        (entity) => entity.category,
+        (entity, value) => entity.copyWith(category: value as String),
+      ),
+      Field<ZfaFuzzCase, Object?>(
+        'wire',
+        (entity) => entity.wire,
+        (entity, value) => entity.copyWith(wire: value as Map<String, Object?>),
+      ),
+      Field<ZfaFuzzCase, Object?>(
+        'corpusIndex',
+        (entity) => entity.corpusIndex,
+        (entity, value) => entity.copyWith(corpusIndex: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFuzzCase entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFuzzCase> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFuzzCase.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFuzzCase, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaFuzzOutcome] (arrrrny/zorphy#1167).
+final class _ZfaFuzzOutcomeDescriptor
+    implements ZorphyValueDescriptor<ZfaFuzzOutcome> {
+  const _ZfaFuzzOutcomeDescriptor._();
+
+  String get typeName {
+    return 'ZfaFuzzOutcome';
+  }
+
+  List<Field<ZfaFuzzOutcome, Object?>> get fields {
+    return [
+      Field<ZfaFuzzOutcome, Object?>(
+        'probe',
+        (entity) => entity.probe,
+        (entity, value) => entity.copyWith(probe: value as ZfaFuzzCase),
+      ),
+      Field<ZfaFuzzOutcome, Object?>(
+        'refused',
+        (entity) => entity.refused,
+        (entity, value) => entity.copyWith(refused: value as bool),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFuzzOutcome entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFuzzOutcome> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFuzzOutcome.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFuzzOutcome, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaFuzzRejection] (arrrrny/zorphy#1167).
+final class _ZfaFuzzRejectionDescriptor
+    implements ZorphyValueDescriptor<ZfaFuzzRejection> {
+  const _ZfaFuzzRejectionDescriptor._();
+
+  String get typeName {
+    return 'ZfaFuzzRejection';
+  }
+
+  List<Field<ZfaFuzzRejection, Object?>> get fields {
+    return [
+      Field<ZfaFuzzRejection, Object?>(
+        'index',
+        (entity) => entity.index,
+        (entity, value) => entity.copyWith(index: value as int),
+      ),
+      Field<ZfaFuzzRejection, Object?>(
+        'reason',
+        (entity) => entity.reason,
+        (entity, value) => entity.copyWith(reason: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFuzzRejection entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFuzzRejection> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFuzzRejection.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFuzzRejection, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaFuzzReport] (arrrrny/zorphy#1167).
+final class _ZfaFuzzReportDescriptor
+    implements ZorphyValueDescriptor<ZfaFuzzReport> {
+  const _ZfaFuzzReportDescriptor._();
+
+  String get typeName {
+    return 'ZfaFuzzReport';
+  }
+
+  List<Field<ZfaFuzzReport, Object?>> get fields {
+    return [
+      Field<ZfaFuzzReport, Object?>(
+        'rows',
+        (entity) => entity.rows,
+        (entity, value) => entity.copyWith(rows: value as List<ZfaFuzzOutcome>),
+      ),
+      Field<ZfaFuzzReport, Object?>(
+        'rejected',
+        (entity) => entity.rejected,
+        (entity, value) =>
+            entity.copyWith(rejected: value as List<ZfaFuzzRejection>),
+      ),
+      Field<ZfaFuzzReport, Object?>(
+        'corpusSize',
+        (entity) => entity.corpusSize,
+        (entity, value) => entity.copyWith(corpusSize: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFuzzReport entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFuzzReport> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFuzzReport.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFuzzReport, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

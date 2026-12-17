@@ -37,6 +37,9 @@ final class ZfaProofSuiteReport
 
   static const ZfaProofSuiteReportLenses lenses = ZfaProofSuiteReportLenses();
 
+  static const ZorphyValueDescriptor<ZfaProofSuiteReport> descriptor =
+      _ZfaProofSuiteReportDescriptor._();
+
   static const String flowsPointer = '/flows';
 
   static const String totalMutantsPointer = '/totalMutants';
@@ -532,4 +535,60 @@ abstract final class ZfaProofSuiteReportFields {
     ZfaProofSuiteReport root,
     List<String> value,
   ) => root.copyWith(emptyFlows: value);
+}
+
+/// The reflection-free value descriptor for [ZfaProofSuiteReport] (arrrrny/zorphy#1167).
+final class _ZfaProofSuiteReportDescriptor
+    implements ZorphyValueDescriptor<ZfaProofSuiteReport> {
+  const _ZfaProofSuiteReportDescriptor._();
+
+  String get typeName {
+    return 'ZfaProofSuiteReport';
+  }
+
+  List<Field<ZfaProofSuiteReport, Object?>> get fields {
+    return [
+      Field<ZfaProofSuiteReport, Object?>(
+        'flows',
+        (entity) => entity.flows,
+        (entity, value) => entity.copyWith(flows: value as List<String>),
+      ),
+      Field<ZfaProofSuiteReport, Object?>(
+        'totalMutants',
+        (entity) => entity.totalMutants,
+        (entity, value) => entity.copyWith(totalMutants: value as int),
+      ),
+      Field<ZfaProofSuiteReport, Object?>(
+        'survivingIds',
+        (entity) => entity.survivingIds,
+        (entity, value) => entity.copyWith(survivingIds: value as List<String>),
+      ),
+      Field<ZfaProofSuiteReport, Object?>(
+        'emptyFlows',
+        (entity) => entity.emptyFlows,
+        (entity, value) => entity.copyWith(emptyFlows: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaProofSuiteReport entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaProofSuiteReport> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaProofSuiteReport.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaProofSuiteReport, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

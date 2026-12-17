@@ -31,6 +31,9 @@ final class ZfaMutantRow
 
   static const ZfaMutantRowLenses lenses = ZfaMutantRowLenses();
 
+  static const ZorphyValueDescriptor<ZfaMutantRow> descriptor =
+      _ZfaMutantRowDescriptor._();
+
   static const String idPointer = '/id';
 
   static const String descriptionPointer = '/description';
@@ -256,6 +259,9 @@ final class ZfaProofReport
   final List<ZfaMutantRow> mutants;
 
   static const ZfaProofReportLenses lenses = ZfaProofReportLenses();
+
+  static const ZorphyValueDescriptor<ZfaProofReport> descriptor =
+      _ZfaProofReportDescriptor._();
 
   static const String mutantsPointer = '/mutants';
 
@@ -685,4 +691,97 @@ abstract final class ZfaProofReportFields {
     ZfaProofReport root,
     List<ZfaMutantRow> value,
   ) => root.copyWith(mutants: value);
+}
+
+/// The reflection-free value descriptor for [ZfaMutantRow] (arrrrny/zorphy#1167).
+final class _ZfaMutantRowDescriptor
+    implements ZorphyValueDescriptor<ZfaMutantRow> {
+  const _ZfaMutantRowDescriptor._();
+
+  String get typeName {
+    return 'ZfaMutantRow';
+  }
+
+  List<Field<ZfaMutantRow, Object?>> get fields {
+    return [
+      Field<ZfaMutantRow, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<ZfaMutantRow, Object?>(
+        'description',
+        (entity) => entity.description,
+        (entity, value) => entity.copyWith(description: value as String),
+      ),
+      Field<ZfaMutantRow, Object?>(
+        'killed',
+        (entity) => entity.killed,
+        (entity, value) => entity.copyWith(killed: value as bool),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaMutantRow entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaMutantRow> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaMutantRow.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaMutantRow, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaProofReport] (arrrrny/zorphy#1167).
+final class _ZfaProofReportDescriptor
+    implements ZorphyValueDescriptor<ZfaProofReport> {
+  const _ZfaProofReportDescriptor._();
+
+  String get typeName {
+    return 'ZfaProofReport';
+  }
+
+  List<Field<ZfaProofReport, Object?>> get fields {
+    return [
+      Field<ZfaProofReport, Object?>(
+        'mutants',
+        (entity) => entity.mutants,
+        (entity, value) =>
+            entity.copyWith(mutants: value as List<ZfaMutantRow>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaProofReport entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaProofReport> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaProofReport.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaProofReport, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

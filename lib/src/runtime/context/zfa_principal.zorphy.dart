@@ -31,6 +31,9 @@ final class ZfaPrincipal
 
   static const ZfaPrincipalLenses lenses = ZfaPrincipalLenses();
 
+  static const ZorphyValueDescriptor<ZfaPrincipal> descriptor =
+      _ZfaPrincipalDescriptor._();
+
   static const String idPointer = '/id';
 
   static const String kindPointer = '/kind';
@@ -414,4 +417,55 @@ abstract final class ZfaPrincipalFields {
 
   static ZfaPrincipal _setScopes(ZfaPrincipal root, List<String> value) =>
       root.copyWith(scopes: value);
+}
+
+/// The reflection-free value descriptor for [ZfaPrincipal] (arrrrny/zorphy#1167).
+final class _ZfaPrincipalDescriptor
+    implements ZorphyValueDescriptor<ZfaPrincipal> {
+  const _ZfaPrincipalDescriptor._();
+
+  String get typeName {
+    return 'ZfaPrincipal';
+  }
+
+  List<Field<ZfaPrincipal, Object?>> get fields {
+    return [
+      Field<ZfaPrincipal, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<ZfaPrincipal, Object?>(
+        'kind',
+        (entity) => entity.kind,
+        (entity, value) => entity.copyWith(kind: value as ZfaPrincipalKind),
+      ),
+      Field<ZfaPrincipal, Object?>(
+        'scopes',
+        (entity) => entity.scopes,
+        (entity, value) => entity.copyWith(scopes: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaPrincipal entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaPrincipal> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaPrincipal.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaPrincipal, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

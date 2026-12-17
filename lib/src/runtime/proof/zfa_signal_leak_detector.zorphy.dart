@@ -24,6 +24,9 @@ final class ZfaLeakReport
 
   static const ZfaLeakReportLenses lenses = ZfaLeakReportLenses();
 
+  static const ZorphyValueDescriptor<ZfaLeakReport> descriptor =
+      _ZfaLeakReportDescriptor._();
+
   static const String watchedCountPointer = '/watchedCount';
 
   static const String retainedPointer = '/retained';
@@ -349,4 +352,50 @@ abstract final class ZfaLeakReportFields {
 
   static ZfaLeakReport _setRetained(ZfaLeakReport root, List<int> value) =>
       root.copyWith(retained: value);
+}
+
+/// The reflection-free value descriptor for [ZfaLeakReport] (arrrrny/zorphy#1167).
+final class _ZfaLeakReportDescriptor
+    implements ZorphyValueDescriptor<ZfaLeakReport> {
+  const _ZfaLeakReportDescriptor._();
+
+  String get typeName {
+    return 'ZfaLeakReport';
+  }
+
+  List<Field<ZfaLeakReport, Object?>> get fields {
+    return [
+      Field<ZfaLeakReport, Object?>(
+        'watchedCount',
+        (entity) => entity.watchedCount,
+        (entity, value) => entity.copyWith(watchedCount: value as int),
+      ),
+      Field<ZfaLeakReport, Object?>(
+        'retained',
+        (entity) => entity.retained,
+        (entity, value) => entity.copyWith(retained: value as List<int>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaLeakReport entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaLeakReport> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaLeakReport.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaLeakReport, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

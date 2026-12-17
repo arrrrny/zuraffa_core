@@ -35,6 +35,9 @@ final class ZfaPoolStats
 
   static const ZfaPoolStatsLenses lenses = ZfaPoolStatsLenses();
 
+  static const ZorphyValueDescriptor<ZfaPoolStats> descriptor =
+      _ZfaPoolStatsDescriptor._();
+
   static const String allocatedPointer = '/allocated';
 
   static const String availablePointer = '/available';
@@ -432,4 +435,60 @@ abstract final class ZfaPoolStatsFields {
 
   static ZfaPoolStats _setMaxAllocated(ZfaPoolStats root, int value) =>
       root.copyWith(maxAllocated: value);
+}
+
+/// The reflection-free value descriptor for [ZfaPoolStats] (arrrrny/zorphy#1167).
+final class _ZfaPoolStatsDescriptor
+    implements ZorphyValueDescriptor<ZfaPoolStats> {
+  const _ZfaPoolStatsDescriptor._();
+
+  String get typeName {
+    return 'ZfaPoolStats';
+  }
+
+  List<Field<ZfaPoolStats, Object?>> get fields {
+    return [
+      Field<ZfaPoolStats, Object?>(
+        'allocated',
+        (entity) => entity.allocated,
+        (entity, value) => entity.copyWith(allocated: value as int),
+      ),
+      Field<ZfaPoolStats, Object?>(
+        'available',
+        (entity) => entity.available,
+        (entity, value) => entity.copyWith(available: value as int),
+      ),
+      Field<ZfaPoolStats, Object?>(
+        'queued',
+        (entity) => entity.queued,
+        (entity, value) => entity.copyWith(queued: value as int),
+      ),
+      Field<ZfaPoolStats, Object?>(
+        'maxAllocated',
+        (entity) => entity.maxAllocated,
+        (entity, value) => entity.copyWith(maxAllocated: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaPoolStats entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaPoolStats> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaPoolStats.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaPoolStats, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

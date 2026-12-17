@@ -58,6 +58,9 @@ final class ZfaAppVersionPolicy
 
   static const ZfaAppVersionPolicyLenses lenses = ZfaAppVersionPolicyLenses();
 
+  static const ZorphyValueDescriptor<ZfaAppVersionPolicy> descriptor =
+      _ZfaAppVersionPolicyDescriptor._();
+
   static const String minimumSupportedVersionPointer =
       '/minimumSupportedVersion';
 
@@ -943,4 +946,91 @@ abstract final class ZfaAppVersionPolicyFields {
     ZfaAppVersionPolicy root,
     String value,
   ) => root.copyWith(maintenanceMessageKey: value);
+}
+
+/// The reflection-free value descriptor for [ZfaAppVersionPolicy] (arrrrny/zorphy#1167).
+final class _ZfaAppVersionPolicyDescriptor
+    implements ZorphyValueDescriptor<ZfaAppVersionPolicy> {
+  const _ZfaAppVersionPolicyDescriptor._();
+
+  String get typeName {
+    return 'ZfaAppVersionPolicy';
+  }
+
+  List<Field<ZfaAppVersionPolicy, Object?>> get fields {
+    return [
+      Field<ZfaAppVersionPolicy, Object?>(
+        'minimumSupportedVersion',
+        (entity) => entity.minimumSupportedVersion,
+        (entity, value) =>
+            entity.copyWith(minimumSupportedVersion: value as String),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'latestVersion',
+        (entity) => entity.latestVersion,
+        (entity, value) => entity.copyWith(latestVersion: value as String),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'storeUrl',
+        (entity) => entity.storeUrl,
+        (entity, value) => entity.copyWith(storeUrl: value as String),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'storeUrlsByCountry',
+        (entity) => entity.storeUrlsByCountry,
+        (entity, value) =>
+            entity.copyWith(storeUrlsByCountry: value as Map<String, String>),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'maintenance',
+        (entity) => entity.maintenance,
+        (entity, value) => entity.copyWith(maintenance: value as bool),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'maintenanceCountries',
+        (entity) => entity.maintenanceCountries,
+        (entity, value) =>
+            entity.copyWith(maintenanceCountries: value as List<String>),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'softUpgradeMessageKey',
+        (entity) => entity.softUpgradeMessageKey,
+        (entity, value) =>
+            entity.copyWith(softUpgradeMessageKey: value as String),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'forceUpgradeMessageKey',
+        (entity) => entity.forceUpgradeMessageKey,
+        (entity, value) =>
+            entity.copyWith(forceUpgradeMessageKey: value as String),
+      ),
+      Field<ZfaAppVersionPolicy, Object?>(
+        'maintenanceMessageKey',
+        (entity) => entity.maintenanceMessageKey,
+        (entity, value) =>
+            entity.copyWith(maintenanceMessageKey: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaAppVersionPolicy entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaAppVersionPolicy> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaAppVersionPolicy.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaAppVersionPolicy, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

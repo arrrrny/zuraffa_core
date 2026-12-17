@@ -73,6 +73,9 @@ final class TelemetryRecord
 
   static const TelemetryRecordLenses lenses = TelemetryRecordLenses();
 
+  static const ZorphyValueDescriptor<TelemetryRecord> descriptor =
+      _TelemetryRecordDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String timestampPointer = '/timestamp';
@@ -1011,4 +1014,98 @@ abstract final class TelemetryRecordFields {
     TelemetryRecord root,
     TelemetrySignalKind value,
   ) => root.copyWith(kind: value);
+}
+
+/// The reflection-free value descriptor for [TelemetryRecord] (arrrrny/zorphy#1167).
+final class _TelemetryRecordDescriptor
+    implements ZorphyValueDescriptor<TelemetryRecord> {
+  const _TelemetryRecordDescriptor._();
+
+  String get typeName {
+    return 'TelemetryRecord';
+  }
+
+  List<Field<TelemetryRecord, Object?>> get fields {
+    return [
+      Field<TelemetryRecord, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'timestamp',
+        (entity) => entity.timestamp,
+        (entity, value) => entity.copyWith(timestamp: value as DateTime),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'severity',
+        (entity) => entity.severity,
+        (entity, value) =>
+            entity.copyWith(severity: value as TelemetrySeverity),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'attributes',
+        (entity) => entity.attributes,
+        (entity, value) =>
+            entity.copyWith(attributes: value as Map<String, Object?>),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'spanId',
+        (entity) => entity.spanId,
+        (entity, value) => entity.copyWith(spanId: value as String?),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'parentSpanId',
+        (entity) => entity.parentSpanId,
+        (entity, value) => entity.copyWith(parentSpanId: value as String?),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'durationMicros',
+        (entity) => entity.durationMicros,
+        (entity, value) => entity.copyWith(durationMicros: value as int?),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'status',
+        (entity) => entity.status,
+        (entity, value) => entity.copyWith(status: value as TelemetryStatus),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'metrics',
+        (entity) => entity.metrics,
+        (entity, value) =>
+            entity.copyWith(metrics: value as Map<String, double>),
+      ),
+      Field<TelemetryRecord, Object?>(
+        'kind',
+        (entity) => entity.kind,
+        (entity, value) => entity.copyWith(kind: value as TelemetrySignalKind),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(TelemetryRecord entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<TelemetryRecord> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return TelemetryRecord.fromWire(raw, mode: mode);
+  }
+
+  Field<TelemetryRecord, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

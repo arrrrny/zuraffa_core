@@ -87,6 +87,9 @@ final class ZfaTaskRecord
 
   static const ZfaTaskRecordLenses lenses = ZfaTaskRecordLenses();
 
+  static const ZorphyValueDescriptor<ZfaTaskRecord> descriptor =
+      _ZfaTaskRecordDescriptor._();
+
   static const String taskIdPointer = '/taskId';
 
   static const String taskNamePointer = '/taskName';
@@ -733,6 +736,9 @@ final class ZfaTaskCheckpoint
   final String? traceId;
 
   static const ZfaTaskCheckpointLenses lenses = ZfaTaskCheckpointLenses();
+
+  static const ZorphyValueDescriptor<ZfaTaskCheckpoint> descriptor =
+      _ZfaTaskCheckpointDescriptor._();
 
   static const String taskIdPointer = '/taskId';
 
@@ -1904,4 +1910,196 @@ abstract final class ZfaTaskCheckpointFields {
 
   static ZfaTaskCheckpoint _setTraceId(ZfaTaskCheckpoint root, String? value) =>
       root.copyWith(traceId: value);
+}
+
+/// The reflection-free value descriptor for [ZfaTaskRecord] (arrrrny/zorphy#1167).
+final class _ZfaTaskRecordDescriptor
+    implements ZorphyValueDescriptor<ZfaTaskRecord> {
+  const _ZfaTaskRecordDescriptor._();
+
+  String get typeName {
+    return 'ZfaTaskRecord';
+  }
+
+  List<Field<ZfaTaskRecord, Object?>> get fields {
+    return [
+      Field<ZfaTaskRecord, Object?>(
+        'taskId',
+        (entity) => entity.taskId,
+        (entity, value) => entity.copyWith(taskId: value as String),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'taskName',
+        (entity) => entity.taskName,
+        (entity, value) => entity.copyWith(taskName: value as String),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'taskVersion',
+        (entity) => entity.taskVersion,
+        (entity, value) => entity.copyWith(taskVersion: value as int),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'status',
+        (entity) => entity.status,
+        (entity, value) => entity.copyWith(status: value as ZfaTaskStatus),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'initialWireInput',
+        (entity) => entity.initialWireInput,
+        (entity, value) =>
+            entity.copyWith(initialWireInput: value as Map<String, Object?>),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'ownerId',
+        (entity) => entity.ownerId,
+        (entity, value) => entity.copyWith(ownerId: value as String),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'leaseExpiresAtMillis',
+        (entity) => entity.leaseExpiresAtMillis,
+        (entity, value) => entity.copyWith(leaseExpiresAtMillis: value as int),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'parentId',
+        (entity) => entity.parentId,
+        (entity, value) => entity.copyWith(parentId: value as String?),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'childKey',
+        (entity) => entity.childKey,
+        (entity, value) => entity.copyWith(childKey: value as String?),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'attemptCount',
+        (entity) => entity.attemptCount,
+        (entity, value) => entity.copyWith(attemptCount: value as int),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'nextAttemptAtMillis',
+        (entity) => entity.nextAttemptAtMillis,
+        (entity, value) => entity.copyWith(nextAttemptAtMillis: value as int?),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'lastFailure',
+        (entity) => entity.lastFailure,
+        (entity, value) =>
+            entity.copyWith(lastFailure: value as Map<String, Object?>?),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'createdAtMillis',
+        (entity) => entity.createdAtMillis,
+        (entity, value) => entity.copyWith(createdAtMillis: value as int),
+      ),
+      Field<ZfaTaskRecord, Object?>(
+        'updatedAtMillis',
+        (entity) => entity.updatedAtMillis,
+        (entity, value) => entity.copyWith(updatedAtMillis: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaTaskRecord entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaTaskRecord> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaTaskRecord.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaTaskRecord, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaTaskCheckpoint] (arrrrny/zorphy#1167).
+final class _ZfaTaskCheckpointDescriptor
+    implements ZorphyValueDescriptor<ZfaTaskCheckpoint> {
+  const _ZfaTaskCheckpointDescriptor._();
+
+  String get typeName {
+    return 'ZfaTaskCheckpoint';
+  }
+
+  List<Field<ZfaTaskCheckpoint, Object?>> get fields {
+    return [
+      Field<ZfaTaskCheckpoint, Object?>(
+        'taskId',
+        (entity) => entity.taskId,
+        (entity, value) => entity.copyWith(taskId: value as String),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'taskName',
+        (entity) => entity.taskName,
+        (entity, value) => entity.copyWith(taskName: value as String),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'taskVersion',
+        (entity) => entity.taskVersion,
+        (entity, value) => entity.copyWith(taskVersion: value as int),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'phaseName',
+        (entity) => entity.phaseName,
+        (entity, value) => entity.copyWith(phaseName: value as String),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'phaseIndex',
+        (entity) => entity.phaseIndex,
+        (entity, value) => entity.copyWith(phaseIndex: value as int),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'status',
+        (entity) => entity.status,
+        (entity, value) =>
+            entity.copyWith(status: value as ZfaCheckpointStatus),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'wireInput',
+        (entity) => entity.wireInput,
+        (entity, value) =>
+            entity.copyWith(wireInput: value as Map<String, Object?>),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'wireOutput',
+        (entity) => entity.wireOutput,
+        (entity, value) =>
+            entity.copyWith(wireOutput: value as Map<String, Object?>?),
+      ),
+      Field<ZfaTaskCheckpoint, Object?>(
+        'traceId',
+        (entity) => entity.traceId,
+        (entity, value) => entity.copyWith(traceId: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaTaskCheckpoint entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaTaskCheckpoint> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaTaskCheckpoint.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaTaskCheckpoint, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

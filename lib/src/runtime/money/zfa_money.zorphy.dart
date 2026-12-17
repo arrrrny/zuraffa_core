@@ -23,6 +23,9 @@ final class ZfaMoney implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const ZfaMoneyLenses lenses = ZfaMoneyLenses();
 
+  static const ZorphyValueDescriptor<ZfaMoney> descriptor =
+      _ZfaMoneyDescriptor._();
+
   static const String amountMinorPointer = '/amountMinor';
 
   static const String currencyCodePointer = '/currencyCode';
@@ -237,6 +240,9 @@ final class ZfaFxRate implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final int denominator;
 
   static const ZfaFxRateLenses lenses = ZfaFxRateLenses();
+
+  static const ZorphyValueDescriptor<ZfaFxRate> descriptor =
+      _ZfaFxRateDescriptor._();
 
   static const String numeratorPointer = '/numerator';
 
@@ -594,4 +600,94 @@ abstract final class ZfaFxRateFields {
 
   static ZfaFxRate _setDenominator(ZfaFxRate root, int value) =>
       root.copyWith(denominator: value);
+}
+
+/// The reflection-free value descriptor for [ZfaMoney] (arrrrny/zorphy#1167).
+final class _ZfaMoneyDescriptor implements ZorphyValueDescriptor<ZfaMoney> {
+  const _ZfaMoneyDescriptor._();
+
+  String get typeName {
+    return 'ZfaMoney';
+  }
+
+  List<Field<ZfaMoney, Object?>> get fields {
+    return [
+      Field<ZfaMoney, Object?>(
+        'amountMinor',
+        (entity) => entity.amountMinor,
+        (entity, value) => entity.copyWith(amountMinor: value as int),
+      ),
+      Field<ZfaMoney, Object?>(
+        'currencyCode',
+        (entity) => entity.currencyCode,
+        (entity, value) => entity.copyWith(currencyCode: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaMoney entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaMoney> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaMoney.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaMoney, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaFxRate] (arrrrny/zorphy#1167).
+final class _ZfaFxRateDescriptor implements ZorphyValueDescriptor<ZfaFxRate> {
+  const _ZfaFxRateDescriptor._();
+
+  String get typeName {
+    return 'ZfaFxRate';
+  }
+
+  List<Field<ZfaFxRate, Object?>> get fields {
+    return [
+      Field<ZfaFxRate, Object?>(
+        'numerator',
+        (entity) => entity.numerator,
+        (entity, value) => entity.copyWith(numerator: value as int),
+      ),
+      Field<ZfaFxRate, Object?>(
+        'denominator',
+        (entity) => entity.denominator,
+        (entity, value) => entity.copyWith(denominator: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFxRate entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFxRate> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFxRate.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFxRate, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

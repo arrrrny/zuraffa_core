@@ -39,6 +39,9 @@ final class ZfaMarketContext
 
   static const ZfaMarketContextLenses lenses = ZfaMarketContextLenses();
 
+  static const ZorphyValueDescriptor<ZfaMarketContext> descriptor =
+      _ZfaMarketContextDescriptor._();
+
   static const String languageTagPointer = '/languageTag';
 
   static const String countryCodePointer = '/countryCode';
@@ -503,4 +506,65 @@ abstract final class ZfaMarketContextFields {
 
   static ZfaMarketContext _setIsRtl(ZfaMarketContext root, bool value) =>
       root.copyWith(isRtl: value);
+}
+
+/// The reflection-free value descriptor for [ZfaMarketContext] (arrrrny/zorphy#1167).
+final class _ZfaMarketContextDescriptor
+    implements ZorphyValueDescriptor<ZfaMarketContext> {
+  const _ZfaMarketContextDescriptor._();
+
+  String get typeName {
+    return 'ZfaMarketContext';
+  }
+
+  List<Field<ZfaMarketContext, Object?>> get fields {
+    return [
+      Field<ZfaMarketContext, Object?>(
+        'languageTag',
+        (entity) => entity.languageTag,
+        (entity, value) => entity.copyWith(languageTag: value as String),
+      ),
+      Field<ZfaMarketContext, Object?>(
+        'countryCode',
+        (entity) => entity.countryCode,
+        (entity, value) => entity.copyWith(countryCode: value as String),
+      ),
+      Field<ZfaMarketContext, Object?>(
+        'currencyCode',
+        (entity) => entity.currencyCode,
+        (entity, value) => entity.copyWith(currencyCode: value as String),
+      ),
+      Field<ZfaMarketContext, Object?>(
+        'timeZoneId',
+        (entity) => entity.timeZoneId,
+        (entity, value) => entity.copyWith(timeZoneId: value as String),
+      ),
+      Field<ZfaMarketContext, Object?>(
+        'isRtl',
+        (entity) => entity.isRtl,
+        (entity, value) => entity.copyWith(isRtl: value as bool),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaMarketContext entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaMarketContext> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaMarketContext.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaMarketContext, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

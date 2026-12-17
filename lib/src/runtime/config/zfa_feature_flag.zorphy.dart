@@ -64,6 +64,9 @@ final class ZfaFeatureFlag
 
   static const ZfaFeatureFlagLenses lenses = ZfaFeatureFlagLenses();
 
+  static const ZorphyValueDescriptor<ZfaFeatureFlag> descriptor =
+      _ZfaFeatureFlagDescriptor._();
+
   static const String keyPointer = '/key';
 
   static const String typePointer = '/type';
@@ -959,4 +962,95 @@ abstract final class ZfaFeatureFlagFields {
 
   static ZfaFeatureFlag _setMaxAppVersion(ZfaFeatureFlag root, String value) =>
       root.copyWith(maxAppVersion: value);
+}
+
+/// The reflection-free value descriptor for [ZfaFeatureFlag] (arrrrny/zorphy#1167).
+final class _ZfaFeatureFlagDescriptor
+    implements ZorphyValueDescriptor<ZfaFeatureFlag> {
+  const _ZfaFeatureFlagDescriptor._();
+
+  String get typeName {
+    return 'ZfaFeatureFlag';
+  }
+
+  List<Field<ZfaFeatureFlag, Object?>> get fields {
+    return [
+      Field<ZfaFeatureFlag, Object?>(
+        'key',
+        (entity) => entity.key,
+        (entity, value) => entity.copyWith(key: value as String),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'type',
+        (entity) => entity.type,
+        (entity, value) => entity.copyWith(type: value as ZfaFeatureFlagType),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'boolValue',
+        (entity) => entity.boolValue,
+        (entity, value) => entity.copyWith(boolValue: value as bool),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'stringValue',
+        (entity) => entity.stringValue,
+        (entity, value) => entity.copyWith(stringValue: value as String),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'intValue',
+        (entity) => entity.intValue,
+        (entity, value) => entity.copyWith(intValue: value as int),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'killed',
+        (entity) => entity.killed,
+        (entity, value) => entity.copyWith(killed: value as bool),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'rolloutPercentage',
+        (entity) => entity.rolloutPercentage,
+        (entity, value) => entity.copyWith(rolloutPercentage: value as int),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'countries',
+        (entity) => entity.countries,
+        (entity, value) => entity.copyWith(countries: value as List<String>),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'languages',
+        (entity) => entity.languages,
+        (entity, value) => entity.copyWith(languages: value as List<String>),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'minAppVersion',
+        (entity) => entity.minAppVersion,
+        (entity, value) => entity.copyWith(minAppVersion: value as String),
+      ),
+      Field<ZfaFeatureFlag, Object?>(
+        'maxAppVersion',
+        (entity) => entity.maxAppVersion,
+        (entity, value) => entity.copyWith(maxAppVersion: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFeatureFlag entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFeatureFlag> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFeatureFlag.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFeatureFlag, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

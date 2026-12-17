@@ -38,6 +38,9 @@ final class ZfaDiffRow implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const ZfaDiffRowLenses lenses = ZfaDiffRowLenses();
 
+  static const ZorphyValueDescriptor<ZfaDiffRow> descriptor =
+      _ZfaDiffRowDescriptor._();
+
   static const String behaviorPointer = '/behavior';
 
   static const String outcomePointer = '/outcome';
@@ -340,6 +343,9 @@ final class ZfaDiffReport
   final ZfaDiffVerdict verdict;
 
   static const ZfaDiffReportLenses lenses = ZfaDiffReportLenses();
+
+  static const ZorphyValueDescriptor<ZfaDiffReport> descriptor =
+      _ZfaDiffReportDescriptor._();
 
   static const String rowsPointer = '/rows';
 
@@ -953,4 +959,116 @@ abstract final class ZfaDiffReportFields {
 
   static ZfaDiffReport _setVerdict(ZfaDiffReport root, ZfaDiffVerdict value) =>
       root.copyWith(verdict: value);
+}
+
+/// The reflection-free value descriptor for [ZfaDiffRow] (arrrrny/zorphy#1167).
+final class _ZfaDiffRowDescriptor implements ZorphyValueDescriptor<ZfaDiffRow> {
+  const _ZfaDiffRowDescriptor._();
+
+  String get typeName {
+    return 'ZfaDiffRow';
+  }
+
+  List<Field<ZfaDiffRow, Object?>> get fields {
+    return [
+      Field<ZfaDiffRow, Object?>(
+        'behavior',
+        (entity) => entity.behavior,
+        (entity, value) => entity.copyWith(behavior: value as String),
+      ),
+      Field<ZfaDiffRow, Object?>(
+        'outcome',
+        (entity) => entity.outcome,
+        (entity, value) => entity.copyWith(outcome: value as ZfaDiffClass),
+      ),
+      Field<ZfaDiffRow, Object?>(
+        'worldPassed',
+        (entity) => entity.worldPassed,
+        (entity, value) => entity.copyWith(worldPassed: value as bool),
+      ),
+      Field<ZfaDiffRow, Object?>(
+        'realPassed',
+        (entity) => entity.realPassed,
+        (entity, value) => entity.copyWith(realPassed: value as bool),
+      ),
+      Field<ZfaDiffRow, Object?>(
+        'payloadsEqual',
+        (entity) => entity.payloadsEqual,
+        (entity, value) => entity.copyWith(payloadsEqual: value as bool),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaDiffRow entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaDiffRow> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaDiffRow.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaDiffRow, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaDiffReport] (arrrrny/zorphy#1167).
+final class _ZfaDiffReportDescriptor
+    implements ZorphyValueDescriptor<ZfaDiffReport> {
+  const _ZfaDiffReportDescriptor._();
+
+  String get typeName {
+    return 'ZfaDiffReport';
+  }
+
+  List<Field<ZfaDiffReport, Object?>> get fields {
+    return [
+      Field<ZfaDiffReport, Object?>(
+        'rows',
+        (entity) => entity.rows,
+        (entity, value) => entity.copyWith(rows: value as List<ZfaDiffRow>),
+      ),
+      Field<ZfaDiffReport, Object?>(
+        'unrehearsedStorms',
+        (entity) => entity.unrehearsedStorms,
+        (entity, value) =>
+            entity.copyWith(unrehearsedStorms: value as List<String>),
+      ),
+      Field<ZfaDiffReport, Object?>(
+        'verdict',
+        (entity) => entity.verdict,
+        (entity, value) => entity.copyWith(verdict: value as ZfaDiffVerdict),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaDiffReport entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaDiffReport> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaDiffReport.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaDiffReport, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
