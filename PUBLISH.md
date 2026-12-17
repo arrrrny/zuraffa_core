@@ -33,6 +33,10 @@ mono-version this repo. `zuraffa_core` publishes **standalone**.
   dart run tool/check_invariants.dart
   bash scripts/check_coverage.sh --min 100
   ```
+- **API golden is part of the version bump (HARD RULE)**: `api.txt` pins the
+  public surface including the emitted version constants, so a bump without it
+  is base-red. Regenerate it with `dart run api_summary --write` (the command
+  CI's `api` job names) and commit `api.txt` in the same change as `version:`.
 - **Publish**: `dart pub publish --dry-run` (validate), then `dart pub publish --force`
   (`--force` skips the interactive y/N prompt; required for non-interactive runs).
 - **Post-publish**: `v<version>` git tag (see below).

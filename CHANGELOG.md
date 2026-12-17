@@ -1,3 +1,8 @@
+## 8.0.0-dev.47
+
+### Changed
+- **The zorphy floor moves to `^3.9.6`** in lockstep with zorphy 3.9.6 (`ZorphyTypeDescriptor` / `ZorphyValueDescriptor` seams, #1167).
+
 ## 8.0.0-dev.46
 
 ### Added
