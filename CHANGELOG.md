@@ -1,3 +1,8 @@
+## 8.0.0-dev.49
+
+### Change
+- fleet train 8.0.0-dev.49
+
 ## 8.0.0-dev.48
 
 ### Change
