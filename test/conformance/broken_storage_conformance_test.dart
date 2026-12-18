@@ -303,6 +303,15 @@ abstract final class _OnStore {
       'every mutation';
   static const watchFiltered =
       'ZfaStoreAdapter conformance suite watch honors where on every emission';
+  static const casKeyedElsewhere =
+      'ZfaStoreAdapter conformance suite compareAndSet refuses a next value '
+      'keyed elsewhere and writes nothing';
+  static const casUnaddressable =
+      'ZfaStoreAdapter conformance suite compareAndSet answers an Err, never a '
+      'throw, for an unaddressable key';
+  static const watchQueryDisposed =
+      'ZfaStoreAdapter conformance suite watchQuery after dispose completes at '
+      'once';
 }
 
 void main() {
@@ -2052,6 +2061,38 @@ void main() {
         await run(_StoreBreak.watchIgnoresFilter),
         'ignores the where filter in watch',
         expected: [_OnStore.watchFiltered, _OnStore.watchAgrees],
+      );
+    });
+
+    test('refuses a foreign-keyed swap with the wrong code', () async {
+      _expectRejected(
+        await run(_StoreBreak.casRefusesWithWrongCode),
+        'refuses a foreign-keyed swap with the wrong code',
+        expected: [_OnStore.casKeyedElsewhere],
+      );
+    });
+
+    test('writes the replacement key on a refused swap', () async {
+      _expectRejected(
+        await run(_StoreBreak.casWritesReplacementOnRefusal),
+        'writes the replacement key on a refused swap',
+        expected: [_OnStore.casKeyedElsewhere],
+      );
+    });
+
+    test('answers Ok for an unaddressable compareAndSet key', () async {
+      _expectRejected(
+        await run(_StoreBreak.casAnswersOkForUnaddressable),
+        'answers Ok for an unaddressable compareAndSet key',
+        expected: [_OnStore.casUnaddressable],
+      );
+    });
+
+    test('never completes a watchQuery on a disposed adapter', () async {
+      _expectRejected(
+        await run(_StoreBreak.watchQueryNeverCompletesOnDisposed),
+        'never completes a watchQuery on a disposed adapter',
+        expected: [_OnStore.watchQueryDisposed],
       );
     });
   });
@@ -9017,6 +9058,9 @@ enum _StoreBreak {
   casFabricatesCurrent,
   casDeletesOnRefusal,
   casSwallowsCallbackError,
+  casRefusesWithWrongCode,
+  casWritesReplacementOnRefusal,
+  casAnswersOkForUnaddressable,
   deleteKeeps,
   batchKeepsWrites,
   batchRewritesFailure,
@@ -9024,6 +9068,7 @@ enum _StoreBreak {
   queryIgnoresFilter,
   watchInitialMissing,
   watchIgnoresFilter,
+  watchQueryNeverCompletesOnDisposed,
 }
 
 /// A [ZfaStoreAdapter] that delegates to a correct in-memory adapter and breaks
@@ -9114,6 +9159,28 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
         } on Object {
           return Result<T?, AppFailure>.ok(current);
         }
+      case _StoreBreak.casRefusesWithWrongCode:
+        final result = await _inner.compareAndSet(key, predicate, next);
+        if (result.errorOrNull?.code != 'store.cas.key') return result;
+        return Result<T?, AppFailure>.err(
+          AppFailure.storage(
+            message: 'compareAndSet refused with the wrong code',
+            code: 'store.cas.other',
+          ),
+        );
+      case _StoreBreak.casWritesReplacementOnRefusal:
+        final current = (await _inner.read(key)).valueOrNull;
+        final result = await _inner.compareAndSet(key, predicate, next);
+        if (result.errorOrNull?.code == 'store.cas.key') {
+          await _inner.upsert(next(current));
+        }
+        return result;
+      case _StoreBreak.casAnswersOkForUnaddressable:
+        final result = await _inner.compareAndSet(key, predicate, next);
+        if (result.errorOrNull?.code == 'store.cas.unsupported') {
+          return Result<T?, AppFailure>.ok(null);
+        }
+        return result;
       default:
         return _inner.compareAndSet(key, predicate, next);
     }
@@ -9188,8 +9255,19 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
   Stream<List<T>> watchQuery(
     ZfaQuery<T> query, {
     Duration debounce = Duration.zero,
-  }) => _inner.watchQuery(query, debounce: debounce);
+  }) {
+    if (_breakage == _StoreBreak.watchQueryNeverCompletesOnDisposed &&
+        _disposed) {
+      return Stream<List<T>>.multi((_) {});
+    }
+    return _inner.watchQuery(query, debounce: debounce);
+  }
+
+  bool _disposed = false;
 
   @override
-  Future<void> dispose() => _inner.dispose();
+  Future<void> dispose() async {
+    _disposed = true;
+    await _inner.dispose();
+  }
 }
