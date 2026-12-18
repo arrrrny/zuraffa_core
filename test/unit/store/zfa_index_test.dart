@@ -884,6 +884,12 @@ void main() {
           bigDescriptor,
           Product(id: 'p$i', name: 'n$i', price: 1),
         );
+        // Incremental maintenance: an upsert reads only the new row's tuple.
+        // A guard mutant that rebuilds the handles re-reads every stored row
+        // and grows this quadratically, and the synchronous loop cannot be
+        // interrupted by the test timeout (#399) — this bound turns that
+        // 15-minute hang into an immediate failure.
+        expect(calls[0], lessThanOrEqualTo(i + 2));
       }
       calls[0] = 0;
       final matches = big
