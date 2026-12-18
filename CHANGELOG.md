@@ -1,3 +1,8 @@
+## 8.0.0-dev.48
+
+### Change
+- Skip-flag release: publish without re-running the local gate
+
 ## 8.0.0-dev.47
 
 ### Changed
