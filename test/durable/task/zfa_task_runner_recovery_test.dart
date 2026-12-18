@@ -1260,7 +1260,7 @@ void main() {
     });
 
     test(
-      'a transition to another unusable link does not flush the paused work',
+      'a transition to another unusable link leaves the paused work waiting',
       () async {
         // The flush is armed for the RECONNECTION. Offline -> captivePortal is
         // still unusable, so a listener that flushes on "previous is offline OR

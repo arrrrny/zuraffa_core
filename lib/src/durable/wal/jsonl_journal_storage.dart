@@ -112,7 +112,7 @@ final class JsonlJournalStorage
   /// This is the test seam for byte-level damage: a test can append a partial
   /// line (a torn write) or a malformed one (a corrupted record) and prove how
   /// replay treats it. Production writes go through [append] /
-  /// [markCommitted] / [compactThrough]. The cached append offset is dropped,
+  /// [markCommitted] / [compactThrough]. The tail check is invalidated,
   /// since these bytes may not end on a line boundary.
   @visibleForTesting
   Future<void> appendRaw(List<int> bytes) async {
@@ -214,13 +214,13 @@ final class JsonlJournalStorage
   /// The tail check runs once per handle ([_tailChecked]); after it, an append
   /// is [ZfaJournalSegment.appendBytes] of the new line alone.
   Future<void> _appendLine(Map<String, Object?> json) async {
-    await _ensureAppendOffset();
+    await _ensureTailChecked();
     final line = _encodeLine(json);
     await segment.appendBytes(line);
   }
 
-  /// Computes (and caches) the append offset, truncating a torn tail once.
-  Future<void> _ensureAppendOffset() async {
+  /// Checks the unterminated tail once per handle, truncating it.
+  Future<void> _ensureTailChecked() async {
     if (_tailChecked) return;
     final existing = await segment.readBytes();
     final lastLineFeed = existing.lastIndexOf(_lineFeed);
