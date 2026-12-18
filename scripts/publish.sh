@@ -10,7 +10,7 @@
 #
 # Usage: ./scripts/publish.sh <version> [description] [--dry-run]
 #                             [--tag-prefix <prefix>] [--with-coverage]
-#                             [--with-mutants] [--no-github-release]
+#                             [--with-mutants] [--no-github-release] [--skip]
 #
 # --dry-run prints every step the release would take and executes none of it:
 # no file is rewritten or removed, and nothing is committed, pushed, tagged or
@@ -21,6 +21,17 @@
 # default: each regenerates a full report and the mutation sweep takes many
 # minutes. CI still enforces both on every commit — this flag exists so a
 # release can be proven locally when the change warrants it.
+#
+# --skip bypasses the check steps of the pre-publish gate (analyze, format,
+# invariants, `dart test`, and the coverage/mutant opt-ins) and still publishes
+# and tags. It exists because the fleet ships on a `8.0.0-dev.N` line where a
+# dependency fix sometimes has to reach the registry before the local suite has
+# been re-run, and because CI already grades every commit that lands. It is
+# explicit only, it prints every skipped step at its step and again in the
+# summary, and it never skips the preconditions — a dirty tree, a malformed
+# version and a missing changelog entry are still refused. `SKIP_LOCAL_CHECKS=1`
+# is the same switch for a caller that drives several repos (see the fleet's
+# publish_fleet.sh), which cannot thread a flag through every child.
 
 set -e
 set -o pipefail
@@ -35,7 +46,7 @@ SIBLING_LAYERS=("zuraffa" "zuraffa_codegen")
 
 usage() {
     echo "Usage: $0 <version> [description] [--dry-run] [--tag-prefix <prefix>]"
-    echo "          [--with-coverage] [--with-mutants] [--no-github-release]"
+    echo "          [--with-coverage] [--with-mutants] [--no-github-release] [--skip]"
 }
 
 RED='\033[0;31m'
@@ -61,6 +72,10 @@ TAG_PREFIX="v"
 WITH_COVERAGE=false
 WITH_MUTANTS=false
 GH_RELEASE=true
+# `--skip` (or SKIP_LOCAL_CHECKS=1) bypasses the check steps; the
+# preconditions below are never skipped.
+SKIP=false
+[ "${SKIP_LOCAL_CHECKS:-0}" = "1" ] && SKIP=true
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -68,6 +83,7 @@ while [ $# -gt 0 ]; do
         --with-coverage) WITH_COVERAGE=true; shift ;;
         --with-mutants) WITH_MUTANTS=true; shift ;;
         --no-github-release) GH_RELEASE=false; shift ;;
+        --skip) SKIP=true; shift ;;
         --tag-prefix)
             if [ $# -lt 2 ]; then
                 echo "❌ --tag-prefix needs a value (use '' for none)"; usage; exit 1
@@ -188,6 +204,18 @@ fi
 # ── 2. Release gates ────────────────────────────────────────────────────────
 pre_publish_gate() {
     echo -e "${BLUE}🧪 Running pre-publish gate...${NC}"
+
+    if $SKIP; then
+        for step in "dart analyze --fatal-infos" \
+                    "dart format --set-exit-if-changed" \
+                    "invariants (tool/check_invariants.dart)" \
+                    "dart test -j 2"; do
+            echo -e "  ${YELLOW}SKIPPED (--skip): $step${NC}"
+        done
+        echo -e "  ${YELLOW}⚠️ --skip: the local checks did not run. CI still grades every${NC}"
+        echo -e "  ${YELLOW}   commit that lands; publish only what CI has already passed.${NC}"
+        return 0
+    fi
 
     echo "  == dart pub get"
     run dart pub get
