@@ -9080,6 +9080,7 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
   final ZfaStoreAdapter<T> _inner;
   final _StoreBreak _breakage;
   final T Function() _sample;
+  bool _disposed = false;
 
   @override
   ZorphyEntityDescriptor<T> get descriptor => _inner.descriptor;
@@ -9262,8 +9263,6 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
     }
     return _inner.watchQuery(query, debounce: debounce);
   }
-
-  bool _disposed = false;
 
   @override
   Future<void> dispose() async {
