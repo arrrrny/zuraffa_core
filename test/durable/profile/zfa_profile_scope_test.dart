@@ -4,6 +4,15 @@ import 'package:zuraffa_core/durable.dart';
 
 import '../../unit/store/fixtures.dart';
 
+ArgumentError _refusal(void Function() call) {
+  try {
+    call();
+  } on ArgumentError catch (error) {
+    return error;
+  }
+  fail('expected an ArgumentError');
+}
+
 ZfaProfileScope _work() => ZfaProfileScope.named('work');
 ZfaProfileScope _home() => ZfaProfileScope.named('home');
 
@@ -72,6 +81,79 @@ void main() {
       expect(() => ZfaProfileScope.root.child(''), throwsArgumentError);
       expect(() => ZfaProfileScope.root.child('a/b'), throwsArgumentError);
       expect(() => ZfaProfileScope.root.child('..'), throwsArgumentError);
+    });
+
+    test('names the refused value, the parameter and the reason', () {
+      // `throwsArgumentError` proves the refusal, never what a caller is told.
+      // Each refusal carries the invalid value, the parameter name and a
+      // message: a swap of any two is a diagnostic an operator has to decode.
+      final cases =
+          <
+            String,
+            ({Object? invalid, String name, String message, String input})
+          >{
+            'empty id': (
+              invalid: '',
+              name: 'id',
+              message: 'must not be empty: ZfaProfileScope.root is the un-namespaced scope',
+              input: '',
+            ),
+            'empty segment in an id': (
+              invalid: '',
+              name: 'id',
+              message: 'must not be an empty segment',
+              input: 'a//b',
+            ),
+            'leading separator': (
+              invalid: '',
+              name: 'id',
+              message: 'must not be an empty segment',
+              input: '/a',
+            ),
+            'trailing separator': (
+              invalid: '',
+              name: 'id',
+              message: 'must not be an empty segment',
+              input: 'a/',
+            ),
+            'relative element in an id': (
+              invalid: '.',
+              name: 'id',
+              message: 'must be an opaque name, not a relative path element',
+              input: '.',
+            ),
+            'parent element in an id': (
+              invalid: '..',
+              name: 'id',
+              message: 'must be an opaque name, not a relative path element',
+              input: 'a/..',
+            ),
+          };
+
+      for (final entry in cases.entries) {
+        final error = _refusal(() => ZfaProfileScope.named(entry.value.input));
+        expect(error.invalidValue, entry.value.invalid, reason: entry.key);
+        expect(error.name, entry.value.name, reason: entry.key);
+        expect(error.message, entry.value.message, reason: entry.key);
+      }
+
+      final emptyChild = _refusal(() => ZfaProfileScope.root.child(''));
+      expect(emptyChild.invalidValue, '');
+      expect(emptyChild.name, 'segment');
+      expect(emptyChild.message, 'must not be an empty segment');
+
+      final parentChild = _refusal(() => ZfaProfileScope.root.child('..'));
+      expect(parentChild.invalidValue, '..');
+      expect(parentChild.name, 'segment');
+      expect(
+        parentChild.message,
+        'must be an opaque name, not a relative path element',
+      );
+
+      final nested = _refusal(() => ZfaProfileScope.root.child('a/b'));
+      expect(nested.invalidValue, 'a/b');
+      expect(nested.name, 'segment');
+      expect(nested.message, 'must be one non-empty path segment');
     });
 
     test('qualify stays injective when the key contains the separator', () {
