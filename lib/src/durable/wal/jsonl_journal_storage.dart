@@ -112,22 +112,24 @@ final class JsonlJournalStorage
   /// This is the test seam for byte-level damage: a test can append a partial
   /// line (a torn write) or a malformed one (a corrupted record) and prove how
   /// replay treats it. Production writes go through [append] /
-  /// [markCommitted] / [compactThrough]. The cached append offset is dropped,
+  /// [markCommitted] / [compactThrough]. The tail check is invalidated,
   /// since these bytes may not end on a line boundary.
   @visibleForTesting
   Future<void> appendRaw(List<int> bytes) async {
-    _validLength = null;
+    _tailChecked = false;
     await segment.appendBytes(bytes);
   }
 
-  /// The length of the segment's complete-line prefix, cached for the append
-  /// path (zuraffa_core#345).
+  /// Whether the unterminated tail has been checked for this handle
+  /// (zuraffa_core#345).
   ///
   /// Every append used to read the whole segment back just to find the last
-  /// line feed, which made journaling n records O(n²). The offset is computed
-  /// once per handle and then advanced by the length of each appended line;
-  /// [writeBytes]-based operations ([compactThrough], [appendRaw]) reset it.
-  int? _validLength;
+  /// line feed, which made journaling n records O(n²). The check runs once per
+  /// handle: [ZfaJournalSegment.appendBytes] always appends at the end, so the
+  /// tail's position is never needed again, and this is a flag rather than a
+  /// running offset — an offset nothing reads is arithmetic nothing can grade.
+  /// [writeBytes]-based operations ([compactThrough], [appendRaw]) set it.
+  bool _tailChecked = false;
 
   /// Flushes the segment to durable storage.
   @override
@@ -188,7 +190,7 @@ final class JsonlJournalStorage
       }
     }
     await segment.writeBytes(buffer);
-    _validLength = buffer.length;
+    _tailChecked = true;
   }
 
   Future<_JournalContents> _read() async => _decode(await segment.readBytes());
@@ -209,26 +211,24 @@ final class JsonlJournalStorage
   /// journal into a corrupt one. Replay already ignores that tail, so it is
   /// dropped here rather than carried forward.
   ///
-  /// The tail check runs once per handle ([_validLength]); after it, an append
+  /// The tail check runs once per handle ([_tailChecked]); after it, an append
   /// is [ZfaJournalSegment.appendBytes] of the new line alone.
   Future<void> _appendLine(Map<String, Object?> json) async {
-    await _ensureAppendOffset();
+    await _ensureTailChecked();
     final line = _encodeLine(json);
     await segment.appendBytes(line);
-    _validLength = _validLength! + line.length;
   }
 
-  /// Computes (and caches) the append offset, truncating a torn tail once.
-  Future<void> _ensureAppendOffset() async {
-    final cached = _validLength;
-    if (cached != null) return;
+  /// Checks the unterminated tail once per handle, truncating it.
+  Future<void> _ensureTailChecked() async {
+    if (_tailChecked) return;
     final existing = await segment.readBytes();
     final lastLineFeed = existing.lastIndexOf(_lineFeed);
     final valid = lastLineFeed < 0 ? 0 : lastLineFeed + 1;
     if (existing.length != valid) {
       await segment.writeBytes(existing.sublist(0, valid));
     }
-    _validLength = valid;
+    _tailChecked = true;
   }
 
   _JournalContents _decode(List<int> bytes) {

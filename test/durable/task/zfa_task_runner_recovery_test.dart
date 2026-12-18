@@ -1260,6 +1260,60 @@ void main() {
     });
 
     test(
+      'a transition to another unusable link leaves the paused work waiting',
+      () async {
+        // The flush is armed for the RECONNECTION. Offline -> captivePortal is
+        // still unusable, so a listener that flushes on "previous is offline OR
+        // next is online" would drive work the link cannot carry.
+        final storage = InMemoryTaskStorage();
+        final registry = ZfaTaskRegistry();
+        final connectivity = ZfaConnectivityService(
+          initial: ZfaConnectivityState.offline,
+        );
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+          connectivity: connectivity,
+        );
+        addTearDown(runner.dispose);
+        registry.register<_Intent, int>(
+          taskName: 'still-paused',
+          decodeInitialInput: (wire) => _Intent(wire['id']! as String),
+          buildTask: (input) =>
+              _task('still-paused', body: (_) async => const Ok(1)),
+        );
+        const taskId = 'still-paused@v1#{"id":"i"}';
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
+            taskId: taskId,
+            taskName: 'still-paused',
+            taskVersion: 1,
+            status: ZfaTaskStatus.waiting,
+            initialWireInput: <String, Object?>{'id': 'i'},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+            nextAttemptAtMillis: 0,
+          ),
+        );
+
+        expect(await runner.resumeAll(context), isEmpty);
+
+        connectivity.update(ZfaConnectivityState.captivePortal);
+        await pumpEventQueue();
+
+        expect(
+          (await storage.loadTask(taskId))!.status,
+          ZfaTaskStatus.waiting,
+          reason: 'an unusable link must not flush the paused sweep',
+        );
+      },
+    );
+
+    test(
       'resumeDue pauses while offline and flushes on reconnection',
       () async {
         final storage = InMemoryTaskStorage();

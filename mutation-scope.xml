@@ -403,6 +403,53 @@
       ("a flag defaults to a full rollout").
     -->
     <regex pattern="this\.rolloutPercentage = 100,"/>
+    <!--
+      Equivalent mutant (ZFC-017) in ZfaFlightRecorder._markArchiveDirty:
+      `_pendingArchiveWrites >= _archiveFlushThreshold` -> `==`.
+      The counter is only ever `++` (one increment per dirty mark) and is reset
+      to 0 by `_persist` at the threshold, so the reachable values are
+      0..16 and the two comparisons agree on every one of them. Read, not
+      assumed: the identifier appears exactly three times in the file
+      (declaration, this increment, the reset in `_persist`) — no other write
+      path exists — so no sequence of calls can drive it past the bound.
+    -->
+    <regex pattern="_pendingArchiveWrites &gt;= _archiveFlushThreshold"/>
+    <!--
+      Equivalent mutant (ZFC-017) in ZfaTaskRunner's connectivity listener:
+      `if (!previous.isOnline &amp;&amp; next.isOnline) _flushPausedWork();` -> `||`.
+      The two forms differ only where a transition is reported with neither
+      side usable (offline -> captivePortal) or with both sides usable
+      (wifi -> ethernet). In the first, the flush re-enters `resumeAll`, which
+      sees an unusable link and pauses again — `_pausedFlush` is re-armed and
+      the stores are untouched, so the state after the call is identical. In
+      the second, `_pausedFlush` is null: arming requires an offline drive, and
+      the transition back online that follows it already flushed and cleared
+      it. Measured: the case that would separate them —
+      test/durable/task/zfa_task_runner_recovery_test.dart,
+      "a transition to another unusable link leaves the paused work waiting" —
+      stays green under the mutant. That test is kept as the behavioural pin;
+      the mutant itself cannot be killed.
+    -->
+    <regex pattern="!previous\.isOnline &amp;&amp; next\.isOnline"/>
+    <!--
+      Equivalent mutant (ZFC-017) in the three abstract `write` declarations
+      of zfa_services.dart: SessionService (`void write(String key,
+      Object? value);`), SecureCredentialService (`Future&lt;Result&lt;void,
+      AppFailure&gt;&gt; write(String key, String secret);`) and KeyValueStore
+      (`Future&lt;Result&lt;void, AppFailure&gt;&gt; write(String key,
+      Object? value);`).
+      -> the label-swapping mutator rewrites the parameter NAMES. An abstract
+      method has no body, and every caller and implementor binds the two
+      arguments positionally, so no test — and no program — can observe the
+      order of the names. The behaviour the labels describe (store the value
+      under the key) is pinned by the store and credential-service tests,
+      which pass a distinct value for each and assert the round trip.
+      The pattern carries the leading whitespace and the trailing `;` so its
+      match strictly contains the rule match's start: an exclude that stops at
+      the parameter list covers neither endpoint and masks nothing
+      (mutation_test 1.8.1, MutationIterator._isPositionOk).
+    -->
+    <regex pattern="\swrite\(String key, (String secret|Object\? value)\);"/>
   </exclude>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test</command>

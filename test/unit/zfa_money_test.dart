@@ -234,6 +234,17 @@ void main() {
             .isErr,
         isTrue,
       );
+      // One past 2^63 — not merely equal to it: a bound written as `==` would
+      // let 2^63 + 2 through and clamp silently in `toInt()`.
+      expect(
+        krw
+            .add(
+              jpy((1 << 62) + 1),
+              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
+            )
+            .isErr,
+        isTrue,
+      );
       // -2^63 is int.min: still representable.
       expect(
         krw

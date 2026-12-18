@@ -15,7 +15,6 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
-import 'dart:math' as math;
 
 import 'package:zuraffa_core/runtime.dart';
 
@@ -377,7 +376,10 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
   int get availableTokens {
     final elapsed = clock.now.microsecondsSinceEpoch - _bucket.lastRefillMicros;
     if (elapsed < _refillMicros) return _bucket.tokens;
-    return math.min(_bucket.tokens + elapsed ~/ _refillMicros, maxTokens);
+    // `clamp` rather than `math.min`: `min(a, b)` and `min(b, a)` are the same
+    // call, so a mutant that swaps the arguments cannot be killed by any test.
+    // A cap expressed as a range has one order.
+    return (_bucket.tokens + elapsed ~/ _refillMicros).clamp(0, maxTokens);
   }
 
   @override
@@ -413,7 +415,7 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
     if (elapsed < _refillMicros) return;
     final periods = elapsed ~/ _refillMicros;
     _bucket.lastRefillMicros += periods * _refillMicros;
-    _bucket.tokens = math.min(_bucket.tokens + periods, maxTokens);
+    _bucket.tokens = (_bucket.tokens + periods).clamp(0, maxTokens);
   }
 
   /// The wait until the next token, for the failure's `retryAfter`.
