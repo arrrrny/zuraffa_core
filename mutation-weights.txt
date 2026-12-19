@@ -15,7 +15,7 @@ lib/src/durable/idempotency/zfa_idempotency_store.dart 71
 lib/src/durable/migration/zfa_schema_migration.dart 17
 lib/src/durable/module/zfa_module.dart 4
 lib/src/durable/observability/zfa_flight_record.dart 0
-lib/src/durable/observability/zfa_flight_recorder.dart 34
+lib/src/durable/observability/zfa_flight_recorder.dart 32
 lib/src/durable/observability/zfa_incident_bundle.dart 8
 lib/src/durable/observability/zfa_pii_redaction.dart 66
 lib/src/durable/profile/zfa_profile_scope.dart 24
@@ -26,12 +26,14 @@ lib/src/durable/store/zfa_document.dart 3
 lib/src/durable/store/zfa_index.dart 80
 lib/src/durable/store/zfa_principal_key.dart 51
 lib/src/durable/store/zfa_query.dart 54
-lib/src/durable/store/zfa_store.dart 125
+lib/src/durable/store/zfa_store.dart 20
 lib/src/durable/store/zfa_store_adapter.dart 3
-lib/src/durable/store/zfa_store_batch.dart 41
-lib/src/durable/store/zfa_store_index.dart 7
+lib/src/durable/store/zfa_store_batch.dart 48
+lib/src/durable/store/zfa_store_indexes.dart 85
+lib/src/durable/store/zfa_store_lifecycle.dart 6
 lib/src/durable/store/zfa_store_mutation.dart 0
-lib/src/durable/store/zfa_store_watch.dart 2
+lib/src/durable/store/zfa_store_revisions.dart 25
+lib/src/durable/store/zfa_store_watches.dart 15
 lib/src/durable/store/zfa_type_registry.dart 2
 lib/src/durable/supervisor/zfa_supervisor.dart 34
 lib/src/durable/sync/zfa_outbox_codec.dart 4
@@ -39,9 +41,9 @@ lib/src/durable/sync/zfa_outbox_storage.dart 25
 lib/src/durable/sync/zfa_sync_conflict.dart 2
 lib/src/durable/sync/zfa_sync_drain.dart 40
 lib/src/durable/sync/zfa_sync_drain_policy.dart 24
-lib/src/durable/sync/zfa_sync_outbox.dart 34
+lib/src/durable/sync/zfa_sync_outbox.dart 35
 lib/src/durable/sync/zfa_sync_transport.dart 0
-lib/src/durable/sync/zfa_sync_worker.dart 38
+lib/src/durable/sync/zfa_sync_worker.dart 35
 lib/src/durable/task/zfa_durable_use_case.dart 2
 lib/src/durable/task/zfa_memo.dart 13
 lib/src/durable/task/zfa_task_checkpoint.dart 0
@@ -53,7 +55,7 @@ lib/src/durable/task/zfa_task_recovery.dart 60
 lib/src/durable/task/zfa_task_retry_gate.dart 33
 lib/src/durable/task/zfa_task_runner.dart 56
 lib/src/durable/task/zfa_task_storage.dart 89
-lib/src/durable/wal/jsonl_journal_storage.dart 47
+lib/src/durable/wal/jsonl_journal_storage.dart 45
 lib/src/durable/wal/zfa_wal_journal.dart 40
 lib/src/runtime/annotation/zfa_durable_task.dart 0
 lib/src/runtime/annotation/zfa_phase.dart 0
@@ -113,7 +115,7 @@ lib/src/runtime/service/telemetry_instrumentation.dart 0
 lib/src/runtime/service/telemetry_record.dart 0
 lib/src/runtime/service/zfa_compute_pool.dart 2
 lib/src/runtime/service/zfa_service_registry.dart 28
-lib/src/runtime/service/zfa_services.dart 53
+lib/src/runtime/service/zfa_services.dart 50
 lib/src/runtime/signals/zfa_signals.dart 24
 lib/src/runtime/spec/zfa_layer_spec.dart 9
 lib/src/runtime/state/async_slice.dart 25

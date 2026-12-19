@@ -33,7 +33,7 @@ final class ZfaStoreBatch {
         descriptor,
         descriptor.zfaPrincipalKeyOf(entity),
         entity,
-        _store._indexesFor<T>(descriptor),
+        _store._indexes.indexesFor<T>(descriptor),
       ),
     );
   }
@@ -65,7 +65,7 @@ final class ZfaStoreBatch {
         key,
         patch,
         next,
-        _store._indexesFor<T>(descriptor),
+        _store._indexes.indexesFor<T>(descriptor),
       ),
     );
     return next;
@@ -84,7 +84,7 @@ final class ZfaStoreBatch {
       _ZfaStoreOperation.delete(
         descriptor,
         key,
-        _store._indexesFor<T>(descriptor),
+        _store._indexes.indexesFor<T>(descriptor),
       ),
     );
     return true;
@@ -142,20 +142,17 @@ final class ZfaStoreBatch {
     final touchedBuckets = <(String, String), bool>{};
     final touchedEntries = <(String, String, String), Object?>{};
     for (final operation in _operations) {
-      final bucketKey = _store._bucketKeyFor(operation.descriptor);
-      final storedKey = _store._storedKeyFor(
-        operation.descriptor,
-        operation.key,
-      );
+      final bucketKey = _bucketKeyFor(operation.descriptor);
+      final storedKey = _storedKeyFor(operation.descriptor, operation.key);
       touchedBuckets.putIfAbsent(
         bucketKey,
-        () => _store._data.containsKey(bucketKey),
+        () => _store._indexes.data.containsKey(bucketKey),
       );
       touchedEntries.putIfAbsent((
         bucketKey.$1,
         bucketKey.$2,
         storedKey,
-      ), () => _store._data[bucketKey]?[storedKey]);
+      ), () => _store._indexes.data[bucketKey]?[storedKey]);
     }
     try {
       for (final operation in _operations) {
@@ -169,21 +166,21 @@ final class ZfaStoreBatch {
         final bucketKey = (entry.key.$1, entry.key.$2);
         final storedKey = entry.key.$3;
         if (!touchedBuckets[bucketKey]!) {
-          _store._data.remove(bucketKey);
+          _store._indexes.data.remove(bucketKey);
           continue;
         }
         // The bucket existed when the batch recorded it, so this normally
         // reads it; `??=` keeps the defensive re-create for a bucket the store
         // no longer holds (a mid-apply dispose).
-        final bucket = _store._data[bucketKey] ??= <String, Object>{};
+        final bucket = _store._indexes.data[bucketKey] ??= <String, Object>{};
         if (entry.value == null) {
           bucket.remove(storedKey);
         } else {
           bucket[storedKey] = entry.value!;
         }
       }
-      _store._indexes.clear();
-      _store._discardIndexTouches();
+      _store._indexes.clearMaintained();
+      _store._revisions.discardIndexTouches();
       rethrow;
     }
     if (_operations.isEmpty) {
@@ -196,21 +193,21 @@ final class ZfaStoreBatch {
         ),
       );
     }
-    // Untracked for the same reason as [_notify]: the batch's own bump must
+    // Untracked for the same reason as [_StoreRevisions.notify]: the batch's own bump must
     // not subscribe an effect that committed it to the store revision (#271).
-    final next = zfaUntracked(() => _store._revision.value) + 1;
+    final next = zfaUntracked(() => _store._revisions.revisionSignal.value) + 1;
     final typeNames = _buckets.map((bucket) => bucket.$1).toSet();
     zfaBatch(() {
       for (final typeName in typeNames) {
-        _store._touchType(typeName, next);
+        _store._revisions.touchType(typeName, next);
       }
       for (final key in _keys) {
-        _store._touchKey(key, next);
+        _store._revisions.touchKey(key, next);
       }
-      _store._flushIndexTouches(next);
-      _store._revision.value = next;
+      _store._revisions.flushIndexTouches(next);
+      _store._revisions.revisionSignal.value = next;
     });
-    _store._dispatchChangeListeners();
+    _store._revisions.dispatchChangeListeners();
     return Result<ZfaStoreMutation, AppFailure>.ok(
       ZfaStoreMutation(
         revision: next,
@@ -231,21 +228,21 @@ final class ZfaStoreBatch {
     var entity = operation.entity;
     switch (operation.kind) {
       case ZfaStoreMutationKind.upsert:
-        _store._putRaw(
+        _store._indexes.putRaw(
           descriptor,
           operation.key,
           operation.entity!,
           indexes: operation.indexes,
         );
       case ZfaStoreMutationKind.patch:
-        entity = _store._patchRaw(
+        entity = _store._indexes.patchRaw(
           descriptor,
           operation.key,
           operation.patch!,
           indexes: operation.indexes,
         );
       case ZfaStoreMutationKind.delete:
-        _store._deleteRaw(
+        _store._indexes.deleteRaw(
           descriptor,
           operation.key,
           indexes: operation.indexes,
@@ -291,7 +288,7 @@ final class ZfaStoreBatch {
         case ZfaStoreMutationKind.patch:
           final current = overlay.containsKey(identity)
               ? overlay[identity]
-              : _store._rawRead(descriptor, operation.key);
+              : _store._indexes.rawRead(descriptor, operation.key);
           if (current == null) {
             violations.add(
               FieldViolation(
@@ -341,8 +338,8 @@ final class ZfaStoreBatch {
     ZorphyEntityDescriptor descriptor,
     Object key,
   ) {
-    final bucket = _store._bucketKeyFor(descriptor);
-    return (bucket.$1, bucket.$2, _store._storedKeyFor(descriptor, key));
+    final bucket = _bucketKeyFor(descriptor);
+    return (bucket.$1, bucket.$2, _storedKeyFor(descriptor, key));
   }
 
   /// The entity under [key] in this batch's staged view, or `null`.
@@ -352,7 +349,7 @@ final class ZfaStoreBatch {
   ) {
     final identity = _identityOf(descriptor, key);
     if (_staged.containsKey(identity)) return _staged[identity] as T?;
-    return _store._rawRead<T>(descriptor, key);
+    return _store._indexes.rawRead<T>(descriptor, key);
   }
 
   /// Records [operation] in the staged view and the touched scopes.
@@ -362,6 +359,52 @@ final class ZfaStoreBatch {
     _staged[identity] = operation.entity;
     _buckets.add((identity.$1, identity.$2));
     _keys.add(identity);
+  }
+
+  /// Runs [mutations] as one staged change: the body of [ZfaStore.batch].
+  ///
+  /// An exception thrown by [mutations] before it commits discards the staged
+  /// operations and propagates unchanged. A commit is final: when the callback
+  /// committed and then threw, the applied writes stay applied.
+  static ZfaStoreMutation _run(
+    ZfaStore store,
+    void Function(ZfaStoreBatch batch) mutations,
+  ) {
+    store._ensureOpen();
+    final batch = ZfaStoreBatch._(store);
+    try {
+      mutations(batch);
+    } on Object catch (error, stackTrace) {
+      // A commit is final: once the callback committed, discarding is a no-op
+      // and the writes it applied cannot be rolled back here.
+      batch._discard();
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    return (batch._committed ?? batch.commit()).fold(
+      (mutation) => mutation,
+      (failure) => throw failure,
+    );
+  }
+
+  /// Runs [mutations] as one staged change, folding the outcome: the body of
+  /// [ZfaStore.batchResult].
+  static Result<ZfaStoreMutation, AppFailure> _runResult(
+    ZfaStore store,
+    void Function(ZfaStoreBatch batch) mutations,
+  ) {
+    store._ensureOpen();
+    final batch = ZfaStoreBatch._(store);
+    try {
+      mutations(batch);
+    } on Object catch (error, stackTrace) {
+      // A commit is final: once the callback committed, discarding is a no-op
+      // and the writes it applied cannot be rolled back here.
+      batch._discard();
+      return Result<ZfaStoreMutation, AppFailure>.err(
+        AppFailure.from(error, stackTrace),
+      );
+    }
+    return batch._committed ?? batch.commit();
   }
 
   void _discard() => _settled = true;
