@@ -1,3 +1,16 @@
+## 8.0.0-dev.52
+
+### Added
+- **`ZfaBackgroundSchedulerPort` is published (#423).** The OS-tier background
+  wakeup seam (Android `WorkManager`, iOS `BGAppRefreshTask`/`BGProcessingTask`,
+  macOS `NSBackgroundActivityScheduler`, desktop equivalents) landed in #412
+  but no release carried it. `package:zuraffa_core/zuraffa_core.dart` now
+  exports the port with `ZfaBackgroundSchedule` and `ZfaBackgroundRunOutcome`;
+  `InMemoryBackgroundScheduler` and `ZfaBackgroundSchedulerConformanceSuite`
+  are exported from `package:zuraffa_core/testing.dart`. Consumers
+  (arrrrny/zuraffa_codegen#1175) can bump their `zuraffa_core` constraint and
+  compile the emitted `ZuraffaBootstrap.run(backgroundScheduler: …)`.
+
 ## 8.0.0-dev.51
 
 ### Change
