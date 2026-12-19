@@ -278,6 +278,118 @@ void main() {
       expect(circuit.state, ZfaCircuitState.open);
       expect(circuit.consecutiveFailures, 2);
     });
+
+    /// A next that runs the context's cooperative checkpoint first.
+    ZfaNext<String, String> checkpoint() => (input, ctx) async {
+      ctx.throwIfCancelled();
+      return Ok<String, AppFailure>('ok:$input');
+    };
+
+    ZfaContext cancelledContext(String reason) {
+      final cancellation = CancellationToken();
+      cancellation.cancel(reason);
+      return ZfaContext.root(clock: clock, cancellation: cancellation);
+    }
+
+    ZfaContext expiredContext() => ZfaContext.root(
+      clock: clock,
+      deadline: clock.now.subtract(const Duration(seconds: 1)),
+    );
+
+    test('a caller cancellation leaves a closed breaker untouched', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      expect(circuit.consecutiveFailures, 1);
+
+      await expectLater(
+        circuit.intercept('a', cancelledContext('user left'), checkpoint()),
+        throwsA(isA<ZfaContextAbortedException>()),
+      );
+      expect(circuit.state, ZfaCircuitState.closed);
+      expect(
+        circuit.consecutiveFailures,
+        1,
+        reason: 'a caller abort is not an upstream failure',
+      );
+    });
+
+    test('a deadline expiry leaves a closed breaker untouched', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+
+      await expectLater(
+        circuit.intercept('a', expiredContext(), checkpoint()),
+        throwsA(isA<ZfaContextAbortedException>()),
+      );
+      expect(circuit.state, ZfaCircuitState.closed);
+      expect(circuit.consecutiveFailures, 1);
+    });
+
+    test('a cancelled half-open probe is rolled back, not answered', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      expect(circuit.state, ZfaCircuitState.open);
+      clock.advance(const Duration(seconds: 10));
+
+      await expectLater(
+        circuit.intercept('a', cancelledContext('user left'), checkpoint()),
+        throwsA(isA<ZfaContextAbortedException>()),
+      );
+      expect(
+        circuit.state,
+        ZfaCircuitState.open,
+        reason: 'the probe never answered, so it is not a success',
+      );
+      expect(
+        circuit.consecutiveFailures,
+        2,
+        reason: 'the trip point admission pre-set is rolled back',
+      );
+
+      final probe = await circuit.intercept('a', context, _ok());
+      expect(probe.valueOrNull, 'ok:a');
+      expect(circuit.state, ZfaCircuitState.closed);
+    });
+
+    test(
+      'a half-open probe that outlives its deadline is rolled back too',
+      () async {
+        final circuit = breaker();
+        await circuit.intercept('a', context, _fail(_retryable()));
+        await circuit.intercept('a', context, _fail(_retryable()));
+        clock.advance(const Duration(seconds: 10));
+
+        await expectLater(
+          circuit.intercept('a', expiredContext(), checkpoint()),
+          throwsA(isA<ZfaContextAbortedException>()),
+        );
+        expect(circuit.state, ZfaCircuitState.open);
+        expect(circuit.consecutiveFailures, 2);
+      },
+    );
+
+    test('an aborted probe restores the count a failed probe left', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      clock.advance(const Duration(seconds: 10));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      expect(circuit.state, ZfaCircuitState.open);
+      expect(circuit.consecutiveFailures, 3);
+
+      clock.advance(const Duration(seconds: 10));
+      await expectLater(
+        circuit.intercept('a', cancelledContext('user left'), checkpoint()),
+        throwsA(isA<ZfaContextAbortedException>()),
+      );
+      expect(circuit.state, ZfaCircuitState.open);
+      expect(
+        circuit.consecutiveFailures,
+        3,
+        reason: 'an unanswered probe changes nothing',
+      );
+    });
   });
 
   group('BulkheadMiddleware', () {
