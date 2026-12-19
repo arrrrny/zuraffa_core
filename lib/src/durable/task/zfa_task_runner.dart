@@ -13,6 +13,9 @@ part 'zfa_task_phase_runtime.dart';
 part 'zfa_task_model.dart';
 part 'zfa_task_registry.dart';
 part 'zfa_durable_use_case.dart';
+part 'zfa_task_lease_manager.dart';
+part 'zfa_task_retry_gate.dart';
+part 'zfa_task_recovery.dart';
 
 final class ZfaTaskRunner {
   final ZfaTaskStorage storage;
@@ -85,13 +88,7 @@ final class ZfaTaskRunner {
     this.telemetry,
     ZfaConnectivityService? connectivity,
   }) : _connectivity = connectivity {
-    final link = connectivity;
-    if (link != null) {
-      // Reconnected: re-drive whatever the offline pause skipped, once.
-      _stopWatchingConnectivity = link.onConnectivityChange((previous, next) {
-        if (!previous.isOnline && next.isOnline) _flushPausedWork();
-      });
-    }
+    _watchConnectivity(connectivity);
   }
 
   /// The link state the runner obeys, when a host supplies one.
@@ -116,11 +113,7 @@ final class ZfaTaskRunner {
   ///
   /// Idempotent. The runner itself stays usable; it only stops re-driving
   /// paused work on reconnection.
-  void dispose() {
-    _stopWatchingConnectivity?.call();
-    _stopWatchingConnectivity = null;
-    _pausedFlushes = <Future<void> Function()>[];
-  }
+  void dispose() => _disposeConnectivity();
 
   /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
   /// sorted by `taskId`.
@@ -128,34 +121,8 @@ final class ZfaTaskRunner {
   /// The fan-out is deliberately NOT here: the generated bootstrap owns the
   /// bounded/concurrent sweep and drives [resumeOne] through `ZfaPool`, so the
   /// kernel exposes the per-task entry point only.
-  Future<List<ZfaTaskResumeOutcome>> resumeAll(ZfaContext context) async {
-    if (_pauseForOffline(() async {
-      await resumeAll(context);
-    })) {
-      return const <ZfaTaskResumeOutcome>[];
-    }
-    // Fail fast on a misconfigured runner: an empty store would otherwise
-    // report a clean sweep while every future task silently finds no hydrator.
-    _requireRegistry();
-    final incomplete = List<ZfaTaskRecord>.of(
-      await storage.listIncompleteTasks(),
-    )..sort((a, b) => a.taskId.compareTo(b.taskId));
-
-    final nowMillis = context.clock.nowMillis;
-    final outcomes = <ZfaTaskResumeOutcome>[];
-    for (final record in incomplete) {
-      // A parked retry is resumed by its due instant, not by the sweep: the
-      // sweep would otherwise retry it immediately and defeat the backoff.
-      // Every other incomplete status is resumed regardless of any stale
-      // attempt stamp.
-      if (record.status == ZfaTaskStatus.waiting &&
-          (record.nextAttemptAtMillis ?? 0) > nowMillis) {
-        continue;
-      }
-      outcomes.add(await resumeOne(record, context));
-    }
-    return outcomes;
-  }
+  Future<List<ZfaTaskResumeOutcome>> resumeAll(ZfaContext context) =>
+      _resumeAll(context);
 
   /// Resumes every waiting task whose next attempt is due, one
   /// [ZfaTaskResumeOutcome] per task, in [ZfaTaskStorage.listDueTasks] order.
@@ -167,97 +134,7 @@ final class ZfaTaskRunner {
   Future<List<ZfaTaskResumeOutcome>> resumeDue(
     ZfaContext context, {
     ZfaPool? pool,
-  }) async {
-    if (_pauseForOffline(() async {
-      await resumeDue(context, pool: pool);
-    })) {
-      return const <ZfaTaskResumeOutcome>[];
-    }
-    _requireRegistry();
-    final due = await storage.listDueTasks(context.clock.nowMillis);
-    if (pool == null) {
-      final outcomes = <ZfaTaskResumeOutcome>[];
-      for (final record in due) {
-        outcomes.add(await resumeOne(record, context));
-      }
-      return outcomes;
-    }
-    final pooled = await pool.withResources<ZfaTaskResumeOutcome>(
-      due.map(
-        (record) =>
-            () => resumeOne(record, context),
-      ),
-    );
-    return pooled.valueOrNull ?? const <ZfaTaskResumeOutcome>[];
-  }
-
-  /// Whether an offline link pauses this drive, remembering [flush] for the
-  /// reconnection.
-  ///
-  /// When it answers `true` the drive must return without touching the store.
-  bool _pauseForOffline(Future<void> Function() flush) {
-    if (_offlineFailure() == null) return false;
-    _pausedFlushes.add(flush);
-    return true;
-  }
-
-  /// The typed pause an unusable link produces, or `null` when it is online.
-  AppFailure? _offlineFailure() {
-    final link = _connectivity;
-    if (link == null || link.isOnline) return null;
-    return AppFailure.network(
-      message: 'Task runner paused: connectivity is ${link.current.name}.',
-      code: 'task_runner_paused_offline',
-    );
-  }
-
-  /// Re-drives the work an offline pause skipped, once, on reconnection.
-  ///
-  /// Fire and forget: the caller is a connectivity transition, not the caller
-  /// of the drive, so there is no `Future` to return to it. The drive's own
-  /// typed failures are its outcome; a throwing sweep is contained here so an
-  /// unobserved error never escapes the listener.
-  void _flushPausedWork() {
-    final flushes = _pausedFlushes;
-    _pausedFlushes = <Future<void> Function()>[];
-    for (final flush in flushes) {
-      unawaited(_contained(flush));
-    }
-  }
-
-  Future<void> _contained(Future<void> Function() flush) async {
-    try {
-      await flush();
-    } on Object {
-      // Contained by design: see _flushPausedWork.
-    }
-  }
-
-  ZfaTaskRegistry _requireRegistry() {
-    final activeRegistry = registry;
-    if (activeRegistry == null) {
-      throw StateError(
-        'ZfaTaskRunner.resumeAll requires a configured ZfaTaskRegistry '
-        '--> fix: pass registry: ZfaTaskRegistry() to ZfaTaskRunner.',
-      );
-    }
-    return activeRegistry;
-  }
-
-  /// The typed refusal a closed runner answers, or `null` while it is open.
-  ///
-  /// A `Result` boundary never throws (the same contract [ZfaSupervisor] and
-  /// [ZfaSyncWorker] keep), so [drainAndClose]'s closed lifecycle is a
-  /// [PolicyDeniedFailure] the caller receives, not a `StateError`.
-  PolicyDeniedFailure? _closedFailure() {
-    if (!_closed) return null;
-    return PolicyDeniedFailure.fromTrusted(
-      code: 'task.runner.closed',
-      isRetryable: false,
-      message:
-          'ZfaTaskRunner is closed by drainAndClose and accepts no new work',
-    );
-  }
+  }) => _resumeDue(context, pool: pool);
 
   /// Re-drives ONE persisted task and reports its [ZfaTaskResumeOutcome].
   ///
@@ -265,47 +142,7 @@ final class ZfaTaskRunner {
   Future<ZfaTaskResumeOutcome> resumeOne(
     ZfaTaskRecord record,
     ZfaContext context,
-  ) async {
-    final closed = _closedFailure();
-    if (closed != null) {
-      return ZfaTaskResumeOutcome(
-        taskId: record.taskId,
-        taskName: record.taskName,
-        status: record.status,
-        result: Result<Object?, AppFailure>.err(closed),
-      );
-    }
-    final activeRegistry = _requireRegistry();
-    Result<Object?, AppFailure> result;
-    try {
-      result = await activeRegistry.resumeRecord(record, this, context);
-    } on Object catch (error) {
-      result = Result<Object?, AppFailure>.err(
-        UnexpectedFailure.fromTrusted(
-          message: 'Recovery sweep failed for "${record.taskId}": $error',
-          traceId: context.traceId,
-          code: 'durable_recovery_threw',
-          isRetryable: true,
-        ),
-      );
-    }
-
-    // The sweep is the startup recovery path: one storage error (a transient
-    // backend failure, one corrupt row) must degrade this task's report, not
-    // abort every task after it. The pre-attempt status is the fallback.
-    ZfaTaskRecord? settled;
-    try {
-      settled = await storage.loadTask(record.taskId);
-    } on Object {
-      settled = null;
-    }
-    return ZfaTaskResumeOutcome(
-      taskId: record.taskId,
-      taskName: record.taskName,
-      status: settled?.status ?? record.status,
-      result: result,
-    );
-  }
+  ) => _resumeOne(record, context);
 
   /// Runs (or resumes) [task], one run at a time per `taskId`.
   ///
@@ -383,27 +220,8 @@ final class ZfaTaskRunner {
       );
     }
 
-    // A parked retry is resumed by its due instant, never by an early caller:
-    // acquiring it clears `nextAttemptAtMillis` and would defeat the backoff.
-    // `resumeAll` skips it and `resumeDue` reads only due ones, but a parent
-    // re-entering its child calls straight in here.
-    if (existingTask != null &&
-        existingTask.status == ZfaTaskStatus.waiting &&
-        (existingTask.nextAttemptAtMillis ?? 0) > context.clock.nowMillis) {
-      return Result<O, AppFailure>.err(
-        ConflictFailure.fromTrusted(
-          code: 'task_waiting_not_due',
-          isRetryable: true,
-          traceId: context.traceId,
-          message:
-              'Task "${task.taskId}" is parked for a retry at '
-              '${existingTask.nextAttemptAtMillis} and is not due at '
-              '${context.clock.nowMillis} '
-              '--> fix: resume it through ZfaTaskRunner.resumeDue once it is '
-              'due, or leave it to the recovery sweep.',
-        ),
-      );
-    }
+    final waiting = _waitingNotDue(task, existingTask, context);
+    if (waiting != null) return waiting;
 
     // A completed task carries its answer in its final checkpoint: reading it
     // needs no ownership, so the replay runs before the lease is touched.
@@ -418,39 +236,10 @@ final class ZfaTaskRunner {
     }
     final owned = acquisition.valueOrNull;
 
-    final existingCheckpoints = await storage.loadCheckpoints(task.taskId);
-    final byIndex = <int, ZfaTaskCheckpoint>{};
-    for (final checkpoint in existingCheckpoints) {
-      if (checkpoint.phaseIndex < 0) continue;
-      byIndex[checkpoint.phaseIndex] = checkpoint;
-    }
+    final byIndex = await _checkpointsByIndex(task.taskId);
 
     if (owned?.status == ZfaTaskStatus.completed) {
-      final lastIndex = task.phases.length - 1;
-      if (lastIndex < 0) {
-        return Result<O, AppFailure>.ok(task.decodeFinalOutput(initialWire));
-      }
-      final last = byIndex[lastIndex];
-      if (last != null &&
-          last.status == ZfaCheckpointStatus.committed &&
-          last.wireOutput != null) {
-        return Result<O, AppFailure>.ok(
-          task.decodeFinalOutput(last.wireOutput!),
-        );
-      }
-      // A completed task must have a committed final checkpoint carrying its
-      // output (the save-then-complete ordering guarantees it). Its absence is
-      // storage corruption: surface it instead of silently re-running every
-      // phase.
-      return Result<O, AppFailure>.err(
-        StorageFailure.fromTrusted(
-          code: 'task_completed_missing_checkpoint',
-          isRetryable: false,
-          message:
-              'Task "${task.taskId}" is marked completed but its final '
-              'checkpoint (phase $lastIndex) is missing or uncommitted.',
-        ),
-      );
+      return _replayCompleted(task, byIndex, initialWire);
     }
 
     if (resumedFrom == ZfaTaskStatus.aborting) {
@@ -587,67 +376,14 @@ final class ZfaTaskRunner {
       }
 
       if (stepResult.isErr) {
-        final failure = stepResult.errorOrNull!;
-        final nowMillis = context.clock.nowMillis;
-        final parkedChildDueMillis = runtime.parkedChildDueMillis;
-        if (parkedChildDueMillis != null) {
-          // A parked child is not this task's failure: the child owns its
-          // retry budget, so this task parks until the child's next attempt
-          // is due and does not spend one of its own attempts. Compensating
-          // here would roll back a parent whose child is still scheduled to
-          // run, and the child's side effects would land after the rollback.
-          final recorded = await storage.recordAttempt(
-            taskId: task.taskId,
-            ownerId: ownerId,
-            attemptCount: owned?.attemptCount ?? 0,
-            nextAttemptAtMillis: parkedChildDueMillis,
-            lastFailure: failure.toWire(),
-            updatedAtMillis: nowMillis,
-          );
-          if (!recorded) {
-            return Result<O, AppFailure>.err(
-              _leaseSuperseded(task.taskId, context),
-            );
-          }
-          return Result<O, AppFailure>.err(failure);
-        }
-        final policy = task.retryPolicy ?? retryPolicy;
-        final attempt = (owned?.attemptCount ?? 0) + 1;
-        final canRetry = failure.isRetryable && attempt < policy.maxAttempts;
-        final recorded = await storage.recordAttempt(
-          taskId: task.taskId,
-          ownerId: ownerId,
-          attemptCount: attempt,
-          nextAttemptAtMillis: canRetry
-              ? nowMillis +
-                    policy
-                        .delayFor(attempt: attempt, taskId: task.taskId)
-                        .inMilliseconds
-              : null,
-          lastFailure: failure.toWire(),
-          updatedAtMillis: nowMillis,
-        );
-        if (!recorded) {
-          return Result<O, AppFailure>.err(
-            _leaseSuperseded(task.taskId, context),
-          );
-        }
-        // A retry is scheduled, not rolled back: the committed checkpoints
-        // (the memo) stay intact, nothing is compensated, and the caller
-        // receives the failure the next attempt will re-enter from.
-        if (canRetry) return Result<O, AppFailure>.err(failure);
-        final abortOutcome = await _compensateReverse(
+        return _settlePhaseFailure(
           task: task,
+          owned: owned,
           checkpointsByIndex: byIndex,
-          startFromIndex: index,
+          phaseIndex: index,
+          runtime: runtime,
+          failure: stepResult.errorOrNull!,
           context: context,
-          reason: failure.message,
-          terminalStatus: ZfaTaskStatus.failed,
-        );
-        return abortOutcome.fold(
-          (_) => Result<O, AppFailure>.err(failure),
-          (compensationFailure) =>
-              Result<O, AppFailure>.err(compensationFailure),
         );
       }
 
@@ -682,249 +418,10 @@ final class ZfaTaskRunner {
     return Result<O, AppFailure>.ok(task.decodeFinalOutput(currentWire));
   }
 
-  /// Wins the task's lease, or reports the contention.
-  ///
-  /// The `ok` value is the record the run resumed **from** — its status is the
-  /// resumption status (`running`, `aborting` or `compensationFailed`), which
-  /// is what decides whether phases run or a reverse sweep resumes.
-  Future<Result<ZfaTaskRecord?, AppFailure>> _acquireOrContend<I, O>(
-    ZfaTask<I, O> task,
-    ZfaTaskRecord? existingTask,
-    Map<String, Object?> initialWire,
-    ZfaContext context,
-  ) async {
-    final nowMillis = context.clock.nowMillis;
-    final resumedFrom = existingTask?.status;
-    final candidate = ZfaTaskRecord.fromTrusted(
-      taskId: task.taskId,
-      taskName: task.name,
-      taskVersion: task.version,
-      // A task resumed from a reverse sweep keeps unwinding; every other
-      // resumption runs phases.
-      status:
-          resumedFrom == ZfaTaskStatus.aborting ||
-              resumedFrom == ZfaTaskStatus.compensationFailed
-          ? ZfaTaskStatus.aborting
-          : ZfaTaskStatus.running,
-      initialWireInput: initialWire,
-      ownerId: ownerId,
-      leaseExpiresAtMillis: nowMillis + leaseDuration.inMilliseconds,
-      parentId: task.parentId,
-      childKey: task.childKey,
-      attemptCount: 0,
-      createdAtMillis: nowMillis,
-      updatedAtMillis: nowMillis,
-    );
-
-    if (await storage.tryAcquire(candidate, nowMillis: nowMillis)) {
-      return Result<ZfaTaskRecord?, AppFailure>.ok(existingTask ?? candidate);
-    }
-
-    // Lost the race: the winner may have finished the task in the meantime,
-    // in which case its answer is replayable rather than a contention.
-    final settled = await storage.loadTask(task.taskId);
-    if (settled?.status == ZfaTaskStatus.completed) {
-      return Result<ZfaTaskRecord?, AppFailure>.ok(settled);
-    }
-    return Result<ZfaTaskRecord?, AppFailure>.err(
-      ConflictFailure.fromTrusted(
-        code: 'task_lease_contention',
-        isRetryable: true,
-        traceId: context.traceId,
-        message:
-            'Task "${task.taskId}" is leased to owner '
-            '"${settled?.ownerId ?? 'unknown'}" until '
-            '${settled?.leaseExpiresAtMillis ?? 0} millis '
-            '--> fix: retry once the lease lapses, or let the owning '
-            'runner finish.',
-      ),
-    );
-  }
-
-  /// Extends this runner's lease on [taskId] by one [leaseDuration].
-  Future<bool> _renewLease(String taskId, ZfaContext context) => _renewLeaseAt(
-    taskId,
-  )(context.clock.nowMillis + leaseDuration.inMilliseconds);
-
-  /// The same renewal, as the absolute expiry [ZfaPhaseRuntime.renewLease]
-  /// passes in.
-  Future<bool> Function(int newLeaseExpiresAtMillis) _renewLeaseAt(
-    String taskId,
-  ) =>
-      (int newLeaseExpiresAtMillis) => storage.renewLease(
-        taskId: taskId,
-        ownerId: ownerId,
-        newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
-      );
-
   /// The cadence at which a parent's lease is renewed while one of its
   /// children runs: a third of [leaseDuration], so at least two renewals land
   /// inside every lease window.
   @visibleForTesting
   static Duration childLeaseRenewalInterval(Duration leaseDuration) =>
       Duration(microseconds: leaseDuration.inMicroseconds ~/ 3);
-
-  ConflictFailure _leaseSuperseded(String taskId, ZfaContext context) =>
-      ConflictFailure.fromTrusted(
-        code: 'task_lease_superseded',
-        isRetryable: false,
-        traceId: context.traceId,
-        message:
-            'Task "$taskId" is no longer leased to owner "$ownerId": a new '
-            'owner took over, so this write was fenced off instead of '
-            'overwriting its progress.',
-      );
-
-  /// The highest phase index whose compensation has NOT succeeded yet, or `-1`.
-  int _highestUncompensatedIndex<I, O>(
-    ZfaTask<I, O> task,
-    Map<int, ZfaTaskCheckpoint> checkpointsByIndex,
-  ) {
-    for (var index = task.phases.length - 1; index >= 0; index--) {
-      final checkpoint = checkpointsByIndex[index];
-      if (checkpoint == null) continue;
-      if (_needsCompensation(task.phases[index], checkpoint)) return index;
-    }
-    return -1;
-  }
-
-  /// Whether [checkpoint] still awaits a compensation this phase declares.
-  static bool _needsCompensation(
-    ZfaTaskPhase<Object?, Object?> phase,
-    ZfaTaskCheckpoint checkpoint,
-  ) {
-    if (checkpoint.status == ZfaCheckpointStatus.compensated) return false;
-    if (checkpoint.status == ZfaCheckpointStatus.committed) {
-      return checkpoint.wireOutput != null && phase.compensate != null;
-    }
-    return phase.compensatePending != null;
-  }
-
-  Future<Result<void, AppFailure>> _compensateReverse<I, O>({
-    required ZfaTask<I, O> task,
-    required Map<int, ZfaTaskCheckpoint> checkpointsByIndex,
-    required int startFromIndex,
-    required ZfaContext context,
-    required String reason,
-    required ZfaTaskStatus terminalStatus,
-  }) async {
-    if (!await storage.updateTaskStatus(
-      task.taskId,
-      ZfaTaskStatus.aborting,
-      ownerId: ownerId,
-    )) {
-      return Result<void, AppFailure>.err(
-        _leaseSuperseded(task.taskId, context),
-      );
-    }
-    final cleanupContext = context.withoutCancellation();
-    final failures = <AppFailure>[];
-    var attempted = 0;
-
-    for (var index = startFromIndex; index >= 0; index--) {
-      final phase = task.phases[index];
-      final checkpoint = checkpointsByIndex[index];
-      if (checkpoint == null) continue;
-      if (!_needsCompensation(phase, checkpoint)) continue;
-
-      // Renewed before every compensation, mirroring the phase loop: a sweep
-      // that outlives the lease would otherwise let another owner take over
-      // after this compensation's side effect, and the retry would run that
-      // non-idempotent compensation again from the still-unmarked checkpoint.
-      if (!await _renewLease(task.taskId, cleanupContext)) {
-        return Result<void, AppFailure>.err(
-          _leaseSuperseded(task.taskId, cleanupContext),
-        );
-      }
-
-      final runtime = _BoundPhaseRuntime(
-        context: cleanupContext,
-        taskId: task.taskId,
-        taskName: task.name,
-        taskVersion: task.version,
-        phaseName: '${phase.name}:compensate',
-        memo: memo,
-        leaseDuration: leaseDuration,
-        renewLeaseAt: _renewLeaseAt(task.taskId),
-        runner: this,
-      );
-
-      attempted++;
-      Result<void, AppFailure> compensation;
-      try {
-        if (checkpoint.status == ZfaCheckpointStatus.committed) {
-          final output = phase.decodeOutput(checkpoint.wireOutput!);
-          compensation = await phase.compensate!(output, runtime);
-        } else {
-          final input = phase.decodeInput(checkpoint.wireInput);
-          compensation = await phase.compensatePending!(input, runtime);
-        }
-      } on AppFailure catch (failure) {
-        compensation = Result<void, AppFailure>.err(failure);
-      } on Object catch (error) {
-        compensation = Result<void, AppFailure>.err(
-          UnexpectedFailure.fromTrusted(
-            message: 'Compensation for "${phase.name}" threw: $error',
-            traceId: cleanupContext.traceId,
-            isRetryable: false,
-          ),
-        );
-      }
-
-      if (compensation.isErr) {
-        failures.add(compensation.errorOrNull!);
-        continue;
-      }
-
-      // Record the progress: a compensation that already succeeded must never
-      // be run again by the retry, because its side effect is not idempotent.
-      if (!await storage.saveCheckpoint(
-        checkpoint.copyWith(status: ZfaCheckpointStatus.compensated),
-        ownerId: ownerId,
-      )) {
-        return Result<void, AppFailure>.err(
-          _leaseSuperseded(task.taskId, context),
-        );
-      }
-    }
-
-    // The settle write is fenced too, but renewing first keeps the verdict
-    // honest: a lease that lapsed during a long sweep is reported as lost
-    // instead of being blamed on a storage failure.
-    if (!await _renewLease(task.taskId, cleanupContext)) {
-      return Result<void, AppFailure>.err(
-        _leaseSuperseded(task.taskId, cleanupContext),
-      );
-    }
-
-    // A half-undone task is NOT terminal: it parks in `compensationFailed` so
-    // `listIncompleteTasks` returns it and the next sweep retries exactly the
-    // compensations that failed.
-    final settledStatus = failures.isEmpty
-        ? terminalStatus
-        : ZfaTaskStatus.compensationFailed;
-    if (!await storage.updateTaskStatus(
-      task.taskId,
-      settledStatus,
-      ownerId: ownerId,
-    )) {
-      return Result<void, AppFailure>.err(
-        _leaseSuperseded(task.taskId, context),
-      );
-    }
-
-    if (failures.isNotEmpty) {
-      return Result<void, AppFailure>.err(
-        CompositeAbortFailure.fromTrusted(
-          message: reason,
-          traceId: cleanupContext.traceId,
-          isRetryable: false,
-          code: 'composite_abort_failure',
-          failures: List<AppFailure>.unmodifiable(failures),
-          attemptedCompensations: attempted,
-        ),
-      );
-    }
-    return const Result<void, AppFailure>.ok(null);
-  }
 }
