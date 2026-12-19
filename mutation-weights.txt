@@ -6,7 +6,7 @@ lib/src/durable/background/in_memory_background_scheduler.dart 25
 lib/src/durable/background/zfa_background_run_outcome.dart 1
 lib/src/durable/background/zfa_background_schedule.dart 0
 lib/src/durable/background/zfa_background_scheduler_port.dart 9
-lib/src/testing/background_scheduler_conformance_suite.dart 126
+lib/src/testing/background_scheduler_conformance_suite.dart 129
 lib/src/durable/cache/cache_policy.dart 0
 lib/src/durable/cache/zfa_media_cache_service.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 38
