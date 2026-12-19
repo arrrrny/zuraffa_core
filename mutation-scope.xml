@@ -64,6 +64,9 @@
     <file>lib/src/durable/task/zfa_memo.dart</file>
     <file>lib/src/durable/task/zfa_task_checkpoint.dart</file>
     <file>lib/src/durable/task/zfa_task_runner.dart</file>
+    <file>lib/src/durable/task/zfa_task_lease_manager.dart</file>
+    <file>lib/src/durable/task/zfa_task_retry_gate.dart</file>
+    <file>lib/src/durable/task/zfa_task_recovery.dart</file>
     <file>lib/src/durable/task/zfa_task_storage.dart</file>
     <file>lib/src/durable/wal/jsonl_journal_storage.dart</file>
     <file>lib/src/durable/wal/zfa_wal_journal.dart</file>
