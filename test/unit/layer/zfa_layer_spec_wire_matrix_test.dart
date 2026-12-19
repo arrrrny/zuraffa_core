@@ -8,8 +8,8 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// The new generated union had no test touching its wire surface at all: the
 /// only layer test drives the annotated source
 /// (`$FileWalPersistenceDescriptor(...)`), never `fromWire`/`toWire`, so 177 of
-/// its mutants survived — every JSON-Pointer literal (`'/boxName'` →
-/// `'*boxName'`, `builtin.arith.div`), the `maxDepth = 64` defaults
+/// its mutants survived — every JSON-Pointer literal (`'/tasksTable'` →
+/// `'*tasksTable'`, `builtin.arith.div`), the `maxDepth = 64` defaults
 /// (`builtin.number.negative`), the `depth <= …` / `int <= 1` message text
 /// (`builtin.op.leq`), the strict unknown-key scan, the violation lists emptied
 /// by `builtin.list.clear`, the `violations.add(...)` deletions
@@ -37,8 +37,7 @@ void main() {
 
   const kindChoices =
       'String (one of: in_memory_persistence_descriptor, '
-      'hive_ce_persistence_descriptor, sqlite_persistence_descriptor, '
-      'file_wal_persistence_descriptor)';
+      'sqlite_persistence_descriptor, file_wal_persistence_descriptor)';
 
   group('kind dispatch', () {
     test('a missing discriminator reports /kind with a null actual', () {
@@ -76,13 +75,6 @@ void main() {
       );
       expect(
         ZfaPersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
-        }).valueOrNull,
-        isA<HiveCePersistenceDescriptor>(),
-      );
-      expect(
-        ZfaPersistenceDescriptor.fromWire(const {
           'kind': 'sqlite_persistence_descriptor',
           'tasksTable': 'a',
           'checkpointsTable': 'b',
@@ -101,14 +93,26 @@ void main() {
       );
     });
 
-    test('a variant error is propagated unchanged through the union', () {
+    test('the retired hive_ce tag is rejected', () {
       final v = singleViolation(
         ZfaPersistenceDescriptor.fromWire(const {
           'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 5,
+          'boxName': 'b',
         }),
       );
-      expect(v.path, '/boxName');
+      expect(v.path, '/kind');
+      expect(v.expected, kindChoices);
+      expect(v.actual, 'String ("hive_ce_persistence_descriptor")');
+    });
+
+    test('a variant error is propagated unchanged through the union', () {
+      final v = singleViolation(
+        ZfaPersistenceDescriptor.fromWire(const {
+          'kind': 'sqlite_persistence_descriptor',
+          'tasksTable': 5,
+        }),
+      );
+      expect(v.path, '/tasksTable');
       expect(v.expected, 'String');
       expect(v.actual, 'int ("5")');
     });
@@ -124,15 +128,6 @@ void main() {
       });
       expect(r.isOk, isTrue);
       expect(r.valueOrNull, const InMemoryPersistenceDescriptor());
-    });
-
-    test('hiveCe decodes its box name', () {
-      final r = HiveCePersistenceDescriptor.fromWire(const {
-        'kind': 'hive_ce_persistence_descriptor',
-        'boxName': 'b',
-      });
-      expect(r.isOk, isTrue);
-      expect(r.valueOrNull!.boxName, 'b');
     });
 
     test('sqlite decodes all five tables', () {
@@ -154,9 +149,9 @@ void main() {
 
     test('fromJson delegates to fromWire', () {
       expect(
-        HiveCePersistenceDescriptor.fromJson(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
+        FileWalPersistenceDescriptor.fromJson(const {
+          'kind': 'file_wal_persistence_descriptor',
+          'directoryPath': '/d',
         }).isOk,
         isTrue,
       );
@@ -170,28 +165,6 @@ void main() {
   });
 
   group('field coercion violations name their own pointer', () {
-    test('a non-string boxName reports /boxName', () {
-      final v = singleViolation(
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 5,
-        }),
-      );
-      expect(v.path, '/boxName');
-      expect(v.expected, 'String');
-      expect(v.actual, 'int ("5")');
-    });
-
-    test('a missing boxName reports /boxName with a null actual', () {
-      final v = singleViolation(
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-        }),
-      );
-      expect(v.path, '/boxName');
-      expect(v.actual, 'null');
-    });
-
     test(
       'every sqlite table falls back to its declared default when absent',
       () {
@@ -237,9 +210,9 @@ void main() {
   group('depth guard', () {
     test('fromWire refuses depth beyond the default maxDepth of 64', () {
       final v = singleViolation(
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
+        FileWalPersistenceDescriptor.fromWire(const {
+          'kind': 'file_wal_persistence_descriptor',
+          'directoryPath': '/d',
         }, depth: 65),
       );
       expect(v.path, '');
@@ -250,9 +223,9 @@ void main() {
 
     test('depth == 64 still decodes, so the bound is inclusive', () {
       expect(
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
+        FileWalPersistenceDescriptor.fromWire(const {
+          'kind': 'file_wal_persistence_descriptor',
+          'directoryPath': '/d',
         }, depth: 64).isOk,
         isTrue,
       );
@@ -262,10 +235,6 @@ void main() {
       final cases = <String, ZorphyBoundaryResult<Object?>>{
         'InMemoryPersistenceDescriptor': InMemoryPersistenceDescriptor.fromWire(
           const {'kind': 'in_memory_persistence_descriptor'},
-          depth: 65,
-        ),
-        'HiveCePersistenceDescriptor': HiveCePersistenceDescriptor.fromWire(
-          const {'kind': 'hive_ce_persistence_descriptor', 'boxName': 'b'},
           depth: 65,
         ),
         'SqlitePersistenceDescriptor': SqlitePersistenceDescriptor.fromWire(
@@ -310,9 +279,6 @@ void main() {
     test('toWire throws the guarded message past maxDepth', () {
       for (final node in <String, ZfaPersistenceDescriptor>{
         'InMemoryPersistenceDescriptor': const InMemoryPersistenceDescriptor(),
-        'HiveCePersistenceDescriptor': HiveCePersistenceDescriptor.fromTrusted(
-          boxName: 'b',
-        ),
         'SqlitePersistenceDescriptor': SqlitePersistenceDescriptor.fromTrusted(
           tasksTable: 'a',
           checkpointsTable: 'b',
@@ -351,19 +317,19 @@ void main() {
   });
 
   group('schemaVersion envelope', () {
-    Map<String, Object?> hive({Object? version = _absent}) => <String, Object?>{
-      'kind': 'hive_ce_persistence_descriptor',
-      'boxName': 'b',
-      if (version != _absent) 'schemaVersion': version,
-    };
+    Map<String, Object?> inMemory({Object? version = _absent}) =>
+        <String, Object?>{
+          'kind': 'in_memory_persistence_descriptor',
+          if (version != _absent) 'schemaVersion': version,
+        };
 
     test('absent schemaVersion defaults to the current version', () {
-      expect(HiveCePersistenceDescriptor.fromWire(hive()).isOk, isTrue);
+      expect(InMemoryPersistenceDescriptor.fromWire(inMemory()).isOk, isTrue);
     });
 
     test('a non-int schemaVersion reports /schemaVersion expected int', () {
       final v = singleViolation(
-        HiveCePersistenceDescriptor.fromWire(hive(version: '1')),
+        InMemoryPersistenceDescriptor.fromWire(inMemory(version: '1')),
       );
       expect(v.path, '/schemaVersion');
       expect(v.expected, 'int');
@@ -372,7 +338,7 @@ void main() {
 
     test('schemaVersion above current reports int <= 1', () {
       final v = singleViolation(
-        HiveCePersistenceDescriptor.fromWire(hive(version: 2)),
+        InMemoryPersistenceDescriptor.fromWire(inMemory(version: 2)),
       );
       expect(v.path, '/schemaVersion');
       expect(v.expected, 'int <= 1');
@@ -381,7 +347,7 @@ void main() {
 
     test('schemaVersion below current is a no-op and decodes', () {
       expect(
-        HiveCePersistenceDescriptor.fromWire(hive(version: 0)).isOk,
+        InMemoryPersistenceDescriptor.fromWire(inMemory(version: 0)).isOk,
         isTrue,
       );
     });
@@ -441,8 +407,8 @@ void main() {
 
     test('strict mode strips the envelope key instead of flagging it', () {
       expect(
-        HiveCePersistenceDescriptor.fromWire(
-          hive(version: 1),
+        InMemoryPersistenceDescriptor.fromWire(
+          inMemory(version: 1),
           mode: ZorphyWireMode.strict,
         ).isOk,
         isTrue,
@@ -453,11 +419,6 @@ void main() {
       for (final r in <ZorphyBoundaryResult<Object?>>[
         InMemoryPersistenceDescriptor.fromWire(const {
           'kind': 'in_memory_persistence_descriptor',
-          'schemaVersion': 2,
-        }),
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
           'schemaVersion': 2,
         }),
         SqlitePersistenceDescriptor.fromWire(const {
@@ -481,9 +442,8 @@ void main() {
   group('strict mode rejects undeclared keys', () {
     test('tolerant mode ignores them', () {
       expect(
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
+        InMemoryPersistenceDescriptor.fromWire(const {
+          'kind': 'in_memory_persistence_descriptor',
           'surprise': 1,
         }).isOk,
         isTrue,
@@ -492,9 +452,8 @@ void main() {
 
     test('strict mode reports the undeclared key under its pointer', () {
       final v = singleViolation(
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
+        InMemoryPersistenceDescriptor.fromWire(const {
+          'kind': 'in_memory_persistence_descriptor',
           'surprise': 1,
         }, mode: ZorphyWireMode.strict),
       );
@@ -508,13 +467,6 @@ void main() {
       expect(
         InMemoryPersistenceDescriptor.fromWire(const {
           'kind': 'in_memory_persistence_descriptor',
-        }, mode: ZorphyWireMode.strict).isOk,
-        isTrue,
-      );
-      expect(
-        HiveCePersistenceDescriptor.fromWire(const {
-          'kind': 'hive_ce_persistence_descriptor',
-          'boxName': 'b',
         }, mode: ZorphyWireMode.strict).isOk,
         isTrue,
       );
@@ -566,10 +518,6 @@ void main() {
       expect(const InMemoryPersistenceDescriptor().toWire(), {
         'kind': 'in_memory_persistence_descriptor',
       });
-      expect(HiveCePersistenceDescriptor.fromTrusted(boxName: 'b').toWire(), {
-        'kind': 'hive_ce_persistence_descriptor',
-        'boxName': 'b',
-      });
       expect(
         SqlitePersistenceDescriptor.fromTrusted(
           tasksTable: 'a',
@@ -601,16 +549,14 @@ void main() {
     });
 
     test('toJson delegates to toWire', () {
-      expect(HiveCePersistenceDescriptor.fromTrusted(boxName: 'b').toJson(), {
-        'kind': 'hive_ce_persistence_descriptor',
-        'boxName': 'b',
+      expect(const InMemoryPersistenceDescriptor().toJson(), {
+        'kind': 'in_memory_persistence_descriptor',
       });
     });
 
     test('a wired node round-trips back through fromWire', () {
       for (final node in <ZfaPersistenceDescriptor>[
         const InMemoryPersistenceDescriptor(),
-        HiveCePersistenceDescriptor.fromTrusted(boxName: 'b'),
         SqlitePersistenceDescriptor.fromTrusted(
           tasksTable: 'a',
           checkpointsTable: 'b',
@@ -630,7 +576,6 @@ void main() {
 
   group('union pointer resolution', () {
     const pointers = <String, Type>{
-      '/boxName': HiveCePersistenceDescriptor,
       '/tasksTable': SqlitePersistenceDescriptor,
       '/checkpointsTable': SqlitePersistenceDescriptor,
       '/idempotencyTable': SqlitePersistenceDescriptor,
@@ -656,12 +601,14 @@ void main() {
     });
 
     test('a pointer reads only the variant that declares it', () {
-      final boxName = ZfaPersistenceDescriptor.resolvePath('/boxName')!;
+      final tasksTable = ZfaPersistenceDescriptor.resolvePath('/tasksTable')!;
       expect(
-        boxName.get(HiveCePersistenceDescriptor.fromTrusted(boxName: 'z')),
+        tasksTable.get(
+          SqlitePersistenceDescriptor.fromTrusted(tasksTable: 'z'),
+        ),
         'z',
       );
-      expect(boxName.get(const InMemoryPersistenceDescriptor()), isNull);
+      expect(tasksTable.get(const InMemoryPersistenceDescriptor()), isNull);
       final schema = ZfaPersistenceDescriptor.resolvePath('/schemaVersion')!;
       expect(
         schema.get(
@@ -672,20 +619,30 @@ void main() {
         ),
         1,
       );
-      expect(
-        schema.get(HiveCePersistenceDescriptor.fromTrusted(boxName: 'z')),
-        isNull,
-      );
+      expect(schema.get(const InMemoryPersistenceDescriptor()), isNull);
     });
 
     test('a pointer writes through copyWith, and leaves others alone', () {
-      final boxName = ZfaPersistenceDescriptor.resolvePath('/boxName')!;
+      final tasksTable = ZfaPersistenceDescriptor.resolvePath('/tasksTable')!;
+      final sqliteNode = SqlitePersistenceDescriptor.fromTrusted(
+        tasksTable: 'z',
+        checkpointsTable: 'b',
+        idempotencyTable: 'c',
+        journalTable: 'd',
+        outboxTable: 'e',
+      );
       expect(
-        boxName.set(HiveCePersistenceDescriptor.fromTrusted(boxName: 'z'), 'w'),
-        HiveCePersistenceDescriptor.fromTrusted(boxName: 'w'),
+        tasksTable.set(sqliteNode, 'w'),
+        SqlitePersistenceDescriptor.fromTrusted(
+          tasksTable: 'w',
+          checkpointsTable: 'b',
+          idempotencyTable: 'c',
+          journalTable: 'd',
+          outboxTable: 'e',
+        ),
       );
       final inMemory = const InMemoryPersistenceDescriptor();
-      expect(boxName.set(inMemory, 'w'), same(inMemory));
+      expect(tasksTable.set(inMemory, 'w'), same(inMemory));
       final schema = ZfaPersistenceDescriptor.resolvePath('/schemaVersion')!;
       expect(
         schema.set(
@@ -733,17 +690,8 @@ void main() {
 
   group('per-variant pointer resolution', () {
     test('inMemory carries no pointer', () {
-      expect(InMemoryPersistenceDescriptor.resolvePath('/boxName'), isNull);
+      expect(InMemoryPersistenceDescriptor.resolvePath('/tasksTable'), isNull);
       expect(InMemoryPersistenceDescriptor.resolvePath('/anything'), isNull);
-    });
-
-    test('hiveCe resolves only /boxName', () {
-      final lens = HiveCePersistenceDescriptor.resolvePath('/boxName');
-      expect(lens?.path, '/boxName');
-      expect(HiveCePersistenceDescriptor.resolvePath('/tasksTable'), isNull);
-      final node = HiveCePersistenceDescriptor.fromTrusted(boxName: 'b');
-      expect(lens!.get(node), 'b');
-      expect(lens.set(node, 'c').boxName, 'c');
     });
 
     test('sqlite resolves each of its five tables', () {
@@ -766,7 +714,7 @@ void main() {
         expect(lens?.path, pointer, reason: pointer);
         expect(lens!.get(node), isNotNull, reason: pointer);
       }
-      expect(SqlitePersistenceDescriptor.resolvePath('/boxName'), isNull);
+      expect(SqlitePersistenceDescriptor.resolvePath('/directoryPath'), isNull);
     });
 
     test('fileWal resolves /directoryPath and /schemaVersion', () {
@@ -783,20 +731,12 @@ void main() {
       expect(schema?.path, '/schemaVersion');
       expect(schema!.get(node), 4);
       expect(schema.set(node, 9).schemaVersion, 9);
-      expect(FileWalPersistenceDescriptor.resolvePath('/boxName'), isNull);
+      expect(FileWalPersistenceDescriptor.resolvePath('/tasksTable'), isNull);
     });
   });
 
   group('typed lenses and field descriptors', () {
     test('each typed lens carries its own pointer and reads its field', () {
-      expect(HiveCePersistenceDescriptor.lenses.boxName.path, '/boxName');
-      final hive = HiveCePersistenceDescriptor.fromTrusted(boxName: 'b');
-      expect(HiveCePersistenceDescriptor.lenses.boxName.get(hive), 'b');
-      expect(
-        HiveCePersistenceDescriptor.lenses.boxName.set(hive, 'c').boxName,
-        'c',
-      );
-
       final sqlite = SqlitePersistenceDescriptor.fromTrusted(
         tasksTable: 'a',
         checkpointsTable: 'b',
@@ -827,11 +767,6 @@ void main() {
     });
 
     test('field descriptors name, key and point at the same field', () {
-      expect(HiveCePersistenceDescriptorFields.boxName.name, 'boxName');
-      expect(HiveCePersistenceDescriptorFields.boxName.jsonKey, 'boxName');
-      expect(HiveCePersistenceDescriptorFields.boxName.pointer, '/boxName');
-      expect(HiveCePersistenceDescriptorFields.all, hasLength(1));
-
       expect(
         SqlitePersistenceDescriptorFields.tasksTable.pointer,
         '/tasksTable',
@@ -874,12 +809,6 @@ void main() {
     });
 
     test('a field descriptor reads and writes through its own accessors', () {
-      final hive = HiveCePersistenceDescriptor.fromTrusted(boxName: 'b');
-      expect(HiveCePersistenceDescriptorFields.boxName.get(hive), 'b');
-      expect(
-        HiveCePersistenceDescriptorFields.boxName.set(hive, 'c').boxName,
-        'c',
-      );
       final sqlite = SqlitePersistenceDescriptor.fromTrusted(
         tasksTable: 'a',
         checkpointsTable: 'b',
@@ -905,12 +834,6 @@ void main() {
 
   group('copyWith sentinels', () {
     test('an explicit null keeps the current value', () {
-      expect(
-        HiveCePersistenceDescriptor.fromTrusted(boxName: 'x')
-            .copyWith(boxName: null)
-            .boxName,
-        'x',
-      );
       final sqlite = SqlitePersistenceDescriptor.fromTrusted(
         tasksTable: 'a',
         checkpointsTable: 'b',
@@ -929,12 +852,6 @@ void main() {
     });
 
     test('a supplied value replaces', () {
-      expect(
-        HiveCePersistenceDescriptor.fromTrusted(boxName: 'x')
-            .copyWith(boxName: 'y')
-            .boxName,
-        'y',
-      );
       final sqlite = SqlitePersistenceDescriptor.fromTrusted(
         tasksTable: 'a',
         checkpointsTable: 'b',
@@ -956,7 +873,6 @@ void main() {
     test('a variant list defaults to ten entries and honours a count', () {
       expect(ZfaPersistenceDescriptorMockData.list(), hasLength(10));
       expect(InMemoryPersistenceDescriptorMockData.list(), hasLength(10));
-      expect(HiveCePersistenceDescriptorMockData.list(), hasLength(10));
       expect(SqlitePersistenceDescriptorMockData.list(), hasLength(10));
       expect(FileWalPersistenceDescriptorMockData.list(), hasLength(10));
       expect(ZfaPersistenceDescriptorMockData.list(count: 3), hasLength(3));
@@ -970,25 +886,14 @@ void main() {
             .toList(),
         <Type>[
           InMemoryPersistenceDescriptor,
-          HiveCePersistenceDescriptor,
           SqlitePersistenceDescriptor,
           FileWalPersistenceDescriptor,
           InMemoryPersistenceDescriptor,
-          HiveCePersistenceDescriptor,
           SqlitePersistenceDescriptor,
           FileWalPersistenceDescriptor,
+          InMemoryPersistenceDescriptor,
+          SqlitePersistenceDescriptor,
         ],
-      );
-    });
-
-    test('hiveCe seeds its box name from the seed', () {
-      expect(
-        HiveCePersistenceDescriptorMockData.single(seed: 0).boxName,
-        'boxname-0',
-      );
-      expect(
-        HiveCePersistenceDescriptorMockData.single(seed: 4).boxName,
-        'boxname-4',
       );
     });
 

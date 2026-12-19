@@ -8,8 +8,8 @@
 ///
 /// Three of them are sealed Zorphy unions rather than enums or plain
 /// archetypes, because a bare enum cannot carry what each one has to: the
-/// per-target metadata of [ZfaPersistenceDescriptor] (a Hive box name, SQLite
-/// table names, a WAL directory; zuraffa_core#76, row 6), and — now that the
+/// per-target metadata of [ZfaPersistenceDescriptor] (SQLite table names, a
+/// WAL directory; zuraffa_core#76, row 6), and — now that the
 /// bootstrap carries policies instead of `bool` flags (ZFC-D1, #154) —
 /// [ZfaSingletonPolicy] (`eager` / `lazy`) and [ZfaRecoveryPolicy]
 /// (`recoverOnStartup` / `deferRecovery`). Their leaves are generated
@@ -73,8 +73,8 @@ final class ZfaMisuseError implements Exception {
 /// row 6).
 ///
 /// A sealed Zorphy union rather than an enum because each target carries
-/// per-target metadata a bare enum value cannot: a Hive box name, the SQLite
-/// table names, or the write-ahead log's directory and schema version.
+/// per-target metadata a bare enum value cannot: the SQLite table names, or the
+/// write-ahead log's directory and schema version.
 ///
 /// [ZfaPersistenceDescriptor] is `sealed`, so a `switch` over it is exhaustive
 /// with no default arm. The leaves are built through the generated redirecting
@@ -87,10 +87,6 @@ abstract class $ZfaPersistenceDescriptor {
   /// Ephemeral, process-local storage.
   const factory $ZfaPersistenceDescriptor.inMemory() =
       $InMemoryPersistenceDescriptor;
-
-  /// `hive_ce` boxed storage under [boxName].
-  const factory $ZfaPersistenceDescriptor.hiveCe({required String boxName}) =
-      $HiveCePersistenceDescriptor;
 
   /// A SQLite database, with the kernel's default table names unless overridden.
   ///
@@ -131,16 +127,6 @@ abstract class $ZfaPersistenceDescriptor {
 @immutable
 class $InMemoryPersistenceDescriptor implements $ZfaPersistenceDescriptor {
   const $InMemoryPersistenceDescriptor();
-}
-
-/// The [ZfaPersistenceDescriptor] leaf for `hive_ce` boxed storage.
-@ZorphyValue()
-@immutable
-class $HiveCePersistenceDescriptor implements $ZfaPersistenceDescriptor {
-  /// The `hive_ce` box the host persists into.
-  final String boxName;
-
-  const $HiveCePersistenceDescriptor({required this.boxName});
 }
 
 /// The [ZfaPersistenceDescriptor] leaf for a SQLite database.

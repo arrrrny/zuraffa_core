@@ -21,20 +21,6 @@ void main() {
       expect(a, isA<InMemoryPersistenceDescriptor>());
     });
 
-    test('hiveCe carries its box name', () {
-      const d = ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box');
-      expect(d, isA<HiveCePersistenceDescriptor>());
-      expect((d as HiveCePersistenceDescriptor).boxName, 'zfa_box');
-      expect(
-        d,
-        equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box')),
-      );
-      expect(
-        d,
-        isNot(equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'other'))),
-      );
-    });
-
     test('sqlite carries its table names with the kernel defaults', () {
       final d = ZfaPersistenceDescriptor.sqlite();
       final s = d as SqlitePersistenceDescriptor;
@@ -89,21 +75,16 @@ void main() {
       );
     });
 
-    test('a switch over the union is exhaustive over the four targets', () {
-      // Compiles only because the union is sealed and all four leaves are
-      // covered — a fifth target added without a leaf fails HERE.
+    test('a switch over the union is exhaustive over the three targets', () {
+      // Compiles only because the union is sealed and all three leaves are
+      // covered — a fourth target added without a leaf fails HERE.
       String describe(ZfaPersistenceDescriptor d) => switch (d) {
         InMemoryPersistenceDescriptor() => 'inMemory',
-        HiveCePersistenceDescriptor(:final boxName) => 'hiveCe:$boxName',
         SqlitePersistenceDescriptor(:final tasksTable) => 'sqlite:$tasksTable',
         FileWalPersistenceDescriptor(:final directoryPath) =>
           'fileWal:$directoryPath',
       };
       expect(describe(const ZfaPersistenceDescriptor.inMemory()), 'inMemory');
-      expect(
-        describe(const ZfaPersistenceDescriptor.hiveCe(boxName: 'b')),
-        'hiveCe:b',
-      );
       expect(describe(ZfaPersistenceDescriptor.sqlite()), 'sqlite:zfa_tasks');
       expect(
         describe(ZfaPersistenceDescriptor.fileWal(directoryPath: '/w')),
@@ -129,28 +110,12 @@ void main() {
     // invocation is folded at compile time and records no coverage.
     test('each source leaf constructs with its declared fields', () {
       final inMemory = $InMemoryPersistenceDescriptor();
-      final hiveCe = $HiveCePersistenceDescriptor(boxName: 'zfa_box');
       final sqlite = $SqlitePersistenceDescriptor();
       final fileWal = $FileWalPersistenceDescriptor(directoryPath: '/tmp/wal');
       expect(inMemory, isA<$InMemoryPersistenceDescriptor>());
-      expect(hiveCe.boxName, 'zfa_box');
       expect(sqlite.tasksTable, 'zfa_tasks');
       expect(fileWal.directoryPath, '/tmp/wal');
       expect(fileWal.schemaVersion, 1);
-    });
-
-    test('hiveCe carries its box name', () {
-      const d = ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box');
-      expect(d, isA<HiveCePersistenceDescriptor>());
-      expect((d as HiveCePersistenceDescriptor).boxName, 'zfa_box');
-      expect(
-        d,
-        equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box')),
-      );
-      expect(
-        d,
-        isNot(equals(const ZfaPersistenceDescriptor.hiveCe(boxName: 'other'))),
-      );
     });
 
     test('sqlite carries its table names with the kernel defaults', () {
@@ -207,21 +172,16 @@ void main() {
       );
     });
 
-    test('a switch over the union is exhaustive over the four targets', () {
-      // Compiles only because the union is sealed and all four leaves are
-      // covered — a fifth target added without a leaf fails HERE.
+    test('a switch over the union is exhaustive over the three targets', () {
+      // Compiles only because the union is sealed and all three leaves are
+      // covered — a fourth target added without a leaf fails HERE.
       String describe(ZfaPersistenceDescriptor d) => switch (d) {
         InMemoryPersistenceDescriptor() => 'inMemory',
-        HiveCePersistenceDescriptor(:final boxName) => 'hiveCe:$boxName',
         SqlitePersistenceDescriptor(:final tasksTable) => 'sqlite:$tasksTable',
         FileWalPersistenceDescriptor(:final directoryPath) =>
           'fileWal:$directoryPath',
       };
       expect(describe(const ZfaPersistenceDescriptor.inMemory()), 'inMemory');
-      expect(
-        describe(const ZfaPersistenceDescriptor.hiveCe(boxName: 'b')),
-        'hiveCe:b',
-      );
       expect(describe(ZfaPersistenceDescriptor.sqlite()), 'sqlite:zfa_tasks');
       expect(
         describe(ZfaPersistenceDescriptor.fileWal(directoryPath: '/w')),
@@ -493,7 +453,9 @@ void main() {
         spec,
         isNot(
           patched(
-            persistence: const ZfaPersistenceDescriptor.hiveCe(boxName: 'b'),
+            persistence: ZfaPersistenceDescriptor.fileWal(
+              directoryPath: '/elsewhere',
+            ),
           ),
         ),
       );

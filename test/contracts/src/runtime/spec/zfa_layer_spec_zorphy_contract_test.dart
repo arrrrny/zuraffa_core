@@ -36,26 +36,20 @@ void main() {
       );
       expect(() => unknownDisc.getOrThrow(), throwsStateError);
       final variant0 = InMemoryPersistenceDescriptor.fromTrusted();
-      final variant1 = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-10',
+      final variant1 = SqlitePersistenceDescriptor.fromTrusted(
+        tasksTable: 'tasksTable-alpha-10',
+        checkpointsTable: 'checkpointsTable-alpha-11',
+        idempotencyTable: 'idempotencyTable-alpha-12',
+        journalTable: 'journalTable-alpha-13',
+        outboxTable: 'outboxTable-alpha-14',
       );
-      final variant2 = SqlitePersistenceDescriptor.fromTrusted(
-        tasksTable: 'tasksTable-alpha-20',
-        checkpointsTable: 'checkpointsTable-alpha-21',
-        idempotencyTable: 'idempotencyTable-alpha-22',
-        journalTable: 'journalTable-alpha-23',
-        outboxTable: 'outboxTable-alpha-24',
-      );
-      final variant3 = FileWalPersistenceDescriptor.fromTrusted(
-        directoryPath: 'directoryPath-alpha-30',
-        schemaVersion: 131,
+      final variant2 = FileWalPersistenceDescriptor.fromTrusted(
+        directoryPath: 'directoryPath-alpha-20',
+        schemaVersion: 121,
       );
       expect(variant0, isNot(equals(variant1)));
       expect(variant0, isNot(equals(variant2)));
-      expect(variant0, isNot(equals(variant3)));
       expect(variant1, isNot(equals(variant2)));
-      expect(variant1, isNot(equals(variant3)));
-      expect(variant2, isNot(equals(variant3)));
     });
   });
   group('InMemoryPersistenceDescriptor generated contract', () {
@@ -102,102 +96,6 @@ void main() {
       expect(
         seededList.elementAt(3),
         equals(InMemoryPersistenceDescriptorMockData.single(seed: 3)),
-      );
-    });
-  });
-  group('HiveCePersistenceDescriptor generated contract', () {
-    test('round-trips, compares structurally, and renders every field', () {
-      final baseline = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      final clone = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      expect(baseline, equals(clone));
-      expect(clone, equals(baseline));
-      expect(baseline.hashCode, equals(clone.hashCode));
-      expect(baseline, isNot(equals(Object())));
-      expect(baseline.copyWith(), equals(baseline));
-      final wire = baseline.toWire();
-      final decoded = HiveCePersistenceDescriptor.fromWire(
-        Map<String, Object?>.of(wire),
-      );
-      expect(decoded.isOk, isTrue);
-      expect(decoded.valueOrNull, equals(baseline));
-      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
-      final trusted = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      expect(trusted, isA<HiveCePersistenceDescriptor>());
-      final rendered = baseline.toString();
-      expect(rendered, contains('HiveCePersistenceDescriptor'));
-      expect(rendered, contains('boxName'));
-    });
-    test('resolves every declared JSON pointer', () {
-      final lensBoxName = HiveCePersistenceDescriptor.resolvePath('/boxName');
-      expect(lensBoxName, isNotNull);
-      expect(lensBoxName!.path, equals('/boxName'));
-    });
-    test('isolates every field in ==, hashCode and copyWith', () {
-      final baseline = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      final updated0 = baseline.copyWith(boxName: 'boxName-beta-1');
-      expect(updated0.boxName, equals('boxName-beta-1'));
-      expect(updated0, isNot(equals(baseline)));
-      expect(baseline, isNot(equals(updated0)));
-      expect(updated0 != baseline, isTrue);
-      expect(baseline != updated0, isTrue);
-      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
-    });
-    test('names the offending pointer on a bad wire field', () {
-      final baseline = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      final validWire = baseline.toWire();
-      final bad0Wire = Map<String, Object?>.of(validWire);
-      bad0Wire['boxName'] = Object();
-      final bad0 = HiveCePersistenceDescriptor.fromWire(bad0Wire);
-      expect(bad0.isOk, isFalse);
-      expect(bad0, isA<BoundaryErr<HiveCePersistenceDescriptor>>());
-      expect(
-        (bad0 as BoundaryErr<HiveCePersistenceDescriptor>).violations.any(
-          (FieldViolation v) =>
-              v.path == '/boxName' &&
-              v.expected.isNotEmpty &&
-              v.actual.isNotEmpty,
-        ),
-        isTrue,
-      );
-      expect(() => bad0.getOrThrow(), throwsStateError);
-    });
-    test('seeds deterministic, list-agreeing mock fixtures', () {
-      final seededOnce = HiveCePersistenceDescriptorMockData.single(seed: 3);
-      expect(
-        seededOnce,
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
-      );
-      final seededList = HiveCePersistenceDescriptorMockData.list(count: 4);
-      expect(seededList.length, 4);
-      expect(
-        seededList.elementAt(0),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 0)),
-      );
-      expect(
-        seededList.elementAt(1),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 1)),
-      );
-      expect(
-        seededList.elementAt(2),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 2)),
-      );
-      expect(
-        seededList.elementAt(3),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
-      );
-      expect(
-        HiveCePersistenceDescriptorMockData.single(seed: 3),
-        isNot(equals(HiveCePersistenceDescriptorMockData.single(seed: 9))),
       );
     });
   });
@@ -610,122 +508,6 @@ void main() {
       expect(
         seededList.elementAt(3),
         equals(InMemoryPersistenceDescriptorMockData.single(seed: 3)),
-      );
-    });
-  });
-  group('HiveCePersistenceDescriptor generated contract', () {
-    test('round-trips, compares structurally, and renders every field', () {
-      final baseline = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      final clone = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      expect(baseline, equals(clone));
-      expect(clone, equals(baseline));
-      expect(baseline.hashCode, equals(clone.hashCode));
-      expect(baseline, isNot(equals(Object())));
-      expect(baseline.copyWith(), equals(baseline));
-      final wire = baseline.toWire();
-      final decoded = HiveCePersistenceDescriptor.fromWire(
-        Map<String, Object?>.of(wire),
-      );
-      expect(decoded.isOk, isTrue);
-      expect(decoded.valueOrNull, equals(baseline));
-      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
-      final trusted = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      expect(trusted, isA<HiveCePersistenceDescriptor>());
-      final rendered = baseline.toString();
-      expect(rendered, contains('HiveCePersistenceDescriptor'));
-      expect(rendered, contains('boxName'));
-    });
-    test('resolves every declared JSON pointer', () {
-      final lensBoxName = HiveCePersistenceDescriptor.resolvePath('/boxName');
-      expect(lensBoxName, isNotNull);
-      expect(lensBoxName!.path, equals('/boxName'));
-    });
-    test('isolates every field in ==, hashCode and copyWith', () {
-      final baseline = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      final updated0 = baseline.copyWith(boxName: 'boxName-beta-1');
-      expect(updated0.boxName, equals('boxName-beta-1'));
-      expect(updated0, isNot(equals(baseline)));
-      expect(baseline, isNot(equals(updated0)));
-      expect(updated0 != baseline, isTrue);
-      expect(baseline != updated0, isTrue);
-      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
-    });
-    test('names the offending pointer on a bad wire field', () {
-      final baseline = HiveCePersistenceDescriptor.fromTrusted(
-        boxName: 'boxName-alpha-0',
-      );
-      final validWire = baseline.toWire();
-      final bad0Wire = Map<String, Object?>.of(validWire);
-      bad0Wire['boxName'] = Object();
-      final bad0 = HiveCePersistenceDescriptor.fromWire(bad0Wire);
-      expect(bad0.isOk, isFalse);
-      expect(bad0, isA<BoundaryErr<HiveCePersistenceDescriptor>>());
-      expect(
-        (bad0 as BoundaryErr<HiveCePersistenceDescriptor>).violations.any(
-          (FieldViolation v) =>
-              v.path == '/boxName' &&
-              v.expected.isNotEmpty &&
-              v.actual.isNotEmpty,
-        ),
-        isTrue,
-      );
-      expect(() => bad0.getOrThrow(), throwsStateError);
-    });
-    test('describes every field with its own wire key and pointer', () {
-      expect(HiveCePersistenceDescriptorFields.boxName.name, equals('boxName'));
-      expect(
-        HiveCePersistenceDescriptorFields.boxName.jsonKey,
-        equals('boxName'),
-      );
-      expect(
-        HiveCePersistenceDescriptorFields.boxName.pointer,
-        equals('/boxName'),
-      );
-      expect(HiveCePersistenceDescriptorFields.all.length, 1);
-      expect(
-        HiveCePersistenceDescriptorFields.all.first.name,
-        equals('boxName'),
-      );
-      expect(
-        HiveCePersistenceDescriptorFields.all.map((f) => f.name).toSet(),
-        equals(<String>{'boxName'}),
-      );
-    });
-    test('seeds deterministic, list-agreeing mock fixtures', () {
-      final seededOnce = HiveCePersistenceDescriptorMockData.single(seed: 3);
-      expect(
-        seededOnce,
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
-      );
-      final seededList = HiveCePersistenceDescriptorMockData.list(count: 4);
-      expect(seededList.length, 4);
-      expect(
-        seededList.elementAt(0),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 0)),
-      );
-      expect(
-        seededList.elementAt(1),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 1)),
-      );
-      expect(
-        seededList.elementAt(2),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 2)),
-      );
-      expect(
-        seededList.elementAt(3),
-        equals(HiveCePersistenceDescriptorMockData.single(seed: 3)),
-      );
-      expect(
-        HiveCePersistenceDescriptorMockData.single(seed: 3),
-        isNot(equals(HiveCePersistenceDescriptorMockData.single(seed: 9))),
       );
     });
   });

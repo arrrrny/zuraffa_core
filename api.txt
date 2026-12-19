@@ -118,9 +118,6 @@ package:zuraffa_core/zuraffa_core.dart:
     new (const constructor: $FileWalPersistenceDescriptor Function({required String directoryPath, int schemaVersion = 1}))
     directoryPath (getter: String)
     schemaVersion (getter: int)
-  $HiveCePersistenceDescriptor (class extends Object implements $ZfaPersistenceDescriptor, immutable):
-    new (const constructor: $HiveCePersistenceDescriptor Function({required String boxName}))
-    boxName (getter: String)
   $InMemoryPersistenceDescriptor (class extends Object implements $ZfaPersistenceDescriptor, immutable):
     new (const constructor: $InMemoryPersistenceDescriptor Function())
   $InterruptedFailure (class extends Object implements $AppFailure, immutable):
@@ -317,7 +314,6 @@ package:zuraffa_core/zuraffa_core.dart:
     currencyCode (getter: String)
   $ZfaPersistenceDescriptor (class extends Object, abstract, immutable):
     fileWal (constructor: $ZfaPersistenceDescriptor Function({required String directoryPath, int schemaVersion = 1}))
-    hiveCe (const constructor: $ZfaPersistenceDescriptor Function({required String boxName}))
     inMemory (const constructor: $ZfaPersistenceDescriptor Function())
     sqlite (constructor: $ZfaPersistenceDescriptor Function({String checkpointsTable = 'zfa_task_checkpoints', String idempotencyTable = 'zfa_idempotency', String journalTable = 'zfa_wal_journal', String outboxTable = 'zfa_sync_outbox', String tasksTable = 'zfa_tasks'}))
   $ZfaPluginContract (class extends Object, final):
@@ -872,33 +868,6 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<FileWalPersistenceDescriptor> Function({int count = 10}))
     maybeSingle (static method: FileWalPersistenceDescriptor? Function({int depth = 0, int seed = 0}))
     single (static method: FileWalPersistenceDescriptor Function({int depth = 0, int seed = 0}))
-  HiveCePersistenceDescriptor (class extends ZfaPersistenceDescriptor implements ZorphyUnionBase, ZorphyBoundedWireEncodable, final):
-    boxNamePointer (static const getter: String = '/boxName')
-    lenses (static const getter: HiveCePersistenceDescriptorLenses = HiveCePersistenceDescriptorLenses())
-    fromJson (static method: ZorphyBoundaryResult<HiveCePersistenceDescriptor> Function(Map<String, dynamic>))
-    fromWire (static method: ZorphyBoundaryResult<HiveCePersistenceDescriptor> Function(Map<String, Object?>, {int depth = 0, int maxDepth = 64, ZorphyWireMode mode = ZorphyWireMode.tolerant}))
-    resolvePath (static method: ZorphyLens<HiveCePersistenceDescriptor, Object?>? Function(String))
-    new (const constructor: HiveCePersistenceDescriptor Function({required String boxName}))
-    fromTrusted (const constructor: HiveCePersistenceDescriptor Function({required String boxName}))
-    boxName (getter: String)
-    copyWith (getter: HiveCePersistenceDescriptorCopyWith)
-    hashCode (getter: int)
-    == (method: bool Function(Object))
-    toJson (method: Map<String, dynamic> Function())
-    toString (method: String Function())
-    toWire (method: Map<String, Object?> Function({int depth = 0, int maxDepth = 64}))
-  HiveCePersistenceDescriptorCopyWith (class extends Object, abstract, interface):
-    call (method: HiveCePersistenceDescriptor Function({String? boxName}))
-  HiveCePersistenceDescriptorFields (class extends Object, abstract, final):
-    all (static getter: List<ZorphyField<HiveCePersistenceDescriptor, Object?>>)
-    boxName (static const getter: ZorphyField<HiveCePersistenceDescriptor, String>)
-  HiveCePersistenceDescriptorLenses (class extends Object, final):
-    new (const constructor: HiveCePersistenceDescriptorLenses Function())
-    boxName (getter: ZorphyLens<HiveCePersistenceDescriptor, String>)
-  HiveCePersistenceDescriptorMockData (class extends Object):
-    list (static method: List<HiveCePersistenceDescriptor> Function({int count = 10}))
-    maybeSingle (static method: HiveCePersistenceDescriptor? Function({int depth = 0, int seed = 0}))
-    single (static method: HiveCePersistenceDescriptor Function({int depth = 0, int seed = 0}))
   I18nService (class extends Object, abstract):
     fallbackChainFor (static method: List<String> Function(String, {String? defaultLocale}))
     normalizeLocaleTag (static method: String Function(String))
@@ -2773,8 +2742,7 @@ package:zuraffa_core/zuraffa_core.dart:
     saveCursor (method: Future<void> Function(String))
     stampAttempt (method: Future<void> Function(Iterable<String>, {required int attemptDelta, required String lastError, required int nextRetryAtMillis}))
     upsert (method: Future<void> Function(ZfaOutboxEntry))
-  ZfaPersistenceDescriptor (class extends Object implements ZorphyUnionBase, ZorphyBoundedWireEncodable, sealed (immediate subtypes: FileWalPersistenceDescriptor, HiveCePersistenceDescriptor, InMemoryPersistenceDescriptor, SqlitePersistenceDescriptor)):
-    boxNamePointer (static const getter: String = '/boxName')
+  ZfaPersistenceDescriptor (class extends Object implements ZorphyUnionBase, ZorphyBoundedWireEncodable, sealed (immediate subtypes: FileWalPersistenceDescriptor, InMemoryPersistenceDescriptor, SqlitePersistenceDescriptor)):
     checkpointsTablePointer (static const getter: String = '/checkpointsTable')
     directoryPathPointer (static const getter: String = '/directoryPath')
     idempotencyTablePointer (static const getter: String = '/idempotencyTable')
@@ -2786,7 +2754,6 @@ package:zuraffa_core/zuraffa_core.dart:
     fromWire (static method: ZorphyBoundaryResult<ZfaPersistenceDescriptor> Function(Map<String, Object?>, {int depth = 0, int maxDepth = 64, ZorphyWireMode mode = ZorphyWireMode.tolerant}))
     resolvePath (static method: ZorphyLens<ZfaPersistenceDescriptor, Object?>? Function(String))
     fileWal (constructor: ZfaPersistenceDescriptor Function({required String directoryPath, int schemaVersion = 1}))
-    hiveCe (const constructor: ZfaPersistenceDescriptor Function({required String boxName}))
     inMemory (const constructor: ZfaPersistenceDescriptor Function())
     sqlite (constructor: ZfaPersistenceDescriptor Function({String checkpointsTable = 'zfa_task_checkpoints', String idempotencyTable = 'zfa_idempotency', String journalTable = 'zfa_wal_journal', String outboxTable = 'zfa_sync_outbox', String tasksTable = 'zfa_tasks'}))
     toJson (method: Map<String, dynamic> Function())
@@ -3817,16 +3784,10 @@ package:zuraffa_core/zuraffa_core.dart:
   EagerSingletonPolicyMorphing (extension on EagerSingletonPolicy):
     changeToLazySingletonPolicy (method: LazySingletonPolicy Function())
   FileWalPersistenceDescriptorMorphing (extension on FileWalPersistenceDescriptor):
-    changeToHiveCePersistenceDescriptor (method: HiveCePersistenceDescriptor Function({required String boxName}))
-    changeToInMemoryPersistenceDescriptor (method: InMemoryPersistenceDescriptor Function())
-    changeToSqlitePersistenceDescriptor (method: SqlitePersistenceDescriptor Function({required String checkpointsTable, required String idempotencyTable, required String journalTable, required String outboxTable, required String tasksTable}))
-  HiveCePersistenceDescriptorMorphing (extension on HiveCePersistenceDescriptor):
-    changeToFileWalPersistenceDescriptor (method: FileWalPersistenceDescriptor Function({required String directoryPath, required int schemaVersion}))
     changeToInMemoryPersistenceDescriptor (method: InMemoryPersistenceDescriptor Function())
     changeToSqlitePersistenceDescriptor (method: SqlitePersistenceDescriptor Function({required String checkpointsTable, required String idempotencyTable, required String journalTable, required String outboxTable, required String tasksTable}))
   InMemoryPersistenceDescriptorMorphing (extension on InMemoryPersistenceDescriptor):
     changeToFileWalPersistenceDescriptor (method: FileWalPersistenceDescriptor Function({required String directoryPath, required int schemaVersion}))
-    changeToHiveCePersistenceDescriptor (method: HiveCePersistenceDescriptor Function({required String boxName}))
     changeToSqlitePersistenceDescriptor (method: SqlitePersistenceDescriptor Function({required String checkpointsTable, required String idempotencyTable, required String journalTable, required String outboxTable, required String tasksTable}))
   InterruptedFailureMorphing (extension on InterruptedFailure):
     changeToBoundaryViolationFailure (method: BoundaryViolationFailure Function({String? code, String? traceId, required List<FieldViolation> violations}))
@@ -3912,7 +3873,6 @@ package:zuraffa_core/zuraffa_core.dart:
     changeToDeferRecoveryPolicy (method: DeferRecoveryPolicy Function())
   SqlitePersistenceDescriptorMorphing (extension on SqlitePersistenceDescriptor):
     changeToFileWalPersistenceDescriptor (method: FileWalPersistenceDescriptor Function({required String directoryPath, required int schemaVersion}))
-    changeToHiveCePersistenceDescriptor (method: HiveCePersistenceDescriptor Function({required String boxName}))
     changeToInMemoryPersistenceDescriptor (method: InMemoryPersistenceDescriptor Function())
   StaleWhileRevalidatePolicyMorphing (extension on StaleWhileRevalidatePolicy):
     changeToCacheFirstPolicy (method: CacheFirstPolicy Function({Duration? ttl}))
@@ -4015,8 +3975,8 @@ package:zuraffa_core/zuraffa_core.dart:
     profileScope (getter: ZfaProfileScope)
     forProfile (method: ZfaOutboxStorage Function(ZfaProfileScope))
   ZfaPersistenceDescriptorWhenE (extension on ZfaPersistenceDescriptor):
-    maybeWhen (method: T Function<T>({T Function(FileWalPersistenceDescriptor)? fileWalPersistenceDescriptor, T Function(HiveCePersistenceDescriptor)? hiveCePersistenceDescriptor, T Function(InMemoryPersistenceDescriptor)? inMemoryPersistenceDescriptor, required T Function() orElse, T Function(SqlitePersistenceDescriptor)? sqlitePersistenceDescriptor}))
-    when (method: T Function<T>({required T Function(FileWalPersistenceDescriptor) fileWalPersistenceDescriptor, required T Function(HiveCePersistenceDescriptor) hiveCePersistenceDescriptor, required T Function(InMemoryPersistenceDescriptor) inMemoryPersistenceDescriptor, required T Function(SqlitePersistenceDescriptor) sqlitePersistenceDescriptor}))
+    maybeWhen (method: T Function<T>({T Function(FileWalPersistenceDescriptor)? fileWalPersistenceDescriptor, T Function(InMemoryPersistenceDescriptor)? inMemoryPersistenceDescriptor, required T Function() orElse, T Function(SqlitePersistenceDescriptor)? sqlitePersistenceDescriptor}))
+    when (method: T Function<T>({required T Function(FileWalPersistenceDescriptor) fileWalPersistenceDescriptor, required T Function(InMemoryPersistenceDescriptor) inMemoryPersistenceDescriptor, required T Function(SqlitePersistenceDescriptor) sqlitePersistenceDescriptor}))
   ZfaRecoveryPolicyWhenE (extension on ZfaRecoveryPolicy):
     maybeWhen (method: T Function<T>({T Function(DeferRecoveryPolicy)? deferRecoveryPolicy, required T Function() orElse, T Function(RecoverOnStartupPolicy)? recoverOnStartupPolicy}))
     when (method: T Function<T>({required T Function(DeferRecoveryPolicy) deferRecoveryPolicy, required T Function(RecoverOnStartupPolicy) recoverOnStartupPolicy}))
@@ -4233,7 +4193,6 @@ package:zuraffa_core/runtime.dart:
   $DeferRecoveryPolicy (see above)
   $EagerSingletonPolicy (see above)
   $FileWalPersistenceDescriptor (see above)
-  $HiveCePersistenceDescriptor (see above)
   $InMemoryPersistenceDescriptor (see above)
   $InterruptedFailure (see above)
   $LazySingletonPolicy (see above)
@@ -4322,11 +4281,6 @@ package:zuraffa_core/runtime.dart:
   FileWalPersistenceDescriptorFields (see above)
   FileWalPersistenceDescriptorLenses (see above)
   FileWalPersistenceDescriptorMockData (see above)
-  HiveCePersistenceDescriptor (see above)
-  HiveCePersistenceDescriptorCopyWith (see above)
-  HiveCePersistenceDescriptorFields (see above)
-  HiveCePersistenceDescriptorLenses (see above)
-  HiveCePersistenceDescriptorMockData (see above)
   I18nService (see above)
   IdempotencyOwnerService (see above)
   InMemoryPersistenceDescriptor (see above)
@@ -4574,7 +4528,6 @@ package:zuraffa_core/runtime.dart:
   DeferRecoveryPolicyMorphing (see above)
   EagerSingletonPolicyMorphing (see above)
   FileWalPersistenceDescriptorMorphing (see above)
-  HiveCePersistenceDescriptorMorphing (see above)
   InMemoryPersistenceDescriptorMorphing (see above)
   InterruptedFailureMorphing (see above)
   LazySingletonPolicyMorphing (see above)
