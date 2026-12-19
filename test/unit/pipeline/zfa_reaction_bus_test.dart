@@ -25,6 +25,44 @@ Result<Object?, AppFailure> _ok(Object? value) =>
 Result<Object?, AppFailure> _err(AppFailure failure) =>
     Result<Object?, AppFailure>.err(failure);
 
+/// A clock whose sleep never returns: the backoff can then end only through
+/// another signal (cancellation), which is exactly what the abort test proves.
+final class _HangingClock implements ZfaClock {
+  _HangingClock(this._now);
+
+  final DateTime _now;
+  final Completer<void> _started = Completer<void>();
+
+  Future<void> get sleepStarted => _started.future;
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) {
+    if (!_started.isCompleted) _started.complete();
+    return Completer<void>().future;
+  }
+}
+
+/// A dead letter whose storage always fails.
+final class _ThrowingDeadLetter implements ZfaReactionDeadLetter {
+  @override
+  Future<String> write(ZfaReactionDeadLetterEntry entry) async =>
+      throw StateError('dead letter disk full');
+
+  @override
+  Future<List<ZfaReactionDeadLetterEntry>> readAll() async => const [];
+
+  @override
+  Future<void> remove(String entryId) async {}
+}
+
+Duration _fiveMinutes(int attempt) => const Duration(minutes: 5);
+
 void main() {
   group('ZfaReactionBus construction', () {
     test('rejects a zero buffered-run allowance, naming the bound', () {
@@ -58,6 +96,22 @@ void main() {
         handler: (input, _) async => _ok(input),
       );
       expect(result.valueOrNull!.fired, hasLength(1));
+    });
+
+    test('default reaction ids never repeat after unregister', () {
+      final bus = ZfaReactionBus();
+      final first = bus.onSuccess<int, int>((n, _) => n);
+      final second = bus.onSuccess<int, int>((n, _) => n);
+      bus.unregister(first);
+      final third = bus.onSuccess<int, int>((n, _) => n);
+
+      expect(first.reactionId, 'reaction-0');
+      expect(second.reactionId, 'reaction-1');
+      expect(
+        third.reactionId,
+        'reaction-2',
+        reason: 'a retired id is never reissued',
+      );
     });
   });
 
@@ -308,6 +362,44 @@ void main() {
         reason: 'the default backoff schedules no wait',
       );
     });
+
+    test('a backoff aborts when the context is cancelled', () async {
+      final clock = _HangingClock(DateTime.utc(2026));
+      final cancellation = CancellationToken();
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: const ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: _fiveMinutes,
+        ),
+      );
+      var failed = false;
+
+      final resultFuture = bus.run(
+        0,
+        ZfaContext.root(clock: clock, cancellation: cancellation),
+        handler: (input, _) async {
+          if (input == 0) return _ok(0);
+          if (!failed) {
+            failed = true;
+            return _err(AppFailure.storage(message: 'busy'));
+          }
+          return _ok('unreachable');
+        },
+      );
+
+      await clock.sleepStarted;
+      cancellation.cancel('user left');
+
+      var settled = false;
+      unawaited(resultFuture.then((_) => settled = true));
+      await pumpEventQueue();
+      expect(settled, isTrue, reason: 'the backoff must abort on cancellation');
+
+      final result = await resultFuture;
+      expect(result.valueOrNull!.hasFailure, isTrue);
+    });
   });
 
   group('ZfaReactionBus dead letter', () {
@@ -388,6 +480,27 @@ void main() {
 
       expect(await deadLetter.readAll(), isEmpty);
     });
+
+    test(
+      'a throwing dead letter write is contained on the result channel',
+      () async {
+        final bus = ZfaReactionBus();
+        bus.onSuccess<int, String>((n, s) => 'next');
+
+        final result = await bus.run(
+          1,
+          ZfaContext.root(),
+          deadLetter: _ThrowingDeadLetter(),
+          intentCodec: _AnyCodec(),
+          handler: (input, _) async => input is int
+              ? _ok('$input')
+              : _err(AppFailure.storage(message: 'lost')),
+        );
+
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull!.message, contains('dead letter disk full'));
+      },
+    );
 
     test('remove drops exactly the named entry', () async {
       final deadLetter = InMemoryReactionDeadLetter();

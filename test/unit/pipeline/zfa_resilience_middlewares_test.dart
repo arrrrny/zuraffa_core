@@ -23,6 +23,25 @@ AppFailure _permanent() => AppFailure.policyDenied(message: 'nope');
 Matcher _argumentError(String name) =>
     throwsA(isA<ArgumentError>().having((error) => error.name, 'name', name));
 
+/// A clock a test can move in either direction, unlike a [ZfaVirtualClock]
+/// (which never runs backward by design).
+final class _SteppingClock implements ZfaClock {
+  _SteppingClock(this._now);
+
+  DateTime _now;
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) async => stepBy(by);
+
+  void stepBy(Duration by) => _now = _now.add(by);
+}
+
 void main() {
   group('CircuitBreakerMiddleware', () {
     late ZfaVirtualClock clock;
@@ -389,6 +408,56 @@ void main() {
         reason: 'an unanswered probe changes nothing',
       );
     });
+
+    test('a raw probe error is rolled back like an abort', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      clock.advance(const Duration(seconds: 10));
+      await circuit.intercept('a', context, _fail(_retryable()));
+      expect(circuit.state, ZfaCircuitState.open);
+      expect(circuit.consecutiveFailures, 3);
+
+      clock.advance(const Duration(seconds: 10));
+      await expectLater(
+        circuit.intercept(
+          'a',
+          context,
+          (_, _) async => throw StateError('probe exploded'),
+        ),
+        throwsStateError,
+      );
+      expect(
+        circuit.state,
+        ZfaCircuitState.open,
+        reason: 'an untyped probe throw never strands half-open',
+      );
+      expect(
+        circuit.consecutiveFailures,
+        3,
+        reason: 'the unanswered probe is rolled back',
+      );
+
+      final probe = await circuit.intercept('a', context, _ok());
+      expect(probe.valueOrNull, 'ok:a');
+      expect(circuit.state, ZfaCircuitState.closed);
+    });
+
+    test('a raw error outside a probe leaves the breaker untouched', () async {
+      final circuit = breaker();
+      await circuit.intercept('a', context, _fail(_retryable()));
+
+      await expectLater(
+        circuit.intercept(
+          'a',
+          context,
+          (_, _) async => throw StateError('local bug'),
+        ),
+        throwsStateError,
+      );
+      expect(circuit.state, ZfaCircuitState.closed);
+      expect(circuit.consecutiveFailures, 1);
+    });
   });
 
   group('BulkheadMiddleware', () {
@@ -505,30 +574,170 @@ void main() {
       );
     });
 
-    test(
-      'a cancelled waiter unwinds with its typed abort after admission',
-      () async {
-        final bulkhead = BulkheadMiddleware<String, String>(
-          maxConcurrent: 1,
-          maxWaiting: 1,
-        );
-        final cancellation = CancellationToken();
-        final cancelledContext = ZfaContext.root(
-          clock: ZfaVirtualClock(1),
-          cancellation: cancellation,
-        );
-        final gate = Completer<Result<String, AppFailure>>();
-        final first = bulkhead.intercept('a', context, (_, _) => gate.future);
-        final second = bulkhead.intercept('b', cancelledContext, _ok());
+    test('a cancelled waiter unwinds with its typed abort', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final cancellation = CancellationToken();
+      final cancelledContext = ZfaContext.root(
+        clock: ZfaVirtualClock(1),
+        cancellation: cancellation,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final second = bulkhead.intercept('b', cancelledContext, _ok());
+      final expectation = expectLater(
+        second,
+        throwsA(isA<ZfaContextAbortedException>()),
+      );
 
-        cancellation.cancel('user left');
-        gate.complete(Ok<String, AppFailure>('first'));
-        await first;
+      cancellation.cancel('user left');
+      gate.complete(Ok<String, AppFailure>('first'));
+      await first;
 
-        await expectLater(second, throwsA(isA<ZfaContextAbortedException>()));
-        expect(bulkhead.inFlight, 0);
-      },
-    );
+      await expectation;
+      expect(bulkhead.inFlight, 0);
+    });
+
+    test('a queued waiter wakes on cancellation, freeing its slot', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final cancellation = CancellationToken();
+      final cancelledContext = ZfaContext.root(
+        clock: ZfaVirtualClock(1),
+        cancellation: cancellation,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final second = bulkhead.intercept('b', cancelledContext, _ok());
+      expect(bulkhead.waiting, 1);
+
+      cancellation.cancel('user left');
+      expect(
+        bulkhead.waiting,
+        0,
+        reason: 'the cancelled waiter leaves the queue at once',
+      );
+      await expectLater(second, throwsA(isA<ZfaContextAbortedException>()));
+      expect(bulkhead.inFlight, 1, reason: 'the running call still holds it');
+
+      final third = bulkhead.intercept('c', context, _ok());
+      expect(bulkhead.waiting, 1, reason: 'the freed queue slot is reusable');
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      await first;
+      expect((await third).valueOrNull, 'ok:c');
+      expect(bulkhead.inFlight, 0);
+    });
+
+    test('a waiter with an expired deadline never queues', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final expired = ZfaContext.root(
+        clock: context.clock,
+        deadline: context.clock.now.subtract(const Duration(seconds: 1)),
+      );
+
+      final second = bulkhead.intercept('b', expired, _ok());
+      expect(bulkhead.waiting, 0, reason: 'a done context never queues');
+      await expectLater(second, throwsA(isA<ZfaContextAbortedException>()));
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      await first;
+      expect(bulkhead.inFlight, 0);
+    });
+
+    test('a queued waiter aborts when its deadline passes', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final expiring = ZfaContext.root(
+        clock: context.clock,
+        deadline: context.clock.now.add(const Duration(milliseconds: 50)),
+      );
+
+      final second = bulkhead.intercept('b', expiring, _ok());
+      expect(bulkhead.waiting, 1);
+      await expectLater(
+        second,
+        throwsA(
+          isA<ZfaContextAbortedException>().having(
+            (abort) => abort.failure,
+            'failure',
+            isA<TimeoutFailure>(),
+          ),
+        ),
+      );
+      expect(bulkhead.waiting, 0);
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      await first;
+      expect(bulkhead.inFlight, 0);
+    });
+
+    test('a served waiter detaches its cancellation listener', () async {
+      final cancellation = CancellationToken();
+      final waiterContext = ZfaContext.root(
+        clock: ZfaVirtualClock(1),
+        cancellation: cancellation,
+      );
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final second = bulkhead.intercept('b', waiterContext, _ok());
+      expect(cancellation.cancelListenerCount, 1);
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      await first;
+      await second;
+      expect(
+        cancellation.cancelListenerCount,
+        0,
+        reason: 'a served waiter stops listening',
+      );
+    });
+
+    test('a cancellation after the hand-off releases the slot', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final cancellation = CancellationToken();
+      final waiterContext = ZfaContext.root(
+        clock: ZfaVirtualClock(1),
+        cancellation: cancellation,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final second = bulkhead.intercept('b', waiterContext, _ok());
+      final expectation = expectLater(
+        second,
+        throwsA(isA<ZfaContextAbortedException>()),
+      );
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      // The hand-off runs in the first call's continuation; this microtask
+      // runs right after it, while the waiter owns the slot but has not
+      // resumed yet.
+      await Future<void>.microtask(() => cancellation.cancel('late cancel'));
+
+      await expectation;
+      await first;
+      expect(bulkhead.inFlight, 0, reason: 'the handed-off slot is released');
+    });
   });
 
   group('RateLimitMiddleware', () {
@@ -644,5 +853,35 @@ void main() {
       await limit.intercept('a', context, _ok());
       expect(limit.availableTokens, 1);
     });
+
+    test(
+      'a backward clock step rebases the bucket instead of wedging it',
+      () async {
+        final stepping = _SteppingClock(DateTime.utc(2026, 1, 1, 12));
+        final limit = RateLimitMiddleware<String, String>(
+          clock: stepping,
+          maxTokens: 1,
+          refillInterval: const Duration(seconds: 10),
+        );
+        final steppingContext = ZfaContext.root(clock: stepping);
+        await limit.intercept('a', steppingContext, _ok());
+
+        stepping.stepBy(const Duration(hours: -1)); // an NTP correction
+
+        final rejected = await limit.intercept('a', steppingContext, _ok());
+        expect(rejected.isErr, isTrue);
+        expect(
+          (rejected.errorOrNull! as RateLimitFailure).retryAfter,
+          const Duration(seconds: 10),
+          reason: 'rebased on the new now, not inflated by the backward step',
+        );
+
+        stepping.stepBy(const Duration(seconds: 10));
+        expect(
+          (await limit.intercept('a', steppingContext, _ok())).isOk,
+          isTrue,
+        );
+      },
+    );
   });
 }
