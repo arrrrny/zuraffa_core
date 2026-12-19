@@ -25,8 +25,11 @@ dev_dependencies:
   mutation_test: ^1.8.1
   coverage: ^1.16.2
 
-# Held at the Dart 3.13 floor: xml 7.1.0 allows petitparser ^7.1.0, and
-# petitparser 7.3.0 requires sdk ^3.14.0, so taking it would raise this
-# package's declared ^3.13.0 minimum through the lock. Retire with the SDK bump.
+# Held at the Dart 3.13 floor: xml 7.2.0 requires petitparser ^7.2.0 and sdk
+# ^3.14.0 (petitparser 7.2.0+ requires ^3.14.0 too), so taking either would
+# raise this package's declared ^3.13.0 minimum through the lock. xml 7.1.0
+# is the last release pairing with petitparser 7.1.0. Retire both with the SDK
+# bump.
 dependency_overrides:
   petitparser: 7.1.0
+  xml: 7.1.0
