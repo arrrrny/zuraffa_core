@@ -161,13 +161,30 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   ///
   /// The storage caps its page before the entity type is known, so a capped
   /// read could return a page full of another type and starve this outbox:
-  /// read the due set uncapped, scope it, then page.
+  /// read the due set in pages, scope each page, and grow the page only while
+  /// this entity's page is not yet full. Without a [limit] the whole due set is
+  /// read once.
   Future<List<ZfaOutboxEntry>> _readOwnDue(int nowMillis, {int? limit}) async {
-    final due = <ZfaOutboxEntry>[
-      for (final entry in await _storage.readDue(nowMillis))
-        if (entry.entityType == _entityType) entry,
-    ];
-    return limit == null ? due : due.take(limit).toList(growable: false);
+    final type = _entityType;
+    if (limit == null) {
+      return <ZfaOutboxEntry>[
+        for (final entry in await _storage.readDue(nowMillis))
+          if (entry.entityType == type) entry,
+      ];
+    }
+    var page = limit < 8 ? 8 : limit * 2;
+    while (true) {
+      final due = await _storage.readDue(nowMillis, limit: page);
+      final own = <ZfaOutboxEntry>[
+        for (final entry in due)
+          if (entry.entityType == type) entry,
+      ];
+      // Enough for this entity, or nothing older left to read.
+      if (own.length >= limit || due.length < page) {
+        return own.take(limit).toList(growable: false);
+      }
+      page *= 2;
+    }
   }
 
   /// Whether the queue holds no unsynced entry.

@@ -1666,6 +1666,46 @@ void main() {
       expect(drain.entryIds, hasLength(1));
     });
 
+    test('a due read grows its page only while this entity page is not full', () async {
+      final storage = CountingOutboxStorage();
+      var createdAt = 0;
+      int tick() => createdAt++;
+      final memos = ZfaSyncOutbox<Memo, String>(
+        storage: storage,
+        codec: const MemoOutboxCodec(),
+        createdAtMillis: tick,
+      );
+      final docs = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const DocOutboxCodec(),
+        createdAtMillis: tick,
+      );
+      // Twelve OLDER Memo entries fill the first page whole, so the Doc page is
+      // not full and the read has to grow once before it can see Doc's entry.
+      for (var i = 0; i < 12; i++) {
+        await memos.enqueue(
+          'm$i',
+          MemoPatch(<String, Object?>{'text': 'B$i'}),
+          requestId: 'req-m$i',
+        );
+      }
+      await docs.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-d1',
+      );
+
+      final drain = (await docs.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        dueAtMillis: 1000,
+        limit: 1,
+      )).fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+
+      expect(drain.patches.keys, <String>['d1']);
+      // Bounded: 8 then 16, never an uncapped read of the shared queue.
+      expect(storage.readDueLimits, <int>[8, 16]);
+    });
+
     test('resolve and retire leave another entity type untouched', () async {
       final storage = InMemoryOutboxStorage();
       final docs = newOutbox(storage: storage);
@@ -1787,6 +1827,10 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
   int stampCalls = 0;
   int markDeliveredCalls = 0;
 
+  /// The `limit` of every [readDue] call, in order, so a drain's page growth is
+  /// asserted from the calls it made instead of inferred from its result.
+  final List<int?> readDueLimits = <int?>[];
+
   /// The write primitives, whatever path reached them.
   int get writes =>
       enqueueCalls + upsertCalls + stampCalls + markDeliveredCalls;
@@ -1821,6 +1865,7 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
   @override
   Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) {
     readDueCalls++;
+    readDueLimits.add(limit);
     return _inner.readDue(nowMillis, limit: limit);
   }
 
