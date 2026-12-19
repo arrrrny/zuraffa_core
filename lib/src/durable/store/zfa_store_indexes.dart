@@ -160,6 +160,13 @@ final class _StoreIndexes {
   }
 
   /// Updates every index after [next] replaced [previous] under [storedKey].
+  ///
+  /// Only the tuple that GAINS [storedKey] is queued for notification. The one
+  /// that loses it is observed through the key's own revision: every watcher
+  /// of a tuple subscribes to each key already in it
+  /// ([_StoreWatches.watchCandidates]), and the mutation stamps the mutated
+  /// key itself, so a tuple touch on the way out would wake nobody the key
+  /// stamp does not already wake.
   void recordChanges(
     (String, String) bucket,
     List<_IndexUpdate> updates,
@@ -169,10 +176,7 @@ final class _StoreIndexes {
       final previousTuple = update.previousTuple;
       if (previousTuple != null) {
         if (previousTuple == update.nextTuple) continue;
-        final removed = update.index.forgetTuple(previousTuple, storedKey);
-        if (removed != null) {
-          _revisions.queueIndexTouch(bucket, update.index.name, removed);
-        }
+        update.index.forgetTuple(previousTuple, storedKey);
       }
       final added = update.index.recordTuple(
         update.nextTuple,
@@ -186,6 +190,11 @@ final class _StoreIndexes {
   }
 
   /// Updates only the indexes [changedPaths] touches after a patch.
+  ///
+  /// Queues the tuple [storedKey] moves INTO, never the one it leaves (the
+  /// leaving side is carried by the key revision, as in [recordChanges]). The
+  /// entering side needs its touch: no watcher of the destination tuple was
+  /// subscribed to a key that was not in it.
   void recordPatched(
     (String, String) bucket,
     List<_IndexUpdate> updates,
@@ -193,13 +202,7 @@ final class _StoreIndexes {
   ) {
     for (final update in updates) {
       if (update.previousTuple == update.nextTuple) continue;
-      final removed = update.index.forgetTuple(
-        update.previousTuple!,
-        storedKey,
-      );
-      if (removed != null) {
-        _revisions.queueIndexTouch(bucket, update.index.name, removed);
-      }
+      update.index.forgetTuple(update.previousTuple!, storedKey);
       final added = update.index.recordTuple(
         update.nextTuple,
         update.nextValues,
@@ -211,18 +214,19 @@ final class _StoreIndexes {
     }
   }
 
-  /// Removes [removed] from every index.
+  /// Removes [removed] from every index, queueing nothing.
+  ///
+  /// The deleted key is a candidate of every watcher whose tuple held it, and
+  /// [deleteRaw]'s caller stamps that key's revision
+  /// ([_StoreRevisions.notify]), which is exactly the notification a tuple
+  /// touch here would duplicate.
   void forgetChanges(
-    (String, String) bucket,
     List<_MaintainedIndex> indexes,
     String storedKey,
     ZorphyEntityBase<Object?> removed,
   ) {
     for (final index in indexes) {
-      final tuple = index.forget(removed, storedKey);
-      if (tuple != null) {
-        _revisions.queueIndexTouch(bucket, index.name, tuple);
-      }
+      index.forget(removed, storedKey);
     }
   }
 
@@ -332,7 +336,7 @@ final class _StoreIndexes {
     if (removed == null) return false;
     final handles = indexes ?? indexesFor<T>(descriptor);
     bucket.remove(storedKey);
-    forgetChanges(bucketKey, handles, storedKey, removed);
+    forgetChanges(handles, storedKey, removed);
     return true;
   }
 }
@@ -397,19 +401,20 @@ final class _MaintainedIndex {
     return entry.keys.add(key) ? tuple : null;
   }
 
-  /// Removes [key] from [entity]'s tuple, answering the tuple whose key set
-  /// changed, or `null` when it held none.
-  String? forget(ZorphyEntityBase<Object?> entity, String key) =>
+  /// Removes [key] from [entity]'s tuple, if the tuple held it.
+  ///
+  /// Answers nothing: a key leaving a tuple is observed through its own key
+  /// revision, so no caller needs the tuple back (see
+  /// [_StoreIndexes.forgetChanges]).
+  void forget(ZorphyEntityBase<Object?> entity, String key) =>
       forgetTuple(_tupleOf(entity), key);
 
-  /// Removes [key] from the canonical [tuple], answering it when its key set
-  /// changed, or `null` when it held none.
-  String? forgetTuple(String tuple, String key) {
+  /// Removes [key] from the canonical [tuple], if it held it.
+  void forgetTuple(String tuple, String key) {
     final entry = _byTuple[tuple];
-    if (entry == null) return null;
-    if (!entry.keys.remove(key)) return null;
+    if (entry == null) return;
+    if (!entry.keys.remove(key)) return;
     if (entry.keys.isEmpty) _byTuple.remove(tuple);
-    return tuple;
   }
 
   /// The keys stored under exactly [values].
