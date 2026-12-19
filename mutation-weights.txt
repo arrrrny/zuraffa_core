@@ -45,7 +45,10 @@ lib/src/durable/task/zfa_task_checkpoint.dart 0
 lib/src/durable/task/zfa_task_model.dart 17
 lib/src/durable/task/zfa_task_phase_runtime.dart 40
 lib/src/durable/task/zfa_task_registry.dart 29
-lib/src/durable/task/zfa_task_runner.dart 159
+lib/src/durable/task/zfa_task_lease_manager.dart 11
+lib/src/durable/task/zfa_task_recovery.dart 60
+lib/src/durable/task/zfa_task_retry_gate.dart 33
+lib/src/durable/task/zfa_task_runner.dart 56
 lib/src/durable/task/zfa_task_storage.dart 89
 lib/src/durable/wal/jsonl_journal_storage.dart 45
 lib/src/durable/wal/zfa_wal_journal.dart 40
