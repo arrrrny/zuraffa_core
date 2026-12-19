@@ -100,17 +100,17 @@ final class ZfaTaskRunner {
   /// driving tasks: [resumeAll] and [resumeDue] answer no outcomes and
   /// [runOrResume] answers a retryable pause failure. Nothing is leased,
   /// attempted or compensated, so the pause spends no retry budget. The work
-  /// that was skipped is remembered in [_pausedFlush] and re-driven once when
+  /// that was skipped is remembered in [_pausedFlushes] and re-driven once when
   /// the link returns.
   final ZfaConnectivityService? _connectivity;
 
   void Function()? _stopWatchingConnectivity;
 
-  /// The last drive an offline pause skipped, re-run on reconnection.
+  /// The drives an offline pause skipped, re-run in order on reconnection.
   ///
-  /// A single slot: a later paused drive supersedes an earlier one (they all
-  /// address the same persisted task store, and the resume path re-reads it).
-  Future<void> Function()? _pausedFlush;
+  /// A queue, never a single slot: every paused drive addresses its own task,
+  /// so a later pause must not supersede an earlier one.
+  List<Future<void> Function()> _pausedFlushes = <Future<void> Function()>[];
 
   /// Releases the connectivity subscription, if a host supplied a service.
   ///
@@ -119,7 +119,7 @@ final class ZfaTaskRunner {
   void dispose() {
     _stopWatchingConnectivity?.call();
     _stopWatchingConnectivity = null;
-    _pausedFlush = null;
+    _pausedFlushes = <Future<void> Function()>[];
   }
 
   /// Re-drives every incomplete task, one [ZfaTaskResumeOutcome] per task,
@@ -197,7 +197,7 @@ final class ZfaTaskRunner {
   /// When it answers `true` the drive must return without touching the store.
   bool _pauseForOffline(Future<void> Function() flush) {
     if (_offlineFailure() == null) return false;
-    _pausedFlush = flush;
+    _pausedFlushes.add(flush);
     return true;
   }
 
@@ -218,10 +218,11 @@ final class ZfaTaskRunner {
   /// typed failures are its outcome; a throwing sweep is contained here so an
   /// unobserved error never escapes the listener.
   void _flushPausedWork() {
-    final flush = _pausedFlush;
-    _pausedFlush = null;
-    if (flush == null) return;
-    unawaited(_contained(flush));
+    final flushes = _pausedFlushes;
+    _pausedFlushes = <Future<void> Function()>[];
+    for (final flush in flushes) {
+      unawaited(_contained(flush));
+    }
   }
 
   Future<void> _contained(Future<void> Function() flush) async {
@@ -243,11 +244,19 @@ final class ZfaTaskRunner {
     return activeRegistry;
   }
 
-  /// Refuses new work once [drainAndClose] has closed this runner.
-  void _ensureOpen() {
-    if (_closed) {
-      throw StateError('ZfaTaskRunner has been closed by drainAndClose');
-    }
+  /// The typed refusal a closed runner answers, or `null` while it is open.
+  ///
+  /// A `Result` boundary never throws (the same contract [ZfaSupervisor] and
+  /// [ZfaSyncWorker] keep), so [drainAndClose]'s closed lifecycle is a
+  /// [PolicyDeniedFailure] the caller receives, not a `StateError`.
+  PolicyDeniedFailure? _closedFailure() {
+    if (!_closed) return null;
+    return PolicyDeniedFailure.fromTrusted(
+      code: 'task.runner.closed',
+      isRetryable: false,
+      message:
+          'ZfaTaskRunner is closed by drainAndClose and accepts no new work',
+    );
   }
 
   /// Re-drives ONE persisted task and reports its [ZfaTaskResumeOutcome].
@@ -257,7 +266,15 @@ final class ZfaTaskRunner {
     ZfaTaskRecord record,
     ZfaContext context,
   ) async {
-    _ensureOpen();
+    final closed = _closedFailure();
+    if (closed != null) {
+      return ZfaTaskResumeOutcome(
+        taskId: record.taskId,
+        taskName: record.taskName,
+        status: record.status,
+        result: Result<Object?, AppFailure>.err(closed),
+      );
+    }
     final activeRegistry = _requireRegistry();
     Result<Object?, AppFailure> result;
     try {
@@ -300,12 +317,17 @@ final class ZfaTaskRunner {
     ZfaTask<I, O> task,
     ZfaContext context,
   ) {
-    _ensureOpen();
+    final closed = _closedFailure();
+    if (closed != null) {
+      return Future<Result<O, AppFailure>>.value(
+        Result<O, AppFailure>.err(closed),
+      );
+    }
     final paused = _offlineFailure();
     if (paused != null) {
-      _pausedFlush = () async {
+      _pausedFlushes.add(() async {
         await runOrResume(task, context);
-      };
+      });
       return Future<Result<O, AppFailure>>.value(
         Result<O, AppFailure>.err(paused),
       );
