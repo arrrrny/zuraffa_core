@@ -25,8 +25,11 @@ import '../support/zorphy_polymorphic_doubles.dart';
 /// `ZfaSignalLeakDetector` is deliberately absent: `zuraffa_flutter`'s
 /// `ZfaSignalBuilder` consumes it under `kDebugMode` / `assert` without
 /// importing a testing barrel, so it stays runtime surface.
+///
+/// `ZfaVirtualClock` is also absent: it is the injectable clock seam of the
+/// public runtime surface (issue #421) and remains reachable through the
+/// testing barrel as well.
 const Set<String> relocatedTestingSymbols = <String>{
-  'ZfaVirtualClock',
   'ZfaProofHarness',
   'ZfaProofSuite',
   'ZfaBoundaryFuzzRunner',
@@ -687,6 +690,7 @@ void main() {
         'ZfaTokenRefresher',
         'ZfaTransportFailureClassifier',
         'ZfaUseCase',
+        'ZfaVirtualClock',
         'ZfaWidgetBridgeDescriptor',
         'ZfaWidgetBridgeDescriptorCopyWith',
         'ZfaWidgetBridgeDescriptorFields',
@@ -954,6 +958,9 @@ void main() {
         // The #294 relocation: test-only harnesses out of the production
         // barrels and into the testing barrel.
         ...relocatedTestingSymbols,
+        // The clock seam is public runtime surface (issue #421); the testing
+        // barrel keeps re-exporting it for test-only consumers.
+        'ZfaVirtualClock',
         // Scenario-selection policy for generated mock/fake providers and ports.
         'MockScenarioPolicy',
         // The background scheduler reference adapter and conformance suite
@@ -1120,6 +1127,7 @@ void main() {
           'ZfaContext',
           'ZfaClock',
           'ZfaSystemClock',
+          'ZfaVirtualClock',
           'ZfaSignalLeakDetector',
           'ZfaContextAbortedException',
           'ZfaCostLedger',
