@@ -8,7 +8,8 @@
 // every allowlist entry), and this gate is the bounded migration window:
 //
 //  * one entry per finding, each NAMED (code + path + message), DATED and
-//    REASONED, with a tracking issue;
+//    REASONED (classified by a pattern declared once in the `patterns` map),
+//    with a tracking issue;
 //  * a finding outside the list fails the gate, so the kernel cannot regress;
 //  * an entry that matches no finding fails too, so the list cannot rot into a
 //    blanket suppression;
@@ -42,7 +43,7 @@ final class ProofAllowlistEntry {
     required this.code,
     required this.path,
     required this.message,
-    required this.reason,
+    required this.pattern,
     required this.tracking,
     required this.recorded,
   });
@@ -50,7 +51,13 @@ final class ProofAllowlistEntry {
   final String code;
   final String path;
   final String message;
-  final String reason;
+
+  /// The shared reason this exemption is classified by.
+  ///
+  /// The pattern's text lives once in the allowlist's top-level `patterns`
+  /// map, and its name is validated against the finding's return type, so an
+  /// entry cannot paste a template that does not describe its member.
+  final String pattern;
   final String tracking;
   final String recorded;
 
@@ -84,10 +91,13 @@ String? resolveZfa() {
   final names = Platform.isWindows
       ? const <String>['zfa.bat', 'zfa.exe']
       : const <String>['zfa'];
-  final home = Platform.environment['HOME'];
+  // Windows has no HOME by default and splits PATH on ';', not ':'.
+  final home =
+      Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+  final path = Platform.environment['PATH'];
   final dirs = <String>[
     if (home != null && home.isNotEmpty) p.join(home, '.pub-cache', 'bin'),
-    ...?(Platform.environment['PATH']?.split(':')),
+    if (path != null) ...path.split(Platform.isWindows ? ';' : ':'),
   ];
   for (final dir in dirs) {
     for (final name in names) {
@@ -111,6 +121,27 @@ List<ProofAllowlistEntry> parseAllowlist(String text) {
   }
   if (decoded is! Map<String, Object?>) {
     throw FormatException('$allowlistPath must be a JSON object');
+  }
+  final rawPatterns = decoded['patterns'];
+  if (rawPatterns is! Map<String, Object?>) {
+    throw FormatException('$allowlistPath declares no "patterns" map');
+  }
+  final patterns = <String, String>{};
+  for (final entry in rawPatterns.entries) {
+    final name = entry.key;
+    final description = entry.value;
+    if (!RegExp(r'^[a-z][a-z0-9]*(-[a-z0-9]+)*$').hasMatch(name)) {
+      throw FormatException(
+        '$allowlistPath pattern "$name" is not a kebab-case name',
+      );
+    }
+    if (description is! String || description.trim().length < 20) {
+      throw FormatException(
+        '$allowlistPath pattern "$name" has no description: a label is not '
+        'a reason',
+      );
+    }
+    patterns[name] = description;
   }
   final rawEntries = decoded['entries'];
   if (rawEntries is! List<Object?>) {
@@ -152,13 +183,19 @@ List<ProofAllowlistEntry> parseAllowlist(String text) {
       );
     }
     final message = field('message');
-    final reason = field('reason');
-    if (reason.length < 20) {
+    final pattern = field('pattern');
+    if (!patterns.containsKey(pattern)) {
       throw FormatException(
-        '$allowlistPath entry $index has a "$reason" reason: a label is not a '
-        'reason',
+        '$allowlistPath entry $index classifies itself as "$pattern", which '
+        'the "patterns" map does not declare',
       );
     }
+    _validatePattern(
+      index: index,
+      code: code,
+      message: message,
+      pattern: pattern,
+    );
     final tracking = field('tracking');
     if (!RegExp(r'^arrrrny/[A-Za-z0-9_.-]+#\d+$').hasMatch(tracking)) {
       throw FormatException(
@@ -177,7 +214,7 @@ List<ProofAllowlistEntry> parseAllowlist(String text) {
       code: code,
       path: path,
       message: message,
-      reason: reason,
+      pattern: pattern,
       tracking: tracking,
       recorded: recorded,
     );
@@ -190,6 +227,67 @@ List<ProofAllowlistEntry> parseAllowlist(String text) {
     entries.add(entry);
   }
   return entries;
+}
+
+/// Refuses a [pattern] that does not describe the finding it classifies.
+///
+/// A pattern's name is a claim ("value accessor", "already a Result", "no
+/// value"), and the finding's own message carries the return type it was
+/// reported for. A claim that contradicts that type is a pasted template, not
+/// a reason, so the gate refuses it instead of trusting the author.
+void _validatePattern({
+  required int index,
+  required String code,
+  required String message,
+  required String pattern,
+}) {
+  String refuse(String claim) => throw FormatException(
+    '$allowlistPath entry $index classifies "$message" as "$pattern", '
+    'which claims $claim',
+  );
+  if (code == 'ZFA002') {
+    if (pattern != 'kernel-internal-provider') {
+      refuse('a kernel-internal provider, the only pattern a $code takes');
+    }
+    return;
+  }
+  if (pattern == 'kernel-internal-provider') {
+    refuse('a kernel-internal provider, which a $code finding is not');
+  }
+  final member = RegExp(r'^(\w+)\.(\w+) must take ZfaContext last')
+      .firstMatch(message);
+  final found = RegExp(r'\(found "(.*)"\)$').firstMatch(message)?.group(1);
+  if (pattern == 'value-accessor') {
+    if (found == null ||
+        found.contains('Result<') ||
+        found == 'void' ||
+        found == 'Future<void>' ||
+        found.startsWith('Stream<') ||
+        found.startsWith('ZfaSignal<')) {
+      refuse('a plain value');
+    }
+  } else if (pattern == 'typed-result') {
+    if (found == null || !found.contains('Result<')) {
+      refuse('an already-typed Result');
+    }
+  } else if (pattern == 'no-value') {
+    if (found != 'void' && found != 'Future<void>') refuse('no value');
+  } else if (pattern == 'stream-accessor') {
+    if (found == null || !found.startsWith('Stream<')) refuse('a Stream');
+  } else if (pattern == 'reactive-accessor') {
+    if (found == null || !found.startsWith('ZfaSignal<')) {
+      refuse('a ZfaSignal');
+    }
+  } else if (pattern == 'use-case-entry-point') {
+    if (member == null || !member.group(1)!.endsWith('UseCase')) {
+      refuse('a UseCase entry point');
+    }
+  } else if (pattern == 'graph-factory') {
+    if (member == null ||
+        (member.group(2) != 'buildTask' && member.group(2) != 'toUseCase')) {
+      refuse('buildTask() or toUseCase()');
+    }
+  }
 }
 
 String _isoDate(DateTime date) =>
@@ -219,8 +317,8 @@ String _isoDate(DateTime date) =>
   ];
   final stale = <String>[
     for (final entry in entryCounts.entries)
-      if (!findingCounts.containsKey(entry.key))
-        for (var i = 0; i < entry.value; i++) entry.key,
+      for (var i = findingCounts[entry.key] ?? 0; i < entry.value; i++)
+        entry.key,
   ];
   return (uncovered: uncovered, stale: stale);
 }
@@ -262,6 +360,33 @@ List<ProofFinding> parseProofReport(String stdout) {
 
 void main() {
   group('proof allowlist is reviewable', () {
+    Map<String, Object?> allowlist(List<Object?> entries) => <String, Object?>{
+      'patterns': <String, Object?>{
+        'value-accessor':
+            'The kernel port is a value accessor, not a boundary.',
+        'typed-result': 'The kernel port already answers a typed Result.',
+        'kernel-internal-provider':
+            'The kernel provider lives beside its '
+            'port.',
+      },
+      'entries': entries,
+    };
+
+    Map<String, Object?> entry({
+      String code = 'ZFA006',
+      String message = 'X.y must take ZfaContext last (found "int")',
+      String pattern = 'value-accessor',
+      String tracking = 'arrrrny/zuraffa_codegen#1',
+      String recorded = '2026-12-19',
+    }) => <String, Object?>{
+      'code': code,
+      'path': 'lib/src/x.dart',
+      'message': message,
+      'pattern': pattern,
+      'tracking': tracking,
+      'recorded': recorded,
+    };
+
     test('the committed allowlist parses and every entry is complete', () {
       final entries = parseAllowlist(File(allowlistPath).readAsStringSync());
       expect(entries, isNotEmpty);
@@ -272,21 +397,38 @@ void main() {
       );
     });
 
-    test('an unreasoned entry is refused', () {
+    test('an unpatterned entry is refused', () {
+      final raw = entry()..remove('pattern');
+      expect(
+        () => parseAllowlist(jsonEncode(allowlist(<Object?>[raw]))),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('a pattern the map does not declare is refused', () {
       expect(
         () => parseAllowlist(
-          jsonEncode(<String, Object?>{
-            'entries': <Object?>[
-              <String, Object?>{
-                'code': 'ZFA006',
-                'path': 'lib/src/x.dart',
-                'message': 'X.y must take ZfaContext last',
-                'reason': 'kernel',
-                'tracking': 'arrrrny/zuraffa_codegen#1',
-                'recorded': '2026-12-19',
-              },
-            ],
-          }),
+          jsonEncode(allowlist(<Object?>[entry(pattern: 'pasted-template')])),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('a pattern that contradicts the return type is refused', () {
+      expect(
+        () => parseAllowlist(
+          jsonEncode(allowlist(<Object?>[entry(pattern: 'typed-result')])),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('a provider pattern on a ZFA006 finding is refused', () {
+      expect(
+        () => parseAllowlist(
+          jsonEncode(
+            allowlist(<Object?>[entry(pattern: 'kernel-internal-provider')]),
+          ),
         ),
         throwsA(isA<FormatException>()),
       );
@@ -295,19 +437,7 @@ void main() {
     test('an undated entry is refused', () {
       expect(
         () => parseAllowlist(
-          jsonEncode(<String, Object?>{
-            'entries': <Object?>[
-              <String, Object?>{
-                'code': 'ZFA006',
-                'path': 'lib/src/x.dart',
-                'message': 'X.y must take ZfaContext last',
-                'reason':
-                    'The kernel port is a value accessor, not a boundary.',
-                'tracking': 'arrrrny/zuraffa_codegen#1',
-                'recorded': 'yesterday',
-              },
-            ],
-          }),
+          jsonEncode(allowlist(<Object?>[entry(recorded: 'yesterday')])),
         ),
         throwsA(isA<FormatException>()),
       );
@@ -316,39 +446,20 @@ void main() {
     test('an ignore-suppression entry is refused', () {
       expect(
         () => parseAllowlist(
-          jsonEncode(<String, Object?>{
-            'entries': <Object?>[
-              <String, Object?>{
-                'code': 'ZFA014',
-                'path': 'lib/src/x.dart',
-                'message': '// ignore: unused_element',
-                'reason':
-                    'The kernel port is a value accessor, not a boundary.',
-                'tracking': 'arrrrny/zuraffa_codegen#1',
-                'recorded': '2026-12-19',
-              },
-            ],
-          }),
+          jsonEncode(
+            allowlist(<Object?>[
+              entry(code: 'ZFA014', message: '// ignore: unused_element'),
+            ]),
+          ),
         ),
         throwsA(isA<FormatException>()),
       );
     });
 
     test('a duplicated entry is refused', () {
-      final entry = <String, Object?>{
-        'code': 'ZFA006',
-        'path': 'lib/src/x.dart',
-        'message': 'X.y must take ZfaContext last',
-        'reason': 'The kernel port is a value accessor, not a boundary.',
-        'tracking': 'arrrrny/zuraffa_codegen#1',
-        'recorded': '2026-12-19',
-      };
+      final raw = entry();
       expect(
-        () => parseAllowlist(
-          jsonEncode(<String, Object?>{
-            'entries': <Object?>[entry, entry],
-          }),
-        ),
+        () => parseAllowlist(jsonEncode(allowlist(<Object?>[raw, raw]))),
         throwsA(isA<FormatException>()),
       );
     });
@@ -359,7 +470,7 @@ void main() {
       code: 'ZFA006',
       path: 'lib/src/a.dart',
       message: 'A.b must take ZfaContext last',
-      reason: 'The kernel port is a value accessor, not a boundary.',
+      pattern: 'value-accessor',
       tracking: 'arrrrny/zuraffa_codegen#1',
       recorded: '2026-12-19',
     );
@@ -387,6 +498,15 @@ void main() {
       expect(diff.stale, isEmpty);
     });
 
+    test('a surplus entry is stale even when its finding is covered', () {
+      final diff = compareAllowlist(
+        findings: <ProofFinding>[finding],
+        entries: <ProofAllowlistEntry>[entry, entry],
+      );
+      expect(diff.uncovered, isEmpty);
+      expect(diff.stale, <String>[entry.key]);
+    });
+
     test('an entry matching no finding is stale', () {
       final diff = compareAllowlist(
         findings: const <ProofFinding>[],
@@ -410,11 +530,12 @@ void main() {
           );
         }
         final result =
-            await Process.run(zfa, <String>[
-              'proof',
-              'check',
-              '--json',
-            ]).timeout(
+            await Process.run(
+              zfa,
+              <String>['proof', 'check', '--json'],
+              // A .bat launcher is a shell script, not an executable.
+              runInShell: Platform.isWindows,
+            ).timeout(
               const Duration(minutes: 10),
               onTimeout: () => throw TimeoutException(
                 'zfa proof check did not finish within 10 minutes',

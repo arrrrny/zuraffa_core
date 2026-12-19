@@ -193,18 +193,26 @@ final class FeatureFlagService {
     }, (failure) => Result<void, AppFailure>.err(failure));
   }
 
+  /// The boolean value of [key], or `null` when no boolean flag applies.
+  ///
+  /// The absence-preserving form of [boolFlag]: a caller that needs a
+  /// fallback folds it in with `??`, which keeps a present-but-false flag
+  /// false: `boolFlagOrNull(key) ?? fallback`.
+  bool? boolFlagOrNull(String key) {
+    final flag = _applicableFlag(key);
+    if (flag == null || flag.type != ZfaFeatureFlagType.boolean) return null;
+    return flag.boolValue;
+  }
+
   /// The boolean value of [key], or `false` when no boolean flag applies.
   ///
   /// No caller-supplied default (ZFA007): a `bool` parameter would be a
   /// second lifecycle flag beside the flag being read, and the typed getters
   /// answer a fixed zero value for an absent flag ([stringFlag] answers `''`,
-  /// [intFlag] `0`). A caller that needs `true` on absence folds it in
-  /// explicitly: `boolFlag(key) || fallback`.
-  bool boolFlag(String key) {
-    final flag = _applicableFlag(key);
-    if (flag == null || flag.type != ZfaFeatureFlagType.boolean) return false;
-    return flag.boolValue;
-  }
+  /// [intFlag] `0`). A caller that needs a fallback uses [boolFlagOrNull] and
+  /// folds it in with `??` — never with `||`, which would also override a
+  /// present-but-false flag.
+  bool boolFlag(String key) => boolFlagOrNull(key) ?? false;
 
   /// The string value of [key], or [orElse].
   String stringFlag(String key, {String orElse = ''}) {

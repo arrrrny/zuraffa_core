@@ -86,7 +86,9 @@ void main() {
         ]);
 
       expect(service.boolFlag('on'), isTrue);
+      expect(service.boolFlagOrNull('on'), isTrue);
       expect(service.boolFlag('off'), isFalse);
+      expect(service.boolFlagOrNull('off'), isFalse);
       expect(service.stringFlag('theme'), 'dark');
       expect(service.intFlag('limit'), 42);
     });
@@ -95,14 +97,14 @@ void main() {
       final service = FeatureFlagService(market: _market());
 
       expect(service.boolFlag('missing'), isFalse);
-      expect(service.boolFlag('missing') || true, isTrue);
+      expect(service.boolFlagOrNull('missing'), isNull);
       expect(service.stringFlag('missing'), '');
       expect(service.stringFlag('missing', orElse: 'fallback'), 'fallback');
       expect(service.intFlag('missing'), 0);
       expect(service.intFlag('missing', orElse: 9), 9);
     });
 
-    test('answers the caller default when the flag has another type', () {
+    test('answers false when the flag has another type', () {
       final service = FeatureFlagService(market: _market())
         ..applySnapshot([
           _flag('boolean', boolValue: true),
@@ -111,11 +113,20 @@ void main() {
         ]);
 
       expect(service.boolFlag('text'), isFalse);
-      expect(service.boolFlag('text') || true, isTrue);
+      expect(service.boolFlagOrNull('text'), isNull);
       expect(service.stringFlag('boolean', orElse: 'x'), 'x');
       expect(service.intFlag('boolean', orElse: 3), 3);
       expect(service.boolFlag('number'), isFalse);
-      expect(service.boolFlag('number') || true, isTrue);
+      expect(service.boolFlagOrNull('number'), isNull);
+    });
+
+    test('a ?? fallback never overrides a present-but-false flag', () {
+      final service = FeatureFlagService(market: _market())
+        ..applySnapshot([_flag('off', boolValue: false)]);
+
+      expect(service.boolFlagOrNull('off'), isFalse);
+      expect(service.boolFlagOrNull('off') ?? true, isFalse);
+      expect(service.boolFlagOrNull('missing') ?? true, isTrue);
     });
 
     test('a flag defaults to a full rollout', () {
@@ -439,7 +450,7 @@ void main() {
         ]);
 
       expect(service.boolFlag('killed'), isFalse);
-      expect(service.boolFlag('killed') || true, isTrue);
+      expect(service.boolFlagOrNull('killed'), isNull);
     });
 
     test('a killed compiled-in default answers the caller default', () {
