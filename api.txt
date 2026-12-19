@@ -890,6 +890,8 @@ package:zuraffa_core/zuraffa_core.dart:
     single (static method: HiveCePersistenceDescriptor Function({int depth = 0, int seed = 0}))
   I18nService (class extends Object, abstract):
     fallbackChainFor (static method: List<String> Function(String, {String? defaultLocale}))
+    normalizeLocaleTag (static method: String Function(String))
+    pluralCategoryFor (static method: String Function(String, num))
     new (constructor: I18nService Function())
     activeLocale (getter: String)
     defaultLocale (getter: String)
@@ -2604,6 +2606,13 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<ZfaMoney> Function({int count = 10}))
     maybeSingle (static method: ZfaMoney? Function({int depth = 0, int seed = 0}))
     single (static method: ZfaMoney Function({int depth = 0, int seed = 0}))
+  ZfaMoneyRounding (enum):
+    ceiling (enum constant: ZfaMoneyRounding)
+    floor (enum constant: ZfaMoneyRounding)
+    halfAwayFromZero (enum constant: ZfaMoneyRounding)
+    halfEven (enum constant: ZfaMoneyRounding)
+    towardZero (enum constant: ZfaMoneyRounding)
+    values (static const getter: List<ZfaMoneyRounding>)
   ZfaNavigationPort (class extends Object, abstract, interface):
     currentState (getter: ZfaRouteState)
     stateStream (getter: Stream<ZfaRouteState>)
@@ -3896,6 +3905,8 @@ package:zuraffa_core/zuraffa_core.dart:
   ZfaMoneyArithmetic (extension on ZfaMoney):
     minorUnitDigits (getter: int)
     add (method: Result<ZfaMoney, AppFailure> Function(ZfaMoney, {ZfaFxRate? fxRate}))
+    allocate (method: Result<List<ZfaMoney>, AppFailure> Function(List<int>))
+    multiply (method: Result<ZfaMoney, AppFailure> Function(int, {int denominator = 1, ZfaMoneyRounding rounding = ZfaMoneyRounding.halfAwayFromZero}))
     subtract (method: Result<ZfaMoney, AppFailure> Function(ZfaMoney, {ZfaFxRate? fxRate}))
   ZfaOutboxStorageProfiles (extension on ZfaOutboxStorage):
     profileScope (getter: ZfaProfileScope)
@@ -4364,6 +4375,7 @@ package:zuraffa_core/runtime.dart:
   ZfaMoneyFields (see above)
   ZfaMoneyLenses (see above)
   ZfaMoneyMockData (see above)
+  ZfaMoneyRounding (see above)
   ZfaNavigationPort (see above)
   ZfaPersistenceDescriptor (see above)
   ZfaPersistenceDescriptorMockData (see above)

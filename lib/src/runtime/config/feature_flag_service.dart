@@ -11,6 +11,7 @@ library;
 import '../context/zfa_market_context.dart';
 import '../failure/app_failure.dart';
 import '../failure/result.dart';
+import '../service/zfa_services.dart';
 import '../signals/zfa_signals.dart';
 import 'zfa_app_version.dart';
 import 'zfa_feature_flag.dart';
@@ -291,8 +292,12 @@ final class FeatureFlagService {
   }
 
   static bool _matchesLanguage(String prefix, String tag) {
-    final normalizedPrefix = prefix.toLowerCase();
-    final normalizedTag = tag.toLowerCase();
+    // Both sides are canonicalized first: a platform hands language tags with
+    // `_` separators and non-canonical casing (`zh_Hant_TW`), and a raw
+    // `startsWith` on the lowercase form misses the script prefix. The
+    // canonical forms already agree on case, so no further folding is needed.
+    final String normalizedPrefix = I18nService.normalizeLocaleTag(prefix);
+    final String normalizedTag = I18nService.normalizeLocaleTag(tag);
     return normalizedTag == normalizedPrefix ||
         normalizedTag.startsWith('$normalizedPrefix-');
   }

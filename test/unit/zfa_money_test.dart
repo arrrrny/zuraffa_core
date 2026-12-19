@@ -55,6 +55,14 @@ void main() {
       expect(zfaIso4217MinorUnitDigits(''), 2);
     });
 
+    test('normalizes the currency code case', () {
+      expect(zfaIso4217MinorUnitDigits('jpy'), 0);
+      expect(zfaIso4217MinorUnitDigits('Jpy'), 0);
+      expect(zfaIso4217MinorUnitDigits('kwd'), 3);
+      expect(zfaIso4217MinorUnitDigits('clf'), 4);
+      expect(zfaIso4217MinorUnitDigits('usd'), 2);
+    });
+
     test('treats ISO codes with no minor unit as the two-decimal default', () {
       // ISO-4217 lists these as "N.A.": they have no fractional unit, and the
       // table deliberately leaves them out (see the table's doc).
@@ -206,62 +214,52 @@ void main() {
       );
     });
 
-    test('refuses a conversion that does not fit in int minor units', () {
+    test('refuses a conversion past the platform-safe integer bound', () {
       // Both currencies are zero-decimal, so the conversion is exactly
       // amountMinor × numerator / denominator and each case lands on a bound.
       final krw = ZfaMoney(amountMinor: 0, currencyCode: 'KRW');
       ZfaMoney jpy(int amount) =>
           ZfaMoney(amountMinor: amount, currencyCode: 'JPY');
 
-      // 2^63 - 1 is int.max: the largest amount that still fits.
+      // 2^53 - 1 is the largest integer exact on every Dart target (the
+      // JavaScript safe-integer bound): the largest amount that still fits.
       expect(
         krw
             .add(
-              jpy(9223372036854775807),
+              jpy(9007199254740991),
               fxRate: const ZfaFxRate(numerator: 1, denominator: 1),
             )
             .getOrThrow()
             .amountMinor,
-        9223372036854775807,
+        9007199254740991,
       );
-      // 2^62 × 2 = 2^63: one past int.max.
+      // 2^53: one past the bound.
       expect(
         krw
             .add(
-              jpy(1 << 62),
-              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
+              jpy(9007199254740992),
+              fxRate: const ZfaFxRate(numerator: 1, denominator: 1),
             )
             .isErr,
         isTrue,
       );
-      // One past 2^63 — not merely equal to it: a bound written as `==` would
-      // let 2^63 + 2 through and clamp silently in `toInt()`.
+      // -(2^53 - 1) is the negative bound: still representable.
       expect(
         krw
             .add(
-              jpy((1 << 62) + 1),
-              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
-            )
-            .isErr,
-        isTrue,
-      );
-      // -2^63 is int.min: still representable.
-      expect(
-        krw
-            .add(
-              jpy(-(1 << 62)),
-              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
+              jpy(-9007199254740991),
+              fxRate: const ZfaFxRate(numerator: 1, denominator: 1),
             )
             .getOrThrow()
             .amountMinor,
-        -9223372036854775808,
+        -9007199254740991,
       );
-      // one past int.min on the negative side.
+      // -2^53 is one past it on the negative side.
       expect(
         krw
             .add(
-              jpy(-(1 << 62) - 1),
-              fxRate: const ZfaFxRate(numerator: 2, denominator: 1),
+              jpy(-9007199254740992),
+              fxRate: const ZfaFxRate(numerator: 1, denominator: 1),
             )
             .isErr,
         isTrue,
@@ -383,6 +381,224 @@ void main() {
             .getOrThrow()
             .amountMinor,
         -1,
+      );
+    });
+
+    test('add and subtract refuse a result past the safe integer bound', () {
+      const int maxSafe = 9007199254740991; // 2^53 - 1
+      final max = ZfaMoney(amountMinor: maxSafe, currencyCode: 'USD');
+      final one = ZfaMoney(amountMinor: 1, currencyCode: 'USD');
+
+      final overflow = max.add(one);
+      expect(overflow.isErr, isTrue);
+      expect(overflow.errorOrNull, isA<AppFailure>());
+
+      // The bound itself is still representable.
+      expect(
+        ZfaMoney(
+          amountMinor: maxSafe - 1,
+          currencyCode: 'USD',
+        ).add(one).getOrThrow().amountMinor,
+        maxSafe,
+      );
+
+      final min = ZfaMoney(amountMinor: -maxSafe, currencyCode: 'USD');
+      expect(min.subtract(one).isErr, isTrue);
+      expect(min.add(one).getOrThrow().amountMinor, -maxSafe + 1);
+      expect(
+        ZfaMoney(
+          amountMinor: -maxSafe + 1,
+          currencyCode: 'USD',
+        ).subtract(one).getOrThrow().amountMinor,
+        -maxSafe,
+      );
+    });
+
+    test('multiply is exact and rounds deterministically', () {
+      const int maxSafe = 9007199254740991; // 2^53 - 1
+      final amount = ZfaMoney(amountMinor: 1000, currencyCode: 'USD');
+
+      expect(amount.multiply(3).getOrThrow().amountMinor, 3000);
+      expect(amount.multiply(8, denominator: 100).getOrThrow().amountMinor, 80);
+
+      final five = ZfaMoney(amountMinor: 5, currencyCode: 'USD');
+      expect(five.multiply(1, denominator: 2).getOrThrow().amountMinor, 3);
+      expect(
+        five
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.halfEven)
+            .getOrThrow()
+            .amountMinor,
+        2,
+      );
+      // 7 / 2 = 3.5: half-even picks the even neighbour, 4.
+      expect(
+        ZfaMoney(amountMinor: 7, currencyCode: 'USD')
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.halfEven)
+            .getOrThrow()
+            .amountMinor,
+        4,
+      );
+      // 5 / 3 and -5 / 3 are above half: half-even rounds away from zero on
+      // both signs. 4 / 3 is below half and stays.
+      expect(
+        five
+            .multiply(1, denominator: 3, rounding: ZfaMoneyRounding.halfEven)
+            .getOrThrow()
+            .amountMinor,
+        2,
+      );
+      expect(
+        ZfaMoney(amountMinor: 4, currencyCode: 'USD')
+            .multiply(1, denominator: 3, rounding: ZfaMoneyRounding.halfEven)
+            .getOrThrow()
+            .amountMinor,
+        1,
+      );
+      expect(
+        ZfaMoney(amountMinor: -5, currencyCode: 'USD')
+            .multiply(1, denominator: 3, rounding: ZfaMoneyRounding.halfEven)
+            .getOrThrow()
+            .amountMinor,
+        -2,
+      );
+      expect(
+        five
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.towardZero)
+            .getOrThrow()
+            .amountMinor,
+        2,
+      );
+      expect(
+        five
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.floor)
+            .getOrThrow()
+            .amountMinor,
+        2,
+      );
+      expect(
+        five
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.ceiling)
+            .getOrThrow()
+            .amountMinor,
+        3,
+      );
+
+      final minusFive = ZfaMoney(amountMinor: -5, currencyCode: 'USD');
+      expect(
+        minusFive.multiply(1, denominator: 2).getOrThrow().amountMinor,
+        -3,
+      );
+      expect(
+        minusFive
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.halfEven)
+            .getOrThrow()
+            .amountMinor,
+        -2,
+      );
+      expect(
+        minusFive
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.floor)
+            .getOrThrow()
+            .amountMinor,
+        -3,
+      );
+      expect(
+        minusFive
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.ceiling)
+            .getOrThrow()
+            .amountMinor,
+        -2,
+      );
+      expect(
+        minusFive
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.towardZero)
+            .getOrThrow()
+            .amountMinor,
+        -2,
+      );
+
+      // A negative numerator is a discount.
+      expect(amount.multiply(-1).getOrThrow().amountMinor, -1000);
+
+      expect(amount.multiply(1, denominator: 0).isErr, isTrue);
+      expect(amount.multiply(1, denominator: -1).isErr, isTrue);
+
+      final max = ZfaMoney(amountMinor: maxSafe, currencyCode: 'USD');
+      expect(max.multiply(1).getOrThrow().amountMinor, maxSafe);
+      expect(max.multiply(2).isErr, isTrue);
+      expect(
+        ZfaMoney(amountMinor: -maxSafe, currencyCode: 'USD').multiply(2).isErr,
+        isTrue,
+      );
+    });
+
+    test('allocate preserves the total and distributes the remainder', () {
+      final hundred = ZfaMoney(amountMinor: 100, currencyCode: 'USD');
+
+      expect(
+        hundred
+            .allocate(<int>[1, 1, 1])
+            .getOrThrow()
+            .map((ZfaMoney part) => part.amountMinor)
+            .toList(),
+        <int>[34, 33, 33],
+      );
+      expect(
+        hundred
+            .allocate(<int>[1, 2, 3])
+            .getOrThrow()
+            .map((ZfaMoney part) => part.amountMinor)
+            .toList(),
+        <int>[17, 33, 50],
+      );
+      // Equal remainders are distributed by position, lowest index first.
+      expect(
+        ZfaMoney(amountMinor: 10, currencyCode: 'USD')
+            .allocate(<int>[1, 1, 1])
+            .getOrThrow()
+            .map((ZfaMoney part) => part.amountMinor)
+            .toList(),
+        <int>[4, 3, 3],
+      );
+      // A zero ratio receives nothing.
+      expect(
+        hundred
+            .allocate(<int>[0, 1])
+            .getOrThrow()
+            .map((ZfaMoney part) => part.amountMinor)
+            .toList(),
+        <int>[0, 100],
+      );
+      // Every part keeps the currency.
+      expect(
+        hundred
+            .allocate(<int>[1, 1])
+            .getOrThrow()
+            .every((ZfaMoney part) => part.currencyCode == 'USD'),
+        isTrue,
+      );
+
+      // A negative total still sums back exactly.
+      final negative = ZfaMoney(amountMinor: -100, currencyCode: 'USD');
+      expect(
+        negative
+            .allocate(<int>[1, 1, 1])
+            .getOrThrow()
+            .map((ZfaMoney part) => part.amountMinor)
+            .toList(),
+        <int>[-34, -33, -33],
+      );
+
+      expect(hundred.allocate(<int>[]).isErr, isTrue);
+      expect(hundred.allocate(<int>[0, 0]).isErr, isTrue);
+      expect(hundred.allocate(<int>[1, -1]).isErr, isTrue);
+      // The amount itself is checked before it is split.
+      expect(
+        ZfaMoney(
+          amountMinor: 9007199254740992,
+          currencyCode: 'USD',
+        ).allocate(<int>[1, 1]).isErr,
+        isTrue,
       );
     });
   });
