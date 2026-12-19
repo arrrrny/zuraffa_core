@@ -1191,6 +1191,48 @@ void main() {
       expect(transport.pushed, hasLength(2));
     });
 
+    test('an enqueue during a push is not blocked by the network wait '
+        '(zuraffa_core#434)', () async {
+      final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage);
+      final gate = Completer<void>();
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{},
+        pushGate: gate.future,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+      addTearDown(worker.dispose);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+
+      // The tick is held inside `_transport.push`, awaiting the network.
+      final tick = worker.tick();
+      await pumpEventQueue();
+      expect(transport.pushed, hasLength(1));
+
+      // A local edit still lands while the push is in flight: the
+      // serialization tail covers local mutations, never the network call.
+      await outbox
+          .enqueue(
+            'd1',
+            const DocPatch(<String, Object?>{'body': 'B'}),
+            requestId: 'r2',
+          )
+          .timeout(const Duration(seconds: 5));
+
+      gate.complete();
+      await tick;
+      // The edit landed mid-push, so the retire left it pending.
+      expect(await outbox.pendingCount, 1);
+    });
+
     test('pushes the merged batch and retires it only after the push landed '
         '(ZFC-C1, #153)', () async {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
