@@ -130,6 +130,95 @@ final class DocOutboxCodec implements ZfaOutboxCodec<Doc, String> {
   Map<String, Object?> encodePatch(ZorphyPatch<Doc> patch) => patch.toWire();
 }
 
+/// A second test-only entity type, so two outboxes of DIFFERENT entity types
+/// can share one [ZfaOutboxStorage] and prove they cannot observe or mutate
+/// each other's entries.
+final class Memo
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
+  const Memo({required this.id, required this.text});
+
+  final String id;
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Memo && other.id == id && other.text == text;
+
+  @override
+  int get hashCode => Object.hash(id, text);
+
+  @override
+  String toString() => 'Memo($id, $text)';
+}
+
+/// The [Memo] counterpart of [DocPatch].
+final class MemoPatch implements ZorphyPatch<Memo> {
+  const MemoPatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
+
+  @override
+  Memo apply(Memo target) => Memo(
+    id: changes['id'] as String? ?? target.id,
+    text: changes['text'] as String? ?? target.text,
+  );
+
+  @override
+  ZorphyPatch<Memo> compose(covariant ZorphyPatch<Memo> next) {
+    final other = next as MemoPatch;
+    return MemoPatch(<String, Object?>{...changes, ...other.changes});
+  }
+
+  @override
+  ZorphyPatch<Memo> invert(Memo before) => const MemoPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// The [Memo] counterpart of [DocOutboxCodec].
+final class MemoOutboxCodec implements ZfaOutboxCodec<Memo, String> {
+  const MemoOutboxCodec();
+
+  @override
+  ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> wire) {
+    final id = wire['id'];
+    if (id is! String) {
+      return BoundaryErr<String>(
+        targetType: 'String',
+        violations: <FieldViolation>[
+          FieldViolation(path: '/id', expected: 'String', actual: '$id'),
+        ],
+      );
+    }
+    return BoundaryOk<String>(id);
+  }
+
+  @override
+  ZorphyBoundaryResult<ZorphyPatch<Memo>> decodePatch(
+    Map<String, Object?> wire,
+  ) =>
+      BoundaryOk<ZorphyPatch<Memo>>(MemoPatch(Map<String, Object?>.from(wire)));
+
+  @override
+  Map<String, Object?> encodeKey(String key) => <String, Object?>{'id': key};
+
+  @override
+  Map<String, Object?> encodePatch(ZorphyPatch<Memo> patch) => patch.toWire();
+}
+
 ZfaSyncOutbox<Doc, String> newOutbox({
   ZfaOutboxStorage? storage,
   ZfaConflictStrategy strategy = ZfaConflictStrategy.failOnConflict,
@@ -138,6 +227,12 @@ ZfaSyncOutbox<Doc, String> newOutbox({
   codec: const DocOutboxCodec(),
   conflictStrategy: strategy,
 );
+
+ZfaSyncOutbox<Memo, String> newMemoOutbox({ZfaOutboxStorage? storage}) =>
+    ZfaSyncOutbox<Memo, String>(
+      storage: storage ?? InMemoryOutboxStorage(),
+      codec: const MemoOutboxCodec(),
+    );
 
 ZorphyPatch<Doc> okPatch(Result<ZorphyPatch<Doc>, AppFailure> outcome) =>
     outcome.fold((p) => p, (f) => fail('expected Ok, got $f'));
@@ -1420,6 +1515,226 @@ void main() {
       expect(entry, current);
     });
   });
+
+  group('shared-storage isolation by entity type', () {
+    test(
+      'counts, emptiness and key listings see only this entity type',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+
+        await memos.enqueue(
+          'm1',
+          const MemoPatch(<String, Object?>{'text': 'B'}),
+          requestId: 'req-m1',
+        );
+
+        // The shared storage holds one entry, but it belongs to Memo: a Doc
+        // outbox over the same storage is still empty.
+        expect(await storage.readPending(), hasLength(1));
+        expect(await docs.isEmpty, isTrue);
+        expect(await docs.pendingCount, 0);
+        expect(await docs.pendingKeys, isEmpty);
+
+        await docs.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-d1',
+        );
+
+        expect(await docs.isEmpty, isFalse);
+        expect(await docs.pendingCount, 1);
+        expect(await docs.pendingKeys, <String>['d1']);
+        expect(await memos.pendingCount, 1);
+        expect(await memos.pendingKeys, <String>['m1']);
+      },
+    );
+
+    test(
+      'nextAttempt ignores attempts recorded by another entity type',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+        await memos.enqueue(
+          'm1',
+          const MemoPatch(<String, Object?>{'text': 'B'}),
+          requestId: 'req-m1',
+        );
+        await memos.recordAttempt(
+          failure: const NetworkFailure.fromTrusted(
+            message: 'offline',
+            isRetryable: true,
+          ),
+          nextRetryAtMillis: 500,
+        );
+
+        // Memo's entry attempted once; Doc has no entries, so its next attempt
+        // is still the first one.
+        expect(await docs.nextAttempt, 0);
+
+        await docs.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-d1',
+        );
+        // A queued, never-attempted entry is the first attempt: 1.
+        expect(await docs.nextAttempt, 1);
+        await docs.recordAttempt(
+          failure: const NetworkFailure.fromTrusted(
+            message: 'offline',
+            isRetryable: true,
+          ),
+          nextRetryAtMillis: 900,
+        );
+        expect(await docs.nextAttempt, 2);
+        // Memo did not attempt again: its own count is unchanged.
+        expect(await memos.nextAttempt, 2);
+      },
+    );
+
+    test('recordAttempt stamps only this entity type', () async {
+      final storage = InMemoryOutboxStorage();
+      final docs = newOutbox(storage: storage);
+      final memos = newMemoOutbox(storage: storage);
+      await memos.enqueue(
+        'm1',
+        const MemoPatch(<String, Object?>{'text': 'B'}),
+        requestId: 'req-m1',
+      );
+      await docs.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-d1',
+      );
+
+      await docs.recordAttempt(
+        failure: const NetworkFailure.fromTrusted(
+          message: 'doc offline',
+          isRetryable: true,
+        ),
+        nextRetryAtMillis: 700,
+      );
+
+      final pending = await storage.readPending();
+      final doc = pending.singleWhere((entry) => entry.entityType == 'Doc');
+      final memo = pending.singleWhere((entry) => entry.entityType == 'Memo');
+      expect(doc.attemptCount, 1);
+      expect(doc.nextRetryAtMillis, 700);
+      expect(doc.lastError, 'doc offline');
+      // The other entity's entry took part in no failed Doc drain.
+      expect(memo.attemptCount, 0);
+      expect(memo.nextRetryAtMillis, isNull);
+      expect(memo.lastError, isNull);
+    });
+
+    test('a due read pages THIS entity type, not the oldest entries overall', () async {
+      final storage = InMemoryOutboxStorage();
+      var createdAt = 0;
+      int tick() => createdAt++;
+      final memos = ZfaSyncOutbox<Memo, String>(
+        storage: storage,
+        codec: const MemoOutboxCodec(),
+        createdAtMillis: tick,
+      );
+      final docs = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const DocOutboxCodec(),
+        createdAtMillis: tick,
+      );
+      // Memo's entry is OLDER, so an unscoped capped due read returns it first
+      // and the Doc page is starved.
+      await memos.enqueue(
+        'm1',
+        const MemoPatch(<String, Object?>{'text': 'B'}),
+        requestId: 'req-m1',
+      );
+      await docs.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-d1',
+      );
+
+      final drain = (await docs.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        dueAtMillis: 1000,
+        limit: 1,
+      )).fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+
+      expect(drain.patches.keys, <String>['d1']);
+      expect(drain.entryIds, hasLength(1));
+    });
+
+    test('a due read grows its page only while this entity page is not full', () async {
+      final storage = CountingOutboxStorage();
+      var createdAt = 0;
+      int tick() => createdAt++;
+      final memos = ZfaSyncOutbox<Memo, String>(
+        storage: storage,
+        codec: const MemoOutboxCodec(),
+        createdAtMillis: tick,
+      );
+      final docs = ZfaSyncOutbox<Doc, String>(
+        storage: storage,
+        codec: const DocOutboxCodec(),
+        createdAtMillis: tick,
+      );
+      // Twelve OLDER Memo entries fill the first page whole, so the Doc page is
+      // not full and the read has to grow once before it can see Doc's entry.
+      for (var i = 0; i < 12; i++) {
+        await memos.enqueue(
+          'm$i',
+          MemoPatch(<String, Object?>{'text': 'B$i'}),
+          requestId: 'req-m$i',
+        );
+      }
+      await docs.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-d1',
+      );
+
+      final drain = (await docs.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        dueAtMillis: 1000,
+        limit: 1,
+      )).fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+
+      expect(drain.patches.keys, <String>['d1']);
+      // Bounded: 8 then 16, never an uncapped read of the shared queue.
+      expect(storage.readDueLimits, <int>[8, 16]);
+    });
+
+    test('resolve and retire leave another entity type untouched', () async {
+      final storage = InMemoryOutboxStorage();
+      final docs = newOutbox(storage: storage);
+      final memos = newMemoOutbox(storage: storage);
+      await docs.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-d1',
+      );
+      await memos.enqueue(
+        'm1',
+        const MemoPatch(<String, Object?>{'text': 'B'}),
+        requestId: 'req-m1',
+      );
+
+      final drain = (await docs.resolve(const <String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+      // The drain carries only Doc's queued key.
+      expect(drain.patches.keys, <String>['d1']);
+      expect(drain.entryIds, hasLength(1));
+
+      expect(await docs.retire(drain), isTrue);
+
+      // Retiring Doc's drain marks only Doc's entry delivered.
+      expect(await docs.isEmpty, isTrue);
+      expect(await memos.pendingCount, 1);
+      expect(await memos.pendingKeys, <String>['m1']);
+    });
+  });
 }
 
 /// A [ZfaOutboxStorage] whose write lands while
@@ -1512,6 +1827,10 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
   int stampCalls = 0;
   int markDeliveredCalls = 0;
 
+  /// The `limit` of every [readDue] call, in order, so a drain's page growth is
+  /// asserted from the calls it made instead of inferred from its result.
+  final List<int?> readDueLimits = <int?>[];
+
   /// The write primitives, whatever path reached them.
   int get writes =>
       enqueueCalls + upsertCalls + stampCalls + markDeliveredCalls;
@@ -1546,6 +1865,7 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
   @override
   Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) {
     readDueCalls++;
+    readDueLimits.add(limit);
     return _inner.readDue(nowMillis, limit: limit);
   }
 

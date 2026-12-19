@@ -140,11 +140,58 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     }
   }
 
+  /// This outbox's persisted entity-type discriminator.
+  ///
+  /// One [ZfaOutboxStorage] is shared by every registered entity outbox, so
+  /// every read and state transition is scoped to it.
+  String get _entityType => _entityTypeName(T);
+
+  /// The pending entries belonging to THIS entity type.
+  ///
+  /// The storage's reads span the whole shared queue: an unscoped read makes
+  /// one entity's counts, keys, attempts and drains observe every other
+  /// entity's entries. Filtering here keeps every [ZfaOutboxStorage] backend
+  /// (indexed or plain) isolated without widening its interface.
+  Future<List<ZfaOutboxEntry>> _readOwnPending() async => <ZfaOutboxEntry>[
+    for (final entry in await _storage.readPending())
+      if (entry.entityType == _entityType) entry,
+  ];
+
+  /// The due entries belonging to THIS entity type, paged after scoping.
+  ///
+  /// The storage caps its page before the entity type is known, so a capped
+  /// read could return a page full of another type and starve this outbox:
+  /// read the due set in pages, scope each page, and grow the page only while
+  /// this entity's page is not yet full. Without a [limit] the whole due set is
+  /// read once.
+  Future<List<ZfaOutboxEntry>> _readOwnDue(int nowMillis, {int? limit}) async {
+    final type = _entityType;
+    if (limit == null) {
+      return <ZfaOutboxEntry>[
+        for (final entry in await _storage.readDue(nowMillis))
+          if (entry.entityType == type) entry,
+      ];
+    }
+    var page = limit < 8 ? 8 : limit * 2;
+    while (true) {
+      final due = await _storage.readDue(nowMillis, limit: page);
+      final own = <ZfaOutboxEntry>[
+        for (final entry in due)
+          if (entry.entityType == type) entry,
+      ];
+      // Enough for this entity, or nothing older left to read.
+      if (own.length >= limit || due.length < page) {
+        return own.take(limit).toList(growable: false);
+      }
+      page *= 2;
+    }
+  }
+
   /// Whether the queue holds no unsynced entry.
-  Future<bool> get isEmpty async => (await _storage.readPending()).isEmpty;
+  Future<bool> get isEmpty async => (await _readOwnPending()).isEmpty;
 
   /// The number of pending entries.
-  Future<int> get pendingCount async => (await _storage.readPending()).length;
+  Future<int> get pendingCount async => (await _readOwnPending()).length;
 
   /// The attempt number the next drain of the queue would be.
   ///
@@ -155,7 +202,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// the durable entries itself.
   Future<int> get nextAttempt async {
     var highest = -1;
-    for (final entry in await _storage.readPending()) {
+    for (final entry in await _readOwnPending()) {
       if (entry.attemptCount > highest) highest = entry.attemptCount;
     }
     return highest < 0 ? 0 : highest + 1;
@@ -164,7 +211,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// The typed keys with a pending entry, as an unmodifiable snapshot.
   Future<List<K>> get pendingKeys async {
     final keys = <K>[];
-    for (final entry in await _storage.readPending()) {
+    for (final entry in await _readOwnPending()) {
       final outcome = _decodeKey(entry);
       if (outcome is Ok<K, AppFailure>) keys.add(outcome.value);
     }
@@ -195,7 +242,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     // A no-op patch changes nothing: no entry, no listener wake-up.
     if (patch.isEmpty) return;
     final keyWire = _codec.encodeKey(key);
-    final entityType = _entityTypeName(T);
+    final entityType = _entityType;
     final queued = await _storage.findByKey(entityType, keyWire);
     if (queued == null) {
       await _storage.upsert(
@@ -254,7 +301,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     required AppFailure failure,
     required int nextRetryAtMillis,
   }) async {
-    final pending = await _storage.readPending();
+    final pending = await _readOwnPending();
     if (pending.isEmpty) return;
     await _storage.stampAttempt(
       <String>[for (final entry in pending) entry.entryId],
@@ -342,8 +389,8 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   }) async {
     context?.throwIfCancelled();
     final queue = dueAtMillis == null
-        ? await _storage.readPending()
-        : await _storage.readDue(dueAtMillis, limit: limit);
+        ? await _readOwnPending()
+        : await _readOwnDue(dueAtMillis, limit: limit);
     final entries = limit == null
         ? queue
         : queue.take(limit).toList(growable: false);
@@ -432,7 +479,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// merged yet.
   Future<bool> retire(ZfaOutboxDrain<T, K> drain) async {
     final pending = <String, ZfaOutboxEntry>{
-      for (final entry in await _storage.readPending()) entry.entryId: entry,
+      for (final entry in await _readOwnPending()) entry.entryId: entry,
     };
     var retiredAll = true;
     for (final entry in drain.entries) {
