@@ -975,6 +975,61 @@ void main() {
       expect(watched.value, <Product>[product('p1', name: 'A')]);
     });
 
+    test('a patch that moves a key INTO the candidate set re-evaluates', () {
+      // Nothing matches 'B' yet, so the watch subscribes to the 'B' tuple
+      // revision and to no key: only the tuple touch of the patch can wake
+      // it when p1 is patched into 'B'.
+      final watched = indexed.watchQuery(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('B')),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+      expect(watched.value, isEmpty);
+
+      indexed.patch<Product>(
+        descriptor,
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'B'}),
+      );
+      expect(runs.count, 2, reason: 'the patch tuple touch must notify');
+      expect(watched.value, <Product>[product('p1', name: 'B')]);
+    });
+
+    test('an upsert that moves a candidate out re-evaluates through its key '
+        'stamp alone', () {
+      final watched = indexed.watchQuery(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A')),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+
+      // The replaced key is a candidate key, so its own key revision — which
+      // every mutation stamps — is what re-runs the watch; the tuple touch
+      // of the removal would add nothing.
+      indexed.upsert<Product>(descriptor, product('p1', name: 'B'));
+      expect(runs.count, 2, reason: 'the replaced key is a candidate');
+      expect(watched.value, isEmpty);
+    });
+
+    test('a delete of a candidate re-evaluates through its key stamp '
+        'alone', () {
+      final watched = indexed.watchQuery(
+        indexed
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('A')),
+      );
+      final runs = track(() => watched.value);
+      expect(runs.count, 1);
+
+      indexed.delete<Product>(descriptor, 'p1');
+      expect(runs.count, 2, reason: 'the deleted key is a candidate');
+      expect(watched.value, isEmpty);
+    });
+
     test('starts empty and follows the first insert', () {
       final empty = newStore(descriptor.indexes);
       final watched = empty.watchQuery(
