@@ -2,7 +2,7 @@ part of 'zfa_store.dart';
 
 /// The bucket identity for [descriptor]: its `typeName` paired with the name
 /// of its principal-key field, so two descriptors that share a `typeName` but
-/// key on different fields never collide (see `ZfaStore._data`).
+/// key on different fields never collide (see `_StoreIndexes.data`).
 (String, String) _bucketKeyFor(ZorphyEntityDescriptor descriptor) =>
     (descriptor.typeName, descriptor.zfaPrincipalKeyField.name);
 

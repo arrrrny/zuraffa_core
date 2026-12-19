@@ -193,7 +193,7 @@ final class ZfaStoreBatch {
         ),
       );
     }
-    // Untracked for the same reason as [_notify]: the batch's own bump must
+    // Untracked for the same reason as [_StoreRevisions.notify]: the batch's own bump must
     // not subscribe an effect that committed it to the store revision (#271).
     final next = zfaUntracked(() => _store._revisions.revisionSignal.value) + 1;
     final typeNames = _buckets.map((bucket) => bucket.$1).toSet();
