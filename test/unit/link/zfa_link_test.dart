@@ -78,7 +78,7 @@ final class _FakeSocket extends Stream<Uint8List> implements Socket {
   @override
   void destroy() {
     destroyed = true;
-    _incoming.close();
+    unawaited(_incoming.close());
   }
 
   @override
@@ -220,10 +220,12 @@ void main() {
               incoming: ReceivePort(),
               decoder: _decodeProduct,
             );
-            worker
-                .send(_patch('x', 9))
-                .then((_) => worker.send(_patch('y', 8)))
-                .then((_) => worker.close());
+            unawaited(
+              worker
+                  .send(_patch('x', 9))
+                  .then((_) => worker.send(_patch('y', 8)))
+                  .then((_) => worker.close()),
+            );
           },
           mainIncoming.sendPort,
           onError: errors.sendPort,

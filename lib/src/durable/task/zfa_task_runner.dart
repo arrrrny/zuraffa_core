@@ -216,7 +216,10 @@ final class ZfaTaskRunner {
     return run().whenComplete(() {
       settled.complete();
       if (identical(_inFlight[task.taskId], settled.future)) {
-        _inFlight.remove(task.taskId);
+        // Dropping the bookkeeping entry is the whole point: the settled
+        // future is never awaited again, so its value is deliberately
+        // discarded.
+        unawaited(_inFlight.remove(task.taskId));
       }
     });
   }

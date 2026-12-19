@@ -374,10 +374,10 @@ sealed class StreamBackpressurePolicy {
       if (pendingFailure != null) {
         out.addError(pendingFailure!);
         pendingFailure = null;
-        out.close();
+        unawaited(out.close());
         return;
       }
-      if (sourceDone) out.close();
+      if (sourceDone) unawaited(out.close());
     }
 
     out = StreamController<T>(
@@ -418,7 +418,7 @@ sealed class StreamBackpressurePolicy {
                 case _DropLatestBackpressure():
                   break;
                 case _FailOnOverflowBackpressure():
-                  sub!.cancel();
+                  unawaited(sub!.cancel());
                   pendingFailure = AppFailure.interrupted(
                     message:
                         'the stream overflowed its backpressure capacity '

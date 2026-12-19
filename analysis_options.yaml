@@ -21,5 +21,6 @@ linter:
     - avoid_print
     - prefer_single_quotes
     - unawaited_futures
+    - discarded_futures
     - cancel_subscriptions
     - close_sinks
