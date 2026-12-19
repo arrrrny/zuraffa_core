@@ -51,6 +51,10 @@ jobs:
           sdk: stable
       - name: Install dependencies
         run: dart pub get
+      - name: Install the zfa CLI
+        # The proof-chain gate (test/release/proof_check_gate_test.dart) runs
+        # `zfa proof check`; the coverage gate executes the whole suite.
+        run: dart pub global activate zuraffa_codegen 8.0.0-dev.51
       - name: 100% coverage gate
         run: bash scripts/check_coverage.sh --min 100
 
@@ -388,6 +392,14 @@ jobs:
           sdk: stable
       - name: Install dependencies
         run: dart pub get
+      - name: Install the zfa CLI
+        # The proof-chain gate (test/release/proof_check_gate_test.dart) runs
+        # `zfa proof check` — the fleet's boundary-rule authority — instead of
+        # re-deriving the rules locally. Pinned: the allowlist is keyed to
+        # exact findings, so a version bump must be a deliberate PR that
+        # re-runs the check and retires the entries the new auditor no longer
+        # reports.
+        run: dart pub global activate zuraffa_codegen 8.0.0-dev.51
       - name: Run tests
         run: dart test -j 2
   # The public API is a contract: `api.txt` is its committed golden, and a

@@ -193,10 +193,16 @@ final class FeatureFlagService {
     }, (failure) => Result<void, AppFailure>.err(failure));
   }
 
-  /// The boolean value of [key], or [orElse].
-  bool boolFlag(String key, {bool orElse = false}) {
+  /// The boolean value of [key], or `false` when no boolean flag applies.
+  ///
+  /// No caller-supplied default (ZFA007): a `bool` parameter would be a
+  /// second lifecycle flag beside the flag being read, and the typed getters
+  /// answer a fixed zero value for an absent flag ([stringFlag] answers `''`,
+  /// [intFlag] `0`). A caller that needs `true` on absence folds it in
+  /// explicitly: `boolFlag(key) || fallback`.
+  bool boolFlag(String key) {
     final flag = _applicableFlag(key);
-    if (flag == null || flag.type != ZfaFeatureFlagType.boolean) return orElse;
+    if (flag == null || flag.type != ZfaFeatureFlagType.boolean) return false;
     return flag.boolValue;
   }
 

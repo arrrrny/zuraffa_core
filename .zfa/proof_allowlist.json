@@ -1,0 +1,630 @@
+{
+  "schema": 1,
+  "description": "Kernel-scoped proof-chain exemptions (zuraffa_core#426). One entry per finding, each named, dated and reasoned; the gate refuses a missing, stale, duplicated or unreasoned entry, and never allows ZFA000/ZFA014.",
+  "entries": [
+    {
+      "code": "ZFA006",
+      "path": "lib/src/durable/cache/zfa_media_cache_service.dart",
+      "message": "ZfaMediaCacheService.entryCount must take ZfaContext last and return Result (found \"int\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/durable/cache/zfa_media_cache_service.dart",
+      "message": "ZfaMediaCacheService.maxBytes must take ZfaContext last and return Result (found \"int\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/durable/cache/zfa_media_cache_service.dart",
+      "message": "ZfaMediaCacheService.maxEntries must take ZfaContext last and return Result (found \"int\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/durable/cache/zfa_media_cache_service.dart",
+      "message": "ZfaMediaCacheService.ttl must take ZfaContext last and return Result (found \"Duration\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/durable/cache/zfa_media_cache_service.dart",
+      "message": "ZfaMediaCacheService.usedBytes must take ZfaContext last and return Result (found \"int\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/durable/task/zfa_durable_use_case.dart",
+      "message": "ZfaDurableUseCase.buildTask must take ZfaContext last and return Result (found \"ZfaTask<I, O>\")",
+      "reason": "Framework graph factory: buildTask()/toUseCase() construct the declarative durable graph (or adapt it to a use case) rather than cross a boundary; the durable runner supplies ZfaContext per phase.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/durable/task/zfa_durable_use_case.dart",
+      "message": "ZfaDurableUseCase.toUseCase must take ZfaContext last and return Result (found \"ZfaUseCase<I, O>\")",
+      "reason": "Framework graph factory: buildTask()/toUseCase() construct the declarative durable graph (or adapt it to a use case) rather than cross a boundary; the durable runner supplies ZfaContext per phase.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.applyPolicy must take ZfaContext last and return Result (found \"void\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.blocksApp must take ZfaContext last and return Result (found \"bool\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.currentVersion must take ZfaContext last and return Result (found \"\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.currentVersion must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.market must take ZfaContext last and return Result (found \"\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.market must take ZfaContext last and return Result (found \"ZfaMarketContext\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.messageKeyFor must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.policy must take ZfaContext last and return Result (found \"ZfaAppVersionPolicy\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.refresh must take ZfaContext last and return Result (found \"Future<Result<void, AppFailure>>\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.status must take ZfaContext last and return Result (found \"AppVersionStatus\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.storeUrlFor must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/app_version_gate_service.dart",
+      "message": "AppVersionGateService.watchStatus must take ZfaContext last and return Result (found \"ZfaSignal<AppVersionStatus>\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.accountId must take ZfaContext last and return Result (found \"\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.accountId must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.appVersion must take ZfaContext last and return Result (found \"\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.appVersion must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.applySnapshot must take ZfaContext last and return Result (found \"void\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.boolFlag must take ZfaContext last and return Result (found \"bool\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.bucketFor must take ZfaContext last and return Result (found \"int\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.cohortId must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.deviceId must take ZfaContext last and return Result (found \"\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.deviceId must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.goOffline must take ZfaContext last and return Result (found \"void\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.intFlag must take ZfaContext last and return Result (found \"int\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.isOnline must take ZfaContext last and return Result (found \"bool\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.market must take ZfaContext last and return Result (found \"\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.market must take ZfaContext last and return Result (found \"ZfaMarketContext\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.refresh must take ZfaContext last and return Result (found \"Future<Result<void, AppFailure>>\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.stringFlag must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/config/feature_flag_service.dart",
+      "message": "FeatureFlagService.watchFlag must take ZfaContext last and return Result (found \"ZfaSignal<Object>\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/connectivity/zfa_connectivity_service.dart",
+      "message": "ZfaConnectivityService.current must take ZfaContext last and return Result (found \"ZfaConnectivityState\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/connectivity/zfa_connectivity_service.dart",
+      "message": "ZfaConnectivityService.isMetered must take ZfaContext last and return Result (found \"bool\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/connectivity/zfa_connectivity_service.dart",
+      "message": "ZfaConnectivityService.isOnline must take ZfaContext last and return Result (found \"bool\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/connectivity/zfa_connectivity_service.dart",
+      "message": "ZfaConnectivityService.onConnectivityChange must take ZfaContext last and return Result (found \"void Function()\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/connectivity/zfa_connectivity_service.dart",
+      "message": "ZfaConnectivityService.state must take ZfaContext last and return Result (found \"ZfaSignal<ZfaConnectivityState>\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/connectivity/zfa_connectivity_service.dart",
+      "message": "ZfaConnectivityService.update must take ZfaContext last and return Result (found \"void\")",
+      "reason": "Concrete kernel service value accessor: a synchronous getter or pure typed read over in-memory state (flags, policy, connectivity, cache bounds). The failure-capable operations on the same class already answer Result; wrapping a pure read adds no failure mode and breaks every call site.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA002",
+      "path": "lib/src/runtime/context/zfa_context.dart",
+      "message": "concrete \"_ClockSequenceIds\" must live in data/providers",
+      "reason": "Kernel-internal provider beside its port: the kernel's effect-domain layout is durable/ + runtime/, not an app's domain/data/presentation tree. The v8 data/providers segment describes generated application code; the rule's segment test is widened with this kernel-scoped reason upstream (ZFA002 branch of the tracked issue).",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/controller/zfa_controller.dart",
+      "message": "ZfaDefaultController.featureState must take ZfaContext last and return Result (found \"ZfaFeatureState<D>\")",
+      "reason": "Reference controller projection: featureState/status are synchronous views of the controller's own in-memory state. The boundary is dispatch(), which returns Result and takes ZfaContext last.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/controller/zfa_controller.dart",
+      "message": "ZfaDefaultController.status must take ZfaContext last and return Result (found \"ZfaSignal<AsyncSlice<D>>\")",
+      "reason": "Reference controller projection: featureState/status are synchronous views of the controller's own in-memory state. The boundary is dispatch(), which returns Result and takes ZfaContext last.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "ClockService.now must take ZfaContext last and return Result (found \"DateTime\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "ClockService.sleep must take ZfaContext last and return Result (found \"Future<void>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "CryptoHashService.sha256 must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.activeLocale must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.applyOverlay must take ZfaContext last and return Result (found \"Future<void>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.defaultLocale must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.fallbackChain must take ZfaContext last and return Result (found \"List<String>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.fallbackChainFor must take ZfaContext last and return Result (found \"List<String>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.normalizeLocaleTag must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.overlayUpdates must take ZfaContext last and return Result (found \"Stream<Map<String, String>>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.plural must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.pluralCategoryFor must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.resolve must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "I18nService.t must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "IdempotencyOwnerService.ownerId must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "RandomIdService.nextId must take ZfaContext last and return Result (found \"String\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SchedulerService.schedule must take ZfaContext last and return Result (found \"ZfaCancellation\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SchedulerService.tick must take ZfaContext last and return Result (found \"Stream<DateTime>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SecureCredentialService.delete must take ZfaContext last and return Result (found \"Future<Result<void, AppFailure>>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SecureCredentialService.read must take ZfaContext last and return Result (found \"Future<Result<String, AppFailure>>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SecureCredentialService.write must take ZfaContext last and return Result (found \"Future<Result<void, AppFailure>>\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SessionService.clear must take ZfaContext last and return Result (found \"void\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SessionService.read must take ZfaContext last and return Result (found \"Object\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/service/zfa_services.dart",
+      "message": "SessionService.write must take ZfaContext last and return Result (found \"void\")",
+      "reason": "Kernel capability port: this is the framework's own contract declaration, not a consumer service boundary. The member is a value accessor (a getter, a static pure helper, or a synchronous read/mutator over in-memory state); a Result wrapper would force every generated provider and consumer to unwrap a value that cannot fail, and RandomIdService.nextId is called by ZfaContext's constructor, so requiring a ZfaContext last would be a bootstrapping cycle.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/usecase/zfa_usecase.dart",
+      "message": "ZfaBackgroundUseCase.execute must take ZfaContext last and return Result (found \"Future<O>\")",
+      "reason": "Framework base template: this declaration DEFINES the v8 use-case contract. call() is the boundary that returns Result (and takes ZfaContext last); execute() is the hook a subclass implements, whose item type carries the per-item outcome. ZFA006's framework-override exemption keys on an @override annotation that a base declaration cannot carry.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/usecase/zfa_usecase.dart",
+      "message": "ZfaStreamUseCase.call must take ZfaContext last and return Result (found \"Stream<O>\")",
+      "reason": "Framework base template: this declaration DEFINES the v8 use-case contract. call() is the boundary that returns Result (and takes ZfaContext last); execute() is the hook a subclass implements, whose item type carries the per-item outcome. ZFA006's framework-override exemption keys on an @override annotation that a base declaration cannot carry.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/usecase/zfa_usecase.dart",
+      "message": "ZfaStreamUseCase.execute must take ZfaContext last and return Result (found \"Stream<O>\")",
+      "reason": "Framework base template: this declaration DEFINES the v8 use-case contract. call() is the boundary that returns Result (and takes ZfaContext last); execute() is the hook a subclass implements, whose item type carries the per-item outcome. ZFA006's framework-override exemption keys on an @override annotation that a base declaration cannot carry.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/usecase/zfa_usecase.dart",
+      "message": "ZfaSyncUseCase.call must take ZfaContext last and return Result (found \"O\")",
+      "reason": "Framework base template: this declaration DEFINES the v8 use-case contract. call() is the boundary that returns Result (and takes ZfaContext last); execute() is the hook a subclass implements, whose item type carries the per-item outcome. ZFA006's framework-override exemption keys on an @override annotation that a base declaration cannot carry.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/usecase/zfa_usecase.dart",
+      "message": "ZfaSyncUseCase.execute must take ZfaContext last and return Result (found \"O\")",
+      "reason": "Framework base template: this declaration DEFINES the v8 use-case contract. call() is the boundary that returns Result (and takes ZfaContext last); execute() is the hook a subclass implements, whose item type carries the per-item outcome. ZFA006's framework-override exemption keys on an @override annotation that a base declaration cannot carry.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA006",
+      "path": "lib/src/runtime/usecase/zfa_usecase.dart",
+      "message": "ZfaUseCase.execute must take ZfaContext last and return Result (found \"Future<O>\")",
+      "reason": "Framework base template: this declaration DEFINES the v8 use-case contract. call() is the boundary that returns Result (and takes ZfaContext last); execute() is the hook a subclass implements, whose item type carries the per-item outcome. ZFA006's framework-override exemption keys on an @override annotation that a base declaration cannot carry.",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA002",
+      "path": "lib/src/testing/telemetry_sink_providers.dart",
+      "message": "concrete \"NoopTelemetrySink\" must live in data/providers",
+      "reason": "Kernel-internal provider beside its port: the kernel's effect-domain layout is durable/ + runtime/, not an app's domain/data/presentation tree. The v8 data/providers segment describes generated application code; the rule's segment test is widened with this kernel-scoped reason upstream (ZFA002 branch of the tracked issue).",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    },
+    {
+      "code": "ZFA002",
+      "path": "lib/src/testing/telemetry_sink_providers.dart",
+      "message": "concrete \"RecordingTelemetrySink\" must live in data/providers",
+      "reason": "Kernel-internal provider beside its port: the kernel's effect-domain layout is durable/ + runtime/, not an app's domain/data/presentation tree. The v8 data/providers segment describes generated application code; the rule's segment test is widened with this kernel-scoped reason upstream (ZFA002 branch of the tracked issue).",
+      "tracking": "arrrrny/zuraffa_codegen#1183",
+      "recorded": "2026-12-19"
+    }
+  ]
+}

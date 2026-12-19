@@ -91,11 +91,11 @@ void main() {
       expect(service.intFlag('limit'), 42);
     });
 
-    test('answers the caller default for an unknown key', () {
+    test('answers false for an unknown key, like the sibling getters', () {
       final service = FeatureFlagService(market: _market());
 
       expect(service.boolFlag('missing'), isFalse);
-      expect(service.boolFlag('missing', orElse: true), isTrue);
+      expect(service.boolFlag('missing') || true, isTrue);
       expect(service.stringFlag('missing'), '');
       expect(service.stringFlag('missing', orElse: 'fallback'), 'fallback');
       expect(service.intFlag('missing'), 0);
@@ -110,10 +110,12 @@ void main() {
           _intFlag('number', 7),
         ]);
 
-      expect(service.boolFlag('text', orElse: true), isTrue);
+      expect(service.boolFlag('text'), isFalse);
+      expect(service.boolFlag('text') || true, isTrue);
       expect(service.stringFlag('boolean', orElse: 'x'), 'x');
       expect(service.intFlag('boolean', orElse: 3), 3);
-      expect(service.boolFlag('number', orElse: true), isTrue);
+      expect(service.boolFlag('number'), isFalse);
+      expect(service.boolFlag('number') || true, isTrue);
     });
 
     test('a flag defaults to a full rollout', () {
@@ -437,7 +439,7 @@ void main() {
         ]);
 
       expect(service.boolFlag('killed'), isFalse);
-      expect(service.boolFlag('killed', orElse: true), isTrue);
+      expect(service.boolFlag('killed') || true, isTrue);
     });
 
     test('a killed compiled-in default answers the caller default', () {

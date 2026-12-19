@@ -462,6 +462,10 @@
     <regex pattern="\swrite\(String key, (String secret|Object\? value)\);"/>
   </exclude>
   <commands>
-    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test</command>
+    <!-- `proof-chain` is excluded from the sweep: the proof gate shells out to
+         the `zfa` CLI over the WHOLE tree, so it neither observes nor kills a
+         single mutant, and running it per mutant would multiply the sweep's
+         wall time for no kill evidence. It still runs in `dart test -j 2`. -->
+    <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test --exclude-tags proof-chain</command>
   </commands>
 </mutations>

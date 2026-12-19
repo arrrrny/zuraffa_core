@@ -821,7 +821,7 @@ package:zuraffa_core/zuraffa_core.dart:
     market (getter: ZfaMarketContext)
     market= (setter: ZfaMarketContext)
     applySnapshot (method: void Function(Iterable<ZfaFeatureFlag>))
-    boolFlag (method: bool Function(String, {bool orElse = false}))
+    boolFlag (method: bool Function(String))
     bucketFor (method: int Function(String))
     goOffline (method: void Function())
     intFlag (method: int Function(String, {int orElse = 0}))
