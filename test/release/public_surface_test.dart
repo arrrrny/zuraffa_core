@@ -615,6 +615,7 @@ void main() {
         'ZfaMoneyFields',
         'ZfaMoneyLenses',
         'ZfaMoneyMockData',
+        'ZfaMoneyRounding',
         'ZfaNavigationPort',
         'ZfaNext',
         'ZfaPatchDecoder',

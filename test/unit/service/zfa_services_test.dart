@@ -129,6 +129,214 @@ void main() {
         <String>['zh-Hant-TW', 'zh-TW', 'zh', 'en'],
       );
     });
+
+    test('fallbackChainFor normalizes underscore tags and subtag casing', () {
+      expect(
+        I18nService.fallbackChainFor('en_TR', defaultLocale: 'en_US'),
+        <String>['en-TR', 'en', 'en-US'],
+      );
+      expect(
+        I18nService.fallbackChainFor('zh_Hant_TW', defaultLocale: 'en'),
+        <String>['zh-Hant-TW', 'zh-TW', 'zh', 'en'],
+      );
+      expect(
+        I18nService.fallbackChainFor('es_419', defaultLocale: 'en'),
+        <String>['es-419', 'es', 'en'],
+      );
+      expect(I18nService.fallbackChainFor('ZH-hant-tw'), <String>[
+        'zh-Hant-TW',
+        'zh-TW',
+        'zh',
+      ]);
+      // The default locale is normalized too, and a duplicate still collapses.
+      expect(
+        I18nService.fallbackChainFor('tr', defaultLocale: 'EN_us'),
+        <String>['tr', 'en-US'],
+      );
+    });
+
+    test('normalizeLocaleTag canonicalizes separators and subtag casing', () {
+      expect(I18nService.normalizeLocaleTag('en_us'), 'en-US');
+      expect(I18nService.normalizeLocaleTag('zh_hant_tw'), 'zh-Hant-TW');
+      expect(I18nService.normalizeLocaleTag('ZH-HANT-TW'), 'zh-Hant-TW');
+      expect(I18nService.normalizeLocaleTag('ES-419'), 'es-419');
+      // An empty middle segment is dropped; a leading one means "no language".
+      expect(I18nService.normalizeLocaleTag('en__US'), 'en-US');
+      expect(I18nService.normalizeLocaleTag('-TR'), '-TR');
+      expect(I18nService.normalizeLocaleTag('tr'), 'tr');
+      expect(I18nService.normalizeLocaleTag(''), '');
+    });
+
+    test('pluralCategoryFor resolves the major language families', () {
+      const cases = <(String, num, String)>[
+        // Arabic: zero / one / two / few / many / other.
+        ('ar', 0, 'zero'),
+        ('ar', 1, 'one'),
+        ('ar', 2, 'two'),
+        ('ar', 3, 'few'),
+        ('ar', 10, 'few'),
+        ('ar', 11, 'many'),
+        ('ar', 99, 'many'),
+        ('ar', 100, 'other'),
+        ('ar', 103, 'few'),
+        // Hebrew: one / two / many (multiples of ten above ten) / other.
+        ('he', 1, 'one'),
+        ('he', 2, 'two'),
+        ('he', 20, 'many'),
+        ('he', 10, 'other'),
+        ('he', 21, 'other'),
+        ('he', 3, 'other'),
+        ('he', 1.5, 'other'),
+        // East Slavic (Russian, Ukrainian, Belarusian) and the South Slavic
+        // languages whose integer rules are identical.
+        ('ru', 1, 'one'),
+        ('ru', 21, 'one'),
+        ('ru', 2, 'few'),
+        ('ru', 4, 'few'),
+        ('ru', 22, 'few'),
+        ('ru', 11, 'many'),
+        ('ru', 12, 'many'),
+        ('ru', 5, 'many'),
+        ('ru', 25, 'many'),
+        ('ru', 0, 'many'),
+        ('ru', 111, 'many'),
+        ('ru', 1.5, 'other'),
+        // The absolute value is what CLDR classifies, and a whole double is
+        // an integer count.
+        ('ru', -2, 'few'),
+        ('ru', 2.0, 'few'),
+        ('uk', 1, 'one'),
+        ('uk', 3, 'few'),
+        ('uk', 7, 'many'),
+        ('be', 2, 'few'),
+        ('sr', 1, 'one'),
+        ('sr', 2, 'few'),
+        ('sr', 5, 'other'),
+        ('sr', 1.5, 'other'),
+        ('hr', 3, 'few'),
+        ('bs', 11, 'other'),
+        // Polish: one / few / many / other.
+        ('pl', 1, 'one'),
+        ('pl', 2, 'few'),
+        ('pl', 4, 'few'),
+        ('pl', 22, 'few'),
+        ('pl', 12, 'many'),
+        ('pl', 5, 'many'),
+        ('pl', 0, 'many'),
+        ('pl', 112, 'many'),
+        ('pl', 1.5, 'other'),
+        // Czech and Slovak: one / few / many (fractions) / other.
+        ('cs', 1, 'one'),
+        ('cs', 3, 'few'),
+        ('cs', 5, 'other'),
+        ('cs', 1.5, 'many'),
+        ('sk', 2, 'few'),
+        // Slovenian: one / two / few / other.
+        ('sl', 1, 'one'),
+        ('sl', 101, 'one'),
+        ('sl', 2, 'two'),
+        ('sl', 102, 'two'),
+        ('sl', 3, 'few'),
+        ('sl', 5, 'other'),
+        ('sl', 1.5, 'few'),
+        // Baltic: Lithuanian and Latvian.
+        ('lt', 1, 'one'),
+        ('lt', 21, 'one'),
+        ('lt', 2, 'few'),
+        ('lt', 9, 'few'),
+        ('lt', 11, 'other'),
+        ('lt', 19, 'other'),
+        ('lt', 10, 'other'),
+        ('lt', 1.5, 'many'),
+        ('lv', 0, 'zero'),
+        ('lv', 10, 'zero'),
+        ('lv', 11, 'zero'),
+        ('lv', 1, 'one'),
+        ('lv', 21, 'one'),
+        ('lv', 2, 'other'),
+        // Celtic: Irish and Welsh.
+        ('ga', 1, 'one'),
+        ('ga', 2, 'two'),
+        ('ga', 3, 'few'),
+        ('ga', 6, 'few'),
+        ('ga', 7, 'many'),
+        ('ga', 10, 'many'),
+        ('ga', 11, 'other'),
+        ('cy', 0, 'zero'),
+        ('cy', 1, 'one'),
+        ('cy', 2, 'two'),
+        ('cy', 3, 'few'),
+        ('cy', 6, 'many'),
+        ('cy', 4, 'other'),
+        // Romance: French, Romanian, Spanish and Portuguese (both variants).
+        ('fr', 0, 'one'),
+        ('fr', 1, 'one'),
+        ('fr', 1.5, 'one'),
+        ('fr', 2, 'other'),
+        ('fr', 1000000, 'many'),
+        ('fr', 2000000, 'many'),
+        ('fr', 1000000.5, 'other'),
+        ('ro', 1, 'one'),
+        ('ro', 0, 'few'),
+        ('ro', 2, 'few'),
+        ('ro', 19, 'few'),
+        ('ro', 1.5, 'few'),
+        ('ro', 101, 'other'),
+        ('ro', 120, 'other'),
+        ('es', 1, 'one'),
+        ('es', 2, 'other'),
+        ('es', 0, 'other'),
+        ('es', 1000000, 'many'),
+        ('es', 1000000.5, 'other'),
+        ('pt', 0, 'one'),
+        ('pt', 1, 'one'),
+        ('pt', 2, 'other'),
+        ('pt', 1000000, 'many'),
+        ('pt_PT', 0, 'other'),
+        ('pt_PT', 1, 'one'),
+        ('pt_PT', 1000000, 'many'),
+        // CJK: a single "other" category.
+        ('zh', 1, 'other'),
+        ('zh_Hant_TW', 1, 'other'),
+        ('ja', 1, 'other'),
+        ('ko', 1, 'other'),
+        ('th', 1, 'other'),
+        ('vi', 1, 'other'),
+        ('id', 1, 'other'),
+        ('ms', 1, 'other'),
+        // Turkic: one only for exactly one.
+        ('tr', 1, 'one'),
+        ('tr', 2, 'other'),
+        ('az', 1, 'one'),
+        ('kk', 1, 'one'),
+        ('uz', 1, 'one'),
+        // Hindi-Urdu.
+        ('hi', 0, 'one'),
+        ('hi', 1, 'one'),
+        ('hi', 2, 'other'),
+        // The one/other default (English and the unlisted languages).
+        ('en', 1, 'one'),
+        ('en', -1, 'one'),
+        ('en', 2, 'other'),
+        ('en', 1.5, 'other'),
+        // A fractional count in exponent notation expands to its plain
+        // decimal form before the fraction digits are read.
+        ('en', 5e-7, 'other'),
+        ('en', 1.5e-10, 'other'),
+        // A non-finite count is never one/two/few/many.
+        ('en', double.nan, 'other'),
+        ('en', double.infinity, 'other'),
+        ('en', double.negativeInfinity, 'other'),
+        ('de', 1, 'one'),
+      ];
+      for (final (String locale, num count, String expected) in cases) {
+        expect(
+          I18nService.pluralCategoryFor(locale, count),
+          expected,
+          reason: '$locale $count',
+        );
+      }
+    });
   });
 
   group('SessionService', () {

@@ -102,8 +102,10 @@ abstract class I18nService {
   ///
   /// Absent steps are skipped, the chain never repeats a tag (a locale equal
   /// to the default appears once), and an empty [locale] yields only the
-  /// default. Subtags are kept as written; extensions and variants after the
-  /// script/region prefix are dropped.
+  /// default. Both tags are canonicalized with [normalizeLocaleTag] first, so
+  /// a platform spelling with underscores or non-canonical casing
+  /// (`en_TR`, `zh_Hant_TW`) resolves exactly like its BCP-47 spelling;
+  /// extensions and variants after the script/region prefix are dropped.
   static List<String> fallbackChainFor(String locale, {String? defaultLocale}) {
     final List<String> chain = <String>[];
     void add(String tag) {
@@ -112,7 +114,7 @@ abstract class I18nService {
       }
     }
 
-    final List<String> subtags = locale.split('-');
+    final List<String> subtags = normalizeLocaleTag(locale).split('-');
     final String language = subtags.first;
     String? script;
     String? region;
@@ -137,9 +139,86 @@ abstract class I18nService {
     }
     add(language);
     if (defaultLocale != null) {
-      add(defaultLocale);
+      add(normalizeLocaleTag(defaultLocale));
     }
     return chain;
+  }
+
+  /// The canonical BCP-47 spelling of [tag].
+  ///
+  /// `_` separators become `-` and each subtag gets its canonical case: the
+  /// language is lower-cased, a four-letter script is Titlecased, a two-letter
+  /// region is upper-cased (a three-digit region is digits already) and every
+  /// other subtag is lower-cased. An empty tag stays empty, and a leading
+  /// separator still means "no language".
+  static String normalizeLocaleTag(String tag) {
+    final List<String> subtags = tag.split(RegExp(r'[-_]'));
+    final List<String> normalized = <String>[];
+    for (var index = 0; index < subtags.length; index++) {
+      final String subtag = subtags[index];
+      if (subtag.isEmpty) {
+        // A leading separator keeps the empty language position, so parsing
+        // still sees "no language"; later empty segments are dropped.
+        if (index == 0) normalized.add('');
+        continue;
+      }
+      if (index == 0) {
+        normalized.add(subtag.toLowerCase());
+      } else if (_isScriptSubtag(subtag)) {
+        normalized.add(
+          subtag[0].toUpperCase() + subtag.substring(1).toLowerCase(),
+        );
+      } else if (_isRegionSubtag(subtag)) {
+        normalized.add(subtag.toUpperCase());
+      } else {
+        normalized.add(subtag.toLowerCase());
+      }
+    }
+    return normalized.join('-');
+  }
+
+  /// The CLDR cardinal plural category of [count] in [locale]: exactly one of
+  /// `zero`, `one`, `two`, `few`, `many` and `other`.
+  ///
+  /// An ICU message selects on this category, so a provider resolves
+  /// `plural(...)` through this one shared engine instead of hand-writing a
+  /// partial parser per app. The rules are the CLDR cardinal rules for the
+  /// major global language families: Arabic and Hebrew, the Slavic languages,
+  /// French/Romanian/Spanish/Portuguese, the Baltic and Celtic languages,
+  /// Hindi-Urdu, the CJK languages, and the English-shaped `one`/`other` rule
+  /// as the fallback for any language without a specific rule (which also
+  /// covers the Turkic languages). A count with a fractional part is
+  /// classified with the CLDR operands (visible fraction digits and the
+  /// fraction itself), so `1.5` is `other` in Russian and `many` in Czech.
+  /// A non-finite count (NaN or an infinity) has no CLDR category: `other`.
+  static String pluralCategoryFor(String locale, num count) {
+    if (!count.isFinite) return 'other';
+    final _PluralOperands operands = _PluralOperands.of(count);
+    final List<String> subtags = normalizeLocaleTag(locale).split('-');
+    final String language = subtags.first;
+    return switch (language) {
+      'ar' => _pluralArabic(operands),
+      'he' => _pluralHebrew(operands),
+      'ru' || 'uk' || 'be' => _pluralEastSlavic(operands),
+      'sr' || 'hr' || 'bs' => _pluralSerbianCroatian(operands),
+      'pl' => _pluralPolish(operands),
+      'cs' || 'sk' => _pluralCzechSlovak(operands),
+      'sl' => _pluralSlovenian(operands),
+      'lt' => _pluralLithuanian(operands),
+      'lv' => _pluralLatvian(operands),
+      'ga' => _pluralIrish(operands),
+      'cy' => _pluralWelsh(operands),
+      'fr' => _pluralFrench(operands),
+      'ro' => _pluralRomanian(operands),
+      'es' => _pluralSpanish(operands),
+      'pt' => _pluralPortuguese(
+        operands,
+        european: subtags.skip(1).contains('PT'),
+      ),
+      'hi' => _pluralHindi(operands),
+      'zh' || 'ja' || 'ko' || 'th' || 'vi' || 'id' || 'ms' => 'other',
+      _ => _pluralOneOther(operands),
+    };
   }
 }
 
@@ -155,6 +234,215 @@ final RegExp _regionSubtag = RegExp(
 bool _isScriptSubtag(String subtag) => _scriptSubtag.hasMatch(subtag);
 
 bool _isRegionSubtag(String subtag) => _regionSubtag.hasMatch(subtag);
+
+/// The CLDR plural operands of a count: the absolute number [n], its integer
+/// part [i], the visible fraction digits [v] and the fraction [f].
+///
+/// A count with no fractional part (`2` and `2.0` alike) carries `v = 0`, so a
+/// caller passing a `double` for a whole number is classified like the `int`.
+final class _PluralOperands {
+  const _PluralOperands._(this.n, this.i, this.v, this.f);
+
+  factory _PluralOperands.of(num count) {
+    final num n = count.abs();
+    final int i = n.truncate();
+    if (n == i) return _PluralOperands._(n, i, 0, 0);
+    final String text = _plainDecimal(n);
+    final int dot = text.indexOf('.');
+    final String digits = dot < 0 ? '' : text.substring(dot + 1);
+    final int v = digits.length;
+    // Leading zeros only pad the exponent-expanded fraction; the significant
+    // digits are what the integer value of `f` is made of.
+    final String significant = digits.replaceFirst(RegExp(r'^0+'), '');
+    return _PluralOperands._(
+      n,
+      i,
+      v,
+      significant.isEmpty ? 0 : int.parse(significant),
+    );
+  }
+
+  final num n;
+  final int i;
+  final int v;
+  final int f;
+}
+
+/// [value]'s plain decimal text: exponent notation expanded, so the visible
+/// fraction digits can be read directly (`1.5e-10` → `0.00000000015`).
+String _plainDecimal(num value) {
+  final String text = value.toString();
+  final int exponentAt = text.indexOf('e');
+  if (exponentAt < 0) return text;
+  final String mantissa = text.substring(0, exponentAt);
+  final int exponent = int.parse(text.substring(exponentAt + 1));
+  final int dot = mantissa.indexOf('.');
+  final String digits = dot < 0
+      ? mantissa
+      : mantissa.substring(0, dot) + mantissa.substring(dot + 1);
+  final int point = (dot < 0 ? mantissa.length : dot) + exponent;
+  // The caller only passes a fractional num, and every such double is below
+  // 2^53: its exponential form appears only below 1e-6, where the point sits
+  // left of every significant digit.
+  assert(point <= 0, 'exponential form with point $point: $value');
+  return '0.${'0' * -point}$digits';
+}
+
+/// Arabic: zero / one / two / few (3-10 mod 100) / many (11-99 mod 100).
+String _pluralArabic(_PluralOperands o) {
+  if (o.n == 0) return 'zero';
+  if (o.n == 1) return 'one';
+  if (o.n == 2) return 'two';
+  final num mod100 = o.n % 100;
+  if (mod100 >= 3 && mod100 <= 10) return 'few';
+  if (mod100 >= 11 && mod100 <= 99) return 'many';
+  return 'other';
+}
+
+/// Hebrew: one (1) / two (2) / many (multiples of ten above ten).
+String _pluralHebrew(_PluralOperands o) {
+  if (o.v == 0 && o.i == 1) return 'one';
+  if (o.v == 0 && o.i == 2) return 'two';
+  if (o.v == 0 && o.n > 10 && o.i % 10 == 0) return 'many';
+  return 'other';
+}
+
+/// The East Slavic rule, shared by ru/uk/be: one (1, 21, ... but not 11) /
+/// few (2-4 but not 12-14) / many / other (fractions).
+String _pluralEastSlavic(_PluralOperands o) {
+  if (o.v != 0) return 'other';
+  final int mod10 = o.i % 10;
+  final int mod100 = o.i % 100;
+  if (mod10 == 1 && mod100 != 11) return 'one';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'few';
+  return 'many';
+}
+
+/// Serbian, Croatian and Bosnian: one (1 mod 10, not 11 mod 100) / few
+/// (2-4 mod 10, not 12-14 mod 100) / other. Unlike Russian there is no `many`
+/// category, and a fraction is classified by its fraction digits.
+String _pluralSerbianCroatian(_PluralOperands o) {
+  final int mod10 = o.v == 0 ? o.i % 10 : o.f % 10;
+  final int mod100 = o.v == 0 ? o.i % 100 : o.f % 100;
+  if (mod10 == 1 && mod100 != 11) return 'one';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'few';
+  return 'other';
+}
+
+/// Polish: one (exactly 1) / few (2-4 but not 12-14) / many / other
+/// (fractions).
+String _pluralPolish(_PluralOperands o) {
+  if (o.v != 0) return 'other';
+  if (o.i == 1) return 'one';
+  final int mod10 = o.i % 10;
+  final int mod100 = o.i % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'few';
+  return 'many';
+}
+
+/// Czech and Slovak: one (1) / few (2-4) / many (fractions) / other.
+String _pluralCzechSlovak(_PluralOperands o) {
+  if (o.v != 0) return 'many';
+  if (o.i == 1) return 'one';
+  if (o.i >= 2 && o.i <= 4) return 'few';
+  return 'other';
+}
+
+/// Slovenian: one (1 mod 100) / two (2 mod 100) / few (3-4 mod 100, and every
+/// fraction) / other.
+String _pluralSlovenian(_PluralOperands o) {
+  if (o.v != 0) return 'few';
+  final int mod100 = o.i % 100;
+  if (mod100 == 1) return 'one';
+  if (mod100 == 2) return 'two';
+  if (mod100 >= 3 && mod100 <= 4) return 'few';
+  return 'other';
+}
+
+/// Lithuanian: one (ends in 1, not 11-19) / few (ends in 2-9, not 11-19) /
+/// many (fractions) / other.
+String _pluralLithuanian(_PluralOperands o) {
+  final num mod10 = o.n % 10;
+  final num mod100 = o.n % 100;
+  if (mod10 == 1 && (mod100 < 11 || mod100 > 19)) return 'one';
+  if (mod10 >= 2 && mod10 <= 9 && (mod100 < 11 || mod100 > 19)) return 'few';
+  if (o.f != 0) return 'many';
+  return 'other';
+}
+
+/// Latvian: zero (ends in 0 or is 11-19 mod 100) / one (ends in 1, not 11) /
+/// other.
+String _pluralLatvian(_PluralOperands o) {
+  final num mod10 = o.n % 10;
+  final num mod100 = o.n % 100;
+  if (mod10 == 0 || (mod100 >= 11 && mod100 <= 19)) return 'zero';
+  // 11-19 mod 100 already answered zero above, so ending in 1 here is enough.
+  if (mod10 == 1) return 'one';
+  return 'other';
+}
+
+/// Irish: one / two / few (3-6) / many (7-10) / other.
+String _pluralIrish(_PluralOperands o) {
+  if (o.n == 1) return 'one';
+  if (o.n == 2) return 'two';
+  if (o.n >= 3 && o.n <= 6) return 'few';
+  if (o.n >= 7 && o.n <= 10) return 'many';
+  return 'other';
+}
+
+/// Welsh: zero / one / two / few (3) / many (6) / other.
+String _pluralWelsh(_PluralOperands o) {
+  if (o.n == 0) return 'zero';
+  if (o.n == 1) return 'one';
+  if (o.n == 2) return 'two';
+  if (o.n == 3) return 'few';
+  if (o.n == 6) return 'many';
+  return 'other';
+}
+
+/// French: one (integer part 0 or 1) / many (whole millions) / other.
+String _pluralFrench(_PluralOperands o) {
+  if (o.i == 0 || o.i == 1) return 'one';
+  if (o.v == 0 && o.i % 1000000 == 0) return 'many';
+  return 'other';
+}
+
+/// Romanian: one (exactly 1) / few (fractions, zero, 2-19 mod 100) / other.
+String _pluralRomanian(_PluralOperands o) {
+  if (o.i == 1 && o.v == 0) return 'one';
+  final num mod100 = o.n % 100;
+  if (o.v != 0 || o.n == 0 || (mod100 >= 2 && mod100 <= 19)) return 'few';
+  return 'other';
+}
+
+/// Spanish: one (exactly 1) / many (whole millions) / other.
+String _pluralSpanish(_PluralOperands o) {
+  if (o.n == 1) return 'one';
+  if (o.v == 0 && o.i != 0 && o.i % 1000000 == 0) return 'many';
+  return 'other';
+}
+
+/// Portuguese: one (integer part 0-1 in Brazil, exactly 1 in Portugal) /
+/// many (whole millions) / other.
+String _pluralPortuguese(_PluralOperands o, {required bool european}) {
+  if (european) {
+    if (o.v == 0 && o.i == 1) return 'one';
+  } else if (o.i == 0 || o.i == 1) {
+    return 'one';
+  }
+  if (o.v == 0 && o.i != 0 && o.i % 1000000 == 0) return 'many';
+  return 'other';
+}
+
+/// Hindi-Urdu: one (integer part 0, or exactly 1) / other.
+String _pluralHindi(_PluralOperands o) {
+  if (o.i == 0 || o.n == 1) return 'one';
+  return 'other';
+}
+
+/// The English-shaped default: one for exactly one, other otherwise.
+String _pluralOneOther(_PluralOperands o) =>
+    o.i == 1 && o.v == 0 ? 'one' : 'other';
 
 /// A key/value session store (ZFC-020).
 ///

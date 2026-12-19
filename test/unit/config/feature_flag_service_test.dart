@@ -226,6 +226,23 @@ void main() {
       expect(service.boolFlag('turkish'), isTrue);
     });
 
+    test('language matching normalizes underscore tags and casing', () {
+      final traditional =
+          FeatureFlagService(market: _market(language: 'zh_Hant_TW'))
+            ..applySnapshot([
+              _flag('hant', languages: const ['zh-Hant']),
+            ]);
+      expect(traditional.boolFlag('hant'), isTrue);
+
+      final turkey = FeatureFlagService(market: _market(language: 'en_TR'))
+        ..applySnapshot([
+          _flag('english', languages: const ['en']),
+          _flag('underscore', languages: const ['EN_us']),
+        ]);
+      expect(turkey.boolFlag('english'), isTrue);
+      expect(turkey.boolFlag('underscore'), isFalse);
+    });
+
     test('a language-limited flag applies only in a listed language', () {
       final service = FeatureFlagService(market: _market(language: 'en-US'))
         ..applySnapshot([
