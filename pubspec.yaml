@@ -30,3 +30,7 @@ dev_dependencies:
 # package's declared ^3.13.0 minimum through the lock. Retire with the SDK bump.
 dependency_overrides:
   petitparser: 7.1.0
+  # xml 7.2.0 requires Dart 3.14 and imports petitparser's stream.dart (only
+  # present from 7.3.0), so it cannot ride the 3.13 floor with the hold above.
+  # Retire both with the SDK bump.
+  xml: 7.1.0
