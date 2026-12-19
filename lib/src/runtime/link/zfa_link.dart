@@ -237,7 +237,7 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
               StackTrace.current,
             ),
           );
-          close();
+          unawaited(close());
         }
       },
       // A socket error is a transport failure: surface it as the typed
