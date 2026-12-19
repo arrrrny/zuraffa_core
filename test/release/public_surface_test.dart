@@ -759,6 +759,18 @@ void main() {
       final durableSymbols = _resolveExportedPublicSymbols('lib/durable.dart');
 
       expect(durableSymbols, <String>{
+        // The background scheduler contract (zuraffa_core#412).
+        r'$ZfaBackgroundSchedule',
+        'ZfaBackgroundBackoffPolicy',
+        'ZfaBackgroundCheckpointLedger',
+        'ZfaBackgroundRunOutcome',
+        'ZfaBackgroundSchedule',
+        'ZfaBackgroundScheduleCopyWith',
+        'ZfaBackgroundScheduleFields',
+        'ZfaBackgroundScheduleLenses',
+        'ZfaBackgroundScheduleMockData',
+        'ZfaBackgroundSchedulerPort',
+        'ZfaBackgroundSchedulerSubject',
         r'$CacheFirstPolicy',
         r'$CachePolicy',
         r'$NetworkFirstPolicy',
@@ -943,6 +955,10 @@ void main() {
         ...relocatedTestingSymbols,
         // Scenario-selection policy for generated mock/fake providers and ports.
         'MockScenarioPolicy',
+        // The background scheduler reference adapter and conformance suite
+        // (zuraffa_core#412).
+        'InMemoryBackgroundScheduler',
+        'ZfaBackgroundSchedulerConformanceSuite',
         // The ZFC-020 telemetry sink providers: the no-op default and the
         // recording one assertions read.
         'NoopTelemetrySink',
@@ -1057,6 +1073,8 @@ void main() {
       expect(testing.ZfaSeededMutant, isNotNull);
       expect(testing.ZfaWireBoundaryProof, isNotNull);
       expect(testing.FaultInjectingStoreAdapter, isNotNull);
+      expect(testing.InMemoryBackgroundScheduler, isNotNull);
+      expect(testing.ZfaBackgroundSchedulerConformanceSuite, isNotNull);
       expect(testing.MockScenarioPolicy, isNotNull);
       expect(testing.NoopTelemetrySink, isNotNull);
       expect(testing.RecordingTelemetrySink, isNotNull);
@@ -1580,6 +1598,41 @@ void main() {
         expect(misuse.fixHint, 'f');
       },
     );
+
+    test('ZFC-024 background scheduler surface is exported', () async {
+      final scheduler = InMemoryBackgroundScheduler();
+      final schedule = ZfaBackgroundSchedule(
+        id: 'nightly-sync',
+        taskName: 'SyncOutbox',
+        interval: const Duration(hours: 8),
+        requiresNetwork: true,
+        backoffPolicy: ZfaBackgroundBackoffPolicy.exponential,
+      );
+      final scheduled = await scheduler.schedulePeriodic(
+        schedule,
+        ZfaContext.root(),
+      );
+      expect(scheduled, isA<Ok<void, AppFailure>>());
+      final listed = await scheduler.listScheduled(ZfaContext.root());
+      expect(listed.valueOrNull, <ZfaBackgroundSchedule>[schedule]);
+      expect(
+        ZfaBackgroundRunOutcome.checkpointedForForeground.preservesCheckpoint,
+        isTrue,
+      );
+      expect(
+        ZfaBackgroundRunOutcome.checkpointedForForeground.consumesRetryBudget,
+        isFalse,
+      );
+      expect(
+        ZfaBackgroundRunOutcome.requiresUserAuth.consumesRetryBudget,
+        isFalse,
+      );
+      expect(ZfaBackgroundBackoffPolicy.values, hasLength(3));
+      expect(ZfaBackgroundRunOutcome.values, hasLength(4));
+      expect(ZfaBackgroundSchedulerPort, isNotNull);
+      expect(ZfaBackgroundCheckpointLedger, isNotNull);
+      expect(ZfaBackgroundSchedulerSubject, isNotNull);
+    });
 
     test('ZFC-014 WAL journal + supervisor surface is exported', () async {
       final journal = durable.ZfaWalJournal(durable.InMemoryJournalStorage());

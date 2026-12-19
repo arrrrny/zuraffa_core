@@ -34,6 +34,10 @@
   <files>
     <file>lib/durable.dart</file>
     <file>lib/runtime.dart</file>
+    <file>lib/src/durable/background/in_memory_background_scheduler.dart</file>
+    <file>lib/src/durable/background/zfa_background_run_outcome.dart</file>
+    <file>lib/src/durable/background/zfa_background_schedule.dart</file>
+    <file>lib/src/durable/background/zfa_background_scheduler_port.dart</file>
     <file>lib/src/durable/cache/cache_policy.dart</file>
     <file>lib/src/durable/cache/zfa_media_cache_service.dart</file>
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
@@ -133,6 +137,7 @@
     <file>lib/src/runtime/usecase/zfa_usecase.dart</file>
     <file>lib/src/runtime/zfa_pool.dart</file>
     <file>lib/src/runtime/zfa_task_retry_policy.dart</file>
+    <file>lib/src/testing/background_scheduler_conformance_suite.dart</file>
     <file>lib/src/testing/conformance/harness.dart</file>
     <file>lib/src/testing/conformance/idempotency/committed_records.dart</file>
     <file>lib/src/testing/conformance/idempotency/lease_acquisition.dart</file>

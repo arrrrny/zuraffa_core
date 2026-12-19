@@ -11,6 +11,7 @@
 /// `assert` without importing a testing barrel (issue #294).
 library;
 
+export 'src/durable/background/in_memory_background_scheduler.dart';
 export 'src/durable/store/fault_injecting_store_adapter.dart';
 export 'src/runtime/context/zfa_virtual_clock.dart';
 export 'src/runtime/proof/zfa_boundary_fuzz_runner.dart';
@@ -18,6 +19,7 @@ export 'src/runtime/proof/zfa_proof_harness.dart';
 export 'src/runtime/proof/zfa_proof_suite.dart';
 export 'src/runtime/proof/zfa_wire_boundary_proof.dart';
 export 'src/runtime/proof/zfa_world_differential_gate.dart';
+export 'src/testing/background_scheduler_conformance_suite.dart';
 export 'src/testing/config_providers.dart'
     show
         InMemoryAppVersionPolicySource,

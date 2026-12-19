@@ -7,6 +7,9 @@
 /// proofs and tests, and the disk/DB backends are generated infrastructure.
 library;
 
+export 'src/durable/background/zfa_background_run_outcome.dart';
+export 'src/durable/background/zfa_background_schedule.dart';
+export 'src/durable/background/zfa_background_scheduler_port.dart';
 export 'src/durable/cache/cache_policy.dart';
 export 'src/durable/cache/zfa_media_cache_service.dart';
 export 'src/durable/cache/zfa_store_cache_middleware.dart';
