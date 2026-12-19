@@ -589,6 +589,17 @@ void main() {
         <int>[-34, -33, -33],
       );
 
+      // A ratio total past the signed 64-bit range still splits
+      // proportionally instead of wrapping negative.
+      expect(
+        hundred
+            .allocate(<int>[1 << 62, 1 << 62])
+            .getOrThrow()
+            .map((ZfaMoney part) => part.amountMinor)
+            .toList(),
+        <int>[50, 50],
+      );
+
       expect(hundred.allocate(<int>[]).isErr, isTrue);
       expect(hundred.allocate(<int>[0, 0]).isErr, isTrue);
       expect(hundred.allocate(<int>[1, -1]).isErr, isTrue);

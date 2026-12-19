@@ -319,9 +319,14 @@ void main() {
         ('en', -1, 'one'),
         ('en', 2, 'other'),
         ('en', 1.5, 'other'),
-        // A fractional count in exponent notation still has no visible
-        // fraction digits to parse.
+        // A fractional count in exponent notation expands to its plain
+        // decimal form before the fraction digits are read.
         ('en', 5e-7, 'other'),
+        ('en', 1.5e-10, 'other'),
+        // A non-finite count is never one/two/few/many.
+        ('en', double.nan, 'other'),
+        ('en', double.infinity, 'other'),
+        ('en', double.negativeInfinity, 'other'),
         ('de', 1, 'one'),
       ];
       for (final (String locale, num count, String expected) in cases) {

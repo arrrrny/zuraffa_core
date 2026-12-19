@@ -153,7 +153,7 @@ extension ZfaMoneyArithmetic on ZfaMoney {
         AppFailure.unexpected(message: 'Allocation needs at least one ratio'),
       );
     }
-    var totalRatio = 0;
+    var totalRatio = BigInt.zero;
     for (final int ratio in ratios) {
       if (ratio < 0) {
         return Err(
@@ -162,9 +162,9 @@ extension ZfaMoneyArithmetic on ZfaMoney {
           ),
         );
       }
-      totalRatio += ratio;
+      totalRatio += BigInt.from(ratio);
     }
-    if (totalRatio == 0) {
+    if (totalRatio == BigInt.zero) {
       return Err(
         AppFailure.unexpected(
           message: 'Allocation needs at least one positive ratio',
@@ -176,7 +176,7 @@ extension ZfaMoneyArithmetic on ZfaMoney {
       return Err(_overflow(amount));
     }
     final BigInt magnitude = amount.abs();
-    final BigInt ratioTotal = BigInt.from(totalRatio);
+    final BigInt ratioTotal = totalRatio;
     final List<BigInt> shares = <BigInt>[];
     final List<BigInt> remainders = <BigInt>[];
     var assigned = BigInt.zero;

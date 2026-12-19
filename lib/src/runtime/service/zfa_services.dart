@@ -190,7 +190,9 @@ abstract class I18nService {
   /// covers the Turkic languages). A count with a fractional part is
   /// classified with the CLDR operands (visible fraction digits and the
   /// fraction itself), so `1.5` is `other` in Russian and `many` in Czech.
+  /// A non-finite count (NaN or an infinity) has no CLDR category: `other`.
   static String pluralCategoryFor(String locale, num count) {
+    if (!count.isFinite) return 'other';
     final _PluralOperands operands = _PluralOperands.of(count);
     final List<String> subtags = normalizeLocaleTag(locale).split('-');
     final String language = subtags.first;
@@ -245,17 +247,43 @@ final class _PluralOperands {
     final num n = count.abs();
     final int i = n.truncate();
     if (n == i) return _PluralOperands._(n, i, 0, 0);
-    final String text = n.toString();
+    final String text = _plainDecimal(n);
     final int dot = text.indexOf('.');
     final String digits = dot < 0 ? '' : text.substring(dot + 1);
     final int v = digits.length;
-    return _PluralOperands._(n, i, v, v == 0 ? 0 : int.parse(digits));
+    // Leading zeros only pad the exponent-expanded fraction; the significant
+    // digits are what the integer value of `f` is made of.
+    final String significant = digits.replaceFirst(RegExp(r'^0+'), '');
+    return _PluralOperands._(
+      n,
+      i,
+      v,
+      significant.isEmpty ? 0 : int.parse(significant),
+    );
   }
 
   final num n;
   final int i;
   final int v;
   final int f;
+}
+
+/// [value]'s plain decimal text: exponent notation expanded, so the visible
+/// fraction digits can be read directly (`1.5e-10` → `0.00000000015`).
+String _plainDecimal(num value) {
+  final String text = value.toString();
+  final int exponentAt = text.indexOf('e');
+  if (exponentAt < 0) return text;
+  final String mantissa = text.substring(0, exponentAt);
+  final int exponent = int.parse(text.substring(exponentAt + 1));
+  final int dot = mantissa.indexOf('.');
+  final String digits = dot < 0
+      ? mantissa
+      : mantissa.substring(0, dot) + mantissa.substring(dot + 1);
+  final int point = (dot < 0 ? mantissa.length : dot) + exponent;
+  if (point <= 0) return '0.${'0' * -point}$digits';
+  if (point >= digits.length) return '$digits${'0' * (point - digits.length)}';
+  return '${digits.substring(0, point)}.${digits.substring(point)}';
 }
 
 /// Arabic: zero / one / two / few (3-10 mod 100) / many (11-99 mod 100).
