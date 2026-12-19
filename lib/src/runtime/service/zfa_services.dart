@@ -281,9 +281,11 @@ String _plainDecimal(num value) {
       ? mantissa
       : mantissa.substring(0, dot) + mantissa.substring(dot + 1);
   final int point = (dot < 0 ? mantissa.length : dot) + exponent;
-  if (point <= 0) return '0.${'0' * -point}$digits';
-  if (point >= digits.length) return '$digits${'0' * (point - digits.length)}';
-  return '${digits.substring(0, point)}.${digits.substring(point)}';
+  // The caller only passes a fractional num, and every such double is below
+  // 2^53: its exponential form appears only below 1e-6, where the point sits
+  // left of every significant digit.
+  assert(point <= 0, 'exponential form with point $point: $value');
+  return '0.${'0' * -point}$digits';
 }
 
 /// Arabic: zero / one / two / few (3-10 mod 100) / many (11-99 mod 100).
