@@ -1,6 +1,5 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
-import 'package:zuraffa_core/testing.dart';
 
 /// zuraffa_core#346 — the OTel-shaped record builders every wired component
 /// emits through.

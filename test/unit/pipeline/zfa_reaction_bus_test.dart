@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/src/runtime/pipeline/zfa_reaction_buffer.dart';
-import 'package:zuraffa_core/testing.dart';
 
 /// A codec that round-trips any intent through its runtime type name and a
 /// single `value` slot, so the dead-letter tests need no generated intent.

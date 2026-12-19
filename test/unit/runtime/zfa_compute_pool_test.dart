@@ -1,6 +1,5 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
-import 'package:zuraffa_core/testing.dart';
 
 /// Issue #349 — the [ZfaComputePool] contract and its deterministic in-process
 /// provider.

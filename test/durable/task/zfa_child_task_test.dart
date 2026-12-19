@@ -2,7 +2,6 @@ import 'package:test/test.dart';
 
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
-import 'package:zuraffa_core/testing.dart';
 
 /// The owner these fixtures lease their tasks as.
 const String _owner = 'runner-owner';
