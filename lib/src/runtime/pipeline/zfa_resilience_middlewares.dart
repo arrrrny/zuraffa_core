@@ -144,6 +144,16 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
         _breaker.state = ZfaCircuitState.open;
       }
       rethrow;
+    } on Object catch (error, stackTrace) {
+      // A raw throw is not a typed endpoint verdict, but it must not leave the
+      // machine stranded either: during a probe it is rolled back exactly like
+      // an abort (the probe never answered), and it is rethrown untouched
+      // because the middleware does not own its type.
+      if (probe) {
+        _breaker.failures = priorFailures;
+        _breaker.state = ZfaCircuitState.open;
+      }
+      Error.throwWithStackTrace(error, stackTrace);
     } finally {
       if (probe) _breaker.probing = false;
     }
@@ -220,7 +230,15 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
 /// The mutable half of a [BulkheadMiddleware].
 final class _Bulkhead {
   int inFlight = 0;
-  final Queue<Completer<void>> waiting = Queue<Completer<void>>();
+  final Queue<_Waiter> waiting = Queue<_Waiter>();
+}
+
+/// One queued caller: the completer its slot is handed through, and whether it
+/// left the queue by an abort instead (the two outcomes the waiter must tell
+/// apart once it resumes).
+final class _Waiter {
+  final Completer<void> completer = Completer<void>();
+  bool aborted = false;
 }
 
 /// Bounds in-flight concurrency per channel (zuraffa_core#348).
@@ -232,9 +250,10 @@ final class _Bulkhead {
 ///
 /// A freed slot is handed directly to the oldest waiter (the in-flight count
 /// is unchanged by the hand-off), so a new call cannot overtake a queued one.
-/// Admission is pure bookkeeping with no timer, so it is deterministic under
-/// any clock; the waiting caller observes its context's cooperative checkpoint
-/// once it is admitted.
+/// Admission is pure bookkeeping with no timer of its own, so it is
+/// deterministic under any clock; a caller queued for a slot observes its
+/// context's cancellation and deadline while it waits, and aborts with the
+/// typed failure instead of holding a queue slot it can no longer use.
 final class BulkheadMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a bulkhead admitting [maxConcurrent] calls and queueing
   /// [maxWaiting] more.
@@ -282,8 +301,14 @@ final class BulkheadMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaContext context,
     ZfaNext<I, O> next,
   ) async {
-    final slot = _acquire();
-    if (slot == null) {
+    // A context that is already done never takes a slot, queues for one or
+    // runs: its abort is answered here, before any bookkeeping.
+    context.throwIfCancelled();
+    var ownsSlot = false;
+    if (_bulkhead.inFlight < maxConcurrent) {
+      _bulkhead.inFlight++;
+      ownsSlot = true;
+    } else if (_bulkhead.waiting.length + 1 > maxWaiting) {
       return Err<O, AppFailure>(
         AppFailure.rateLimit(
           message:
@@ -292,32 +317,76 @@ final class BulkheadMiddleware<I, O> implements ZfaMiddleware<I, O> {
           scope: channel,
         ),
       );
+    } else {
+      final waiter = _Waiter();
+      _bulkhead.waiting.add(waiter);
+      ownsSlot = await _awaitSlot(waiter, context);
     }
     try {
-      await slot;
       context.throwIfCancelled();
       return await next(input, context);
     } finally {
-      _release();
+      if (ownsSlot) _release();
     }
   }
 
-  /// Takes a slot now, queues for one, or rejects: `null` means saturated.
-  Future<void>? _acquire() {
-    if (_bulkhead.inFlight < maxConcurrent) {
-      _bulkhead.inFlight++;
-      return Future<void>.value();
+  /// Waits for [waiter] to be handed a slot, or aborts with the context's typed
+  /// failure the moment it is cancelled or its deadline passes.
+  ///
+  /// Answers whether a slot was acquired: `false` only when the abort won and
+  /// the waiter left the queue without one. A hand-off that races the abort
+  /// still owns its slot (answered `true`), so the caller releases it.
+  Future<bool> _awaitSlot(_Waiter waiter, ZfaContext context) async {
+    final detach = context.cancellation.addCancelListener(() {
+      _abort(waiter, context.abortFailure!);
+    });
+    Timer? deadline;
+    final until = context.deadline;
+    if (until != null) {
+      // The wait and the verdict come from one time source: the context
+      // clock schedules the deadline, and `abortFailure` reads the deadline
+      // against that same clock. A virtual clock therefore drives this path
+      // with no real timer.
+      deadline = context.clock.createTimer(
+        until.difference(context.clock.now),
+        () {
+          _abort(
+            waiter,
+            context.abortFailure ??
+                AppFailure.timeout(message: 'Deadline exceeded'),
+          );
+        },
+      );
     }
-    if (_bulkhead.waiting.length + 1 > maxWaiting) return null;
-    final waiter = Completer<void>();
-    _bulkhead.waiting.add(waiter);
-    return waiter.future;
+    try {
+      await waiter.completer.future;
+      return true;
+    } on ZfaContextAbortedException {
+      // A hand-off that raced the abort completed the waiter first: the slot
+      // is ours even though the abort is the answer. Otherwise the abort won
+      // and the waiter left the queue without a slot.
+      if (!waiter.aborted) return true;
+      rethrow;
+    } finally {
+      detach();
+      deadline?.cancel();
+    }
+  }
+
+  /// Aborts [waiter] unless its slot was already handed over.
+  ///
+  /// Removing it from the queue and completing it are one step: a waiter still
+  /// queued is one no [_release] has served, so the two never double-complete.
+  void _abort(_Waiter waiter, AppFailure failure) {
+    if (!_bulkhead.waiting.remove(waiter)) return;
+    waiter.aborted = true;
+    waiter.completer.completeError(ZfaContextAbortedException(failure));
   }
 
   /// Frees this call's slot, handing it to the oldest waiter when one exists.
   void _release() {
     if (_bulkhead.waiting.isNotEmpty) {
-      _bulkhead.waiting.removeFirst().complete();
+      _bulkhead.waiting.removeFirst().completer.complete();
       return;
     }
     _bulkhead.inFlight--;
@@ -400,7 +469,7 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaContext context,
     ZfaNext<I, O> next,
   ) async {
-    _refill();
+    final nowMicros = _refill();
     if (_bucket.tokens == 0) {
       return Err<O, AppFailure>(
         AppFailure.rateLimit(
@@ -408,7 +477,7 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
               'Rate limit "$channel" is exhausted: '
               '$maxTokens per $refillInterval.',
           scope: channel,
-          retryAfter: _waitForToken(),
+          retryAfter: _waitForToken(nowMicros),
         ),
       );
     }
@@ -416,25 +485,36 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
     return next(input, context);
   }
 
-  /// Credits every whole [refillInterval] elapsed since the last refill.
+  /// Credits every whole [refillInterval] elapsed since the last refill, and
+  /// answers the instant it measured.
+  ///
+  /// A backward wall-clock step (an NTP correction) is not negative elapsed
+  /// time: the cursor is rebased on the new now, so the bucket refills after
+  /// one interval instead of freezing until wall time catches up.
   ///
   /// The consumed time is always dropped from `lastRefillMicros`, even when
   /// the bucket is full, so a long idle period does not bank a burst that
   /// would refill instantly the moment one token is spent.
-  void _refill() {
+  int _refill() {
     final nowMicros = clock.now.microsecondsSinceEpoch;
     final elapsed = nowMicros - _bucket.lastRefillMicros;
-    if (elapsed < _refillMicros) return;
+    if (elapsed.isNegative) {
+      _bucket.lastRefillMicros = nowMicros;
+      return nowMicros;
+    }
+    if (elapsed < _refillMicros) return nowMicros;
     final periods = elapsed ~/ _refillMicros;
     _bucket.lastRefillMicros += periods * _refillMicros;
     _bucket.tokens = (_bucket.tokens + periods).clamp(0, maxTokens);
+    return nowMicros;
   }
 
   /// The wait until the next token, for the failure's `retryAfter`.
-  Duration _waitForToken() => Duration(
-    microseconds:
-        _bucket.lastRefillMicros +
-        _refillMicros -
-        clock.now.microsecondsSinceEpoch,
+  ///
+  /// Read against the instant [_refill] measured, which is never before the
+  /// cursor: the answer is positive and at most one interval, so a clock step
+  /// can neither make it negative nor inflate it.
+  Duration _waitForToken(int nowMicros) => Duration(
+    microseconds: _bucket.lastRefillMicros + _refillMicros - nowMicros,
   );
 }

@@ -7,3 +7,7 @@ build/
 example/.dart_tool/
 example/pubspec.lock
 .zread/
+# The census clears every stale .xml under mutation-out/ before it guards the
+# tree, so a tracked one makes it refuse its own deletions (#430). The
+# HTML/Markdown report pair stays tracked.
+mutation-out/*.xml

@@ -129,6 +129,10 @@ class ZfaReactionBus {
   final List<ZfaReaction<Object, Object>> _reactions =
       <ZfaReaction<Object, Object>>[];
 
+  /// The next default reaction id. Monotonic and never reset by [unregister],
+  /// so a retired id is never reissued.
+  int _nextReactionId = 0;
+
   bool _paused = false;
   bool _draining = false;
   bool _closed = false;
@@ -297,12 +301,14 @@ class ZfaReactionBus {
   /// Registers a reaction for the `(I, O)` type pair and returns it.
   ///
   /// [reactionId] names the hop; when omitted it defaults to
-  /// `reaction-<registration index>`, so the ids of a fixed registration
-  /// sequence are deterministic. [maxDepth] bounds this reaction's own hops
-  /// (`null` inherits [maxCascadeDepth]) and [retryKey] declares which field
-  /// makes each attempt of a recursive reaction distinct — a refresh-style
-  /// reaction passes `retryKey: (run, out) => out.attempt` and is then no
-  /// longer halted as a cycle (zuraffa_core#155).
+  /// `reaction-<sequence>`, a per-bus monotonically increasing id, so an id is
+  /// never reused after [unregister] (a reused id would collide in telemetry
+  /// spans, dead-letter entries and cycle-halt messages). [maxDepth] bounds
+  /// this reaction's own hops (`null` inherits [maxCascadeDepth]) and
+  /// [retryKey] declares which field makes each attempt of a recursive
+  /// reaction distinct — a refresh-style reaction passes
+  /// `retryKey: (run, out) => out.attempt` and is then no longer halted as a
+  /// cycle (zuraffa_core#155).
   ///
   /// [maxDepth] must allow at least one hop, for the same reason the bus
   /// refuses a guard below `1`: it would refuse every firing of this reaction,
@@ -330,7 +336,7 @@ class ZfaReactionBus {
       );
     }
     final reaction = ZfaReaction<I, O>(
-      reactionId: reactionId ?? 'reaction-${_reactions.length}',
+      reactionId: reactionId ?? 'reaction-${_nextReactionId++}',
       toIntent: toIntent,
       maxDepth: maxDepth,
       retryKey: retryKey,

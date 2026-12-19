@@ -20,17 +20,32 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
   void _disposeConnectivity() {
     _stopWatchingConnectivity?.call();
     _stopWatchingConnectivity = null;
-    _pausedFlushes = <Future<void> Function()>[];
+    _pausedFlushes.clear();
   }
 
   /// Whether an offline link pauses this drive, remembering [flush] for the
-  /// reconnection.
+  /// reconnection under [key].
   ///
   /// When it answers `true` the drive must return without touching the store.
-  bool _pauseForOffline(Future<void> Function() flush) {
+  bool _pauseForOffline({
+    required Object key,
+    required ZfaContext context,
+    required Future<void> Function() flush,
+  }) {
     if (_offlineFailure() == null) return false;
-    _pausedFlushes.add(flush);
+    _rememberPaused(key, _PausedDrive(context: context, flush: flush));
     return true;
+  }
+
+  /// Retains one paused drive under [key], bounded by [maxPausedFlushes].
+  ///
+  /// A re-paused drive replaces its entry (latest context wins) instead of
+  /// adding a second one; past the bound the oldest insertion is evicted.
+  void _rememberPaused(Object key, _PausedDrive drive) {
+    _pausedFlushes[key] = drive;
+    while (_pausedFlushes.length > maxPausedFlushes) {
+      _pausedFlushes.remove(_pausedFlushes.keys.first);
+    }
   }
 
   /// The typed pause an unusable link produces, or `null` when it is online.
@@ -48,12 +63,14 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
   /// Fire and forget: the caller is a connectivity transition, not the caller
   /// of the drive, so there is no `Future` to return to it. The drive's own
   /// typed failures are its outcome; a throwing sweep is contained here so an
-  /// unobserved error never escapes the listener.
+  /// unobserved error never escapes the listener. A drive whose context was
+  /// cancelled while offline is dropped rather than re-run.
   void _flushPausedWork() {
-    final flushes = _pausedFlushes;
-    _pausedFlushes = <Future<void> Function()>[];
-    for (final flush in flushes) {
-      unawaited(_contained(flush));
+    final paused = List<_PausedDrive>.of(_pausedFlushes.values);
+    _pausedFlushes.clear();
+    for (final drive in paused) {
+      if (drive.context.cancellation.isCancelled) continue;
+      unawaited(_contained(drive.flush));
     }
   }
 
