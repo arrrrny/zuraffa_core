@@ -129,6 +129,10 @@ class ZfaReactionBus {
   final List<ZfaReaction<Object, Object>> _reactions =
       <ZfaReaction<Object, Object>>[];
 
+  /// The next default reaction id. Monotonic and never reset by [unregister],
+  /// so a retired id is never reissued.
+  int _nextReactionId = 0;
+
   bool _paused = false;
   bool _draining = false;
   bool _closed = false;
@@ -317,12 +321,14 @@ class ZfaReactionBus {
   /// Registers a reaction for the `(I, O)` type pair and returns it.
   ///
   /// [reactionId] names the hop; when omitted it defaults to
-  /// `reaction-<registration index>`, so the ids of a fixed registration
-  /// sequence are deterministic. [maxDepth] bounds this reaction's own hops
-  /// (`null` inherits [maxCascadeDepth]) and [retryKey] declares which field
-  /// makes each attempt of a recursive reaction distinct — a refresh-style
-  /// reaction passes `retryKey: (run, out) => out.attempt` and is then no
-  /// longer halted as a cycle (zuraffa_core#155).
+  /// `reaction-<sequence>`, a per-bus monotonically increasing id, so an id is
+  /// never reused after [unregister] (a reused id would collide in telemetry
+  /// spans, dead-letter entries and cycle-halt messages). [maxDepth] bounds
+  /// this reaction's own hops (`null` inherits [maxCascadeDepth]) and
+  /// [retryKey] declares which field makes each attempt of a recursive
+  /// reaction distinct — a refresh-style reaction passes
+  /// `retryKey: (run, out) => out.attempt` and is then no longer halted as a
+  /// cycle (zuraffa_core#155).
   ///
   /// [maxDepth] must allow at least one hop, for the same reason the bus
   /// refuses a guard below `1`: it would refuse every firing of this reaction,
@@ -350,7 +356,7 @@ class ZfaReactionBus {
       );
     }
     final reaction = ZfaReaction<I, O>(
-      reactionId: reactionId ?? 'reaction-${_reactions.length}',
+      reactionId: reactionId ?? 'reaction-${_nextReactionId++}',
       toIntent: toIntent,
       maxDepth: maxDepth,
       retryKey: retryKey,
@@ -380,9 +386,12 @@ class ZfaReactionBus {
   ///
   /// A hop whose dispatch fails with a retryable failure is retried under the
   /// [ZfaReaction.retryPolicy] of the reaction that resolved its intent, waiting
-  /// on [ZfaContext.clock] between attempts (zuraffa_core#241). When [deadLetter]
-  /// is given, a hop that fails for good is written to it once, encoded through
-  /// [intentCodec]; the entry can be replayed after a restart.
+  /// on [ZfaContext.clock] between attempts and aborting that wait when the
+  /// context is cancelled (zuraffa_core#241). When [deadLetter] is given, a hop
+  /// that fails for good is written to it once, encoded through [intentCodec];
+  /// the entry can be replayed after a restart. A write that itself fails is
+  /// answered as `Err` (the one case the outer result is not a report): its
+  /// storage failure never escapes as an uncaught exception.
   Future<Result<ZfaReactionRun, AppFailure>> _runNow(
     Object? intent,
     ZfaContext context, {
@@ -422,7 +431,7 @@ class ZfaReactionBus {
             attempts >= policy.maxAttempts) {
           break;
         }
-        await currentContext.clock.sleep(policy.delayFor(attempts));
+        await _sleepUnlessCancelled(currentContext, policy.delayFor(attempts));
       }
       telemetry?.record(
         zfaContextSpanRecord(
@@ -447,15 +456,24 @@ class ZfaReactionBus {
         );
         hops.add(hop);
         if (deadLetter != null) {
-          await deadLetter.write(
-            ZfaReactionDeadLetterEntry(
-              intentName: intentCodec!.intentName(current),
-              intent: current,
-              failure: failure,
-              reactionId: activeReaction?.reactionId,
-              attempts: attempts,
-            ),
-          );
+          try {
+            await deadLetter.write(
+              ZfaReactionDeadLetterEntry(
+                intentName: intentCodec!.intentName(current),
+                intent: current,
+                failure: failure,
+                reactionId: activeReaction?.reactionId,
+                attempts: attempts,
+              ),
+            );
+          } on Object catch (error, stackTrace) {
+            // A storage failure while dead-lettering is a failure of the
+            // durability side channel, not an escape hatch: the bus promises
+            // every hop lands on the typed result channel.
+            return Err<ZfaReactionRun, AppFailure>(
+              AppFailure.from(error, stackTrace),
+            );
+          }
         }
         return _report(
           ZfaReactionRun(
@@ -553,6 +571,33 @@ class ZfaReactionBus {
       // A handler that throws a raw error must not escape as an uncaught async
       // error: the bus promises every hop lands on the typed result channel.
       return Err<Object?, AppFailure>(AppFailure.from(error, stackTrace));
+    }
+  }
+
+  /// Waits [delay] on the context's clock, ending early when the context is
+  /// cancelled.
+  ///
+  /// A retry backoff is a wait the caller can abort: the sleep is raced
+  /// against a detachable cancellation listener, so a cancelled context does
+  /// not sit out a long delay before the next hop observes it. The listener is
+  /// detached once the race settles, so a completed backoff retains nothing on
+  /// the token. The sleep itself still cannot be cancelled through
+  /// [ZfaClock.sleep] — its timer elapses on its own, which costs nothing under
+  /// a [ZfaVirtualClock] (the sleep returns at once) and is a bounded pending
+  /// timer under the wall clock.
+  static Future<void> _sleepUnlessCancelled(
+    ZfaContext context,
+    Duration delay,
+  ) async {
+    final abort = Completer<void>();
+    final detach = context.cancellation.addCancelListener(abort.complete);
+    try {
+      await Future.any<void>(<Future<void>>[
+        context.clock.sleep(delay),
+        abort.future,
+      ]);
+    } finally {
+      detach();
     }
   }
 

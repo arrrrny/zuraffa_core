@@ -28,6 +28,10 @@ final class _MutableClock implements ZfaClock {
   Future<void> sleep(Duration by) async {
     advance(by);
   }
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      Timer(by, callback);
 }
 
 void main() {

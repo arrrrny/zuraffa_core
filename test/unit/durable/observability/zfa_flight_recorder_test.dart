@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:test/test.dart';
@@ -35,6 +36,10 @@ final class _FixedClock implements ZfaClock {
   Future<void> sleep(Duration by) async {
     advance(by);
   }
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      Timer(by, callback);
 }
 
 final class _CountingArchive implements ZfaFlightRecorderArchive {

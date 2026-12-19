@@ -61,5 +61,86 @@ void main() {
       expect(clock.epoch.millisecond, 0);
       expect(clock.epoch.second, 1);
     });
+
+    test('a timer fires when advance reaches its due instant, once', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      var fired = 0;
+      final timer = clock.createTimer(
+        const Duration(seconds: 5),
+        () => fired++,
+      );
+      expect(timer.tick, 0);
+
+      clock.advance(const Duration(seconds: 4));
+      expect(fired, 0, reason: 'not due yet');
+
+      clock.advance(const Duration(seconds: 1));
+      expect(fired, 1, reason: 'due exactly at now fires');
+      expect(timer.tick, 1);
+
+      clock.advance(const Duration(seconds: 5));
+      expect(fired, 1, reason: 'a timer fires once');
+      expect(timer.isActive, isFalse);
+    });
+
+    test('due timers fire earliest first, whatever their creation order', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      final order = <String>[];
+      clock.createTimer(const Duration(seconds: 10), () => order.add('late'));
+      clock.createTimer(const Duration(seconds: 5), () => order.add('early'));
+
+      clock.advance(const Duration(seconds: 10));
+
+      expect(order, <String>['early', 'late']);
+    });
+
+    test('a cancelled timer never fires', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      var fired = false;
+      final timer = clock.createTimer(
+        const Duration(seconds: 1),
+        () => fired = true,
+      );
+      expect(timer.isActive, isTrue);
+
+      timer.cancel();
+      expect(timer.isActive, isFalse);
+      timer.cancel();
+
+      clock.advance(const Duration(seconds: 2));
+      expect(fired, isFalse);
+    });
+
+    test('a non-positive timer runs on a microtask, not on advance', () async {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      var zero = false;
+      var negative = false;
+      final zeroTimer = clock.createTimer(Duration.zero, () => zero = true);
+      clock.createTimer(const Duration(seconds: -1), () => negative = true);
+      expect(zero, isFalse);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(zero, isTrue);
+      expect(negative, isTrue);
+      expect(zeroTimer.tick, 1);
+      expect(
+        clock.elapsed,
+        Duration.zero,
+        reason: 'an immediate timer never moves virtual time',
+      );
+    });
+
+    test(
+      'cancelling an immediate timer before its microtask stops it',
+      () async {
+        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+        var fired = false;
+        final timer = clock.createTimer(Duration.zero, () => fired = true);
+
+        timer.cancel();
+        await Future<void>.delayed(Duration.zero);
+        expect(fired, isFalse);
+      },
+    );
   });
 }
