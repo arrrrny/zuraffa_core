@@ -48,6 +48,7 @@
     <file>lib/src/durable/store/zfa_query.dart</file>
     <file>lib/src/durable/profile/zfa_profile_scope.dart</file>
     <file>lib/src/durable/store/zfa_store.dart</file>
+    <file>lib/src/durable/store/zfa_store_revisions.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
     <file>lib/src/durable/migration/zfa_schema_migration.dart</file>
@@ -151,9 +152,10 @@
     <file>lib/src/runtime/pipeline/zfa_reaction_buffer.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_retry_policy.dart</file>
     <file>lib/src/durable/store/zfa_store_batch.dart</file>
-    <file>lib/src/durable/store/zfa_store_index.dart</file>
+    <file>lib/src/durable/store/zfa_store_indexes.dart</file>
+    <file>lib/src/durable/store/zfa_store_lifecycle.dart</file>
     <file>lib/src/durable/store/zfa_store_mutation.dart</file>
-    <file>lib/src/durable/store/zfa_store_watch.dart</file>
+    <file>lib/src/durable/store/zfa_store_watches.dart</file>
     <file>lib/src/durable/task/zfa_durable_use_case.dart</file>
     <file>lib/src/durable/task/zfa_task_model.dart</file>
     <file>lib/src/durable/task/zfa_task_phase_runtime.dart</file>

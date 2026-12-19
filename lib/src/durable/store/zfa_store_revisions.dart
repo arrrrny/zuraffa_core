@@ -1,0 +1,290 @@
+part of 'zfa_store.dart';
+
+/// The revision counters and notification dispatch of a [ZfaStore].
+///
+/// Every mutation bumps an owner-keyed [ZfaSignal] revision at three scopes:
+/// the store-wide counter, a per-type revision and a per-key revision. A scope
+/// is minted lazily by the first scoped read/watch of it, and a mutation
+/// notifies only the scopes an entry already exists for.
+///
+/// Index scopes (per index and per index tuple) are minted the same way. Index
+/// maintenance queues their tuple changes here instead of stamping them
+/// directly, so the mutation's own signal batch flushes them before any
+/// watcher can run.
+final class _StoreRevisions {
+  _StoreRevisions(this._owner, this._telemetry, this._telemetryClock)
+    : _revision = ZfaSignal<int>(_owner, 0);
+
+  final Object _owner;
+
+  /// The store-wide revision signal, read by the store-wide reads and bumped
+  /// by every mutation.
+  final ZfaSignal<int> _revision;
+
+  /// Receives one metric record per mutation, or `null` for none
+  /// (zuraffa_core#346).
+  final TelemetryInstrumentation? _telemetry;
+
+  /// The time source the telemetry timestamps are read from.
+  final ZfaClock _telemetryClock;
+
+  /// Detachable subscriptions to [_revision], registered through [onChange].
+  ///
+  /// A separate list, not the signal graph: a [ZfaEffect] re-runs on change but
+  /// has no detach, so a cancelled watch would stay subscribed forever.
+  final List<void Function()> _changeListeners = <void Function()>[];
+
+  /// Per-`typeName` revisions, minted lazily by the first scoped read/watch of
+  /// that type.
+  ///
+  /// A mutation notifies an entry only when one exists: minting a revision for
+  /// every mutated type would keep one signal per type for the store's whole
+  /// life for readers that never asked for type scoping.
+  final Map<String, ZfaSignal<int>> _typeRevisions = <String, ZfaSignal<int>>{};
+
+  /// Per-key revisions, keyed by the bucket identity plus the entity key, so a
+  /// narrower bucket (a second descriptor sharing a `typeName` but keying on a
+  /// different field) is never notified by the other's writes. Minted lazily by
+  /// the first scoped read/watch of that key.
+  final Map<(String, String, Object), ZfaSignal<int>> _keyRevisions =
+      <(String, String, Object), ZfaSignal<int>>{};
+
+  /// Per-(bucket, index) revisions, minted lazily by a prefix/range watch: any
+  /// tuple change of that index notifies them.
+  final Map<(String, String, String), ZfaSignal<int>> _indexRevisions =
+      <(String, String, String), ZfaSignal<int>>{};
+
+  /// Per-(bucket, index, tuple) revisions, minted lazily by an equality watch:
+  /// only a key entering or leaving THAT tuple notifies them, so a key moving
+  /// between two tuples outside a query's candidate set wakes nothing.
+  final Map<(String, String, String, String), ZfaSignal<int>> _tupleRevisions =
+      <(String, String, String, String), ZfaSignal<int>>{};
+
+  /// Index-map changes made by the mutation in flight, applied inside the
+  /// mutation's own [zfaBatch] by [flushIndexTouches] so no watcher can run
+  /// between the write and its notification.
+  final List<(String, String, String)> _pendingIndexTouches =
+      <(String, String, String)>[];
+  final List<(String, String, String, String)> _pendingTupleTouches =
+      <(String, String, String, String)>[];
+
+  /// The reactive owner every minted signal is scoped to.
+  Object get owner => _owner;
+
+  /// The mutation telemetry sink, shared with every profile handle.
+  TelemetryInstrumentation? get telemetry => _telemetry;
+
+  /// The time source the telemetry timestamps are read from.
+  ZfaClock get telemetryClock => _telemetryClock;
+
+  /// A monotonically increasing change counter, bumped by every mutation.
+  ///
+  /// Reactive nodes subscribe to this counter via the store-wide reads; it is
+  /// exposed so a host can key derived caches off it or assert a mutation
+  /// happened without diffing the whole store.
+  int get revision => _revision.value;
+
+  /// The store-wide revision signal.
+  ///
+  /// The batch commit reads and stamps it directly: it applies N operations as
+  /// ONE change, so it owns the single bump.
+  ZfaSignal<int> get revisionSignal => _revision;
+
+  /// Registers [listener] to run after every mutation that bumps [revision],
+  /// returning a function that removes it again.
+  ///
+  /// The detachable subscription a live view needs ([ZfaStoreAdapter.watch]): a
+  /// [ZfaEffect] re-runs on change but cannot be detached, so a cancelled watch
+  /// would stay subscribed to the store forever. The remover is idempotent.
+  /// Listeners run in registration order after the mutation's signal
+  /// notifications, and the list is snapshotted per mutation, so a listener may
+  /// add or remove listeners (itself included) without disturbing the current
+  /// dispatch. A listener that throws is reported to the current zone and does
+  /// not abort the remaining listeners: the mutation it observed has already
+  /// been applied, so escaping from the mutating call would report a failure
+  /// that did not happen.
+  void Function() onChange(void Function() listener) {
+    _changeListeners.add(listener);
+    return () {
+      _changeListeners.remove(listener);
+    };
+  }
+
+  /// The per-key revision for [key] inside [bucket], minted on first use.
+  ///
+  /// The mint baseline is the literal `0`, never [revision]: a scoped read mints
+  /// its tick from inside a tracked node, and reading the store-wide counter
+  /// there would subscribe that node to it — reinstating exactly the fan-out
+  /// this scope exists to remove. `0` is safe because every notification stamps
+  /// `revision + 1`, which is always greater than `0`.
+  ZfaSignal<int> keyRevisionFor((String, String) bucket, Object key) =>
+      _keyRevisions.putIfAbsent((
+        bucket.$1,
+        bucket.$2,
+        key,
+      ), () => ZfaSignal<int>(_owner, 0));
+
+  /// The per-type revision for [typeName], minted on first use (the same `0`
+  /// baseline, and for the same reason, as [keyRevisionFor]).
+  ZfaSignal<int> typeRevisionFor(String typeName) =>
+      _typeRevisions.putIfAbsent(typeName, () => ZfaSignal<int>(_owner, 0));
+
+  /// The per-index revision for [bucket]'s [indexName], minted on first use
+  /// (the same `0` baseline and reason as [keyRevisionFor]).
+  ZfaSignal<int> indexRevisionFor((String, String) bucket, String indexName) =>
+      _indexRevisions.putIfAbsent((
+        bucket.$1,
+        bucket.$2,
+        indexName,
+      ), () => ZfaSignal<int>(_owner, 0));
+
+  /// The per-tuple revision for [tuple] of [indexName], minted on first use.
+  ZfaSignal<int> tupleRevisionFor(
+    (String, String) bucket,
+    String indexName,
+    String tuple,
+  ) => _tupleRevisions.putIfAbsent((
+    bucket.$1,
+    bucket.$2,
+    indexName,
+    tuple,
+  ), () => ZfaSignal<int>(_owner, 0));
+
+  /// Queues a tuple change for the mutation's signal batch.
+  void queueIndexTouch(
+    (String, String) bucket,
+    String indexName,
+    String tuple,
+  ) {
+    _pendingIndexTouches.add((bucket.$1, bucket.$2, indexName));
+    _pendingTupleTouches.add((bucket.$1, bucket.$2, indexName, tuple));
+  }
+
+  /// Stamps every queued index change with [revision].
+  void flushIndexTouches(int revision) {
+    for (final scope in _pendingIndexTouches) {
+      _indexRevisions[scope]?.value = revision;
+    }
+    for (final scope in _pendingTupleTouches) {
+      _tupleRevisions[scope]?.value = revision;
+    }
+    _pendingIndexTouches.clear();
+    _pendingTupleTouches.clear();
+  }
+
+  /// Drops index touches queued by a mutation that never reached [notify].
+  ///
+  /// A batch applies its operations before notifying them; when one throws
+  /// mid-apply, the writes before it stay applied but the batch never
+  /// publishes. Leaving their touches queued would let the NEXT successful
+  /// mutation flush them, notifying scopes of a change this batch never
+  /// announced.
+  void discardIndexTouches() {
+    _pendingIndexTouches.clear();
+    _pendingTupleTouches.clear();
+  }
+
+  /// Stamps [typeName]'s revision when a scoped reader minted one.
+  void touchType(String typeName, int revision) {
+    final signal = _typeRevisions[typeName];
+    if (signal != null) signal.value = revision;
+  }
+
+  /// Stamps [key]'s revision when a scoped reader minted one.
+  void touchKey((String, String, Object) key, int revision) {
+    final signal = _keyRevisions[key];
+    if (signal != null) signal.value = revision;
+  }
+
+  /// Runs every [onChange] listener after a mutation's signal notifications.
+  ///
+  /// The list is snapshotted per mutation, so a listener may add or remove
+  /// listeners (itself included) without disturbing the current dispatch, and a
+  /// listener that throws is reported to the current zone rather than escaping:
+  /// the mutation it observed has already been applied, so failing the mutating
+  /// call would report a failure that did not happen.
+  ///
+  /// Each listener runs through [zfaUntracked]: it is an observer, not part of
+  /// the node that happens to be processing. That also gives its writes the
+  /// right provenance — a listener mutating the store while an effect's own
+  /// write is being dispatched is a nested writer, so the effect is re-queued
+  /// for it instead of being mistaken for the effect's own self-write (#271).
+  void dispatchChangeListeners() {
+    if (_changeListeners.isEmpty) return;
+    for (final listener in List<void Function()>.of(_changeListeners)) {
+      try {
+        zfaUntracked(listener);
+      } on Object catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
+    }
+  }
+
+  /// Notifies [key]'s revision, its type's revision and the store-wide counter,
+  /// stamping each with the revision value the mutation produced.
+  ///
+  /// All three writes ride ONE [zfaBatch], so every scoped tick lands before any
+  /// subscriber runs. That ordering is load-bearing twice over: a store-wide
+  /// subscriber that throws can no longer abort the drain between the revision
+  /// bump and the scoped stamps — which left a watch holding its previous value
+  /// although the entity was already stored — and a node that reads both a
+  /// store-wide and a scoped read now recomputes once per mutation instead of
+  /// once on the stale signal value and again on the fresh one.
+  void notify((String, String) bucket, Object key) {
+    // Untracked: a mutation performed inside a reactive node (an effect that
+    // writes to the store) must not subscribe that node to the very revision
+    // it is about to bump, or its own write re-enters it forever (#271).
+    final next = zfaUntracked(() => _revision.value) + 1;
+    zfaBatch(() {
+      touchType(bucket.$1, next);
+      touchKey((bucket.$1, bucket.$2, key), next);
+      flushIndexTouches(next);
+      _revision.value = next;
+    });
+    dispatchChangeListeners();
+    _telemetry?.record(
+      zfaMetricRecord(
+        name: 'zfa.store.mutation',
+        timestamp: _telemetryClock.now,
+        traceId: 'zfa.store',
+        value: 1,
+        attributes: <String, Object?>{'type': bucket.$1, 'keyField': bucket.$2},
+      ),
+    );
+  }
+
+  /// The dispose path: publishes the emptied store one last time, then drops
+  /// every revision and listener.
+  ///
+  /// Publishing is what keeps a disposed store from retaining a dropped entity
+  /// through a signal: a signal's cached value is cleared by notifying it, never
+  /// by dropping the map that minted it, and the revision maps are dropped with
+  /// the store object itself. A caller clears the data and index maps first, so
+  /// the final notification is the one that publishes emptiness.
+  void publishAndClear() {
+    final next = zfaUntracked(() => _revision.value) + 1;
+    zfaBatch(() {
+      for (final signal in _typeRevisions.values) {
+        signal.value = next;
+      }
+      for (final signal in _keyRevisions.values) {
+        signal.value = next;
+      }
+      for (final signal in _indexRevisions.values) {
+        signal.value = next;
+      }
+      for (final signal in _tupleRevisions.values) {
+        signal.value = next;
+      }
+      _revision.value = next;
+    });
+    // The published revisions have done their job: drop the map entries and
+    // the change listeners so a disposed store retains neither a signal per
+    // scope nor a listener closure per subscriber.
+    _typeRevisions.clear();
+    _keyRevisions.clear();
+    _indexRevisions.clear();
+    _tupleRevisions.clear();
+    _changeListeners.clear();
+  }
+}
