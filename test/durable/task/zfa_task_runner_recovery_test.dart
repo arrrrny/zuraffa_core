@@ -29,20 +29,22 @@ ZfaTask<_Intent, int> _task(
   Future<Result<void, AppFailure>> Function(Object?, ZfaPhaseRuntime)?
   compensatePending,
   int version = 1,
+  Map<String, Object?> Function(Object? output)? encodeOutput,
+  int Function(Map<String, Object?> wire)? decodeFinalOutput,
 }) => ZfaTask<_Intent, int>(
   name: name,
   version: version,
   input: const _Intent('i'),
   extractIdentity: (intent) => <String, Object?>{'id': intent.id},
   encodeInitialInput: (intent) => <String, Object?>{'n': 0, 'id': intent.id},
-  decodeFinalOutput: (wire) => wire['n']! as int,
+  decodeFinalOutput: decodeFinalOutput ?? (wire) => wire['n']! as int,
   phases: <ZfaTaskPhase<Object?, Object?>>[
     ZfaTaskPhase<Object?, Object?>(
       name: 'only',
       decodeInput: (wire) => wire['n'],
       encodeInput: (input) => <String, Object?>{'n': input},
       decodeOutput: (wire) => wire['n'],
-      encodeOutput: (output) => <String, Object?>{'n': output},
+      encodeOutput: encodeOutput ?? (output) => <String, Object?>{'n': output},
       execute: (input, runtime) => body(runtime),
       compensate: compensate,
       compensatePending: compensatePending,
@@ -1490,12 +1492,360 @@ void main() {
       );
 
       expect(await runner.resumeAll(context), isEmpty);
+      expect(runner.pausedFlushCount, 1);
       runner.dispose();
+      expect(runner.pausedFlushCount, 0);
       connectivity.update(ZfaConnectivityState.wifi);
       await pumpEventQueue();
 
       final settled = await storage.loadTask('never@v1#{"id":"i"}');
       expect(settled!.status, ZfaTaskStatus.running);
+    });
+  });
+
+  group('ZfaTaskRunner codec boundaries', () {
+    test(
+      'a throwing encodeOutput settles the phase as a typed failure',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+        final task = _task(
+          'encode-output-throws',
+          body: (_) async => const Ok(5),
+          encodeOutput: (_) => throw StateError('encodeOutput exploded'),
+        );
+
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<UnexpectedFailure>());
+        expect(failure.message, contains('encodeOutput'));
+        expect(failure.message, contains('encodeOutput exploded'));
+        expect(
+          (await storage.loadTask(task.taskId))!.status,
+          ZfaTaskStatus.failed,
+        );
+      },
+    );
+
+    test(
+      'an encodeOutput that throws an AppFailure keeps its variant',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+        final task = _task(
+          'encode-output-typed',
+          body: (_) async => const Ok(5),
+          encodeOutput: (_) => throw AppFailure.timeout(message: 'codec slow'),
+        );
+
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<TimeoutFailure>());
+        expect(failure.message, 'codec slow');
+        expect(
+          (await storage.loadTask(task.taskId))!.status,
+          ZfaTaskStatus.failed,
+          reason:
+              'the runner default is noRetry, so the typed failure settles '
+              'the task instead of parking it',
+        );
+      },
+    );
+
+    test(
+      'a throwing decodeFinalOutput returns a typed StorageFailure',
+      () async {
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
+        final task = _task(
+          'decode-final-throws',
+          body: (_) async => const Ok(5),
+          decodeFinalOutput: (_) =>
+              throw StateError('decodeFinalOutput exploded'),
+        );
+
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<StorageFailure>());
+        expect(failure.code, 'corrupt_task_output');
+        expect(failure.isRetryable, isFalse);
+        expect(failure.message, contains('decodeFinalOutput exploded'));
+      },
+    );
+
+    test('a completed zero-phase task with a throwing decodeFinalOutput '
+        'reports it as StorageFailure', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final task = ZfaTask<_Intent, int>(
+        name: 'done-bad-decode',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (_) => const <String, Object?>{'n': 42},
+        decodeFinalOutput: (_) => throw StateError('replay decode exploded'),
+        phases: const <ZfaTaskPhase<Object?, Object?>>[],
+      );
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+          taskId: task.taskId,
+          taskName: 'done-bad-decode',
+          taskVersion: 1,
+          status: ZfaTaskStatus.completed,
+          initialWireInput: const <String, Object?>{'n': 42},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
+        ),
+      );
+
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'corrupt_task_output');
+      expect(failure.message, contains('replay decode exploded'));
+    });
+
+    test('a completed task with a committed checkpoint reports a throwing '
+        'decodeFinalOutput as StorageFailure', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final task = _task(
+        'done-bad-decode-cp',
+        body: (_) async => const Ok(5),
+        decodeFinalOutput: (_) =>
+            throw StateError('checkpoint decode exploded'),
+      );
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+          taskId: task.taskId,
+          taskName: 'done-bad-decode-cp',
+          taskVersion: 1,
+          status: ZfaTaskStatus.completed,
+          initialWireInput: task.encodeInitialInput(task.input),
+          ownerId: _owner,
+          leaseExpiresAtMillis: 0,
+        ),
+      );
+      await storage.saveCheckpoint(
+        ZfaTaskCheckpoint.fromTrusted(
+          taskId: task.taskId,
+          taskName: 'done-bad-decode-cp',
+          taskVersion: 1,
+          phaseName: 'only',
+          phaseIndex: 0,
+          status: ZfaCheckpointStatus.committed,
+          wireInput: const <String, Object?>{'n': 0},
+          wireOutput: const <String, Object?>{'n': 5},
+        ),
+        ownerId: _owner,
+      );
+
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'corrupt_task_output');
+      expect(failure.message, contains('checkpoint decode exploded'));
+    });
+  });
+
+  group('ZfaTaskRunner paused-flush bounds', () {
+    ZfaContext freshContext() => ZfaContext.root(clock: ZfaVirtualClock(1));
+
+    test('the constructor bounds paused drives at 1024 by default', () {
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      expect(runner.maxPausedFlushes, 1024);
+    });
+
+    test('the constructor rejects a non-positive paused-flush bound', () {
+      ZfaTaskRunner runner(int bound) => ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+        maxPausedFlushes: bound,
+      );
+
+      expect(() => runner(0), throwsA(isA<AssertionError>()));
+      expect(() => runner(-1), throwsA(isA<AssertionError>()));
+      expect(runner(1).maxPausedFlushes, 1);
+    });
+
+    test('repeated offline runOrResume drives deduplicate by taskId', () async {
+      final storage = InMemoryTaskStorage();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+        connectivity: connectivity,
+      );
+      addTearDown(runner.dispose);
+      final context = freshContext();
+      var runs = 0;
+      final task = _task(
+        'deduplicated',
+        body: (_) async {
+          runs++;
+          return const Ok(1);
+        },
+      );
+
+      for (var i = 0; i < 3; i++) {
+        final paused = await runner.runOrResume(task, context);
+        expect(paused.errorOrNull!.code, 'task_runner_paused_offline');
+      }
+      expect(runner.pausedFlushCount, 1);
+
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      expect(runs, 1, reason: 'one re-drive per taskId, not one per pause');
+      expect(
+        (await storage.loadTask(task.taskId))!.status,
+        ZfaTaskStatus.completed,
+      );
+      expect(runner.pausedFlushCount, 0);
+    });
+
+    test('the paused map is capped, evicting the oldest drive', () async {
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+        connectivity: connectivity,
+        maxPausedFlushes: 2,
+      );
+      addTearDown(runner.dispose);
+      final context = freshContext();
+      final driven = <String>[];
+      ZfaTask<_Intent, int> named(String name) => _task(
+        name,
+        body: (_) async {
+          driven.add(name);
+          return const Ok(1);
+        },
+      );
+
+      for (final name in <String>['first', 'second', 'third']) {
+        await runner.runOrResume(named(name), context);
+      }
+      expect(
+        runner.pausedFlushCount,
+        2,
+        reason: 'the oldest drive is evicted on overflow',
+      );
+
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      expect(driven, unorderedEquals(<String>['second', 'third']));
+    });
+
+    test('a paused drive whose context is cancelled is skipped on '
+        'reconnect', () async {
+      final storage = InMemoryTaskStorage();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+        connectivity: connectivity,
+      );
+      addTearDown(runner.dispose);
+      final token = CancellationToken();
+      final cancelledContext = ZfaContext.root(cancellation: token);
+      final liveContext = freshContext();
+
+      await runner.runOrResume(
+        _task('cancelled-drive', body: (_) async => const Ok(1)),
+        cancelledContext,
+      );
+      await runner.runOrResume(
+        _task('live-drive', body: (_) async => const Ok(1)),
+        liveContext,
+      );
+      token.cancel('operator stopped it');
+
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      expect(
+        await storage.loadTask('cancelled-drive@v1#{"id":"i"}'),
+        isNull,
+        reason: 'a cancelled context is never re-driven',
+      );
+      expect(
+        (await storage.loadTask('live-drive@v1#{"id":"i"}'))!.status,
+        ZfaTaskStatus.completed,
+        reason: 'one cancelled drive must not stop the rest',
+      );
+    });
+
+    test(
+      'offline recovery sweeps coalesce into one paused flush each',
+      () async {
+        final connectivity = ZfaConnectivityService(
+          initial: ZfaConnectivityState.offline,
+        );
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          registry: ZfaTaskRegistry(),
+          ownerId: _owner,
+          connectivity: connectivity,
+        );
+        addTearDown(runner.dispose);
+        final context = freshContext();
+
+        expect(await runner.resumeAll(context), isEmpty);
+        expect(await runner.resumeAll(context), isEmpty);
+        expect(await runner.resumeDue(context), isEmpty);
+        expect(await runner.resumeDue(context), isEmpty);
+
+        expect(
+          runner.pausedFlushCount,
+          2,
+          reason: 'one flush for every resumeAll, one for every resumeDue',
+        );
+      },
+    );
+
+    test('drainAndClose clears the paused drives', () async {
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+        connectivity: connectivity,
+      );
+      addTearDown(runner.dispose);
+      await runner.runOrResume(
+        _task('drained', body: (_) async => const Ok(1)),
+        freshContext(),
+      );
+      expect(runner.pausedFlushCount, 1);
+
+      await runner.drainAndClose(const Duration(seconds: 1));
+
+      expect(runner.pausedFlushCount, 0);
     });
   });
 }
