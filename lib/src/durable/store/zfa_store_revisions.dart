@@ -8,9 +8,10 @@ part of 'zfa_store.dart';
 /// notifies only the scopes an entry already exists for.
 ///
 /// Index scopes (per index and per index tuple) are minted the same way. Index
-/// maintenance queues their tuple changes here instead of stamping them
+/// maintenance queues the tuples that GAIN a key here instead of stamping them
 /// directly, so the mutation's own signal batch flushes them before any
-/// watcher can run.
+/// watcher can run. A tuple that loses a key is queued nowhere: its watchers
+/// already subscribe to that key's revision (see [queueIndexTouch]).
 final class _StoreRevisions {
   _StoreRevisions(this._owner, this._telemetry, this._telemetryClock)
     : _revision = ZfaSignal<int>(_owner, 0);
@@ -49,14 +50,17 @@ final class _StoreRevisions {
   final Map<(String, String, Object), ZfaSignal<int>> _keyRevisions =
       <(String, String, Object), ZfaSignal<int>>{};
 
-  /// Per-(bucket, index) revisions, minted lazily by a prefix/range watch: any
-  /// tuple change of that index notifies them.
+  /// Per-(bucket, index) revisions, minted lazily by a prefix/range watch: a
+  /// key entering any tuple of that index notifies them (a key leaving one is
+  /// carried by its own key revision).
   final Map<(String, String, String), ZfaSignal<int>> _indexRevisions =
       <(String, String, String), ZfaSignal<int>>{};
 
   /// Per-(bucket, index, tuple) revisions, minted lazily by an equality watch:
-  /// only a key entering or leaving THAT tuple notifies them, so a key moving
-  /// between two tuples outside a query's candidate set wakes nothing.
+  /// only a key entering THAT tuple notifies them, so a key moving between two
+  /// tuples outside a query's candidate set wakes nothing. A key leaving the
+  /// tuple is observed through its own key revision, which the equality watch
+  /// also subscribes to, so it is never queued here.
   final Map<(String, String, String, String), ZfaSignal<int>> _tupleRevisions =
       <(String, String, String, String), ZfaSignal<int>>{};
 
@@ -150,7 +154,14 @@ final class _StoreRevisions {
     tuple,
   ), () => ZfaSignal<int>(_owner, 0));
 
-  /// Queues a tuple change for the mutation's signal batch.
+  /// Queues a key ENTERING [tuple] of [indexName] for the mutation's signal
+  /// batch.
+  ///
+  /// Callers queue the entering side only. A key leaving a tuple is a
+  /// candidate of every watcher of that tuple ([_StoreWatches.watchCandidates]
+  /// subscribes each candidate key), and the mutation stamps that key's
+  /// revision itself ([notify], and the batch commit), so a leaving-side tuple
+  /// touch would duplicate a notification that already lands.
   void queueIndexTouch(
     (String, String) bucket,
     String indexName,
