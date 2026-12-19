@@ -413,6 +413,14 @@
   strings, and several public signatures move from
   `ZorphyEntityBase<dynamic>` to `ZorphyEntityBase<Object?>`.
 
+### Changed
+
+- **The SDK floor moves to `^3.14.0` (#428).** The committed
+  `dependency_overrides` (`petitparser` 7.1.0 and `xml` 7.1.0) are retired:
+  `xml` 7.2.0 and `petitparser` 7.2.x require Dart 3.14, so the kernel now
+  declares the floor its resolved graph actually needs. Consumers resolve the
+  published `zuraffa*` packages with zero overrides again.
+
 ## 8.0.0-dev.23
 
 - **`ZfaQuery` can bound and summarize its result (#237).** `limit` /
