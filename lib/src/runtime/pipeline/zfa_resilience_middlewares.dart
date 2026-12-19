@@ -123,6 +123,7 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaContext context,
     ZfaNext<I, O> next,
   ) async {
+    final priorFailures = _breaker.failures;
     final probe = _admit();
     if (probe == null) return Err<O, AppFailure>(_openFailure());
     try {
@@ -131,6 +132,17 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
       return result;
     } on AppFailure catch (failure) {
       _recordFailure(failure);
+      rethrow;
+    } on ZfaContextAbortedException {
+      // A done context is the caller's verdict, never the endpoint's: it does
+      // not answer the probe (a success would close the breaker) and it is not
+      // an upstream outage (which would re-open it with a fresh reset
+      // instant). An aborted probe is rolled back to what admission found, so
+      // the next call retries it.
+      if (probe) {
+        _breaker.failures = priorFailures;
+        _breaker.state = ZfaCircuitState.open;
+      }
       rethrow;
     } finally {
       if (probe) _breaker.probing = false;
