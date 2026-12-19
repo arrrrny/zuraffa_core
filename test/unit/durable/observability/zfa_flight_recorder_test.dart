@@ -4,7 +4,6 @@ import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
-import 'package:zuraffa_core/testing.dart';
 
 final class _ChargeIntent implements ZorphyIntentBase, ZorphyWireEncodable {
   const _ChargeIntent({required this.amount, required this.cardToken});

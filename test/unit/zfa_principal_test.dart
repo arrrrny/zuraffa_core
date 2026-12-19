@@ -1,5 +1,4 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_core/testing.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// zuraffa_core#346 — principal identity carried by `ZfaContext`.

@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zuraffa_core/testing.dart';
 
 /// A probe standing in for `package:http`'s `ClientException`.
 ///

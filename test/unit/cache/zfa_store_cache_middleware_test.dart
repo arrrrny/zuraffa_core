@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zuraffa_core/testing.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 /// The typed failure of an [Err], or `null` for an [Ok].
