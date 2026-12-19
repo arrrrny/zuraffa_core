@@ -39,7 +39,57 @@ final class _SteppingClock implements ZfaClock {
   @override
   Future<void> sleep(Duration by) async => stepBy(by);
 
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      Timer(by, callback);
+
   void stepBy(Duration by) => _now = _now.add(by);
+}
+
+/// A clock whose timer fires at once, before its due instant: the deadline
+/// guard must still abort a queued waiter instead of waiting forever.
+final class _EagerClock implements ZfaClock {
+  _EagerClock(this._now);
+
+  final DateTime _now;
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) async {}
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      Timer(Duration.zero, callback);
+}
+
+/// A clock that records the timers its owner schedules, so a test can prove an
+/// ended wait was cancelled rather than left pending.
+final class _RecordingClock implements ZfaClock {
+  _RecordingClock(this.inner);
+
+  final ZfaVirtualClock inner;
+  final List<Timer> timers = <Timer>[];
+
+  @override
+  DateTime get now => inner.now;
+
+  @override
+  int get nowMillis => inner.nowMillis;
+
+  @override
+  Future<void> sleep(Duration by) => inner.sleep(by);
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) {
+    final timer = inner.createTimer(by, callback);
+    timers.add(timer);
+    return timer;
+  }
 }
 
 void main() {
@@ -461,10 +511,12 @@ void main() {
   });
 
   group('BulkheadMiddleware', () {
+    late ZfaVirtualClock clock;
     late ZfaContext context;
 
     setUp(() {
-      context = ZfaContext.root(clock: ZfaVirtualClock(1));
+      clock = ZfaVirtualClock(1);
+      context = ZfaContext.root(clock: clock);
     });
 
     test('rejects a non-positive concurrency and a negative queue', () {
@@ -662,12 +714,18 @@ void main() {
       final gate = Completer<Result<String, AppFailure>>();
       final first = bulkhead.intercept('a', context, (_, _) => gate.future);
       final expiring = ZfaContext.root(
-        clock: context.clock,
-        deadline: context.clock.now.add(const Duration(milliseconds: 50)),
+        clock: clock,
+        deadline: clock.now.add(const Duration(milliseconds: 50)),
       );
 
       final second = bulkhead.intercept('b', expiring, _ok());
       expect(bulkhead.waiting, 1);
+      clock.advance(const Duration(milliseconds: 50));
+      expect(
+        expiring.isExpired(),
+        isTrue,
+        reason: 'the timer runs on the context clock, so the deadline passed',
+      );
       await expectLater(
         second,
         throwsA(
@@ -683,6 +741,74 @@ void main() {
       gate.complete(Ok<String, AppFailure>('first'));
       await first;
       expect(bulkhead.inFlight, 0);
+    });
+
+    test('a deadline timer that fires early still aborts the waiter', () async {
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final expiring = ZfaContext.root(
+        clock: _EagerClock(clock.now),
+        deadline: clock.now.add(const Duration(hours: 1)),
+      );
+
+      final second = bulkhead.intercept('b', expiring, _ok());
+      expect(bulkhead.waiting, 1);
+      await expectLater(
+        second,
+        throwsA(
+          isA<ZfaContextAbortedException>().having(
+            (abort) => abort.failure,
+            'failure',
+            isA<TimeoutFailure>(),
+          ),
+        ),
+      );
+      expect(
+        expiring.isExpired(),
+        isFalse,
+        reason: 'the timer fired before the context deadline elapsed',
+      );
+      expect(bulkhead.waiting, 0);
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      await first;
+      expect(bulkhead.inFlight, 0);
+    });
+
+    test('a served waiter cancels its deadline timer', () async {
+      final recording = _RecordingClock(ZfaVirtualClock(1));
+      final bulkhead = BulkheadMiddleware<String, String>(
+        maxConcurrent: 1,
+        maxWaiting: 1,
+      );
+      final gate = Completer<Result<String, AppFailure>>();
+      final first = bulkhead.intercept('a', context, (_, _) => gate.future);
+      final waiterContext = ZfaContext.root(
+        clock: recording,
+        deadline: recording.now.add(const Duration(hours: 1)),
+      );
+      final second = bulkhead.intercept('b', waiterContext, _ok());
+      expect(bulkhead.waiting, 1);
+      final timer = recording.timers.single;
+      expect(timer.isActive, isTrue);
+
+      gate.complete(Ok<String, AppFailure>('first'));
+      await first;
+      expect((await second).valueOrNull, 'ok:b');
+      expect(
+        timer.isActive,
+        isFalse,
+        reason: 'a served waiter leaves no deadline timer behind',
+      );
+      expect(
+        recording.inner.elapsed,
+        Duration.zero,
+        reason: 'the deadline never had to pass',
+      );
     });
 
     test('a served waiter detaches its cancellation listener', () async {

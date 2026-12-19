@@ -578,15 +578,28 @@ class ZfaReactionBus {
   /// cancelled.
   ///
   /// A retry backoff is a wait the caller can abort: the sleep is raced
-  /// against [CancellationToken.onCancel], so a cancelled context does not
-  /// sit out a long delay before the next hop observes it.
+  /// against a detachable cancellation listener, so a cancelled context does
+  /// not sit out a long delay before the next hop observes it. The listener is
+  /// detached once the race settles, so a completed backoff retains nothing on
+  /// the token. The sleep itself still cannot be cancelled through
+  /// [ZfaClock.sleep] — its timer elapses on its own, which costs nothing under
+  /// a [ZfaVirtualClock] (the sleep returns at once) and is a bounded pending
+  /// timer under the wall clock.
   static Future<void> _sleepUnlessCancelled(
     ZfaContext context,
     Duration delay,
-  ) => Future.any<void>(<Future<void>>[
-    context.clock.sleep(delay),
-    context.cancellation.onCancel,
-  ]);
+  ) async {
+    final abort = Completer<void>();
+    final detach = context.cancellation.addCancelListener(abort.complete);
+    try {
+      await Future.any<void>(<Future<void>>[
+        context.clock.sleep(delay),
+        abort.future,
+      ]);
+    } finally {
+      detach();
+    }
+  }
 
   /// The first registered reaction matching the hop.
   ZfaReaction<Object, Object>? _firstMatch(Object? intent, Object? output) {

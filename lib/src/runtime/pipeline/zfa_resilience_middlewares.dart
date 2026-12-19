@@ -343,13 +343,20 @@ final class BulkheadMiddleware<I, O> implements ZfaMiddleware<I, O> {
     Timer? deadline;
     final until = context.deadline;
     if (until != null) {
-      deadline = Timer(until.difference(context.clock.now), () {
-        _abort(
-          waiter,
-          context.abortFailure ??
-              AppFailure.timeout(message: 'Deadline exceeded'),
-        );
-      });
+      // The wait and the verdict come from one time source: the context
+      // clock schedules the deadline, and `abortFailure` reads the deadline
+      // against that same clock. A virtual clock therefore drives this path
+      // with no real timer.
+      deadline = context.clock.createTimer(
+        until.difference(context.clock.now),
+        () {
+          _abort(
+            waiter,
+            context.abortFailure ??
+                AppFailure.timeout(message: 'Deadline exceeded'),
+          );
+        },
+      );
     }
     try {
       await waiter.completer.future;

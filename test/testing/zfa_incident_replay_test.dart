@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
@@ -21,6 +23,10 @@ final class _FixedClock implements ZfaClock {
   Future<void> sleep(Duration by) async {
     advance(by);
   }
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      Timer(by, callback);
 }
 
 final class _ChargeIntent implements ZorphyIntentBase, ZorphyWireEncodable {

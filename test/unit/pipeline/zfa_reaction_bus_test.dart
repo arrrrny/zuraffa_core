@@ -46,6 +46,10 @@ final class _HangingClock implements ZfaClock {
     if (!_started.isCompleted) _started.complete();
     return Completer<void>().future;
   }
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      Timer(by, callback);
 }
 
 /// A dead letter whose storage always fails.
@@ -225,6 +229,7 @@ void main() {
       'a retryable failure is retried and the attempts are reported',
       () async {
         final clock = ZfaVirtualClock(1);
+        final cancellation = CancellationToken();
         final bus = ZfaReactionBus();
         bus.onSuccess<int, int>(
           (n, _) => n + 1,
@@ -237,7 +242,7 @@ void main() {
 
         final result = await bus.run(
           0,
-          ZfaContext.root(clock: clock),
+          ZfaContext.root(clock: clock, cancellation: cancellation),
           handler: (input, _) async {
             calls++;
             if (input == 0) return _ok(0);
@@ -254,6 +259,11 @@ void main() {
           clock.elapsed,
           const Duration(seconds: 3),
           reason: 'the virtual clock waited out 1s + 2s of backoff',
+        );
+        expect(
+          cancellation.cancelListenerCount,
+          0,
+          reason: 'a completed backoff detaches its abort listener',
         );
       },
     );
