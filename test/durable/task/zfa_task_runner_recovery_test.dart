@@ -1095,16 +1095,44 @@ void main() {
         await runner.drainAndClose(const Duration(seconds: 1)),
         ZfaDrainOutcome.drained,
       );
-      expect(
-        () => runner.runOrResume(
-          _task(
-            'closed',
-            body: (runtime) async => Result<Object?, AppFailure>.ok(1),
-          ),
-          ZfaContext.root(),
+      final refused = await runner.runOrResume(
+        _task(
+          'closed',
+          body: (runtime) async => Result<Object?, AppFailure>.ok(1),
         ),
-        throwsA(isA<StateError>()),
+        ZfaContext.root(),
       );
+      expect(refused.isErr, isTrue);
+      expect(refused.errorOrNull, isA<PolicyDeniedFailure>());
+      expect(refused.errorOrNull!.code, 'task.runner.closed');
+    });
+
+    test('a closed runner reports the refusal as a resume outcome', () async {
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      await runner.drainAndClose(const Duration(seconds: 1));
+      final record = ZfaTaskRecord.fromTrusted(
+        attemptCount: 0,
+        createdAtMillis: 0,
+        updatedAtMillis: 0,
+        taskId: 'closed@v1#{"id":"i"}',
+        taskName: 'closed',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: <String, Object?>{'id': 'i'},
+        ownerId: _owner,
+        leaseExpiresAtMillis: 0,
+      );
+
+      final outcome = await runner.resumeOne(record, ZfaContext.root());
+
+      expect(outcome.taskId, record.taskId);
+      expect(outcome.taskName, record.taskName);
+      expect(outcome.status, ZfaTaskStatus.running);
+      expect(outcome.result.errorOrNull, isA<PolicyDeniedFailure>());
+      expect(outcome.result.errorOrNull!.code, 'task.runner.closed');
     });
 
     test('waits for an in-flight task before answering drained', () async {
@@ -1366,6 +1394,44 @@ void main() {
         );
       },
     );
+
+    test('reconnecting re-drives every run an offline pause queued', () async {
+      final storage = InMemoryTaskStorage();
+      final connectivity = ZfaConnectivityService(
+        initial: ZfaConnectivityState.offline,
+      );
+      final runner = ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+        connectivity: connectivity,
+      );
+      addTearDown(runner.dispose);
+
+      final first = await runner.runOrResume(
+        _task('first', body: (_) async => const Ok(1)),
+        context,
+      );
+      final second = await runner.runOrResume(
+        _task('second', body: (_) async => const Ok(2)),
+        context,
+      );
+      expect(first.isErr, isTrue);
+      expect(second.isErr, isTrue);
+
+      connectivity.update(ZfaConnectivityState.wifi);
+      await pumpEventQueue();
+
+      final settledFirst = await storage.loadTask('first@v1#{"id":"i"}');
+      expect(
+        settledFirst,
+        isNotNull,
+        reason: 'the second pause must not overwrite the first run',
+      );
+      expect(settledFirst!.status, ZfaTaskStatus.completed);
+      final settledSecond = await storage.loadTask('second@v1#{"id":"i"}');
+      expect(settledSecond, isNotNull);
+      expect(settledSecond!.status, ZfaTaskStatus.completed);
+    });
 
     test('reconnecting re-drives one paused runOrResume', () async {
       final storage = InMemoryTaskStorage();
