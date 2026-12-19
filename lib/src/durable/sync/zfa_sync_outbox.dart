@@ -140,6 +140,30 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     }
   }
 
+  /// Serializes the outbox's read-modify-write mutations: [enqueue], [retire]
+  /// and [recordAttempt].
+  ///
+  /// Each one reads the queue, decides from that snapshot and writes the
+  /// result back. Two of them interleaved at an `await` both decide from the
+  /// same pre-write state, so the second write silently drops the first's
+  /// edit: an enqueue composes onto an entry the other enqueue already
+  /// replaced, and a retire deletes an entry an enqueue just updated. The tail
+  /// runs them one at a time, in call order, mirroring
+  /// `ZfaWalJournal._appendTail`'s serialization of its allocate-then-append
+  /// pair.
+  Future<void> _mutationTail = Future<void>.value();
+
+  /// Runs [operation] after every mutation already queued on [_mutationTail].
+  ///
+  /// A failed operation must not poison the chain for the next one, so the
+  /// tail swallows its error while the returned future still reports it to
+  /// the caller.
+  Future<R> _serialized<R>(Future<R> Function() operation) {
+    final result = _mutationTail.then((_) => operation());
+    _mutationTail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   /// This outbox's persisted entity-type discriminator.
   ///
   /// One [ZfaOutboxStorage] is shared by every registered entity outbox, so
@@ -243,40 +267,46 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     if (patch.isEmpty) return;
     final keyWire = _codec.encodeKey(key);
     final entityType = _entityType;
-    final queued = await _storage.findByKey(entityType, keyWire);
-    if (queued == null) {
+    // Serialized: find-compose-upsert is one read-modify-write, so a
+    // concurrent enqueue of the same key cannot compose onto the same
+    // pre-write entry and lose the other's patch.
+    await _serialized(() async {
+      final queued = await _storage.findByKey(entityType, keyWire);
+      if (queued == null) {
+        await _storage.upsert(
+          ZfaOutboxEntry.fromTrusted(
+            entryId: _entryIdFor(requestId, keyWire),
+            entityType: entityType,
+            entityKeyWire: keyWire,
+            requestId: requestId,
+            patchWire: _codec.encodePatch(patch),
+            createdAtMillis: _nowMillis(),
+            attemptCount: 0,
+          ),
+        );
+        _notifyEnqueued();
+        return;
+      }
+      // An undecodable queued patch cannot be composed onto, so the fresh
+      // patch replaces it in place: an enqueue is an upsert, so this
+      // overwrites the corrupt entry instead of leaving it queued to block
+      // every future drain.
+      final patchOutcome = _decodePatch(queued);
+      final composed = switch (patchOutcome) {
+        Ok<ZorphyPatch<T>, AppFailure>(:final value) => value.composePatches(
+          patch,
+        ),
+        Err<ZorphyPatch<T>, AppFailure>() => patch,
+      };
       await _storage.upsert(
-        ZfaOutboxEntry.fromTrusted(
-          entryId: _entryIdFor(requestId, keyWire),
-          entityType: entityType,
+        queued.copyWith(
           entityKeyWire: keyWire,
           requestId: requestId,
-          patchWire: _codec.encodePatch(patch),
-          createdAtMillis: _nowMillis(),
-          attemptCount: 0,
+          patchWire: _codec.encodePatch(composed),
         ),
       );
       _notifyEnqueued();
-      return;
-    }
-    // An undecodable queued patch cannot be composed onto, so the fresh patch
-    // replaces it in place: an enqueue is an upsert, so this overwrites the
-    // corrupt entry instead of leaving it queued to block every future drain.
-    final patchOutcome = _decodePatch(queued);
-    final composed = switch (patchOutcome) {
-      Ok<ZorphyPatch<T>, AppFailure>(:final value) => value.composePatches(
-        patch,
-      ),
-      Err<ZorphyPatch<T>, AppFailure>() => patch,
-    };
-    await _storage.upsert(
-      queued.copyWith(
-        entityKeyWire: keyWire,
-        requestId: requestId,
-        patchWire: _codec.encodePatch(composed),
-      ),
-    );
-    _notifyEnqueued();
+    });
   }
 
   /// Stamps a failed drain on every still-pending entry and keeps the queue.
@@ -300,15 +330,20 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   Future<void> recordAttempt({
     required AppFailure failure,
     required int nextRetryAtMillis,
-  }) async {
-    final pending = await _readOwnPending();
-    if (pending.isEmpty) return;
-    await _storage.stampAttempt(
-      <String>[for (final entry in pending) entry.entryId],
-      attemptDelta: 1,
-      nextRetryAtMillis: nextRetryAtMillis,
-      lastError: failure.message,
-    );
+  }) {
+    // Serialized with the other mutations: the stamp must not land between an
+    // enqueue's read and its write, nor an enqueue between the read and the
+    // stamp.
+    return _serialized(() async {
+      final pending = await _readOwnPending();
+      if (pending.isEmpty) return;
+      await _storage.stampAttempt(
+        <String>[for (final entry in pending) entry.entryId],
+        attemptDelta: 1,
+        nextRetryAtMillis: nextRetryAtMillis,
+        lastError: failure.message,
+      );
+    });
   }
 
   /// The base the next pull advances from, or `null` for a full pull.
@@ -477,24 +512,29 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// is still pending with an edit the push did not carry, so a caller holding
   /// a cursor must not advance it past a remote delta this entry has not
   /// merged yet.
-  Future<bool> retire(ZfaOutboxDrain<T, K> drain) async {
-    final pending = <String, ZfaOutboxEntry>{
-      for (final entry in await _readOwnPending()) entry.entryId: entry,
-    };
-    var retiredAll = true;
-    for (final entry in drain.entries) {
-      final queued = pending[entry.entryId];
-      // Already delivered: nothing is left for it to merge.
-      if (queued == null) continue;
-      if (queued != entry) {
-        // An enqueue composed onto it while the push was in flight: keep it
-        // pending for the next drain.
-        retiredAll = false;
-        continue;
+  Future<bool> retire(ZfaOutboxDrain<T, K> drain) {
+    // Serialized with enqueue: the read-check-delete below is one
+    // read-modify-write, and an enqueue landing between its read and its
+    // delete would be deleted carrying an edit the push never carried.
+    return _serialized(() async {
+      final pending = <String, ZfaOutboxEntry>{
+        for (final entry in await _readOwnPending()) entry.entryId: entry,
+      };
+      var retiredAll = true;
+      for (final entry in drain.entries) {
+        final queued = pending[entry.entryId];
+        // Already delivered: nothing is left for it to merge.
+        if (queued == null) continue;
+        if (queued != entry) {
+          // An enqueue composed onto it while the push was in flight: keep it
+          // pending for the next drain.
+          retiredAll = false;
+          continue;
+        }
+        await _storage.markDelivered(entry.entryId);
       }
-      await _storage.markDelivered(entry.entryId);
-    }
-    return retiredAll;
+      return retiredAll;
+    });
   }
 
   Result<K, AppFailure> _decodeKey(ZfaOutboxEntry entry) {
