@@ -1672,6 +1672,18 @@ void main() {
       expect(runner.maxPausedFlushes, 1024);
     });
 
+    test('the constructor rejects a non-positive paused-flush bound', () {
+      ZfaTaskRunner runner(int bound) => ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+        maxPausedFlushes: bound,
+      );
+
+      expect(() => runner(0), throwsA(isA<AssertionError>()));
+      expect(() => runner(-1), throwsA(isA<AssertionError>()));
+      expect(runner(1).maxPausedFlushes, 1);
+    });
+
     test('repeated offline runOrResume drives deduplicate by taskId', () async {
       final storage = InMemoryTaskStorage();
       final connectivity = ZfaConnectivityService(

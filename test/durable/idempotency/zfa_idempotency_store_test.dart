@@ -489,6 +489,29 @@ void main() {
       expect(await storage.load('cancelled-req'), isNull);
     });
 
+    test('a cooperative abort from the action answers its typed failure and releases the safe lease', () async {
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+      final token = CancellationToken();
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'aborted-action',
+        context: context(cancellation: token),
+        replayPolicy: ZfaReplayPolicy.safe,
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (ctx) async {
+          token.cancel('operator stopped it');
+          ctx.throwIfCancelled();
+          return const Result<int, AppFailure>.ok(1);
+        },
+      );
+
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<CancelledFailure>());
+      expect(outcome.errorOrNull!.message, contains('operator stopped it'));
+      expect(await storage.load('aborted-action'), isNull);
+    });
+
     test('renewLease extends active lease only for owning worker and returns false after commit', () async {
       final worker1 = ZfaIdempotencyStore(
         storage: storage,
@@ -892,6 +915,53 @@ void main() {
       expect(failure, isA<StorageFailure>());
       expect(failure.code, 'idempotency_commit_failed');
       expect(failure.message, contains('while commit'));
+    });
+
+    test('a throwing release never masks the typed failure', () async {
+      final store = ZfaIdempotencyStore(
+        storage: _ThrowingReleaseStorage(InMemoryIdempotencyStorage()),
+        ownerId: 'worker-1',
+      );
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'release-throws',
+        context: context(),
+        replayPolicy: ZfaReplayPolicy.safe,
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => throw StateError('action exploded'),
+      );
+
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<UnexpectedFailure>());
+      expect(outcome.errorOrNull!.message, contains('action exploded'));
+    });
+
+    test('a throwing release on the retryable path is labelled release, not encode', () async {
+      final store = ZfaIdempotencyStore(
+        storage: _ThrowingReleaseStorage(InMemoryIdempotencyStorage()),
+        ownerId: 'worker-1',
+      );
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'retryable-release-throws',
+        context: context(),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.err(
+          NetworkFailure.fromTrusted(
+            message: 'carrier gateway 503',
+            isRetryable: true,
+            code: 'carrier_503',
+          ),
+        ),
+      );
+
+      expect(outcome.isErr, isTrue);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'idempotency_release_failed');
+      expect(failure.message, contains('while release'));
     });
   });
 
@@ -1358,6 +1428,45 @@ final class _ThrowingCommitStorage implements ZfaIdempotencyStorage {
   @override
   Future<void> release(String requestId, {required String ownerId}) =>
       inner.release(requestId, ownerId: ownerId);
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Delegates to [inner] but fails every release: the release boundary of
+/// `executeOnce`.
+final class _ThrowingReleaseStorage implements ZfaIdempotencyStorage {
+  _ThrowingReleaseStorage(this.inner);
+
+  final ZfaIdempotencyStorage inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) => inner.load(requestId);
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => inner.tryAcquire(record, nowMillis: nowMillis);
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => inner.commit(record);
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) async =>
+      throw StateError('release exploded');
 
   @override
   Future<int> compactExpired({required int beforeMillis}) =>

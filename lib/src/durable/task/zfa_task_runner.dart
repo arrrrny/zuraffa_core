@@ -98,7 +98,8 @@ final class ZfaTaskRunner {
     this.maxPausedFlushes = 1024,
     this.telemetry,
     ZfaConnectivityService? connectivity,
-  }) : _connectivity = connectivity {
+  }) : assert(maxPausedFlushes > 0, 'maxPausedFlushes must be positive'),
+       _connectivity = connectivity {
     _watchConnectivity(connectivity);
   }
 

@@ -298,6 +298,15 @@ final class ZfaIdempotencyStore {
     final Result<T, AppFailure> outcome;
     try {
       outcome = await action(context);
+    } on ZfaContextAbortedException catch (aborted) {
+      // A cooperative abort is the context's typed failure, not an unexpected
+      // one: AppFailure.from would flatten it, so unwrap it here the same way
+      // the pre-acquisition checkpoint above does.
+      return _abandonAcquired<T>(
+        requestId: requestId,
+        replayPolicy: replayPolicy,
+        failure: aborted.failure,
+      );
     } on Object catch (error, stackTrace) {
       // A raw throw from the action is a failure of the operation, normalized
       // onto the Result channel: never rethrown across it.
@@ -329,6 +338,7 @@ final class ZfaIdempotencyStore {
 
       final failure = outcome.errorOrNull!;
       if (failure.isRetryable) {
+        stage = 'release';
         await storage.release(requestId, ownerId: ownerId);
         return Result<T, AppFailure>.err(failure);
       }
@@ -370,7 +380,12 @@ final class ZfaIdempotencyStore {
     required AppFailure failure,
   }) async {
     if (replayPolicy == ZfaReplayPolicy.safe) {
-      await storage.release(requestId, ownerId: ownerId);
+      try {
+        await storage.release(requestId, ownerId: ownerId);
+      } on Object {
+        // Best-effort: the lease expires on its own, and a release error must
+        // never replace the typed failure the caller is owed.
+      }
     }
     return Result<T, AppFailure>.err(failure);
   }
