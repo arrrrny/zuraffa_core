@@ -90,7 +90,23 @@ final class InMemoryBackgroundScheduler
 
   @override
   void saveCheckpoint(String taskId, Map<String, Object?> payload) {
-    _checkpoints[taskId] = Map<String, Object?>.unmodifiable(payload);
+    _checkpoints[taskId] = _snapshot(payload);
+  }
+
+  /// A read-only deep copy of [payload]: nested string-keyed maps and lists
+  /// are copied recursively, so a caller holding the original containers
+  /// cannot mutate the stored checkpoint. Opaque values are held by reference.
+  static Map<String, Object?> _snapshot(Map<String, Object?> payload) =>
+      Map<String, Object?>.unmodifiable(
+        payload.map((key, value) => MapEntry(key, _snapshotValue(value))),
+      );
+
+  static Object? _snapshotValue(Object? value) {
+    if (value is Map<String, Object?>) return _snapshot(value);
+    if (value is List<Object?>) {
+      return List<Object?>.unmodifiable(value.map(_snapshotValue));
+    }
+    return value;
   }
 
   @override
@@ -114,6 +130,8 @@ final class InMemoryBackgroundScheduler
     }
     if (outcome.parksForForeground) {
       _parked.add(taskId);
+    } else {
+      _parked.remove(taskId);
     }
   }
 

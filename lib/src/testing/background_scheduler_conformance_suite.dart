@@ -109,6 +109,19 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           listed.single.interval,
           const Duration(minutes: 30),
         );
+        // The replacement is cross-kind too: a one-off replaces the periodic
+        // registration carrying the same id.
+        final oneOff = _schedule('same-id', taskName: 'one-off-warmup');
+        _expectOk(
+          await subject.scheduleOneOff(oneOff, _liveContext()),
+          'scheduleOneOff(replacement)',
+        );
+        final afterOneOff = _listed(
+          await subject.listScheduled(_liveContext()),
+          'listScheduled',
+        );
+        harness.expectHasLength(afterOneOff, 1);
+        harness.expectEqual(afterOneOff.single, oneOff);
       });
 
       harness.test('lists registrations ordered by id', () async {
@@ -163,6 +176,25 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         harness.expectTrue(
           idFailure is PolicyDeniedFailure,
           reason: 'expected PolicyDeniedFailure, got $idFailure',
+        );
+        final oneOffIdFailure = _expectErr(
+          await subject.scheduleOneOff(_schedule(''), _liveContext()),
+          'scheduleOneOff(empty id)',
+        );
+        harness.expectTrue(
+          oneOffIdFailure is PolicyDeniedFailure,
+          reason: 'expected PolicyDeniedFailure, got $oneOffIdFailure',
+        );
+        final periodicNameFailure = _expectErr(
+          await subject.schedulePeriodic(
+            _schedule('named', taskName: ''),
+            _liveContext(),
+          ),
+          'schedulePeriodic(empty taskName)',
+        );
+        harness.expectTrue(
+          periodicNameFailure is PolicyDeniedFailure,
+          reason: 'expected PolicyDeniedFailure, got $periodicNameFailure',
         );
         final nameFailure = _expectErr(
           await subject.scheduleOneOff(
@@ -274,6 +306,45 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         });
         harness.expectEqual(subject.attemptCountOf(taskId), 0);
         harness.expectTrue(subject.isParkedForForeground(taskId));
+      });
+
+      harness.test('saveCheckpoint snapshots nested maps and lists', () async {
+        await _reset();
+        const taskId = 'nested-snapshot-task';
+        final nested = <String, Object?>{'step': 'verify'};
+        final steps = <Object?>['open', 1];
+        subject.saveCheckpoint(taskId, <String, Object?>{
+          'nested': nested,
+          'steps': steps,
+        });
+        nested['step'] = 'mutated after save';
+        steps.add('mutated after save');
+        final stored = subject.checkpointOf(taskId)!;
+        harness.expectEqual(stored['nested'], <String, Object?>{
+          'step': 'verify',
+        });
+        harness.expectEqual(stored['steps'], <Object?>['open', 1]);
+      });
+
+      harness.test('a retryable failure after a park releases the park and '
+          'keeps the checkpoint', () async {
+        await _reset();
+        const taskId = 'unparked-task';
+        subject.saveCheckpoint(taskId, <String, Object?>{'step': 'resume'});
+        subject.recordRunOutcome(
+          taskId,
+          ZfaBackgroundRunOutcome.checkpointedForForeground,
+        );
+        harness.expectTrue(subject.isParkedForForeground(taskId));
+        subject.recordRunOutcome(
+          taskId,
+          ZfaBackgroundRunOutcome.failedRetryable,
+        );
+        harness.expectFalse(subject.isParkedForForeground(taskId));
+        harness.expectEqual(subject.attemptCountOf(taskId), 1);
+        harness.expectEqual(subject.checkpointOf(taskId), <String, Object?>{
+          'step': 'resume',
+        });
       });
 
       harness.test('requiresUserAuth preserves the checkpoint and never '

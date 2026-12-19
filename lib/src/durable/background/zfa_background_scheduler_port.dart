@@ -20,7 +20,9 @@ import 'zfa_background_schedule.dart';
 /// `ZfaBackgroundSchedulerConformanceSuite` proves:
 ///
 /// - a schedule is keyed by [ZfaBackgroundSchedule.id]: registering an
-///   existing id replaces it;
+///   existing id replaces it. Wherever a method (or the checkpoint ledger)
+///   names a `taskId`, it is that [ZfaBackgroundSchedule.id] of the
+///   registration, never [ZfaBackgroundSchedule.taskName];
 /// - [schedulePeriodic] rejects a non-positive [ZfaBackgroundSchedule.interval],
 ///   and both schedule methods reject an empty id or task name, with a
 ///   `PolicyDeniedFailure`;
@@ -45,6 +47,8 @@ abstract interface class ZfaBackgroundSchedulerPort {
   );
 
   /// Cancels [taskId]'s registration and bookkeeping; an unknown id succeeds.
+  ///
+  /// [taskId] is the [ZfaBackgroundSchedule.id] of the registration.
   Future<Result<void, AppFailure>> cancel(String taskId, ZfaContext context);
 
   /// Cancels every registration and its bookkeeping.
@@ -68,11 +72,15 @@ abstract interface class ZfaBackgroundSchedulerPort {
 /// how many times it repeats: that is the semantic that keeps a task parked in
 /// `checkpointedForForeground` or `requiresUserAuth` resumable instead of
 /// being dropped as a failed task.
+///
+/// Every `taskId` here is the [ZfaBackgroundSchedule.id] of the registration
+/// it belongs to, never [ZfaBackgroundSchedule.taskName].
 abstract interface class ZfaBackgroundCheckpointLedger {
   /// Persists [payload] as [taskId]'s checkpoint.
   ///
-  /// The payload is snapshotted: a caller mutating its map afterwards does not
-  /// change what the ledger holds.
+  /// The payload is snapshotted: the map and its nested string-keyed maps and
+  /// lists are copied read-only, so a caller mutating them afterwards does not
+  /// change what the ledger holds. Opaque values are held by reference.
   void saveCheckpoint(String taskId, Map<String, Object?> payload);
 
   /// The last checkpoint [taskId] persisted, or `null` when it has none.
@@ -88,8 +96,9 @@ abstract interface class ZfaBackgroundCheckpointLedger {
   ///
   /// A checkpoint-preserving outcome keeps the checkpoint, and only an
   /// outcome that consumes the retry budget raises [attemptCountOf]. The
-  /// parking outcomes mark the task for the foreground tier; [completed]
-  /// releases the checkpoint, the attempts and the park.
+  /// parking outcomes mark the task for the foreground tier; any other
+  /// outcome releases that park, and [completed] releases the checkpoint and
+  /// the attempts with it.
   void recordRunOutcome(String taskId, ZfaBackgroundRunOutcome outcome);
 }
 
