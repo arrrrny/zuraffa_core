@@ -117,6 +117,10 @@ final class JsonlJournalStorage
   @visibleForTesting
   Future<void> appendRaw(List<int> bytes) async {
     _tailChecked = false;
+    // Injected bytes may hold records the index has never seen (or damage the
+    // ones it has): the next read rebuilds it from the segment.
+    _cachedMaxSequence = null;
+    _knownRecordIds = null;
     await segment.appendBytes(bytes);
   }
 
@@ -131,6 +135,25 @@ final class JsonlJournalStorage
   /// [writeBytes]-based operations ([compactThrough], [appendRaw]) set it.
   bool _tailChecked = false;
 
+  /// The highest sequence this handle has decoded, or `null` before its first
+  /// segment read (zuraffa_core#433).
+  ///
+  /// The append path asks the storage for the max on EVERY record (sequence
+  /// allocation is max + 1), and each answer used to decode the whole segment
+  /// from byte 0: O(n²) JSON parsing for n records. Hydrated by [_read] and
+  /// kept monotonic by [append]: a sequence is never reused, not even after
+  /// [compactThrough] drops its record.
+  int? _cachedMaxSequence;
+
+  /// The record ids this handle has decoded, or `null` before its first
+  /// segment read (zuraffa_core#433).
+  ///
+  /// [markCommitted] only needs to know whether an id exists, and asking the
+  /// segment made every commit a full re-read. Hydrated by [_read], extended
+  /// by [append], rebuilt by [compactThrough] (the ids it dropped are gone)
+  /// and dropped by [appendRaw] (injected damage is read again).
+  Set<String>? _knownRecordIds;
+
   /// Flushes the segment to durable storage.
   @override
   Future<void> fsync() => segment.fsync();
@@ -140,7 +163,17 @@ final class JsonlJournalStorage
   Future<void> close() => segment.close();
 
   @override
-  Future<void> append(ZfaWalRecord record) => _appendLine(_recordLine(record));
+  Future<void> append(ZfaWalRecord record) async {
+    await _appendLine(_recordLine(record));
+    // Only an already-hydrated index is advanced: on a fresh handle the max is
+    // UNKNOWN (the segment may hold higher sequences than this record), and
+    // guessing it from this append would let the next allocation reuse one.
+    final cached = _cachedMaxSequence;
+    if (cached != null && record.sequence > cached) {
+      _cachedMaxSequence = record.sequence;
+    }
+    _knownRecordIds?.add(record.recordId);
+  }
 
   @override
   Future<void> markCommitted(
@@ -150,9 +183,10 @@ final class JsonlJournalStorage
     // A commit names an existing record: an unknown id is a no-op, exactly as
     // InMemoryJournalStorage treats it. Appending the marker anyway would let
     // it commit a DIFFERENT record later appended under the same id.
-    final contents = await _read();
-    final known = contents.records.any((record) => record.recordId == recordId);
-    if (!known) {
+    if (_knownRecordIds == null) {
+      await _read();
+    }
+    if (!_knownRecordIds!.contains(recordId)) {
       return;
     }
     await _appendLine(<String, Object?>{
@@ -173,27 +207,45 @@ final class JsonlJournalStorage
   }
 
   @override
-  Future<int> maxSequence() async => (await _read()).maxSequence;
+  Future<int> maxSequence() async {
+    final cached = _cachedMaxSequence;
+    if (cached != null) {
+      return cached;
+    }
+    return (await _read()).maxSequence;
+  }
 
   @override
   Future<void> compactThrough(int sequenceNumber) async {
     final contents = await _read();
+    final retained = <ZfaWalRecord>[
+      for (final record in contents.records)
+        if (record.sequence > sequenceNumber) record,
+    ];
     final buffer = <int>[
       ..._encodeLine(<String, Object?>{
         'kind': _metaKind,
         'maxSequence': contents.maxSequence,
       }),
+      for (final record in retained) ..._encodeLine(_recordLine(record)),
     ];
-    for (final record in contents.records) {
-      if (record.sequence > sequenceNumber) {
-        buffer.addAll(_encodeLine(_recordLine(record)));
-      }
-    }
     await segment.writeBytes(buffer);
     _tailChecked = true;
+    // The written segment holds exactly the retained records: the compacted
+    // ids must stop answering markCommitted, or a commit for a dropped record
+    // would be appended under an id that no longer exists. The max is left
+    // alone: the meta line keeps it, and it only ever grows.
+    _knownRecordIds = <String>{for (final record in retained) record.recordId};
   }
 
-  Future<_JournalContents> _read() async => _decode(await segment.readBytes());
+  Future<_JournalContents> _read() async {
+    final contents = _decode(await segment.readBytes());
+    _cachedMaxSequence ??= contents.maxSequence;
+    _knownRecordIds ??= <String>{
+      for (final record in contents.records) record.recordId,
+    };
+    return contents;
+  }
 
   Map<String, Object?> _recordLine(ZfaWalRecord record) => <String, Object?>{
     'kind': _recordKind,
