@@ -39,10 +39,14 @@ void main() {
   });
 
   test('XML reports under mutation-out/ are ignored', () {
-    final ignore = File('.gitignore').readAsLinesSync();
+    final ignored = Process.runSync('git', [
+      'check-ignore',
+      '-q',
+      'mutation-out/mutation-test.xunit.xml',
+    ]);
     expect(
-      ignore,
-      contains('mutation-out/*.xml'),
+      ignored.exitCode,
+      0,
       reason: 'a regenerated XML report must not resurface as untracked noise',
     );
   });
