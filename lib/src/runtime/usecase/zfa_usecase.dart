@@ -288,6 +288,15 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
 /// discarded*, not detached). The cooperative cancellation checkpoint still
 /// runs first, so a cancelled context never starts the background work and
 /// [execute] is left untouched.
+///
+/// This is an **in-process** execution shape only: it runs inside the live
+/// Dart isolate while the app process exists, and it is not an OS
+/// terminated-app scheduler. For periodic or deferred wakeups that survive
+/// the OS suspending or terminating the app (Android `WorkManager`, iOS
+/// `BGAppRefreshTask`/`BGProcessingTask`, macOS
+/// `NSBackgroundActivityScheduler`), implement `ZfaBackgroundSchedulerPort`
+/// from `zuraffa_core/durable.dart`, whose `ZfaBackgroundRunOutcome` carries
+/// the two-tier checkpoint semantics for the closed-app case.
 abstract base class ZfaBackgroundUseCase<I extends ZorphyIntentBase, O> {
   const ZfaBackgroundUseCase();
 
