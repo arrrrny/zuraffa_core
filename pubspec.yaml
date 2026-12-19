@@ -28,11 +28,10 @@ dev_dependencies:
 # Held at the Dart 3.13 floor: xml 7.2.0 requires petitparser ^7.2.0 and sdk
 # ^3.14.0 (petitparser 7.2.0+ requires ^3.14.0 too), so taking either would
 # raise this package's declared ^3.13.0 minimum through the lock. xml 7.1.0
-# is the last release pairing with petitparser 7.1.0. Retire both with the SDK
-# bump.
+# is the last release pairing with petitparser 7.1.0.
 dependency_overrides:
   petitparser: 7.1.0
-  # xml 7.2.0 requires Dart 3.14 and imports petitparser's stream.dart (only
-  # present from 7.3.0), so it cannot ride the 3.13 floor with the hold above.
+  # xml 7.2.0 requires Dart 3.14 and imports petitparser's stream.dart (present
+  # from 7.2.0), so it cannot ride the 3.13 floor with the hold above.
   # Retire both with the SDK bump.
   xml: 7.1.0
