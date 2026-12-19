@@ -295,22 +295,26 @@ void main() {
       var attempts = 0;
 
       // Default replayPolicy is ZfaReplayPolicy.unsafe.
-      await expectLater(
-        () => worker1.executeOnce<String>(
-          requestId: 'wire-transfer-99',
-          context: context(),
-          initialPartialOutput: const <String, Object?>{
-            'gatewayIntentId': 'pi_999',
-            'step': 'dispatched',
-          },
-          encode: (v) => <String, Object?>{'txId': v},
-          decode: (w) => w['txId']! as String,
-          action: (_) async {
-            attempts++;
-            throw StateError('simulated worker crash mid-transfer');
-          },
-        ),
-        throwsStateError,
+      final crashed = await worker1.executeOnce<String>(
+        requestId: 'wire-transfer-99',
+        context: context(),
+        initialPartialOutput: const <String, Object?>{
+          'gatewayIntentId': 'pi_999',
+          'step': 'dispatched',
+        },
+        encode: (v) => <String, Object?>{'txId': v},
+        decode: (w) => w['txId']! as String,
+        action: (_) async {
+          attempts++;
+          throw StateError('simulated worker crash mid-transfer');
+        },
+      );
+      // A raw throw from the action is normalized onto the Result channel.
+      expect(crashed.isErr, isTrue);
+      expect(crashed.errorOrNull, isA<UnexpectedFailure>());
+      expect(
+        crashed.errorOrNull!.message,
+        contains('simulated worker crash mid-transfer'),
       );
       expect(attempts, 1);
 
@@ -345,20 +349,19 @@ void main() {
       final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
 
       var attempts = 0;
-      await expectLater(
-        () => store.executeOnce<int>(
-          requestId: 'idempotent-recompute',
-          context: context(),
-          replayPolicy: ZfaReplayPolicy.safe,
-          encode: (v) => <String, Object?>{'total': v},
-          decode: (w) => w['total']! as int,
-          action: (_) async {
-            attempts++;
-            throw StateError('transient worker panic');
-          },
-        ),
-        throwsStateError,
+      final crashed = await store.executeOnce<int>(
+        requestId: 'idempotent-recompute',
+        context: context(),
+        replayPolicy: ZfaReplayPolicy.safe,
+        encode: (v) => <String, Object?>{'total': v},
+        decode: (w) => w['total']! as int,
+        action: (_) async {
+          attempts++;
+          throw StateError('transient worker panic');
+        },
       );
+      expect(crashed.isErr, isTrue);
+      expect(crashed.errorOrNull, isA<UnexpectedFailure>());
       expect(await storage.load('idempotent-recompute'), isNull);
 
       final retry = await store.executeOnce<int>(
@@ -753,6 +756,143 @@ void main() {
       gate.complete();
       expect((await inFlight).isOk, isTrue);
     });
+
+    test('a throwing encode is a typed StorageFailure and keeps the unsafe crash fence', () async {
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'encode-throws',
+        context: context(),
+        encode: (_) => throw StateError('encode exploded'),
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.ok(1),
+      );
+
+      expect(outcome.isErr, isTrue);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'idempotency_encode_failed');
+      expect(failure.isRetryable, isFalse);
+      expect(failure.message, contains('encode exploded'));
+
+      // unsafe: the acquired record stays in flight as the crash fence.
+      final fence = await storage.load('encode-throws');
+      expect(fence, isNotNull);
+      expect(fence!.status, ZfaIdempotencyStatus.inFlight);
+      final replay = await store.executeOnce<int>(
+        requestId: 'encode-throws',
+        context: context(),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.ok(2),
+      );
+      expect(replay.errorOrNull, isA<InterruptedFailure>());
+      expect(replay.errorOrNull!.code, 'unsafe_idempotency_interrupted');
+    });
+
+    test(
+      'a throwing encode under safe releases the lease for a retry',
+      () async {
+        final store = ZfaIdempotencyStore(
+          storage: storage,
+          ownerId: 'worker-1',
+        );
+
+        final outcome = await store.executeOnce<int>(
+          requestId: 'encode-safe',
+          context: context(),
+          replayPolicy: ZfaReplayPolicy.safe,
+          encode: (_) => throw StateError('encode exploded'),
+          decode: (w) => w['v']! as int,
+          action: (_) async => const Result<int, AppFailure>.ok(1),
+        );
+
+        expect(outcome.errorOrNull!.code, 'idempotency_encode_failed');
+        expect(await storage.load('encode-safe'), isNull);
+
+        final retry = await store.executeOnce<int>(
+          requestId: 'encode-safe',
+          context: context(),
+          replayPolicy: ZfaReplayPolicy.safe,
+          encode: (v) => <String, Object?>{'v': v},
+          decode: (w) => w['v']! as int,
+          action: (_) async => const Result<int, AppFailure>.ok(7),
+        );
+        expect(retry.valueOrNull, 7);
+      },
+    );
+
+    test('a throwing commit is a typed StorageFailure and keeps the unsafe crash fence', () async {
+      final inner = InMemoryIdempotencyStorage();
+      final store = ZfaIdempotencyStore(
+        storage: _ThrowingCommitStorage(inner),
+        ownerId: 'worker-1',
+      );
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'commit-throws',
+        context: context(),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.ok(1),
+      );
+
+      expect(outcome.isErr, isTrue);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'idempotency_commit_failed');
+      expect(failure.isRetryable, isFalse);
+      expect(failure.message, contains('commit exploded'));
+      final fence = await inner.load('commit-throws');
+      expect(fence, isNotNull);
+      expect(fence!.status, ZfaIdempotencyStatus.inFlight);
+    });
+
+    test('a throwing commit under safe releases the lease', () async {
+      final inner = InMemoryIdempotencyStorage();
+      final store = ZfaIdempotencyStore(
+        storage: _ThrowingCommitStorage(inner),
+        ownerId: 'worker-1',
+      );
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'commit-safe',
+        context: context(),
+        replayPolicy: ZfaReplayPolicy.safe,
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.ok(1),
+      );
+
+      expect(outcome.errorOrNull!.code, 'idempotency_commit_failed');
+      expect(await inner.load('commit-safe'), isNull);
+    });
+
+    test('a throwing commit while caching a terminal failure is reported as a commit failure', () async {
+      final inner = InMemoryIdempotencyStorage();
+      final store = ZfaIdempotencyStore(
+        storage: _ThrowingCommitStorage(inner),
+        ownerId: 'worker-1',
+      );
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'commit-failure-throws',
+        context: context(),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            message: 'denied',
+            isRetryable: false,
+          ),
+        ),
+      );
+
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'idempotency_commit_failed');
+      expect(failure.message, contains('while commit'));
+    });
   });
 
   group('ZfaIdempotencyStore wire guards & failure codec', () {
@@ -902,6 +1042,31 @@ void main() {
       expect(outcome.errorOrNull!.code, 'corrupt_idempotency_value');
       expect(outcome.errorOrNull!.isRetryable, isFalse);
       expect(outcome.errorOrNull!.message, contains('bad schema'));
+    });
+
+    test('a throwing decodeFailure fails closed as StorageFailure', () async {
+      final store = await committedStore('req', <String, Object?>{
+        'ok': false,
+        'failure': PolicyDeniedFailure.fromTrusted(
+          message: 'geo blocked',
+          isRetryable: false,
+        ).toWire(),
+      });
+
+      final outcome = await store.executeOnce<String>(
+        requestId: 'req',
+        context: context(),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as String,
+        decodeFailure: (_) => throw StateError('decodeFailure exploded'),
+        action: (_) async => const Result<String, AppFailure>.ok('never'),
+      );
+
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'corrupt_idempotency_failure');
+      expect(failure.isRetryable, isFalse);
+      expect(failure.message, contains('decodeFailure exploded'));
     });
 
     final roundTripCases = <String, AppFailure>{
@@ -1157,4 +1322,44 @@ final class _ContendingStorage implements ZfaIdempotencyStorage {
 
   @override
   Future<int> compactExpired({required int beforeMillis}) async => 0;
+}
+
+/// Delegates to [inner] but fails every commit: the storage half of the
+/// `executeOnce` boundary.
+final class _ThrowingCommitStorage implements ZfaIdempotencyStorage {
+  _ThrowingCommitStorage(this.inner);
+
+  final ZfaIdempotencyStorage inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) => inner.load(requestId);
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => inner.tryAcquire(record, nowMillis: nowMillis);
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) async =>
+      throw StateError('commit exploded');
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      inner.release(requestId, ownerId: ownerId);
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      inner.compactExpired(beforeMillis: beforeMillis);
 }

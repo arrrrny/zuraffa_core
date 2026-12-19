@@ -218,9 +218,11 @@ final class ZfaIdempotencyStore {
   /// - Replays cached outputs or cached terminal (`isRetryable == false`)
   ///   failures without re-running [action].
   /// - Releases the lease when [action] returns a retryable failure
-  ///   (`isRetryable == true`), or throws under [ZfaReplayPolicy.safe].
-  /// - Permanently crash-fences [ZfaReplayPolicy.unsafe] operations that throw
-  ///   or exceed their lease, returning [InterruptedFailure] on replay.
+  ///   (`isRetryable == true`).
+  /// - Normalizes a throw from [action], [encode] or the storage commit onto
+  ///   the [Result] channel: under [ZfaReplayPolicy.safe] the lease is
+  ///   released, while an [ZfaReplayPolicy.unsafe] record stays crash-fenced
+  ///   and is replayed as [InterruptedFailure].
   Future<Result<T, AppFailure>> executeOnce<T>({
     required String requestId,
     required ZfaContext context,
@@ -293,16 +295,32 @@ final class ZfaIdempotencyStore {
       );
     }
 
+    final Result<T, AppFailure> outcome;
     try {
-      final outcome = await action(context);
-      final completedAtMillis = context.clock.nowMillis;
+      outcome = await action(context);
+    } on Object catch (error, stackTrace) {
+      // A raw throw from the action is a failure of the operation, normalized
+      // onto the Result channel: never rethrown across it.
+      return _abandonAcquired<T>(
+        requestId: requestId,
+        replayPolicy: replayPolicy,
+        failure: AppFailure.from(error, stackTrace),
+      );
+    }
 
+    final completedAtMillis = context.clock.nowMillis;
+    // The codec and the storage are boundaries too: a throw from either is a
+    // storage failure of this request, not an exception for the caller.
+    var stage = 'encode';
+    try {
       if (outcome.isOk) {
         final value = outcome.valueOrNull as T;
+        final encoded = encode(value);
+        stage = 'commit';
         await storage.commit(
           candidate.copyWith(
             status: ZfaIdempotencyStatus.committed,
-            wireOutput: <String, Object?>{'ok': true, 'value': encode(value)},
+            wireOutput: <String, Object?>{'ok': true, 'value': encoded},
             completedAtMillis: completedAtMillis,
           ),
         );
@@ -315,6 +333,7 @@ final class ZfaIdempotencyStore {
         return Result<T, AppFailure>.err(failure);
       }
 
+      stage = 'commit';
       await storage.commit(
         candidate.copyWith(
           status: ZfaIdempotencyStatus.committed,
@@ -326,12 +345,34 @@ final class ZfaIdempotencyStore {
         ),
       );
       return Result<T, AppFailure>.err(failure);
-    } on Object catch (error, stackTrace) {
-      if (replayPolicy == ZfaReplayPolicy.safe) {
-        await storage.release(requestId, ownerId: ownerId);
-      }
-      Error.throwWithStackTrace(error, stackTrace);
+    } on Object catch (error) {
+      return _abandonAcquired<T>(
+        requestId: requestId,
+        replayPolicy: replayPolicy,
+        failure: StorageFailure.fromTrusted(
+          message:
+              'Idempotent operation "$requestId" threw while $stage: $error',
+          isRetryable: false,
+          code: 'idempotency_${stage}_failed',
+        ),
+      );
     }
+  }
+
+  /// Releases a [ZfaReplayPolicy.safe] lease and answers [failure].
+  ///
+  /// An [ZfaReplayPolicy.unsafe] record is deliberately left `inFlight`: it is
+  /// the permanent crash fence of a non-idempotent side effect, replayed as
+  /// [InterruptedFailure] rather than silently re-run.
+  Future<Result<T, AppFailure>> _abandonAcquired<T>({
+    required String requestId,
+    required ZfaReplayPolicy replayPolicy,
+    required AppFailure failure,
+  }) async {
+    if (replayPolicy == ZfaReplayPolicy.safe) {
+      await storage.release(requestId, ownerId: ownerId);
+    }
+    return Result<T, AppFailure>.err(failure);
   }
 
   /// Extends the active lease held by [ownerId] for [requestId].
@@ -415,7 +456,21 @@ final class ZfaIdempotencyStore {
     }
 
     if (decodeFailure != null) {
-      return Result<T, AppFailure>.err(decodeFailure(rawFailure));
+      // The caller's failure decoder is a boundary too: a throw from it is a
+      // corrupt record, failing closed on the Result channel.
+      try {
+        return Result<T, AppFailure>.err(decodeFailure(rawFailure));
+      } on Object catch (error) {
+        return Result<T, AppFailure>.err(
+          StorageFailure.fromTrusted(
+            message:
+                'Committed idempotency record "${record.requestId}" holds a '
+                'failure its decoder rejected: $error',
+            isRetryable: false,
+            code: 'corrupt_idempotency_failure',
+          ),
+        );
+      }
     }
 
     // The one wire codec for AppFailure is the generated boundary decoder.

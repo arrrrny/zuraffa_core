@@ -14,9 +14,13 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
   /// bounded/concurrent sweep and drives [resumeOne] through `ZfaPool`, so the
   /// kernel exposes the per-task entry point only.
   Future<List<ZfaTaskResumeOutcome>> _resumeAll(ZfaContext context) async {
-    if (_pauseForOffline(() async {
-      await resumeAll(context);
-    })) {
+    if (_pauseForOffline(
+      key: _PausedSweep.all,
+      context: context,
+      flush: () async {
+        await resumeAll(context);
+      },
+    )) {
       return const <ZfaTaskResumeOutcome>[];
     }
     // Fail fast on a misconfigured runner: an empty store would otherwise
@@ -53,9 +57,13 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
     ZfaContext context, {
     ZfaPool? pool,
   }) async {
-    if (_pauseForOffline(() async {
-      await resumeDue(context, pool: pool);
-    })) {
+    if (_pauseForOffline(
+      key: _PausedSweep.due,
+      context: context,
+      flush: () async {
+        await resumeDue(context, pool: pool);
+      },
+    )) {
       return const <ZfaTaskResumeOutcome>[];
     }
     _requireRegistry();
@@ -178,13 +186,13 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
   ) {
     final lastIndex = task.phases.length - 1;
     if (lastIndex < 0) {
-      return Result<O, AppFailure>.ok(task.decodeFinalOutput(initialWire));
+      return _decodeFinalOutput(task, initialWire);
     }
     final last = byIndex[lastIndex];
     if (last != null &&
         last.status == ZfaCheckpointStatus.committed &&
         last.wireOutput != null) {
-      return Result<O, AppFailure>.ok(task.decodeFinalOutput(last.wireOutput!));
+      return _decodeFinalOutput(task, last.wireOutput!);
     }
     return Result<O, AppFailure>.err(
       StorageFailure.fromTrusted(
@@ -195,6 +203,29 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
             'checkpoint (phase $lastIndex) is missing or uncommitted.',
       ),
     );
+  }
+
+  /// The task's final output decoded from [wire].
+  ///
+  /// The caller's output codec is a boundary: a payload it rejects is a
+  /// corrupt task record, which fails closed as an [AppFailure] rather than
+  /// escaping as a raw exception across the `Result`.
+  Result<O, AppFailure> _decodeFinalOutput<I, O>(
+    ZfaTask<I, O> task,
+    Map<String, Object?> wire,
+  ) {
+    try {
+      return Result<O, AppFailure>.ok(task.decodeFinalOutput(wire));
+    } on Object catch (error) {
+      return Result<O, AppFailure>.err(
+        StorageFailure.fromTrusted(
+          message:
+              'Task "${task.taskId}" final output could not be decoded: $error',
+          isRetryable: false,
+          code: 'corrupt_task_output',
+        ),
+      );
+    }
   }
 
   /// The highest phase index whose compensation has NOT succeeded yet, or `-1`.
