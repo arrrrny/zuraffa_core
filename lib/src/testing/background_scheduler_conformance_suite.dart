@@ -359,33 +359,29 @@ final class ZfaBackgroundSchedulerConformanceSuite {
   }
 
   void _expectOk<T>(Result<T, AppFailure> result, String what) {
-    switch (result) {
-      case Ok<T, AppFailure>():
-        return;
-      case Err<T, AppFailure>(:final failure):
-        harness.fail('$what answered Err($failure)');
-    }
+    harness.expectTrue(
+      result.isOk,
+      reason: '$what answered Err(${result.errorOrNull})',
+    );
   }
 
   AppFailure _expectErr<T>(Result<T, AppFailure> result, String what) {
-    switch (result) {
-      case Ok<T, AppFailure>(:final value):
-        harness.fail('$what answered Ok($value); expected Err');
-      case Err<T, AppFailure>(:final failure):
-        return failure;
-    }
+    harness.expectTrue(
+      result.isErr,
+      reason: '$what answered Ok(${result.valueOrNull})',
+    );
+    return result.errorOrNull!;
   }
 
   List<ZfaBackgroundSchedule> _listed(
     Result<List<ZfaBackgroundSchedule>, AppFailure> result,
     String what,
   ) {
-    switch (result) {
-      case Ok<List<ZfaBackgroundSchedule>, AppFailure>(:final value):
-        return value;
-      case Err<List<ZfaBackgroundSchedule>, AppFailure>(:final failure):
-        harness.fail('$what answered Err($failure)');
-    }
+    harness.expectTrue(
+      result.isOk,
+      reason: '$what answered Err(${result.errorOrNull})',
+    );
+    return result.valueOrNull!;
   }
 
   void _expectCancelled<T>(Result<T, AppFailure> result, String what) {
