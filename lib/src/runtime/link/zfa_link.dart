@@ -63,7 +63,10 @@ abstract interface class ZfaLink<T> {
 abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
   _ZfaLinkBase(this._decoder, {this._backpressure}) {
     _controller = StreamController<ZorphyPatch<T>>(
-      onPause: () => _paused = Completer<void>(),
+      // Reuse a gate that is still pending: replacing it orphans a send
+      // parked on the old completer, because only the current one is
+      // completed by `onResume`.
+      onPause: () => _paused ??= Completer<void>(),
       onResume: () {
         _paused?.complete();
         _paused = null;
@@ -147,7 +150,22 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
       } else {
         decoded = wire;
       }
-      _controller.add(_decoder((decoded as Map).cast<String, Object?>()));
+      if (decoded is! Map<String, Object?>) {
+        _controller.addError(
+          AppFailure.boundaryViolation(
+            message: 'incoming frame is not a JSON object with string keys',
+            violations: <FieldViolation>[
+              FieldViolation(
+                path: '',
+                expected: 'object',
+                actual: decoded.runtimeType.toString(),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      _controller.add(_decoder(decoded));
     } on Object catch (error, stackTrace) {
       if (_closed) return;
       _controller.addError(AppFailure.from(error, stackTrace));
@@ -214,30 +232,37 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
   }) : _socket = socket,
        super(decoder, backpressure: backpressure) {
     final buffer = <int>[];
+    // The first unconsumed byte: everything before it was already handed to
+    // `receive`. Trimming the consumed prefix once per chunk (instead of once
+    // per frame) keeps a dense chunk linear instead of quadratic.
+    var start = 0;
     _subscription = socket.listen(
       (List<int> chunk) {
         buffer.addAll(chunk);
-        var newline = buffer.indexOf(10);
+        var newline = buffer.indexOf(10, start);
         while (newline >= 0) {
-          final line = buffer.sublist(0, newline);
-          buffer.removeRange(0, newline + 1);
+          // Enforce the frame cap BEFORE decoding: a single multi-MB
+          // newline-terminated frame must be rejected, not decoded.
+          if (newline - start > _maxFrameBytes) {
+            _failFrameTooLarge(buffer);
+            return;
+          }
+          final line = buffer.sublist(start, newline);
+          start = newline + 1;
           // Hand the raw line bytes to the guarded `receive`, which decodes
           // UTF-8 inside its try/catch so a malformed frame surfaces as an
           // `AppFailure` rather than throwing from this listener.
           receive(line);
-          newline = buffer.indexOf(10);
+          newline = buffer.indexOf(10, start);
+        }
+        if (start > 0) {
+          buffer.removeRange(0, start);
+          start = 0;
         }
         // A peer that never sends a newline would grow `buffer` without bound;
         // cap the reassembly buffer and tear the link down instead.
         if (buffer.length > _maxFrameBytes) {
-          buffer.clear();
-          _controller.addError(
-            AppFailure.from(
-              StateError('incoming frame exceeds $_maxFrameBytes bytes'),
-              StackTrace.current,
-            ),
-          );
-          unawaited(close());
+          _failFrameTooLarge(buffer);
         }
       },
       // A socket error is a transport failure: surface it as the typed
@@ -259,6 +284,10 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
   /// The largest reassembly buffer a single newline-delimited frame may reach
   /// before the link is torn down (1 MiB).
   static const int _maxFrameBytes = 1 << 20;
+
+  /// How long [_dispose] waits for the write chain to drain before it gives
+  /// up and destroys the socket.
+  static const Duration _writeDrainTimeout = Duration(seconds: 5);
 
   final Socket _socket;
   late final StreamSubscription<List<int>> _subscription;
@@ -282,6 +311,19 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
     return write;
   }
 
+  /// Drops the oversized bytes and tears the link down with the typed
+  /// failure on `patches`.
+  void _failFrameTooLarge(List<int> buffer) {
+    buffer.clear();
+    _controller.addError(
+      AppFailure.from(
+        StateError('incoming frame exceeds $_maxFrameBytes bytes'),
+        StackTrace.current,
+      ),
+    );
+    unawaited(close());
+  }
+
   @override
   Future<void> _dispose() async {
     await _subscription.cancel();
@@ -289,8 +331,14 @@ final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
     // queued behind an in-flight flush would otherwise run after `destroy()`
     // and fail, where the close contract promises a no-op. The chain swallows
     // write errors (their send callers already received them), so awaiting it
-    // cannot throw here.
-    await _writeChain;
+    // cannot throw here. The drain is bounded: a peer that stopped reading
+    // blocks `flush()` forever, and `close()` must still complete.
+    try {
+      await _writeChain.timeout(_writeDrainTimeout);
+    } on TimeoutException {
+      // The peer is not reading; destroying the socket below releases the
+      // blocked flush.
+    }
     _socket.destroy();
   }
 }

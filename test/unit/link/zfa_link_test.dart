@@ -56,6 +56,9 @@ final class _FakeSocket extends Stream<Uint8List> implements Socket {
   /// Emits a transport error, as a reset peer connection would.
   void fail(Object error) => _incoming.addError(error);
 
+  /// Emits one transport chunk, exactly as one socket read would deliver it.
+  void emit(List<int> chunk) => _incoming.add(Uint8List.fromList(chunk));
+
   @override
   StreamSubscription<Uint8List> listen(
     void Function(Uint8List event)? onData, {
@@ -173,6 +176,38 @@ void main() {
       await send.timeout(Duration(seconds: 5));
       await link.close();
     });
+
+    // Characterization, not a red-first regression: Dart delivers onPause and
+    // onResume strictly alternately (a repeated pause() only bumps the pause
+    // count), so this passes on the pre-fix code too. It pins the gate
+    // lifecycle around a parked send; the `_paused ??=` guard itself is
+    // defensive and has no distinguishing test.
+    test(
+      'an interleaved pause/resume cycle keeps a parked send live',
+      () async {
+        final link = InMemoryZfaLink<Product>(_decodeProduct);
+        final received = <ZorphyPatch<Product>>[];
+        final subscription = link.patches.listen(received.add);
+        await Future<void>.delayed(Duration.zero);
+
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
+        final send = link.send(_patch('a', 1));
+        await Future<void>.delayed(Duration.zero);
+
+        // Resume and pause again before the parked send wakes: the second pause
+        // must never replace the gate that send is parked on.
+        subscription.resume();
+        subscription.pause();
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
+
+        await send.timeout(const Duration(seconds: 5));
+        expect(received, hasLength(1));
+        await subscription.cancel();
+        await link.close();
+      },
+    );
   });
 
   group('IsolateZfaLink', () {
@@ -272,6 +307,67 @@ void main() {
       expect(received, <Map<String, Object?>>[_wire('a', 1)]);
       await link.close();
     });
+
+    test(
+      'surfaces a non-object port frame as a BoundaryViolationFailure',
+      () async {
+        final incoming = ReceivePort();
+        final link = IsolateZfaLink<Product>(
+          outgoing: incoming.sendPort,
+          incoming: incoming,
+          decoder: _decodeProduct,
+        );
+        final errors = <Object>[];
+        final failed = Completer<void>();
+        link.patches.listen(
+          (_) {},
+          onError: (Object error) {
+            errors.add(error);
+            if (!failed.isCompleted) failed.complete();
+          },
+        );
+
+        incoming.sendPort.send(42);
+
+        await failed.future.timeout(Duration(seconds: 5));
+        final failure = errors.single as BoundaryViolationFailure;
+        expect(failure.violations, hasLength(1));
+        expect(failure.violations.single.path, '');
+        expect(failure.violations.single.expected, 'object');
+        expect(failure.violations.single.actual, 'int');
+        await link.close();
+        incoming.close();
+      },
+    );
+
+    test('surfaces a port frame with non-string keys as a '
+        'BoundaryViolationFailure', () async {
+      final incoming = ReceivePort();
+      final link = IsolateZfaLink<Product>(
+        outgoing: incoming.sendPort,
+        incoming: incoming,
+        decoder: _decodeProduct,
+      );
+      final errors = <Object>[];
+      final failed = Completer<void>();
+      link.patches.listen(
+        (_) {},
+        onError: (Object error) {
+          errors.add(error);
+          if (!failed.isCompleted) failed.complete();
+        },
+      );
+
+      incoming.sendPort.send(<int, String>{1: 'not a wire map'});
+
+      await failed.future.timeout(Duration(seconds: 5));
+      final failure = errors.single as BoundaryViolationFailure;
+      expect(failure.violations, hasLength(1));
+      expect(failure.violations.single.expected, 'object');
+      expect(failure.violations.single.actual, contains('Map'));
+      await link.close();
+      incoming.close();
+    });
   });
 
   group('SocketZfaLink', () {
@@ -311,30 +407,33 @@ void main() {
       await server.close();
     });
 
-    test('surfaces a malformed frame as a typed AppFailure', () async {
-      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final client = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        server.port,
-      );
-      final accepted = await server.first;
-      final receiver = SocketZfaLink<Product>(
-        socket: accepted,
-        decoder: _decodeProduct,
-      );
-      final failure = Completer<Object>();
-      receiver.patches.listen((_) {}, onError: failure.complete);
+    test(
+      'surfaces a non-object JSON frame as a BoundaryViolationFailure',
+      () async {
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final client = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        final accepted = await server.first;
+        final receiver = SocketZfaLink<Product>(
+          socket: accepted,
+          decoder: _decodeProduct,
+        );
+        final failure = Completer<Object>();
+        receiver.patches.listen((_) {}, onError: failure.complete);
 
-      client.write('[1,2,3]\n');
-      await client.flush();
+        client.write('[1,2,3]\n');
+        await client.flush();
 
-      final error = await failure.future.timeout(Duration(seconds: 5));
-      expect(error, isA<AppFailure>());
-      await client.close();
-      await receiver.close();
-      await accepted.close();
-      await server.close();
-    });
+        final error = await failure.future.timeout(Duration(seconds: 5));
+        expect(error, isA<BoundaryViolationFailure>());
+        await client.close();
+        await receiver.close();
+        await accepted.close();
+        await server.close();
+      },
+    );
 
     test('surfaces invalid UTF-8 as a typed AppFailure', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -549,6 +648,143 @@ void main() {
         socket.destroy();
       },
     );
+
+    test(
+      'rejects a newline-terminated frame over the size bound before decoding',
+      () async {
+        final socket = _FakeSocket();
+        var decoded = 0;
+        final link = SocketZfaLink<Product>(
+          socket: socket,
+          decoder: (wire) {
+            decoded++;
+            return _decodeProduct(wire);
+          },
+        );
+        final patches = <ZorphyPatch<Product>>[];
+        final failure = Completer<Object>();
+        final done = Completer<void>();
+        link.patches.listen(
+          patches.add,
+          onError: failure.complete,
+          onDone: () => done.complete(),
+        );
+
+        // One valid JSON frame larger than the 1 MiB reassembly bound, its
+        // newline in the SAME chunk: the cap is judged per frame, so it must
+        // be enforced before the frame is decoded.
+        final oversized = utf8.encode(
+          '${jsonEncode(_wire('A' * (1 << 20), 1.0))}\n',
+        );
+        socket.emit(oversized);
+
+        final error = await failure.future.timeout(const Duration(seconds: 5));
+        expect(error, isA<AppFailure>());
+        expect((error as AppFailure).message, contains('exceeds'));
+        expect(decoded, 0, reason: 'the cap is enforced before decoding');
+        expect(patches, isEmpty);
+        await done.future.timeout(const Duration(seconds: 5));
+        // The link already destroyed it; the second call is a no-op and tells
+        // the analyzer this Socket is not leaked.
+        socket.destroy();
+      },
+    );
+
+    test('streams a dense multi-frame chunk in order', () async {
+      final socket = _FakeSocket();
+      final link = SocketZfaLink<Product>(
+        socket: socket,
+        decoder: _decodeProduct,
+      );
+      // More than the 1 MiB reassembly cap in ONE chunk: the consumed prefix
+      // must be trimmed once at the end, or the cap check trips on bytes that
+      // were already delivered.
+      const count = 40000;
+      final received = <Map<String, Object?>>[];
+      final errors = <Object>[];
+      final done = Completer<void>();
+      link.patches.listen(
+        (patch) {
+          received.add(patch.toWire());
+          if (received.length >= count && !done.isCompleted) done.complete();
+        },
+        onError: errors.add,
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+      );
+
+      final frames = <String>[
+        for (var i = 0; i < count; i++) jsonEncode(_wire('n$i', i.toDouble())),
+      ];
+      socket.emit(utf8.encode('${frames.join('\n')}\n'));
+
+      await done.future.timeout(const Duration(seconds: 10));
+      // A teardown triggered by this chunk cancels the subscription, which
+      // discards its own queued error event: the observable is the destroyed
+      // socket, judged after the teardown's microtasks have run.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(errors, isEmpty);
+      expect(
+        socket.destroyed,
+        isFalse,
+        reason: 'a chunk of complete frames must never trip the frame cap',
+      );
+      expect(received, hasLength(count));
+      expect(received.first, _wire('n0', 0));
+      expect(received[1], _wire('n1', 1));
+      expect(received.last, _wire('n${count - 1}', (count - 1).toDouble()));
+      await link.close();
+      // The link already destroyed it; the second call is a no-op and tells
+      // the analyzer this Socket is not leaked.
+      socket.destroy();
+    });
+
+    test(
+      'close completes within the drain timeout when the peer stops reading',
+      () async {
+        final socket = _SlowFlushSocket();
+        final link = SocketZfaLink<Product>(
+          socket: socket,
+          decoder: _decodeProduct,
+        );
+
+        // The peer stopped reading: this flush never completes on its own.
+        final send = link.send(_patch('a', 1));
+        await Future<void>.delayed(Duration.zero);
+
+        await link.close().timeout(const Duration(seconds: 15));
+
+        // Release the flush so the parked send settles instead of leaking.
+        socket.release.complete();
+        await send.timeout(const Duration(seconds: 5));
+        await socket.close();
+      },
+    );
+
+    test(
+      'close drains an in-flight write before destroying the socket',
+      () async {
+        final socket = _DestroyAwareSocket();
+        final link = SocketZfaLink<Product>(
+          socket: socket,
+          decoder: _decodeProduct,
+        );
+        final send = link.send(_patch('a', 1));
+        await Future<void>.delayed(Duration.zero);
+
+        // The flush is slow but alive: close must wait for it (well inside the
+        // drain bound) instead of destroying the socket under a live write.
+        final closing = link.close();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        socket.release.complete();
+
+        await closing.timeout(const Duration(seconds: 5));
+        await send.timeout(const Duration(seconds: 5));
+        expect(socket.written, hasLength(1));
+        await socket.close();
+      },
+    );
   });
 
   group('ZfaLink backpressure policy', () {
@@ -720,6 +956,62 @@ final class _ErroringSocket implements Socket {
   Future<void> close() async {
     if (!_incoming.isClosed) await _incoming.close();
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A socket whose flush completes on [release], or fails the moment the
+/// socket is destroyed first: an in-flight write the link must drain before
+/// it destroys the transport.
+final class _DestroyAwareSocket implements Socket {
+  final List<List<int>> written = <List<int>>[];
+  final Completer<void> release = Completer<void>();
+  final Completer<void> _destroyed = Completer<void>();
+
+  @override
+  void add(List<int> data) => written.add(data);
+
+  @override
+  Future<void> flush() {
+    final flushed = Completer<void>();
+    unawaited(
+      release.future.then((_) {
+        if (!flushed.isCompleted) flushed.complete();
+      }),
+    );
+    unawaited(
+      _destroyed.future.then((_) {
+        if (!flushed.isCompleted) {
+          flushed.completeError(
+            StateError('destroyed before the flush drained'),
+          );
+        }
+      }),
+    );
+    return flushed.future;
+  }
+
+  @override
+  void destroy() {
+    if (!_destroyed.isCompleted) _destroyed.complete();
+  }
+
+  @override
+  StreamSubscription<Uint8List> listen(
+    void Function(Uint8List)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => StreamController<Uint8List>().stream.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  Future<void> close() async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
