@@ -69,7 +69,8 @@ The first post-implementation local-adapter run exposed two fixture issues: the 
 - A `ZFA_BIN` wrapper that uses `dart run /tmp/zfa-dev51-compat…/bin/zfa.dart` resolves through the consumer's dependency graph and is not equivalent to the workflow's global activation. It produced 79 findings on both the branch and detached base `eba0b46`; logs `/tmp/core-469-final-full.log` and `/tmp/core-469-base-proof.log`. Do not use that wrapper as proof compatibility evidence.
 - The valid workflow-equivalent check is global `dart pub global activate zuraffa_codegen 8.0.0-dev.51` with `ZFA_BIN` unset. `dart test -j 1 test/release/proof_check_gate_test.dart` then passed **13/13**, log `/tmp/core-469-proof-global-dev51-recheck.log`; direct dev.51 proof reported zero diagnostics in `/tmp/core-469-proof-dev51-direct.json`.
 - Final full suite with that exact global activation and `ZFA_BIN` unset: `dart test -j 2` → **3,562 tests passed**, exit 0; log `/tmp/core-469-final-full-global-dev51.log`. Global dev.52 was restored immediately afterward.
-- Global dev.52 finding drift remains tracked by `arrrrny/zuraffa_codegen#1261`. `.zfa/proof_allowlist.json` is unchanged; restore global dev.52 after the pinned suite finishes.
+- Global dev.52 finding drift remains tracked by `arrrrny/zuraffa_codegen#1261`. `.zfa/proof_allowlist.json` is unchanged; global dev.52 was restored after the pinned suite finished.
+- Committed branch audit at `97fe5b7`: `zfa tdd verify --branch --base origin/master --no-tasks` → **PASS (0/0 lib file(s) test-first)** because this change has no `lib/` behavior changes; log `/tmp/core-469-tdd-verify.log`. CI/workflow behavior has separate RED/GREEN adapter and workflow contracts recorded above.
 - `dart analyze --fatal-infos` — no issues.
 - `dart format --output=none --set-exit-if-changed .` — clean before the final documentation edits; final-tree check pending.
 - `dart pub get --enforce-lockfile` — passed for root and example.

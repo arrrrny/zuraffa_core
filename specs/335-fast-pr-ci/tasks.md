@@ -125,7 +125,7 @@
 - [x] T031 Run focused release tests and the full `dart test -j 2` suite; investigate every new failure before claiming completion.
 - [x] T032 Run the real single-pass coverage gate and feasible changed-scope fixture; record full-sweep coverage/certification not run.
 - [x] T033 Update `specs/335-fast-pr-ci/tdd/test-list.md`, `tdd/cycle-log.md`, and `tdd/verification.md` with actual evidence only.
-- [ ] T034 Commit the integrated change, run `zfa tdd verify --branch`, and record its verdict or an explicit test-after waiver/capability limitation.
+- [x] T034 Commit the integrated change, run `zfa tdd verify --branch`, and record its verdict or an explicit test-after waiver/capability limitation.
 - [ ] T035 Open the core #469 PR and let the pool complete review, fixes, and merge; do not merge manually.
 - [ ] T036 Publish only from clean merged checkouts on MacbookBro-i9 in dependency order; verify registry versions and tags.
 

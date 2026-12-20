@@ -17,6 +17,6 @@ Engine: raw Dart red-green-refactor. The merge gate is `zfa tdd verify --branch`
 | CI-009 | Scope selection handles a changed source, no-scope diff, and invalid base through the real shared gate | AC-9 | example | DONE | `test/release/mutation_gate_test.dart` |
 | CI-010 | Local and hosted behavior stay in parity through executable adapter and workflow contracts | AC-10 | example | DONE | `test/release/fast_pr_ci_test.dart` |
 | CI-011 | Full existing suite (3,562), strict coverage (7,056/7,056), static gates, and workflow-pinned global dev.51 proof compatibility (13/13) remain green | AC-11 | example | DONE | `test/release/proof_check_gate_test.dart` |
-| CI-012 | Committed changes pass the available branch TDD auditor or carry an explicit honest limitation/waiver | AC-12 | example | PENDING | `test/release/fast_pr_ci_test.dart` |
+| CI-012 | Committed branch `97fe5b7` passes `zfa tdd verify --branch --base origin/master --no-tasks` with 0/0 lib behavior files | AC-12 | example | DONE | `test/release/fast_pr_ci_test.dart` |
 
-Cycle log: `tdd/cycle-log.md` records each actual RED command, observed failure, minimal GREEN change, and GREEN command/result. No behavior is marked DONE from inspection alone. CI-012 remains PENDING until the committed branch audit has run; fleet consumer rollout is outside this core PR and remains a separate release gate.
+Cycle log: `tdd/cycle-log.md` records each actual RED command, observed failure, minimal GREEN change, and GREEN command/result. No behavior is marked DONE from inspection alone. The committed branch audit passed at `97fe5b7`; fleet consumer rollout is outside this core PR and remains a separate release gate.
