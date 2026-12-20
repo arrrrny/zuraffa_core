@@ -35,11 +35,13 @@ void main() {
     return result.stdout.toString().trim();
   }
 
-  (int, String) gate(List<String> args) {
-    final result = Process.runSync('bash', [
-      gateScript,
-      ...args,
-    ], workingDirectory: repo.path);
+  (int, String) gate(List<String> args, {Map<String, String>? environment}) {
+    final result = Process.runSync(
+      'bash',
+      [gateScript, ...args],
+      workingDirectory: repo.path,
+      environment: environment,
+    );
     return (result.exitCode, '${result.stdout}\n${result.stderr}'.trim());
   }
 
@@ -386,6 +388,229 @@ void main() {
       ]);
       expect(code, 0, reason: out);
       expect(out, contains('pass — 100% of 1 mutants killed'));
+    });
+  });
+
+  group('full certification shard aggregation', () {
+    void writeShard(String name, String head, List<String> files) {
+      write('$name/mutation-test.xunit.xml', _xunit('all-killed'));
+      write('$name/mutation-shard-files', '${files.join('\n')}\n');
+      write('$name/mutation-run.head', '$head\n');
+    }
+
+    (int, String) aggregate(Directory root, String head) {
+      final result = Process.runSync('dart', [
+        'run',
+        'zuraffa_mutation_gate:zmutation_gate',
+        '--root',
+        root.path,
+        '--config',
+        'mutation-scope.xml',
+        '--aggregate-shards',
+        'shard-reports',
+        '--shards',
+        '3',
+        '--expect-head',
+        head,
+        '--allow-zero-mutants',
+        '--zero-mutant-evidence',
+        'shard-reports/mutation-shard-0/mutation-test-report.html',
+      ], workingDirectory: Directory.current.path);
+      return (result.exitCode, '${result.stdout}\n${result.stderr}'.trim());
+    }
+
+    test(
+      'a missing non-empty shard fails while empty shards may be absent',
+      () {
+        setUpRepo(mode: 'all-killed');
+        final head = gitRun(['rev-parse', 'HEAD']);
+        writeShard('shard-reports/mutation-shard-0', head, ['lib/a.dart']);
+        writeShard('shard-reports/mutation-shard-1', head, ['lib/b.dart']);
+        write(
+          'shard-reports/mutation-shard-0/mutation-test-report.html',
+          '<table><tr><td class="FileLink"><a href="x">lib/a.dart</a>3 / 3</td></tr></table>\n',
+        );
+
+        final (completeCode, completeOut) = aggregate(repo, head);
+        expect(completeCode, 0, reason: completeOut);
+
+        Directory(path('shard-reports/mutation-shard-1'))
+            .deleteSync(recursive: true);
+        final (missingCode, missingOut) = aggregate(repo, head);
+        expect(missingCode, 1, reason: missingOut);
+        expect(missingOut, contains('no shard swept lib/b.dart'));
+      },
+    );
+  });
+
+  group('changed-only sweep mode', () {
+    List<String> sweepArgs() => [
+      '--changed-only',
+      '--base',
+      'HEAD~1',
+      '--head',
+      'HEAD',
+      '--run',
+      'mutation-scope.xml',
+      '--out',
+      'mutation-out/pr',
+      '--engine-arg=--select-tests=imports',
+      '--engine-arg=--fail-fast-tests',
+      '--coverage',
+      'coverage/lcov.info',
+      '--engine-arg=--coverage=coverage/lcov.info',
+      '--engine-arg=--cache=.dart_tool/mutation_cache',
+    ];
+
+    test('sweep mode forwards changed scope and engine arguments without report flags', () {
+      setUpRepo(mode: 'all-killed');
+      final head = gitRun(['rev-parse', 'HEAD']);
+      write('coverage/lcov.info', 'SF:lib/a.dart\nend_of_record\n');
+      write('coverage/lcov.head', '$head\n');
+      write(
+        'fake-bin/dart',
+        '#!/usr/bin/env bash\nprintf \'%s\\n\' "\$@" > "\$CAPTURE_FILE"\n',
+      );
+      Process.runSync('chmod', ['+x', path('fake-bin/dart')]);
+      final capture = path('captured-args.txt');
+
+      final (code, out) = gate(
+        sweepArgs(),
+        environment: {
+          'PATH': '${path('fake-bin')}:${Platform.environment['PATH']}',
+          'CAPTURE_FILE': capture,
+        },
+      );
+
+      expect(code, 0, reason: out);
+      final args = File(capture).readAsLinesSync();
+      expect(
+        args,
+        containsAll(['run', 'zuraffa_mutation_gate:zmutation_gate']),
+      );
+      expect(
+        args,
+        containsAll(['--changed-only', '--run', 'mutation-scope.xml']),
+      );
+      expect(args, containsAll(['--out', 'mutation-out/pr']));
+      expect(args, contains('--engine-arg=--select-tests=imports'));
+      expect(args, contains('--engine-arg=--fail-fast-tests'));
+      expect(args, isNot(contains('--coverage')));
+      expect(args, contains('--engine-arg=--coverage=coverage/lcov.info'));
+      expect(args, contains('--engine-arg=--cache=.dart_tool/mutation_cache'));
+      expect(args, contains('--require-cover'));
+      expect(args, isNot(contains('--report')));
+      expect(args, isNot(contains('--require-report')));
+      expect(args, isNot(contains('--head-marker')));
+    });
+
+    test('a fresh head marker is required even when coverage is supplied by engine args', () {
+      setUpRepo(mode: 'all-killed');
+      write('coverage/lcov.info', 'SF:lib/a.dart\nend_of_record\n');
+      write('coverage/lcov.head', 'deadbeef\n');
+
+      final (code, out) = gate([
+        '--changed-only',
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--run',
+        'mutation-scope.xml',
+        '--engine-arg=--coverage=coverage/lcov.info',
+        '--list-scope',
+      ]);
+
+      expect(code, isNot(0), reason: out);
+      expect(out, contains('coverage evidence does not match HEAD'));
+    });
+
+    test('stale coverage evidence fails before the engine starts', () {
+      setUpRepo(mode: 'all-killed');
+      write('coverage/lcov.info', 'SF:lib/a.dart\nend_of_record\n');
+      write('coverage/lcov.head', 'deadbeef\n');
+      write('fake-bin/dart', '#!/usr/bin/env bash\ntouch "\$CAPTURE_FILE"\n');
+      Process.runSync('chmod', ['+x', path('fake-bin/dart')]);
+      final capture = path('captured-args.txt');
+
+      final (code, out) = gate(
+        sweepArgs(),
+        environment: {
+          'PATH': '${path('fake-bin')}:${Platform.environment['PATH']}',
+          'CAPTURE_FILE': capture,
+        },
+      );
+
+      expect(code, isNot(0));
+      expect(out, contains('coverage evidence does not match HEAD'));
+      expect(File(capture).existsSync(), isFalse);
+    });
+
+    test('a stale report cannot satisfy a sweep that writes no new report', () {
+      setUpRepo(mode: 'all-killed');
+      final head = gitRun(['rev-parse', 'HEAD']);
+      write('coverage/lcov.info', 'SF:lib/a.dart\nend_of_record\n');
+      write('coverage/lcov.head', '$head\n');
+      write('mutation-out/pr/mutation-test.xunit.xml', _xunit('all-killed'));
+      write(
+        'mutation-out/pr/mutation-test-report.html',
+        '<table><tr><td class="FileLink"><a href="x">lib/a.dart</a>0 / 0</td></tr></table>\n',
+      );
+      write('fake-bin/dart', '#!/usr/bin/env bash\nexit 0\n');
+      Process.runSync('chmod', ['+x', path('fake-bin/dart')]);
+
+      final (code, out) = gate(
+        sweepArgs(),
+        environment: {
+          'PATH': '${path('fake-bin')}:${Platform.environment['PATH']}',
+        },
+      );
+
+      expect(code, isNot(0), reason: out);
+      expect(out, contains('refusing to grade a stale'));
+    });
+
+    test('the real gate lists only the changed scoped source', () {
+      setUpRepo(mode: 'all-killed');
+      final (code, out) = gate([
+        '--changed-only',
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--list-scope',
+      ]);
+      expect(code, 0, reason: out);
+      expect(out, contains('lib/a.dart'));
+      expect(out, isNot(contains('lib/b.dart')));
+    });
+
+    test('a no-scope diff is an explicit skip', () {
+      setUpRepo(mode: 'test-only', writeReport: false);
+      final (code, out) = gate([
+        '--changed-only',
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--list-scope',
+      ]);
+      expect(code, 0, reason: out);
+      expect(out, contains('SKIPPED'));
+    });
+
+    test('an invalid base fails closed in sweep mode', () {
+      setUpRepo(mode: 'all-killed');
+      final (code, out) = gate([
+        '--changed-only',
+        '--base',
+        'no-such-ref',
+        '--head',
+        'HEAD',
+        '--list-scope',
+      ]);
+      expect(code, 2, reason: out);
+      expect(out, contains('git diff'));
     });
   });
 }

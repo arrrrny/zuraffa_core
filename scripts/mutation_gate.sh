@@ -10,7 +10,7 @@
 #
 # Two namespaces, and they are not interchangeable:
 #   * the manifest (`mutation-scope.xml`) speaks the REPORT's namespace —
-#     `mutation_test` writes each file's classname exactly as the manifest
+#     `zuraffa_mutation_test` writes each file's classname exactly as the manifest
 #     spells it, so entries are `lib/...` and are never re-rooted;
 #   * `--lib-path` / `--exclude` speak the DIFF's namespace — repo-relative, the
 #     way git reports a changed path.
@@ -52,11 +52,37 @@ args=()
 have_scope=0
 have_lib=0
 report=""
+sweep=0
+out="mutation-out"
+coverage=""
+TARGET="$(pwd)"
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --base|--head|--weights|--measure-weights|--emit-shard-plan|--out)
+        --base|--head|--weights|--measure-weights|--emit-shard-plan)
             args+=("$1" "$2"); shift 2 ;;
+        --out)
+            out="$2"; args+=(--out "$2"); shift 2 ;;
+        --run)
+            sweep=1; args+=(--run "$2"); have_scope=1; shift 2 ;;
+        --changed-only)
+            sweep=1; args+=(--changed-only); shift ;;
+        --engine-arg)
+            case "$2" in
+                --coverage=*) coverage="${2#*=}" ;;
+            esac
+            args+=(--engine-arg "$2")
+            shift 2
+            ;;
+        --engine-arg=*)
+            case "$1" in
+                --engine-arg=--coverage=*) coverage="${1#--engine-arg=--coverage=}" ;;
+            esac
+            args+=("$1")
+            shift
+            ;;
+        --coverage)
+            coverage="$2"; shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
         --scope)
@@ -101,7 +127,24 @@ for a in "${args[@]}"; do
             --measure-weights|--list-scope) emit=1 ;;
     esac
 done
-if [ "$emit" -eq 0 ]; then
+if [ "$sweep" -eq 1 ] && [ -n "$coverage" ]; then
+    head="$(git -C "$TARGET" rev-parse HEAD)"
+    marker="${coverage%.info}.head"
+    if [ ! -f "$TARGET/$coverage" ] || [ ! -f "$TARGET/$marker" ] || \
+        [ "$(cat "$TARGET/$marker")" != "$head" ]; then
+        echo "mutation_gate: FAIL — coverage evidence does not match HEAD; run scripts/check_coverage.sh first" >&2
+        exit 1
+    fi
+fi
+if [ "$sweep" -eq 1 ] && [ "$emit" -eq 0 ] && [ -d "$TARGET/$out" ]; then
+    for evidence in mutation-test.xunit.xml mutation-test-report.json mutation-test-report.html; do
+        if [ -f "$TARGET/$out/$evidence" ]; then
+            echo "mutation_gate: FAIL — refusing to grade a stale $evidence in $out; remove the previous sweep output first" >&2
+            exit 1
+        fi
+    done
+fi
+if [ "$emit" -eq 0 ] && [ "$sweep" -eq 0 ]; then
     [ -z "$report" ] && report="mutation-out/mutation-test.xunit.xml" && args+=(--report "$report")
     # Completeness is enforced on every sweep: a scoped file the report never
     # mentions is a gap, not an assumption.
@@ -121,9 +164,12 @@ if [ "$emit" -eq 0 ]; then
         exit 1
     fi
 fi
+if [ "$sweep" -eq 1 ]; then
+    args+=(--require-cover --allow-zero-mutants)
+    args+=(--zero-mutant-evidence "$out/mutation-test-report.html")
+fi
 
 # The gate measures the tree the caller is standing in; the package that
 # supplies it lives beside this script.
-TARGET="$(pwd)"
 cd "$REPO_ROOT"
 exec dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"

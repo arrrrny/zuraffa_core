@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-20
 
-**Status**: Draft
+**Status**: Implemented; final verification and pool review pending
 
 **Input**: arrrrny/zuraffa_core issue 469 — cut PR local CI gate time from more than one hour to minutes through single-pass coverage, current CI adapters, accelerated changed-scope mutation, and matching local/GitHub Actions behavior. The user additionally requires the same diff-only PR optimization and GitHub Actions YAML updates across every repository that uses `zuraffa_ci` before the fleet publishes 8.0.0.dev.53.
 
@@ -44,11 +44,11 @@ A contributor changes one scoped source file. Local and hosted PR CI determine t
 
 ### User Story 3 - Full certification remains available after merge (Priority: P1)
 
-A maintainer merges a change or starts a scheduled/release certification. The complete mutation inventory still runs in balanced shards and requires every mutant to be killed; the faster PR path does not weaken that quality bar.
+A maintainer merges a change or starts a scheduled or manually dispatched certification. The complete mutation inventory still runs in balanced shards and requires every mutant to be killed; the faster PR path does not weaken that quality bar. Release/publish workflows remain separate and are not made cancelable by this feature.
 
 **Why this priority**: diff-scoped PR feedback is useful only if complete post-merge certification remains authoritative.
 
-**Independent Test**: inspect and exercise the post-merge/scheduled/release entrypoint and assert it selects the full scope rather than the PR diff and aggregates every required shard report.
+**Independent Test**: inspect and exercise the post-merge/scheduled/manual-dispatch entrypoints and assert they select the full scope rather than the PR diff and aggregate every required shard report.
 
 **Acceptance Scenarios**:
 
@@ -110,7 +110,7 @@ A fleet maintainer inventories repositories using `zuraffa_ci` and applies the c
 - **FR-005**: PR mutation scope MUST be derived from the PR base and head and MUST NOT default to the full inventory.
 - **FR-006**: Changed-slice mutation MUST support import-based test selection, fail-fast tests, PR coverage input, and content-aware caching; any unsupported input MUST fail closed or use a declared safe fallback.
 - **FR-007**: The mutation engine dependency MUST be `zuraffa_mutation_test` 2.0.0 with `zuraffa_mutation_gate` 0.18.0, and adapter argument forwarding MUST preserve the options required by the changed-slice path.
-- **FR-008**: Post-merge, scheduled, release, and explicit full-certification paths MUST retain the complete mutation inventory, balanced shards, fresh-report checks, and 100% kill requirement.
+- **FR-008**: Post-merge, scheduled, and explicit manual-dispatch full-certification paths MUST retain the complete mutation inventory, balanced shards, fresh-report checks, and 100% kill requirement. Release/publish workflows MUST remain separate and MUST NOT inherit this workflow's cancelable concurrency group.
 - **FR-009**: Local and GitHub Actions paths MUST implement equivalent PR and post-merge scope decisions and options, with automated parity contracts covering both.
 - **FR-010**: Every repository using `zuraffa_ci` MUST receive the canonical optimization or a reviewed not-applicable decision before the 8.0.0.dev.53 fleet publish; the publish MUST remain blocked while a required consumer is unfinished.
 - **FR-011**: Existing repository-specific invariants, public API allowlists, generated-code checks, proof gates, and failure exit-code contracts MUST remain intact.
@@ -138,7 +138,7 @@ A fleet maintainer inventories repositories using `zuraffa_ci` and applies the c
 
 ## Assumptions
 
-- The newly published `zuraffa_ci` release provides `--lcov-input`, tag filtering, batching, and `--diff-only`; the core implementation will verify those capabilities against the published artifact rather than assuming them from `master`.
+- The target `zuraffa_ci` 1.5.1 release provides `--lcov`, tag filtering, batching, and event-based local/hosted scope selection. The implementation uses `github.event_name`, not `local_ci --diff-only`, and verifies development checkouts explicitly until 1.5.1 is published.
 - The existing coverage floor and mutation inventory are the quality baseline; this feature changes execution strategy, not the required kill or coverage percentages.
 - `proof-chain` remains required behavior and receives an explicit untrimmed step rather than being deleted.
 - Full certification may remain expensive because it runs after merge or on demand; the wall-time target applies to PR feedback.
