@@ -906,6 +906,29 @@ void main() {
       );
     });
 
+    test('cancelling a watchQuery stops the store listener', () async {
+      final evaluations = <int>[0];
+      final filter = countingNameField(evaluations).equals('A');
+      final subscription = adapter
+          .watchQuery(adapter.query(where: filter))
+          .listen((_) {});
+      await pumpEventQueue();
+      final before = evaluations[0];
+      expect(before, greaterThan(0));
+
+      await subscription.cancel();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p3', name: 'A', price: 3),
+      );
+      await pumpEventQueue();
+      expect(
+        evaluations[0],
+        before,
+        reason: 'a cancelled watchQuery must not keep evaluating its query',
+      );
+    });
+
     test('dispose completes every live watch stream', () async {
       final done = Completer<void>();
       adapter.watch().listen((_) {}, onDone: done.complete);
