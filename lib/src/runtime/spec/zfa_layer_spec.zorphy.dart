@@ -18,9 +18,6 @@ sealed class ZfaPersistenceDescriptor
   const factory ZfaPersistenceDescriptor.inMemory() =
       InMemoryPersistenceDescriptor.fromTrusted;
 
-  const factory ZfaPersistenceDescriptor.hiveCe({required String boxName}) =
-      HiveCePersistenceDescriptor.fromTrusted;
-
   factory ZfaPersistenceDescriptor.sqlite({
     String tasksTable = 'zfa_tasks',
     String checkpointsTable = 'zfa_task_checkpoints',
@@ -42,8 +39,6 @@ sealed class ZfaPersistenceDescriptor
     directoryPath: directoryPath,
     schemaVersion: schemaVersion,
   );
-
-  static const String boxNamePointer = '/boxName';
 
   static const String tasksTablePointer = '/tasksTable';
 
@@ -70,19 +65,6 @@ sealed class ZfaPersistenceDescriptor
       switch (tag) {
         case 'in_memory_persistence_descriptor':
           return InMemoryPersistenceDescriptor.fromWire(
-            raw,
-            mode: mode,
-            depth: depth,
-            maxDepth: maxDepth,
-          ).fold<ZorphyBoundaryResult<ZfaPersistenceDescriptor>>(
-            (value) => BoundaryOk<ZfaPersistenceDescriptor>(value),
-            (error) => BoundaryErr<ZfaPersistenceDescriptor>(
-              targetType: error.targetType,
-              violations: error.violations,
-            ),
-          );
-        case 'hive_ce_persistence_descriptor':
-          return HiveCePersistenceDescriptor.fromWire(
             raw,
             mode: mode,
             depth: depth,
@@ -127,7 +109,7 @@ sealed class ZfaPersistenceDescriptor
       violations: <FieldViolation>[
         FieldViolation(
           path: '/kind',
-          expected: 'String (one of: in_memory_persistence_descriptor, hive_ce_persistence_descriptor, sqlite_persistence_descriptor, file_wal_persistence_descriptor)',
+          expected: 'String (one of: in_memory_persistence_descriptor, sqlite_persistence_descriptor, file_wal_persistence_descriptor)',
           actual: _boundaryDescribe(tag),
         ),
       ],
@@ -155,19 +137,6 @@ sealed class ZfaPersistenceDescriptor
     String pointer,
   ) {
     return switch (pointer) {
-      boxNamePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
-        path: boxNamePointer,
-        get: (root) => switch (root) {
-          HiveCePersistenceDescriptor _node => _node.boxName,
-          _ => null,
-        },
-        set: (root, value) => switch (root) {
-          HiveCePersistenceDescriptor _node => _node.copyWith(
-            boxName: value as String,
-          ),
-          _ => root,
-        },
-      ),
       tasksTablePointer => ZorphyLens<ZfaPersistenceDescriptor, Object?>(
         path: tasksTablePointer,
         get: (root) => switch (root) {
@@ -403,177 +372,6 @@ final class _InMemoryPersistenceDescriptorCopyWith
   InMemoryPersistenceDescriptor call() {
     _value;
     return InMemoryPersistenceDescriptor.fromTrusted();
-  }
-}
-
-final class HiveCePersistenceDescriptor extends ZfaPersistenceDescriptor
-    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
-  /// Mirrors the spec constructor, so a caller can build this value
-  /// where a constant is required — an annotation, a `const` default.
-  ///
-  /// The parameters are FIELD FORMALS: no collection field is copied, so
-  /// a mutable collection handed here becomes this value's contents.
-  /// Pass an immutable collection, or use [fromTrusted], which snapshots
-  /// every collection it is handed.
-  const HiveCePersistenceDescriptor({required this.boxName});
-
-  const HiveCePersistenceDescriptor.fromTrusted({required this.boxName});
-
-  final String boxName;
-
-  static const HiveCePersistenceDescriptorLenses lenses =
-      HiveCePersistenceDescriptorLenses();
-
-  static const String boxNamePointer = '/boxName';
-
-  HiveCePersistenceDescriptorCopyWith get copyWith =>
-      _HiveCePersistenceDescriptorCopyWith(this);
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is HiveCePersistenceDescriptor &&
-        this.boxName == other.boxName;
-  }
-
-  @override
-  int get hashCode => Object.hashAll([boxName]);
-
-  @override
-  String toString() => 'HiveCePersistenceDescriptor(boxName: ${boxName})';
-
-  static ZorphyBoundaryResult<HiveCePersistenceDescriptor> fromWire(
-    Map<String, Object?> raw, {
-    ZorphyWireMode mode = ZorphyWireMode.tolerant,
-    int depth = 0,
-    int maxDepth = 64,
-  }) {
-    final violations = <FieldViolation>[];
-    var rawMap = raw;
-    final persistedVersion = rawMap['schemaVersion'] ?? 1;
-    if (persistedVersion is! int) {
-      violations.add(
-        FieldViolation(
-          path: '/schemaVersion',
-          expected: 'int',
-          actual: _boundaryDescribe(persistedVersion),
-        ),
-      );
-    } else if (persistedVersion > 1) {
-      violations.add(
-        FieldViolation(
-          path: '/schemaVersion',
-          expected: 'int <= 1',
-          actual: _boundaryDescribe(persistedVersion),
-        ),
-      );
-    } else if (persistedVersion < 1) {
-      rawMap = rawMap;
-    }
-    if (rawMap.containsKey('schemaVersion')) {
-      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
-    }
-    if (depth > maxDepth) {
-      return BoundaryErr<HiveCePersistenceDescriptor>(
-        targetType: 'HiveCePersistenceDescriptor',
-        violations: <FieldViolation>[
-          FieldViolation(
-            path: '',
-            expected: 'depth <= $maxDepth',
-            actual: 'depth $depth',
-            code: 'max_depth_exceeded',
-          ),
-        ],
-      );
-    }
-    if (mode == ZorphyWireMode.strict) {
-      for (final key in rawMap.keys) {
-        if (!<String>{'boxName', 'kind'}.contains(key)) {
-          violations.add(
-            FieldViolation(
-              path: '/${ZorphyPatchWire.pointerToken(key)}',
-              expected: 'a declared field',
-              actual: 'unknown key',
-              code: 'unknown_field',
-            ),
-          );
-        }
-      }
-    }
-    final Object? raw_boxName = rawMap['boxName'];
-    final String? _boxName = _boundaryAs<String>(
-      raw_boxName,
-      boxNamePointer,
-      violations,
-    );
-    if (violations.isNotEmpty) {
-      return BoundaryErr<HiveCePersistenceDescriptor>(
-        targetType: 'HiveCePersistenceDescriptor',
-        violations: violations,
-      );
-    }
-    return BoundaryOk<HiveCePersistenceDescriptor>(
-      HiveCePersistenceDescriptor.fromTrusted(boxName: _boxName!),
-    );
-  }
-
-  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
-    if (depth > maxDepth) {
-      throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding HiveCePersistenceDescriptor',
-      );
-    }
-    final map = <String, Object?>{'kind': 'hive_ce_persistence_descriptor'};
-    map['boxName'] = this.boxName;
-    return map;
-  }
-
-  static ZorphyBoundaryResult<HiveCePersistenceDescriptor> fromJson(
-    Map<String, dynamic> json,
-  ) {
-    return HiveCePersistenceDescriptor.fromWire(json);
-  }
-
-  Map<String, dynamic> toJson() {
-    return toWire();
-  }
-
-  /// Resolves a JSON Pointer into a [ZorphyLens] over [HiveCePersistenceDescriptor].
-  ///
-  /// One switch step per segment, so a pointer costs O(depth)
-  /// — no regex, no mirrors, no reflective lookup.
-  ///
-  /// A pointer this node does not carry answers `null`.
-  static ZorphyLens<HiveCePersistenceDescriptor, Object?>? resolvePath(
-    String pointer,
-  ) {
-    return switch (pointer) {
-      boxNamePointer => ZorphyLens<HiveCePersistenceDescriptor, Object?>(
-        path: boxNamePointer,
-        get: (root) => root.boxName,
-        set: (root, value) => root.copyWith(boxName: value as String),
-      ),
-      _ => null,
-    };
-  }
-}
-
-abstract interface class HiveCePersistenceDescriptorCopyWith {
-  HiveCePersistenceDescriptor call({String? boxName});
-}
-
-final class _HiveCePersistenceDescriptorCopyWith
-    implements HiveCePersistenceDescriptorCopyWith {
-  const _HiveCePersistenceDescriptorCopyWith(this._value);
-
-  final HiveCePersistenceDescriptor _value;
-
-  @override
-  HiveCePersistenceDescriptor call({Object? boxName}) {
-    _value;
-    return HiveCePersistenceDescriptor.fromTrusted(
-      boxName: boxName == null ? _value.boxName : boxName as String,
-    );
   }
 }
 
@@ -1126,14 +924,13 @@ class ZfaPersistenceDescriptorMockData {
   ZfaPersistenceDescriptorMockData._();
 
   static ZfaPersistenceDescriptor single({int seed = 0, int depth = 0}) {
-    return switch (seed % 4) {
+    return switch (seed % 3) {
       0 => InMemoryPersistenceDescriptorMockData.single(
         seed: seed,
         depth: depth,
       ),
-      1 => HiveCePersistenceDescriptorMockData.single(seed: seed, depth: depth),
-      2 => SqlitePersistenceDescriptorMockData.single(seed: seed, depth: depth),
-      3 => FileWalPersistenceDescriptorMockData.single(
+      1 => SqlitePersistenceDescriptorMockData.single(seed: seed, depth: depth),
+      2 => FileWalPersistenceDescriptorMockData.single(
         seed: seed,
         depth: depth,
       ),
@@ -1177,32 +974,6 @@ class InMemoryPersistenceDescriptorMockData {
 
   static List<InMemoryPersistenceDescriptor> list({int count = 10}) {
     return List<InMemoryPersistenceDescriptor>.generate(
-      count,
-      (index) => single(seed: index),
-    );
-  }
-}
-
-class HiveCePersistenceDescriptorMockData {
-  HiveCePersistenceDescriptorMockData._();
-
-  static HiveCePersistenceDescriptor single({int seed = 0, int depth = 0}) {
-    return HiveCePersistenceDescriptor.fromTrusted(boxName: 'boxname-${seed}');
-  }
-
-  static HiveCePersistenceDescriptor? maybeSingle({
-    int seed = 0,
-    int depth = 0,
-  }) {
-    try {
-      return single(seed: seed, depth: depth);
-    } on UnsupportedError {
-      return null;
-    }
-  }
-
-  static List<HiveCePersistenceDescriptor> list({int count = 10}) {
-    return List<HiveCePersistenceDescriptor>.generate(
       count,
       (index) => single(seed: index),
     );
@@ -3902,28 +3673,6 @@ List<Object?>? _boundaryList(
   return null;
 }
 
-/// Typed lenses over [HiveCePersistenceDescriptor] — one per writable field.
-///
-/// Compose with `then` to reach a nested value:
-/// `HiveCePersistenceDescriptor.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
-final class HiveCePersistenceDescriptorLenses {
-  const HiveCePersistenceDescriptorLenses();
-
-  ZorphyLens<HiveCePersistenceDescriptor, String> get boxName =>
-      const ZorphyLens<HiveCePersistenceDescriptor, String>(
-        path: HiveCePersistenceDescriptor.boxNamePointer,
-        get: _getBoxName,
-        set: _setBoxName,
-      );
-
-  static String _getBoxName(HiveCePersistenceDescriptor root) => root.boxName;
-
-  static HiveCePersistenceDescriptor _setBoxName(
-    HiveCePersistenceDescriptor root,
-    String value,
-  ) => root.copyWith(boxName: value);
-}
-
 /// Typed lenses over [SqlitePersistenceDescriptor] — one per writable field.
 ///
 /// Compose with `then` to reach a nested value:
@@ -4348,34 +4097,6 @@ final class ZfaLayerSpecLenses {
     ZfaLayerSpec root,
     ZfaWidgetBridgeDescriptor value,
   ) => root.copyWith(flutterBridge: value);
-}
-
-/// Typed field descriptors over [HiveCePersistenceDescriptor] — one
-/// `ZorphyField` per payload field, inherited fields
-/// included (issue #247).
-///
-/// Query with the predicate methods, sort with `asc` /
-/// `desc`, resolve wire pointers through
-/// `HiveCePersistenceDescriptorFields.all`.
-abstract final class HiveCePersistenceDescriptorFields {
-  static const ZorphyField<HiveCePersistenceDescriptor, String> boxName =
-      ZorphyField<HiveCePersistenceDescriptor, String>(
-        name: 'boxName',
-        jsonKey: 'boxName',
-        pointer: HiveCePersistenceDescriptor.boxNamePointer,
-        get: _getBoxName,
-        set: _setBoxName,
-      );
-
-  static final List<ZorphyField<HiveCePersistenceDescriptor, Object?>> all =
-      List.unmodifiable([boxName.asObject]);
-
-  static String _getBoxName(HiveCePersistenceDescriptor root) => root.boxName;
-
-  static HiveCePersistenceDescriptor _setBoxName(
-    HiveCePersistenceDescriptor root,
-    String value,
-  ) => root.copyWith(boxName: value);
 }
 
 /// Typed field descriptors over [SqlitePersistenceDescriptor] — one
@@ -5298,8 +5019,6 @@ extension ZfaPersistenceDescriptorWhenE on ZfaPersistenceDescriptor {
   T when<T>({
     required T Function(InMemoryPersistenceDescriptor)
     inMemoryPersistenceDescriptor,
-    required T Function(HiveCePersistenceDescriptor)
-    hiveCePersistenceDescriptor,
     required T Function(SqlitePersistenceDescriptor)
     sqlitePersistenceDescriptor,
     required T Function(FileWalPersistenceDescriptor)
@@ -5309,7 +5028,6 @@ extension ZfaPersistenceDescriptorWhenE on ZfaPersistenceDescriptor {
       InMemoryPersistenceDescriptor value => inMemoryPersistenceDescriptor(
         value,
       ),
-      HiveCePersistenceDescriptor value => hiveCePersistenceDescriptor(value),
       SqlitePersistenceDescriptor value => sqlitePersistenceDescriptor(value),
       FileWalPersistenceDescriptor value => fileWalPersistenceDescriptor(value),
     };
@@ -5317,7 +5035,6 @@ extension ZfaPersistenceDescriptorWhenE on ZfaPersistenceDescriptor {
 
   T maybeWhen<T>({
     T Function(InMemoryPersistenceDescriptor)? inMemoryPersistenceDescriptor,
-    T Function(HiveCePersistenceDescriptor)? hiveCePersistenceDescriptor,
     T Function(SqlitePersistenceDescriptor)? sqlitePersistenceDescriptor,
     T Function(FileWalPersistenceDescriptor)? fileWalPersistenceDescriptor,
     required T Function() orElse,
@@ -5325,10 +5042,6 @@ extension ZfaPersistenceDescriptorWhenE on ZfaPersistenceDescriptor {
     final self = this;
     if (self is InMemoryPersistenceDescriptor) {
       final callback = inMemoryPersistenceDescriptor;
-      return callback == null ? orElse() : callback(self);
-    }
-    if (self is HiveCePersistenceDescriptor) {
-      final callback = hiveCePersistenceDescriptor;
       return callback == null ? orElse() : callback(self);
     }
     if (self is SqlitePersistenceDescriptor) {
@@ -5403,44 +5116,6 @@ extension ZfaRecoveryPolicyWhenE on ZfaRecoveryPolicy {
 
 extension InMemoryPersistenceDescriptorMorphing
     on InMemoryPersistenceDescriptor {
-  HiveCePersistenceDescriptor changeToHiveCePersistenceDescriptor({
-    required String boxName,
-  }) {
-    return HiveCePersistenceDescriptor.fromTrusted(boxName: boxName);
-  }
-
-  SqlitePersistenceDescriptor changeToSqlitePersistenceDescriptor({
-    required String tasksTable,
-    required String checkpointsTable,
-    required String idempotencyTable,
-    required String journalTable,
-    required String outboxTable,
-  }) {
-    return SqlitePersistenceDescriptor.fromTrusted(
-      tasksTable: tasksTable,
-      checkpointsTable: checkpointsTable,
-      idempotencyTable: idempotencyTable,
-      journalTable: journalTable,
-      outboxTable: outboxTable,
-    );
-  }
-
-  FileWalPersistenceDescriptor changeToFileWalPersistenceDescriptor({
-    required String directoryPath,
-    required int schemaVersion,
-  }) {
-    return FileWalPersistenceDescriptor.fromTrusted(
-      directoryPath: directoryPath,
-      schemaVersion: schemaVersion,
-    );
-  }
-}
-
-extension HiveCePersistenceDescriptorMorphing on HiveCePersistenceDescriptor {
-  InMemoryPersistenceDescriptor changeToInMemoryPersistenceDescriptor() {
-    return InMemoryPersistenceDescriptor.fromTrusted();
-  }
-
   SqlitePersistenceDescriptor changeToSqlitePersistenceDescriptor({
     required String tasksTable,
     required String checkpointsTable,
@@ -5473,12 +5148,6 @@ extension SqlitePersistenceDescriptorMorphing on SqlitePersistenceDescriptor {
     return InMemoryPersistenceDescriptor.fromTrusted();
   }
 
-  HiveCePersistenceDescriptor changeToHiveCePersistenceDescriptor({
-    required String boxName,
-  }) {
-    return HiveCePersistenceDescriptor.fromTrusted(boxName: boxName);
-  }
-
   FileWalPersistenceDescriptor changeToFileWalPersistenceDescriptor({
     required String directoryPath,
     required int schemaVersion,
@@ -5493,12 +5162,6 @@ extension SqlitePersistenceDescriptorMorphing on SqlitePersistenceDescriptor {
 extension FileWalPersistenceDescriptorMorphing on FileWalPersistenceDescriptor {
   InMemoryPersistenceDescriptor changeToInMemoryPersistenceDescriptor() {
     return InMemoryPersistenceDescriptor.fromTrusted();
-  }
-
-  HiveCePersistenceDescriptor changeToHiveCePersistenceDescriptor({
-    required String boxName,
-  }) {
-    return HiveCePersistenceDescriptor.fromTrusted(boxName: boxName);
   }
 
   SqlitePersistenceDescriptor changeToSqlitePersistenceDescriptor({

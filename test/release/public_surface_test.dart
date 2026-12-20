@@ -281,10 +281,9 @@ void main() {
       expect(tags.toSet(), hasLength(14));
     });
 
-    test('ZfaPersistenceDescriptor is a sealed class with 4 concrete metadata descriptors', () {
+    test('ZfaPersistenceDescriptor is a sealed class with 3 concrete metadata descriptors', () {
       final descriptors = <runtime.ZfaPersistenceDescriptor>[
         const runtime.ZfaPersistenceDescriptor.inMemory(),
-        const runtime.ZfaPersistenceDescriptor.hiveCe(boxName: 'zfa_box'),
         runtime.ZfaPersistenceDescriptor.sqlite(),
         runtime.ZfaPersistenceDescriptor.fileWal(directoryPath: '/tmp/zfa'),
       ];
@@ -293,8 +292,6 @@ void main() {
         for (final core.ZfaPersistenceDescriptor d in descriptors)
           switch (d) {
             core.InMemoryPersistenceDescriptor() => 'inMemory',
-            core.HiveCePersistenceDescriptor(:final boxName) =>
-              'hiveCe:$boxName',
             core.SqlitePersistenceDescriptor(:final tasksTable) =>
               'sqlite:$tasksTable',
             core.FileWalPersistenceDescriptor(:final schemaVersion) =>
@@ -302,12 +299,7 @@ void main() {
           },
       ];
 
-      expect(kinds, <String>[
-        'inMemory',
-        'hiveCe:zfa_box',
-        'sqlite:zfa_tasks',
-        'fileWal:v1',
-      ]);
+      expect(kinds, <String>['inMemory', 'sqlite:zfa_tasks', 'fileWal:v1']);
     });
 
     test('lib/runtime.dart exports the stateless execution kernel and excludes durable, link, and store APIs', () {
@@ -327,7 +319,6 @@ void main() {
         r'$DeferRecoveryPolicy',
         r'$EagerSingletonPolicy',
         r'$FileWalPersistenceDescriptor',
-        r'$HiveCePersistenceDescriptor',
         r'$InMemoryPersistenceDescriptor',
         r'$InterruptedFailure',
         r'$LazySingletonPolicy',
@@ -430,12 +421,6 @@ void main() {
         'FileWalPersistenceDescriptorLenses',
         'FileWalPersistenceDescriptorMockData',
         'FileWalPersistenceDescriptorMorphing',
-        'HiveCePersistenceDescriptor',
-        'HiveCePersistenceDescriptorCopyWith',
-        'HiveCePersistenceDescriptorFields',
-        'HiveCePersistenceDescriptorLenses',
-        'HiveCePersistenceDescriptorMockData',
-        'HiveCePersistenceDescriptorMorphing',
         'I18nService',
         'IdempotencyOwnerService',
         'InMemoryPersistenceDescriptor',
@@ -1566,15 +1551,14 @@ void main() {
         ]);
         expect(spec.links, ZfaLinkDescriptor.inProcess);
         // ZfaPersistenceDescriptor is a sealed Zorphy union (#76 row 6), not an
-        // enum: the four targets are its leaves, not `.values`.
+        // enum: the three targets are its leaves, not `.values`.
         expect(
           <ZfaPersistenceDescriptor>[
             const ZfaPersistenceDescriptor.inMemory(),
-            const ZfaPersistenceDescriptor.hiveCe(boxName: 'b'),
             ZfaPersistenceDescriptor.sqlite(),
             ZfaPersistenceDescriptor.fileWal(directoryPath: '/w'),
           ].map((d) => d.runtimeType).toSet(),
-          hasLength(4),
+          hasLength(3),
         );
         expect(ZfaCapabilityDescriptor.values, hasLength(8));
         expect(ZfaLinkDescriptor.values, hasLength(3));

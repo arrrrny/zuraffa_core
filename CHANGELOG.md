@@ -1,5 +1,13 @@
 ## 8.0.0-dev.52
 
+### Removed
+- **`HiveCePersistenceDescriptor` is gone (#427).** The `hive_ce` persistence
+  target (`ZfaPersistenceDescriptor.hiveCe`) was refused by `ZFA013` on every
+  emitted consumer and is permanently out of scope on the v8 line (ruling
+  Q27), so the sealed union is now exactly `inMemory`, `sqlite` and `fileWal`.
+  The generated facade/bootstrap re-emit is tracked in
+  arrrrny/zuraffa_codegen#1179 and arrrrny/zuraffa#2507.
+
 ### Added
 - **`ZfaBackgroundSchedulerPort` is published (#423).** The OS-tier background
   wakeup seam (Android `WorkManager`, iOS `BGAppRefreshTask`/`BGProcessingTask`,

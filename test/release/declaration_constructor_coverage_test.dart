@@ -81,8 +81,6 @@ void main() {
       expect(fileWal, isA<$FileWalPersistenceDescriptor>());
       const inMemory = $InMemoryPersistenceDescriptor();
       expect(inMemory, isA<$InMemoryPersistenceDescriptor>());
-      const hiveCe = $HiveCePersistenceDescriptor(boxName: 'zfa_box');
-      expect(hiveCe.boxName, 'zfa_box');
       const sqliteLeaf = $SqlitePersistenceDescriptor();
       expect(sqliteLeaf.tasksTable, 'zfa_tasks');
       const fileWalLeaf = $FileWalPersistenceDescriptor(directoryPath: '/tmp');
