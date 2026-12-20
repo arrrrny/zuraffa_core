@@ -9,6 +9,11 @@ on:
   # slice, and each run only ever exercised one of them.
   push:
     branches: [master]
+  schedule:
+    - cron: '17 3 * * 0'
+  # Manual dispatch always runs the complete certification; there is no fast
+  # manual mode to select.
+  workflow_dispatch:
 
 # Only the newest run per ref survives: a rebase/re-push to a PR branch cancels
 # that branch's earlier queued sweep, and a rapid sequence of merges cancels the
@@ -51,12 +56,71 @@ jobs:
           sdk: 3.14
       - name: Install dependencies
         run: dart pub get
+      - name: 100% coverage and non-proof unit gate
+        run: bash scripts/check_coverage.sh --min 100 --lcov coverage/lcov.info --exclude-tags proof-chain
+      - name: Upload PR coverage evidence
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pr-coverage
+          path: |
+            coverage/lcov.info
+            coverage/lcov.head
+          if-no-files-found: error
+
+  proof_chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: 3.14
+      - name: Install dependencies
+        run: dart pub get
       - name: Install the zfa CLI
-        # The proof-chain gate (test/release/proof_check_gate_test.dart) runs
-        # `zfa proof check`; the coverage gate executes the whole suite.
         run: dart pub global activate zuraffa_codegen 8.0.0-dev.51
-      - name: 100% coverage gate
-        run: bash scripts/check_coverage.sh --min 100
+      - name: Run the untrimmed proof chain
+        run: dart test -j 2 test --tags proof-chain
+
+  mutation_pr:
+    if: github.event_name == 'pull_request'
+    needs: coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: 3.14
+      - name: Install dependencies
+        run: dart pub get
+      - name: Download the coverage produced by this PR suite
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pr-coverage
+          path: coverage
+      - name: Verify coverage belongs to this head
+        run: test "$(cat coverage/lcov.head)" = "$(git rev-parse HEAD)"
+      - name: Sweep and grade only the PR changed scope
+        run: |
+          rm -rf mutation-out/pr
+          bash scripts/mutation_gate.sh \
+            --changed-only \
+            --base "origin/${{ github.base_ref }}" --head HEAD \
+            --run mutation-scope.xml --out mutation-out/pr \
+            --coverage coverage/lcov.info \
+            --engine-arg=--select-tests=imports \
+            --engine-arg=--fail-fast-tests \
+            --engine-arg=--coverage=coverage/lcov.info \
+            --engine-arg=--cache=.dart_tool/mutation_cache
+      - name: Upload changed-scope evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-pr
+          path: mutation-out/pr
+          if-no-files-found: ignore
 
   # ZFC-017 mutants_gate — 100% mutation merge gate, on the shared
   # `zuraffa_mutation_gate` engine (the same one zorphy and zuraffa_codegen run).
@@ -68,21 +132,19 @@ jobs:
   #   mutation_gate        the aggregate: the reports cover exactly what was judged
   #
   # The partition is by MEASURED MASS, from the committed `mutation-weights.txt`
-  # (1,083 mutants over 55 files; the heaviest slice is one file at 193, the rest
-  # ~80). It used to be measured on every run — a no-op sweep before any shard
+  # (3,688 mutants over 152 files; the heaviest source is `zfa_services.dart` at
+  # 416). It used to be measured on every run — a no-op sweep before any shard
   # could start — which spent minutes per PR proving what the table already says.
   #
-  # A PR sweeps the whole scope. A PUSH sweeps the range it pushed: `--emit-changed-`
-  # `config` intersects the diff with the scope, and a slice that owns no file of a
-  # small diff is skipped rather than failed, because "this push did not touch your
-  # slice" is not a red shard. The aggregate holds the evidence to what was judged
-  # either way — the scope on a PR, the pushed slice on a push.
+  # A PR uses mutation_pr for its changed slice. Every non-PR event retains the
+  # complete scope and all twelve measured-mass shards, even when its diff is quiet.
   #
   # The gate's own behaviour is covered by test/release/mutation_gate_test.dart and
-  # test/release/mutation_scope_delta_test.dart (run in the test job). Deterministic,
+  # test/release/mutation_scope_delta_test.dart (run in the coverage job). Deterministic,
   # no LLM — it fails closed below 100%: a missing, stale or gapped report is a gap,
   # never an assumption.
   mutation_scope:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       sweep: ${{ steps.scope.outputs.sweep }}
@@ -95,37 +157,23 @@ jobs:
         name: Does the diff change anything the sweep judges?
         run: |
           set -euo pipefail
-          if [ -n "${{ github.base_ref }}" ]; then
-            # PR: the base branch's tip is a real, fetched commit.
-            base="origin/${{ github.base_ref }}"
-          else
-            # Push to master: `origin/master...HEAD` is self-to-self once the
-            # commit is fetched, so compare against what master was before.
-            base="${{ github.event.before }}"
-            if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
-            elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-              base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
-            fi
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || printf '%s' "$base" | grep -qE '^0+$'; then
+            base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+          elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD^ 2>/dev/null || echo '')"
+          fi
+          if [ -z "$base" ]; then
+            echo "mutation_scope: cannot resolve the certification base" >&2
+            exit 2
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
-          # One authority (`scripts/mutation_scope_delta.sh`), shared with the
-          # aggregate job. It differs from a filename match in one way that
-          # matters: a scope manifest counts only when its file set or its test
-          # command actually differs, so a reordered or re-commented manifest does
-          # not schedule twelve sweeps to re-prove identical mutants. A base it
-          # cannot resolve exits 2, and `set -e` makes that a red job.
-          delta="$(bash scripts/mutation_scope_delta.sh "$base" mutation-scope.xml)"
-          if printf '%s\n' "$delta" | grep -qx 'required=true'; then
-            echo "sweep=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "sweep=false" >> "$GITHUB_OUTPUT"
-            echo "mutation sweep not required: the diff changes nothing the sweep judges"
-          fi
+          echo "sweep=true" >> "$GITHUB_OUTPUT"
+          echo "full certification always judges the complete mutation scope"
 
   mutation_shard_plan:
     needs: mutation_scope
-    if: needs.mutation_scope.outputs.sweep == 'true'
+    if: github.event_name != 'pull_request' && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
@@ -155,14 +203,11 @@ jobs:
 
   mutation_gate_shards:
     needs: [mutation_scope, mutation_shard_plan]
-    if: needs.mutation_scope.outputs.sweep == 'true'
+    if: github.event_name != 'pull_request' && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
-    # 200: the heaviest slice is one file that cannot be split
-    # (`lib/src/testing/storage_conformance_suites.dart`, 193 mutants, ~103
-    # minutes at the ~32 s/mutant this repo measures). GitHub's implicit cap is
-    # 360, and a cap that cancels produces no verdict at all — so the ceiling is
-    # sized to the work and stated here, the way zorphy's and codegen's are.
-    # No `timeout-minutes`: a shard inherits GitHub's 360-minute ceiling.
+    # The heaviest source is `lib/src/runtime/service/zfa_services.dart` at 416
+    # mutants. GitHub's implicit cap is 360 minutes, and a cap that cancels
+    # produces no verdict at all. No `timeout-minutes`: a shard inherits that ceiling.
     # The old 200 (60 in zuraffa_codegen) killed shards that were still
     # sweeping — and killed ones that had *hung* even later. A job-level cap
     # cannot tell those apart, and the killed shard loses every mutant it had
@@ -191,18 +236,6 @@ jobs:
         run: |
           set -euo pipefail
           scope="mutation-scope.xml"
-          if [ -z "${{ github.base_ref }}" ]; then
-            # A push sweeps the range it pushed; the whole scope is the PR's job.
-            bash scripts/mutation_gate.sh \
-              --emit-changed-config mutation-out/changed-scope.xml \
-              --base "${{ needs.mutation_scope.outputs.base }}" --head HEAD
-            if ! grep -q '<file>' mutation-out/changed-scope.xml; then
-              echo "scope=" >> "$GITHUB_OUTPUT"
-              echo "the pushed range touches no scoped file — nothing to sweep"
-              exit 0
-            fi
-            scope="mutation-out/changed-scope.xml"
-          fi
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
       - name: Emit shard sweep config
         id: emit
@@ -215,19 +248,18 @@ jobs:
               --emit-shard-config "${{ matrix.shard }}/$SHARD_COUNT" shard-config.xml; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
-            # A slice of a small pushed diff owns no files. That is "this push did
-            # not reach your slice", not a red shard — the aggregate still holds
-            # the reports to exactly what was judged.
+            # A shard that owns no files uploads no artifact. The aggregate's
+            # exact union check decides whether any owned file is missing.
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/$SHARD_COUNT)
         if: steps.emit.outputs.run == 'true'
         run: |
           rm -rf shard-out
-          dart run mutation_test -f all -o shard-out shard-config.xml
+          dart run zuraffa_mutation_test -f all -o shard-out shard-config.xml
           git rev-parse HEAD > shard-out/mutation-run.head
           # A shard owning ONLY zero-mutant files may leave report files
-          # unwritten (mutation_test records mutants, not files); synthesize the
+          # unwritten (zuraffa_mutation_test records mutants, not files); synthesize the
           # empty xunit + HTML 0/0 rows the gate's waiver accepts. A non-zero
           # dart exit (red baseline suite) fails this step BEFORE here.
           if [ ! -f shard-out/mutation-test.xunit.xml ]; then
@@ -278,7 +310,7 @@ jobs:
     needs: [mutation_scope, mutation_gate_shards]
     # `always()` so a failed shard still reaches the aggregate, which is where the
     # evidence is checked; the shard's own step already failed the run.
-    if: always() && needs.mutation_scope.outputs.sweep == 'true'
+    if: always() && github.event_name != 'pull_request' && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
@@ -298,16 +330,6 @@ jobs:
         run: |
           set -euo pipefail
           expected="mutation-scope.xml"
-          if [ -z "${{ github.base_ref }}" ]; then
-            bash scripts/mutation_gate.sh \
-              --emit-changed-config expected-scope.xml \
-              --base "${{ needs.mutation_scope.outputs.base }}" --head HEAD
-            if ! grep -q '<file>' expected-scope.xml; then
-              echo "expected=" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            expected="expected-scope.xml"
-          fi
           echo "expected=$expected" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.expected.outputs.expected != ''
@@ -326,21 +348,16 @@ jobs:
               || { echo "stale shard report in $d"; exit 1; }
             count=$((count + 1))
           done
-          # Fewer than SHARD_COUNT is legitimate on a push — a slice of a small
-          # diff owns no file and skips — but zero artifacts for a non-empty
-          # expected set means the evidence is missing, which is a gap.
+          # Empty shards upload no artifact. Exact union below decides whether
+          # a missing report lost any owned file; count alone is not a verdict.
           [ "$count" -ge 1 ] \
-            || { echo "no shard produced a report for a non-empty slice"; exit 1; }
+            || { echo "no shard produced a report for a non-empty scope"; exit 1; }
           cat shard-reports/mutation-shard-*/mutation-shard-files | LC_ALL=C sort > shard-union.txt
           grep -o '<file>[^<]*</file>' "${{ steps.expected.outputs.expected }}" \
             | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > expected-files.txt
           diff expected-files.txt shard-union.txt \
             || { echo "shard union does not cover what was judged exactly"; exit 1; }
           echo "mutation_gate: shards consistent — $count reports cover all $(wc -l < expected-files.txt) file(s) judged"
-      - name: The pushed range touched nothing scoped
-        if: steps.expected.outputs.expected == ''
-        run: |
-          echo "mutation_gate: SUPERSEDED — the pushed range judges no scoped file"
 
   # ZFC-018 docs gate: the runnable example is part of the deliverable, so it
   # must build and run. A README that documents an example nobody executes
@@ -383,25 +400,6 @@ jobs:
       - name: Analyze
         run: dart analyze --fatal-infos
 
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: 3.14
-      - name: Install dependencies
-        run: dart pub get
-      - name: Install the zfa CLI
-        # The proof-chain gate (test/release/proof_check_gate_test.dart) runs
-        # `zfa proof check` — the fleet's boundary-rule authority — instead of
-        # re-deriving the rules locally. Pinned: the allowlist is keyed to
-        # exact findings, so a version bump must be a deliberate PR that
-        # re-runs the check and retires the entries the new auditor no longer
-        # reports.
-        run: dart pub global activate zuraffa_codegen 8.0.0-dev.51
-      - name: Run tests
-        run: dart test -j 2
   # The public API is a contract: `api.txt` is its committed golden, and a
   # change that adds, removes or reshapes an exported declaration fails here
   # until the golden is regenerated (`dart run api_summary --write`) in the

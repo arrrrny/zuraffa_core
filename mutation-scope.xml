@@ -25,7 +25,7 @@
 
   Run from the package root (the repo root):
 
-    dart run mutation_test -f all -o mutation-out mutation-scope.xml
+    dart run zuraffa_mutation_test -f all -o mutation-out mutation-scope.xml
 
   Each mutant is verified against the unit suite; every mutant must be killed
   (scripts/mutation_gate.sh reads the xunit report and fails closed below 100%).
