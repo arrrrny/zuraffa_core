@@ -1,3 +1,11 @@
+## 8.0.0-dev.56 - 2026-12-21
+
+### Fixed
+- Keep the durable archive window pending after a failed write (#466).
+
+### Changed
+- Pin `ZfaNavigationPort.dispose()` as `Future<void>` and refresh the API release artifacts (#470).
+
 ## 8.0.0-dev.55
 
 ### Fixed
