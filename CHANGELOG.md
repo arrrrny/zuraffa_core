@@ -1,3 +1,13 @@
+## 8.0.0-dev.55
+
+### Fixed
+- Bound signal rerun requeueing so the mutation gate can judge it (#465).
+- Enforce socket frame limits before decoding, use linear chunk consumption, bound dispose drains, and classify malformed frames as boundary violations (#482).
+- Persist JSONL commit metadata, serialize journal reads and mutations, preserve monotonic watermarks, and reject malformed metadata (#483).
+
+### Changed
+- Refresh mutation weights and release artifacts for the coherent dev.55 framework train.
+
 ## 8.0.0-dev.54
 
 ### Changed
