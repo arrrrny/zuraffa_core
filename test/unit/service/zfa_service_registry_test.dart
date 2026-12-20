@@ -28,6 +28,16 @@ void main() {
       expect(objectKey, isNot(stringKey));
       expect(stringKey.hashCode, isNot(objectKey.hashCode));
     });
+
+    test('hashes the value type and the name in that order', () {
+      // `Object.hash` combines its arguments in order, so a swapped pair is a
+      // different hash: pin the order, not just the inequality between keys.
+      expect(stringKey.hashCode, Object.hash(ZfaServiceKey<String>, 'session'));
+      expect(
+        otherStringKey.hashCode,
+        Object.hash(ZfaServiceKey<String>, 'theme'),
+      );
+    });
   });
 
   group('ZfaServiceScope', () {
@@ -160,6 +170,32 @@ void main() {
       );
       scope.register(stringKey, 'direct');
       expect(scope.resolve(stringKey), 'direct');
+    });
+
+    test('a lazy factory that throws is retried, not mistaken for a cycle', () {
+      final scope = ZfaServiceScope();
+      var attempts = 0;
+      scope.registerLazy(stringKey, (_) {
+        attempts++;
+        if (attempts == 1) {
+          throw StateError('transient factory failure');
+        }
+        return 'recovered';
+      });
+      expect(
+        () => scope.resolve(stringKey),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'transient factory failure',
+          ),
+        ),
+      );
+      // The failed key must leave the in-flight set: a retry runs the factory
+      // again instead of reporting a cycle that never existed.
+      expect(scope.resolve(stringKey), 'recovered');
+      expect(attempts, 2);
     });
 
     test('a registered nullable service resolves as null, not absent', () {
