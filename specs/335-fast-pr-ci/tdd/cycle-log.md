@@ -50,7 +50,7 @@ The first post-implementation local-adapter run exposed two fixture issues: the 
 
 ## GREEN 4 — workflow and fail-closed evidence paths (CI-003, CI-004, CI-005, CI-010)
 
-- Implementation: `.github/workflows/ci.yaml` now has one non-proof coverage suite, a separate untrimmed proof-chain job, a PR-only changed-scope mutation job, and forced full-scope certification for every non-PR event. The adapter rejects missing/stale lcov and stale mutation reports, keeps proof-chain excluded when extra tag filters are supplied, and does not leak its private coverage option into gate argv.
+- Implementation: `.github/workflows/ci.yaml` now has one non-proof coverage suite, a separate untrimmed proof-chain job, a PR-only changed-scope mutation job, and full-scope certification for the currently implemented push/schedule/manual-dispatch events. The adapter rejects missing/stale lcov and stale mutation reports, keeps proof-chain excluded when extra tag filters are supplied, and does not leak its private coverage option into gate argv. The newer daily exact-HEAD evidence decision is a separate dependent rollout under mutation-gate#68 / zuraffa_ci#168 / forklift#2303, not claimed as implemented here.
 - RED evidence for the last two failure paths: `/tmp/core-469-coverage-missing-red.log` and `/tmp/core-469-stale-report-red.log`; both initially exited 0 before the fixes.
 - Command: `dart test -j 2 test/release/fast_pr_ci_test.dart test/release/mutation_gate_test.dart`
 - Result: 34 tests passed after formatting. Log `/tmp/core-469-focused-green-8.log`.
@@ -72,10 +72,10 @@ The first post-implementation local-adapter run exposed two fixture issues: the 
 - Global dev.52 finding drift remains tracked by `arrrrny/zuraffa_codegen#1261`. `.zfa/proof_allowlist.json` is unchanged; global dev.52 was restored after the pinned suite finished.
 - Committed branch audit at `97fe5b7`: `zfa tdd verify --branch --base origin/master --no-tasks` → **PASS (0/0 lib file(s) test-first)** because this change has no `lib/` behavior changes; log `/tmp/core-469-tdd-verify.log`. CI/workflow behavior has separate RED/GREEN adapter and workflow contracts recorded above.
 - `dart analyze --fatal-infos` — no issues.
-- `dart format --output=none --set-exit-if-changed .` — clean before the final documentation edits; final-tree check pending.
+- `dart format --output=none --set-exit-if-changed .` — 364 files, 0 changed on the final tree.
 - `dart pub get --enforce-lockfile` — passed for root and example.
 - Final focused command `env -u ZURAFFA_CI_PACKAGE -u ZCI_OFF_PLATFORM ZFA_BIN=/tmp/zfa-dev51-bin/zfa dart test -j 2 test/release/fast_pr_ci_test.dart test/release/mutation_gate_test.dart test/release/mutation_scope_delta_test.dart` → **49 tests passed**, exit 0; log `/tmp/core-469-final-focused.log`.
 - Final `dart analyze --fatal-infos` → no issues; `dart format --output=none --set-exit-if-changed .` → 364 files, 0 changed.
-- Earlier real coverage evidence `/tmp/core-469-real-coverage-pr163-clean.log` passed **7,056 / 7,056 executable lines (100%)**. It predates the final documentation-only edits; the final full suite and committed branch audit remain pending.
+- Real coverage evidence `/tmp/core-469-real-coverage-pr163-clean.log` passed **7,056 / 7,056 executable lines (100%)**. Subsequent edits are CI/documentation-only; the final full suite and committed branch audit results are recorded above.
 - Event execution with the release engine: PR `--job mutation_scope` skipped because `github.event_name != 'pull_request'` is false (`/tmp/core-469-scope-pr-only.log`); push skipped `mutation_pr` and passed `mutation_scope` with `full certification always judges the complete mutation scope` (`/tmp/core-469-scope-push-exec.log`). The plan lists jobs before execution-time `if:` evaluation, so plan membership alone is not a parity verdict.
 - PR `--job mutation_pr --job mutation_scope` selected `mutation_pr` but failed at `actions/download-artifact`: no local `pr-coverage` artifact exists (`/tmp/core-469-scope-pr-exec.log`). Hosted artifact transfer is not reproduced locally; this is an explicit unverified path, not a green mutation run. No full local mutation sweep is run. Full certification remains hosted or explicitly invoked.

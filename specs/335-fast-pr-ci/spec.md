@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-20
 
-**Status**: Implemented; final verification and pool review pending
+**Status**: Implemented and verified locally; pool review pending. Daily exact-HEAD hosted certification rollout remains tracked separately by `zuraffa_mutation_gate#68`, `zuraffa_ci#168`, and `forklift#2303`.
 
 **Input**: arrrrny/zuraffa_core issue 469 — cut PR local CI gate time from more than one hour to minutes through single-pass coverage, current CI adapters, accelerated changed-scope mutation, and matching local/GitHub Actions behavior. The user additionally requires the same diff-only PR optimization and GitHub Actions YAML updates across every repository that uses `zuraffa_ci` before the fleet publishes 8.0.0.dev.53.
 

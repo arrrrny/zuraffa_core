@@ -6,7 +6,7 @@
 
 ## Summary
 
-Replace the duplicated plain and coverage suites with one `zci coverage` execution that supplies the non-proof unit verdict and `coverage/lcov.info`; run proof-chain separately without instrumentation. Replace full-inventory PR mutation with the shared gate's `--changed-only --run` path and four forwarded engine arguments. Retain the complete measured-mass sharded sweep for every non-PR certification path. Modernize the local adapters and pin the published CI/mutation releases. Add executable workflow and adapter parity contracts, then roll the same behavior out to every `zuraffa_ci` consumer through its own review flow before fleet publication.
+Replace the duplicated plain and coverage suites with one `zci coverage` execution that supplies the non-proof unit verdict and `coverage/lcov.info`; run proof-chain separately without instrumentation. Replace full-inventory PR mutation with the shared gate's `--changed-only --run` path and four forwarded engine arguments. Retain the complete measured-mass sharded sweep for the currently implemented non-PR certification events. Modernize the local adapters and pin the published CI/mutation releases. Add executable workflow and adapter parity contracts, then roll the same behavior out to every `zuraffa_ci` consumer through its own review flow before fleet publication. The daily exact-HEAD successful-grade skip/run decision remains a dependent follow-up under mutation-gate#68, zuraffa_ci#168, and forklift#2303.
 
 ## Technical Context
 
