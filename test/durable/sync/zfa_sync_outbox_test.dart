@@ -390,6 +390,70 @@ void main() {
       }
     });
 
+    test('compares the resolved pointer, not the whole wire node', () {
+      // Both patches name `/items/0` and set it to the same element; the wires
+      // differ only outside that pointer. Resolving the pointer sees the
+      // convergence, while returning the whole node would call it a conflict.
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>['a', 'b'],
+            'note': 'local',
+          },
+        ),
+        remote: const NestedPatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>['a', 'b'],
+            'note': 'remote',
+          },
+        ),
+      );
+      expect(okPatch(merged), isA<ZorphyPatch<Doc>>());
+    });
+
+    test('unescapes a ~1 pointer token to / before resolving it', () {
+      // RFC 6901: `/a~1b` names the key `a/b`. The two wires carry different
+      // values under that key, so the pointer is divergent; a resolver that
+      // leaves `~1` unescaped looks up `a~1b`, finds null on both sides and
+      // silently calls the edits convergent.
+      final merged = zfaMergeThreeWay<Doc>(
+        local: const NestedPatch(
+          paths: <String>{'/a~1b'},
+          wire: <String, Object?>{'a/b': 1},
+        ),
+        remote: const NestedPatch(
+          paths: <String>{'/a~1b'},
+          wire: <String, Object?>{'a/b': 2},
+        ),
+      );
+      expect(errFailure(merged).message, contains('/a~1b'));
+    });
+
+    test(
+      'an index equal to the list length reads as null, not out of bounds',
+      () {
+        // The boundary is `index >= length`: index 2 in a two-element list has
+        // no element, so both sides resolve to null and the edits converge.
+        final merged = zfaMergeThreeWay<Doc>(
+          local: const NestedPatch(
+            paths: <String>{'/items/2'},
+            wire: <String, Object?>{
+              'items': <Object?>['a', 'b'],
+            },
+          ),
+          remote: const NestedPatch(
+            paths: <String>{'/items/2'},
+            wire: <String, Object?>{
+              'items': <Object?>['a', 'b'],
+            },
+          ),
+        );
+        expect(okPatch(merged), isA<ZorphyPatch<Doc>>());
+      },
+    );
+
     test('nested maps compare by content: a differing length conflicts', () {
       final merged = zfaMergeThreeWay<Doc>(
         local: const NestedPatch(
