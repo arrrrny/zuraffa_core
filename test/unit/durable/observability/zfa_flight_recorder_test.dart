@@ -63,6 +63,32 @@ final class _CountingArchive implements ZfaFlightRecorderArchive {
   }
 }
 
+/// A [_CountingArchive] whose [failOnWrite]th write throws instead of storing.
+final class _FlakyArchive implements ZfaFlightRecorderArchive {
+  _FlakyArchive({required this.failOnWrite});
+
+  final int failOnWrite;
+  List<ZfaFlightRecord> _records = const <ZfaFlightRecord>[];
+  int writes = 0;
+
+  @override
+  List<ZfaFlightRecord> read() => List<ZfaFlightRecord>.unmodifiable(_records);
+
+  @override
+  void write(List<ZfaFlightRecord> records) {
+    writes++;
+    if (writes == failOnWrite) {
+      throw StateError('archive unavailable');
+    }
+    _records = List<ZfaFlightRecord>.of(records);
+  }
+
+  @override
+  void clear() {
+    _records = const <ZfaFlightRecord>[];
+  }
+}
+
 const ZfaMarketContext _market = ZfaMarketContext.fromTrusted(
   languageTag: 'tr',
   countryCode: 'TR',
@@ -451,6 +477,27 @@ void main() {
       recorder.recordBootMilestone('m15');
       expect(archive.writes, 2);
       expect(archive.read(), hasLength(16));
+    });
+
+    test('retries the archive mirror after a failed write', () {
+      final archive = _FlakyArchive(failOnWrite: 2);
+      final recorder = _recorder(archive: archive, maxEntries: 32);
+      expect(archive.writes, 1); // the constructor syncs the re-bounded ring
+
+      for (var index = 0; index < 15; index++) {
+        recorder.recordBootMilestone('m$index');
+      }
+      expect(archive.writes, 1);
+
+      // The 16th append fills the pending window and its write throws: the
+      // window stays pending, so the next append retries the mirror instead
+      // of waiting another full window.
+      expect(() => recorder.recordBootMilestone('m15'), throwsStateError);
+      expect(archive.writes, 2);
+
+      recorder.recordBootMilestone('m16');
+      expect(archive.writes, 3);
+      expect(archive.read().last.name, 'm16');
     });
 
     test('rejects data that is not a JSON value', () {

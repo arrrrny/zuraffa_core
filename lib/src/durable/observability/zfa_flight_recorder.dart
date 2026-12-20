@@ -407,8 +407,11 @@ final class ZfaFlightRecorder {
   }
 
   void _persist() {
-    _pendingArchiveWrites = 0;
+    // Reset the window only once the mirror accepted the write: a throwing
+    // archive leaves the pending appends counted, so the next append retries
+    // the flush instead of waiting another full window.
     archive?.write(List<ZfaFlightRecord>.of(_records));
+    _pendingArchiveWrites = 0;
   }
 
   int _sizeOf(ZfaFlightRecord record) =>
