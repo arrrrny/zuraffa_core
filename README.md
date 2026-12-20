@@ -99,7 +99,7 @@ dependencies:
       ref: master
 ```
 
-The package requires Dart `^3.13.0` and nothing else at runtime beyond
+The package requires Dart `^3.14.0` and nothing else at runtime beyond
 `zorphy_annotation`, `meta` and `logging`.
 
 ## The kernel at a glance

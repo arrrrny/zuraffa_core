@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         run: dart pub get
       - name: Zero-Impl / zero-Flutter invariant gate
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         run: dart pub get
       - name: Install the zfa CLI
@@ -133,7 +133,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       # Step-level bounds, not job ones: neither `pub get` nor the plan loop
       # produces a verdict, and every shard waits on this job, so a hang here
       # must not hold the whole sweep for GitHub's six-hour default.
@@ -183,7 +183,7 @@ jobs:
           fetch-depth: 0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         run: dart pub get
       - name: Resolve the scope this run sweeps
@@ -288,7 +288,7 @@ jobs:
           fetch-depth: 0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         timeout-minutes: 10
         run: dart pub get
@@ -351,7 +351,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Build and run the example
         run: bash scripts/check_example.sh
 
@@ -361,7 +361,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       # Resolve dependencies BEFORE formatting so the formatter sees a package
       # config pinning the package's declared language version, the same
       # environment the release gate's format step creates after its own
@@ -377,7 +377,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         run: dart pub get
       - name: Analyze
@@ -389,7 +389,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         run: dart pub get
       - name: Install the zfa CLI
@@ -415,7 +415,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         run: dart pub get
       - name: Public API summary matches the golden
@@ -430,7 +430,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
-          sdk: stable
+          sdk: 3.14
       - name: Install dependencies
         run: dart pub get
       - name: Install the zorphy CLI
