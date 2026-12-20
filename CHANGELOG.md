@@ -1,3 +1,8 @@
+## 8.0.0-dev.57 - 2026-12-21
+
+### Changed
+- Align the kernel package with the coherent 8.0.0-dev.57 framework train; runtime source is unchanged from 8.0.0-dev.56.
+
 ## 8.0.0-dev.56 - 2026-12-21
 
 ### Fixed
