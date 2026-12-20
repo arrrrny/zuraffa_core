@@ -107,7 +107,7 @@ lib/src/runtime/proof/zfa_proof_harness.dart 13
 lib/src/runtime/proof/zfa_proof_suite.dart 15
 lib/src/runtime/proof/zfa_signal_leak_detector.dart 5
 lib/src/runtime/proof/zfa_wire_boundary_proof.dart 39
-lib/src/runtime/proof/zfa_world_differential_gate.dart 38
+lib/src/runtime/proof/zfa_world_differential_gate.dart 35
 lib/src/runtime/route/zfa_navigation_port.dart 0
 lib/src/runtime/route/zfa_route_guard.dart 2
 lib/src/runtime/route/zfa_route_params.dart 0
@@ -1451,15 +1451,14 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 148 2
 # mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 165 1
 # mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 172 1
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 216 2
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 217 2
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 220 6
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 222 8
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 227 7
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 229 1
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 240 1
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 243 2
-# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 244 2
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 216 6
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 220 8
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 225 7
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 227 1
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 234 1
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 238 1
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 241 2
+# mutant-line lib/src/runtime/proof/zfa_world_differential_gate.dart 242 2
 # mutant-line lib/src/runtime/route/zfa_route_guard.dart 31 1
 # mutant-line lib/src/runtime/route/zfa_route_guard.dart 36 1
 # mutant-line lib/src/runtime/service/zfa_compute_pool.dart 54 2
@@ -3614,15 +3613,14 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 148 148
 # mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 165 165
 # mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 172 172
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 216 217
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 217 218
+# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 216 216
 # mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 220 220
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 222 222
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 227 228
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 229 238
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 240 240
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 243 247
-# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 244 247
+# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 225 226
+# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 227 236
+# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 234 234
+# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 238 238
+# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 241 245
+# mutant-span lib/src/runtime/proof/zfa_world_differential_gate.dart 242 245
 # mutant-span lib/src/runtime/route/zfa_route_guard.dart 31 31
 # mutant-span lib/src/runtime/route/zfa_route_guard.dart 36 36
 # mutant-span lib/src/runtime/service/zfa_compute_pool.dart 54 54
