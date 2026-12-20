@@ -24,8 +24,8 @@ import 'zfa_reaction_retry_policy.dart';
 export 'zfa_reaction.dart';
 export 'zfa_reaction_retry_policy.dart';
 
-/// A reaction that fired, together with the identity it re-enters on.
-typedef _Hop = ({ZfaReaction<Object, Object> reaction, Object? key});
+part 'zfa_reaction_bus_buffer.dart';
+part 'zfa_reaction_bus_cascade.dart';
 
 /// Event-driven choreography over a set of typed reactions (ZFC-005).
 ///
@@ -129,6 +129,10 @@ class ZfaReactionBus {
   final List<ZfaReaction<Object, Object>> _reactions =
       <ZfaReaction<Object, Object>>[];
 
+  /// The next default reaction id. Monotonic and never reset by [unregister],
+  /// so a retired id is never reissued.
+  int _nextReactionId = 0;
+
   bool _paused = false;
   bool _draining = false;
   bool _closed = false;
@@ -172,26 +176,6 @@ class ZfaReactionBus {
     if (_draining || _buffer.isEmpty) return;
     _draining = true;
     unawaited(_drain());
-  }
-
-  Future<void> _drain() async {
-    try {
-      // Re-checked per item: a pause() (or a clearBuffer() that empties the
-      // queue) stops the drain between dispatches, never mid-run. A closed bus
-      // ignores the pause: a handler pausing mid-teardown must not strand the
-      // callers still buffered behind it.
-      while (_buffer.isNotEmpty && (!_paused || _closed)) {
-        await _buffer.removeFirst().flush();
-      }
-    } finally {
-      // A closed bus is never reported drained with callers still buffered:
-      // discard them (each completes with `reaction.bufferCleared`) instead of
-      // completing [_drainDone] under them.
-      if (_closed && _buffer.isNotEmpty) clearBuffer();
-      _draining = false;
-      _drainDone?.complete();
-      _drainDone = null;
-    }
   }
 
   /// Stops accepting reactions and drains the buffer within [timeout]
@@ -317,12 +301,14 @@ class ZfaReactionBus {
   /// Registers a reaction for the `(I, O)` type pair and returns it.
   ///
   /// [reactionId] names the hop; when omitted it defaults to
-  /// `reaction-<registration index>`, so the ids of a fixed registration
-  /// sequence are deterministic. [maxDepth] bounds this reaction's own hops
-  /// (`null` inherits [maxCascadeDepth]) and [retryKey] declares which field
-  /// makes each attempt of a recursive reaction distinct — a refresh-style
-  /// reaction passes `retryKey: (run, out) => out.attempt` and is then no
-  /// longer halted as a cycle (zuraffa_core#155).
+  /// `reaction-<sequence>`, a per-bus monotonically increasing id, so an id is
+  /// never reused after [unregister] (a reused id would collide in telemetry
+  /// spans, dead-letter entries and cycle-halt messages). [maxDepth] bounds
+  /// this reaction's own hops (`null` inherits [maxCascadeDepth]) and
+  /// [retryKey] declares which field makes each attempt of a recursive
+  /// reaction distinct — a refresh-style reaction passes
+  /// `retryKey: (run, out) => out.attempt` and is then no longer halted as a
+  /// cycle (zuraffa_core#155).
   ///
   /// [maxDepth] must allow at least one hop, for the same reason the bus
   /// refuses a guard below `1`: it would refuse every firing of this reaction,
@@ -350,7 +336,7 @@ class ZfaReactionBus {
       );
     }
     final reaction = ZfaReaction<I, O>(
-      reactionId: reactionId ?? 'reaction-${_reactions.length}',
+      reactionId: reactionId ?? 'reaction-${_nextReactionId++}',
       toIntent: toIntent,
       maxDepth: maxDepth,
       retryKey: retryKey,
@@ -366,284 +352,4 @@ class ZfaReactionBus {
   void unregister(ZfaReaction<Object, Object> reaction) {
     _reactions.remove(reaction);
   }
-
-  /// Executes [intent] and follows the reaction chain to its terminal report.
-  ///
-  /// The returned report names every hop the chain dispatched, and carries the
-  /// failure (with the failed hop and its intent) when the chain ended badly:
-  /// a hop failure, a callback failure, or a cycle-guard halt. The outer
-  /// result is `Ok` whenever a report was produced, even for a failed chain —
-  /// read [ZfaReactionRun.hasFailure] (or the report's [ZfaReactionRun.failure])
-  /// rather than the result's `isErr`. A context that is already done before a
-  /// hop is dispatched ends the chain with its typed failure rather than
-  /// running it.
-  ///
-  /// A hop whose dispatch fails with a retryable failure is retried under the
-  /// [ZfaReaction.retryPolicy] of the reaction that resolved its intent, waiting
-  /// on [ZfaContext.clock] between attempts (zuraffa_core#241). When [deadLetter]
-  /// is given, a hop that fails for good is written to it once, encoded through
-  /// [intentCodec]; the entry can be replayed after a restart.
-  Future<Result<ZfaReactionRun, AppFailure>> _runNow(
-    Object? intent,
-    ZfaContext context, {
-    required ZfaReactionRunner handler,
-    ZfaReactionDeadLetter? deadLetter,
-    ZfaReactionIntentCodec? intentCodec,
-  }) async {
-    if (deadLetter != null && intentCodec == null) {
-      throw ArgumentError.value(
-        intentCodec,
-        'intentCodec',
-        'is required when a dead letter is configured',
-      );
-    }
-    final hops = <ZfaReactionHop>[];
-    final fired = <_Hop>[];
-    final firedByReaction = <ZfaReaction<Object, Object>, int>{};
-    var current = intent;
-    var currentContext = context;
-    ZfaReaction<Object, Object>? activeReaction;
-    // The loop is bounded by the depth guard, never by the reaction graph:
-    // every iteration either returns or records one fired hop, and no hop is
-    // fired past [maxCascadeDepth], so a mis-wired (or adversarial) graph
-    // cannot spin it forever.
-    while (true) {
-      final hopStarted = currentContext.clock.now;
-      var attempts = 0;
-      Result<Object?, AppFailure> result;
-      while (true) {
-        attempts++;
-        result = await _dispatch(handler, current, currentContext);
-        if (result is Ok<Object?, AppFailure>) break;
-        final failure = result.errorOrNull!;
-        final policy = activeReaction?.retryPolicy;
-        if (policy == null ||
-            !failure.isRetryable ||
-            attempts >= policy.maxAttempts) {
-          break;
-        }
-        await currentContext.clock.sleep(policy.delayFor(attempts));
-      }
-      telemetry?.record(
-        zfaContextSpanRecord(
-          name: 'zfa.reaction.hop',
-          context: currentContext,
-          elapsed: currentContext.clock.now.difference(hopStarted),
-          status: result is Ok<Object?, AppFailure>
-              ? TelemetryStatus.ok
-              : TelemetryStatus.error,
-          attributes: <String, Object?>{
-            'reactionId': activeReaction?.reactionId,
-            'attempts': attempts,
-          },
-        ),
-      );
-      if (result case Err<Object?, AppFailure>(:final failure)) {
-        final hop = ZfaReactionHop(
-          reactionId: activeReaction?.reactionId,
-          intent: current,
-          failure: failure,
-          attempts: attempts,
-        );
-        hops.add(hop);
-        if (deadLetter != null) {
-          await deadLetter.write(
-            ZfaReactionDeadLetterEntry(
-              intentName: intentCodec!.intentName(current),
-              intent: current,
-              failure: failure,
-              reactionId: activeReaction?.reactionId,
-              attempts: attempts,
-            ),
-          );
-        }
-        return _report(
-          ZfaReactionRun(
-            fired: hops,
-            failedHop: hop,
-            failedIntent: current,
-            failure: failure,
-          ),
-        );
-      }
-      final output = (result as Ok<Object?, AppFailure>).value;
-      final reaction = _firstMatch(current, output);
-      hops.add(
-        ZfaReactionHop(
-          reactionId: activeReaction?.reactionId,
-          intent: current,
-          output: output,
-          attempts: attempts,
-        ),
-      );
-      if (reaction == null) {
-        return _report(ZfaReactionRun(fired: hops, output: output));
-      }
-      // Count fired hops, not dispatches: the guards refuse the hop that would
-      // exceed them, so the handler's first run is never refused.
-      //
-      // Spelled `count + 1 > bound`, not `count >= bound`: the verdict is the
-      // same, but the plain comparison's `==` mutant is equivalent (the count
-      // can never pass the bound, so it is always exactly equal when checked)
-      // and unkillable, while every mutant of the arithmetic form changes the
-      // verdict a test observes.
-      if (fired.length + 1 > maxCascadeDepth) {
-        return _halt(
-          hops,
-          'Reaction chain exceeded maxCascadeDepth $maxCascadeDepth',
-          'reaction.cycleDepth',
-        );
-      }
-      // A reaction may declare a tighter bound than the chain it sits in; the
-      // halt names the reaction so a mis-wired refresh is locatable.
-      final reactionDepth = reaction.maxDepth ?? maxCascadeDepth;
-      if (_depthExhausted(firedByReaction, reaction, reactionDepth)) {
-        return _halt(
-          hops,
-          'Reaction ${reaction.reactionId} exceeded its maxDepth '
-              '$reactionDepth',
-          'reaction.cycleDepth',
-        );
-      }
-      final key = _guard(() => reaction.cycleKey(current, output));
-      if (key case Err<Object?, AppFailure>(:final failure)) {
-        return _failure(hops, current, failure);
-      }
-      final hop = (
-        reaction: reaction,
-        key: (key as Ok<Object?, AppFailure>).value,
-      );
-      if (_isCycle(fired, hop)) {
-        return _halt(
-          hops,
-          'Reaction cycle halted at ${reaction.reactionId}',
-          'reaction.cycle',
-        );
-      }
-      fired.add(hop);
-      firedByReaction.update(reaction, (count) => count + 1, ifAbsent: () => 1);
-      final next = _guard(() => reaction.resolve(current, output));
-      if (next case Err<Object?, AppFailure>(:final failure)) {
-        return _failure(hops, current, failure);
-      }
-      current = (next as Ok<Object?, AppFailure>).value;
-      currentContext = _childContext(currentContext, reaction.reactionId);
-      activeReaction = reaction;
-    }
-  }
-
-  /// Runs one hop, mapping a thrown typed failure onto the result channel.
-  ///
-  /// A hop is never dispatched through a done context: cancellation, an
-  /// expired deadline or an exhausted budget ends the chain with the typed
-  /// failure [ZfaContext.throwIfCancelled] produces.
-  Future<Result<Object?, AppFailure>> _dispatch(
-    ZfaReactionRunner handler,
-    Object? intent,
-    ZfaContext context,
-  ) async {
-    try {
-      context.throwIfCancelled();
-      return await handler(intent, context);
-    } on ZfaContextAbortedException catch (aborted) {
-      return Err<Object?, AppFailure>(aborted.failure);
-    } on AppFailure catch (failure) {
-      return Err<Object?, AppFailure>(failure);
-    } on Object catch (error, stackTrace) {
-      // A handler that throws a raw error must not escape as an uncaught async
-      // error: the bus promises every hop lands on the typed result channel.
-      return Err<Object?, AppFailure>(AppFailure.from(error, stackTrace));
-    }
-  }
-
-  /// The first registered reaction matching the hop.
-  ZfaReaction<Object, Object>? _firstMatch(Object? intent, Object? output) {
-    for (final reaction in _reactions) {
-      if (reaction.matches(intent, output)) return reaction;
-    }
-    return null;
-  }
-
-  /// Whether [reaction] has already fired its last permitted hop.
-  ///
-  /// `count + 1 > depth` rather than `count >= depth`: the same verdict for
-  /// every count (the count grows by exactly one per firing), but the
-  /// comparison's own mutants stay distinguishable — `==` on the plain count
-  /// is equivalent and unkillable, while `==` here halts a hop early.
-  static bool _depthExhausted(
-    Map<ZfaReaction<Object, Object>, int> firedBy,
-    ZfaReaction<Object, Object> reaction,
-    int depth,
-  ) => (firedBy[reaction] ?? 0) + 1 > depth;
-
-  /// Runs a caller-supplied callback, normalizing a throw onto the result
-  /// channel.
-  ///
-  /// [ZfaReaction.retryKey] and [ZfaReaction.toIntent] are invoked outside
-  /// [_dispatch], the other normalizer in [run]; without this guard a throw
-  /// would complete [run]'s future with an error instead of the [Err] the
-  /// module promises.
-  static Result<T, AppFailure> _guard<T>(T Function() body) {
-    try {
-      return Ok<T, AppFailure>(body());
-    } on AppFailure catch (failure) {
-      return Err<T, AppFailure>(failure);
-    } on Object catch (error, stackTrace) {
-      return Err<T, AppFailure>(AppFailure.from(error, stackTrace));
-    }
-  }
-
-  /// Whether [hop] re-enters a state the chain has already occupied.
-  ///
-  /// The reaction compares by identity — one registration is one node — and the
-  /// hop by its cycle key: the consumed intent by value (`==`) unless the
-  /// reaction declared a [ZfaReaction.retryKey], in which case that field
-  /// decides what "the same attempt" means. The value-equality note on [run]
-  /// spells out both consequences.
-  static bool _isCycle(List<_Hop> fired, _Hop hop) {
-    for (final previous in fired) {
-      if (!identical(previous.reaction, hop.reaction)) continue;
-      if (previous.key != hop.key) continue;
-      return true;
-    }
-    return false;
-  }
-
-  /// The report of a chain that ended with [failure] while resolving [intent].
-  static Result<ZfaReactionRun, AppFailure> _failure(
-    List<ZfaReactionHop> hops,
-    Object? intent,
-    AppFailure failure,
-  ) => _report(
-    ZfaReactionRun(fired: hops, failedIntent: intent, failure: failure),
-  );
-
-  /// The report of a guard halt: the chain's progress plus the typed policy
-  /// failure the guard raises.
-  static Result<ZfaReactionRun, AppFailure> _halt(
-    List<ZfaReactionHop> hops,
-    String message,
-    String code,
-  ) => _report(
-    ZfaReactionRun(
-      fired: hops,
-      failure: AppFailure.policyDenied(message: message, code: code),
-    ),
-  );
-
-  /// Wraps a terminal report in the success channel: the report itself carries
-  /// the failure, so a caller always sees how far the chain got. This is why
-  /// [ZfaReactionRun.hasFailure] exists: `Ok` here means "the chain reported",
-  /// not "the chain succeeded".
-  static Result<ZfaReactionRun, AppFailure> _report(ZfaReactionRun run) =>
-      Result<ZfaReactionRun, AppFailure>.ok(run);
-
-  /// The child context for a hop.
-  ///
-  /// [ZfaContext.child] registers the hop's [CancellationToken] on the parent
-  /// (so cancellation reaches it) and that registration lives as long as the
-  /// parent: over a long-lived root context, each hop retains one child token.
-  /// Keep the root per operation, not per process, on a hot path.
-  static ZfaContext _childContext(ZfaContext parent, String reactionId) =>
-      parent.child(metadata: <String, Object>{'reactionId': reactionId});
 }

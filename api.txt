@@ -2003,6 +2003,7 @@ package:zuraffa_core/zuraffa_core.dart:
   ZfaClock (class extends Object, abstract, interface):
     now (getter: DateTime)
     nowMillis (getter: int)
+    createTimer (method: Timer Function(Duration, void Function()))
     sleep (method: Future<void> Function(Duration))
   ZfaCodec (class<T> extends Object, final, immutable):
     new (const constructor: ZfaCodec<T> Function({required ZorphyBoundaryResult<T> Function(Object?) decode, required Object? Function(T) encode}))
@@ -3374,6 +3375,7 @@ package:zuraffa_core/zuraffa_core.dart:
     new (const constructor: ZfaSystemClock Function())
     now (getter: DateTime)
     nowMillis (getter: int)
+    createTimer (method: Timer Function(Duration, void Function()))
     sleep (method: Future<void> Function(Duration))
   ZfaTask (class<I, O> extends Object, final):
     new (constructor: ZfaTask<I, O> Function({String? childKey, required O Function(Map<String, Object?>) decodeFinalOutput, required Map<String, Object?> Function(I) encodeInitialInput, required Map<String, Object?> Function(I) extractIdentity, required I input, required String name, String? parentId, required List<ZfaTaskPhase<Object?, Object?>> phases, ZfaTaskRetryPolicy? retryPolicy, required int version}))
@@ -3535,11 +3537,13 @@ package:zuraffa_core/zuraffa_core.dart:
     delayFor (method: Duration Function({required int attempt, required String taskId}))
   ZfaTaskRunner (class extends Object, final):
     childLeaseRenewalInterval (static method: Duration Function(Duration), visible for testing)
-    new (constructor: ZfaTaskRunner Function({ZfaConnectivityService? connectivity, Duration leaseDuration = Duration(seconds: 30), required String ownerId, ZfaTaskRegistry? registry, ZfaTaskRetryPolicy retryPolicy = ZfaTaskRetryPolicy.noRetry(), required ZfaTaskStorage storage, TelemetryInstrumentation? telemetry}))
+    new (constructor: ZfaTaskRunner Function({ZfaConnectivityService? connectivity, Duration leaseDuration = Duration(seconds: 30), int maxPausedFlushes = 1024, required String ownerId, ZfaTaskRegistry? registry, ZfaTaskRetryPolicy retryPolicy = ZfaTaskRetryPolicy.noRetry(), required ZfaTaskStorage storage, TelemetryInstrumentation? telemetry}))
     inFlightTaskCount (getter: int, visible for testing)
     leaseDuration (getter: Duration)
+    maxPausedFlushes (getter: int)
     memo (getter: ZfaMemo)
     ownerId (getter: String)
+    pausedFlushCount (getter: int, visible for testing)
     registry (getter: ZfaTaskRegistry?)
     retryPolicy (getter: ZfaTaskRetryPolicy)
     storage (getter: ZfaTaskStorage)
@@ -3633,6 +3637,7 @@ package:zuraffa_core/zuraffa_core.dart:
     now (getter: DateTime)
     nowMillis (getter: int)
     advance (method: DateTime Function(Duration))
+    createTimer (method: Timer Function(Duration, void Function()))
     sleep (method: Future<void> Function(Duration))
   ZfaWalJournal (class extends Object implements ZfaProfileScoped<ZfaWalJournal>, final):
     computeIntentDigest (static method: String Function(Map<String, Object?>))
@@ -5206,6 +5211,7 @@ dart:async:
   Future (referenced)
   FutureOr (referenced)
   Stream (referenced)
+  Timer (referenced)
 dart:core:
   DateTime (referenced)
   Duration (referenced)

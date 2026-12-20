@@ -266,10 +266,28 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   /// survives a reopen without a cached counter drifting.
   Future<int> _allocateSequence() async => (await storage.maxSequence()) + 1;
 
-  /// Serializes the allocate-then-append pair: the sequence is the storage's
-  /// max + 1, so two concurrent appends that both read the max would mint the
-  /// SAME sequence and the second would overwrite the first's record.
+  /// The ordered tail every mutating operation runs behind.
+  ///
+  /// It began as the append tail: the sequence is the storage's max + 1, so
+  /// two concurrent appends that both read the max would mint the SAME
+  /// sequence and the second would overwrite the first's record. Since #433 it
+  /// serializes EVERY mutation, because the storage's read-modify-write paths
+  /// interleave destructively: a [compactThrough] that read the segment while
+  /// an [appendWire] was in flight rewrote its pre-append snapshot OVER the new
+  /// record, losing it, and a [markCommitted] racing one could commit a record
+  /// the compaction was about to drop.
   Future<void> _appendTail = Future<void>.value();
+
+  /// Queues [operation] behind every mutation already queued.
+  ///
+  /// The tail itself swallows failures so one failed operation cannot poison
+  /// the operations queued after it; the returned future still reports the
+  /// failure to [operation]'s caller.
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    final result = _appendTail.then((_) => operation());
+    _appendTail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   /// Journals [wirePayload] for [intentName] as a pending record.
   Future<ZfaWalRecord> appendWire({
@@ -277,19 +295,14 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
     required Map<String, Object?> wirePayload,
     bool replaySafe = false,
     String? intentDigest,
-  }) {
-    final appended = _appendTail.then(
-      (_) => _appendWireNow(
-        intentName: intentName,
-        wirePayload: wirePayload,
-        replaySafe: replaySafe,
-        intentDigest: intentDigest,
-      ),
-    );
-    // A failed append must not poison the chain for the next one.
-    _appendTail = appended.then<void>((_) {}, onError: (Object _) {});
-    return appended;
-  }
+  }) => _serialized(
+    () => _appendWireNow(
+      intentName: intentName,
+      wirePayload: wirePayload,
+      replaySafe: replaySafe,
+      intentDigest: intentDigest,
+    ),
+  );
 
   Future<ZfaWalRecord> _appendWireNow({
     required String intentName,
@@ -331,19 +344,21 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   Future<void> markCommitted(
     String recordId, {
     Map<String, Object?>? commitMetadata,
-  }) => storage.markCommitted(recordId, commitMetadata: commitMetadata);
+  }) => _serialized(
+    () => storage.markCommitted(recordId, commitMetadata: commitMetadata),
+  );
 
   Future<List<ZfaWalRecord>> readUncommitted() => storage.readUncommitted();
   Future<List<ZfaWalRecord>> readAll() => storage.readAll();
   Future<void> compactThrough(int sequenceNumber) =>
-      storage.compactThrough(sequenceNumber);
+      _serialized(() => storage.compactThrough(sequenceNumber));
 
-  /// Waits for every queued append to reach the storage, then flushes the
+  /// Waits for every queued mutation to reach the storage, then flushes the
   /// storage to durable media when it can (issue #345).
   ///
-  /// The append tail never completes with an error, so a failed append does
-  /// not make the flush throw: it is the caller's next read that reports it.
-  /// A coordinated shutdown flushes before the process goes away, so an
+  /// The operation tail never completes with an error, so a failed operation
+  /// does not make the flush throw: it is the caller's next read that reports
+  /// it. A coordinated shutdown flushes before the process goes away, so an
   /// accepted record is neither lost with the pending future nor left in the
   /// OS write cache of a durable segment.
   Future<void> flush() async {
@@ -356,14 +371,15 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   /// Releases the storage's handle when it holds one (issue #345).
   ///
   /// The host calls this when it will not use the journal again; a
-  /// coordinated shutdown [flush]es first. A storage with nothing to release
-  /// is a no-op.
-  Future<void> close() async {
-    await _appendTail;
+  /// coordinated shutdown [flush]es first. Queued on the operation tail like
+  /// every other mutation, so an operation requested after it can never run
+  /// against the closed handle in parallel with the close. A storage with
+  /// nothing to release is a no-op.
+  Future<void> close() => _serialized(() async {
     if (storage case final ZfaJournalStorageDurability durable) {
       await durable.close();
     }
-  }
+  });
 
   /// Rehydrates the intent a pending [record] journaled, through the registry.
   Result<ZorphyIntentBase, AppFailure> resolveIntent(ZfaWalRecord record) {

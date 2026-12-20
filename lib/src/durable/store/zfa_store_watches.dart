@@ -161,6 +161,12 @@ final class _StoreWatches {
   /// The entities [plan] selects, subscribing the current reactive node to the
   /// scopes a mutation of which can change that set: the plan's index scope and
   /// every candidate key.
+  ///
+  /// The candidate-key subscriptions carry the LEAVING side of a tuple change:
+  /// index maintenance queues a tuple touch only when a key enters a tuple
+  /// ([_StoreIndexes.recordChanges]), so a key leaving it is observed through
+  /// its own key revision here. A change that stops subscribing candidate keys
+  /// must restore the leaving-side touches.
   Iterable<T> watchCandidates<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) {

@@ -1,6 +1,8 @@
 /// Deterministic virtual time for the proof layer (ZFC-016).
 library;
 
+import 'dart:async';
+
 import 'zfa_clock.dart';
 
 /// A deterministic virtual clock for time-dependent kernel behaviour (ZFC-016).
@@ -41,6 +43,10 @@ final class ZfaVirtualClock implements ZfaClock {
 
   DateTime _now;
 
+  /// The waits scheduled through [createTimer] that have not fired or been
+  /// cancelled, oldest first.
+  final List<_VirtualTimer> _timers = <_VirtualTimer>[];
+
   /// The current simulated instant. Never reads the wall clock.
   @override
   DateTime get now => _now;
@@ -58,17 +64,92 @@ final class ZfaVirtualClock implements ZfaClock {
     advance(by);
   }
 
+  /// Schedules [callback] at the instant [by] from now, fired by [advance].
+  ///
+  /// A non-positive [by] is due at once and runs on the next microtask, like a
+  /// zero-duration [Timer]; a positive one waits until simulated time reaches
+  /// its due instant. Because nothing advances this clock on its own, a timer
+  /// only fires when the proof moves time forward.
+  @override
+  Timer createTimer(Duration by, void Function() callback) {
+    final timer = _VirtualTimer(this, _now.add(by), callback);
+    if (by <= Duration.zero) {
+      scheduleMicrotask(timer._fire);
+    } else {
+      _timers.add(timer);
+    }
+    return timer;
+  }
+
   /// Simulated time elapsed since the [epoch].
   Duration get elapsed => _now.difference(epoch);
 
   /// Moves simulated time forward by [by] and returns the new instant.
   ///
-  /// A non-positive [by] is clamped to zero movement: virtual time never runs
-  /// backward, so a mis-signed advance can never rewind a proof.
+  /// Every timer whose due instant has been reached fires, in due order,
+  /// before this returns. A non-positive [by] is clamped to zero movement:
+  /// virtual time never runs backward, so a mis-signed advance can never
+  /// rewind a proof.
   DateTime advance(Duration by) {
     if (by > Duration.zero) {
       _now = _now.add(by);
+      _fireDueTimers();
     }
     return _now;
+  }
+
+  /// Fires every due timer, earliest first.
+  ///
+  /// A firing callback may schedule or cancel timers (even advance the clock
+  /// again), so the due set is re-read after every fire rather than captured
+  /// once: a timer fires at most once because [_VirtualTimer._fire] marks it
+  /// inactive and removes it before invoking its callback.
+  void _fireDueTimers() {
+    while (true) {
+      _VirtualTimer? next;
+      for (final timer in _timers) {
+        if (timer._due.isAfter(_now)) continue;
+        if (next == null || timer._due.isBefore(next._due)) next = timer;
+      }
+      if (next == null) return;
+      next._fire();
+    }
+  }
+}
+
+/// A wait scheduled on a [ZfaVirtualClock].
+///
+/// It is a [Timer] so its owner cancels it exactly like a real one; the only
+/// difference is who fires it: [ZfaVirtualClock.advance] does, never the
+/// event loop.
+final class _VirtualTimer implements Timer {
+  _VirtualTimer(this._clock, this._due, this._callback);
+
+  final ZfaVirtualClock _clock;
+  final DateTime _due;
+  final void Function() _callback;
+
+  bool _active = true;
+  int _tick = 0;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => _tick;
+
+  @override
+  void cancel() {
+    if (!_active) return;
+    _active = false;
+    _clock._timers.remove(this);
+  }
+
+  void _fire() {
+    if (!_active) return;
+    _active = false;
+    _clock._timers.remove(this);
+    _tick++;
+    _callback();
   }
 }

@@ -29,6 +29,11 @@ final class ZfaTaskRunner {
   /// [ZfaPhaseRuntime.renewLease], by a phase that runs long.
   final Duration leaseDuration;
 
+  /// The upper bound on paused drives retained while offline. Past it the
+  /// oldest drive is evicted, so a long outage cannot grow memory without
+  /// bound; a re-paused task replaces its entry instead of adding one.
+  final int maxPausedFlushes;
+
   /// The retry schedule a task that declares none runs under: the runner
   /// registration's default, overridden per task by [ZfaTask.retryPolicy].
   final ZfaTaskRetryPolicy retryPolicy;
@@ -55,6 +60,7 @@ final class ZfaTaskRunner {
   /// task still counts as drained.
   Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
     _closed = true;
+    _pausedFlushes.clear();
     final pending = _inFlight.values.toList(growable: false);
     return zfaAwaitDrain(
       pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {}),
@@ -71,6 +77,10 @@ final class ZfaTaskRunner {
   @visibleForTesting
   int get inFlightTaskCount => _inFlight.length;
 
+  /// How many paused drives this runner retains for the next reconnection.
+  @visibleForTesting
+  int get pausedFlushCount => _pausedFlushes.length;
+
   /// Receives one OTel span record per [runOrResume] run, or `null` for none
   /// (zuraffa_core#346).
   ///
@@ -85,9 +95,11 @@ final class ZfaTaskRunner {
     this.registry,
     this.leaseDuration = const Duration(seconds: 30),
     this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
+    this.maxPausedFlushes = 1024,
     this.telemetry,
     ZfaConnectivityService? connectivity,
-  }) : _connectivity = connectivity {
+  }) : assert(maxPausedFlushes > 0, 'maxPausedFlushes must be positive'),
+       _connectivity = connectivity {
     _watchConnectivity(connectivity);
   }
 
@@ -105,9 +117,11 @@ final class ZfaTaskRunner {
 
   /// The drives an offline pause skipped, re-run in order on reconnection.
   ///
-  /// A queue, never a single slot: every paused drive addresses its own task,
-  /// so a later pause must not supersede an earlier one.
-  List<Future<void> Function()> _pausedFlushes = <Future<void> Function()>[];
+  /// Keyed by task id for a [runOrResume] drive and by [_PausedSweep] for a
+  /// coalesced recovery sweep, so repeated pauses of the same work collapse
+  /// into one re-drive instead of accumulating closures. Insertion-ordered:
+  /// overflow evicts the oldest entry.
+  final Map<Object, _PausedDrive> _pausedFlushes = <Object, _PausedDrive>{};
 
   /// Releases the connectivity subscription, if a host supplied a service.
   ///
@@ -162,9 +176,15 @@ final class ZfaTaskRunner {
     }
     final paused = _offlineFailure();
     if (paused != null) {
-      _pausedFlushes.add(() async {
-        await runOrResume(task, context);
-      });
+      _rememberPaused(
+        task.taskId,
+        _PausedDrive(
+          context: context,
+          flush: () async {
+            await runOrResume(task, context);
+          },
+        ),
+      );
       return Future<Result<O, AppFailure>>.value(
         Result<O, AppFailure>.err(paused),
       );
@@ -196,7 +216,10 @@ final class ZfaTaskRunner {
     return run().whenComplete(() {
       settled.complete();
       if (identical(_inFlight[task.taskId], settled.future)) {
-        _inFlight.remove(task.taskId);
+        // Dropping the bookkeeping entry is the whole point: the settled
+        // future is never awaited again, so its value is deliberately
+        // discarded.
+        unawaited(_inFlight.remove(task.taskId));
       }
     });
   }
@@ -387,7 +410,36 @@ final class ZfaTaskRunner {
         );
       }
 
-      final nextWire = phase.encodeOutput(stepResult.valueOrNull);
+      // The output codec is a boundary too: a throw from it settles the phase
+      // through the same retry/compensation path as a throwing execute.
+      Result<Map<String, Object?>, AppFailure> encoded;
+      try {
+        encoded = Result<Map<String, Object?>, AppFailure>.ok(
+          phase.encodeOutput(stepResult.valueOrNull),
+        );
+      } on AppFailure catch (failure) {
+        encoded = Result<Map<String, Object?>, AppFailure>.err(failure);
+      } on Object catch (error) {
+        encoded = Result<Map<String, Object?>, AppFailure>.err(
+          UnexpectedFailure.fromTrusted(
+            message: 'Phase "${phase.name}" encodeOutput threw: $error',
+            traceId: context.traceId,
+            isRetryable: false,
+          ),
+        );
+      }
+      if (encoded.isErr) {
+        return _settlePhaseFailure(
+          task: task,
+          owned: owned,
+          checkpointsByIndex: byIndex,
+          phaseIndex: index,
+          runtime: runtime,
+          failure: encoded.errorOrNull!,
+          context: context,
+        );
+      }
+      final nextWire = encoded.valueOrNull!;
       final committed = ZfaTaskCheckpoint.fromTrusted(
         taskId: pending.taskId,
         taskName: pending.taskName,
@@ -415,7 +467,7 @@ final class ZfaTaskRunner {
     )) {
       return Result<O, AppFailure>.err(_leaseSuperseded(task.taskId, context));
     }
-    return Result<O, AppFailure>.ok(task.decodeFinalOutput(currentWire));
+    return _decodeFinalOutput(task, currentWire);
   }
 
   /// The cadence at which a parent's lease is renewed while one of its
@@ -424,4 +476,18 @@ final class ZfaTaskRunner {
   @visibleForTesting
   static Duration childLeaseRenewalInterval(Duration leaseDuration) =>
       Duration(microseconds: leaseDuration.inMicroseconds ~/ 3);
+}
+
+/// The coalescing key of a paused recovery sweep in [ZfaTaskRunner].
+enum _PausedSweep { all, due }
+
+/// One drive an offline pause skipped, re-run when the link returns.
+final class _PausedDrive {
+  const _PausedDrive({required this.context, required this.flush});
+
+  /// The context the skipped drive ran under: a drive whose context was
+  /// cancelled while offline is dropped on reconnection.
+  final ZfaContext context;
+
+  final Future<void> Function() flush;
 }

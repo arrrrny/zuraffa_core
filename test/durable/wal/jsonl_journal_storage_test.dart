@@ -128,6 +128,114 @@ void main() {
     });
   });
 
+  group('cached index (#433)', () {
+    test(
+      'journaling and committing 100 records reads the segment twice',
+      () async {
+        final segment = _CountingSegment();
+        final journal = ZfaWalJournal(JsonlJournalStorage(segment));
+        final records = <ZfaWalRecord>[];
+        for (var index = 1; index <= 100; index += 1) {
+          records.add(
+            await journal.appendWire(
+              intentName: 'TestIntent',
+              wirePayload: <String, Object?>{'id': 'i$index'},
+            ),
+          );
+        }
+        for (final record in records) {
+          await journal.markCommitted(record.recordId);
+        }
+        // Two one-time reads for the whole run: the index hydration
+        // (maxSequence) and the torn-tail check. Neither the 100 appends nor
+        // the 100 commits re-read the segment.
+        expect(segment.reads, 2);
+        final all = await journal.readAll();
+        expect(all, hasLength(100));
+        expect(
+          all.every((record) => record.status == ZfaWalStatus.committed),
+          isTrue,
+        );
+        expect(await journal.storage.maxSequence(), 100);
+      },
+    );
+
+    test('appendRaw invalidates the cached max and record ids', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      expect(await storage.maxSequence(), 1);
+      final reads = segment.reads;
+      final injected = _record(5, digest: 'e');
+      await storage.appendRaw(utf8.encode(_line(_recordLine(injected))));
+      expect(
+        await storage.maxSequence(),
+        5,
+        reason: 'the injected record is decoded by a fresh read',
+      );
+      expect(segment.reads, reads + 1);
+      await storage.markCommitted(injected.recordId);
+      final all = await storage.readAll();
+      expect(
+        all.firstWhere((record) => record.recordId == injected.recordId).status,
+        ZfaWalStatus.committed,
+      );
+    });
+
+    test('an append does not guess the max before hydration', () async {
+      final segment = InMemoryJournalSegment(
+        utf8.encode(_line(_recordLine(_record(9, digest: 'seed')))),
+      );
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      expect(
+        await storage.maxSequence(),
+        9,
+        reason:
+            'an unhydrated index must read the segment, never trust the append',
+      );
+    });
+
+    test('an append advances the hydrated max and never lowers it', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      expect(await storage.maxSequence(), 1);
+      await storage.append(_record(4, digest: 'e'));
+      final reads = segment.reads;
+      expect(await storage.maxSequence(), 4);
+      await storage.append(_record(2, digest: 'f'));
+      expect(await storage.maxSequence(), 4);
+      expect(segment.reads, reads, reason: 'both answers are served cached');
+    });
+
+    test('compaction rebuilds the known ids and keeps the max', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      final first = _record(1);
+      final second = _record(2, digest: 'e');
+      final third = _record(3, digest: 'f');
+      await storage.append(first);
+      await storage.append(second);
+      await storage.append(third);
+      expect(await storage.maxSequence(), 3);
+      await storage.compactThrough(2);
+      final reads = segment.reads;
+      expect(await storage.maxSequence(), 3);
+      expect(segment.reads, reads, reason: 'the max survives the compaction');
+      final before = await segment.peekBytes();
+      await storage.markCommitted(first.recordId);
+      expect(
+        await segment.peekBytes(),
+        before,
+        reason: 'a compacted-away id is no longer known',
+      );
+      await storage.markCommitted(third.recordId);
+      final all = await storage.readAll();
+      expect(all.single, third.copyWith(status: ZfaWalStatus.committed));
+    });
+  });
+
   group('JsonlJournalStorage', () {
     test('appends one JSONL line per record and reads them back', () async {
       final segment = InMemoryJournalSegment();
@@ -520,6 +628,11 @@ final class _CountingSegment implements ZfaJournalSegment {
   int rewrites = 0;
   int fsyncs = 0;
   int closes = 0;
+
+  /// The persisted bytes WITHOUT counting as a storage read, so a test can
+  /// compare the segment before/after an operation and still assert exact
+  /// [readBytes] counts.
+  Future<List<int>> peekBytes() => _inner.readBytes();
 
   @override
   Future<List<int>> readBytes() {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -865,6 +867,10 @@ final class _TickingClock implements ZfaClock {
   Future<void> sleep(Duration by) async {
     _now = _now.add(by);
   }
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      Timer(by, callback);
 
   DateTime _advance() => _now = _now.add(const Duration(microseconds: 1));
 }

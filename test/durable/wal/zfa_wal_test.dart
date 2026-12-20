@@ -981,6 +981,212 @@ void main() {
       await append;
     });
   });
+  group('mutation ordering (#433)', () {
+    test(
+      'a compactThrough overlapping an appendWire never drops the record',
+      () async {
+        final segment = _GatedSegment();
+        final journal = ZfaWalJournal(JsonlJournalStorage(segment));
+        await journal.appendWire(
+          intentName: _intentName,
+          wirePayload: _encode(const _Intent('a')),
+        );
+
+        // Suspend the compaction between its segment read and its rewrite.
+        segment.holdNextWrite();
+        final compact = journal.compactThrough(1);
+        await segment.writeReached.future;
+
+        final append = journal.appendWire(
+          intentName: _intentName,
+          wirePayload: _encode(const _Intent('b')),
+        );
+        await _drainEventQueue();
+        expect(
+          segment.appends,
+          1,
+          reason: 'the append is queued behind the suspended compaction',
+        );
+        segment.releaseWrite();
+
+        final appended = await append;
+        await compact;
+        final all = await journal.readAll();
+        expect(all.map((record) => record.recordId), <String>[
+          appended.recordId,
+        ]);
+      },
+    );
+
+    test('a markCommitted waits for an in-flight append', () async {
+      final segment = _GatedSegment();
+      final journal = ZfaWalJournal(JsonlJournalStorage(segment));
+      final first = await journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('a')),
+      );
+
+      segment.holdNextAppend();
+      final append = journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('b')),
+      );
+      await segment.appendReached.future;
+      final commit = journal.markCommitted(first.recordId);
+      await _drainEventQueue();
+      expect(
+        segment.appends,
+        2,
+        reason: 'the commit is queued behind the suspended append',
+      );
+      segment.releaseAppend();
+
+      await append;
+      await commit;
+      expect((await journal.readAll()).first.status, ZfaWalStatus.committed);
+    });
+
+    test(
+      'a failed mutation does not poison the ones queued after it',
+      () async {
+        final segment = _GatedSegment()..failNextAppend();
+        final journal = ZfaWalJournal(JsonlJournalStorage(segment));
+        await expectLater(
+          journal.appendWire(
+            intentName: _intentName,
+            wirePayload: _encode(const _Intent('a')),
+          ),
+          throwsA(isA<StateError>()),
+        );
+        final record = await journal.appendWire(
+          intentName: _intentName,
+          wirePayload: _encode(const _Intent('b')),
+        );
+        // The failed append journaled nothing, so the next one still gets the
+        // first free sequence and the log holds exactly it.
+        expect(record.sequence, 1);
+        expect((await journal.readAll()).single.recordId, record.recordId);
+      },
+    );
+
+    test('a close is ordered before an operation requested after it', () async {
+      final segment = _GatedSegment();
+      final journal = ZfaWalJournal(JsonlJournalStorage(segment));
+
+      segment.holdNextClose();
+      final close = journal.close();
+      await segment.closeReached.future;
+      final append = journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('a')),
+      );
+      await _drainEventQueue();
+      expect(
+        segment.appends,
+        0,
+        reason: 'the append is queued behind the suspended close',
+      );
+      segment.releaseClose();
+
+      await close;
+      await append;
+      expect(segment.appends, 1);
+    });
+  });
+}
+
+/// Lets every pending microtask and zero-delay timer run, so a test can
+/// observe what a suspended operation did NOT let through.
+Future<void> _drainEventQueue() async {
+  for (var turn = 0; turn < 20; turn += 1) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+/// An [InMemoryJournalSegment] whose next append, rewrite or close can be
+/// held, so a test can suspend one journal mutation mid-flight and observe
+/// what a concurrent mutation does while it waits.
+final class _GatedSegment implements ZfaJournalSegment {
+  _GatedSegment([List<int> bytes = const <int>[]])
+    : _inner = InMemoryJournalSegment(bytes);
+
+  final InMemoryJournalSegment _inner;
+  Completer<void>? _appendGate;
+  Completer<void>? _writeGate;
+  Completer<void>? _closeGate;
+  final Completer<void> appendReached = Completer<void>();
+  final Completer<void> writeReached = Completer<void>();
+  final Completer<void> closeReached = Completer<void>();
+  int appends = 0;
+  int reads = 0;
+  int closes = 0;
+  bool _failAppend = false;
+
+  /// Makes the next [appendBytes] throw instead of persisting.
+  void failNextAppend() => _failAppend = true;
+
+  void holdNextAppend() => _appendGate = Completer<void>();
+  void releaseAppend() {
+    _appendGate?.complete();
+    _appendGate = null;
+  }
+
+  void holdNextWrite() => _writeGate = Completer<void>();
+  void releaseWrite() {
+    _writeGate?.complete();
+    _writeGate = null;
+  }
+
+  void holdNextClose() => _closeGate = Completer<void>();
+  void releaseClose() {
+    _closeGate?.complete();
+    _closeGate = null;
+  }
+
+  @override
+  Future<List<int>> readBytes() {
+    reads += 1;
+    return _inner.readBytes();
+  }
+
+  @override
+  Future<void> writeBytes(List<int> bytes) async {
+    final gate = _writeGate;
+    if (gate != null) {
+      if (!writeReached.isCompleted) writeReached.complete();
+      await gate.future;
+    }
+    await _inner.writeBytes(bytes);
+  }
+
+  @override
+  Future<void> appendBytes(List<int> bytes) async {
+    appends += 1;
+    if (_failAppend) {
+      _failAppend = false;
+      throw StateError('append failed');
+    }
+    final gate = _appendGate;
+    if (gate != null) {
+      if (!appendReached.isCompleted) appendReached.complete();
+      await gate.future;
+    }
+    await _inner.appendBytes(bytes);
+  }
+
+  @override
+  Future<void> fsync() => _inner.fsync();
+
+  @override
+  Future<void> close() async {
+    closes += 1;
+    final gate = _closeGate;
+    if (gate != null) {
+      if (!closeReached.isCompleted) closeReached.complete();
+      await gate.future;
+    }
+    await _inner.close();
+  }
 }
 
 /// A [ZfaJournalStorage] whose [append] never completes until [gate] does,

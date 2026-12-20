@@ -1735,6 +1735,322 @@ void main() {
       expect(await memos.pendingKeys, <String>['m1']);
     });
   });
+
+  group('serialized mutations over an async storage', () {
+    test('two concurrent enqueues for one key compose both patches', () async {
+      // A read-modify-write over an async backend: both enqueues read the same
+      // queued entry, compose independently, and the second write replaces the
+      // first unless the mutations run one at a time.
+      final storage = DelayedOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+
+      await Future.wait(<Future<void>>[
+        outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'body': 'B'}),
+          requestId: 'req-2',
+        ),
+        outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'note': 'C'}),
+          requestId: 'req-3',
+        ),
+      ]);
+
+      final pending = await storage.readPending();
+      expect(pending, hasLength(1));
+      expect(pending.single.patchWire, <String, Object?>{
+        'title': 'A',
+        'body': 'B',
+        'note': 'C',
+      });
+    });
+
+    test('an enqueue racing a retire is never deleted by it '
+        '(enqueue starts first)', () async {
+      final storage = DelayedOutboxStorage(
+        InMemoryOutboxStorage(),
+        // The delete lands well after the enqueue's write has landed: the
+        // window the lost-update race needs.
+        markDeliveredDelay: const Duration(milliseconds: 20),
+      );
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+      final drain = (await outbox.resolve(const <String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+
+      // Both mutations start before either finishes: the enqueue composes onto
+      // the drained entry while the retire reads and deletes it.
+      final enqueue = outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'body': 'B'}),
+        requestId: 'req-2',
+      );
+      final retire = outbox.retire(drain);
+
+      await enqueue;
+      expect(
+        await retire,
+        isFalse,
+        reason: 'the entry changed mid-retire, so it must stay pending',
+      );
+      final pending = await storage.readPending();
+      expect(pending.single.patchWire, <String, Object?>{
+        'title': 'A',
+        'body': 'B',
+      });
+    });
+
+    test('an enqueue racing a retire is never deleted by it '
+        '(retire starts first)', () async {
+      final storage = DelayedOutboxStorage(
+        InMemoryOutboxStorage(),
+        markDeliveredDelay: const Duration(milliseconds: 20),
+      );
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+      final drain = (await outbox.resolve(const <String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+
+      final retire = outbox.retire(drain);
+      final enqueue = outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'body': 'B'}),
+        requestId: 'req-2',
+      );
+
+      expect(await retire, isTrue);
+      await enqueue;
+      // The retire deleted the drained entry first, so the enqueue queued a
+      // fresh pending entry carrying its own patch.
+      final pending = await storage.readPending();
+      expect(pending.single.patchWire, <String, Object?>{'body': 'B'});
+      expect(pending.single.requestId, 'req-2');
+    });
+
+    test('a storage error in one mutation does not poison the tail', () async {
+      final storage = FailingOnceOutboxStorage(InMemoryOutboxStorage());
+      final outbox = newOutbox(storage: storage);
+
+      storage.failUpsert = true;
+      await expectLater(
+        outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-1',
+        ),
+        throwsA(isA<StateError>()),
+      );
+      // The failed enqueue left the tail usable: the next one runs and writes.
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'body': 'B'}),
+        requestId: 'req-2',
+      );
+      expect(await outbox.pendingCount, 1);
+
+      final drain = (await outbox.resolve(const <String, ZorphyPatch<Doc>>{}))
+          .fold((d) => d, (f) => fail('expected resolve Ok, got $f'));
+      storage.failMarkDelivered = true;
+      await expectLater(outbox.retire(drain), throwsA(isA<StateError>()));
+      // The entry a failed retire did not delete is still queued.
+      expect(await outbox.pendingCount, 1);
+
+      storage.failStampAttempt = true;
+      await expectLater(
+        outbox.recordAttempt(
+          failure: const NetworkFailure.fromTrusted(
+            message: 'offline',
+            isRetryable: true,
+          ),
+          nextRetryAtMillis: 500,
+        ),
+        throwsA(isA<StateError>()),
+      );
+      // The tail survived the third failure too.
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'C'}),
+        requestId: 'req-3',
+      );
+      expect(await outbox.pendingCount, 2);
+    });
+  });
+}
+
+/// A [ZfaOutboxStorage] adapter that answers every operation on the event loop,
+/// like a real async backend (SQLite, IndexedDB, a file): each call yields
+/// before it reaches the wrapped storage, so two outbox mutations started
+/// together interleave at every await boundary exactly as they would there.
+///
+/// The per-operation delays hold open the window a race needs:
+/// [markDeliveredDelay] stretches retire's delete while an enqueue's write
+/// lands in between.
+final class DelayedOutboxStorage implements ZfaOutboxStorage {
+  DelayedOutboxStorage(
+    this._inner, {
+    this.readDelay = const Duration(milliseconds: 1),
+    this.writeDelay = const Duration(milliseconds: 1),
+    this.readPendingDelay = const Duration(milliseconds: 1),
+    this.markDeliveredDelay = const Duration(milliseconds: 1),
+  });
+
+  final ZfaOutboxStorage _inner;
+  final Duration readDelay;
+  final Duration writeDelay;
+  final Duration readPendingDelay;
+  final Duration markDeliveredDelay;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) async {
+    await Future<void>.delayed(writeDelay);
+    await _inner.enqueue(entry);
+  }
+
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) async {
+    await Future<void>.delayed(writeDelay);
+    await _inner.upsert(entry);
+  }
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) async {
+    await Future<void>.delayed(readDelay);
+    return _inner.findByKey(entityType, entityKeyWire);
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() async {
+    await Future<void>.delayed(readPendingDelay);
+    return _inner.readPending();
+  }
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) async {
+    await Future<void>.delayed(readDelay);
+    return _inner.readDue(nowMillis, limit: limit);
+  }
+
+  @override
+  Future<void> markDelivered(String entryId) async {
+    await Future<void>.delayed(markDeliveredDelay);
+    await _inner.markDelivered(entryId);
+  }
+
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) async {
+    await Future<void>.delayed(writeDelay);
+    await _inner.stampAttempt(
+      entryIds,
+      attemptDelta: attemptDelta,
+      nextRetryAtMillis: nextRetryAtMillis,
+      lastError: lastError,
+    );
+  }
+
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
+}
+
+/// A [ZfaOutboxStorage] whose armed write fails exactly once, so a test can
+/// prove that a failed mutation does not poison the outbox's serialization
+/// tail for the operations queued after it.
+final class FailingOnceOutboxStorage implements ZfaOutboxStorage {
+  FailingOnceOutboxStorage(this._inner);
+
+  final ZfaOutboxStorage _inner;
+  bool failUpsert = false;
+  bool failMarkDelivered = false;
+  bool failStampAttempt = false;
+
+  @override
+  Future<void> enqueue(ZfaOutboxEntry entry) => _inner.enqueue(entry);
+
+  @override
+  Future<void> upsert(ZfaOutboxEntry entry) {
+    if (failUpsert) {
+      failUpsert = false;
+      return Future<void>.error(StateError('upsert failed'));
+    }
+    return _inner.upsert(entry);
+  }
+
+  @override
+  Future<ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) => _inner.findByKey(entityType, entityKeyWire);
+
+  @override
+  Future<List<ZfaOutboxEntry>> readPending() => _inner.readPending();
+
+  @override
+  Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) =>
+      _inner.readDue(nowMillis, limit: limit);
+
+  @override
+  Future<void> markDelivered(String entryId) {
+    if (failMarkDelivered) {
+      failMarkDelivered = false;
+      return Future<void>.error(StateError('markDelivered failed'));
+    }
+    return _inner.markDelivered(entryId);
+  }
+
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) {
+    if (failStampAttempt) {
+      failStampAttempt = false;
+      return Future<void>.error(StateError('stampAttempt failed'));
+    }
+    return _inner.stampAttempt(
+      entryIds,
+      attemptDelta: attemptDelta,
+      nextRetryAtMillis: nextRetryAtMillis,
+      lastError: lastError,
+    );
+  }
+
+  @override
+  Future<void> compactDelivered() => _inner.compactDelivered();
+  @override
+  Future<String?> loadCursor() => _inner.loadCursor();
+  @override
+  Future<void> saveCursor(String cursor) => _inner.saveCursor(cursor);
+  @override
+  Future<void> clearCursor() => _inner.clearCursor();
 }
 
 /// A [ZfaOutboxStorage] whose write lands while

@@ -108,6 +108,8 @@
     <file>lib/src/runtime/pipeline/zfa_middlewares.dart</file>
     <file>lib/src/runtime/pipeline/zfa_resilience_middlewares.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_bus.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_bus_buffer.dart</file>
+    <file>lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart</file>
     <file>lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart</file>
     <file>lib/src/runtime/pipeline/zfa_token_refresh.dart</file>
     <file>lib/src/runtime/platform/zfa_platform_call_guard.dart</file>
@@ -147,7 +149,17 @@
     <file>lib/src/testing/conformance/journal_suite.dart</file>
     <file>lib/src/testing/conformance/outbox_suite.dart</file>
     <file>lib/src/testing/conformance/store_adapter_suite.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite_batch.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite_compare_and_set.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite_entries.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite_indexes.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite_query.dart</file>
+    <file>lib/src/testing/conformance/store_adapter_suite_watch_query.dart</file>
     <file>lib/src/testing/conformance/task_suite.dart</file>
+    <file>lib/src/testing/conformance/task_suite_attempts.dart</file>
+    <file>lib/src/testing/conformance/task_suite_checkpoints.dart</file>
+    <file>lib/src/testing/conformance/task_suite_leases.dart</file>
+    <file>lib/src/testing/conformance/task_suite_records.dart</file>
     <file>lib/src/testing/config_providers.dart</file>
     <file>lib/src/testing/mock_scenario_policy.dart</file>
     <file>lib/src/testing/platform_conformance_suite.dart</file>
