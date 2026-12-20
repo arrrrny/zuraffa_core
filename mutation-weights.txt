@@ -20,7 +20,7 @@ lib/src/durable/observability/zfa_pii_redaction.dart 66
 lib/src/durable/profile/zfa_profile_scope.dart 24
 lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart 4
 lib/src/durable/store/fault_injecting_store_adapter.dart 14
-lib/src/durable/store/in_memory_zfa_store.dart 44
+lib/src/durable/store/in_memory_zfa_store.dart 43
 lib/src/durable/store/zfa_document.dart 3
 lib/src/durable/store/zfa_index.dart 80
 lib/src/durable/store/zfa_principal_key.dart 51
@@ -370,11 +370,11 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/store/in_memory_zfa_store.dart 427 1
 # mutant-line lib/src/durable/store/in_memory_zfa_store.dart 432 2
 # mutant-line lib/src/durable/store/in_memory_zfa_store.dart 437 1
-# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 451 2
-# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 461 1
-# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 463 1
-# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 468 2
-# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 506 1
+# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 455 1
+# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 462 1
+# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 467 1
+# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 471 2
+# mutant-line lib/src/durable/store/in_memory_zfa_store.dart 509 1
 # mutant-line lib/src/durable/store/zfa_document.dart 37 2
 # mutant-line lib/src/durable/store/zfa_document.dart 55 1
 # mutant-line lib/src/durable/store/zfa_index.dart 28 1
@@ -2532,11 +2532,11 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/store/in_memory_zfa_store.dart 427 428
 # mutant-span lib/src/durable/store/in_memory_zfa_store.dart 432 432
 # mutant-span lib/src/durable/store/in_memory_zfa_store.dart 437 437
-# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 451 452
-# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 461 463
-# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 463 464
-# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 468 469
-# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 506 508
+# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 455 461
+# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 462 467
+# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 467 468
+# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 471 472
+# mutant-span lib/src/durable/store/in_memory_zfa_store.dart 509 511
 # mutant-span lib/src/durable/store/zfa_document.dart 37 38
 # mutant-span lib/src/durable/store/zfa_document.dart 55 55
 # mutant-span lib/src/durable/store/zfa_index.dart 28 28

@@ -187,19 +187,6 @@
   </files>
   <exclude>
     <!--
-      Equivalent mutant (ZFC-017): the regex-based `function.arg4` mutator
-      matches a 4-argument call and rewrites the 4th argument, but for the
-      three `FieldViolation(...)` constructions in async_sliceFromWire the
-      substitution is whitespace-only — the mutated source is token-identical
-      to the original (`actual: <x>.runtimeType.toString(),` merely reformats
-      across a newline). Verified by reconstructing each mutant and stripping
-      whitespace: byte-identical to the committed source, so no test can
-      distinguish it. Excluded with this proof rather than left as a permanent
-      survivor; the `actual` value itself is still pinned by
-      async_slice_boundary_test.dart (actual == 'String').
-    -->
-    <regex pattern="actual: [a-zA-Z]+\.runtimeType\.toString\(\),"/>
-    <!--
       Equivalent mutant (ZFC-017) in the idempotency conformance suite's
       renew test (lib/src/testing/conformance/idempotency/lease_ownership.dart):
       the takeover probe
