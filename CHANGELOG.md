@@ -417,7 +417,7 @@
 
 - **The SDK floor moves to `^3.14.0` (#428).** The committed
   `dependency_overrides` (`petitparser` 7.1.0 and `xml` 7.1.0) are retired:
-  `xml` 7.2.0 and `petitparser` 7.2.x require Dart 3.14, so the kernel now
+  `xml` 7.2.0 and `petitparser` 7.3.0 require Dart 3.14, so the kernel now
   declares the floor its resolved graph actually needs. Consumers resolve the
   published `zuraffa*` packages with zero overrides again.
 

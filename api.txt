@@ -1,5 +1,5 @@
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.14.0
 package:zuraffa_core/zuraffa_core.dart:
   kZfaPluginApiVersion (static const getter: int = 1)
   zfaDefaultSensitiveKeyFragments (static const getter: Set<String> = {'authorization', 'cookie', 'credential', 'password', 'passwd', 'secret', 'token', 'apikey', 'privatekey', 'session', 'email', 'phone', 'iban', 'cardnumber', 'ssn', 'passport'})
