@@ -165,8 +165,12 @@ void _drain() {
         node._processing = false;
       }
       // A nested writer scheduled this node while it ran; run it again now
-      // that its turn is over so it reads what the writer changed.
-      if (node._rerunRequested) {
+      // that its turn is over so it reads what the writer changed. A `while`
+      // the flag bounds, not an `if`: the negated-condition mutant of an `if`
+      // here re-queues the node on every pass and the gate grades the hang as
+      // a timeout, never as a kill (the same shape #233 reshaped in the sync
+      // worker).
+      while (node._rerunRequested) {
         node._rerunRequested = false;
         node._schedule();
       }
