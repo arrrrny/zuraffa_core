@@ -125,5 +125,31 @@ abstract interface class ZfaNavigationPort {
   /// layer down: without it the subscription to the router outlives the widget
   /// or isolate that created it. After it the port answers an [Err] from its
   /// navigation calls rather than throwing.
+  ///
+  /// The [Future] return is the pinned contract (zuraffa_core#470), not an
+  /// accident: teardown awaits real async host work (a stream controller's
+  /// [StreamController.close], a browser history flush, an OS window close), so
+  /// a caller that can await does, and the port is fully released only when
+  /// the returned future completes.
+  ///
+  /// This is a valid counterpart to `ChangeNotifier.dispose()`, which returns
+  /// `void`: `Future<void>` is assignable to `void`, so
+  /// `Future<void> dispose()` is a legal override and a `ChangeNotifier`
+  /// subclass can implement both. Such a subclass must still call
+  /// `super.dispose()` SYNCHRONOUSLY before it awaits anything: Flutter's
+  /// notifier invariants (no listeners, no further notifications) hold from
+  /// the moment that call returns, and awaiting stream closure first would
+  /// leave the notifier alive mid-teardown.
+  ///
+  /// ```dart
+  /// @override
+  /// Future<void> dispose() async {
+  ///   super.dispose(); // first, synchronously
+  ///   await _states.close();
+  /// }
+  /// ```
+  ///
+  /// A synchronous caller that cannot await (`State.dispose`, for example)
+  /// fires and forgets: `unawaited(port.dispose())`.
   Future<void> dispose();
 }
