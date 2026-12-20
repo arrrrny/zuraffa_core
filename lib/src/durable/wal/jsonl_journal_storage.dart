@@ -183,12 +183,17 @@ final class JsonlJournalStorage
   }
 
   /// Flushes the segment to durable storage.
+  ///
+  /// Queued like a mutation: its contract is to flush every written byte, so it
+  /// must not run ahead of writes still waiting on the tail.
   @override
-  Future<void> fsync() => segment.fsync();
+  Future<void> fsync() => _serialized(segment.fsync);
 
   /// Releases the segment's handle.
+  ///
+  /// Queued like a mutation so it cannot close the handle under a queued write.
   @override
-  Future<void> close() => segment.close();
+  Future<void> close() => _serialized(segment.close);
 
   @override
   Future<void> append(ZfaWalRecord record) =>
@@ -239,25 +244,31 @@ final class JsonlJournalStorage
     'commitMetadata': ?commitMetadata,
   };
 
-  @override
-  Future<List<ZfaWalRecord>> readAll() async => (await _read()).records;
+  // The read paths run on the same tail as the mutations: [_read] rebuilds the
+  // id and max caches from the segment, so a read interleaved with an append
+  // could assign its pre-append snapshot over the id the append just added
+  // (#483). Serialized, a read's snapshot and its cache refresh are one step.
 
   @override
-  Future<List<ZfaWalRecord>> readUncommitted() async {
+  Future<List<ZfaWalRecord>> readAll() =>
+      _serialized(() async => (await _read()).records);
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _serialized(() async {
     final records = (await _read()).records;
     return List<ZfaWalRecord>.unmodifiable(
       records.where((record) => record.status == ZfaWalStatus.pending),
     );
-  }
+  });
 
   @override
-  Future<int> maxSequence() async {
+  Future<int> maxSequence() => _serialized(() async {
     final cached = _cachedMaxSequence;
     if (cached != null) {
       return cached;
     }
     return (await _read()).maxSequence;
-  }
+  });
 
   @override
   Future<void> compactThrough(int sequenceNumber) =>
@@ -273,7 +284,10 @@ final class JsonlJournalStorage
     final buffer = <int>[
       ..._encodeLine(<String, Object?>{
         'kind': _metaKind,
-        'maxSequence': contents.maxSequence,
+        // [_read] just ran, so the cache is hydrated and never below the
+        // decoded max: persisting the decoded value would let a reopened
+        // handle reuse a sequence an earlier read already observed (#483).
+        'maxSequence': _cachedMaxSequence ?? contents.maxSequence,
       }),
       for (final record in retained) ...[
         ..._encodeLine(_recordLine(record)),
@@ -396,6 +410,10 @@ final class JsonlJournalStorage
         final metadata = decoded['commitMetadata'];
         if (metadata is Map<String, Object?>) {
           commitMetadata[recordId] = metadata;
+        } else if (metadata != null) {
+          // Present but malformed is corruption, not a legacy line: dropping
+          // it would replay a damaged commit as if it carried no metadata.
+          throw _corrupt(lineNumber, recordId);
         }
         final record = records[recordId];
         if (record != null) {

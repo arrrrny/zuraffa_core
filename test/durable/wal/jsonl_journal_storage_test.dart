@@ -685,6 +685,28 @@ void main() {
       ]);
     });
 
+    test('a commit line with malformed metadata fails closed', () async {
+      final record = _record(1);
+      final storage = JsonlJournalStorage(
+        InMemoryJournalSegment(
+          utf8.encode(
+            '${_line(_recordLine(record))}'
+            '${_line(<String, Object?>{'kind': 'commit', 'recordId': record.recordId, 'commitMetadata': 5})}',
+          ),
+        ),
+      );
+      await expectLater(
+        storage.readAll(),
+        throwsA(
+          isA<StorageFailure>().having(
+            (StorageFailure failure) => failure.message,
+            'message',
+            contains(record.recordId),
+          ),
+        ),
+      );
+    });
+
     test('metadata of a re-appended pending record is not replayed', () async {
       final segment = InMemoryJournalSegment();
       final storage = JsonlJournalStorage(segment);
@@ -753,6 +775,27 @@ void main() {
       ]);
     });
 
+    test('fsync and close queue behind a pending mutation', () async {
+      final segment = _GatedSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      final gate = Completer<void>();
+      segment.writeGate = gate;
+      final compaction = storage.compactThrough(0);
+      await pumpEventQueue();
+      final flushed = storage.fsync();
+      final closed = storage.close();
+      await pumpEventQueue();
+      expect(segment.events, <String>[
+        'write',
+      ], reason: 'flush and close wait for the gated compaction');
+      gate.complete();
+      await compaction;
+      await flushed;
+      await closed;
+      expect(segment.events, <String>['write', 'written', 'fsync', 'close']);
+    });
+
     test('a commit interleaved with a compaction is not lost', () async {
       final segment = _GatedSegment();
       final storage = JsonlJournalStorage(segment);
@@ -790,6 +833,52 @@ void main() {
       );
     });
 
+    test('a read in flight cannot undo an append id', () async {
+      final segment = _GatedSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      expect(await storage.maxSequence(), 1); // hydrates the id cache
+      final second = _record(2, digest: 'e');
+      final gate = Completer<void>();
+      segment.readGate = gate;
+      final read = storage.readAll(); // holds a pre-append snapshot
+      await pumpEventQueue();
+      final appended = storage.append(second);
+      await pumpEventQueue();
+      gate.complete();
+      await read;
+      await appended;
+      final before = await segment.peekBytes();
+      await storage.markCommitted(second.recordId);
+      expect(
+        await segment.peekBytes(),
+        isNot(before),
+        reason: 'the in-flight read must not overwrite the appended id',
+      );
+    });
+
+    test(
+      'a compaction persists the monotonic max, not the decoded one',
+      () async {
+        final segment = InMemoryJournalSegment();
+        final storage = JsonlJournalStorage(segment);
+        await storage.append(_record(5));
+        expect(await storage.maxSequence(), 5);
+        // An external rewrite lowers the segment's max; the read keeps the
+        // cache at 5, so the compaction must persist 5, not the decoded 1.
+        await segment.writeBytes(
+          utf8.encode(_line(_recordLine(_record(1, digest: 'z')))),
+        );
+        await storage.readAll();
+        await storage.compactThrough(0);
+        expect(
+          await JsonlJournalStorage(segment).maxSequence(),
+          5,
+          reason: 'a reopened handle must never reuse a sequence',
+        );
+      },
+    );
+
     test('a read never lowers the cached max', () async {
       final segment = InMemoryJournalSegment();
       final storage = JsonlJournalStorage(segment);
@@ -808,38 +897,65 @@ void main() {
   });
 }
 
-/// An [InMemoryJournalSegment] whose whole-segment write can be held open, so a
-/// test can interleave another storage mutation with a compaction (#483).
+/// An [InMemoryJournalSegment] whose whole-segment read or write can be held
+/// open, so a test can interleave another storage operation with it (#483).
 final class _GatedSegment implements ZfaJournalSegment {
   _GatedSegment([List<int> bytes = const <int>[]])
     : _inner = InMemoryJournalSegment(bytes);
 
   final InMemoryJournalSegment _inner;
 
+  /// The channel events in call order, so a test can assert what ran before
+  /// what (`write`, `written`, `fsync`, `close`).
+  final List<String> events = <String>[];
+
   /// When set, the next [writeBytes] waits for it before writing.
   Completer<void>? writeGate;
 
+  /// When set, the next [readBytes] takes its snapshot immediately but returns
+  /// it only after this completes — a read holding a pre-append snapshot.
+  Completer<void>? readGate;
+
+  /// The persisted bytes WITHOUT recording an event.
+  Future<List<int>> peekBytes() => _inner.readBytes();
+
   @override
-  Future<List<int>> readBytes() => _inner.readBytes();
+  Future<List<int>> readBytes() async {
+    final bytes = await _inner.readBytes();
+    final gate = readGate;
+    readGate = null;
+    if (gate != null) {
+      await gate.future;
+    }
+    return bytes;
+  }
 
   @override
   Future<void> writeBytes(List<int> bytes) async {
+    events.add('write');
     final gate = writeGate;
     writeGate = null;
     if (gate != null) {
       await gate.future;
     }
     await _inner.writeBytes(bytes);
+    events.add('written');
   }
 
   @override
   Future<void> appendBytes(List<int> bytes) => _inner.appendBytes(bytes);
 
   @override
-  Future<void> fsync() => _inner.fsync();
+  Future<void> fsync() async {
+    events.add('fsync');
+    await _inner.fsync();
+  }
 
   @override
-  Future<void> close() => _inner.close();
+  Future<void> close() async {
+    events.add('close');
+    await _inner.close();
+  }
 }
 
 /// An [InMemoryJournalSegment] that counts how often each channel is used, so
