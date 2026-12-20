@@ -117,7 +117,7 @@ lib/src/runtime/service/telemetry_record.dart 0
 lib/src/runtime/service/zfa_compute_pool.dart 2
 lib/src/runtime/service/zfa_service_registry.dart 28
 lib/src/runtime/service/zfa_services.dart 416
-lib/src/runtime/signals/zfa_signals.dart 24
+lib/src/runtime/signals/zfa_signals.dart 23
 lib/src/runtime/spec/zfa_layer_spec.dart 9
 lib/src/runtime/state/async_slice.dart 25
 lib/src/runtime/state/zfa_feature_state.dart 9
@@ -1586,19 +1586,18 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/runtime/signals/zfa_signals.dart 128 2
 # mutant-line lib/src/runtime/signals/zfa_signals.dart 131 1
 # mutant-line lib/src/runtime/signals/zfa_signals.dart 133 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 169 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 188 2
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 224 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 226 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 241 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 244 2
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 268 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 298 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 300 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 192 2
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 228 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 230 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 245 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 248 2
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 272 1
 # mutant-line lib/src/runtime/signals/zfa_signals.dart 302 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 322 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 341 1
-# mutant-line lib/src/runtime/signals/zfa_signals.dart 382 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 304 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 306 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 326 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 345 1
+# mutant-line lib/src/runtime/signals/zfa_signals.dart 386 1
 # mutant-line lib/src/runtime/spec/zfa_layer_spec.dart 59 1
 # mutant-line lib/src/runtime/spec/zfa_layer_spec.dart 60 1
 # mutant-line lib/src/runtime/spec/zfa_layer_spec.dart 61 2
@@ -3748,19 +3747,18 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/runtime/signals/zfa_signals.dart 128 154
 # mutant-span lib/src/runtime/signals/zfa_signals.dart 131 132
 # mutant-span lib/src/runtime/signals/zfa_signals.dart 133 133
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 169 169
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 188 198
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 224 224
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 226 227
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 241 241
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 244 251
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 268 273
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 298 298
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 300 301
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 192 202
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 228 228
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 230 231
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 245 245
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 248 255
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 272 277
 # mutant-span lib/src/runtime/signals/zfa_signals.dart 302 302
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 322 329
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 341 346
-# mutant-span lib/src/runtime/signals/zfa_signals.dart 382 383
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 304 305
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 306 306
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 326 333
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 345 350
+# mutant-span lib/src/runtime/signals/zfa_signals.dart 386 387
 # mutant-span lib/src/runtime/spec/zfa_layer_spec.dart 59 59
 # mutant-span lib/src/runtime/spec/zfa_layer_spec.dart 60 60
 # mutant-span lib/src/runtime/spec/zfa_layer_spec.dart 61 62
