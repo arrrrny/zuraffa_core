@@ -177,6 +177,11 @@ void main() {
       await link.close();
     });
 
+    // Characterization, not a red-first regression: Dart delivers onPause and
+    // onResume strictly alternately (a repeated pause() only bumps the pause
+    // count), so this passes on the pre-fix code too. It pins the gate
+    // lifecycle around a parked send; the `_paused ??=` guard itself is
+    // defensive and has no distinguishing test.
     test(
       'an interleaved pause/resume cycle keeps a parked send live',
       () async {
@@ -325,7 +330,11 @@ void main() {
         incoming.sendPort.send(42);
 
         await failed.future.timeout(Duration(seconds: 5));
-        expect(errors.single, isA<BoundaryViolationFailure>());
+        final failure = errors.single as BoundaryViolationFailure;
+        expect(failure.violations, hasLength(1));
+        expect(failure.violations.single.path, '');
+        expect(failure.violations.single.expected, 'object');
+        expect(failure.violations.single.actual, 'int');
         await link.close();
         incoming.close();
       },
@@ -352,7 +361,10 @@ void main() {
       incoming.sendPort.send(<int, String>{1: 'not a wire map'});
 
       await failed.future.timeout(Duration(seconds: 5));
-      expect(errors.single, isA<BoundaryViolationFailure>());
+      final failure = errors.single as BoundaryViolationFailure;
+      expect(failure.violations, hasLength(1));
+      expect(failure.violations.single.expected, 'object');
+      expect(failure.violations.single.actual, contains('Map'));
       await link.close();
       incoming.close();
     });
@@ -684,10 +696,23 @@ void main() {
         socket: socket,
         decoder: _decodeProduct,
       );
-      const count = 4000;
+      // More than the 1 MiB reassembly cap in ONE chunk: the consumed prefix
+      // must be trimmed once at the end, or the cap check trips on bytes that
+      // were already delivered.
+      const count = 40000;
       final received = <Map<String, Object?>>[];
+      final errors = <Object>[];
       final done = Completer<void>();
-      _collect(link, count, received, done);
+      link.patches.listen(
+        (patch) {
+          received.add(patch.toWire());
+          if (received.length >= count && !done.isCompleted) done.complete();
+        },
+        onError: errors.add,
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+      );
 
       final frames = <String>[
         for (var i = 0; i < count; i++) jsonEncode(_wire('n$i', i.toDouble())),
@@ -695,6 +720,16 @@ void main() {
       socket.emit(utf8.encode('${frames.join('\n')}\n'));
 
       await done.future.timeout(const Duration(seconds: 10));
+      // A teardown triggered by this chunk cancels the subscription, which
+      // discards its own queued error event: the observable is the destroyed
+      // socket, judged after the teardown's microtasks have run.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(errors, isEmpty);
+      expect(
+        socket.destroyed,
+        isFalse,
+        reason: 'a chunk of complete frames must never trip the frame cap',
+      );
       expect(received, hasLength(count));
       expect(received.first, _wire('n0', 0));
       expect(received[1], _wire('n1', 1));
