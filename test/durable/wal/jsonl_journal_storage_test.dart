@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:test/test.dart';
@@ -615,6 +616,230 @@ void main() {
       },
     );
   });
+
+  group('commit metadata (#483)', () {
+    test('markCommitted persists metadata and a reopen replays it', () async {
+      final segment = InMemoryJournalSegment();
+      final storage = JsonlJournalStorage(segment);
+      final record = _record(1);
+      await storage.append(record);
+      await storage.markCommitted(
+        record.recordId,
+        commitMetadata: const <String, Object?>{'committedBy': 'supervisor'},
+      );
+      expect(
+        utf8.decode(await segment.readBytes()),
+        contains('"commitMetadata":{"committedBy":"supervisor"}'),
+      );
+      expect(await JsonlJournalStorage(segment).readAll(), <ZfaWalRecord>[
+        record.copyWith(status: ZfaWalStatus.committed),
+      ]);
+    });
+
+    test('a commit without metadata writes the legacy line', () async {
+      final segment = InMemoryJournalSegment();
+      final storage = JsonlJournalStorage(segment);
+      final record = _record(1);
+      await storage.append(record);
+      await storage.markCommitted(record.recordId);
+      expect(
+        utf8.decode(await segment.readBytes()),
+        isNot(contains('commitMetadata')),
+      );
+      expect(await JsonlJournalStorage(segment).readAll(), <ZfaWalRecord>[
+        record.copyWith(status: ZfaWalStatus.committed),
+      ]);
+    });
+
+    test('a legacy commit line without metadata still replays', () async {
+      final record = _record(1);
+      final segment = InMemoryJournalSegment(
+        utf8.encode(
+          '${_line(_recordLine(record))}'
+          '${_line(<String, Object?>{'kind': 'commit', 'recordId': record.recordId})}',
+        ),
+      );
+      expect(await JsonlJournalStorage(segment).readAll(), <ZfaWalRecord>[
+        record.copyWith(status: ZfaWalStatus.committed),
+      ]);
+    });
+
+    test('metadata restored by replay survives a compaction', () async {
+      final segment = InMemoryJournalSegment();
+      final storage = JsonlJournalStorage(segment);
+      final record = _record(1);
+      await storage.append(record);
+      await storage.markCommitted(
+        record.recordId,
+        commitMetadata: const <String, Object?>{'committedBy': 'supervisor'},
+      );
+      // A fresh handle restores the metadata by replaying the commit line, and
+      // the compaction it runs must not drop that line from the segment.
+      await JsonlJournalStorage(segment).compactThrough(0);
+      expect(
+        utf8.decode(await segment.readBytes()),
+        contains('"commitMetadata":{"committedBy":"supervisor"}'),
+      );
+      expect(await JsonlJournalStorage(segment).readAll(), <ZfaWalRecord>[
+        record.copyWith(status: ZfaWalStatus.committed),
+      ]);
+    });
+
+    test('metadata of a re-appended pending record is not replayed', () async {
+      final segment = InMemoryJournalSegment();
+      final storage = JsonlJournalStorage(segment);
+      final record = _record(1);
+      await storage.append(record);
+      await storage.markCommitted(
+        record.recordId,
+        commitMetadata: const <String, Object?>{'committedBy': 'supervisor'},
+      );
+      await storage.append(record); // the same id, pending again
+      await storage.compactThrough(0);
+      expect(
+        (await storage.readAll()).single.status,
+        ZfaWalStatus.pending,
+        reason: 'a stale commit line must not re-commit the record',
+      );
+    });
+  });
+
+  group('mutation serialization (#483)', () {
+    test('concurrent appends share one tail check', () async {
+      final segment = _CountingSegment();
+      final storage = JsonlJournalStorage(segment);
+      await Future.wait(<Future<void>>[
+        storage.append(_record(1)),
+        storage.append(_record(2, digest: 'e')),
+      ]);
+      expect(
+        segment.reads,
+        1,
+        reason: 'the second append queues behind the first',
+      );
+      expect((await storage.readAll()).length, 2);
+    });
+
+    test('a failed mutation does not poison the queue', () async {
+      final segment = InMemoryJournalSegment(utf8.encode('not json\n'));
+      final storage = JsonlJournalStorage(segment);
+      await expectLater(
+        storage.compactThrough(0),
+        throwsA(isA<StorageFailure>()),
+      );
+      await storage.append(_record(1));
+      expect(
+        utf8.decode(await segment.readBytes()),
+        endsWith(_line(_recordLine(_record(1)))),
+      );
+    });
+
+    test('a compaction interleaved with an append keeps the record', () async {
+      final segment = _GatedSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      final gate = Completer<void>();
+      segment.writeGate = gate;
+      final compaction = storage.compactThrough(0);
+      await pumpEventQueue();
+      final appended = storage.append(_record(2, digest: 'e'));
+      await pumpEventQueue();
+      gate.complete();
+      await compaction;
+      await appended;
+      expect((await storage.readAll()).map((record) => record.sequence), <int>[
+        1,
+        2,
+      ]);
+    });
+
+    test('a commit interleaved with a compaction is not lost', () async {
+      final segment = _GatedSegment();
+      final storage = JsonlJournalStorage(segment);
+      final record = _record(1);
+      await storage.append(record);
+      final gate = Completer<void>();
+      segment.writeGate = gate;
+      final compaction = storage.compactThrough(0);
+      await pumpEventQueue();
+      final commit = storage.markCommitted(record.recordId);
+      await pumpEventQueue();
+      gate.complete();
+      await compaction;
+      await commit;
+      expect((await storage.readAll()).single.status, ZfaWalStatus.committed);
+    });
+  });
+
+  group('cache refresh (#483)', () {
+    test('a read refreshes the ids and the max from the segment', () async {
+      final segment = InMemoryJournalSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(1));
+      expect(await storage.maxSequence(), 1); // hydrates the cache
+      final higher = _record(5, digest: 'x');
+      await JsonlJournalStorage(segment).append(higher); // external writer
+      await storage.readAll(); // a read must refresh, not trust the cache
+      expect(await storage.maxSequence(), 5);
+      final before = await segment.readBytes();
+      await storage.markCommitted(higher.recordId);
+      expect(
+        await segment.readBytes(),
+        isNot(before),
+        reason: 'the externally appended id is known after the refresh',
+      );
+    });
+
+    test('a read never lowers the cached max', () async {
+      final segment = InMemoryJournalSegment();
+      final storage = JsonlJournalStorage(segment);
+      await storage.append(_record(5));
+      expect(await storage.maxSequence(), 5);
+      await segment.writeBytes(
+        utf8.encode(_line(_recordLine(_record(1, digest: 'z')))),
+      );
+      await storage.readAll();
+      expect(
+        await storage.maxSequence(),
+        5,
+        reason: 'a sequence is never reused',
+      );
+    });
+  });
+}
+
+/// An [InMemoryJournalSegment] whose whole-segment write can be held open, so a
+/// test can interleave another storage mutation with a compaction (#483).
+final class _GatedSegment implements ZfaJournalSegment {
+  _GatedSegment([List<int> bytes = const <int>[]])
+    : _inner = InMemoryJournalSegment(bytes);
+
+  final InMemoryJournalSegment _inner;
+
+  /// When set, the next [writeBytes] waits for it before writing.
+  Completer<void>? writeGate;
+
+  @override
+  Future<List<int>> readBytes() => _inner.readBytes();
+
+  @override
+  Future<void> writeBytes(List<int> bytes) async {
+    final gate = writeGate;
+    writeGate = null;
+    if (gate != null) {
+      await gate.future;
+    }
+    await _inner.writeBytes(bytes);
+  }
+
+  @override
+  Future<void> appendBytes(List<int> bytes) => _inner.appendBytes(bytes);
+
+  @override
+  Future<void> fsync() => _inner.fsync();
+
+  @override
+  Future<void> close() => _inner.close();
 }
 
 /// An [InMemoryJournalSegment] that counts how often each channel is used, so
