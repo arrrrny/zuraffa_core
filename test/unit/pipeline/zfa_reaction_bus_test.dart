@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
+import 'package:zuraffa_core/testing.dart';
 import 'package:zuraffa_core/src/runtime/pipeline/zfa_reaction_buffer.dart';
 
 /// A codec that round-trips any intent through its runtime type name and a
@@ -79,6 +80,21 @@ void main() {
                 (e) => e.message,
                 'message',
                 contains('at least one buffered run'),
+              ),
+        ),
+      );
+    });
+
+    test('rejects a zero cascade depth, naming the bound', () {
+      expect(
+        () => ZfaReactionBus(maxCascadeDepth: 0),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'maxCascadeDepth')
+              .having(
+                (e) => e.message,
+                'message',
+                contains('at least one reaction hop'),
               ),
         ),
       );
@@ -224,6 +240,94 @@ void main() {
     });
   });
 
+  group('ZfaReactionBus cascade guards', () {
+    test('a hop records a telemetry span with its id, attempts and '
+        'status', () async {
+      final sink = RecordingTelemetrySink();
+      final bus = ZfaReactionBus(telemetry: sink);
+      bus.onSuccess<int, int>((n, _) => n + 1);
+
+      await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => input == 0
+            ? _ok(0)
+            : _err(AppFailure.storage(message: 'hop failed')),
+      );
+
+      expect(sink.records, hasLength(2));
+      final root = sink.records.first;
+      expect(root.name, 'zfa.reaction.hop');
+      expect(root.status, TelemetryStatus.ok);
+      expect(root.attributes, containsPair('reactionId', null));
+      expect(root.attributes, containsPair('attempts', 1));
+      final hop = sink.records.last;
+      expect(hop.name, 'zfa.reaction.hop');
+      expect(hop.status, TelemetryStatus.error);
+      expect(hop.attributes, containsPair('reactionId', 'reaction-0'));
+      expect(hop.attributes, containsPair('attempts', 1));
+    });
+
+    test('a value-equal re-entry halts as a cycle, not a depth stop', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>((n, _) => n);
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.failure!.code, 'reaction.cycle');
+      expect(
+        report.failure!.message,
+        contains('Reaction cycle halted at reaction-0'),
+      );
+    });
+
+    test('a retry-keyed loop stops at the reaction maxDepth, not a '
+        'cycle', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        maxDepth: 2,
+        retryKey: (_, output) => output,
+      );
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.failure!.code, 'reaction.cycleDepth');
+      expect(report.failure!.message, contains('maxDepth 2'));
+      expect(report.fired, hasLength(3));
+    });
+
+    test('the chain depth guard halts at its own bound, not later', () async {
+      final bus = ZfaReactionBus(maxCascadeDepth: 2);
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        maxDepth: 5,
+        retryKey: (_, output) => output,
+      );
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async => _ok(input),
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.failure!.code, 'reaction.cycleDepth');
+      expect(report.failure!.message, contains('maxCascadeDepth 2'));
+      expect(report.fired, hasLength(3));
+    });
+  });
+
   group('ZfaReactionBus retry policy', () {
     test(
       'a retryable failure is retried and the attempts are reported',
@@ -354,6 +458,23 @@ void main() {
             'name',
             'retryPolicy.maxAttempts',
           ),
+        ),
+      );
+    });
+
+    test('a reaction maxDepth must allow at least one hop', () {
+      final bus = ZfaReactionBus();
+
+      expect(
+        () => bus.onSuccess<int, int>((n, _) => n + 1, maxDepth: 0),
+        throwsA(
+          isA<ArgumentError>()
+              .having((e) => e.name, 'name', 'maxDepth')
+              .having(
+                (e) => e.message,
+                'message',
+                contains('at least one reaction hop'),
+              ),
         ),
       );
     });

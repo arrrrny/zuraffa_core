@@ -16,9 +16,10 @@ extension _ZfaReactionBusBuffer on ZfaReactionBus {
       }
     } finally {
       // A closed bus is never reported drained with callers still buffered:
-      // discard them (each completes with `reaction.bufferCleared`) instead of
-      // completing [_drainDone] under them.
-      if (_closed && _buffer.isNotEmpty) clearBuffer();
+      // the loop ignores the pause once closed (`!_paused || _closed`), so it
+      // can only stop with items left while the bus is open, and the next
+      // resume drains them. Discarding them here would be dead code: the only
+      // state it could act on (_closed and non-empty) is unreachable.
       _draining = false;
       _drainDone?.complete();
       _drainDone = null;
