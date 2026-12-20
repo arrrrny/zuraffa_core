@@ -1172,3 +1172,39 @@ extension StaleWhileRevalidatePolicyMorphing on StaleWhileRevalidatePolicy {
     return NetworkFirstPolicy.fromTrusted(ttl: ttl);
   }
 }
+
+final class CachePolicyWireCodecs {
+  CachePolicyWireCodecs._();
+
+  static final ZorphyWireCodecTable<CachePolicy> table =
+      ZorphyWireCodecTable<CachePolicy>(<ZorphyWireCodecEntry<CachePolicy>>[
+        ZorphyWireCodecEntry<CachePolicy>(
+          typeName: 'no_cache_policy',
+          matches: (Object? value) => value is NoCachePolicy,
+          encode: (CachePolicy value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              NoCachePolicy.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<CachePolicy>(
+          typeName: 'cache_first_policy',
+          matches: (Object? value) => value is CacheFirstPolicy,
+          encode: (CachePolicy value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              CacheFirstPolicy.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<CachePolicy>(
+          typeName: 'network_first_policy',
+          matches: (Object? value) => value is NetworkFirstPolicy,
+          encode: (CachePolicy value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              NetworkFirstPolicy.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<CachePolicy>(
+          typeName: 'stale_while_revalidate_policy',
+          matches: (Object? value) => value is StaleWhileRevalidatePolicy,
+          encode: (CachePolicy value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              StaleWhileRevalidatePolicy.fromWire(wire).valueOrNull,
+        ),
+      ]);
+}

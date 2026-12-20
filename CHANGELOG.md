@@ -1,3 +1,9 @@
+## 8.0.0-dev.54
+
+### Changed
+- Publish the merged fast changed-scope PR CI path from #469 for the dev.54 fleet train.
+- Keep the synchronized Zorphy 3.10.1 and mutation package floors while regenerating all release artifacts.
+
 ## 8.0.0-dev.53
 
 ### Changed

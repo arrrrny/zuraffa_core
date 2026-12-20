@@ -10569,3 +10569,109 @@ extension InterruptedFailureMorphing on InterruptedFailure {
     );
   }
 }
+
+final class AppFailureWireCodecs {
+  AppFailureWireCodecs._();
+
+  static final ZorphyWireCodecTable<AppFailure> table =
+      ZorphyWireCodecTable<AppFailure>(<ZorphyWireCodecEntry<AppFailure>>[
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'network_failure',
+          matches: (Object? value) => value is NetworkFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              NetworkFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'rate_limit_failure',
+          matches: (Object? value) => value is RateLimitFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              RateLimitFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'timeout_failure',
+          matches: (Object? value) => value is TimeoutFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              TimeoutFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'boundary_violation_failure',
+          matches: (Object? value) => value is BoundaryViolationFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              BoundaryViolationFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'cancelled_failure',
+          matches: (Object? value) => value is CancelledFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              CancelledFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'composite_abort_failure',
+          matches: (Object? value) => value is CompositeAbortFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              CompositeAbortFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'conflict_failure',
+          matches: (Object? value) => value is ConflictFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              ConflictFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'not_found_failure',
+          matches: (Object? value) => value is NotFoundFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              NotFoundFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'policy_denied_failure',
+          matches: (Object? value) => value is PolicyDeniedFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              PolicyDeniedFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'unauthenticated_failure',
+          matches: (Object? value) => value is UnauthenticatedFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              UnauthenticatedFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'storage_failure',
+          matches: (Object? value) => value is StorageFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              StorageFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'unexpected_failure',
+          matches: (Object? value) => value is UnexpectedFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              UnexpectedFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'sync_cursor_rejected_failure',
+          matches: (Object? value) => value is SyncCursorRejectedFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              SyncCursorRejectedFailure.fromWire(wire).valueOrNull,
+        ),
+        ZorphyWireCodecEntry<AppFailure>(
+          typeName: 'interrupted_failure',
+          matches: (Object? value) => value is InterruptedFailure,
+          encode: (AppFailure value) => value.toWire(),
+          decode: (Map<String, Object?> wire) =>
+              InterruptedFailure.fromWire(wire).valueOrNull,
+        ),
+      ]);
+}

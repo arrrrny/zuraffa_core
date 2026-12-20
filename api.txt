@@ -395,6 +395,8 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<AppFailure> Function({int count = 10}))
     maybeSingle (static method: AppFailure? Function({int depth = 0, int seed = 0}))
     single (static method: AppFailure Function({int depth = 0, int seed = 0}))
+  AppFailureWireCodecs (class extends Object, final):
+    table (static getter: ZorphyWireCodecTable<AppFailure>)
   AppVersionGateService (class extends Object, final):
     new (constructor: AppVersionGateService Function({String currentVersion = '', required ZfaMarketContext market, ZfaAppVersionPolicy policy = ZfaAppVersionPolicy(), AppVersionPolicySource? source}))
     blocksApp (getter: bool)
@@ -567,6 +569,8 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<CachePolicy> Function({int count = 10}))
     maybeSingle (static method: CachePolicy? Function({int depth = 0, int seed = 0}))
     single (static method: CachePolicy Function({int depth = 0, int seed = 0}))
+  CachePolicyWireCodecs (class extends Object, final):
+    table (static getter: ZorphyWireCodecTable<CachePolicy>)
   CachedAsset (class extends Object, final, immutable):
     new (constructor: CachedAsset Function({required List<int> bytes, String? contentType, DateTime? expiresAt, required DateTime fetchedAt, bool fromCache = true, required Uri uri}))
     byteLength (getter: int)
@@ -2763,6 +2767,8 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<ZfaPersistenceDescriptor> Function({int count = 10}))
     maybeSingle (static method: ZfaPersistenceDescriptor? Function({int depth = 0, int seed = 0}))
     single (static method: ZfaPersistenceDescriptor Function({int depth = 0, int seed = 0}))
+  ZfaPersistenceDescriptorWireCodecs (class extends Object, final):
+    table (static getter: ZorphyWireCodecTable<ZfaPersistenceDescriptor>)
   ZfaPhase (class extends Object, final, immutable):
     new (const constructor: ZfaPhase Function({List<Symbol> children = [], Symbol? compensate, bool memoized = false, required String name}))
     children (getter: List<Symbol>)
@@ -3023,6 +3029,8 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<ZfaRecoveryPolicy> Function({int count = 10}))
     maybeSingle (static method: ZfaRecoveryPolicy? Function({int depth = 0, int seed = 0}))
     single (static method: ZfaRecoveryPolicy Function({int depth = 0, int seed = 0}))
+  ZfaRecoveryPolicyWireCodecs (class extends Object, final):
+    table (static getter: ZorphyWireCodecTable<ZfaRecoveryPolicy>)
   ZfaReplayDeclaringIntent (class extends Object implements ZorphyIntentBase, abstract, interface):
     replaySafeOf (static method: bool Function(ZorphyIntentBase))
     replaySafe (getter: bool)
@@ -3174,6 +3182,8 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<ZfaSingletonPolicy> Function({int count = 10}))
     maybeSingle (static method: ZfaSingletonPolicy? Function({int depth = 0, int seed = 0}))
     single (static method: ZfaSingletonPolicy Function({int depth = 0, int seed = 0}))
+  ZfaSingletonPolicyWireCodecs (class extends Object, final):
+    table (static getter: ZorphyWireCodecTable<ZfaSingletonPolicy>)
   ZfaStore (class extends Object implements ZfaProfileScoped<ZfaStore>, final):
     new (constructor: ZfaStore Function({ZfaClock clock = ZfaSystemClock(), Object? owner, ZfaProfileScope profileScope, required ZfaTypeRegistry registry, TelemetryInstrumentation? telemetry}))
     profileScope (getter: ZfaProfileScope)
@@ -4043,6 +4053,7 @@ package:zuraffa_core/durable.dart:
   CacheFirstPolicyMockData (see above)
   CachePolicy (see above)
   CachePolicyMockData (see above)
+  CachePolicyWireCodecs (see above)
   CachedAsset (see above)
   InMemoryFlightRecorderArchive (see above)
   InMemoryIdempotencyStorage (see above)
@@ -4231,6 +4242,7 @@ package:zuraffa_core/runtime.dart:
   $ZfaWidgetBridgeDescriptor (see above)
   AppFailure (see above)
   AppFailureMockData (see above)
+  AppFailureWireCodecs (see above)
   AppVersionGateService (see above)
   AppVersionPolicySource (see above)
   AppVersionStatus (see above)
@@ -4452,6 +4464,7 @@ package:zuraffa_core/runtime.dart:
   ZfaNavigationPort (see above)
   ZfaPersistenceDescriptor (see above)
   ZfaPersistenceDescriptorMockData (see above)
+  ZfaPersistenceDescriptorWireCodecs (see above)
   ZfaPhase (see above)
   ZfaPipeline (see above)
   ZfaPlatformCallGuard (see above)
@@ -4478,6 +4491,7 @@ package:zuraffa_core/runtime.dart:
   ZfaReactionRun (see above)
   ZfaRecoveryPolicy (see above)
   ZfaRecoveryPolicyMockData (see above)
+  ZfaRecoveryPolicyWireCodecs (see above)
   ZfaReplayDeclaringIntent (see above)
   ZfaRoute (see above)
   ZfaRouteCopyWith (see above)
@@ -4496,6 +4510,7 @@ package:zuraffa_core/runtime.dart:
   ZfaSignalLeakDetector (see above)
   ZfaSingletonPolicy (see above)
   ZfaSingletonPolicyMockData (see above)
+  ZfaSingletonPolicyWireCodecs (see above)
   ZfaStreamUseCase (see above)
   ZfaSyncUseCase (see above)
   ZfaSystemClock (see above)
@@ -5204,6 +5219,8 @@ package:zorphy_annotation/src/patch.dart (^3.10.1):
   ZorphyPatch (referenced)
 package:zorphy_annotation/src/query/field.dart (^3.10.1):
   Field (referenced)
+package:zorphy_annotation/src/wire_codec_table.dart (^3.10.1):
+  ZorphyWireCodecTable (referenced)
 package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.10.1):
   ZorphyEntityDescriptor (referenced)
   ZorphyValueDescriptor (referenced)

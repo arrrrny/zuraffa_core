@@ -5204,3 +5204,82 @@ extension DeferRecoveryPolicyMorphing on DeferRecoveryPolicy {
     return RecoverOnStartupPolicy.fromTrusted();
   }
 }
+
+final class ZfaPersistenceDescriptorWireCodecs {
+  ZfaPersistenceDescriptorWireCodecs._();
+
+  static final ZorphyWireCodecTable<ZfaPersistenceDescriptor> table =
+      ZorphyWireCodecTable<ZfaPersistenceDescriptor>(
+        <ZorphyWireCodecEntry<ZfaPersistenceDescriptor>>[
+          ZorphyWireCodecEntry<ZfaPersistenceDescriptor>(
+            typeName: 'in_memory_persistence_descriptor',
+            matches: (Object? value) => value is InMemoryPersistenceDescriptor,
+            encode: (ZfaPersistenceDescriptor value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                InMemoryPersistenceDescriptor.fromWire(wire).valueOrNull,
+          ),
+          ZorphyWireCodecEntry<ZfaPersistenceDescriptor>(
+            typeName: 'sqlite_persistence_descriptor',
+            matches: (Object? value) => value is SqlitePersistenceDescriptor,
+            encode: (ZfaPersistenceDescriptor value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                SqlitePersistenceDescriptor.fromWire(wire).valueOrNull,
+          ),
+          ZorphyWireCodecEntry<ZfaPersistenceDescriptor>(
+            typeName: 'file_wal_persistence_descriptor',
+            matches: (Object? value) => value is FileWalPersistenceDescriptor,
+            encode: (ZfaPersistenceDescriptor value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                FileWalPersistenceDescriptor.fromWire(wire).valueOrNull,
+          ),
+        ],
+      );
+}
+
+final class ZfaSingletonPolicyWireCodecs {
+  ZfaSingletonPolicyWireCodecs._();
+
+  static final ZorphyWireCodecTable<ZfaSingletonPolicy> table =
+      ZorphyWireCodecTable<ZfaSingletonPolicy>(
+        <ZorphyWireCodecEntry<ZfaSingletonPolicy>>[
+          ZorphyWireCodecEntry<ZfaSingletonPolicy>(
+            typeName: 'eager_singleton_policy',
+            matches: (Object? value) => value is EagerSingletonPolicy,
+            encode: (ZfaSingletonPolicy value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                EagerSingletonPolicy.fromWire(wire).valueOrNull,
+          ),
+          ZorphyWireCodecEntry<ZfaSingletonPolicy>(
+            typeName: 'lazy_singleton_policy',
+            matches: (Object? value) => value is LazySingletonPolicy,
+            encode: (ZfaSingletonPolicy value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                LazySingletonPolicy.fromWire(wire).valueOrNull,
+          ),
+        ],
+      );
+}
+
+final class ZfaRecoveryPolicyWireCodecs {
+  ZfaRecoveryPolicyWireCodecs._();
+
+  static final ZorphyWireCodecTable<ZfaRecoveryPolicy> table =
+      ZorphyWireCodecTable<ZfaRecoveryPolicy>(
+        <ZorphyWireCodecEntry<ZfaRecoveryPolicy>>[
+          ZorphyWireCodecEntry<ZfaRecoveryPolicy>(
+            typeName: 'recover_on_startup_policy',
+            matches: (Object? value) => value is RecoverOnStartupPolicy,
+            encode: (ZfaRecoveryPolicy value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                RecoverOnStartupPolicy.fromWire(wire).valueOrNull,
+          ),
+          ZorphyWireCodecEntry<ZfaRecoveryPolicy>(
+            typeName: 'defer_recovery_policy',
+            matches: (Object? value) => value is DeferRecoveryPolicy,
+            encode: (ZfaRecoveryPolicy value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                DeferRecoveryPolicy.fromWire(wire).valueOrNull,
+          ),
+        ],
+      );
+}

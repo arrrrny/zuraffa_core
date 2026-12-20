@@ -266,3 +266,20 @@ class LoadPriceIntentWireFixtures {
     return maps;
   }
 }
+
+final class LoadPriceIntentWireCodecs {
+  LoadPriceIntentWireCodecs._();
+
+  static final ZorphyWireCodecTable<LoadPriceIntent> table =
+      ZorphyWireCodecTable<LoadPriceIntent>(
+        <ZorphyWireCodecEntry<LoadPriceIntent>>[
+          ZorphyWireCodecEntry<LoadPriceIntent>(
+            typeName: 'load_price_intent',
+            matches: (Object? value) => value is LoadPriceIntent,
+            encode: (LoadPriceIntent value) => value.toWire(),
+            decode: (Map<String, Object?> wire) =>
+                LoadPriceIntent.fromWire(wire).valueOrNull,
+          ),
+        ],
+      );
+}
