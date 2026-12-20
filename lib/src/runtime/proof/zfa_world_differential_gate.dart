@@ -212,13 +212,11 @@ final class ZfaWorldDifferentialGate {
     for (final behavior in program) {
       final world = ZfaDiffOutcome.of(behavior.world);
       final real = ZfaDiffOutcome.of(behavior.real);
-      final payloadsEqual =
-          world.passed &&
-          real.passed &&
-          zfaDeepEquals(world.payload, real.payload);
       final ZfaDiffClass outcome;
       if (world.passed && real.passed) {
-        outcome = payloadsEqual ? ZfaDiffClass.parity : ZfaDiffClass.drift;
+        outcome = zfaDeepEquals(world.payload, real.payload)
+            ? ZfaDiffClass.parity
+            : ZfaDiffClass.drift;
       } else if (!world.passed && real.passed && behavior.expectWorldRed) {
         outcome = ZfaDiffClass.stormProof;
       } else {
@@ -233,7 +231,7 @@ final class ZfaWorldDifferentialGate {
           outcome: outcome,
           worldPassed: world.passed,
           realPassed: real.passed,
-          payloadsEqual: payloadsEqual,
+          payloadsEqual: outcome == ZfaDiffClass.parity,
         ),
       );
     }
