@@ -448,10 +448,11 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
 
     controller = StreamController<List<T>>(
       onListen: () {
-        if (_disposed) {
-          unawaited(controller.close());
-          return;
-        }
+        // The controller is already closed when the adapter is disposed: the
+        // constructor closes one built after dispose, and dispose() closes
+        // every controller it registered. A late listener gets that done
+        // stream; there is nothing to register and nothing to close again.
+        if (_disposed) return;
         watch = _store.watchQuery(query);
         stop = _store.onChange(schedule);
         _watches[controller] = detach;
@@ -460,9 +461,11 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
       onResume: () {
         if (pending) emit();
       },
+      // Releasing the registration is what stops the store listener and
+      // disposes the query watch: a cancelled subscription must leave nothing
+      // subscribed.
       onCancel: () {
-        _watches.remove(controller);
-        detach();
+        _watches.remove(controller)?.call();
       },
     );
     if (_disposed) {

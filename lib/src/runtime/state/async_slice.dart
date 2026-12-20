@@ -134,7 +134,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
             FieldViolation(
               path: '/isRefreshing',
               expected: 'bool',
-              actual: rawIsRefreshing.runtimeType.toString(),
+              actual: '${rawIsRefreshing.runtimeType}',
             ),
           ],
         );
@@ -155,7 +155,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
             FieldViolation(
               path: '/failure',
               expected: 'object',
-              actual: rawFailure.runtimeType.toString(),
+              actual: '${rawFailure.runtimeType}',
             ),
           ],
         );
@@ -196,7 +196,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
           FieldViolation(
             path: '/kind',
             expected: 'String (one of: async_slice_idle, async_slice_loading, async_slice_ready, async_slice_failed)',
-            actual: kind.runtimeType.toString(),
+            actual: '${kind.runtimeType}',
           ),
         ],
       );

@@ -980,6 +980,63 @@ void main() {
       gate.complete();
       await append;
     });
+
+    test('the flush shares one budget with the dispatch wait', () async {
+      final segment = _GatedSegment();
+      final useCaseGate = Completer<void>();
+      final useCaseStarted = Completer<void>();
+      final supervisor = ZfaSupervisor(storage: JsonlJournalStorage(segment))
+        ..registerUseCase<_Intent, String>(
+          intentName: _intentName,
+          decodeIntent: _decode,
+          useCase: _SignallingGatedUseCase(
+            started: useCaseStarted,
+            gate: useCaseGate.future,
+          ),
+        );
+
+      final dispatch = supervisor.dispatch(
+        _intentName,
+        _encode(const _Intent('a')),
+        ZfaContext.root(),
+      );
+      await useCaseStarted.future;
+
+      // A mutation queued behind the dispatch's own append: the flush waits on
+      // it, so the budget the flush is handed decides the outcome.
+      segment.holdNextAppend();
+      final queued = supervisor.journal.appendWire(
+        intentName: _intentName,
+        wirePayload: _encode(const _Intent('b')),
+      );
+
+      const budget = Duration(seconds: 1);
+      final stopwatch = Stopwatch()..start();
+      final drain = supervisor.drainAndClose(budget);
+
+      // Spend part of the budget on the dispatch, then settle it.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      useCaseGate.complete();
+      final spent = stopwatch.elapsed;
+      expect(
+        spent,
+        lessThan(budget),
+        reason:
+            'the dispatch settled inside the budget, so the flush has a '
+            'remainder to compare against',
+      );
+
+      // Release the queued append one `spent` after the shared deadline
+      // (`budget` from now): a flush bounded by the REMAINDER of the budget has
+      // already timed out, while one bounded by `budget + spent` is still
+      // waiting and drains. Either way the margins are `spent`.
+      final release = Timer(budget, segment.releaseAppend);
+      expect(await drain, ZfaDrainOutcome.timedOut);
+      release.cancel();
+      segment.releaseAppend();
+      await queued;
+      await dispatch;
+    });
   });
   group('mutation ordering (#433)', () {
     test(
@@ -1234,5 +1291,26 @@ final class _GatedUseCase extends ZfaUseCase<_Intent, String> {
   Future<String> execute(_Intent intent, ZfaContext ctx) async {
     await gate;
     return 'ok:${intent.id}';
+  }
+}
+
+/// A gated use case that reports when it starts and then fails, so a test can
+/// queue journal work behind the dispatch's own append and still have the
+/// dispatch settle without a commit queued behind that work.
+final class _SignallingGatedUseCase extends ZfaUseCase<_Intent, String> {
+  _SignallingGatedUseCase({required this.started, required this.gate});
+
+  final Completer<void> started;
+  final Future<void> gate;
+
+  @override
+  Future<String> execute(_Intent intent, ZfaContext ctx) async {
+    if (!started.isCompleted) started.complete();
+    await gate;
+    throw NotFoundFailure.fromTrusted(
+      code: 'gated_use_case',
+      isRetryable: false,
+      message: 'the gated use case settled after its gate',
+    );
   }
 }
