@@ -438,6 +438,15 @@ void main() {
             .amountMinor,
         4,
       );
+      // -7 / 2 = -3.5: the truncated quotient -3 is odd, so half-even moves
+      // away from zero to the even neighbour -4 (never back toward zero).
+      expect(
+        ZfaMoney(amountMinor: -7, currencyCode: 'USD')
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.halfEven)
+            .getOrThrow()
+            .amountMinor,
+        -4,
+      );
       // 5 / 3 and -5 / 3 are above half: half-even rounds away from zero on
       // both signs. 4 / 3 is below half and stays.
       expect(
@@ -526,6 +535,12 @@ void main() {
       final max = ZfaMoney(amountMinor: maxSafe, currencyCode: 'USD');
       expect(max.multiply(1).getOrThrow().amountMinor, maxSafe);
       expect(max.multiply(2).isErr, isTrue);
+      // The overflow is reported, and names the bound it crossed: a clamped
+      // amount must never pass as a plain Err with an unreadable reason.
+      expect(
+        max.multiply(2).errorOrNull?.message,
+        contains('platform-safe integer range'),
+      );
       expect(
         ZfaMoney(amountMinor: -maxSafe, currencyCode: 'USD').multiply(2).isErr,
         isTrue,
@@ -550,6 +565,16 @@ void main() {
             .map((ZfaMoney part) => part.amountMinor)
             .toList(),
         <int>[17, 33, 50],
+      );
+      // 100 split 1:2 is 33.33 / 66.66: the single leftover minor unit goes to
+      // the larger fractional remainder (index 1), never to the lower index.
+      expect(
+        hundred
+            .allocate(<int>[1, 2])
+            .getOrThrow()
+            .map((ZfaMoney part) => part.amountMinor)
+            .toList(),
+        <int>[33, 67],
       );
       // Equal remainders are distributed by position, lowest index first.
       expect(
@@ -603,6 +628,11 @@ void main() {
       expect(hundred.allocate(<int>[]).isErr, isTrue);
       expect(hundred.allocate(<int>[0, 0]).isErr, isTrue);
       expect(hundred.allocate(<int>[1, -1]).isErr, isTrue);
+      // A rejected ratio is named back with the sign that made it invalid.
+      expect(
+        hundred.allocate(<int>[1, -1]).errorOrNull?.message,
+        'Allocation ratios must be non-negative, got -1',
+      );
       // The amount itself is checked before it is split.
       expect(
         ZfaMoney(
