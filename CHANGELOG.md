@@ -1,3 +1,11 @@
+## 8.0.0-dev.53
+
+### Changed
+- Publish the fast changed-scope PR CI path from #469 with `zuraffa_ci` 1.5.1.
+- Raise the synchronized floors to `zorphy` / `zorphy_annotation` 3.10.1,
+  `zuraffa_mutation_test` 2.0.1, and `zuraffa_mutation_gate` 0.18.1.
+- Include the latest master runtime and test fixes before publication.
+
 ## 8.0.0-dev.52
 
 ### Removed
