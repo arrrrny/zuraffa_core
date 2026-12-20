@@ -1,3 +1,11 @@
+// A mutant that makes ZfaReactionBus.run buffer forever leaves every unbounded
+// await hanging, and the mutation gate grades a hung test "not killed" (a
+// timeout proves nothing about the mutant). Failing in seconds turns the hang
+// into a kill: under the worst such mutant the gate command now finishes red
+// well inside its per-mutant timeout.
+@Timeout(Duration(seconds: 2))
+library;
+
 import 'dart:async';
 
 import 'package:test/test.dart';
