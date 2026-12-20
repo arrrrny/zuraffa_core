@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
 
@@ -107,6 +108,10 @@ final class JsonlJournalStorage
   static const String _commitKind = 'commit';
   static const String _metaKind = 'meta';
 
+  /// Matches the record id a line still exposes after its JSON stopped
+  /// decoding. Compiled once: the error path must not pay a compile per read.
+  static final RegExp _recordIdPattern = RegExp(r'"recordId":"([^"]+)"');
+
   /// Appends raw [bytes] to the segment, bypassing the record encoder.
   ///
   /// This is the test seam for byte-level damage: a test can append a partial
@@ -140,30 +145,61 @@ final class JsonlJournalStorage
   ///
   /// The append path asks the storage for the max on EVERY record (sequence
   /// allocation is max + 1), and each answer used to decode the whole segment
-  /// from byte 0: O(n²) JSON parsing for n records. Hydrated by [_read] and
-  /// kept monotonic by [append]: a sequence is never reused, not even after
-  /// [compactThrough] drops its record.
+  /// from byte 0: O(n²) JSON parsing for n records. Refreshed from the segment
+  /// by [_read] and advanced monotonically by [append]: a sequence is never
+  /// reused, not even after [compactThrough] drops its record, so a read that
+  /// decodes a lower max (an external rewrite) never lowers this (zuraffa_core#483).
   int? _cachedMaxSequence;
 
   /// The record ids this handle has decoded, or `null` before its first
   /// segment read (zuraffa_core#433).
   ///
   /// [markCommitted] only needs to know whether an id exists, and asking the
-  /// segment made every commit a full re-read. Hydrated by [_read], extended
-  /// by [append], rebuilt by [compactThrough] (the ids it dropped are gone)
-  /// and dropped by [appendRaw] (injected damage is read again).
+  /// segment made every commit a full re-read. Rebuilt from the segment by
+  /// [_read] (the segment is authoritative: another handle may have written
+  /// since the last read), extended by [append], and rebuilt by
+  /// [compactThrough] (the ids it dropped are gone).
   Set<String>? _knownRecordIds;
 
+  /// The ordered tail every mutating operation runs behind (zuraffa_core#483).
+  ///
+  /// The mutations are read-modify-write paths that interleave destructively:
+  /// a [compactThrough] that read the segment while an [append] was in flight
+  /// rewrote its pre-append snapshot OVER the new record, and a
+  /// [markCommitted] racing one could commit a record the compaction was about
+  /// to drop. [ZfaWalJournal] serializes the calls it makes, but a direct
+  /// caller of this class has no such tail, so the storage keeps its own.
+  Future<void> _mutationTail = Future<void>.value();
+
+  /// Queues [operation] behind every mutation already queued.
+  ///
+  /// The tail swallows failures so one failed operation cannot poison the
+  /// operations queued after it; the returned future still reports the
+  /// failure to [operation]'s caller.
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    final result = _mutationTail.then((_) => operation());
+    _mutationTail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   /// Flushes the segment to durable storage.
+  ///
+  /// Queued like a mutation: its contract is to flush every written byte, so it
+  /// must not run ahead of writes still waiting on the tail.
   @override
-  Future<void> fsync() => segment.fsync();
+  Future<void> fsync() => _serialized(segment.fsync);
 
   /// Releases the segment's handle.
+  ///
+  /// Queued like a mutation so it cannot close the handle under a queued write.
   @override
-  Future<void> close() => segment.close();
+  Future<void> close() => _serialized(segment.close);
 
   @override
-  Future<void> append(ZfaWalRecord record) async {
+  Future<void> append(ZfaWalRecord record) =>
+      _serialized(() => _appendNow(record));
+
+  Future<void> _appendNow(ZfaWalRecord record) async {
     await _appendLine(_recordLine(record));
     // Only an already-hydrated index is advanced: on a fresh handle the max is
     // UNKNOWN (the segment may hold higher sequences than this record), and
@@ -179,6 +215,13 @@ final class JsonlJournalStorage
   Future<void> markCommitted(
     String recordId, {
     Map<String, Object?>? commitMetadata,
+  }) => _serialized(
+    () => _markCommittedNow(recordId, commitMetadata: commitMetadata),
+  );
+
+  Future<void> _markCommittedNow(
+    String recordId, {
+    Map<String, Object?>? commitMetadata,
   }) async {
     // A commit names an existing record: an unknown id is a no-op, exactly as
     // InMemoryJournalStorage treats it. Appending the marker anyway would let
@@ -189,45 +232,72 @@ final class JsonlJournalStorage
     if (!_knownRecordIds!.contains(recordId)) {
       return;
     }
-    await _appendLine(<String, Object?>{
-      'kind': _commitKind,
-      'recordId': recordId,
-    });
+    await _appendLine(_commitLine(recordId, commitMetadata));
   }
 
-  @override
-  Future<List<ZfaWalRecord>> readAll() async => (await _read()).records;
+  Map<String, Object?> _commitLine(
+    String recordId,
+    Map<String, Object?>? commitMetadata,
+  ) => <String, Object?>{
+    'kind': _commitKind,
+    'recordId': recordId,
+    'commitMetadata': ?commitMetadata,
+  };
+
+  // The read paths run on the same tail as the mutations: [_read] rebuilds the
+  // id and max caches from the segment, so a read interleaved with an append
+  // could assign its pre-append snapshot over the id the append just added
+  // (#483). Serialized, a read's snapshot and its cache refresh are one step.
 
   @override
-  Future<List<ZfaWalRecord>> readUncommitted() async {
+  Future<List<ZfaWalRecord>> readAll() =>
+      _serialized(() async => (await _read()).records);
+
+  @override
+  Future<List<ZfaWalRecord>> readUncommitted() => _serialized(() async {
     final records = (await _read()).records;
     return List<ZfaWalRecord>.unmodifiable(
       records.where((record) => record.status == ZfaWalStatus.pending),
     );
-  }
+  });
 
   @override
-  Future<int> maxSequence() async {
+  Future<int> maxSequence() => _serialized(() async {
     final cached = _cachedMaxSequence;
     if (cached != null) {
       return cached;
     }
     return (await _read()).maxSequence;
-  }
+  });
 
   @override
-  Future<void> compactThrough(int sequenceNumber) async {
+  Future<void> compactThrough(int sequenceNumber) =>
+      _serialized(() => _compactThroughNow(sequenceNumber));
+
+  Future<void> _compactThroughNow(int sequenceNumber) async {
     final contents = await _read();
     final retained = <ZfaWalRecord>[
       for (final record in contents.records)
         if (record.sequence > sequenceNumber) record,
     ];
+    final commitMetadata = contents.commitMetadata;
     final buffer = <int>[
       ..._encodeLine(<String, Object?>{
         'kind': _metaKind,
-        'maxSequence': contents.maxSequence,
+        // [_read] just ran, so the cache is hydrated and never below the
+        // decoded max: persisting the decoded value would let a reopened
+        // handle reuse a sequence an earlier read already observed (#483).
+        'maxSequence': _cachedMaxSequence ?? contents.maxSequence,
       }),
-      for (final record in retained) ..._encodeLine(_recordLine(record)),
+      for (final record in retained) ...[
+        ..._encodeLine(_recordLine(record)),
+        // A record's own wire does not carry the commit metadata, so a
+        // retained commit keeps its commit line: replay restores the metadata
+        // after the compaction (#483). A re-appended pending record has none.
+        if (record.status == ZfaWalStatus.committed)
+          if (commitMetadata[record.recordId] case final metadata?)
+            ..._encodeLine(_commitLine(record.recordId, metadata)),
+      ],
     ];
     await segment.writeBytes(buffer);
     _tailChecked = true;
@@ -240,10 +310,16 @@ final class JsonlJournalStorage
 
   Future<_JournalContents> _read() async {
     final contents = _decode(await segment.readBytes());
-    _cachedMaxSequence ??= contents.maxSequence;
-    _knownRecordIds ??= <String>{
+    // The segment is authoritative: another handle may have written (or
+    // compacted) since the cache was hydrated, so the ids are rebuilt and the
+    // max advances monotonically (a sequence is never reused, zuraffa_core#483).
+    _knownRecordIds = <String>{
       for (final record in contents.records) record.recordId,
     };
+    _cachedMaxSequence = math.max(
+      _cachedMaxSequence ?? 0,
+      contents.maxSequence,
+    );
     return contents;
   }
 
@@ -289,9 +365,14 @@ final class JsonlJournalStorage
     // before it replays intact.
     final lastLineFeed = bytes.lastIndexOf(_lineFeed);
     if (lastLineFeed < 0) {
-      return const _JournalContents(<ZfaWalRecord>[], 0);
+      return const _JournalContents(
+        <ZfaWalRecord>[],
+        0,
+        <String, Map<String, Object?>>{},
+      );
     }
     final records = <String, ZfaWalRecord>{};
+    final commitMetadata = <String, Map<String, Object?>>{};
     var maxSequence = 0;
     var lineNumber = 0;
     for (final line in _decodeLines(bytes, lastLineFeed)) {
@@ -326,6 +407,14 @@ final class JsonlJournalStorage
         if (recordId is! String) {
           throw _corrupt(lineNumber, null);
         }
+        final metadata = decoded['commitMetadata'];
+        if (metadata is Map<String, Object?>) {
+          commitMetadata[recordId] = metadata;
+        } else if (metadata != null) {
+          // Present but malformed is corruption, not a legacy line: dropping
+          // it would replay a damaged commit as if it carried no metadata.
+          throw _corrupt(lineNumber, recordId);
+        }
         final record = records[recordId];
         if (record != null) {
           records[recordId] = record.copyWith(status: ZfaWalStatus.committed);
@@ -345,6 +434,7 @@ final class JsonlJournalStorage
     return _JournalContents(
       List<ZfaWalRecord>.unmodifiable(records.values),
       maxSequence,
+      commitMetadata,
     );
   }
 
@@ -392,7 +482,7 @@ final class JsonlJournalStorage
   /// may report the nested id. It only enriches an error message; nothing
   /// keys off it.
   String? _recordIdIn(String line) =>
-      RegExp(r'"recordId":"([^"]+)"').firstMatch(line)?.group(1);
+      _recordIdPattern.firstMatch(line)?.group(1);
 
   StorageFailure _corrupt(int lineNumber, String? recordId) =>
       StorageFailure.fromTrusted(
@@ -404,10 +494,16 @@ final class JsonlJournalStorage
       );
 }
 
-/// The records and sequence high-water mark a JSONL segment holds.
+/// The records, sequence high-water mark and commit metadata a JSONL segment
+/// holds.
 final class _JournalContents {
-  const _JournalContents(this.records, this.maxSequence);
+  const _JournalContents(this.records, this.maxSequence, this.commitMetadata);
 
   final List<ZfaWalRecord> records;
   final int maxSequence;
+
+  /// The metadata each commit line carried, by record id. It has no home on
+  /// [ZfaWalRecord] (the archetype is exactly the journaled payload), so the
+  /// decoded journal keeps it here for compaction to re-emit (#483).
+  final Map<String, Map<String, Object?>> commitMetadata;
 }
