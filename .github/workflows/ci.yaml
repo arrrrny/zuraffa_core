@@ -78,7 +78,7 @@ jobs:
       - name: Install dependencies
         run: dart pub get
       - name: Install the zfa CLI
-        run: dart pub global activate zuraffa_codegen 8.0.0-dev.51
+        run: dart pub global activate zuraffa_codegen 8.0.0-dev.56
       - name: Run the untrimmed proof chain
         run: dart test -j 2 test --tags proof-chain
 
