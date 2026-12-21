@@ -139,6 +139,13 @@ void main() {
               ),
             );
         final stdout = '${result.stdout}';
+        expect(
+          result.exitCode,
+          0,
+          reason:
+              'zfa proof check must succeed: a non-zero exit with no '
+              'diagnostics is not a clean tree',
+        );
         final findings = parseProofReport(stdout);
         expect(
           findings.map((finding) => finding.key),
