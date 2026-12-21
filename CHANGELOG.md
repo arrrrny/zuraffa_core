@@ -1,3 +1,9 @@
+## 8.0.0-dev.58 - 2026-12-21
+
+### Changed
+- Raise the zorphy floor to ^3.10.2 and regenerate every Zorphy part (union sealed-type + GraphQL codec fix #1238, covariant lens setter cast #1239, patch carrier cast #1236).
+- Align the kernel package with the coherent 8.0.0-dev.58 framework train.
+
 ## 8.0.0-dev.57 - 2026-12-21
 
 ### Changed
