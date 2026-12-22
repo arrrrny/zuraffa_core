@@ -144,6 +144,39 @@ void main() {
       );
     });
 
+    test('treats a differently-cased currency code as the same currency', () {
+      // ISO-4217 codes are case-insensitive: a platform locale can hand over
+      // `'usd'` while the canonical spelling is `'USD'`, and the minor-unit
+      // exponent already normalizes case — the identity check must too.
+      final lower = ZfaMoney(amountMinor: 100, currencyCode: 'usd');
+      final upper = ZfaMoney(amountMinor: 50, currencyCode: 'USD');
+      expect(
+        lower.add(upper).getOrThrow(),
+        ZfaMoney(amountMinor: 150, currencyCode: 'usd'),
+      );
+      expect(
+        upper.add(lower).getOrThrow(),
+        ZfaMoney(amountMinor: 150, currencyCode: 'USD'),
+      );
+      expect(
+        lower.subtract(upper).getOrThrow(),
+        ZfaMoney(amountMinor: 50, currencyCode: 'usd'),
+      );
+      expect(
+        upper.subtract(lower).getOrThrow(),
+        ZfaMoney(amountMinor: -50, currencyCode: 'USD'),
+      );
+      // A same-currency pair never consults the rate, matching the
+      // same-case path.
+      expect(
+        lower
+            .add(upper, fxRate: const ZfaFxRate(numerator: 0, denominator: 0))
+            .getOrThrow()
+            .amountMinor,
+        150,
+      );
+    });
+
     test('refuses cross-currency arithmetic without an explicit rate', () {
       final usd = ZfaMoney(amountMinor: 100, currencyCode: 'USD');
       final tryMoney = ZfaMoney(amountMinor: 100, currencyCode: 'TRY');
