@@ -12,9 +12,9 @@ lib/src/durable/cache/zfa_store_cache_middleware.dart 38
 lib/src/durable/canonical_json.dart 19
 lib/src/durable/idempotency/zfa_idempotency_store.dart 71
 lib/src/durable/migration/zfa_schema_migration.dart 17
-lib/src/durable/module/zfa_module.dart 4
+lib/src/durable/module/zfa_module.dart 6
 lib/src/durable/observability/zfa_flight_record.dart 0
-lib/src/durable/observability/zfa_flight_recorder.dart 32
+lib/src/durable/observability/zfa_flight_recorder.dart 31
 lib/src/durable/observability/zfa_incident_bundle.dart 8
 lib/src/durable/observability/zfa_pii_redaction.dart 66
 lib/src/durable/profile/zfa_profile_scope.dart 24
@@ -33,7 +33,7 @@ lib/src/durable/store/zfa_store_lifecycle.dart 6
 lib/src/durable/store/zfa_store_mutation.dart 0
 lib/src/durable/store/zfa_store_revisions.dart 25
 lib/src/durable/store/zfa_store_watches.dart 15
-lib/src/durable/store/zfa_type_registry.dart 2
+lib/src/durable/store/zfa_type_registry.dart 3
 lib/src/durable/supervisor/zfa_supervisor.dart 34
 lib/src/durable/sync/zfa_outbox_codec.dart 4
 lib/src/durable/sync/zfa_outbox_storage.dart 25
@@ -54,7 +54,7 @@ lib/src/durable/task/zfa_task_registry.dart 29
 lib/src/durable/task/zfa_task_retry_gate.dart 35
 lib/src/durable/task/zfa_task_runner.dart 58
 lib/src/durable/task/zfa_task_storage.dart 89
-lib/src/durable/wal/jsonl_journal_storage.dart 49
+lib/src/durable/wal/jsonl_journal_storage.dart 53
 lib/src/durable/wal/zfa_wal_journal.dart 40
 lib/src/runtime/annotation/zfa_durable_task.dart 0
 lib/src/runtime/annotation/zfa_phase.dart 0
@@ -82,7 +82,7 @@ lib/src/runtime/failure/json_safety.dart 35
 lib/src/runtime/failure/network_failure_reason.dart 0
 lib/src/runtime/failure/result.dart 16
 lib/src/runtime/lifecycle/zfa_drain.dart 1
-lib/src/runtime/link/zfa_link.dart 24
+lib/src/runtime/link/zfa_link.dart 36
 lib/src/runtime/money/zfa_money.dart 0
 lib/src/runtime/money/zfa_money_extensions.dart 65
 lib/src/runtime/pipeline/zfa_middleware.dart 7
@@ -273,10 +273,12 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/migration/zfa_schema_migration.dart 195 1
 # mutant-line lib/src/durable/migration/zfa_schema_migration.dart 198 1
 # mutant-line lib/src/durable/migration/zfa_schema_migration.dart 202 1
-# mutant-line lib/src/durable/module/zfa_module.dart 87 1
-# mutant-line lib/src/durable/module/zfa_module.dart 92 1
-# mutant-line lib/src/durable/module/zfa_module.dart 97 1
-# mutant-line lib/src/durable/module/zfa_module.dart 103 1
+# mutant-line lib/src/durable/module/zfa_module.dart 96 1
+# mutant-line lib/src/durable/module/zfa_module.dart 101 1
+# mutant-line lib/src/durable/module/zfa_module.dart 106 1
+# mutant-line lib/src/durable/module/zfa_module.dart 114 1
+# mutant-line lib/src/durable/module/zfa_module.dart 119 1
+# mutant-line lib/src/durable/module/zfa_module.dart 125 1
 # mutant-line lib/src/durable/observability/zfa_flight_recorder.dart 90 1
 # mutant-line lib/src/durable/observability/zfa_flight_recorder.dart 91 3
 # mutant-line lib/src/durable/observability/zfa_flight_recorder.dart 97 1
@@ -298,7 +300,6 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/observability/zfa_flight_recorder.dart 385 1
 # mutant-line lib/src/durable/observability/zfa_flight_recorder.dart 387 1
 # mutant-line lib/src/durable/observability/zfa_flight_recorder.dart 404 1
-# mutant-line lib/src/durable/observability/zfa_flight_recorder.dart 410 1
 # mutant-line lib/src/durable/observability/zfa_incident_bundle.dart 111 2
 # mutant-line lib/src/durable/observability/zfa_incident_bundle.dart 148 1
 # mutant-line lib/src/durable/observability/zfa_incident_bundle.dart 156 1
@@ -603,7 +604,8 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/store/zfa_store_watches.dart 180 2
 # mutant-line lib/src/durable/store/zfa_store_watches.dart 212 1
 # mutant-line lib/src/durable/store/zfa_store_watches.dart 213 1
-# mutant-line lib/src/durable/store/zfa_type_registry.dart 51 2
+# mutant-line lib/src/durable/store/zfa_type_registry.dart 60 2
+# mutant-line lib/src/durable/store/zfa_type_registry.dart 83 1
 # mutant-line lib/src/durable/supervisor/zfa_supervisor.dart 28 1
 # mutant-line lib/src/durable/supervisor/zfa_supervisor.dart 80 1
 # mutant-line lib/src/durable/supervisor/zfa_supervisor.dart 83 2
@@ -900,36 +902,38 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/task/zfa_task_storage.dart 346 1
 # mutant-line lib/src/durable/task/zfa_task_storage.dart 347 1
 # mutant-line lib/src/durable/task/zfa_task_storage.dart 348 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 59 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 74 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 172 7
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 174 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 186 2
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 189 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 205 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 212 2
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 291 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 298 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 299 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 303 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 307 2
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 309 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 313 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 321 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 324 2
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 326 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 330 2
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 333 2
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 335 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 338 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 346 2
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 362 7
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 365 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 366 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 370 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 374 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 395 1
-# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 401 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 60 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 75 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 113 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 208 7
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 210 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 229 2
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 232 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 260 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 267 2
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 367 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 379 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 380 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 384 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 388 2
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 390 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 394 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 402 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 405 2
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 407 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 411 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 413 2
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 419 2
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 422 2
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 424 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 427 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 435 3
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 452 7
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 455 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 456 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 460 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 464 1
+# mutant-line lib/src/durable/wal/jsonl_journal_storage.dart 491 1
 # mutant-line lib/src/durable/wal/zfa_wal_journal.dart 42 2
 # mutant-line lib/src/durable/wal/zfa_wal_journal.dart 82 1
 # mutant-line lib/src/durable/wal/zfa_wal_journal.dart 84 1
@@ -1143,23 +1147,30 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/runtime/lifecycle/zfa_drain.dart 28 1
 # mutant-line lib/src/runtime/link/zfa_link.dart 16 1
 # mutant-line lib/src/runtime/link/zfa_link.dart 63 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 96 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 101 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 103 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 137 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 142 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 149 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 152 2
-# mutant-line lib/src/runtime/link/zfa_link.dart 218 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 220 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 232 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 233 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 236 3
-# mutant-line lib/src/runtime/link/zfa_link.dart 246 2
-# mutant-line lib/src/runtime/link/zfa_link.dart 248 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 261 1
-# mutant-line lib/src/runtime/link/zfa_link.dart 277 2
-# mutant-line lib/src/runtime/link/zfa_link.dart 278 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 99 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 104 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 106 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 140 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 145 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 153 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 157 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 167 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 170 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 240 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 242 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 250 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 251 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 256 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 258 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 259 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 264 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 271 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 273 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 286 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 306 2
+# mutant-line lib/src/runtime/link/zfa_link.dart 307 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 317 1
+# mutant-line lib/src/runtime/link/zfa_link.dart 320 3
 # mutant-line lib/src/runtime/money/zfa_money_extensions.dart 104 2
 # mutant-line lib/src/runtime/money/zfa_money_extensions.dart 109 2
 # mutant-line lib/src/runtime/money/zfa_money_extensions.dart 124 3
@@ -2434,10 +2445,12 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/migration/zfa_schema_migration.dart 195 197
 # mutant-span lib/src/durable/migration/zfa_schema_migration.dart 198 199
 # mutant-span lib/src/durable/migration/zfa_schema_migration.dart 202 203
-# mutant-span lib/src/durable/module/zfa_module.dart 87 88
-# mutant-span lib/src/durable/module/zfa_module.dart 92 93
-# mutant-span lib/src/durable/module/zfa_module.dart 97 98
-# mutant-span lib/src/durable/module/zfa_module.dart 103 105
+# mutant-span lib/src/durable/module/zfa_module.dart 96 97
+# mutant-span lib/src/durable/module/zfa_module.dart 101 102
+# mutant-span lib/src/durable/module/zfa_module.dart 106 107
+# mutant-span lib/src/durable/module/zfa_module.dart 114 115
+# mutant-span lib/src/durable/module/zfa_module.dart 119 120
+# mutant-span lib/src/durable/module/zfa_module.dart 125 127
 # mutant-span lib/src/durable/observability/zfa_flight_recorder.dart 90 90
 # mutant-span lib/src/durable/observability/zfa_flight_recorder.dart 91 95
 # mutant-span lib/src/durable/observability/zfa_flight_recorder.dart 97 97
@@ -2459,7 +2472,6 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/observability/zfa_flight_recorder.dart 385 386
 # mutant-span lib/src/durable/observability/zfa_flight_recorder.dart 387 387
 # mutant-span lib/src/durable/observability/zfa_flight_recorder.dart 404 404
-# mutant-span lib/src/durable/observability/zfa_flight_recorder.dart 410 411
 # mutant-span lib/src/durable/observability/zfa_incident_bundle.dart 111 137
 # mutant-span lib/src/durable/observability/zfa_incident_bundle.dart 148 148
 # mutant-span lib/src/durable/observability/zfa_incident_bundle.dart 156 156
@@ -2764,7 +2776,8 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/store/zfa_store_watches.dart 180 180
 # mutant-span lib/src/durable/store/zfa_store_watches.dart 212 213
 # mutant-span lib/src/durable/store/zfa_store_watches.dart 213 213
-# mutant-span lib/src/durable/store/zfa_type_registry.dart 51 51
+# mutant-span lib/src/durable/store/zfa_type_registry.dart 60 60
+# mutant-span lib/src/durable/store/zfa_type_registry.dart 83 83
 # mutant-span lib/src/durable/supervisor/zfa_supervisor.dart 28 28
 # mutant-span lib/src/durable/supervisor/zfa_supervisor.dart 80 81
 # mutant-span lib/src/durable/supervisor/zfa_supervisor.dart 83 84
@@ -3061,36 +3074,38 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/task/zfa_task_storage.dart 346 346
 # mutant-span lib/src/durable/task/zfa_task_storage.dart 347 347
 # mutant-span lib/src/durable/task/zfa_task_storage.dart 348 350
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 59 61
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 74 75
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 172 172
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 174 175
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 186 186
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 189 189
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 205 205
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 212 212
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 291 291
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 298 298
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 299 299
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 303 303
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 307 307
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 309 309
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 313 313
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 321 321
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 324 324
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 326 326
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 330 330
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 333 333
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 335 335
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 338 338
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 346 348
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 362 362
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 365 365
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 366 367
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 370 370
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 374 374
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 395 395
-# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 401 401
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 60 62
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 75 76
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 113 113
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 208 208
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 210 211
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 229 229
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 232 232
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 260 260
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 267 267
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 367 367
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 379 379
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 380 380
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 384 384
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 388 388
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 390 390
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 394 394
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 402 402
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 405 405
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 407 407
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 411 411
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 413 413
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 419 419
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 422 422
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 424 424
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 427 427
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 435 438
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 452 452
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 455 455
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 456 457
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 460 460
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 464 464
+# mutant-span lib/src/durable/wal/jsonl_journal_storage.dart 491 491
 # mutant-span lib/src/durable/wal/zfa_wal_journal.dart 42 42
 # mutant-span lib/src/durable/wal/zfa_wal_journal.dart 82 84
 # mutant-span lib/src/durable/wal/zfa_wal_journal.dart 84 84
@@ -3303,24 +3318,31 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/runtime/failure/result.dart 145 145
 # mutant-span lib/src/runtime/lifecycle/zfa_drain.dart 28 28
 # mutant-span lib/src/runtime/link/zfa_link.dart 16 16
-# mutant-span lib/src/runtime/link/zfa_link.dart 63 68
-# mutant-span lib/src/runtime/link/zfa_link.dart 96 96
-# mutant-span lib/src/runtime/link/zfa_link.dart 101 133
-# mutant-span lib/src/runtime/link/zfa_link.dart 103 103
-# mutant-span lib/src/runtime/link/zfa_link.dart 137 140
-# mutant-span lib/src/runtime/link/zfa_link.dart 142 142
-# mutant-span lib/src/runtime/link/zfa_link.dart 149 150
-# mutant-span lib/src/runtime/link/zfa_link.dart 152 188
-# mutant-span lib/src/runtime/link/zfa_link.dart 218 219
-# mutant-span lib/src/runtime/link/zfa_link.dart 220 220
-# mutant-span lib/src/runtime/link/zfa_link.dart 232 232
-# mutant-span lib/src/runtime/link/zfa_link.dart 233 239
-# mutant-span lib/src/runtime/link/zfa_link.dart 236 239
-# mutant-span lib/src/runtime/link/zfa_link.dart 246 247
-# mutant-span lib/src/runtime/link/zfa_link.dart 248 249
-# mutant-span lib/src/runtime/link/zfa_link.dart 261 261
-# mutant-span lib/src/runtime/link/zfa_link.dart 277 281
-# mutant-span lib/src/runtime/link/zfa_link.dart 278 278
+# mutant-span lib/src/runtime/link/zfa_link.dart 63 71
+# mutant-span lib/src/runtime/link/zfa_link.dart 99 99
+# mutant-span lib/src/runtime/link/zfa_link.dart 104 136
+# mutant-span lib/src/runtime/link/zfa_link.dart 106 106
+# mutant-span lib/src/runtime/link/zfa_link.dart 140 143
+# mutant-span lib/src/runtime/link/zfa_link.dart 145 145
+# mutant-span lib/src/runtime/link/zfa_link.dart 153 165
+# mutant-span lib/src/runtime/link/zfa_link.dart 157 163
+# mutant-span lib/src/runtime/link/zfa_link.dart 167 168
+# mutant-span lib/src/runtime/link/zfa_link.dart 170 206
+# mutant-span lib/src/runtime/link/zfa_link.dart 240 241
+# mutant-span lib/src/runtime/link/zfa_link.dart 242 242
+# mutant-span lib/src/runtime/link/zfa_link.dart 250 250
+# mutant-span lib/src/runtime/link/zfa_link.dart 251 251
+# mutant-span lib/src/runtime/link/zfa_link.dart 256 256
+# mutant-span lib/src/runtime/link/zfa_link.dart 258 259
+# mutant-span lib/src/runtime/link/zfa_link.dart 259 259
+# mutant-span lib/src/runtime/link/zfa_link.dart 264 265
+# mutant-span lib/src/runtime/link/zfa_link.dart 271 272
+# mutant-span lib/src/runtime/link/zfa_link.dart 273 274
+# mutant-span lib/src/runtime/link/zfa_link.dart 286 286
+# mutant-span lib/src/runtime/link/zfa_link.dart 306 310
+# mutant-span lib/src/runtime/link/zfa_link.dart 307 307
+# mutant-span lib/src/runtime/link/zfa_link.dart 317 323
+# mutant-span lib/src/runtime/link/zfa_link.dart 320 323
 # mutant-span lib/src/runtime/money/zfa_money_extensions.dart 104 104
 # mutant-span lib/src/runtime/money/zfa_money_extensions.dart 109 109
 # mutant-span lib/src/runtime/money/zfa_money_extensions.dart 124 124
