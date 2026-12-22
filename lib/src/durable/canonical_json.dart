@@ -67,6 +67,15 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 ///   every nested value goes through this encoder. A `@ZorphyValue` exposes
 ///   `toWire()`, never `toJson()`, so without this branch an identity carrying
 ///   one (a `ScrapeTarget`, a `SellerKey`) threw `JsonUnsupportedObjectError`.
+///   **Migration note:** a value that also had a working `toJson()` (every
+///   generated archetype declares `toJson() => toWire()`) used to reach the
+///   `jsonEncode` fallback, which serialized its wire map in field insertion
+///   order; it now sorts. An identity persisted with such a value therefore no
+///   longer reproduces: its task is no longer found by `runOrResume`, and its
+///   WAL record reads `corrupt_wal_intent_payload` (the two consequences the
+///   header names). Nothing on disk is migrated here: drain or discard such a
+///   task or WAL segment before upgrading. The `Enum` branch below cannot fork
+///   an identity, because an enum threw before it.
 /// - An **`Enum`** is encoded by its `name` (`jsonEncode(value.name)`), never
 ///   its index or `toString()`: an index renumbers when a constant is inserted,
 ///   and `toString()` prefixes the type.

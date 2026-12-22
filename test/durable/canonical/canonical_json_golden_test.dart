@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 
 /// The golden pin for the canonical JSON encoding (zuraffa_core#152).
@@ -25,6 +26,25 @@ void main() {
   );
   final fixture = jsonDecode(fixtureFile.readAsStringSync()) as Map;
 
+  // The fixture is JSON, so the two shapes JSON cannot carry are pinned here in
+  // Dart instead: a wire-encodable value (what a Zorphy archetype's `toWire()`
+  // map is) and an enum. Their names are part of the coverage contract below.
+  final dartCases =
+      <({String name, Object? value, String canonical, String digest})>[
+        (
+          name: 'zorphy wire value',
+          value: const _WireProbe(),
+          canonical: '{"alpha":{"a":2,"b":["fast","slow"]},"zeta":1}',
+          digest: '0d50406cdb8ff784',
+        ),
+        (
+          name: 'enum name',
+          value: _Mode.fast,
+          canonical: '"fast"',
+          digest: 'e55bb6d4d22f3317',
+        ),
+      ];
+
   group('the golden fixture pins the canonical encoding', () {
     final cases = (fixture['cases'] as List).cast<Map<String, Object?>>();
 
@@ -32,9 +52,13 @@ void main() {
       'the fixture is present and covers every shape the encoder handles',
       () {
         // A trimmed fixture would still pass every assertion below, so the
-        // coverage of the case list is itself pinned.
+        // coverage of the case list is itself pinned. The Dart-side cases are
+        // part of the contract: a shape is covered when either pin names it.
         expect(
-          cases.map((c) => c['name']).toSet(),
+          <String>{
+            ...cases.map((c) => c['name']! as String),
+            ...dartCases.map((c) => c.name),
+          },
           containsAll(<String>[
             'empty map',
             'empty list',
@@ -53,6 +77,8 @@ void main() {
             'string with surrogate pair',
             'non-ascii keys',
             'key order is encoded form order',
+            'zorphy wire value',
+            'enum name',
           ]),
         );
       },
@@ -66,6 +92,52 @@ void main() {
         expect(zfaCanonicalDigest(value), testCase['digest']);
       });
     }
+  });
+
+  group('the Dart-side goldens pin the Zorphy and Enum branches', () {
+    for (final dartCase in dartCases) {
+      test(
+        '${dartCase.name} encodes to its pinned canonical string and digest',
+        () {
+          expect(zfaCanonicalJson(dartCase.value), dartCase.canonical);
+          expect(zfaCanonicalDigest(dartCase.value), dartCase.digest);
+        },
+      );
+    }
+
+    test('a real archetype pins the deliberate identity break', () {
+      // Every generated archetype declares BOTH `toWire()` and
+      // `toJson() => toWire()`, so before the Zorphy branch this value reached
+      // the `jsonEncode` fallback and kept field insertion order. It now sorts,
+      // which is the break `zfaCanonicalJson`'s migration note covers: an
+      // identity persisted with such a value no longer reproduces. Both
+      // strings are pinned so the break stays visible: if a regeneration
+      // reorders the fields this fails, and the note must be re-read.
+      final checkpoint = ZfaTaskCheckpoint.fromTrusted(
+        taskId: 'taskid-0',
+        taskName: 'taskname-0',
+        taskVersion: 227,
+        phaseName: 'phasename-0',
+        phaseIndex: 743,
+        status: ZfaCheckpointStatus.pending,
+        wireInput: const <String, Object?>{},
+        wireOutput: const <String, Object?>{},
+        traceId: 'traceid-0',
+      );
+      const canonical =
+          '{"phaseIndex":743,"phaseName":"phasename-0","status":"pending",'
+          '"taskId":"taskid-0","taskName":"taskname-0","taskVersion":227,'
+          '"traceId":"traceid-0","wireInput":{},"wireOutput":{}}';
+      expect(zfaCanonicalJson(checkpoint), canonical);
+      expect(zfaCanonicalDigest(checkpoint), '8bc96e400070df1e');
+      // The pre-branch encoding, through `toJson()`: insertion order.
+      expect(
+        jsonEncode(checkpoint),
+        '{"taskId":"taskid-0","taskName":"taskname-0","taskVersion":227,'
+        '"phaseName":"phasename-0","phaseIndex":743,"status":"pending",'
+        '"wireInput":{},"wireOutput":{},"traceId":"traceid-0"}',
+      );
+    });
   });
 
   group('the pinned digest is the FNV-1a of the pinned canonical string', () {
@@ -99,3 +171,23 @@ void main() {
     );
   });
 }
+
+/// A `ZorphyWireEncodable` double: what a Zorphy archetype's `toWire()` map is.
+///
+/// The map is deliberately not in canonical key order and nests an enum, so
+/// the pin proves the encoder sorts recursively instead of trusting the map.
+final class _WireProbe implements ZorphyWireEncodable {
+  const _WireProbe();
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{
+    'zeta': 1,
+    'alpha': <String, Object?>{
+      'b': <Object?>[_Mode.fast, _Mode.slow],
+      'a': 2,
+    },
+  };
+}
+
+/// A plain Dart enum: its persisted identity is its [Enum.name].
+enum _Mode { fast, slow }
