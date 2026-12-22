@@ -200,6 +200,78 @@ void main() {
       expect(report.retained, <int>[0]);
     });
 
+    test(
+      'a self-disposed effect that reads a signal is not retained',
+      () async {
+        final detector = ZfaSignalLeakDetector();
+        final owner = Object();
+        final trigger = ZfaSignal<int>(owner, 0);
+        final source = ZfaSignal<int>(owner, 0);
+        ZfaEffect? effect;
+        var runs = 0;
+        effect = ZfaEffect(owner, () {
+          runs++;
+          trigger.value;
+          if (runs == 2) {
+            effect!.dispose();
+            source.value; // a read after dispose must not re-subscribe
+          }
+        });
+        trigger.value = 1; // the second run releases the effect mid-run
+        expect(effect.isDisposed, isTrue);
+        detector.watch(effect);
+        effect = null; // drop the only strong reference to the released node
+        var collected = false;
+        final report = await detector.verify(() async {
+          collected = await _forceGc();
+        });
+        if (!collected) {
+          markTestSkipped('GC did not run — inconclusive, not a leak');
+          return;
+        }
+        // The owner and the signal stay alive: the released effect must be
+        // reclaimed anyway, i.e. the signal holds no subscriber edge to it.
+        expect(owner, isNotNull);
+        expect(source.isOwnerAlive, isTrue);
+        expect(report.retained, isEmpty);
+      },
+    );
+
+    test(
+      'a self-disposed computed that reads a signal is not retained',
+      () async {
+        final detector = ZfaSignalLeakDetector();
+        final owner = Object();
+        final source = ZfaSignal<int>(owner, 1);
+        ZfaComputed<int>? computed;
+        var computes = 0;
+        computed = ZfaComputed<int>(owner, () {
+          computes++;
+          if (computes == 2) {
+            computed!.dispose();
+            source.value; // a read after dispose must not re-subscribe
+          }
+          return source.value;
+        });
+        expect(computed.value, 1);
+        source.value = 2; // schedules the computed; the next read recomputes
+        expect(computed.value, 2, reason: 'the in-flight compute finishes');
+        detector.watch(computed);
+        computed = null; // drop the only strong reference to the released node
+        var collected = false;
+        final report = await detector.verify(() async {
+          collected = await _forceGc();
+        });
+        if (!collected) {
+          markTestSkipped('GC did not run — inconclusive, not a leak');
+          return;
+        }
+        expect(owner, isNotNull);
+        expect(source.isOwnerAlive, isTrue);
+        expect(report.retained, isEmpty);
+      },
+    );
+
     test('unwatching a node that is not watched changes nothing', () async {
       final detector = ZfaSignalLeakDetector();
       final pinned = _Pinned();

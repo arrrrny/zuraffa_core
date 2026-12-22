@@ -123,6 +123,50 @@ void main() {
       expect(source.value, 1, reason: 'the write still landed');
     });
 
+    test('a self-disposed effect cannot re-subscribe by reading a signal', () {
+      final owner = Object();
+      final trigger = ZfaSignal<int>(owner, 0);
+      final source = ZfaSignal<int>(owner, 0);
+      var runs = 0;
+      ZfaEffect? effect;
+      effect = ZfaEffect(owner, () {
+        runs++;
+        trigger.value;
+        if (runs == 2) {
+          effect!.dispose();
+          source.value; // a read after dispose must not re-subscribe
+        }
+      });
+      expect(runs, 1);
+      trigger.value = 1; // the second run releases the effect mid-run
+      expect(effect.isDisposed, isTrue);
+      source.value = 1; // would re-run the released effect if it re-subscribed
+      expect(runs, 2, reason: 'a disposed effect never runs again');
+    });
+
+    test('a mid-batch disposed effect is not re-run by a later write', () {
+      final owner = Object();
+      final trigger = ZfaSignal<int>(owner, 0);
+      final source = ZfaSignal<int>(owner, 0);
+      var runs = 0;
+      ZfaEffect? effect;
+      effect = ZfaEffect(owner, () {
+        runs++;
+        trigger.value;
+        if (runs == 2) {
+          effect!.dispose();
+          source.value; // re-subscription attempt at drain time
+        }
+      });
+      zfaBatch(() {
+        trigger.value = 1; // queues the effect; the drain waits for the batch
+        source.value = 1; // the effect has not subscribed to source yet
+      });
+      expect(effect.isDisposed, isTrue);
+      source.value = 2; // would re-run the released effect if it re-subscribed
+      expect(runs, 2, reason: 'the released effect never runs again');
+    });
+
     test('an effect still re-runs for another writer (#271)', () {
       final owner = Object();
       final source = ZfaSignal<int>(owner, 0);

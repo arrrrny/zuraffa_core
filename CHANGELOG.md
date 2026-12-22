@@ -1,3 +1,15 @@
+## 8.0.0-dev.60
+
+### Change
+- dev.60 train: align the kernel with the coherent framework line
+
+## 8.0.0-dev.59 - 2026-12-22
+
+### Changed
+- Raise the zorphy floor to ^3.11.0 and regenerate every Zorphy part.
+- Move the dev mutation tooling to zuraffa_mutation_test 2.0.3 and zuraffa_mutation_gate 0.18.5.
+- Align the kernel package with the coherent 8.0.0-dev.59 framework train.
+
 ## 8.0.0-dev.58 - 2026-12-21
 
 ### Changed

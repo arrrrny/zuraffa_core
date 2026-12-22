@@ -228,7 +228,10 @@ extension ZfaMoneyArithmetic on ZfaMoney {
     ZfaMoney other,
     ZfaFxRate? fxRate,
   ) {
-    if (other.currencyCode == currencyCode) {
+    // ISO-4217 codes are case-insensitive: a platform locale can hand over
+    // `'usd'` while the canonical spelling is `'USD'`, and the minor-unit
+    // exponent already normalizes case, so the identity check must too.
+    if (other.currencyCode.toUpperCase() == currencyCode.toUpperCase()) {
       return Ok(other.amountMinor);
     }
     if (fxRate == null) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
@@ -742,6 +744,55 @@ void main() {
       },
     );
 
+    test(
+      'a throwing onEnqueued listener is reported to the zone, enqueue still '
+      'succeeds and every remaining listener runs',
+      () async {
+        final outbox = newOutbox();
+        final calls = <String>[];
+        final errors = <Object>[];
+        outbox.onEnqueued(() {
+          calls.add('first');
+          throw StateError('listener boom');
+        });
+        outbox.onEnqueued(() => calls.add('second'));
+        outbox.onEnqueued(() => calls.add('third'));
+
+        final enqueueError = await runZoned(
+          () async {
+            try {
+              await outbox.enqueue(
+                'd1',
+                const DocPatch(<String, Object?>{'title': 'A'}),
+                requestId: 'req-1',
+              );
+              return null;
+            } on Object catch (error) {
+              return error;
+            }
+          },
+          zoneSpecification: ZoneSpecification(
+            handleUncaughtError: (self, parent, zone, error, stackTrace) {
+              errors.add(error);
+            },
+          ),
+        );
+
+        // The entry was durably written before the listeners ran, so the
+        // enqueue must answer normally even though one listener threw...
+        expect(
+          enqueueError,
+          isNull,
+          reason: 'a listener must not fail enqueue',
+        );
+        expect(await outbox.pendingCount, 1);
+        // ...every listener ran, in registration order...
+        expect(calls, <String>['first', 'second', 'third']);
+        // ...and the thrown error was reported to the zone, not swallowed.
+        expect(errors.single, isA<StateError>());
+      },
+    );
+
     test('retire keeps an entry an enqueue recomposed after resolve read it '
         '(ZFC-C1, #153)', () async {
       final storage = InMemoryOutboxStorage();
@@ -816,6 +867,68 @@ void main() {
         <String>['d3'],
       );
       expect(await outbox.isEmpty, isTrue);
+    });
+
+    test('resolve with limit 0 reads no storage and drains nothing', () async {
+      final storage = CountingOutboxStorage();
+      final outbox = newOutbox(storage: storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'req-1',
+      );
+
+      // Whole-queue path: no readPending for a page that cannot hold anything.
+      final wholeQueue = await outbox.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        limit: 0,
+      );
+      expect(
+        wholeQueue.fold(
+          (drain) => drain.entries.isEmpty && drain.patches.isEmpty,
+          (f) => fail('$f'),
+        ),
+        isTrue,
+      );
+      expect(storage.readPendingCalls, 0);
+
+      // Due path: no readDue either.
+      final due = await outbox.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        dueAtMillis: 0,
+        limit: 0,
+      );
+      expect(
+        due.fold(
+          (drain) => drain.entries.isEmpty && drain.patches.isEmpty,
+          (f) => fail('$f'),
+        ),
+        isTrue,
+      );
+      expect(storage.readDueCalls, 0);
+      // Nothing was retired: the queued entry survives an empty drain.
+      expect(await outbox.pendingCount, 1);
+    });
+
+    test('resolve rejects a negative limit without reading storage', () async {
+      final storage = CountingOutboxStorage();
+      final outbox = newOutbox(storage: storage);
+
+      await expectLater(
+        outbox.resolve(const <String, ZorphyPatch<Doc>>{}, limit: -1),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'limit')),
+      );
+      expect(storage.readPendingCalls, 0);
+
+      await expectLater(
+        outbox.resolve(
+          const <String, ZorphyPatch<Doc>>{},
+          dueAtMillis: 0,
+          limit: -1,
+        ),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'limit')),
+      );
+      expect(storage.readDueCalls, 0);
     });
 
     test(
@@ -2246,6 +2359,12 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
   Future<List<ZfaOutboxEntry>> readDue(int nowMillis, {int? limit}) {
     readDueCalls++;
     readDueLimits.add(limit);
+    // A page that stops growing turns the drain's growth loop into an
+    // endless microtask chain that starves the test timeout. Fail fast
+    // instead: no honest drain needs anywhere near this many reads.
+    if (readDueLimits.length >= 100) {
+      throw StateError('readDue called 100 times: the page is not growing');
+    }
     return _inner.readDue(nowMillis, limit: limit);
   }
 

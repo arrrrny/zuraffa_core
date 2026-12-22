@@ -1,6 +1,7 @@
 import 'dart:isolate';
 
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 
 /// The identity contract the durable substrate rests on (zuraffa_core#152):
@@ -173,4 +174,103 @@ void main() {
       );
     });
   });
+
+  group('zorphy wire values and enums are part of the identity', () {
+    test('a ZorphyWireEncodable encodes as its canonical wire map', () {
+      // `@ZorphyValue` archetypes expose `toWire()`, not `toJson()`: the encoder
+      // must recurse into the wire map or an identity carrying one throws
+      // `JsonUnsupportedObjectError`. The wire map here is deliberately not in
+      // canonical key order, at the top level and nested, so a plain
+      // `jsonEncode(toWire())` would produce a different string.
+      expect(
+        zfaCanonicalJson(const _ScrapeTarget('shop', 25)),
+        '{"limit":25,"nested":{"a":[1,null],"site":"shop","z":"fast"},'
+        '"site":"shop"}',
+      );
+    });
+
+    test('an Enum encodes by its name, not its index or toString', () {
+      expect(zfaCanonicalJson(_Mode.fast), '"fast"');
+      expect(zfaCanonicalJson(_Mode.slow), '"slow"');
+      expect(
+        zfaCanonicalDigest(_Mode.fast),
+        isNot(zfaCanonicalDigest(_Mode.slow)),
+      );
+    });
+
+    test('the reported acceptance shape encodes without throwing', () {
+      // `zfaCanonicalJson({'target': scrapeTarget, 'mode': MyEnum.fast})` is the
+      // exact shape that threw at runtime (arrrrny/dart_web_scraper#624).
+      final encoded = zfaCanonicalJson(<String, Object?>{
+        'target': const _ScrapeTarget('shop', 25),
+        'mode': _Mode.fast,
+      });
+      expect(
+        encoded,
+        '{"mode":"fast","target":{"limit":25,"nested":{"a":[1,null],'
+        '"site":"shop","z":"fast"},"site":"shop"}}',
+      );
+      // Deterministic: the same identity in a different insertion order is the
+      // same persisted id, digest included.
+      final reordered = <String, Object?>{
+        'mode': _Mode.fast,
+        'target': const _ScrapeTarget('shop', 25),
+      };
+      expect(zfaCanonicalJson(reordered), encoded);
+      expect(
+        zfaCanonicalDigest(reordered),
+        zfaCanonicalDigest(<String, Object?>{
+          'target': const _ScrapeTarget('shop', 25),
+          'mode': _Mode.fast,
+        }),
+      );
+    });
+
+    test('a wire map keeps canonical key order recursively', () {
+      // Two wire maps with the same entries in opposite insertion order are the
+      // same value: the encoder sorts at every level, so the persisted id does
+      // not depend on how a `toWire()` happened to build its map.
+      expect(
+        zfaCanonicalJson(const _OrderProbe(<String, Object?>{'b': 2, 'a': 1})),
+        zfaCanonicalJson(const _OrderProbe(<String, Object?>{'a': 1, 'b': 2})),
+      );
+      expect(
+        zfaCanonicalJson(const _OrderProbe(<String, Object?>{'b': 2, 'a': 1})),
+        '{"a":1,"b":2}',
+      );
+    });
+  });
 }
+
+/// A `@ZorphyValue`-shaped double: a wire-encodable value whose [toWire] map is
+/// not built in canonical key order and nests a map, a list and an enum.
+final class _ScrapeTarget implements ZorphyWireEncodable {
+  const _ScrapeTarget(this.site, this.limit);
+
+  final String site;
+  final int limit;
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{
+    'site': site,
+    'limit': limit,
+    'nested': <String, Object?>{
+      'z': _Mode.fast,
+      'a': <Object?>[1, null],
+      'site': site,
+    },
+  };
+}
+
+/// A wire double whose only job is to expose an arbitrary map order.
+final class _OrderProbe implements ZorphyWireEncodable {
+  const _OrderProbe(this.entries);
+
+  final Map<String, Object?> entries;
+
+  @override
+  Map<String, Object?> toWire() => entries;
+}
+
+/// A plain Dart enum: its persisted identity is its [Enum.name].
+enum _Mode { fast, slow }
