@@ -5,8 +5,10 @@ import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/failure_classifier.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/pipeline/zfa_reaction_bus.dart';
+import '../background/zfa_background_schedule.dart';
 import '../store/zfa_store_adapter.dart';
 import '../store/zfa_type_registry.dart';
+import '../task/zfa_task_runner.dart';
 
 /// A composition unit of the durable substrate: descriptors, bootstrap
 /// configuration and an ordered async lifecycle (zuraffa_core#291).
@@ -19,8 +21,9 @@ import '../store/zfa_type_registry.dart';
 /// 1. [registerDescriptors] — sync, BEFORE `ZfaStore` construction and WAL
 ///    recovery, so a recovered record's type is already known.
 /// 2. [configure] — sync, still pre-storage: store adapters, failure
-///    classifiers and reaction registrars are collected on a
-///    [ZfaBootstrapBuilder] before the store is instantiated and hydrated.
+///    classifiers, reaction registrars, task registrars and background
+///    schedules are collected on a [ZfaBootstrapBuilder] before the store is
+///    instantiated and hydrated.
 /// 3. [start] — async, AFTER hydration and BEFORE `supervisor.recover` /
 ///    `taskRunner` resume.
 ///
@@ -47,10 +50,11 @@ abstract class ZfaModule {
   /// The bootstrap orders [start] topologically and [stop] in reverse.
   Set<String> get dependsOn => const <String>{};
 
-  /// Phase 1: registers this module's entity descriptors.
+  /// Phase 1: registers this module's entity and value descriptors.
   void registerDescriptors(ZfaTypeRegistry registry) {}
 
-  /// Phase 2: contributes adapters, classifiers and reactions to [builder].
+  /// Phase 2: contributes adapters, classifiers, reactions, task registrars
+  /// and background schedules to [builder].
   void configure(ZfaBootstrapBuilder builder) {}
 
   /// Phase 3: async startup after store hydration.
@@ -72,14 +76,19 @@ abstract class ZfaModule {
 ///
 /// It deliberately exposes no `<Object, Object>` middleware escape hatch:
 /// typed [ZfaMiddleware] pipelines stay per-pipeline in `AppComposition`, and
-/// the three registrations here are the only cross-cutting seams the bootstrap
-/// owns. Every getter is an unmodifiable view of what modules registered.
+/// the registrations here are the only cross-cutting seams the bootstrap owns.
+/// Every getter is an unmodifiable view of what modules registered.
 final class ZfaBootstrapBuilder {
   final List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>> _storeAdapters =
       <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];
   final List<FailureClassifier> _failureClassifiers = <FailureClassifier>[];
   final List<void Function(ZfaReactionBus bus)> _reactionRegistrars =
       <void Function(ZfaReactionBus bus)>[];
+  final List<void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)>
+  _taskRegistrars =
+      <void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)>[];
+  final List<ZfaBackgroundSchedule> _backgroundSchedules =
+      <ZfaBackgroundSchedule>[];
 
   /// Registers [adapter] for its entity type.
   void registerStoreAdapter<T extends ZorphyEntityBase<Object?>>(
@@ -96,6 +105,19 @@ final class ZfaBootstrapBuilder {
   /// Registers [registrar], invoked with the bus once it is constructed.
   void registerReaction(void Function(ZfaReactionBus bus) registrar) {
     _reactionRegistrars.add(registrar);
+  }
+
+  /// Registers [registrar], invoked with the task registry and runner once
+  /// both are constructed.
+  void registerTaskRegistrar(
+    void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner) registrar,
+  ) {
+    _taskRegistrars.add(registrar);
+  }
+
+  /// Registers [schedule] with the background scheduler.
+  void registerBackgroundSchedule(ZfaBackgroundSchedule schedule) {
+    _backgroundSchedules.add(schedule);
   }
 
   /// The registered store adapters, in registration order.
@@ -119,4 +141,15 @@ final class ZfaBootstrapBuilder {
   /// The registered reaction registrars, in registration order.
   List<void Function(ZfaReactionBus bus)> get reactionRegistrars =>
       List<void Function(ZfaReactionBus bus)>.unmodifiable(_reactionRegistrars);
+
+  /// The registered task registrars, in registration order.
+  List<void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)>
+  get taskRegistrars =>
+      List<
+        void Function(ZfaTaskRegistry registry, ZfaTaskRunner runner)
+      >.unmodifiable(_taskRegistrars);
+
+  /// The registered background schedules, in registration order.
+  List<ZfaBackgroundSchedule> get backgroundSchedules =>
+      List<ZfaBackgroundSchedule>.unmodifiable(_backgroundSchedules);
 }
