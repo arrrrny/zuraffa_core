@@ -1,3 +1,8 @@
+## 8.0.0-dev.60
+
+### Change
+- dev.60 train: align the kernel with the coherent framework line
+
 ## 8.0.0-dev.59 - 2026-12-22
 
 ### Changed
