@@ -65,7 +65,7 @@ void main() {
     test('fallbackChainFor derives the deterministic BCP-47 chain', () {
       expect(
         I18nService.fallbackChainFor('zh-Hant-TW', defaultLocale: 'en'),
-        <String>['zh-Hant-TW', 'zh-TW', 'zh', 'en'],
+        <String>['zh-Hant-TW', 'zh-Hant', 'zh-TW', 'zh', 'en'],
       );
       expect(
         I18nService.fallbackChainFor('sr-Latn', defaultLocale: 'en'),
@@ -97,6 +97,7 @@ void main() {
       // No default: the chain stops at the language.
       expect(I18nService.fallbackChainFor('zh-Hant-TW'), <String>[
         'zh-Hant-TW',
+        'zh-Hant',
         'zh-TW',
         'zh',
       ]);
@@ -126,7 +127,25 @@ void main() {
     test('fallbackChainFor reads script and region in either order', () {
       expect(
         I18nService.fallbackChainFor('zh-TW-Hant', defaultLocale: 'en'),
-        <String>['zh-Hant-TW', 'zh-TW', 'zh', 'en'],
+        <String>['zh-Hant-TW', 'zh-Hant', 'zh-TW', 'zh', 'en'],
+      );
+    });
+
+    test('fallbackChainFor keeps the language-script step', () {
+      // CLDR drops the region before the script: `zh-Hant` is the parent of
+      // `zh-Hant-TW`, so a Traditional Chinese region never falls straight
+      // from `zh-TW` to Simplified `zh`.
+      expect(
+        I18nService.fallbackChainFor('zh-Hant-TW', defaultLocale: 'en'),
+        <String>['zh-Hant-TW', 'zh-Hant', 'zh-TW', 'zh', 'en'],
+      );
+      expect(
+        I18nService.fallbackChainFor('zh-Hant-HK', defaultLocale: 'en'),
+        <String>['zh-Hant-HK', 'zh-Hant', 'zh-HK', 'zh', 'en'],
+      );
+      expect(
+        I18nService.fallbackChainFor('sr-Latn-RS', defaultLocale: 'en'),
+        <String>['sr-Latn-RS', 'sr-Latn', 'sr-RS', 'sr', 'en'],
       );
     });
 
@@ -137,7 +156,7 @@ void main() {
       );
       expect(
         I18nService.fallbackChainFor('zh_Hant_TW', defaultLocale: 'en'),
-        <String>['zh-Hant-TW', 'zh-TW', 'zh', 'en'],
+        <String>['zh-Hant-TW', 'zh-Hant', 'zh-TW', 'zh', 'en'],
       );
       expect(
         I18nService.fallbackChainFor('es_419', defaultLocale: 'en'),
@@ -145,6 +164,7 @@ void main() {
       );
       expect(I18nService.fallbackChainFor('ZH-hant-tw'), <String>[
         'zh-Hant-TW',
+        'zh-Hant',
         'zh-TW',
         'zh',
       ]);
@@ -328,6 +348,47 @@ void main() {
         ('en', double.infinity, 'other'),
         ('en', double.negativeInfinity, 'other'),
         ('de', 1, 'one'),
+      ];
+      for (final (String locale, num count, String expected) in cases) {
+        expect(
+          I18nService.pluralCategoryFor(locale, count),
+          expected,
+          reason: '$locale $count',
+        );
+      }
+    });
+
+    test('pluralCategoryFor keeps fractions out of integer ranges', () {
+      const cases = <(String, num, String)>[
+        // Arabic: the 3-10 / 11-99 rules are integer ranges.
+        ('ar', 1.5, 'other'),
+        ('ar', 3.5, 'other'),
+        ('ar', 11.5, 'other'),
+        ('ar', 103.5, 'other'),
+        // Latvian: zero (0 mod 10, 11-19 mod 100) and one are integers.
+        ('lv', 1.5, 'other'),
+        ('lv', 3.5, 'other'),
+        ('lv', 11.5, 'other'),
+        ('lv', 103.5, 'other'),
+        // Lithuanian: a visible fraction is `many`.
+        ('lt', 1.5, 'many'),
+        ('lt', 3.5, 'many'),
+        ('lt', 11.5, 'many'),
+        ('lt', 103.5, 'many'),
+        // Irish and Welsh: no integer category matches a fraction.
+        ('ga', 1.5, 'other'),
+        ('ga', 3.5, 'other'),
+        ('ga', 11.5, 'other'),
+        ('ga', 103.5, 'other'),
+        ('cy', 1.5, 'other'),
+        ('cy', 3.5, 'other'),
+        ('cy', 11.5, 'other'),
+        ('cy', 103.5, 'other'),
+        // Romanian: every fraction is `few`.
+        ('ro', 1.5, 'few'),
+        ('ro', 3.5, 'few'),
+        ('ro', 11.5, 'few'),
+        ('ro', 103.5, 'few'),
       ];
       for (final (String locale, num count, String expected) in cases) {
         expect(
