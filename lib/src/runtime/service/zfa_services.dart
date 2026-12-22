@@ -251,15 +251,9 @@ final class _PluralOperands {
     final int dot = text.indexOf('.');
     final String digits = dot < 0 ? '' : text.substring(dot + 1);
     final int v = digits.length;
-    // Leading zeros only pad the exponent-expanded fraction; the significant
-    // digits are what the integer value of `f` is made of.
-    final String significant = digits.replaceFirst(RegExp(r'^0+'), '');
-    return _PluralOperands._(
-      n,
-      i,
-      v,
-      significant.isEmpty ? 0 : int.parse(significant),
-    );
+    // Leading zeros only pad the exponent-expanded fraction; `int.parse`
+    // reads the same integer value from them as from the significant digits.
+    return _PluralOperands._(n, i, v, int.parse(digits));
   }
 
   final num n;

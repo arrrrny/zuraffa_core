@@ -66,6 +66,7 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         );
         harness.expectHasLength(listed, 1);
         harness.expectEqual(listed.single, schedule);
+        harness.expectTrue(listed.single.id == 'periodic-sync');
       });
 
       harness.test('schedules a one-off task and lists it', () async {
@@ -81,6 +82,7 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         );
         harness.expectHasLength(listed, 1);
         harness.expectEqual(listed.single, schedule);
+        harness.expectTrue(listed.single.id == 'one-off-warmup');
       });
 
       harness.test('replaces a registration with the same id instead of '
@@ -122,6 +124,7 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         );
         harness.expectHasLength(afterOneOff, 1);
         harness.expectEqual(afterOneOff.single, oneOff);
+        harness.expectTrue(afterOneOff.single.taskName == 'one-off-warmup');
       });
 
       harness.test('lists registrations ordered by id', () async {
@@ -177,6 +180,9 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           idFailure is PolicyDeniedFailure,
           reason: 'expected PolicyDeniedFailure, got $idFailure',
         );
+        harness.expectTrue(
+          idFailure.message == 'a ZfaBackgroundSchedule needs a non-empty id',
+        );
         final oneOffIdFailure = _expectErr(
           await subject.scheduleOneOff(_schedule(''), _liveContext()),
           'scheduleOneOff(empty id)',
@@ -195,6 +201,10 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         harness.expectTrue(
           periodicNameFailure is PolicyDeniedFailure,
           reason: 'expected PolicyDeniedFailure, got $periodicNameFailure',
+        );
+        harness.expectTrue(
+          periodicNameFailure.message ==
+              'a ZfaBackgroundSchedule needs a non-empty taskName',
         );
         final nameFailure = _expectErr(
           await subject.scheduleOneOff(
@@ -215,27 +225,36 @@ final class ZfaBackgroundSchedulerConformanceSuite {
       harness.test('cancels one task and its bookkeeping, idempotently for '
           'an unknown id', () async {
         await _reset();
+        const cancelId = 'cancel-me';
         _expectOk(
-          await subject.schedulePeriodic(
-            _schedule('cancel-me'),
-            _liveContext(),
-          ),
+          await subject.schedulePeriodic(_schedule(cancelId), _liveContext()),
           'schedulePeriodic',
         );
-        subject.saveCheckpoint('cancel-me', <String, Object?>{'step': 'one'});
+        subject.saveCheckpoint(cancelId, <String, Object?>{'step': 'one'});
         subject.recordRunOutcome(
-          'cancel-me',
+          cancelId,
           ZfaBackgroundRunOutcome.failedRetryable,
         );
-        _expectOk(await subject.cancel('cancel-me', _liveContext()), 'cancel');
+        subject.recordRunOutcome(
+          cancelId,
+          ZfaBackgroundRunOutcome.checkpointedForForeground,
+        );
+        // The bookkeeping is real before the cancel: the checkpoint is
+        // stored, one retry was burned and the task is parked. A cancel that
+        // keys on a different id, or that forgets a ledger, then shows up as
+        // a wrong value below instead of a silent pass.
+        harness.expectNotNull(subject.checkpointOf(cancelId));
+        harness.expectEqual(subject.attemptCountOf(cancelId), 1);
+        harness.expectTrue(subject.isParkedForForeground(cancelId));
+        _expectOk(await subject.cancel(cancelId, _liveContext()), 'cancel');
         harness.expectEmpty(
           _listed(await subject.listScheduled(_liveContext()), 'listScheduled'),
         );
-        harness.expectNull(subject.checkpointOf('cancel-me'));
-        harness.expectEqual(subject.attemptCountOf('cancel-me'), 0);
-        harness.expectFalse(subject.isParkedForForeground('cancel-me'));
+        harness.expectNull(subject.checkpointOf(cancelId));
+        harness.expectEqual(subject.attemptCountOf(cancelId), 0);
+        harness.expectFalse(subject.isParkedForForeground(cancelId));
         _expectOk(
-          await subject.cancel('cancel-me', _liveContext()),
+          await subject.cancel(cancelId, _liveContext()),
           'cancel(unknown id)',
         );
       });
@@ -244,16 +263,30 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         'cancelAll drops every registration and its bookkeeping',
         () async {
           await _reset();
+          const aId = 'all-a';
+          const bId = 'all-b';
           _expectOk(
-            await subject.schedulePeriodic(_schedule('all-a'), _liveContext()),
+            await subject.schedulePeriodic(_schedule(aId), _liveContext()),
             'schedulePeriodic(a)',
           );
           _expectOk(
-            await subject.scheduleOneOff(_schedule('all-b'), _liveContext()),
+            await subject.scheduleOneOff(_schedule(bId), _liveContext()),
             'scheduleOneOff(b)',
           );
-          subject.saveCheckpoint('all-a', <String, Object?>{'step': 'a'});
-          subject.saveCheckpoint('all-b', <String, Object?>{'step': 'b'});
+          subject.saveCheckpoint(aId, <String, Object?>{'step': 'a'});
+          subject.saveCheckpoint(bId, <String, Object?>{'step': 'b'});
+          // Both registrations and both checkpoints are real before the
+          // sweep: a cancelAll that misses one, or a ledger keyed on a
+          // different id, is then a wrong value, not a silent pass.
+          harness.expectHasLength(
+            _listed(
+              await subject.listScheduled(_liveContext()),
+              'listScheduled',
+            ),
+            2,
+          );
+          harness.expectNotNull(subject.checkpointOf(aId));
+          harness.expectNotNull(subject.checkpointOf(bId));
           _expectOk(await subject.cancelAll(_liveContext()), 'cancelAll');
           harness.expectEmpty(
             _listed(
@@ -261,8 +294,8 @@ final class ZfaBackgroundSchedulerConformanceSuite {
               'listScheduled',
             ),
           );
-          harness.expectNull(subject.checkpointOf('all-a'));
-          harness.expectNull(subject.checkpointOf('all-b'));
+          harness.expectNull(subject.checkpointOf(aId));
+          harness.expectNull(subject.checkpointOf(bId));
         },
       );
 
@@ -319,6 +352,10 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         });
         nested['step'] = 'mutated after save';
         steps.add('mutated after save');
+        // The originals really changed; the snapshot assertions below are
+        // then about detachment, not about a mutation that never happened.
+        harness.expectTrue(nested['step'] == 'mutated after save');
+        harness.expectHasLength(steps, 3);
         final stored = subject.checkpointOf(taskId)!;
         harness.expectEqual(stored['nested'], <String, Object?>{
           'step': 'verify',
@@ -396,6 +433,12 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           taskId,
           ZfaBackgroundRunOutcome.checkpointedForForeground,
         );
+        // The checkpoint, the park and the burned retry are observable before
+        // the release: `completed` clearing them cannot hide a run outcome or
+        // a save that never happened.
+        harness.expectNotNull(subject.checkpointOf(taskId));
+        harness.expectTrue(subject.isParkedForForeground(taskId));
+        harness.expectEqual(subject.attemptCountOf(taskId), 1);
         subject.recordRunOutcome(taskId, ZfaBackgroundRunOutcome.completed);
         harness.expectNull(subject.checkpointOf(taskId));
         harness.expectEqual(subject.attemptCountOf(taskId), 0);
