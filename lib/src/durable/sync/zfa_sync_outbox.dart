@@ -198,13 +198,7 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// this entity's page is not yet full. Without a [limit] the whole due set is
   /// read once.
   Future<List<ZfaOutboxEntry>> _readOwnDue(int nowMillis, {int? limit}) async {
-    if (limit != null) {
-      if (limit < 0) {
-        throw ArgumentError.value(limit, 'limit', 'must not be negative');
-      }
-      // A zero-sized page can hold nothing: answer without touching storage.
-      if (limit == 0) return const <ZfaOutboxEntry>[];
-    }
+    // `limit` is validated by [resolve], the only caller: null or > 0 here.
     final type = _entityType;
     if (limit == null) {
       return <ZfaOutboxEntry>[
