@@ -89,7 +89,7 @@ void _registerTaskCheckpointTests<B>({
     harness.expectEqual(
       byPhase['reserve_inventory']!.status,
       ZfaCheckpointStatus.committed,
-      reason: 're-saving a phase replaces its pending checkpoint',
+      reason: 'saving a phase again replaces its pending checkpoint',
     );
     harness.expectEqual(
       byPhase['reserve_inventory']!.wireOutput,
