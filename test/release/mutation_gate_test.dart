@@ -585,6 +585,68 @@ void main() {
       expect(out, isNot(contains('lib/b.dart')));
     });
 
+    test('a changed slice is partitioned by measured mass, not file count', () {
+      setUpRepo(mode: 'all-killed');
+      write('lib/c.dart', 'int c() => 3;\n');
+      write(
+        'mutation-scope.xml',
+        '<?xml version="1.0"?>\n<mutations version="1.2">\n  <files>\n'
+            '    <file>lib/a.dart</file>\n    <file>lib/b.dart</file>\n'
+            '    <file>lib/c.dart</file>\n  </files>\n</mutations>\n',
+      );
+      write(
+        'mutation-weights.txt',
+        'lib/a.dart 416\nlib/b.dart 158\nlib/c.dart 18\n',
+      );
+      write('lib/a.dart', 'int a() => 30;\n');
+      write('lib/b.dart', 'int b() => 20;\n');
+      write('lib/c.dart', 'int c() => 10;\n');
+      gitRun(['add', '-A']);
+      gitRun(['commit', '-q', '-m', 'change three scoped files']);
+
+      final (code0, out0) = gate([
+        '--changed-only',
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--shard',
+        '0/2',
+        '--weights',
+        'mutation-weights.txt',
+        '--emit-shard-config',
+        '0/2',
+        'shard0.xml',
+      ]);
+      expect(code0, 0, reason: out0);
+      final (code1, out1) = gate([
+        '--changed-only',
+        '--base',
+        'HEAD~1',
+        '--head',
+        'HEAD',
+        '--shard',
+        '1/2',
+        '--weights',
+        'mutation-weights.txt',
+        '--emit-shard-config',
+        '1/2',
+        'shard1.xml',
+      ]);
+      expect(code1, 0, reason: out1);
+
+      // 416-mutant source owns shard 0 alone; the 158 + 18 sources share shard 1.
+      // A count-based partition would instead put a.dart + c.dart together.
+      final s0 = File(path('shard0.xml')).readAsStringSync();
+      final s1 = File(path('shard1.xml')).readAsStringSync();
+      expect(s0, contains('<file>lib/a.dart</file>'));
+      expect(s0, isNot(contains('<file>lib/b.dart</file>')));
+      expect(s0, isNot(contains('<file>lib/c.dart</file>')));
+      expect(s1, contains('<file>lib/b.dart</file>'));
+      expect(s1, contains('<file>lib/c.dart</file>'));
+      expect(s1, isNot(contains('<file>lib/a.dart</file>')));
+    });
+
     test('a no-scope diff is an explicit skip', () {
       setUpRepo(mode: 'test-only', writeReport: false);
       final (code, out) = gate([

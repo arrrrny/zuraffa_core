@@ -22,6 +22,9 @@ export ZURAFFA_CI_VERSION
 # wins, and a subcommand (`coverage`, `workspace`, ...) is dispatched on its own
 # first argument, so it is never given a flag its parser does not know.
 STEP_TIMEOUT_DEFAULT=18000
+# Both exec sites use ${step_timeout_args[@]+"${step_timeout_args[@]}"} rather
+# than "${step_timeout_args[@]}": bash < 4.4 (macOS /bin/bash 3.2) treats an
+# empty array expansion under `set -u` as an unbound variable.
 step_timeout_args=()
 if [ $# -eq 0 ] || [ "${1#-}" != "$1" ]; then
     has_timeout=0
@@ -46,11 +49,11 @@ if [ -n "${ZURAFFA_CI_PACKAGE:-}" ]; then
     fi
     cd "$ROOT_DIR"
     exec dart run "$PACKAGE_DIR/bin/local_ci.dart" --repo "$ROOT_DIR" \
-        "${step_timeout_args[@]}" "$@"
+        ${step_timeout_args[@]+"${step_timeout_args[@]}"} "$@"
 fi
 
 . "$ROOT_DIR/scripts/zci_engine.sh"
 zci_engine_guard || exit 2
 cd "$ROOT_DIR"
 exec dart pub global run zuraffa_ci:local_ci --repo "$ROOT_DIR" \
-    "${step_timeout_args[@]}" "$@"
+    ${step_timeout_args[@]+"${step_timeout_args[@]}"} "$@"
