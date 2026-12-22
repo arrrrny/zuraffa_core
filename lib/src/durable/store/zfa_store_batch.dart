@@ -207,6 +207,21 @@ final class ZfaStoreBatch {
       _store._revisions.flushIndexTouches(next);
       _store._revisions.revisionSignal.value = next;
     });
+    // One report for the whole batch, after its single bump drained: a batch
+    // is one committed change, so a feed listener never sees it mid-batch.
+    _store._revisions.dispatchCommitListeners(
+      ZfaStoreCommit(
+        revision: next,
+        keys: <ZfaStoreKeyRef>[
+          for (final entry in entries)
+            ZfaStoreKeyRef(
+              kind: entry.kind,
+              typeName: entry.typeName,
+              principalKey: entry.key,
+            ),
+        ],
+      ),
+    );
     _store._revisions.dispatchChangeListeners();
     return Result<ZfaStoreMutation, AppFailure>.ok(
       ZfaStoreMutation(

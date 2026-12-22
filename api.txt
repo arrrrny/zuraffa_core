@@ -3199,6 +3199,7 @@ package:zuraffa_core/zuraffa_core.dart:
     document (method: ZfaDocument<T> Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object))
     forProfile (method: ZfaStore Function(ZfaProfileScope))
     onChange (method: void Function() Function(void Function()))
+    onCommit (method: void Function() Function(void Function(ZfaStoreCommit)))
     patch (method: T? Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object, ZorphyPatch<T>))
     query (method: ZfaQuery<T> Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>))
     read (method: T? Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object))
@@ -3245,6 +3246,15 @@ package:zuraffa_core/zuraffa_core.dart:
     clear (method: void Function())
     decodeIngress (method: Result<I, AppFailure> Function(Map<String, Object?>))
     intercept (method: Future<Result<O, AppFailure>> Function(I, ZfaContext, Future<Result<O, AppFailure>> Function(I, ZfaContext)))
+  ZfaStoreCommit (class extends Object, final):
+    new (constructor: ZfaStoreCommit Function({required List<ZfaStoreKeyRef> keys, required int revision}))
+    keys (getter: List<ZfaStoreKeyRef>)
+    revision (getter: int)
+  ZfaStoreKeyRef (class extends Object, final):
+    new (const constructor: ZfaStoreKeyRef Function({required ZfaStoreMutationKind kind, required Object principalKey, required String typeName}))
+    kind (getter: ZfaStoreMutationKind)
+    principalKey (getter: Object)
+    typeName (getter: String)
   ZfaStoreMutation (class extends Object, final):
     new (constructor: ZfaStoreMutation Function({required List<ZfaStoreMutationEntry> entries, required int revision, required int touchedKeys, required int touchedTypes}))
     applied (getter: int)
@@ -4133,6 +4143,8 @@ package:zuraffa_core/durable.dart:
   ZfaStoreAdapter (see above)
   ZfaStoreBatch (see above)
   ZfaStoreCacheMiddleware (see above)
+  ZfaStoreCommit (see above)
+  ZfaStoreKeyRef (see above)
   ZfaStoreMutation (see above)
   ZfaStoreMutationEntry (see above)
   ZfaStoreMutationKind (see above)
