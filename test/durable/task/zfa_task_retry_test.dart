@@ -204,6 +204,109 @@ void main() {
       },
     );
 
+    test('parks until the Retry-After the failure asked for', () async {
+      final harness = _Harness(
+        runnerPolicy: ZfaTaskRetryPolicy.linear(
+          maxAttempts: 3,
+          retryBackoff: const Duration(seconds: 1),
+        ),
+        publish: () async => Err<Object?, AppFailure>(
+          NetworkFailure.fromTrusted(
+            message: '429 from publish',
+            isRetryable: true,
+            retryAfter: const Duration(minutes: 10),
+          ),
+        ),
+      );
+      final startedAt = harness.clock.nowMillis;
+
+      await harness.run();
+
+      final record = await harness.record();
+      expect(record.status, ZfaTaskStatus.waiting);
+      expect(
+        record.nextAttemptAtMillis,
+        startedAt + const Duration(minutes: 10).inMilliseconds,
+        reason: 'the server hint outranks the one-second backoff',
+      );
+    });
+
+    test('caps the Retry-After at the policy maxDelay', () async {
+      final harness = _Harness(
+        runnerPolicy: ZfaTaskRetryPolicy.linear(
+          maxAttempts: 3,
+          retryBackoff: const Duration(seconds: 1),
+          maxRetryDelay: const Duration(minutes: 2),
+        ),
+        publish: () async => Err<Object?, AppFailure>(
+          NetworkFailure.fromTrusted(
+            message: '429 from publish',
+            isRetryable: true,
+            retryAfter: const Duration(minutes: 10),
+          ),
+        ),
+      );
+      final startedAt = harness.clock.nowMillis;
+
+      await harness.run();
+
+      final record = await harness.record();
+      expect(record.status, ZfaTaskStatus.waiting);
+      expect(
+        record.nextAttemptAtMillis,
+        startedAt + const Duration(minutes: 2).inMilliseconds,
+        reason: 'maxDelay is the ceiling even over the server hint',
+      );
+    });
+
+    test('honors a rate limit Retry-After too', () async {
+      final harness = _Harness(
+        runnerPolicy: ZfaTaskRetryPolicy.linear(
+          maxAttempts: 3,
+          retryBackoff: const Duration(seconds: 1),
+        ),
+        publish: () async => Err<Object?, AppFailure>(
+          RateLimitFailure.fromTrusted(
+            message: '429 from publish',
+            isRetryable: true,
+            retryAfter: const Duration(minutes: 3),
+          ),
+        ),
+      );
+      final startedAt = harness.clock.nowMillis;
+
+      await harness.run();
+
+      final record = await harness.record();
+      expect(record.status, ZfaTaskStatus.waiting);
+      expect(
+        record.nextAttemptAtMillis,
+        startedAt + const Duration(minutes: 3).inMilliseconds,
+      );
+    });
+
+    test('a retryable failure with no hint keeps the plain backoff', () async {
+      final harness = _Harness(
+        runnerPolicy: ZfaTaskRetryPolicy.linear(
+          maxAttempts: 3,
+          retryBackoff: const Duration(seconds: 2),
+        ),
+        publish: () async => Err<Object?, AppFailure>(
+          TimeoutFailure.fromTrusted(message: 'no answer', isRetryable: true),
+        ),
+      );
+      final startedAt = harness.clock.nowMillis;
+
+      await harness.run();
+
+      final record = await harness.record();
+      expect(record.status, ZfaTaskStatus.waiting);
+      expect(
+        record.nextAttemptAtMillis,
+        startedAt + const Duration(seconds: 2).inMilliseconds,
+      );
+    });
+
     test('is left alone by resumeAll while it is not due', () async {
       final harness = _Harness(
         runnerPolicy: ZfaTaskRetryPolicy.linear(

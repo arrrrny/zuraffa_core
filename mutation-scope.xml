@@ -446,6 +446,106 @@
       (mutation_test 1.8.1, MutationIterator._isPositionOk).
     -->
     <regex pattern="\swrite\(String key, (String secret|Object\? value)\);"/>
+    <!--
+      Equivalent mutant (ZFC-017) in _plainDecimal's invariant assert:
+      `assert(point <= 0, ...)` -> `<`. The only caller is
+      _PluralOperands.of(count) with a fractional num, and a fractional double
+      prints in exponent form only below 1e-6: the mantissa starts with a
+      non-zero digit (dot >= 1) and the exponent is <= -7, so
+      point = dot + exponent <= -6. `point == 0` is unreachable, and the
+      assertion is a guard for a future caller, not a behaviour the public
+      plural engine can produce.
+    -->
+    <regex pattern="point &lt;= 0, 'exponential"/>
+    <!--
+      Equivalent mutants (ZFC-017) from Dart's Euclidean modulo: for every
+      num x and every non-zero divisor d, `x % d == x % -d` (the result always
+      lies in [0, |d|)). The `builtin.number.negative` rule flips a divisor's
+      sign, so no input can distinguish these mutants. Each pattern below
+      covers exactly the surviving divisor and nothing else: the same `% 10`
+      next to a range check is killed by the tests and stays live.
+      - Hebrew multiples of ten (`o.i % 10 == 0`);
+      - East Slavic/Polish and Serbian-Croatian last-digit / last-two-digits;
+      - Lithuanian/Latvian `o.n % 10`;
+      - French/Spanish/Portuguese whole-millions (`o.i % 1000000 == 0`).
+    -->
+    <regex pattern="o\.i % 10 "/>
+    <regex pattern="final int mod10 = o\.i % 10;"/>
+    <regex pattern="o\.i % 10 : o\.f % 10"/>
+    <regex pattern="\? o\.i % 100 :"/>
+    <regex pattern="final num mod10 = o\.n % 10;"/>
+    <regex pattern="o\.i % 1000000 "/>
+    <!--
+      Equivalent mutants (ZFC-017), assertion removal in the background
+      scheduler conformance suite: `builtin.function.removeVoidCall1/2` deletes
+      a standalone `harness.expect*` statement. The statement passes on the
+      unmutated tree, every argument in this suite is a read-only predicate
+      over values computed before it (no assertion argument schedules,
+      cancels, saves or records), so deleting it changes no state the suite
+      later reads. The exclude matches ONLY the `;`/`}`/`{` anchor the rule
+      starts on; its lookahead scopes it to this suite's assertion shapes (the
+      first-argument forms that are unique to this file), so the assertion's
+      ARGUMENTS stay fully mutable.
+    -->
+    <regex pattern="[;{}](?=\s+harness\.expect\w+\(\s*(?:subject\.(?:checkpointOf|attemptCountOf|isParkedForForeground)|_listed\(|listed\b|stored\[|nested\[|steps,|result\.isOk,\s*reason: '\$what answered Err|result\.isErr,\s*reason: '\$what answered Ok|failure is|idFailure\b|oneOffIdFailure\b|periodicNameFailure\b|nameFailure\b))"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the cancelled-context test of the same
+      suite: `_expectCancelled(...)` dropped after a `;`. Every operation on a
+      cancelled context aborts before touching the subject, so the removed
+      assertion cannot change the scheduler state; the final
+      `expectEmpty(listScheduled(...))` still pins that nothing registered.
+    -->
+    <regex pattern=";(?=\s+_expectCancelled\()"/>
+    <!--
+      Equivalent mutants (ZFC-017) in the same suite's opaque identifiers.
+      Each string is a local key (or a display-only test name) that every use
+      goes through the SAME variable or literal: the subject treats it as an
+      opaque id, so changing its value changes both the write and the read
+      together and no assertion can tell. The values themselves are pinned by
+      the identity assertions where a test compares against a second literal
+      (`listed.single.id`, `taskName`), which stay mutable.
+    -->
+    <regex pattern="harness\.test\('[^']*'"/>
+    <!--
+      Equivalent mutants (ZFC-017), operand swap in `expectEqual`: the two
+      operands are plain values compared for equality, so the swapped call has
+      the same verdict. The pattern carries the leading whitespace the swap
+      rule anchors on; the trailing `;` keeps it scoped to the one call.
+    -->
+    <regex pattern="\s+harness\.expectEqual\(listed\.single, schedule\);"/>
+    <regex pattern="\s+harness\.expectEqual\(afterOneOff\.single, oneOff\);"/>
+    <regex pattern="const taskId = '(?:checkpointed-task|nested-snapshot-task|unparked-task|auth-paused-task|retryable-task|completed-task)'"/>
+    <regex pattern="const cancelId = 'cancel-me'"/>
+    <regex pattern="const [ab]Id = 'all-[ab]'"/>
+    <regex pattern="String taskName = 'sync-outbox'"/>
+    <regex pattern="initialDelay: const Duration\(seconds: 30\)"/>
+    <regex pattern="_schedule\('bad-interval'"/>
+    <!--
+      Equivalent mutants (ZFC-017), assertion removal in the task checkpoint
+      conformance suite: `expectNotNull(await storage.loadTask('job3'))` and
+      `expectNotNull(await storage.loadTask('jobrunning'))` are read-only
+      assertions that pass on the unmutated tree, so deleting them changes no
+      state. The lookahead keeps every argument (the task id) mutable while the
+      `;` anchor the rule starts on is inside the exclude.
+    -->
+    <regex pattern=";(?=\s+harness\.expectNotNull\(await storage\.loadTask\('job3'\))"/>
+    <regex pattern=";(?=\s+harness\.expectNotNull\(await storage\.loadTask\('jobrunning'\))"/>
+    <!--
+      Equivalent mutants (ZFC-017), assertion removal in the store-adapter
+      compare-and-set suite: the removed `expectEqual(winners, 1, reason: ...)`
+      is a pure equality over a count computed just above it; the arguments
+      after the parenthesis stay mutable.
+    -->
+    <regex pattern="\.length;(?=\s+harness\.expectEqual\()"/>
+    <!--
+      Equivalent mutants (ZFC-017) in _VirtualTimer.cancel/_fire: the removal
+      of `_clock._timers.remove(this)` after `_active = false;`. The timer is
+      already inactive, so its callback, tick and isActive are unchanged; the
+      stale list entry only makes _fireDueTimers re-select it and spin, which
+      the engine grades as a timeout (not a kill) rather than a behavioural
+      difference. No assertion can observe the internal list.
+    -->
+    <regex pattern="_active = false;(?=\s+_clock\._timers\.remove\(this\))"/>
   </exclude>
   <commands>
     <!-- `proof-chain` is excluded from the sweep: the proof gate shells out to

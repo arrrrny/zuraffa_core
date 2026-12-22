@@ -102,7 +102,16 @@ mixin _Node {
   /// silently missing it.
   bool _rerunRequested = false;
 
+  /// Whether this node has been released by [dispose].
+  ///
+  /// A released node is inert: it never subscribes to another dependency and
+  /// never schedules again, so a node disposed from inside its own run (a
+  /// one-shot effect) cannot be retained by a signal it reads after the
+  /// release.
+  bool get _disposed;
+
   void _addDependency(_Dependency dependency) {
+    if (_disposed) return;
     if (_dependencies.add(dependency)) {
       dependency._subscribers.add(this);
     }
@@ -123,6 +132,7 @@ mixin _Node {
   /// dropped when [writer] is this node — that is the #271 self-write loop —
   /// and recorded as a rerun request otherwise.
   void _schedule([_Node? writer]) {
+    if (_disposed) return;
     if (_queued) return;
     if (_processing) {
       if (writer != this) _rerunRequested = true;
@@ -295,6 +305,7 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
   final T Function() _compute;
   late T _cached;
   bool _dirty = true;
+  @override
   bool _disposed = false;
 
   /// The computed value, recomputing first when a dependency has changed.
@@ -369,6 +380,7 @@ final class ZfaEffect extends _Owned with _Node {
   }
 
   final void Function() _run;
+  @override
   bool _disposed = false;
 
   /// Whether [dispose] has released this effect.
@@ -392,6 +404,7 @@ final class ZfaEffect extends _Owned with _Node {
 
   @override
   void _process() {
+    if (_disposed) return;
     final previous = _currentObserver;
     _currentObserver = this;
     _clearDependencies();

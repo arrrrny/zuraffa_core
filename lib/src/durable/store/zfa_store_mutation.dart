@@ -111,3 +111,50 @@ final class ZfaStoreMutation {
   /// plus the [ZfaStoreBatch.patch] and [ZfaStoreBatch.delete] calls that hit.
   int get applied => entries.length;
 }
+
+/// One committed write, identified by key only.
+///
+/// The entry of the [ZfaStore.onCommit] feed: [typeName] and [principalKey]
+/// name the entity the write addressed and [kind] says what it did. No entity
+/// instance crosses that feed, so a reaction can key off a commit without
+/// holding the committed data alive.
+final class ZfaStoreKeyRef {
+  /// Creates one committed-write reference.
+  const ZfaStoreKeyRef({
+    required this.kind,
+    required this.typeName,
+    required this.principalKey,
+  });
+
+  /// What the write did.
+  final ZfaStoreMutationKind kind;
+
+  /// The `typeName` of the entity's descriptor.
+  final String typeName;
+
+  /// The principal key the write addressed.
+  final Object principalKey;
+}
+
+/// The key-only report of one committed change, delivered by
+/// [ZfaStore.onCommit].
+///
+/// One report is one committed unit: a single [ZfaStore.upsert] /
+/// [ZfaStore.patch] / [ZfaStore.delete], or one committed [ZfaStore.batch], so
+/// a batch touching N keys is ONE report carrying N [keys]. Listeners run
+/// after every scoped revision tick of the change has landed (the S8
+/// drain-once boundary), never mid-batch.
+final class ZfaStoreCommit {
+  /// Creates the report for one committed change.
+  ///
+  /// [keys] is copied into an unmodifiable list, so neither the caller's list
+  /// nor a reader of [keys] can mutate the report.
+  ZfaStoreCommit({required this.revision, required List<ZfaStoreKeyRef> keys})
+    : keys = List<ZfaStoreKeyRef>.unmodifiable(keys);
+
+  /// The store-wide revision the change produced.
+  final int revision;
+
+  /// Every write the change committed, in applied order. Unmodifiable.
+  final List<ZfaStoreKeyRef> keys;
+}
