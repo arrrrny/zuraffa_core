@@ -521,6 +521,20 @@ final class _ExampleModule extends ZfaModule {
         reactionId: 'module',
       );
     });
+    builder.registerTaskRegistrar((registry, runner) {
+      registry.register<int, int>(
+        taskName: 'moduleTask',
+        decodeInitialInput: (wire) => wire['v']! as int,
+        buildTask: _doubleTask,
+      );
+    });
+    builder.registerBackgroundSchedule(
+      const ZfaBackgroundSchedule(
+        id: 'example-wakeup',
+        taskName: 'moduleTask',
+        interval: Duration(minutes: 15),
+      ),
+    );
     log.add('configure');
   }
 
@@ -2461,6 +2475,14 @@ Future<void> _moduleLifecycle() async {
   _check(
     builder.reactionRegistrars.length == 1,
     'module registered a reaction',
+  );
+  _check(
+    builder.taskRegistrars.length == 1,
+    'module registered a task registrar',
+  );
+  _check(
+    builder.backgroundSchedules.length == 1,
+    'module registered a background schedule',
   );
 
   final started = await module.start(ZfaContext.root());

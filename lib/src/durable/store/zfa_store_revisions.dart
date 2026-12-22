@@ -35,6 +35,11 @@ final class _StoreRevisions {
   /// has no detach, so a cancelled watch would stay subscribed forever.
   final List<void Function()> _changeListeners = <void Function()>[];
 
+  /// Detachable subscriptions to the committed-key feed, registered through
+  /// [onCommit]. Cleared by [publishAndClear] with [_changeListeners].
+  final List<void Function(ZfaStoreCommit)> _commitListeners =
+      <void Function(ZfaStoreCommit)>[];
+
   /// Per-`typeName` revisions, minted lazily by the first scoped read/watch of
   /// that type.
   ///
@@ -111,6 +116,21 @@ final class _StoreRevisions {
     _changeListeners.add(listener);
     return () {
       _changeListeners.remove(listener);
+    };
+  }
+
+  /// Registers [listener] to run after every committed mutation with the keys
+  /// it touched, returning a function that removes it again.
+  ///
+  /// The typed companion of [onChange], on the same drain-once boundary: the
+  /// listener runs after the change's scoped ticks landed (S8), and the list is
+  /// snapshotted per commit, so it may add or remove listeners (itself
+  /// included) without disturbing the current dispatch. The remover is
+  /// idempotent.
+  void Function() onCommit(void Function(ZfaStoreCommit commit) listener) {
+    _commitListeners.add(listener);
+    return () {
+      _commitListeners.remove(listener);
     };
   }
 
@@ -231,6 +251,25 @@ final class _StoreRevisions {
     }
   }
 
+  /// Runs every [onCommit] listener for [commit] after the mutation's signal
+  /// notifications.
+  ///
+  /// Same contract as [dispatchChangeListeners]: the list is snapshotted per
+  /// commit, each listener runs untracked, and a listener that throws is
+  /// reported to the current zone rather than escaping the mutating call.
+  void dispatchCommitListeners(ZfaStoreCommit commit) {
+    if (_commitListeners.isEmpty) return;
+    for (final listener in List<void Function(ZfaStoreCommit)>.of(
+      _commitListeners,
+    )) {
+      try {
+        zfaUntracked(() => listener(commit));
+      } on Object catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
+    }
+  }
+
   /// Notifies [key]'s revision, its type's revision and the store-wide counter,
   /// stamping each with the revision value the mutation produced.
   ///
@@ -241,17 +280,34 @@ final class _StoreRevisions {
   /// although the entity was already stored — and a node that reads both a
   /// store-wide and a scoped read now recomputes once per mutation instead of
   /// once on the stale signal value and again on the fresh one.
-  void notify((String, String) bucket, Object key) {
+  void notify(
+    ZorphyEntityDescriptor descriptor,
+    Object key,
+    ZfaStoreMutationKind kind,
+  ) {
+    final bucket = _bucketKeyFor(descriptor);
     // Untracked: a mutation performed inside a reactive node (an effect that
     // writes to the store) must not subscribe that node to the very revision
     // it is about to bump, or its own write re-enters it forever (#271).
     final next = zfaUntracked(() => _revision.value) + 1;
     zfaBatch(() {
       touchType(bucket.$1, next);
-      touchKey((bucket.$1, bucket.$2, key), next);
+      touchKey((bucket.$1, bucket.$2, _storedKeyFor(descriptor, key)), next);
       flushIndexTouches(next);
       _revision.value = next;
     });
+    // After the batch: every scoped tick has landed before a feed listener or
+    // a change listener runs (S8), and the feed precedes the generic change
+    // feed so a reaction sees its event before any listener-triggered nested
+    // mutation is reported.
+    dispatchCommitListeners(
+      ZfaStoreCommit(
+        revision: next,
+        keys: <ZfaStoreKeyRef>[
+          ZfaStoreKeyRef(kind: kind, typeName: bucket.$1, principalKey: key),
+        ],
+      ),
+    );
     dispatchChangeListeners();
     _telemetry?.record(
       zfaMetricRecord(
@@ -297,5 +353,6 @@ final class _StoreRevisions {
     _indexRevisions.clear();
     _tupleRevisions.clear();
     _changeListeners.clear();
+    _commitListeners.clear();
   }
 }

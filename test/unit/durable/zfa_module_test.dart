@@ -9,6 +9,25 @@ final class _DefaultModule extends ZfaModule {
   String get id => 'default';
 }
 
+/// A task storage double: the builder tests only need a runner instance.
+final class _NoopTaskStorage implements ZfaTaskStorage {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A module that composes durable wiring through [configure].
+final class _ComposingModule extends ZfaModule {
+  _ComposingModule(this.id, {required this.onConfigure});
+
+  @override
+  final String id;
+
+  final void Function(ZfaBootstrapBuilder builder) onConfigure;
+
+  @override
+  void configure(ZfaBootstrapBuilder builder) => onConfigure(builder);
+}
+
 /// A module that records the lifecycle hooks the bootstrap drives.
 final class _LifecycleModule extends ZfaModule {
   _LifecycleModule(
@@ -69,6 +88,8 @@ void main() {
       expect(builder.storeAdapters, isEmpty);
       expect(builder.failureClassifiers, isEmpty);
       expect(builder.reactionRegistrars, isEmpty);
+      expect(builder.taskRegistrars, isEmpty);
+      expect(builder.backgroundSchedules, isEmpty);
 
       final started = await module.start(ZfaContext.root());
       expect(started, isA<Ok<void, AppFailure>>());
@@ -202,12 +223,108 @@ void main() {
       expect(bus.reactions.single.reactionId, 'reaction-0');
     });
 
+    test('registerTaskRegistrar collects the registrars in order and hands '
+        'each the registry and runner', () {
+      final builder = ZfaBootstrapBuilder();
+      final calls = <String>[];
+      final firstRegistry = ZfaTaskRegistry();
+      final secondRegistry = ZfaTaskRegistry();
+      final runner = ZfaTaskRunner(
+        storage: _NoopTaskStorage(),
+        ownerId: 'builder-test',
+      );
+      ZfaTaskRegistry? seenRegistry;
+      ZfaTaskRunner? seenRunner;
+
+      builder
+        ..registerTaskRegistrar((registry, taskRunner) {
+          calls.add('first');
+          seenRegistry = registry;
+          seenRunner = taskRunner;
+        })
+        ..registerTaskRegistrar((_, _) => calls.add('second'));
+
+      expect(builder.taskRegistrars, hasLength(2));
+      builder.taskRegistrars[0](firstRegistry, runner);
+      builder.taskRegistrars[1](secondRegistry, runner);
+
+      expect(calls, <String>['first', 'second']);
+      expect(seenRegistry, same(firstRegistry));
+      expect(seenRunner, same(runner));
+    });
+
+    test('registerBackgroundSchedule collects the schedules in order', () {
+      final builder = ZfaBootstrapBuilder();
+      const first = ZfaBackgroundSchedule(
+        id: 'facet-sweep',
+        taskName: 'hydrateFacet',
+        interval: Duration(minutes: 15),
+      );
+      const second = ZfaBackgroundSchedule(
+        id: 'resume-due',
+        taskName: 'resumeDue',
+        interval: Duration(minutes: 1),
+        requiresNetwork: true,
+      );
+
+      builder
+        ..registerBackgroundSchedule(first)
+        ..registerBackgroundSchedule(second);
+
+      expect(builder.backgroundSchedules, <ZfaBackgroundSchedule>[
+        first,
+        second,
+      ]);
+    });
+
+    test('modules compose their task registrars and background schedules '
+        'through configure', () {
+      const schedule = ZfaBackgroundSchedule(
+        id: 'facet-sweep',
+        taskName: 'hydrateFacet',
+        interval: Duration(minutes: 15),
+      );
+      final builder = ZfaBootstrapBuilder();
+      final calls = <String>[];
+      final runner = ZfaTaskRunner(
+        storage: _NoopTaskStorage(),
+        ownerId: 'builder-test',
+      );
+      final modules = <ZfaModule>[
+        _ComposingModule(
+          'scraper',
+          onConfigure: (builder) => builder
+            ..registerTaskRegistrar((_, _) => calls.add('scraper-task'))
+            ..registerBackgroundSchedule(schedule),
+        ),
+        _ComposingModule(
+          'session',
+          onConfigure: (builder) => builder.registerTaskRegistrar(
+            (_, _) => calls.add('session-task'),
+          ),
+        ),
+      ];
+
+      for (final module in modules) {
+        module.configure(builder);
+      }
+
+      expect(builder.taskRegistrars, hasLength(2));
+      expect(builder.backgroundSchedules, <ZfaBackgroundSchedule>[schedule]);
+      for (final registrar in builder.taskRegistrars) {
+        registrar(ZfaTaskRegistry(), runner);
+      }
+      expect(calls, <String>['scraper-task', 'session-task']);
+    });
+
     test('the getters are read-only views of the collected state', () {
       final builder = ZfaBootstrapBuilder();
 
       expect(() => builder.storeAdapters.clear(), throwsUnsupportedError);
       expect(() => builder.failureClassifiers.clear(), throwsUnsupportedError);
       expect(() => builder.reactionRegistrars.clear(), throwsUnsupportedError);
+      expect(() => builder.taskRegistrars.clear(), throwsUnsupportedError);
+      expect(() => builder.backgroundSchedules.clear(), throwsUnsupportedError);
     });
   });
 }

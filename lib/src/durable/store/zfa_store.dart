@@ -170,6 +170,18 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   void Function() onChange(void Function() listener) =>
       _revisions.onChange(listener);
 
+  /// Registers [listener] to run after every committed mutation with the
+  /// `(typeName, principalKey, kind)` entries it touched, returning a function
+  /// that removes it again.
+  ///
+  /// The typed companion of [onChange]: one report per committed mutation or
+  /// batch, delivered after every scoped revision tick has landed (the S8
+  /// drain-once boundary) and carrying no entity instances. A batch touching N
+  /// keys is ONE report with N [ZfaStoreKeyRef]s. The remover is idempotent,
+  /// and [dispose] clears every subscriber.
+  void Function() onCommit(void Function(ZfaStoreCommit commit) listener) =>
+      _revisions.onCommit(listener);
+
   /// Inserts or replaces [entity], keyed by its principal key, and notifies
   /// subscribers.
   void upsert<T extends ZorphyEntityBase<Object?>>(
@@ -179,10 +191,7 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     _ensureOpen();
     final key = descriptor.zfaPrincipalKeyOf(entity);
     _indexes.putRaw<T>(descriptor, key, entity);
-    _revisions.notify(
-      _bucketKeyFor(descriptor),
-      _storedKeyFor(descriptor, key),
-    );
+    _revisions.notify(descriptor, key, ZfaStoreMutationKind.upsert);
   }
 
   /// Reads the entity stored under [key] for [descriptor]'s type.
@@ -316,10 +325,7 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     if (patch.isEmpty) return _indexes.rawRead<T>(descriptor, key);
     final next = _indexes.patchRaw<T>(descriptor, key, patch);
     if (next == null) return null;
-    _revisions.notify(
-      _bucketKeyFor(descriptor),
-      _storedKeyFor(descriptor, key),
-    );
+    _revisions.notify(descriptor, key, ZfaStoreMutationKind.patch);
     return next;
   }
 
@@ -332,10 +338,7 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     _ensureOpen();
     final removed = _indexes.deleteRaw<T>(descriptor, key);
     if (!removed) return false;
-    _revisions.notify(
-      _bucketKeyFor(descriptor),
-      _storedKeyFor(descriptor, key),
-    );
+    _revisions.notify(descriptor, key, ZfaStoreMutationKind.delete);
     return true;
   }
 

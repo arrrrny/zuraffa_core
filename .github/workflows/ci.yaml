@@ -91,6 +91,19 @@ jobs:
     if: github.event_name == 'pull_request'
     needs: coverage
     runs-on: ubuntu-latest
+    # The PR changed slice is swept as twelve measured-mass shards, the same
+    # partition the post-merge certification uses. One step carrying a whole
+    # PR's changed scope was measured at 537 mutants / ~4.8h and the local
+    # gate's per-step ceiling killed it at 45 minutes (zuraffa_core#494); a
+    # shard is one step, so no step carries the whole slice, and the shards
+    # run in parallel on Actions. `mutation-weights.txt` is the committed
+    # table both paths partition by.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      SHARD_COUNT: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -107,13 +120,15 @@ jobs:
           path: coverage
       - name: Verify coverage belongs to this head
         run: test "$(cat coverage/lcov.head)" = "$(git rev-parse HEAD)"
-      - name: Sweep and grade only the PR changed scope
+      - name: Sweep and grade only the PR changed scope (shard ${{ matrix.shard }})
         run: |
-          rm -rf mutation-out/pr
+          rm -rf "mutation-out/pr-${{ matrix.shard }}"
           bash scripts/mutation_gate.sh \
             --changed-only \
             --base "origin/${{ github.base_ref }}" --head HEAD \
-            --run mutation-scope.xml --out mutation-out/pr \
+            --run mutation-scope.xml --out "mutation-out/pr-${{ matrix.shard }}" \
+            --shard "${{ matrix.shard }}/$SHARD_COUNT" \
+            --weights mutation-weights.txt \
             --coverage coverage/lcov.info \
             --engine-arg=--select-tests=imports \
             --engine-arg=--fail-fast-tests \
@@ -123,8 +138,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mutation-pr
-          path: mutation-out/pr
+          name: mutation-pr-${{ matrix.shard }}
+          path: mutation-out/pr-${{ matrix.shard }}
           if-no-files-found: ignore
 
   # ZFC-017 mutants_gate — 100% mutation merge gate, on the shared
@@ -141,8 +156,9 @@ jobs:
   # 416). It used to be measured on every run — a no-op sweep before any shard
   # could start — which spent minutes per PR proving what the table already says.
   #
-  # A PR uses mutation_pr for its changed slice. Every non-PR event retains the
-  # complete scope and all twelve measured-mass shards, even when its diff is quiet.
+  # A PR uses mutation_pr for its changed slice, itself partitioned into the
+  # same twelve measured-mass shards. Every non-PR event retains the complete
+  # scope and all twelve shards, even when its diff is quiet.
   #
   # The gate's own behaviour is covered by test/release/mutation_gate_test.dart and
   # test/release/mutation_scope_delta_test.dart (run in the coverage job). Deterministic,

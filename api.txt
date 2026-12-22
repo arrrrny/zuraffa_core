@@ -1939,13 +1939,17 @@ package:zuraffa_core/zuraffa_core.dart:
     execute (method: Future<O> Function(I, ZfaContext))
   ZfaBootstrapBuilder (class extends Object, final):
     new (constructor: ZfaBootstrapBuilder Function())
+    backgroundSchedules (getter: List<ZfaBackgroundSchedule>)
     failureClassifiers (getter: List<AppFailure? Function(Object, StackTrace?)>)
     reactionRegistrars (getter: List<void Function(ZfaReactionBus)>)
     storeAdapters (getter: List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>>)
+    taskRegistrars (getter: List<void Function(ZfaTaskRegistry, ZfaTaskRunner)>)
     buildFailureClassifier (method: ZfaChainedFailureClassifier<AppFailure> Function())
+    registerBackgroundSchedule (method: void Function(ZfaBackgroundSchedule))
     registerFailureClassifier (method: void Function(AppFailure? Function(Object, StackTrace?)))
     registerReaction (method: void Function(void Function(ZfaReactionBus)))
     registerStoreAdapter (method: void Function<T extends ZorphyEntityBase<Object?>>(ZfaStoreAdapter<T>))
+    registerTaskRegistrar (method: void Function(void Function(ZfaTaskRegistry, ZfaTaskRunner)))
   ZfaCallbackFailureClassifier (class<F extends Object> extends Object implements ZfaFailureClassifier<F>, final):
     new (const constructor: ZfaCallbackFailureClassifier<F> Function(F? Function(Object, StackTrace?)))
     classify (method: F? Function(Object, StackTrace?))
@@ -3199,6 +3203,7 @@ package:zuraffa_core/zuraffa_core.dart:
     document (method: ZfaDocument<T> Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object))
     forProfile (method: ZfaStore Function(ZfaProfileScope))
     onChange (method: void Function() Function(void Function()))
+    onCommit (method: void Function() Function(void Function(ZfaStoreCommit)))
     patch (method: T? Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object, ZorphyPatch<T>))
     query (method: ZfaQuery<T> Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>))
     read (method: T? Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object))
@@ -3245,6 +3250,15 @@ package:zuraffa_core/zuraffa_core.dart:
     clear (method: void Function())
     decodeIngress (method: Result<I, AppFailure> Function(Map<String, Object?>))
     intercept (method: Future<Result<O, AppFailure>> Function(I, ZfaContext, Future<Result<O, AppFailure>> Function(I, ZfaContext)))
+  ZfaStoreCommit (class extends Object, final):
+    new (constructor: ZfaStoreCommit Function({required List<ZfaStoreKeyRef> keys, required int revision}))
+    keys (getter: List<ZfaStoreKeyRef>)
+    revision (getter: int)
+  ZfaStoreKeyRef (class extends Object, final):
+    new (const constructor: ZfaStoreKeyRef Function({required ZfaStoreMutationKind kind, required Object principalKey, required String typeName}))
+    kind (getter: ZfaStoreMutationKind)
+    principalKey (getter: Object)
+    typeName (getter: String)
   ZfaStoreMutation (class extends Object, final):
     new (constructor: ZfaStoreMutation Function({required List<ZfaStoreMutationEntry> entries, required int revision, required int touchedKeys, required int touchedTypes}))
     applied (getter: int)
@@ -3511,7 +3525,7 @@ package:zuraffa_core/zuraffa_core.dart:
     jitter (getter: double)
     maxAttempts (getter: int)
     maxDelay (getter: Duration?)
-    delayFor (method: Duration Function({required int attempt, required String taskId}))
+    delayFor (method: Duration Function({required int attempt, Duration? retryAfter, required String taskId}))
   ZfaTaskRunner (class extends Object, final):
     childLeaseRenewalInterval (static method: Duration Function(Duration), visible for testing)
     new (constructor: ZfaTaskRunner Function({ZfaConnectivityService? connectivity, Duration leaseDuration = Duration(seconds: 30), int maxPausedFlushes = 1024, required String ownerId, ZfaTaskRegistry? registry, ZfaTaskRetryPolicy retryPolicy = ZfaTaskRetryPolicy.noRetry(), required ZfaTaskStorage storage, TelemetryInstrumentation? telemetry}))
@@ -3596,12 +3610,14 @@ package:zuraffa_core/zuraffa_core.dart:
     build (getter: F Function(String))
     classify (method: F? Function(Object, StackTrace?))
   ZfaTypeRegistry (class extends Object, final):
-    new (constructor: ZfaTypeRegistry Function([Iterable<ZorphyEntityDescriptor<ZorphyEntityBase<Object?>>> = []]))
+    new (constructor: ZfaTypeRegistry Function([Iterable<ZorphyTypeDescriptor<ZorphyPolymorphicBase>> = []]))
     typeNames (getter: List<String>)
     contains (method: bool Function(String))
     find (method: ZorphyEntityDescriptor<ZorphyEntityBase<Object?>>? Function(String))
-    register (method: void Function(ZorphyEntityDescriptor<ZorphyEntityBase<Object?>>))
+    findType (method: ZorphyTypeDescriptor<ZorphyPolymorphicBase>? Function(String))
+    register (method: void Function(ZorphyTypeDescriptor<ZorphyPolymorphicBase>))
     require (method: ZorphyEntityDescriptor<ZorphyEntityBase<Object?>> Function(String))
+    requireType (method: ZorphyTypeDescriptor<ZorphyPolymorphicBase> Function(String))
   ZfaUseCase (class<I extends ZorphyIntentBase, O> extends Object, abstract, base):
     new (const constructor: ZfaUseCase<I, O> Function())
     call (method: Future<Result<O, AppFailure>> Function(I, ZfaContext))
@@ -4133,6 +4149,8 @@ package:zuraffa_core/durable.dart:
   ZfaStoreAdapter (see above)
   ZfaStoreBatch (see above)
   ZfaStoreCacheMiddleware (see above)
+  ZfaStoreCommit (see above)
+  ZfaStoreKeyRef (see above)
   ZfaStoreMutation (see above)
   ZfaStoreMutationEntry (see above)
   ZfaStoreMutationKind (see above)
@@ -5204,31 +5222,33 @@ dart:io:
 dart:isolate:
   ReceivePort (referenced)
   SendPort (referenced)
-package:zorphy_annotation/src/archetype_bases.dart (^3.10.2):
+package:zorphy_annotation/src/archetype_bases.dart (^3.11.0):
   ZorphyBoundedWireEncodable (referenced)
   ZorphyEntityBase (referenced)
   ZorphyIntentBase (referenced)
+  ZorphyPolymorphicBase (referenced)
   ZorphyUnionBase (referenced)
   ZorphyValueBase (referenced)
-package:zorphy_annotation/src/boundary.dart (^3.10.2):
+package:zorphy_annotation/src/boundary.dart (^3.11.0):
   FieldViolation (see above)
   ZorphyBoundaryResult (referenced)
-package:zorphy_annotation/src/lens.dart (^3.10.2):
+package:zorphy_annotation/src/lens.dart (^3.11.0):
   ZorphyLens (referenced)
-package:zorphy_annotation/src/patch.dart (^3.10.2):
+package:zorphy_annotation/src/patch.dart (^3.11.0):
   ZorphyPatch (referenced)
-package:zorphy_annotation/src/query/field.dart (^3.10.2):
+package:zorphy_annotation/src/query/field.dart (^3.11.0):
   Field (referenced)
-package:zorphy_annotation/src/wire_codec_table.dart (^3.10.2):
+package:zorphy_annotation/src/wire_codec_table.dart (^3.11.0):
   ZorphyWireCodecTable (referenced)
-package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.10.2):
+package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.11.0):
   ZorphyEntityDescriptor (referenced)
+  ZorphyTypeDescriptor (referenced)
   ZorphyValueDescriptor (referenced)
-package:zorphy_annotation/src/zorphy_field.dart (^3.10.2):
+package:zorphy_annotation/src/zorphy_field.dart (^3.11.0):
   ZorphyField (referenced)
   ZorphyIndex (referenced)
-package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.10.2):
+package:zorphy_annotation/src/zorphy_query_predicates.dart (^3.11.0):
   ZorphyFilter (referenced)
   ZorphySort (referenced)
-package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.10.2):
+package:zorphy_annotation/src/zorphy_wire_mode.dart (^3.11.0):
   ZorphyWireMode (referenced)

@@ -60,9 +60,10 @@ abstract class I18nService {
 
   /// The deterministic chain [resolve] walks, most specific first.
   ///
-  /// `lang-Script-Region -> lang-Region -> lang -> defaultLocale`, with absent
-  /// subtags skipped and duplicates collapsed; [fallbackChainFor] is the
-  /// canonical derivation from [activeLocale] and [defaultLocale].
+  /// `lang-Script-Region -> lang-Script -> lang-Region -> lang ->
+  /// defaultLocale`, with absent subtags skipped and duplicates collapsed;
+  /// [fallbackChainFor] is the canonical derivation from [activeLocale] and
+  /// [defaultLocale].
   List<String> get fallbackChain;
 
   /// Resolves [key] through [fallbackChain].
@@ -92,10 +93,10 @@ abstract class I18nService {
 
   /// The deterministic BCP-47 fallback chain for [locale].
   ///
-  /// `lang-Script-Region -> lang-Region -> lang -> [defaultLocale]`, built from
-  /// the tag's language, script (four letters) and region (two letters or
-  /// three digits) subtags:
-  /// - script and region: `zh-Hant-TW`, `zh-TW`, `zh`, default;
+  /// `lang-Script-Region -> lang-Script -> lang-Region -> lang ->
+  /// [defaultLocale]`, built from the tag's language, script (four letters) and
+  /// region (two letters or three digits) subtags:
+  /// - script and region: `zh-Hant-TW`, `zh-Hant`, `zh-TW`, `zh`, default;
   /// - script only: `sr-Latn`, `sr`, default;
   /// - region only: `tr-TR`, `tr`, default;
   /// - neither: `en`, default.
@@ -131,6 +132,10 @@ abstract class I18nService {
     }
     if (script != null && region != null) {
       add('$language-$script-$region');
+      // CLDR drops the region before the script: `zh-Hant` is the parent of
+      // `zh-Hant-TW`, so a Traditional Chinese region never falls straight
+      // from `zh-TW` to Simplified `zh`.
+      add('$language-$script');
       add('$language-$region');
     } else if (script != null) {
       add('$language-$script');
@@ -251,15 +256,9 @@ final class _PluralOperands {
     final int dot = text.indexOf('.');
     final String digits = dot < 0 ? '' : text.substring(dot + 1);
     final int v = digits.length;
-    // Leading zeros only pad the exponent-expanded fraction; the significant
-    // digits are what the integer value of `f` is made of.
-    final String significant = digits.replaceFirst(RegExp(r'^0+'), '');
-    return _PluralOperands._(
-      n,
-      i,
-      v,
-      significant.isEmpty ? 0 : int.parse(significant),
-    );
+    // Leading zeros only pad the exponent-expanded fraction; `int.parse`
+    // reads the same integer value from them as from the significant digits.
+    return _PluralOperands._(n, i, v, int.parse(digits));
   }
 
   final num n;
@@ -293,7 +292,9 @@ String _pluralArabic(_PluralOperands o) {
   if (o.n == 0) return 'zero';
   if (o.n == 1) return 'one';
   if (o.n == 2) return 'two';
-  final num mod100 = o.n % 100;
+  // The 3-10 / 11-99 rules are integer ranges; a fraction is `other`.
+  if (o.v != 0) return 'other';
+  final int mod100 = o.i % 100;
   if (mod100 >= 3 && mod100 <= 10) return 'few';
   if (mod100 >= 11 && mod100 <= 99) return 'many';
   return 'other';
@@ -362,10 +363,13 @@ String _pluralSlovenian(_PluralOperands o) {
 /// Lithuanian: one (ends in 1, not 11-19) / few (ends in 2-9, not 11-19) /
 /// many (fractions) / other.
 String _pluralLithuanian(_PluralOperands o) {
-  final num mod10 = o.n % 10;
-  final num mod100 = o.n % 100;
-  if (mod10 == 1 && (mod100 < 11 || mod100 > 19)) return 'one';
-  if (mod10 >= 2 && mod10 <= 9 && (mod100 < 11 || mod100 > 19)) return 'few';
+  // `one`/`few` are integer ranges; a visible fraction is `many`.
+  if (o.v == 0) {
+    final int mod10 = o.i % 10;
+    final int mod100 = o.i % 100;
+    if (mod10 == 1 && (mod100 < 11 || mod100 > 19)) return 'one';
+    if (mod10 >= 2 && mod10 <= 9 && (mod100 < 11 || mod100 > 19)) return 'few';
+  }
   if (o.f != 0) return 'many';
   return 'other';
 }
@@ -373,30 +377,38 @@ String _pluralLithuanian(_PluralOperands o) {
 /// Latvian: zero (ends in 0 or is 11-19 mod 100) / one (ends in 1, not 11) /
 /// other.
 String _pluralLatvian(_PluralOperands o) {
-  final num mod10 = o.n % 10;
-  final num mod100 = o.n % 100;
-  if (mod10 == 0 || (mod100 >= 11 && mod100 <= 19)) return 'zero';
-  // 11-19 mod 100 already answered zero above, so ending in 1 here is enough.
-  if (mod10 == 1) return 'one';
+  // `zero`/`one` are integer ranges; a fraction is `other`.
+  if (o.v == 0) {
+    final int mod10 = o.i % 10;
+    final int mod100 = o.i % 100;
+    if (mod10 == 0 || (mod100 >= 11 && mod100 <= 19)) return 'zero';
+    // 11-19 mod 100 already answered zero above, so ending in 1 here is
+    // enough.
+    if (mod10 == 1) return 'one';
+  }
   return 'other';
 }
 
 /// Irish: one / two / few (3-6) / many (7-10) / other.
 String _pluralIrish(_PluralOperands o) {
-  if (o.n == 1) return 'one';
-  if (o.n == 2) return 'two';
-  if (o.n >= 3 && o.n <= 6) return 'few';
-  if (o.n >= 7 && o.n <= 10) return 'many';
+  // The CLDR ranges are integer-only; a fraction is `other`.
+  if (o.v != 0) return 'other';
+  if (o.i == 1) return 'one';
+  if (o.i == 2) return 'two';
+  if (o.i >= 3 && o.i <= 6) return 'few';
+  if (o.i >= 7 && o.i <= 10) return 'many';
   return 'other';
 }
 
 /// Welsh: zero / one / two / few (3) / many (6) / other.
 String _pluralWelsh(_PluralOperands o) {
-  if (o.n == 0) return 'zero';
-  if (o.n == 1) return 'one';
-  if (o.n == 2) return 'two';
-  if (o.n == 3) return 'few';
-  if (o.n == 6) return 'many';
+  // The CLDR equalities are integer-only; a fraction is `other`.
+  if (o.v != 0) return 'other';
+  if (o.i == 0) return 'zero';
+  if (o.i == 1) return 'one';
+  if (o.i == 2) return 'two';
+  if (o.i == 3) return 'few';
+  if (o.i == 6) return 'many';
   return 'other';
 }
 
@@ -410,8 +422,10 @@ String _pluralFrench(_PluralOperands o) {
 /// Romanian: one (exactly 1) / few (fractions, zero, 2-19 mod 100) / other.
 String _pluralRomanian(_PluralOperands o) {
   if (o.i == 1 && o.v == 0) return 'one';
-  final num mod100 = o.n % 100;
-  if (o.v != 0 || o.n == 0 || (mod100 >= 2 && mod100 <= 19)) return 'few';
+  // Every fraction is `few`; the 2-19 range is integer-only.
+  if (o.v != 0) return 'few';
+  final int mod100 = o.i % 100;
+  if (o.n == 0 || (mod100 >= 2 && mod100 <= 19)) return 'few';
   return 'other';
 }
 
