@@ -75,6 +75,8 @@ exit 0
       'DART_CALLS': path('dart-calls.txt'),
       // No test waits on the real back-off.
       'PUB_GLOBAL_RETRY_DELAY_SECONDS': '0',
+      // Pin the default so an exported value cannot flip the budget tests.
+      'PUB_GLOBAL_ATTEMPTS': '',
       ...extraEnv,
     },
   );
@@ -164,6 +166,22 @@ exit 0
       expect(result.exitCode, 2);
       expect(calls(), isEmpty);
       expect(result.stderr.toString(), contains('PUB_GLOBAL_ATTEMPTS'));
+    });
+
+    test('an invalid retry delay fails closed', () {
+      final bin = install();
+      final result = run(
+        bin,
+        ['zuraffa_codegen'],
+        extraEnv: {'PUB_GLOBAL_RETRY_DELAY_SECONDS': 'abc'},
+      );
+
+      expect(result.exitCode, 2);
+      expect(calls(), isEmpty);
+      expect(
+        result.stderr.toString(),
+        contains('PUB_GLOBAL_RETRY_DELAY_SECONDS'),
+      );
     });
   });
 }

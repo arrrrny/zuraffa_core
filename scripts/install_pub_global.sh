@@ -35,6 +35,12 @@ case "$attempts" in
         ;;
 esac
 delay="${PUB_GLOBAL_RETRY_DELAY_SECONDS:-5}"
+case "$delay" in
+    *[!0-9]*)
+        echo "install_pub_global: PUB_GLOBAL_RETRY_DELAY_SECONDS must be a non-negative integer, got '$delay'" >&2
+        exit 2
+        ;;
+esac
 
 args=(pub global activate "$package")
 if [ -n "$version" ]; then
