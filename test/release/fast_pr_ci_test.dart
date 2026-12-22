@@ -128,6 +128,83 @@ exit 0
     expect(File('scripts/zci_engine.sh').existsSync(), isTrue);
   });
 
+  test('local adapter declares a gate budget above one step ceiling', () {
+    final source = read('scripts/local_ci.sh');
+    // gate-run.sh greps exactly this shape. Without it the merge gate falls
+    // back to 5400s, which the changed-scope sweep outlives (issue #494).
+    final match = RegExp(
+      r'^# *gate-timeout: *([0-9]+)',
+      multiLine: true,
+    ).firstMatch(source);
+    expect(
+      match,
+      isNotNull,
+      reason: 'no "# gate-timeout:" header: gate-run.sh falls back to 5400s',
+    );
+    expect(int.parse(match!.group(1)!), greaterThanOrEqualTo(21600));
+  });
+
+  test(
+    'local adapter raises the engine step ceiling but never overrides a caller',
+    () {
+      final root = fixture('zfc_local_ci_step_timeout_');
+      copyScript(root, 'local_ci.sh');
+      copyScript(root, 'zci_engine.sh');
+      final bin = Directory('${root.path}/bin')..createSync();
+      final capture = '${root.path}/local-ci-args.txt';
+      File('${bin.path}/dart').writeAsStringSync(r'''#!/usr/bin/env bash
+case " $* " in
+  *" pub global list "*) printf 'zuraffa_ci 1.5.1\n' ;;
+  *" version --satisfies "*) exit 0 ;;
+  *" pub global run zuraffa_ci:zci version "*) exit 0 ;;
+  *" pub global run zuraffa_ci:local_ci "*)
+    shift 4
+    printf '%s\n' "$@" > "$LOCAL_CI_CAPTURE"
+    ;;
+esac
+exit 0
+''');
+      chmod('${bin.path}/dart');
+
+      List<String> run(List<String> args) {
+        final result = Process.runSync(
+          'bash',
+          ['scripts/local_ci.sh', ...args],
+          workingDirectory: root.path,
+          environment: adapterEnvironment({
+            'PATH': '${bin.path}:${Platform.environment['PATH']}',
+            'LOCAL_CI_CAPTURE': capture,
+          }),
+        );
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        return File(capture).readAsLinesSync();
+      }
+
+      // The bare gate (the merge task's invocation) gets the raised ceiling.
+      expect(run([]), containsAll(['--step-timeout', '18000']));
+
+      // A caller's own ceiling is the one that runs, exactly once.
+      final explicit = run(['--step-timeout', '90m', '--plan']);
+      expect(
+        explicit.where((arg) => arg == '--step-timeout'),
+        hasLength(1),
+        reason: explicit.join(' '),
+      );
+      expect(explicit, contains('90m'));
+      expect(explicit, isNot(contains('18000')));
+
+      // A subcommand is dispatched on its first argument and keeps its parser.
+      expect(
+        run(['coverage', '--min', '100']),
+        isNot(contains('--step-timeout')),
+      );
+    },
+  );
+
   test('local adapter preserves an explicit engine checkout', () {
     final root = fixture('zfc_local_ci_package_');
     copyScript(root, 'local_ci.sh');
@@ -327,6 +404,17 @@ exit 0
       expect(mutation, contains("github.event_name == 'pull_request'"));
       expect(mutation, contains('--changed-only'));
       expect(mutation, contains('--run mutation-scope.xml'));
+      // Twelve measured-mass shards, one step each: a single step carrying the
+      // whole changed slice was killed at the per-step ceiling (#494).
+      expect(mutation, contains('matrix:'));
+      expect(
+        mutation,
+        contains('shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]'),
+      );
+      expect(mutation, contains('SHARD_COUNT: 12'));
+      expect(mutation, contains(r'--shard "${{ matrix.shard }}/$SHARD_COUNT"'));
+      expect(mutation, contains('--weights mutation-weights.txt'));
+      expect(mutation, contains('name: mutation-pr-\${{ matrix.shard }}'));
       expect(mutation, contains('--engine-arg=--select-tests=imports'));
       expect(mutation, contains('--engine-arg=--fail-fast-tests'));
       expect(mutation, contains('--engine-arg=--coverage=coverage/lcov.info'));
