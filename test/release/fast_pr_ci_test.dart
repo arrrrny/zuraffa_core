@@ -311,6 +311,15 @@ exit 0
     expect(coverage, contains('--lcov coverage/lcov.info'));
     expect(proof, contains('dart test -j 2 test --tags proof-chain'));
     expect(proof, isNot(contains('--coverage')));
+    // The zfa CLI install rides the bounded retry: a concurrent snapshot
+    // compile on the shared pub cache otherwise reds the gate (issue 499).
+    expect(
+      proof,
+      contains(
+        'bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.56',
+      ),
+    );
+    expect(proof, isNot(contains('run: dart pub global activate')));
     expect(
       RegExp(r'^  test:\s*$', multiLine: true).hasMatch(workflow),
       isFalse,
