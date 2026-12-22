@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
 /// The canonical JSON encoding the durable substrate persists (zuraffa_core#152).
 ///
 /// Two identities are built from it and both outlive the process:
@@ -60,6 +62,14 @@ import 'dart:convert';
 /// - A **non-finite double** (`NaN`, `Infinity`, `-Infinity`) is refused with a
 ///   [FormatException]: JSON has no literal for it, so encoding one would
 ///   persist an identity no reader could decode back.
+/// - A **`ZorphyWireEncodable`** (a Zorphy archetype or patch) is encoded as
+///   its `toWire()` map, recursively: the map's keys sort by the same rule and
+///   every nested value goes through this encoder. A `@ZorphyValue` exposes
+///   `toWire()`, never `toJson()`, so without this branch an identity carrying
+///   one (a `ScrapeTarget`, a `SellerKey`) threw `JsonUnsupportedObjectError`.
+/// - An **`Enum`** is encoded by its `name` (`jsonEncode(value.name)`), never
+///   its index or `toString()`: an index renumbers when a constant is inserted,
+///   and `toString()` prefixes the type.
 /// - **Everything else** (`String`, `bool`, `null`) is `jsonEncode`.
 String zfaCanonicalJson(Object? value) {
   if (value is Map) {
@@ -97,6 +107,12 @@ String zfaCanonicalJson(Object? value) {
       );
     }
     return jsonEncode(value);
+  }
+  if (value is ZorphyWireEncodable) {
+    return zfaCanonicalJson(value.toWire());
+  }
+  if (value is Enum) {
+    return jsonEncode(value.name);
   }
   return jsonEncode(value);
 }
