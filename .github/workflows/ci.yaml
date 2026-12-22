@@ -78,7 +78,12 @@ jobs:
       - name: Install dependencies
         run: dart pub get
       - name: Install the zfa CLI
-        run: dart pub global activate zuraffa_codegen 8.0.0-dev.56
+        # The host's pub cache is shared by concurrent agents: a parallel
+        # snapshot compile can consume the temp file this compile renames into
+        # place, so the activation exits 66 even though the executables were
+        # built (zuraffa_core#499). The helper retries that race with a bounded
+        # budget and still fails on a real error.
+        run: bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.56
       - name: Run the untrimmed proof chain
         run: dart test -j 2 test --tags proof-chain
 
