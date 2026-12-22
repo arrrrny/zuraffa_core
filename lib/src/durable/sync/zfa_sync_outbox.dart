@@ -129,6 +129,9 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// subscribes here and drains on the notification instead of waiting for a
   /// timer. The listener is called synchronously once the write landed, so a
   /// caller that awaits [enqueue] knows the queue grew before it resumes.
+  /// A listener that throws is reported to `Zone.current.handleUncaughtError`
+  /// instead of escaping [enqueue]: the write already landed, and the
+  /// remaining listeners still run.
   void Function() onEnqueued(void Function() listener) {
     _enqueueListeners.add(listener);
     return () => _enqueueListeners.remove(listener);
