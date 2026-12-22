@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
@@ -136,7 +138,14 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     // A copy, so a listener that unsubscribes (or subscribes) inside the
     // callback cannot mutate the list being iterated.
     for (final listener in List<void Function()>.of(_enqueueListeners)) {
-      listener();
+      // A listener observes a write that already landed, so one that throws
+      // is reported to the zone instead of escaping: rethrowing would fail an
+      // enqueue that did mutate storage, and stop the remaining listeners.
+      try {
+        listener();
+      } on Object catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
     }
   }
 
@@ -189,6 +198,13 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
   /// this entity's page is not yet full. Without a [limit] the whole due set is
   /// read once.
   Future<List<ZfaOutboxEntry>> _readOwnDue(int nowMillis, {int? limit}) async {
+    if (limit != null) {
+      if (limit < 0) {
+        throw ArgumentError.value(limit, 'limit', 'must not be negative');
+      }
+      // A zero-sized page can hold nothing: answer without touching storage.
+      if (limit == 0) return const <ZfaOutboxEntry>[];
+    }
     final type = _entityType;
     if (limit == null) {
       return <ZfaOutboxEntry>[
@@ -423,6 +439,20 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     int? limit,
   }) async {
     context?.throwIfCancelled();
+    if (limit != null) {
+      if (limit < 0) {
+        throw ArgumentError.value(limit, 'limit', 'must not be negative');
+      }
+      // A zero-sized page can hold nothing: answer without touching storage.
+      if (limit == 0) {
+        return Result<ZfaOutboxDrain<T, K>, AppFailure>.ok(
+          ZfaOutboxDrain<T, K>(
+            patches: <K, ZorphyPatch<T>>{},
+            entries: <ZfaOutboxEntry>[],
+          ),
+        );
+      }
+    }
     final queue = dueAtMillis == null
         ? await _readOwnPending()
         : await _readOwnDue(dueAtMillis, limit: limit);
