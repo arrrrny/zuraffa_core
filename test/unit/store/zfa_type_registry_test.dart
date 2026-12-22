@@ -102,6 +102,10 @@ void main() {
       expect(registry.require('Product'), same(ProductDescriptor.instance));
     });
 
+    test('findType is null when no descriptor holds the name', () {
+      expect(ZfaTypeRegistry().findType('Missing'), isNull);
+    });
+
     test('requireType throws the typed notFound failure when absent', () {
       final registry = ZfaTypeRegistry();
       expect(
