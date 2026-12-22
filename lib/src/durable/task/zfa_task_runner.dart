@@ -476,6 +476,19 @@ final class ZfaTaskRunner {
   @visibleForTesting
   static Duration childLeaseRenewalInterval(Duration leaseDuration) =>
       Duration(microseconds: leaseDuration.inMicroseconds ~/ 3);
+
+  /// The floor of [phaseLeaseRenewalInterval]: a degenerate (zero or tiny)
+  /// lease must not turn the renewal loop into a busy timer.
+  static const Duration _minLeaseRenewalInterval = Duration(milliseconds: 10);
+
+  /// The cadence [ZfaPhaseRuntime.withLeaseRenewal] renews at by default: half
+  /// of [leaseDuration], so a renewal lands inside every lease window, clamped
+  /// to a sane floor.
+  @visibleForTesting
+  static Duration phaseLeaseRenewalInterval(Duration leaseDuration) {
+    final half = Duration(microseconds: leaseDuration.inMicroseconds ~/ 2);
+    return half < _minLeaseRenewalInterval ? _minLeaseRenewalInterval : half;
+  }
 }
 
 /// The coalescing key of a paused recovery sweep in [ZfaTaskRunner].

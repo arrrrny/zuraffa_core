@@ -52,6 +52,25 @@ abstract interface class ZfaPhaseRuntime {
     required String childKey,
     required ZfaTask<I, O> Function(String parentId, String childKey) build,
   });
+
+  /// Runs [work] while this task's lease is kept renewed, so a phase that
+  /// outlives [ZfaTaskRunner.leaseDuration] keeps its ownership instead of
+  /// letting the next runner acquire the task mid-phase.
+  ///
+  /// The cadence is [interval], defaulting to
+  /// [ZfaTaskRunner.phaseLeaseRenewalInterval]: half the lease, so a renewal
+  /// lands well inside every window. The renewal timer is cancelled on every
+  /// ending — [work] completing, throwing or answering an error, and the
+  /// context being cancelled (which [work] observes and unwinds on).
+  ///
+  /// A renewal that is refused or throws means the lease is already lost
+  /// (another owner holds the task): the answer is then the typed
+  /// lease-superseded [ConflictFailure] instead of [work]'s result, which can
+  /// no longer be recorded.
+  Future<Result<R, AppFailure>> withLeaseRenewal<R>(
+    Future<Result<R, AppFailure>> Function() work, {
+    Duration? interval,
+  });
 }
 
 final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
@@ -137,42 +156,13 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     // lease too, and the renewal above covers only the gap between children.
     // A failed renewal means another owner took the parent, so the child's
     // answer is no longer recordable and is reported as a superseded lease.
-    var parentLeaseLost = false;
-    final renewalStop = Completer<void>();
-    Timer? renewalTimer;
-    // The renewal cadence runs on the WALL clock, never on `context.clock`:
-    // the context is also the child's time source, and a virtual clock's
-    // `sleep` advances simulated time, so renewing through it would leap the
-    // child's deadlines and due comparisons forward. The wait is cancellable:
-    // `finally` completes [renewalStop] and cancels the pending timer, so no
-    // renewal closure outlives the child. A renewal that throws is treated as
-    // a lost lease instead of escaping as an unhandled async error.
-    Future<void> renewWhileChildRuns() async {
-      final interval = ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration);
-      while (!renewalStop.isCompleted) {
-        final tick = Completer<void>();
-        renewalTimer = Timer(interval, () {
-          if (!tick.isCompleted) tick.complete();
-        });
-        await Future.any<void>(<Future<void>>[tick.future, renewalStop.future]);
-        renewalTimer?.cancel();
-        if (renewalStop.isCompleted) return;
-        try {
-          if (!await renewLease()) {
-            parentLeaseLost = true;
-            return;
-          }
-        } on Object {
-          parentLeaseLost = true;
-          return;
-        }
-      }
-    }
-
-    unawaited(renewWhileChildRuns());
+    final renewal = _LeaseRenewal(
+      interval: ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration),
+      renewLease: renewLease,
+    )..start();
     try {
       final childResult = await runner.runOrResume(child, context);
-      if (parentLeaseLost) {
+      if (renewal.leaseLost) {
         return Result<O, AppFailure>.err(
           runner._leaseSuperseded(taskId, context),
         );
@@ -189,8 +179,30 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
       }
       return childResult;
     } finally {
-      if (!renewalStop.isCompleted) renewalStop.complete();
-      renewalTimer?.cancel();
+      renewal.stop();
+    }
+  }
+
+  @override
+  Future<Result<R, AppFailure>> withLeaseRenewal<R>(
+    Future<Result<R, AppFailure>> Function() work, {
+    Duration? interval,
+  }) async {
+    final renewal = _LeaseRenewal(
+      interval:
+          interval ?? ZfaTaskRunner.phaseLeaseRenewalInterval(leaseDuration),
+      renewLease: renewLease,
+    )..start();
+    try {
+      final result = await work();
+      if (renewal.leaseLost) {
+        return Result<R, AppFailure>.err(
+          runner._leaseSuperseded(taskId, context),
+        );
+      }
+      return result;
+    } finally {
+      renewal.stop();
     }
   }
 
@@ -230,4 +242,53 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     fromWire: fromWire,
     compute: compute,
   );
+}
+
+/// The lease-renewal loop a phase runs around work that can outlive a lease.
+///
+/// One timer at a time, and [stop] always cancels the pending one, so no
+/// renewal closure outlives the work it guards. The cadence runs on the WALL
+/// clock, never on `context.clock`: the context is also the work's time
+/// source, and a virtual clock's `sleep` advances simulated time, so renewing
+/// through it would leap the work's own deadlines and due comparisons
+/// forward. A renewal that throws is treated as a lost lease instead of
+/// escaping as an unhandled async error.
+final class _LeaseRenewal {
+  _LeaseRenewal({required this.interval, required this.renewLease});
+
+  final Duration interval;
+  final Future<bool> Function() renewLease;
+  final Completer<void> _stop = Completer<void>();
+  Timer? _timer;
+
+  /// Whether a renewal was refused or threw: the lease is no longer ours.
+  bool leaseLost = false;
+
+  void start() {
+    unawaited(_run());
+  }
+
+  Future<void> _run() async {
+    while (!_stop.isCompleted) {
+      final tick = Completer<void>();
+      _timer = Timer(interval, tick.complete);
+      await Future.any<void>(<Future<void>>[tick.future, _stop.future]);
+      _timer?.cancel();
+      if (_stop.isCompleted) return;
+      try {
+        if (!await renewLease()) {
+          leaseLost = true;
+          return;
+        }
+      } on Object {
+        leaseLost = true;
+        return;
+      }
+    }
+  }
+
+  void stop() {
+    if (!_stop.isCompleted) _stop.complete();
+    _timer?.cancel();
+  }
 }
