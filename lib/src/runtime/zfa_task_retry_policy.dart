@@ -75,14 +75,37 @@ final class ZfaTaskRetryPolicy {
   /// schedule with a mis-signed attempt). The backoff is capped at [maxDelay],
   /// then spread by [jitter] around the capped value, deterministically per
   /// `(taskId, attempt)`.
-  Duration delayFor({required int attempt, required String taskId}) {
+  ///
+  /// [retryAfter] is the wait the failed call's answer asked for (a
+  /// `Retry-After` header, carried by `NetworkFailure.retryAfter`): the answer
+  /// is never shorter than it, and it is capped at [maxDelay] like the
+  /// backoff. Jitter spreads the backoff only, so it can never pull the wait
+  /// below the server's hint.
+  Duration delayFor({
+    required int attempt,
+    required String taskId,
+    Duration? retryAfter,
+  }) {
     if (attempt < 1) return Duration.zero;
     final scheduled = backoff(attempt);
     final cap = maxDelay;
     final capped = cap != null && scheduled > cap ? cap : scheduled;
-    if (jitter == 0 || capped == Duration.zero) return capped;
+    final spread = _spread(capped, taskId: taskId, attempt: attempt);
+    if (retryAfter == null) return spread;
+    final asked = cap != null && retryAfter > cap ? cap : retryAfter;
+    return asked > spread ? asked : spread;
+  }
+
+  /// [delay] spread by [jitter] around itself, deterministically per
+  /// `(taskId, attempt)`.
+  Duration _spread(
+    Duration delay, {
+    required String taskId,
+    required int attempt,
+  }) {
+    if (jitter == 0 || delay == Duration.zero) return delay;
     final fraction = _jitterSeed(taskId, attempt) / _seedMask;
-    final micros = capped.inMicroseconds * (1 + jitter * (fraction * 2 - 1));
+    final micros = delay.inMicroseconds * (1 + jitter * (fraction * 2 - 1));
     return Duration(microseconds: micros.round());
   }
 

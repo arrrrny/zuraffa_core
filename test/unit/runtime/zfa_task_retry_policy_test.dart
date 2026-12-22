@@ -169,6 +169,95 @@ void main() {
       expect(policy.delayFor(attempt: 1, taskId: 't'), scheduled);
     });
 
+    group('a Retry-After hint', () {
+      test('wins over a shorter scheduled backoff', () {
+        final policy = ZfaTaskRetryPolicy.linear(
+          retryBackoff: const Duration(seconds: 2),
+        );
+        expect(
+          policy.delayFor(
+            attempt: 1,
+            taskId: 't',
+            retryAfter: const Duration(minutes: 10),
+          ),
+          const Duration(minutes: 10),
+        );
+      });
+
+      test('never shortens a longer scheduled backoff', () {
+        final policy = ZfaTaskRetryPolicy.linear(
+          retryBackoff: const Duration(seconds: 2),
+        );
+        expect(
+          policy.delayFor(
+            attempt: 2,
+            taskId: 't',
+            retryAfter: const Duration(seconds: 1),
+          ),
+          const Duration(seconds: 4),
+        );
+      });
+
+      test('is capped at maxDelay', () {
+        final policy = ZfaTaskRetryPolicy.linear(
+          retryBackoff: const Duration(seconds: 1),
+          maxRetryDelay: const Duration(minutes: 5),
+        );
+        expect(
+          policy.delayFor(
+            attempt: 1,
+            taskId: 't',
+            retryAfter: const Duration(minutes: 10),
+          ),
+          const Duration(minutes: 5),
+        );
+      });
+
+      test('below the cap is honored exactly', () {
+        final policy = ZfaTaskRetryPolicy.linear(
+          retryBackoff: const Duration(seconds: 1),
+          maxRetryDelay: const Duration(minutes: 5),
+        );
+        expect(
+          policy.delayFor(
+            attempt: 1,
+            taskId: 't',
+            retryAfter: const Duration(minutes: 2),
+          ),
+          const Duration(minutes: 2),
+        );
+      });
+
+      test('is ignored by a non-positive attempt', () {
+        final policy = ZfaTaskRetryPolicy.linear();
+        expect(
+          policy.delayFor(
+            attempt: 0,
+            taskId: 't',
+            retryAfter: const Duration(minutes: 10),
+          ),
+          Duration.zero,
+        );
+      });
+
+      test('is never jittered below the hint', () {
+        // The full ±100% spread of the 1s schedule stays under the hint, so
+        // any jittered answer below it would mean the hint was jittered too.
+        final policy = ZfaTaskRetryPolicy.linear(
+          retryBackoff: const Duration(seconds: 1),
+          jitter: 1,
+        );
+        expect(
+          policy.delayFor(
+            attempt: 1,
+            taskId: 'any-task',
+            retryAfter: const Duration(seconds: 10),
+          ),
+          const Duration(seconds: 10),
+        );
+      });
+    });
+
     test('jitter outside 0..1 is refused, the boundaries are accepted', () {
       ZfaTaskRetryPolicy withJitter(double jitter) => ZfaTaskRetryPolicy(
         maxAttempts: 1,

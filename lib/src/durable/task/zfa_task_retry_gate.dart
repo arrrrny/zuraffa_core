@@ -122,10 +122,27 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
     required String taskId,
     required bool canRetry,
     required int nowMillis,
+    required AppFailure failure,
   }) => canRetry
       ? nowMillis +
-            policy.delayFor(attempt: attempt, taskId: taskId).inMilliseconds
+            policy
+                .delayFor(
+                  attempt: attempt,
+                  taskId: taskId,
+                  retryAfter: _retryAfterOf(failure),
+                )
+                .inMilliseconds
       : null;
+
+  /// The wait a failure's answer asked for, when it carries one.
+  ///
+  /// Only [NetworkFailure] and [RateLimitFailure] carry a `Retry-After`; any
+  /// other failure has no server hint and keeps the plain backoff.
+  Duration? _retryAfterOf(AppFailure failure) => switch (failure) {
+    NetworkFailure network => network.retryAfter,
+    RateLimitFailure rateLimit => rateLimit.retryAfter,
+    _ => null,
+  };
 
   /// Classifies a failed phase, records the attempt and either schedules the
   /// retry or settles the task.
@@ -175,6 +192,7 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
         taskId: task.taskId,
         canRetry: canRetry,
         nowMillis: nowMillis,
+        failure: failure,
       ),
       lastFailure: failure.toWire(),
       updatedAtMillis: nowMillis,
