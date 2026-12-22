@@ -469,12 +469,12 @@
       - Lithuanian/Latvian `o.n % 10`;
       - French/Spanish/Portuguese whole-millions (`o.i % 1000000 == 0`).
     -->
-    <regex pattern="o\.i % 10 == 0"/>
+    <regex pattern="o\.i % 10 "/>
     <regex pattern="final int mod10 = o\.i % 10;"/>
     <regex pattern="o\.i % 10 : o\.f % 10"/>
     <regex pattern="\? o\.i % 100 :"/>
     <regex pattern="final num mod10 = o\.n % 10;"/>
-    <regex pattern="o\.i % 1000000 == 0"/>
+    <regex pattern="o\.i % 1000000 "/>
     <!--
       Equivalent mutants (ZFC-017), assertion removal in the background
       scheduler conformance suite: `builtin.function.removeVoidCall1/2` deletes

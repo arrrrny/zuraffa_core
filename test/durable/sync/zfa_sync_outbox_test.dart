@@ -2249,7 +2249,7 @@ final class CountingOutboxStorage implements ZfaOutboxStorage {
     // A page that stops growing turns the drain's growth loop into an
     // endless microtask chain that starves the test timeout. Fail fast
     // instead: no honest drain needs anywhere near this many reads.
-    if (readDueLimits.length > 100) {
+    if (readDueLimits.length >= 100) {
       throw StateError('readDue called 100 times: the page is not growing');
     }
     return _inner.readDue(nowMillis, limit: limit);

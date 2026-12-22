@@ -275,9 +275,26 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           );
           subject.saveCheckpoint(aId, <String, Object?>{'step': 'a'});
           subject.saveCheckpoint(bId, <String, Object?>{'step': 'b'});
-          // Both registrations and both checkpoints are real before the
-          // sweep: a cancelAll that misses one, or a ledger keyed on a
-          // different id, is then a wrong value, not a silent pass.
+          subject.recordRunOutcome(
+            aId,
+            ZfaBackgroundRunOutcome.failedRetryable,
+          );
+          subject.recordRunOutcome(
+            aId,
+            ZfaBackgroundRunOutcome.checkpointedForForeground,
+          );
+          subject.recordRunOutcome(
+            bId,
+            ZfaBackgroundRunOutcome.failedRetryable,
+          );
+          subject.recordRunOutcome(
+            bId,
+            ZfaBackgroundRunOutcome.checkpointedForForeground,
+          );
+          // Both registrations, both checkpoints and both retry/park ledgers
+          // are real before the sweep: a cancelAll that misses one, or a
+          // ledger keyed on a different id, is then a wrong value, not a
+          // silent pass.
           harness.expectHasLength(
             _listed(
               await subject.listScheduled(_liveContext()),
@@ -287,6 +304,10 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           );
           harness.expectNotNull(subject.checkpointOf(aId));
           harness.expectNotNull(subject.checkpointOf(bId));
+          harness.expectEqual(subject.attemptCountOf(aId), 1);
+          harness.expectTrue(subject.isParkedForForeground(aId));
+          harness.expectEqual(subject.attemptCountOf(bId), 1);
+          harness.expectTrue(subject.isParkedForForeground(bId));
           _expectOk(await subject.cancelAll(_liveContext()), 'cancelAll');
           harness.expectEmpty(
             _listed(
@@ -296,6 +317,10 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           );
           harness.expectNull(subject.checkpointOf(aId));
           harness.expectNull(subject.checkpointOf(bId));
+          harness.expectEqual(subject.attemptCountOf(aId), 0);
+          harness.expectFalse(subject.isParkedForForeground(aId));
+          harness.expectEqual(subject.attemptCountOf(bId), 0);
+          harness.expectFalse(subject.isParkedForForeground(bId));
         },
       );
 
