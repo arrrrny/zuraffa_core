@@ -1,3 +1,8 @@
+## 8.0.0-dev.61
+
+### Change
+- dev.61 train: zorphy 3.11.1 and the mutation tooling refresh
+
 ## 8.0.0-dev.60
 
 ### Change
