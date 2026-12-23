@@ -1332,20 +1332,18 @@ void _syncOutbox() {
   final remote = ProductPatch().withName('remote');
   _check(
     zfaMergeThreeWay<Product>(
-          local: local,
-          remote: remote,
-          strategy: ZfaConflictStrategy.localWins,
-        )
-        is Ok<ZorphyPatch<Product>, AppFailure>,
+      local: local,
+      remote: remote,
+      strategy: ZfaConflictStrategy.localWins,
+    ) is Ok<ZorphyPatch<Product>, AppFailure>,
     'localWins composes divergent edits',
   );
   _check(
     zfaMergeThreeWay<Product>(
-          local: local,
-          remote: remote,
-          strategy: ZfaConflictStrategy.remoteWins,
-        )
-        is Ok<ZorphyPatch<Product>, AppFailure>,
+      local: local,
+      remote: remote,
+      strategy: ZfaConflictStrategy.remoteWins,
+    ) is Ok<ZorphyPatch<Product>, AppFailure>,
     'remoteWins composes divergent edits',
   );
   _check(
@@ -2033,11 +2031,10 @@ Future<void> _presentationAndRoutes() async {
   final context = ZfaContext.root();
   _check(
     (await navigation.goNamed(
-          '/products',
-          pathParameters: const <String, String>{'id': '7'},
-          context: context,
-        ))
-        is Ok<void, AppFailure>,
+      '/products',
+      pathParameters: const <String, String>{'id': '7'},
+      context: context,
+    )) is Ok<void, AppFailure>,
     'goNamed succeeds',
   );
   _check(
@@ -2371,9 +2368,8 @@ Future<void> _advancedStore() async {
   _check(seedBuilder(seed: 3).id == 'seed-3', 'mock seed builder');
 
   _check(
-    ZfaDescriptorPrincipalKey<Product>(
-          Product.descriptor,
-        ).zfaPrincipalKeyOf(lamp) ==
+    ZfaDescriptorPrincipalKey<Product>(Product.descriptor)
+            .zfaPrincipalKeyOf(lamp) ==
         'p1',
     'principal key extension reads the identity',
   );

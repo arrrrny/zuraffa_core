@@ -3,7 +3,7 @@ description: Runnable example of the zuraffa_core runtime kernel — Result, use
 publish_to: none
 
 environment:
-  sdk: ^3.8.0
+  sdk: ^3.14.0
 
 dependencies:
   zuraffa_core:
