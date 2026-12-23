@@ -1,3 +1,11 @@
+## 8.0.0-dev.62
+
+### Fixed
+- Renew the durable task phase lease while a long-running phase executes (`ZfaPhaseRuntime.withLeaseRenewal`), so a phase that outlives the claim window keeps its lease (#495).
+
+### Changed
+- dev.62 train: mutation tooling goldens aligned with the published versions (#511) and the background-scheduler cancel mutation survivor killed (#513).
+
 ## 8.0.0-dev.61
 
 ### Change
