@@ -72,5 +72,30 @@ void main() {
       const explicitEmpty = ZfaPhase(name: 'Q', children: <Symbol>[]);
       expect(a.children, same(explicitEmpty.children));
     });
+
+    test('declares concurrency and partialFailures with their defaults', () {
+      const phase = ZfaPhase(name: 'fetch');
+      expect(phase.concurrency, 1);
+      expect(phase.partialFailures, isFalse);
+
+      // The defaults are exactly 1 and false: the const canonicalization
+      // proves an explicit default equals the omitted one.
+      const explicitDefaults = ZfaPhase(
+        name: 'fetch',
+        concurrency: 1,
+        partialFailures: false,
+      );
+      expect(identical(phase, explicitDefaults), isTrue);
+
+      // The shape the emitter writes for a bounded, partial-tolerant fan-out
+      // phase (zuraffa_codegen#1400): both arguments are read, not ignored.
+      const emitted = ZfaPhase(
+        name: 'fanOut',
+        concurrency: 4,
+        partialFailures: true,
+      );
+      expect(emitted.concurrency, 4);
+      expect(emitted.partialFailures, isTrue);
+    });
   });
 }
