@@ -745,15 +745,14 @@ final class _ProductDescriptor
   ZorphyBoundaryResult<ZorphyPatch<Product>> patchFromWire(
     Map<String, Object?> raw,
   ) {
-    return ProductPatch.fromWire(
-      raw,
-    ).fold<ZorphyBoundaryResult<ZorphyPatch<Product>>>(
-      (value) => BoundaryOk<ZorphyPatch<Product>>(value),
-      (error) => BoundaryErr<ZorphyPatch<Product>>(
-        targetType: error.targetType,
-        violations: error.violations,
-      ),
-    );
+    return ProductPatch.fromWire(raw)
+        .fold<ZorphyBoundaryResult<ZorphyPatch<Product>>>(
+          (value) => BoundaryOk<ZorphyPatch<Product>>(value),
+          (error) => BoundaryErr<ZorphyPatch<Product>>(
+            targetType: error.targetType,
+            violations: error.violations,
+          ),
+        );
   }
 
   ZorphyBoundaryResult<String> keyDigestFromMap(Map<String, Object?> key) {
