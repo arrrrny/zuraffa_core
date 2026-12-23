@@ -2774,11 +2774,13 @@ package:zuraffa_core/zuraffa_core.dart:
   ZfaPersistenceDescriptorWireCodecs (class extends Object, final):
     table (static getter: ZorphyWireCodecTable<ZfaPersistenceDescriptor>)
   ZfaPhase (class extends Object, final, immutable):
-    new (const constructor: ZfaPhase Function({List<Symbol> children = [], Symbol? compensate, bool memoized = false, required String name}))
+    new (const constructor: ZfaPhase Function({List<Symbol> children = [], Symbol? compensate, int concurrency = 1, bool memoized = false, required String name, bool partialFailures = false}))
     children (getter: List<Symbol>)
     compensate (getter: Symbol?)
+    concurrency (getter: int)
     memoized (getter: bool)
     name (getter: String)
+    partialFailures (getter: bool)
   ZfaPhaseRuntime (class extends Object, abstract, interface):
     context (getter: ZfaContext)
     phaseName (getter: String)

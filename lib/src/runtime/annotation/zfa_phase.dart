@@ -6,8 +6,10 @@ import 'package:meta/meta.dart';
 /// The `zuraffa_codegen` durable-task emitter reads it through the analyzer and
 /// emits the matching `ZfaTaskPhase`: [name] is the checkpoint phase name,
 /// [memoized] wraps the phase body in `ZfaPhaseRuntime.memoize`, [compensate]
-/// names the method wired to the phase's compensation, and [children] names
-/// the declarations a fan-out phase runs as child tasks.
+/// names the method wired to the phase's compensation, [children] names the
+/// declarations a fan-out phase runs as child tasks, [concurrency] bounds how
+/// many of those children run in flight, and [partialFailures] hands the phase
+/// the committed outputs together with the failed map instead of failing fast.
 ///
 /// Like [ZfaRoute] this is hand-written rather than a `@ZorphyValue`: a Dart
 /// annotation must be a const-constructible invocation, and a zorphy-generated
@@ -32,11 +34,23 @@ final class ZfaPhase {
   /// list means the phase fans out to nothing.
   final List<Symbol> children;
 
+  /// The maximum number of child tasks the fan-out phase runs in flight,
+  /// threaded into `ZfaPool(concurrency)`; `1` runs the children one at a
+  /// time.
+  final int concurrency;
+
+  /// Whether the phase tolerates partial failures: when true it receives both
+  /// the committed child outputs and the failed map, instead of failing fast
+  /// on the first child failure.
+  final bool partialFailures;
+
   /// A phase declaration named [name].
   const ZfaPhase({
     required this.name,
     this.memoized = false,
     this.compensate,
     this.children = const <Symbol>[],
+    this.concurrency = 1,
+    this.partialFailures = false,
   });
 }
