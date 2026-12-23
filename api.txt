@@ -2787,6 +2787,7 @@ package:zuraffa_core/zuraffa_core.dart:
     idempotencyKey (method: String Function([String?]))
     memoize (method: Future<T> Function<T>({required Future<T> Function() compute, required T Function(Map<String, Object?>) fromWire, required String key, required Map<String, Object?> Function(T) toWire}))
     renewLease (method: Future<bool> Function())
+    withLeaseRenewal (method: Future<Result<R, AppFailure>> Function<R>(Future<Result<R, AppFailure>> Function(), {Duration? interval}))
   ZfaPiiRedactionPolicy (class extends Object, final, immutable):
     new (const constructor: ZfaPiiRedactionPolicy Function({Map<String, Set<String>> redactedFieldsByType = {}, Set<String> sensitiveKeyFragments = {'authorization', 'cookie', 'credential', 'password', 'passwd', 'secret', 'token', 'apikey', 'privatekey', 'session', 'email', 'phone', 'iban', 'cardnumber', 'ssn', 'passport'}}))
     redactedFieldsByType (getter: Map<String, Set<String>>)
@@ -3527,7 +3528,9 @@ package:zuraffa_core/zuraffa_core.dart:
     maxDelay (getter: Duration?)
     delayFor (method: Duration Function({required int attempt, Duration? retryAfter, required String taskId}))
   ZfaTaskRunner (class extends Object, final):
+    minLeaseRenewalInterval (static const getter: Duration = Duration(milliseconds: 10), visible for testing)
     childLeaseRenewalInterval (static method: Duration Function(Duration), visible for testing)
+    phaseLeaseRenewalInterval (static method: Duration Function(Duration), visible for testing)
     new (constructor: ZfaTaskRunner Function({ZfaConnectivityService? connectivity, Duration leaseDuration = Duration(seconds: 30), int maxPausedFlushes = 1024, required String ownerId, ZfaTaskRegistry? registry, ZfaTaskRetryPolicy retryPolicy = ZfaTaskRetryPolicy.noRetry(), required ZfaTaskStorage storage, TelemetryInstrumentation? telemetry}))
     inFlightTaskCount (getter: int, visible for testing)
     leaseDuration (getter: Duration)

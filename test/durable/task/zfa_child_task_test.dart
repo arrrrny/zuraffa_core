@@ -621,6 +621,13 @@ void main() {
         ),
         const Duration(milliseconds: 40),
       );
+      expect(
+        ZfaTaskRunner.childLeaseRenewalInterval(
+          const Duration(milliseconds: 6),
+        ),
+        ZfaTaskRunner.minLeaseRenewalInterval,
+        reason: 'a degenerate lease must not become a busy timer',
+      );
     });
 
     test('a child that outlives the parent lease reports the lost lease', () async {
