@@ -230,29 +230,37 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           await subject.schedulePeriodic(_schedule(cancelId), _liveContext()),
           'schedulePeriodic',
         );
-        subject.saveCheckpoint(cancelId, <String, Object?>{'step': 'one'});
+        // The registration is real before its bookkeeping is touched: the
+        // listed id drives every ledger below and the cancel itself, so a
+        // dropped schedule call fails on `.single` instead of passing an
+        // empty-list cancel.
+        final registeredId = _listed(
+          await subject.listScheduled(_liveContext()),
+          'listScheduled',
+        ).single.id;
+        subject.saveCheckpoint(registeredId, <String, Object?>{'step': 'one'});
         subject.recordRunOutcome(
-          cancelId,
+          registeredId,
           ZfaBackgroundRunOutcome.failedRetryable,
         );
         subject.recordRunOutcome(
-          cancelId,
+          registeredId,
           ZfaBackgroundRunOutcome.checkpointedForForeground,
         );
         // The bookkeeping is real before the cancel: the checkpoint is
         // stored, one retry was burned and the task is parked. A cancel that
         // keys on a different id, or that forgets a ledger, then shows up as
         // a wrong value below instead of a silent pass.
-        harness.expectNotNull(subject.checkpointOf(cancelId));
-        harness.expectEqual(subject.attemptCountOf(cancelId), 1);
-        harness.expectTrue(subject.isParkedForForeground(cancelId));
-        _expectOk(await subject.cancel(cancelId, _liveContext()), 'cancel');
+        harness.expectNotNull(subject.checkpointOf(registeredId));
+        harness.expectEqual(subject.attemptCountOf(registeredId), 1);
+        harness.expectTrue(subject.isParkedForForeground(registeredId));
+        _expectOk(await subject.cancel(registeredId, _liveContext()), 'cancel');
         harness.expectEmpty(
           _listed(await subject.listScheduled(_liveContext()), 'listScheduled'),
         );
-        harness.expectNull(subject.checkpointOf(cancelId));
-        harness.expectEqual(subject.attemptCountOf(cancelId), 0);
-        harness.expectFalse(subject.isParkedForForeground(cancelId));
+        harness.expectNull(subject.checkpointOf(registeredId));
+        harness.expectEqual(subject.attemptCountOf(registeredId), 0);
+        harness.expectFalse(subject.isParkedForForeground(registeredId));
         _expectOk(
           await subject.cancel(cancelId, _liveContext()),
           'cancel(unknown id)',
