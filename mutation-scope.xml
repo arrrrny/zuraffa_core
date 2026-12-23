@@ -466,14 +466,12 @@
       next to a range check is killed by the tests and stays live.
       - Hebrew multiples of ten (`o.i % 10 == 0`);
       - East Slavic/Polish and Serbian-Croatian last-digit / last-two-digits;
-      - Lithuanian/Latvian `o.n % 10`;
       - French/Spanish/Portuguese whole-millions (`o.i % 1000000 == 0`).
     -->
     <regex pattern="o\.i % 10 "/>
     <regex pattern="final int mod10 = o\.i % 10;"/>
     <regex pattern="o\.i % 10 : o\.f % 10"/>
     <regex pattern="\? o\.i % 100 :"/>
-    <regex pattern="final num mod10 = o\.n % 10;"/>
     <regex pattern="o\.i % 1000000 "/>
     <!--
       Equivalent mutants (ZFC-017), assertion removal in the background
