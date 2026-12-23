@@ -92,14 +92,24 @@ void _expectNoRenewalTimerLeft(List<_CapturedTimer> timers, Duration interval) {
   );
 }
 
-/// Storage whose lease renewal can be made to throw once: a backend fault
-/// during a renewal must read as a lost lease, not escape the renewal loop.
-final class _FaultyRenewStorage implements ZfaTaskStorage {
-  _FaultyRenewStorage(this._inner);
+/// Storage whose lease renewal can be made to throw once or held open until
+/// the test releases it: a backend fault during a renewal must read as a lost
+/// lease, and a refusal released after the work ended must still be seen.
+final class _ControlledRenewStorage implements ZfaTaskStorage {
+  _ControlledRenewStorage(this._inner);
 
   final ZfaTaskStorage _inner;
 
   bool throwOnRenew = false;
+
+  /// A renewal that enters while this is pending waits for it to complete.
+  Completer<void>? holdRenewal;
+
+  /// Completed when a renewal is waiting on [holdRenewal].
+  final Completer<void> renewalEntered = Completer<void>();
+
+  /// Whether the held renewal answers false once [holdRenewal] completes.
+  bool refuseHeldRenewal = false;
 
   @override
   Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
@@ -116,10 +126,16 @@ final class _FaultyRenewStorage implements ZfaTaskStorage {
     required String taskId,
     required String ownerId,
     required int newLeaseExpiresAtMillis,
-  }) {
+  }) async {
     if (throwOnRenew) {
       throwOnRenew = false;
       throw StateError('lease backend unavailable');
+    }
+    final held = holdRenewal;
+    if (held != null) {
+      if (!renewalEntered.isCompleted) renewalEntered.complete();
+      await held.future;
+      if (refuseHeldRenewal) return false;
     }
     return _inner.renewLease(
       taskId: taskId,
@@ -179,6 +195,10 @@ void main() {
   group('the phase renewal cadence', () {
     test('defaults to half the lease, clamped to a floor', () {
       expect(
+        ZfaTaskRunner.minLeaseRenewalInterval,
+        const Duration(milliseconds: 10),
+      );
+      expect(
         ZfaTaskRunner.phaseLeaseRenewalInterval(const Duration(seconds: 30)),
         const Duration(seconds: 15),
       );
@@ -186,12 +206,12 @@ void main() {
         ZfaTaskRunner.phaseLeaseRenewalInterval(
           const Duration(milliseconds: 4),
         ),
-        const Duration(milliseconds: 10),
+        ZfaTaskRunner.minLeaseRenewalInterval,
         reason: 'a lease shorter than the floor must not become a busy timer',
       );
       expect(
         ZfaTaskRunner.phaseLeaseRenewalInterval(Duration.zero),
-        const Duration(milliseconds: 10),
+        ZfaTaskRunner.minLeaseRenewalInterval,
       );
     });
   });
@@ -294,6 +314,39 @@ void main() {
       );
     });
 
+    test('an explicit interval is clamped to the busy-timer floor', () async {
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+        leaseDuration: const Duration(milliseconds: 100),
+      );
+
+      final run = await _runCapturingTimers(
+        runner,
+        _task(
+          execute: (runtime) => runtime.withLeaseRenewal<int>(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 60));
+            return Result<int, AppFailure>.ok(1);
+          }, interval: Duration.zero),
+        ),
+        ZfaContext.root(clock: ZfaVirtualClock(6000)),
+      );
+
+      expect(run.result.valueOrNull, 1);
+      expect(
+        run.timers.where(
+          (captured) =>
+              captured.duration < ZfaTaskRunner.minLeaseRenewalInterval,
+        ),
+        isEmpty,
+        reason: 'a zero explicit interval must not spin zero-delay timers',
+      );
+      _expectNoRenewalTimerLeft(
+        run.timers,
+        ZfaTaskRunner.minLeaseRenewalInterval,
+      );
+    });
+
     test(
       'a refused renewal returns the typed lease-superseded failure',
       () async {
@@ -320,11 +373,14 @@ void main() {
               await Future<void>.delayed(const Duration(milliseconds: 160));
               return Result<int, AppFailure>.ok(7);
             });
-            return Result<int, AppFailure>.ok(0);
+            return observed!;
           },
         );
 
-        await runner.runOrResume(task, ZfaContext.root(clock: clock));
+        final outcome = await runner.runOrResume(
+          task,
+          ZfaContext.root(clock: clock),
+        );
 
         expect(observed, isNotNull);
         expect(observed!.isErr, isTrue);
@@ -332,11 +388,13 @@ void main() {
         expect(observed!.errorOrNull!.code, 'task_lease_superseded');
         expect(observed!.errorOrNull!.message, contains('no longer leased'));
         expect(observed!.errorOrNull!.message, contains(_owner));
+        expect(outcome.isErr, isTrue);
+        expect(outcome.errorOrNull!.code, 'task_lease_superseded');
       },
     );
 
     test('a throwing renewal is a lost lease, not an escaping error', () async {
-      final storage = _FaultyRenewStorage(InMemoryTaskStorage());
+      final storage = _ControlledRenewStorage(InMemoryTaskStorage());
       final clock = ZfaVirtualClock(4000);
       final runner = ZfaTaskRunner(
         storage: storage,
@@ -365,6 +423,58 @@ void main() {
       expect(observed!.errorOrNull!.code, 'task_lease_superseded');
       expect(outcome.isErr, isTrue);
     });
+
+    test(
+      'a refusal that lands after the work finishes cannot commit',
+      () async {
+        final storage = _ControlledRenewStorage(InMemoryTaskStorage());
+        final clock = ZfaVirtualClock(6000);
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          ownerId: _owner,
+          leaseDuration: const Duration(milliseconds: 100),
+        );
+        storage.refuseHeldRenewal = true;
+        final workFinished = Completer<void>();
+        late String taskId;
+
+        final task = _task(
+          execute: (runtime) async {
+            taskId = runtime.taskId;
+            return runtime.withLeaseRenewal<int>(() async {
+              // Held from inside the work: the runner's own pre-phase
+              // renewal must not wait on the gate.
+              storage.holdRenewal = Completer<void>();
+              // Returns while the first renewal is still awaiting storage:
+              // its refusal resolves only after the work is over.
+              await storage.renewalEntered.future;
+              workFinished.complete();
+              return Result<int, AppFailure>.ok(42);
+            });
+          },
+        );
+
+        final run = runner.runOrResume(task, ZfaContext.root(clock: clock));
+        await workFinished.future;
+        // Let the helper's post-work path run before the refusal resolves:
+        // without awaiting the in-flight renewal it returns the work's Ok
+        // here, and the runner commits the checkpoint.
+        await Future<void>.delayed(Duration.zero);
+        storage.holdRenewal!.complete();
+
+        final outcome = await run;
+        expect(outcome.isErr, isTrue);
+        expect(outcome.errorOrNull!.code, 'task_lease_superseded');
+        final committed = (await storage.loadCheckpoints(taskId)).where(
+          (checkpoint) => checkpoint.status == ZfaCheckpointStatus.committed,
+        );
+        expect(committed, isEmpty);
+        expect(
+          (await storage.loadTask(taskId))!.status,
+          isNot(ZfaTaskStatus.completed),
+        );
+      },
+    );
   });
 
   group('no renewal timer outlives the work', () {

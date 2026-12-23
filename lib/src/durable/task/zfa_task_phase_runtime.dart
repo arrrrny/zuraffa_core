@@ -59,9 +59,11 @@ abstract interface class ZfaPhaseRuntime {
   ///
   /// The cadence is [interval], defaulting to
   /// [ZfaTaskRunner.phaseLeaseRenewalInterval]: half the lease, so a renewal
-  /// lands well inside every window. The renewal timer is cancelled on every
-  /// ending — [work] completing, throwing or answering an error, and the
-  /// context being cancelled (which [work] observes and unwinds on).
+  /// lands well inside every window. An explicit [interval] is clamped to
+  /// [ZfaTaskRunner.minLeaseRenewalInterval], so a degenerate cadence cannot
+  /// become a busy timer. The renewal timer is cancelled on every ending —
+  /// [work] completing, throwing or answering an error, and the context being
+  /// cancelled (which [work] observes and unwinds on).
   ///
   /// A renewal that is refused or throws means the lease is already lost
   /// (another owner holds the task): the answer is then the typed
@@ -160,27 +162,31 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
       interval: ZfaTaskRunner.childLeaseRenewalInterval(leaseDuration),
       renewLease: renewLease,
     )..start();
+    late final Result<O, AppFailure> childResult;
     try {
-      final childResult = await runner.runOrResume(child, context);
-      if (renewal.leaseLost) {
-        return Result<O, AppFailure>.err(
-          runner._leaseSuperseded(taskId, context),
-        );
-      }
-      if (childResult.isErr) {
-        // The child answered a retryable failure and parked itself: remember
-        // the wait so the loop suspends this task instead of failing it.
-        final settledChild = await runner.storage.loadTask(expectedId);
-        if (settledChild != null &&
-            settledChild.status == ZfaTaskStatus.waiting) {
-          _parkedChildDueMillis =
-              settledChild.nextAttemptAtMillis ?? context.clock.nowMillis;
-        }
-      }
-      return childResult;
+      childResult = await runner.runOrResume(child, context);
     } finally {
-      renewal.stop();
+      // Awaited: a renewal already in flight can still refuse after the
+      // child finished, and that refusal must be seen before the answer is
+      // read as recordable.
+      await renewal.stop();
     }
+    if (renewal.leaseLost) {
+      return Result<O, AppFailure>.err(
+        runner._leaseSuperseded(taskId, context),
+      );
+    }
+    if (childResult.isErr) {
+      // The child answered a retryable failure and parked itself: remember
+      // the wait so the loop suspends this task instead of failing it.
+      final settledChild = await runner.storage.loadTask(expectedId);
+      if (settledChild != null &&
+          settledChild.status == ZfaTaskStatus.waiting) {
+        _parkedChildDueMillis =
+            settledChild.nextAttemptAtMillis ?? context.clock.nowMillis;
+      }
+    }
+    return childResult;
   }
 
   @override
@@ -188,22 +194,30 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     Future<Result<R, AppFailure>> Function() work, {
     Duration? interval,
   }) async {
+    final requested =
+        interval ?? ZfaTaskRunner.phaseLeaseRenewalInterval(leaseDuration);
     final renewal = _LeaseRenewal(
-      interval:
-          interval ?? ZfaTaskRunner.phaseLeaseRenewalInterval(leaseDuration),
+      // An explicit interval gets the same busy-timer floor as the default.
+      interval: requested < ZfaTaskRunner.minLeaseRenewalInterval
+          ? ZfaTaskRunner.minLeaseRenewalInterval
+          : requested,
       renewLease: renewLease,
     )..start();
+    late final Result<R, AppFailure> result;
     try {
-      final result = await work();
-      if (renewal.leaseLost) {
-        return Result<R, AppFailure>.err(
-          runner._leaseSuperseded(taskId, context),
-        );
-      }
-      return result;
+      result = await work();
     } finally {
-      renewal.stop();
+      // Awaited: a renewal already in flight can still refuse after the
+      // work finished, and that refusal must be seen before the result is
+      // read as recordable.
+      await renewal.stop();
     }
+    if (renewal.leaseLost) {
+      return Result<R, AppFailure>.err(
+        runner._leaseSuperseded(taskId, context),
+      );
+    }
+    return result;
   }
 
   /// The report of a child parked until [dueMillis], with the wait recorded
@@ -259,13 +273,14 @@ final class _LeaseRenewal {
   final Duration interval;
   final Future<bool> Function() renewLease;
   final Completer<void> _stop = Completer<void>();
+  late final Future<void> _done;
   Timer? _timer;
 
   /// Whether a renewal was refused or threw: the lease is no longer ours.
   bool leaseLost = false;
 
   void start() {
-    unawaited(_run());
+    _done = _run();
   }
 
   Future<void> _run() async {
@@ -287,8 +302,11 @@ final class _LeaseRenewal {
     }
   }
 
-  void stop() {
+  Future<void> stop() async {
     if (!_stop.isCompleted) _stop.complete();
     _timer?.cancel();
+    // Waits out a renewal already in flight: it can still refuse or throw
+    // after the work ended, and [leaseLost] is only final once it settles.
+    await _done;
   }
 }

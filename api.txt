@@ -3514,6 +3514,7 @@ package:zuraffa_core/zuraffa_core.dart:
     maxDelay (getter: Duration?)
     delayFor (method: Duration Function({required int attempt, required String taskId}))
   ZfaTaskRunner (class extends Object, final):
+    minLeaseRenewalInterval (static const getter: Duration = Duration(milliseconds: 10), visible for testing)
     childLeaseRenewalInterval (static method: Duration Function(Duration), visible for testing)
     phaseLeaseRenewalInterval (static method: Duration Function(Duration), visible for testing)
     new (constructor: ZfaTaskRunner Function({ZfaConnectivityService? connectivity, Duration leaseDuration = Duration(seconds: 30), int maxPausedFlushes = 1024, required String ownerId, ZfaTaskRegistry? registry, ZfaTaskRetryPolicy retryPolicy = ZfaTaskRetryPolicy.noRetry(), required ZfaTaskStorage storage, TelemetryInstrumentation? telemetry}))
