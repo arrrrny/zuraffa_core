@@ -39,6 +39,24 @@ void main() {
       );
       expect(a.identity, same(explicitEmpty.identity));
     });
+
+    test('declares phaseWrapper as an optional const argument', () {
+      const task = ZfaDurableTask(
+        name: 'ScrapePage',
+        version: 4,
+        identity: <Symbol>[#target, #refreshKey],
+        phaseWrapper: 'trackPhase',
+      );
+      expect(task.phaseWrapper, 'trackPhase');
+
+      // Omitting phaseWrapper keeps the previous declaration shape unchanged.
+      const unwrapped = ZfaDurableTask(name: 'RefreshListings', version: 1);
+      expect(unwrapped.phaseWrapper, isNull);
+
+      // The annotation call shape the zuraffa_codegen #1763 emitter accepts
+      // compiles as an actual annotation on a declaration.
+      expect(_ScrapePageDurableTask, isNotNull);
+    });
   });
 
   group('ZfaPhase', () {
@@ -99,3 +117,11 @@ void main() {
     });
   });
 }
+
+@ZfaDurableTask(
+  name: 'ScrapePage',
+  version: 4,
+  identity: <Symbol>[#target, #refreshKey],
+  phaseWrapper: 'trackPhase',
+)
+final class _ScrapePageDurableTask {}
