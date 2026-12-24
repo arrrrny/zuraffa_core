@@ -1,3 +1,7 @@
+## 8.0.0-dev.65
+
+### Change
+- dev.65 train: release zuraffa_core 8.0.0-dev.65 (lockstep with the #1709 ZfaFlutterXrayDriver + HydrateFacet emitters in zuraffa_codegen 8.0.0-dev.65).
 ## 8.0.0-dev.63
 
 ### Change
