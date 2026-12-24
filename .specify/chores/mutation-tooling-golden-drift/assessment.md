@@ -42,7 +42,7 @@ apply: no generated files are touched, and analyze/format/test must be clean.
   ^2.0.4`
 - `test/release/fast_pr_ci_test.dart:471` — expects `zuraffa_mutation_gate:
   ^0.18.6`
-- `pubspec.yaml:25,22` — the actual constraints (`^2.0.5`, `^0.18.7`), the
+- `pubspec.yaml:25,17` — the actual constraints (`^2.0.5`, `^0.18.7`), the
   source of truth the golden must match
 
 ## Proposed Approach
