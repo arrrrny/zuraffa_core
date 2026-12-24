@@ -35,11 +35,17 @@ final class ZfaDurableTask {
   /// runner registration's default.
   final ZfaTaskRetryPolicy? retryPolicy;
 
+  /// The public generic function the `zuraffa_codegen` DDA emitter wraps each
+  /// phase `execute` closure in (`zuraffa_codegen#1763`), or `null` for no
+  /// wrapper.
+  final String? phaseWrapper;
+
   /// A durable-task declaration named [name] at [version].
   const ZfaDurableTask({
     required this.name,
     required this.version,
     this.identity = const <Symbol>[],
     this.retryPolicy,
+    this.phaseWrapper,
   });
 }
