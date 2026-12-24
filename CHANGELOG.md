@@ -127,6 +127,13 @@
 ### Change
 - Sync release 8.0.0-dev.44: the kernel line the four Layer packages share.
 
+## [8.0.0-dev.64] - 2026-12-24
+
+### Changed
+
+- Align the kernel package with the 8.0.0-dev.64 framework line; runtime
+  source is unchanged.
+
 ## [8.0.0-dev.41] - 2026-12-16
 
 ### Added
