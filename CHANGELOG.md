@@ -1,3 +1,8 @@
+## 8.0.0-dev.66
+
+### Added
+- `@ZfaDurableTask` declares the optional `phaseWrapper` argument: the public generic function the DDA emitter wraps each phase `execute` closure in (#531).
+
 ## 8.0.0-dev.65
 
 ### Change
