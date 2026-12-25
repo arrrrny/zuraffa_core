@@ -475,4 +475,62 @@ exit 0
       isFalse,
     );
   });
+
+  test(
+    'the standardized zuraffa_ci dart gate is wired alongside every repo gate',
+    () {
+      final workflow = active(read('.github/workflows/ci.yaml'));
+      final gate = job(workflow, 'dart_gate');
+      expect(
+        gate,
+        contains(
+          'uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@'
+          'b104cb46db9ba942a1c5b1728276f7532f0b2d0f',
+        ),
+      );
+      expect(gate, contains('manifest-profile: kernel'));
+      expect(gate, contains('test-concurrency: 2'));
+      expect(read('pubspec.yaml'), contains('zuraffa_ci: ^1.5.7'));
+
+      // The reusable gate rides beside the repo-specific gates, never instead.
+      for (final id in <String>[
+        'invariants',
+        'coverage',
+        'proof_chain',
+        'mutation_pr',
+        'mutation_scope',
+        'mutation_shard_plan',
+        'mutation_gate_shards',
+        'mutation_gate',
+        'example',
+        'format',
+        'analyze',
+        'api',
+        'golden',
+      ]) {
+        expect(
+          RegExp('^  $id:\\s*\$', multiLine: true).hasMatch(workflow),
+          isTrue,
+          reason: 'repo-specific gate $id must remain in ci.yaml',
+        );
+      }
+    },
+  );
+
+  test(
+    'proof-chain stays explicit: skipped by default, run by its own job',
+    () {
+      final config = active(read('dart_test.yaml'));
+      expect(config, contains('proof-chain:'));
+      expect(config, contains('skip:'));
+      final proof = job(
+        active(read('.github/workflows/ci.yaml')),
+        'proof_chain',
+      );
+      expect(
+        proof,
+        contains('dart test -j 2 test --tags proof-chain --run-skipped'),
+      );
+    },
+  );
 }

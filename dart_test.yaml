@@ -1,0 +1,9 @@
+# The `proof-chain` test runs `zfa proof check`, so it needs the `zfa` CLI.
+# Only the dedicated `proof_chain` job installs the pinned CLI; the default
+# suite (and the reusable dart gate's bare `dart test -j 2`) does not have it.
+# Skip the tag by default so the default suite is green everywhere, and keep
+# the gate fail-closed: `proof_chain` opts back in with `--run-skipped`, and
+# the test itself fails when `zfa` is missing.
+tags:
+  proof-chain:
+    skip: "runs in the proof_chain job with the pinned zfa CLI (--run-skipped)"
