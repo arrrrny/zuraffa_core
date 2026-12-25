@@ -2135,6 +2135,7 @@ package:zuraffa_core/zuraffa_core.dart:
   ZfaEffect (class extends _Owned with _Node, final):
     new (constructor: ZfaEffect Function(Object, void Function()))
     isDisposed (getter: bool)
+    isQueued (getter: bool, visible for testing)
     dispose (method: void Function())
   ZfaFailureClassifier (class<F extends Object> extends Object, abstract, interface):
     classify (method: F? Function(Object, StackTrace?))
