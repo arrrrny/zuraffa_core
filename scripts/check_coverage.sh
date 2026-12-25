@@ -13,6 +13,7 @@ LCOV="coverage/lcov.info"
 EXTRA=()
 EXCLUDE_TAGS=(proof-chain)
 HAVE_BATCH=0
+FLOOR_FILE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --min)
@@ -29,6 +30,14 @@ while [ $# -gt 0 ]; do
             ;;
         --lcov=*)
             LCOV="${1#*=}"
+            shift
+            ;;
+        --floor-file)
+            FLOOR_FILE="$2"
+            shift 2
+            ;;
+        --floor-file=*)
+            FLOOR_FILE="${1#*=}"
             shift
             ;;
         --exclude-tags)
@@ -50,7 +59,7 @@ while [ $# -gt 0 ]; do
             fi
             ;;
         -h|--help)
-            echo "usage: check_coverage.sh [--min percent] [--lcov path] [zci coverage options]"
+            echo "usage: check_coverage.sh [--min percent] [--floor-file path] [--lcov path] [zci coverage options]"
             exit 0
             ;;
         *)
@@ -59,6 +68,22 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+if [ -n "$FLOOR_FILE" ]; then
+    if [ ! -f "$FLOOR_FILE" ]; then
+        echo "check_coverage: floor file not found: $FLOOR_FILE" >&2
+        exit 2
+    fi
+    FLOOR_VALUE="$(awk '{ line = $0; sub(/#.*/, "", line); gsub(/^[[:space:]]+/, "", line); gsub(/[[:space:]]+$/, "", line); if (line != "") { print line; exit } }' "$FLOOR_FILE")"
+    if ! printf '%s' "$FLOOR_VALUE" | grep -Eq '^[0-9]+$'; then
+        echo "check_coverage: invalid coverage floor in $FLOOR_FILE: '${FLOOR_VALUE}' (expected a non-negative integer percent)" >&2
+        exit 2
+    fi
+    FLOOR_VALUE="$((10#$FLOOR_VALUE))"
+    if [ "$FLOOR_VALUE" -gt "$MIN" ]; then
+        MIN="$FLOOR_VALUE"
+    fi
+fi
 
 ARGS=(coverage --min "$MIN" --lcov "$LCOV")
 for tag in "${EXCLUDE_TAGS[@]}"; do
