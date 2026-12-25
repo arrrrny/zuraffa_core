@@ -1,3 +1,8 @@
+## 8.0.0-dev.67
+
+### Change
+- Release 8.0.0-dev.67 - @ZfaPhase/@ZfaDurableTask codec seams (#536), app_failure/signals/durable cleanups (#546/#547), zuraffa_mutation_gate bump (#554), analyze-gate fix (#555)
+
 ## 8.0.0-dev.66
 
 ### Added
