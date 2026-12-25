@@ -40,7 +40,8 @@ lib/src/durable/sync/zfa_outbox_storage.dart 25
 lib/src/durable/sync/zfa_sync_conflict.dart 2
 lib/src/durable/sync/zfa_sync_drain.dart 40
 lib/src/durable/sync/zfa_sync_drain_policy.dart 24
-lib/src/durable/sync/zfa_sync_outbox.dart 35
+lib/src/durable/sync/zfa_sync_outbox.dart 3
+lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 41
 lib/src/durable/sync/zfa_sync_transport.dart 0
 lib/src/durable/sync/zfa_sync_worker.dart 35
 lib/src/durable/task/zfa_durable_use_case.dart 2
@@ -684,29 +685,35 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 126 3
 # mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 132 1
 # mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 136 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 130 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 210 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 228 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 230 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 232 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 240 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 275 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 339 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 426 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 429 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 437 10
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 441 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 446 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 447 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 454 2
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 486 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 488 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 495 2
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 527 2
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 528 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 626 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 627 1
-# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 628 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 110 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 111 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 112 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 57 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 71 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 72 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 145 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 163 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 165 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 167 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 175 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 210 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 274 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 361 2
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 362 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 363 2
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 366 2
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 375 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 378 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 386 10
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 390 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 395 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 396 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 403 2
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 435 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 437 1
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 444 2
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 476 2
+# mutant-line lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 477 1
 # mutant-line lib/src/durable/sync/zfa_sync_worker.dart 82 1
 # mutant-line lib/src/durable/sync/zfa_sync_worker.dart 86 2
 # mutant-line lib/src/durable/sync/zfa_sync_worker.dart 90 3
@@ -2859,29 +2866,35 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 126 126
 # mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 132 132
 # mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 136 136
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 130 131
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 210 210
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 228 228
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 230 238
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 232 232
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 240 275
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 275 275
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 339 398
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 426 426
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 429 429
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 437 437
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 441 441
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 446 446
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 447 449
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 454 454
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 486 486
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 488 489
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 495 497
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 527 528
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 528 528
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 626 626
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 627 627
-# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 628 630
+# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 110 110
+# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 111 111
+# mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 112 114
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 57 58
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 71 72
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 72 72
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 145 145
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 163 163
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 165 173
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 167 167
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 175 210
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 210 210
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 274 333
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 361 361
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 362 362
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 363 363
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 366 366
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 375 375
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 378 378
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 386 386
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 390 390
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 395 395
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 396 398
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 403 403
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 435 435
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 437 438
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 444 446
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 476 477
+# mutant-span lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 477 477
 # mutant-span lib/src/durable/sync/zfa_sync_worker.dart 82 82
 # mutant-span lib/src/durable/sync/zfa_sync_worker.dart 86 86
 # mutant-span lib/src/durable/sync/zfa_sync_worker.dart 90 166
