@@ -103,6 +103,45 @@ void main() {
       expect(runs, 1, reason: 'the pending run left with the release');
     });
 
+    test('disposing a queued effect before the drain leaves it unable to run', () {
+      final owner = Object();
+      final source = ZfaSignal<int>(owner, 0);
+      var runs = 0;
+      final effect = ZfaEffect(owner, () {
+        source.value;
+        runs++;
+      });
+      expect(runs, 1);
+
+      zfaBatch(() {
+        source.value = 2; // queue the effect
+        effect.dispose(); // release it while queued
+        expect(
+          effect.isQueued,
+          isFalse,
+          reason: 'dispose must drop the queued effect before the drain',
+        );
+        source.value = 3; // further writes must not resurrect the disposed effect
+      });
+      expect(runs, 1, reason: 'a disposed effect must not run from a queued write');
+
+      // A later batch on an unrelated signal must still drain cleanly and the
+      // disposed effect must not reappear.
+      final other = ZfaSignal<int>(owner, 0);
+      var otherRuns = 0;
+      ZfaEffect(owner, () {
+        other.value;
+        otherRuns++;
+      });
+      expect(otherRuns, 1);
+      zfaBatch(() {
+        other.value = 1;
+        source.value = 4;
+      });
+      expect(otherRuns, 2, reason: 'an unrelated effect still runs after the drain');
+      expect(runs, 1, reason: 'the disposed effect never re-runs');
+    });
+
     test('isOwnerAlive is true while the owner is reachable', () {
       final owner = Object();
       final e = ZfaEffect(owner, () {});
