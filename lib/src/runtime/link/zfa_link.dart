@@ -60,8 +60,8 @@ abstract interface class ZfaLink<T> {
 /// [backpressure], when given, bounds the patches held for a consumer that
 /// cannot keep up ([StreamBackpressurePolicy]); without one the incoming
 /// stream buffers without bound while the consumer is paused.
-abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
-  _ZfaLinkBase(this._decoder, {this._backpressure}) {
+abstract class ZfaLinkBase<T> implements ZfaLink<T> {
+  ZfaLinkBase(this._decoder, {this._backpressure}) {
     _controller = StreamController<ZorphyPatch<T>>(
       // Reuse a gate that is still pending: replacing it orphans a send
       // parked on the old completer, because only the current one is
@@ -181,7 +181,7 @@ abstract class _ZfaLinkBase<T> implements ZfaLink<T> {
 
 /// An in-memory [ZfaLink] that loops every sent frame back on its own
 /// [patches] stream — the same-isolate transport.
-final class InMemoryZfaLink<T> extends _ZfaLinkBase<T> {
+final class InMemoryZfaLink<T> extends ZfaLinkBase<T> {
   /// Creates a loopback link that decodes incoming frames through [decoder],
   /// bounding their delivery with [backpressure] when given.
   InMemoryZfaLink(super.decoder, {super.backpressure});
@@ -194,7 +194,7 @@ final class InMemoryZfaLink<T> extends _ZfaLinkBase<T> {
 }
 
 /// An [ZfaLink] over a pair of isolate ports (ZFC-011).
-final class IsolateZfaLink<T> extends _ZfaLinkBase<T> {
+final class IsolateZfaLink<T> extends ZfaLinkBase<T> {
   /// Creates a link that sends on [_outgoing] and receives on [incoming],
   /// decoding frames through [decoder], bounding their delivery with
   /// [backpressure] when given.
@@ -219,7 +219,7 @@ final class IsolateZfaLink<T> extends _ZfaLinkBase<T> {
 }
 
 /// A [ZfaLink] over a `dart:io` socket — the cross-process transport (ZFC-011).
-final class SocketZfaLink<T> extends _ZfaLinkBase<T> {
+final class SocketZfaLink<T> extends ZfaLinkBase<T> {
   /// Creates a link over [socket], decoding frames through [decoder].
   ///
   /// Frames are newline-delimited JSON: each sent patch is one JSON line, and

@@ -307,6 +307,18 @@ void main() {
 
       expect(runtimeSymbols, <String>{
         r'$AppFailure',
+        // #546: generated companions and the shared signal/link bases are now
+        // exported (plain `dart run api_summary --check` must be green).
+        'ZfaPoolStatsCopyWith',
+        'ZfaPoolStatsLenses',
+        'ZfaPrincipalCopyWith',
+        'ZfaPrincipalLenses',
+        'ZfaRouteStateCopyWith',
+        'ZfaRouteStateLenses',
+        'ZfaOwned',
+        'ZfaNode',
+        'ZfaDependency',
+        'ZfaLinkBase',
         r'$AsyncSlice',
         r'$AsyncSliceFailed',
         r'$AsyncSliceIdle',
@@ -755,6 +767,19 @@ void main() {
       expect(durableSymbols, <String>{
         // The background scheduler contract (zuraffa_core#412).
         r'$ZfaBackgroundSchedule',
+        // #546: generated companions and the journal durability enum are now
+        // exported (plain `dart run api_summary --check` must be green).
+        'ZfaIdempotencyRecordCopyWith',
+        'ZfaIdempotencyRecordLenses',
+        'ZfaOutboxEntryCopyWith',
+        'ZfaOutboxEntryLenses',
+        'ZfaTaskCheckpointCopyWith',
+        'ZfaTaskCheckpointLenses',
+        'ZfaTaskRecordCopyWith',
+        'ZfaTaskRecordLenses',
+        'ZfaWalRecordCopyWith',
+        'ZfaWalRecordLenses',
+        'ZfaJournalStorageDurability',
         'ZfaBackgroundBackoffPolicy',
         'ZfaBackgroundCheckpointLedger',
         'ZfaBackgroundRunOutcome',
