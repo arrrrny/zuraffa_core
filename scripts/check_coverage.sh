@@ -10,6 +10,7 @@ export ZURAFFA_CI_VERSION
 
 MIN=100
 LCOV="coverage/lcov.info"
+FLOOR_FILE=""
 EXTRA=()
 EXCLUDE_TAGS=(proof-chain)
 HAVE_BATCH=0
@@ -31,6 +32,14 @@ while [ $# -gt 0 ]; do
             LCOV="${1#*=}"
             shift
             ;;
+        --floor-file)
+            FLOOR_FILE="$2"
+            shift 2
+            ;;
+        --floor-file=*)
+            FLOOR_FILE="${1#*=}"
+            shift
+            ;;
         --exclude-tags)
             [ "$2" = proof-chain ] || EXCLUDE_TAGS+=("$2")
             shift 2
@@ -50,7 +59,7 @@ while [ $# -gt 0 ]; do
             fi
             ;;
         -h|--help)
-            echo "usage: check_coverage.sh [--min percent] [--lcov path] [zci coverage options]"
+            echo "usage: check_coverage.sh [--min percent] [--floor-file path] [--lcov path] [zci coverage options]"
             exit 0
             ;;
         *)
@@ -60,7 +69,32 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-ARGS=(coverage --min "$MIN" --lcov "$LCOV")
+# Effective line-coverage floor = max(--min, floor-file). The floor file can
+# only RAISE the bar, never lower --min (forklift#535). A missing or malformed
+# floor file is a usage error (exit 2) — fail closed rather than guess.
+EFFECTIVE_MIN="$MIN"
+if [ -n "$FLOOR_FILE" ]; then
+    if [ ! -r "$FLOOR_FILE" ]; then
+        echo "check_coverage: floor file not readable: $FLOOR_FILE" >&2
+        exit 2
+    fi
+    FLOOR="$(tr -d '[:space:]' < "$FLOOR_FILE")"
+    case "$FLOOR" in
+        ''|*[!0-9]*)
+            echo "check_coverage: floor file must contain a non-negative integer (0-100), got: '$FLOOR'" >&2
+            exit 2
+            ;;
+    esac
+    if [ "$FLOOR" -gt 100 ]; then
+        echo "check_coverage: floor file value $FLOOR is above 100" >&2
+        exit 2
+    fi
+    if [ "$FLOOR" -gt "$EFFECTIVE_MIN" ]; then
+        EFFECTIVE_MIN="$FLOOR"
+    fi
+fi
+
+ARGS=(coverage --min "$EFFECTIVE_MIN" --lcov "$LCOV")
 for tag in "${EXCLUDE_TAGS[@]}"; do
     ARGS+=(--exclude-tags "$tag")
 done

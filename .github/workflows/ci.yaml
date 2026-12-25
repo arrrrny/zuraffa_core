@@ -57,7 +57,7 @@ jobs:
       - name: Install dependencies
         run: dart pub get
       - name: 100% coverage and non-proof unit gate
-        run: bash scripts/check_coverage.sh --min 100 --lcov coverage/lcov.info --exclude-tags proof-chain
+        run: bash scripts/check_coverage.sh --min 100 --floor-file coverage-floor.txt --lcov coverage/lcov.info --exclude-tags proof-chain
       - name: Upload PR coverage evidence
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
