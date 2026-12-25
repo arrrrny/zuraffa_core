@@ -8,7 +8,7 @@ environment:
 dependencies:
   zuraffa_core:
     path: ../
-  zorphy_annotation: ^3.0.3
+  zorphy_annotation: ^3.11.2
 
 dev_dependencies:
   zorphy: ^3.0.3

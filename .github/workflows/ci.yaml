@@ -30,6 +30,19 @@ permissions:
   contents: read
 
 jobs:
+  # The fleet's standardized dart gate (reusable-dart.yml): analyze
+  # (--fatal-infos), format, manifest-check (kernel profile), then the full
+  # suite at the shared-host concurrency cap. Pinned to the zuraffa_ci v1.5.7
+  # commit (`zuraffa_ci: ^1.5.7` in dev_dependencies) so an engine release
+  # cannot change this repository's gate unnoticed. Every repo-specific gate
+  # below stays alongside it.
+  dart_gate:
+    name: dart_gate (reusable-dart)
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f # v1.5.7
+    with:
+      test-concurrency: 2
+      manifest-profile: kernel
+
   # ZFC-017 static gate: the hand-written kernel must stay a zero-tool-time
   # runtime — no Flutter/analyzer/code_builder imports and no `*Impl`
   # identifiers (tool/check_invariants.dart). Fails closed on any violation.
@@ -85,7 +98,7 @@ jobs:
         # budget and still fails on a real error.
         run: bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.56
       - name: Run the untrimmed proof chain
-        run: dart test -j 2 test --tags proof-chain
+        run: dart test -j 2 test --tags proof-chain --run-skipped
 
   mutation_pr:
     if: github.event_name == 'pull_request'
