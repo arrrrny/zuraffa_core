@@ -61,12 +61,7 @@ void _registerTaskAttemptTests<B>({
 
       harness.expectEqual(
         (await storage.listDueTasks(300)).map((task) => task.taskId).toList(),
-        <String>[
-          'Due:soon',
-          'Due:early-a',
-          'Due:early-b',
-          'Due:late',
-        ],
+        <String>['Due:soon', 'Due:early-a', 'Due:early-b', 'Due:late'],
         reason:
             'exactly the waiting tasks due by the cutoff, oldest due first, '
             'ties by taskId',
