@@ -25,7 +25,7 @@ import 'package:meta/meta.dart';
 /// state weakly-keyed by the owner, so the state (and its nodes) is reclaimed
 /// the moment the owner is collected.
 final class _OwnerState {
-  final List<_Owned> _nodes = <_Owned>[];
+  final List<ZfaOwned> _nodes = <ZfaOwned>[];
 }
 
 /// Weak-keyed owner -> state registry. A global [Expando] never strongly holds
@@ -37,8 +37,8 @@ _OwnerState _stateFor(Object owner) => _ownerStates[owner] ??= _OwnerState();
 
 /// Base for every owner-scoped node: it keeps a weak back-reference to its owner
 /// and registers itself with the owner's state.
-abstract class _Owned {
-  _Owned(Object owner)
+abstract class ZfaOwned {
+  ZfaOwned(Object owner)
     : _ownerRef = WeakReference<Object>(owner),
       _ownerState = _stateFor(owner) {
     _ownerState._nodes.add(this);
@@ -59,20 +59,20 @@ abstract class _Owned {
 /// it. Both [ZfaSignal] and [ZfaComputed] are dependencies.
 ///
 /// A `Set`, not a `List`, so subscribing twice is impossible by construction
-/// rather than by a guard. The bookkeeping in [_Node._addDependency] is two
+/// rather than by a guard. The bookkeeping in [ZfaNode._addDependency] is two
 /// statements, and a mutant that drops the first — the sweep's
 /// `_dependencies.add(dependency)` deletion — leaves every read re-subscribing
 /// the node. With a `List` that grew this set without bound and the shard
 /// graded an unkillable *hang*; with a `Set` such a slip can only leave a stale
 /// subscription, which a recompute-count assertion observes. Insertion order is
 /// preserved, so notification order is unchanged.
-mixin _Dependency {
-  final Set<_Node> _subscribers = <_Node>{};
+mixin ZfaDependency {
+  final Set<ZfaNode> _subscribers = <ZfaNode>{};
 }
 
 /// A node that tracks the dependencies it reads and is scheduled when one of
 /// them changes.
-mixin _Node {
+mixin ZfaNode {
   // A set, not a list: membership is a yes/no question, and `Set.add` answers
   // it in the same call that records the edge. That shape also keeps the
   // bookkeeping mutation-covered: a list's bare `_dependencies.add(...)`
@@ -81,7 +81,7 @@ mixin _Node {
   // the leak only shows up as a quadratic blow-up under a long-running
   // watcher. Folded into the guard, deleting the call is impossible and
   // inverting the guard fails every recompute assertion immediately.
-  final Set<_Dependency> _dependencies = <_Dependency>{};
+  final Set<ZfaDependency> _dependencies = <ZfaDependency>{};
   bool _queued = false;
 
   /// Whether this node is inside [_process] right now.
@@ -112,7 +112,7 @@ mixin _Node {
   /// release.
   bool get _disposed;
 
-  void _addDependency(_Dependency dependency) {
+  void _addDependency(ZfaDependency dependency) {
     if (_disposed) return;
     if (_dependencies.add(dependency)) {
       dependency._subscribers.add(this);
@@ -133,7 +133,7 @@ mixin _Node {
   /// change listener). A schedule raised during this node's own run is
   /// dropped when [writer] is this node — that is the #271 self-write loop —
   /// and recorded as a rerun request otherwise.
-  void _schedule([_Node? writer]) {
+  void _schedule([ZfaNode? writer]) {
     if (_disposed) return;
     if (_queued) return;
     if (_processing) {
@@ -153,7 +153,7 @@ mixin _Node {
 /// a node registry, so they do not keep any node alive once a flush has drained
 /// the queue. A [DoubleLinkedQueue] gives O(1) dequeue, so draining a large
 /// pending set is O(n) rather than O(n^2).
-final DoubleLinkedQueue<_Node> _queue = DoubleLinkedQueue<_Node>();
+final DoubleLinkedQueue<ZfaNode> _queue = DoubleLinkedQueue<ZfaNode>();
 int _batchDepth = 0;
 
 /// Guards re-entry into [_drain]: a node processed by the drain loop can write a
@@ -161,7 +161,7 @@ int _batchDepth = 0;
 /// node in the cascade and grow the stack toward overflow. While a drain is in
 /// flight, [_schedule] only enqueues and the outermost loop picks the node up.
 bool _draining = false;
-_Node? _currentObserver;
+ZfaNode? _currentObserver;
 
 void _drain() {
   if (_draining) return;
@@ -226,7 +226,7 @@ T zfaUntracked<T>(T Function() body) {
 /// Reading [value] inside a [ZfaComputed] or [ZfaEffect] subscribes that node to
 /// this signal; assigning a value that differs from the current one notifies the
 /// subscribers (coalesced inside a [zfaBatch]).
-final class ZfaSignal<T> extends _Owned with _Dependency {
+final class ZfaSignal<T> extends ZfaOwned with ZfaDependency {
   /// A signal owned by [owner], starting at [initial].
   ZfaSignal(super.owner, T initial) : _value = initial;
 
@@ -264,7 +264,7 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
     // write from anywhere else (a change listener, an external caller) is a
     // change it must still observe.
     final writer = _currentObserver;
-    for (final subscriber in List<_Node>.of(_subscribers)) {
+    for (final subscriber in List<ZfaNode>.of(_subscribers)) {
       subscriber._schedule(writer);
     }
   }
@@ -286,7 +286,7 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
     // Reverse-detach: a dependent that read this signal still holds it in its
     // `_dependencies`, so without this a long-lived effect keeps the disposed
     // signal alive.
-    for (final subscriber in List<_Node>.of(_subscribers)) {
+    for (final subscriber in List<ZfaNode>.of(_subscribers)) {
       subscriber._dependencies.remove(this);
     }
     _subscribers.clear();
@@ -300,7 +300,7 @@ final class ZfaSignal<T> extends _Owned with _Dependency {
 /// is returned until a dependency changes, at which point the next read
 /// recomputes. Each recompute re-subscribes to exactly the dependencies read on
 /// that run, so conditional reads switch dependencies correctly.
-final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
+final class ZfaComputed<T> extends ZfaOwned with ZfaNode, ZfaDependency {
   /// A computed owned by [owner] that derives its value from [compute].
   ZfaComputed(super.owner, T Function() compute) : _compute = compute;
 
@@ -343,7 +343,7 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
     // its `_dependencies`, so without this a long-lived effect keeps the
     // disposed computed alive and its next recompute reads `value` and
     // throws.
-    for (final subscriber in List<_Node>.of(_subscribers)) {
+    for (final subscriber in List<ZfaNode>.of(_subscribers)) {
       subscriber._dependencies.remove(this);
     }
     _subscribers.clear();
@@ -360,7 +360,7 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
     // earlier schedule, so re-announcing adds nothing.
     if (_dirty) return;
     _dirty = true;
-    for (final subscriber in List<_Node>.of(_subscribers)) {
+    for (final subscriber in List<ZfaNode>.of(_subscribers)) {
       subscriber._schedule();
     }
   }
@@ -375,7 +375,7 @@ final class ZfaComputed<T> extends _Owned with _Node, _Dependency {
 /// resource (one watch per row of a list) can let each go with its resource
 /// instead of accumulating one live subscription per resource for the owner's
 /// whole lifetime.
-final class ZfaEffect extends _Owned with _Node {
+final class ZfaEffect extends ZfaOwned with ZfaNode {
   /// An effect owned by [owner] that runs [run] now and on every change.
   ZfaEffect(super.owner, void Function() run) : _run = run {
     _schedule();

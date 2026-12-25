@@ -26,7 +26,11 @@ export 'src/runtime/context/zfa_context.dart'
     show ZfaContext, ZfaContextAbortedException;
 export 'src/runtime/context/zfa_market_context.dart';
 export 'src/runtime/context/zfa_principal.dart'
-    show ZfaPrincipal, ZfaPrincipalKind;
+    show
+        ZfaPrincipal,
+        ZfaPrincipalCopyWith,
+        ZfaPrincipalKind,
+        ZfaPrincipalLenses;
 export 'src/runtime/controller/zfa_controller.dart';
 export 'src/runtime/descriptor/zfa_descriptor_key.dart';
 export 'src/runtime/failure/app_failure.dart';
@@ -53,14 +57,19 @@ export 'src/runtime/route/zfa_navigation_port.dart' show ZfaNavigationPort;
 export 'src/runtime/route/zfa_route_guard.dart' show ZfaRouteGuard;
 export 'src/runtime/route/zfa_route_params.dart' show ZfaRouteParams;
 export 'src/runtime/route/zfa_route_state.dart'
-    show ZfaRouteIngress, ZfaRouteState;
+    show
+        ZfaRouteIngress,
+        ZfaRouteState,
+        ZfaRouteStateCopyWith,
+        ZfaRouteStateLenses;
 export 'src/runtime/service/telemetry_instrumentation.dart';
 export 'src/runtime/service/telemetry_record.dart';
 export 'src/runtime/service/zfa_compute_pool.dart';
 export 'src/runtime/service/zfa_service_registry.dart';
 export 'src/runtime/service/zfa_services.dart';
 export 'src/runtime/signals/zfa_signals.dart';
-export 'src/runtime/zfa_pool.dart' show ZfaPool, ZfaPoolStats;
+export 'src/runtime/zfa_pool.dart'
+    show ZfaPool, ZfaPoolStats, ZfaPoolStatsCopyWith, ZfaPoolStatsLenses;
 export 'src/runtime/zfa_task_retry_policy.dart' show ZfaTaskRetryPolicy;
 export 'src/runtime/spec/zfa_layer_spec.dart';
 export 'src/runtime/state/async_slice.dart';

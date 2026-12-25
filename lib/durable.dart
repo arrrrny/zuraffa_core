@@ -19,6 +19,8 @@ export 'src/durable/idempotency/zfa_idempotency_store.dart'
     show
         InMemoryIdempotencyStorage,
         ZfaIdempotencyRecord,
+        ZfaIdempotencyRecordCopyWith,
+        ZfaIdempotencyRecordLenses,
         ZfaIdempotencyStatus,
         ZfaIdempotencyStorage,
         ZfaIdempotencyStore,
@@ -59,6 +61,8 @@ export 'src/durable/sync/zfa_sync_outbox.dart'
         ZfaOutboxCodec,
         ZfaOutboxDrain,
         ZfaOutboxEntry,
+        ZfaOutboxEntryCopyWith,
+        ZfaOutboxEntryLenses,
         ZfaOutboxStorage,
         ZfaSyncConflict,
         ZfaSyncOutbox,
@@ -76,7 +80,11 @@ export 'src/durable/task/zfa_task_checkpoint.dart'
     show
         ZfaCheckpointStatus,
         ZfaTaskCheckpoint,
+        ZfaTaskCheckpointCopyWith,
+        ZfaTaskCheckpointLenses,
         ZfaTaskRecord,
+        ZfaTaskRecordCopyWith,
+        ZfaTaskRecordLenses,
         ZfaTaskStatus,
         zfaDecodeTaskRecord;
 export 'src/durable/task/zfa_task_runner.dart'
@@ -98,7 +106,10 @@ export 'src/durable/wal/zfa_wal_journal.dart'
         ZfaIntentRegistry,
         ZfaJournalStorage,
         ZfaJournalStorageProfiles,
+        ZfaJournalStorageDurability,
         ZfaWalJournal,
         ZfaWalRecord,
+        ZfaWalRecordCopyWith,
+        ZfaWalRecordLenses,
         ZfaWalRecordKey,
         ZfaWalStatus;
