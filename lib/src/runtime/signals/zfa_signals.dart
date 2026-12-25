@@ -18,6 +18,8 @@ library;
 
 import 'dart:collection';
 
+import 'package:meta/meta.dart';
+
 /// Per-owner bookkeeping. The list strongly holds the nodes an owner created so
 /// they live exactly as long as the owner does; the owning [Expando] holds this
 /// state weakly-keyed by the owner, so the state (and its nodes) is reclaimed
@@ -385,6 +387,14 @@ final class ZfaEffect extends _Owned with _Node {
 
   /// Whether [dispose] has released this effect.
   bool get isDisposed => _disposed;
+
+  /// Whether this effect is currently queued on the global run queue.
+  ///
+  /// Test seam: lets a test assert that [dispose] dropped a queued effect before
+  /// the drain runs, which is the one observable that distinguishes a release
+  /// which removes the node from the queue from one that only clears its flags.
+  @visibleForTesting
+  bool get isQueued => _queue.contains(this);
 
   /// Releases the effect: it drops every dependency it read and leaves the
   /// pending queue, so nothing schedules it and nothing runs it again.
