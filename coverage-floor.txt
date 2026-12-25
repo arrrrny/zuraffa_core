@@ -1,0 +1,2 @@
+# Coverage floor (percent of lib/ executable lines). Ratchet up only: the workflow's --min 100 is a hard floor this value can raise, not lower.
+100
