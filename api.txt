@@ -2117,7 +2117,10 @@ package:zuraffa_core/zuraffa_core.dart:
     timedOut (enum constant: ZfaDrainOutcome)
     values (static const getter: List<ZfaDrainOutcome>)
   ZfaDurableTask (class extends Object, final, immutable):
-    new (const constructor: ZfaDurableTask Function({List<Symbol> identity = [], required String name, String? phaseWrapper, ZfaTaskRetryPolicy? retryPolicy, required int version}))
+    new (const constructor: ZfaDurableTask Function({Object? decodeFinalOutput, Object? decodeInitialInput, Object? encodeInitialInput, List<Symbol> identity = [], required String name, String? phaseWrapper, ZfaTaskRetryPolicy? retryPolicy, required int version}))
+    decodeFinalOutput (getter: Object?)
+    decodeInitialInput (getter: Object?)
+    encodeInitialInput (getter: Object?)
     identity (getter: List<Symbol>)
     name (getter: String)
     phaseWrapper (getter: String?)
@@ -2775,10 +2778,14 @@ package:zuraffa_core/zuraffa_core.dart:
   ZfaPersistenceDescriptorWireCodecs (class extends Object, final):
     table (static getter: ZorphyWireCodecTable<ZfaPersistenceDescriptor>)
   ZfaPhase (class extends Object, final, immutable):
-    new (const constructor: ZfaPhase Function({List<Symbol> children = [], Symbol? compensate, int concurrency = 1, bool memoized = false, required String name, bool partialFailures = false}))
+    new (const constructor: ZfaPhase Function({List<Symbol> children = [], Symbol? compensate, int concurrency = 1, Object? decodeInput, Object? decodeOutput, Object? encodeInput, Object? encodeOutput, bool memoized = false, required String name, bool partialFailures = false}))
     children (getter: List<Symbol>)
     compensate (getter: Symbol?)
     concurrency (getter: int)
+    decodeInput (getter: Object?)
+    decodeOutput (getter: Object?)
+    encodeInput (getter: Object?)
+    encodeOutput (getter: Object?)
     memoized (getter: bool)
     name (getter: String)
     partialFailures (getter: bool)
