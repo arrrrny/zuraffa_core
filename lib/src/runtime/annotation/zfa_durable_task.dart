@@ -40,6 +40,24 @@ final class ZfaDurableTask {
   /// wrapper.
   final String? phaseWrapper;
 
+  /// Custom wire codecs for this task, or `null` for the default generated
+  /// `<Type>.fromWire(...).getOrThrow()` / `value.toWire()` shape.
+  ///
+  /// Each takes a top-level function name (`'decodeIntent'`) or a declaration
+  /// method (`#decodeInitialInput`); the `zuraffa_codegen` durable-task emitter
+  /// reads them and calls the codec with the task input and wire, replacing the
+  /// hardcoded wire conversion. `decodeInitialInput` / `encodeInitialInput`
+  /// take the initial wire / value; `decodeFinalOutput` takes the task input
+  /// and the final wire.
+  final Object? decodeInitialInput;
+
+  /// The codec encoding the task's initial input, or `null` for the default.
+  final Object? encodeInitialInput;
+
+  /// The codec decoding the task's final output, given the task input and the
+  /// final wire; `null` for the default.
+  final Object? decodeFinalOutput;
+
   /// A durable-task declaration named [name] at [version].
   const ZfaDurableTask({
     required this.name,
@@ -47,5 +65,8 @@ final class ZfaDurableTask {
     this.identity = const <Symbol>[],
     this.retryPolicy,
     this.phaseWrapper,
+    this.decodeInitialInput,
+    this.encodeInitialInput,
+    this.decodeFinalOutput,
   });
 }

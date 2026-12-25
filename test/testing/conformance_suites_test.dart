@@ -60,9 +60,9 @@ void main() {
     // change, and a suite that silently loses a check fails.
     expect(
       assertions,
-      114,
+      124,
       reason:
-          'the two suites make 114 comparisons; a deleted assertion is a '
+          'the two suites make 124 comparisons; a deleted assertion is a '
           'deleted check, so the count is pinned',
     );
 

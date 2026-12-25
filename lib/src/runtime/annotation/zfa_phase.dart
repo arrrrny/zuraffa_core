@@ -44,6 +44,29 @@ final class ZfaPhase {
   /// on the first child failure.
   final bool partialFailures;
 
+  /// Custom wire codecs for this phase, or `null` for the default generated
+  /// `<Type>.fromWire(...).getOrThrow()` / `value.toWire()` shape.
+  ///
+  /// Each takes a top-level function name (`'decodeIntent'`) or a declaration
+  /// method (`#decodeProjectInput`); the `zuraffa_codegen` durable-task emitter
+  /// reads them and calls the codec with the phase's task input and wire/value,
+  /// replacing the hardcoded wire conversion. `decodeInput` / `decodeOutput`
+  /// take the task input and the wire; `encodeInput` / `encodeOutput` take the
+  /// task input and the value.
+  final Object? decodeInput;
+
+  /// The codec encoding this phase's input (task input and value), or `null`
+  /// for the default.
+  final Object? encodeInput;
+
+  /// The codec decoding this phase's output (task input and wire), or `null`
+  /// for the default.
+  final Object? decodeOutput;
+
+  /// The codec encoding this phase's output (task input and value), or `null`
+  /// for the default.
+  final Object? encodeOutput;
+
   /// A phase declaration named [name].
   const ZfaPhase({
     required this.name,
@@ -52,5 +75,9 @@ final class ZfaPhase {
     this.children = const <Symbol>[],
     this.concurrency = 1,
     this.partialFailures = false,
+    this.decodeInput,
+    this.encodeInput,
+    this.decodeOutput,
+    this.encodeOutput,
   });
 }

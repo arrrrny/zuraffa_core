@@ -10,10 +10,10 @@ export ZURAFFA_CI_VERSION
 
 MIN=100
 LCOV="coverage/lcov.info"
-FLOOR_FILE=""
 EXTRA=()
 EXCLUDE_TAGS=(proof-chain)
 HAVE_BATCH=0
+FLOOR_FILE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --min)
@@ -69,32 +69,23 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# Effective line-coverage floor = max(--min, floor-file). The floor file can
-# only RAISE the bar, never lower --min (forklift#535). A missing or malformed
-# floor file is a usage error (exit 2) — fail closed rather than guess.
-EFFECTIVE_MIN="$MIN"
 if [ -n "$FLOOR_FILE" ]; then
-    if [ ! -r "$FLOOR_FILE" ]; then
-        echo "check_coverage: floor file not readable: $FLOOR_FILE" >&2
+    if [ ! -f "$FLOOR_FILE" ]; then
+        echo "check_coverage: floor file not found: $FLOOR_FILE" >&2
         exit 2
     fi
-    FLOOR="$(tr -d '[:space:]' < "$FLOOR_FILE")"
-    case "$FLOOR" in
-        ''|*[!0-9]*)
-            echo "check_coverage: floor file must contain a non-negative integer (0-100), got: '$FLOOR'" >&2
-            exit 2
-            ;;
-    esac
-    if [ "$FLOOR" -gt 100 ]; then
-        echo "check_coverage: floor file value $FLOOR is above 100" >&2
+    FLOOR_VALUE="$(awk '{ line = $0; sub(/#.*/, "", line); gsub(/^[[:space:]]+/, "", line); gsub(/[[:space:]]+$/, "", line); if (line != "") { print line; exit } }' "$FLOOR_FILE")"
+    if ! printf '%s' "$FLOOR_VALUE" | grep -Eq '^[0-9]+$'; then
+        echo "check_coverage: invalid coverage floor in $FLOOR_FILE: '${FLOOR_VALUE}' (expected a non-negative integer percent)" >&2
         exit 2
     fi
-    if [ "$FLOOR" -gt "$EFFECTIVE_MIN" ]; then
-        EFFECTIVE_MIN="$FLOOR"
+    FLOOR_VALUE="$((10#$FLOOR_VALUE))"
+    if [ "$FLOOR_VALUE" -gt "$MIN" ]; then
+        MIN="$FLOOR_VALUE"
     fi
 fi
 
-ARGS=(coverage --min "$EFFECTIVE_MIN" --lcov "$LCOV")
+ARGS=(coverage --min "$MIN" --lcov "$LCOV")
 for tag in "${EXCLUDE_TAGS[@]}"; do
     ARGS+=(--exclude-tags "$tag")
 done
