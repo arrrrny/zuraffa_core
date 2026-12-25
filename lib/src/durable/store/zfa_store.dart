@@ -194,6 +194,51 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     _revisions.notify(descriptor, key, ZfaStoreMutationKind.upsert);
   }
 
+  /// Upserts [records] into the store by type name, resolving the registered
+  /// CONCRETE descriptor for [typeName] and decoding every record through its
+  /// strict `fromWire` before upserting — the concrete-aware seeding path
+  /// (issue #558).
+  ///
+  /// The generated xray seam (`zfaXraySeedStoreJson`) seeds by entity type
+  /// name only and previously upserted through the base-typed descriptor the
+  /// registry hands out, which collapsed the concrete mapper to the base type
+  /// (`'(Product) => String'` is not a subtype of
+  /// `'(ZorphyEntityBase<Object?>) => Object?'`). This resolves the concrete
+  /// descriptor and upserts with it, so the concrete codec is used without the
+  /// caller naming a type parameter.
+  ///
+  /// All-or-nothing: every record is decoded and validated first, and only then
+  /// are they upserted, so a refused batch never half-populates the store — the
+  /// same guarantee [InMemoryZfaStore.seedMocks] makes. A [typeName] with no
+  /// registered entity descriptor and a record that fails strict decoding both
+  /// raise a typed [AppFailure] and leave the store unchanged.
+  ///
+  /// Returns the number of records upserted.
+  int seedFromWire(String typeName, List<Map<String, Object?>> records) {
+    final descriptor = _registry.require(typeName);
+    final entities = <ZorphyEntityBase<Object?>>[];
+    var index = 0;
+    for (final record in records) {
+      final entity = descriptor
+          .fromWire(record, mode: ZorphyWireMode.strict)
+          .fold(
+            (entity) => entity,
+            (error) => throw AppFailure.boundaryViolation(
+              message:
+                  'Seed record $index for "$typeName" is not valid wire: $error',
+              violations: error.violations,
+              code: 'xray.store.seed',
+            ),
+          );
+      entities.add(entity);
+      index++;
+    }
+    for (final entity in entities) {
+      upsert(descriptor, entity);
+    }
+    return entities.length;
+  }
+
   /// Reads the entity stored under [key] for [descriptor]'s type.
   ///
   /// Inside a [ZfaComputed] / [ZfaEffect] the read subscribes the node to the

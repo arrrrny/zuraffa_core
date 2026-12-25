@@ -450,3 +450,219 @@ abstract final class ProductFields {
         price.asObject,
       ];
 }
+
+// ---------------------------------------------------------------------------
+// Nested-entity doubles for the issue #558 concrete-aware seeding regression.
+//
+// [NestedOrder] carries a concrete-typed field ([NestedProduct]) — the shape
+// whose base-typed collapse the issue reports (`'(Product) => String'` is not a
+// subtype of `'(ZorphyEntityBase<Object?>) => Object?'`). The descriptor mirrors
+// the generated `_<Entity>Descriptor` shape exactly (scalar principal key, the
+// `SingleKeyDescriptorDoubles` boilerplate, concrete `fromWire`), so seeding
+// through a base-typed descriptor path exercises the same codec the generated
+// probe uses.
+// ---------------------------------------------------------------------------
+
+/// A concrete entity nested inside [NestedOrder] — the concrete-typed field
+/// whose codec must not collapse to the base type when a store seeds by name.
+final class NestedProduct
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
+  const NestedProduct({required this.id, required this.name});
+
+  final String id;
+  final String name;
+
+  NestedProduct copyWith({String? id, String? name}) =>
+      NestedProduct(id: id ?? this.id, name: name ?? this.name);
+
+  @override
+  bool operator ==(Object other) =>
+      other is NestedProduct && other.id == id && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+
+  @override
+  String toString() => 'NestedProduct($id,$name)';
+}
+
+/// An entity with a concrete-typed nested field ([NestedProduct]).
+final class NestedOrder
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
+  const NestedOrder({
+    required this.id,
+    required this.product,
+    required this.label,
+  });
+
+  final String id;
+  final NestedProduct product;
+  final String label;
+
+  NestedOrder copyWith({String? id, NestedProduct? product, String? label}) =>
+      NestedOrder(
+        id: id ?? this.id,
+        product: product ?? this.product,
+        label: label ?? this.label,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is NestedOrder &&
+      other.id == id &&
+      other.product == product &&
+      other.label == label;
+
+  @override
+  int get hashCode => Object.hash(id, product, label);
+
+  @override
+  String toString() => 'NestedOrder($id,$product,$label)';
+}
+
+/// A minimal patch over [NestedOrder] — the test double for a generated
+/// `NestedOrderPatch`.
+final class NestedOrderPatch implements ZorphyPatch<NestedOrder> {
+  const NestedOrderPatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
+
+  @override
+  NestedOrder apply(NestedOrder target) => target.copyWith(
+    id: changes['id'] as String? ?? target.id,
+    product: changes['product'] is NestedProduct
+        ? changes['product'] as NestedProduct
+        : target.product,
+    label: changes['label'] as String? ?? target.label,
+  );
+
+  @override
+  ZorphyPatch<NestedOrder> compose(covariant ZorphyPatch<NestedOrder> next) =>
+      next;
+
+  @override
+  ZorphyPatch<NestedOrder> invert(NestedOrder before) =>
+      const NestedOrderPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// The reflection-free descriptor test double for [NestedOrder] — the shape the
+/// code generator emits as `_NestedOrderDescriptor`, with one concrete-typed
+/// nested field.
+class NestedOrderDescriptor
+    with SingleKeyDescriptorDoubles<NestedOrder>
+    implements ZorphyEntityDescriptor<NestedOrder> {
+  const NestedOrderDescriptor();
+
+  static final Field<NestedOrder, Object?> _id = Field<NestedOrder, Object?>(
+    'id',
+    (e) => e.id,
+    (e, v) => e.copyWith(id: v as String),
+  );
+
+  static final Field<NestedOrder, Object?> _product =
+      Field<NestedOrder, Object?>(
+        'product',
+        (e) => e.product,
+        (e, v) => e.copyWith(product: v as NestedProduct),
+      );
+
+  static final Field<NestedOrder, Object?> _label = Field<NestedOrder, Object?>(
+    'label',
+    (e) => e.label,
+    (e, v) => e.copyWith(label: v as String),
+  );
+
+  @override
+  String get typeName => 'NestedOrder';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
+  Field<NestedOrder, Object?> get principalKeyField => _id;
+
+  @override
+  Object principalKeyOf(NestedOrder entity) => entity.id;
+
+  @override
+  List<Field<NestedOrder, Object?>> get fields => [_id, _product, _label];
+
+  @override
+  NestedOrderPatch diff(NestedOrder previous, NestedOrder next) =>
+      NestedOrderPatch(<String, Object?>{'id': next.id});
+
+  @override
+  NestedOrder applyPatch(NestedOrder entity, ZorphyPatch<NestedOrder> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(NestedOrder entity) => {
+    'id': entity.id,
+    'product': entity.product.id,
+    'label': entity.label,
+  };
+
+  @override
+  ZorphyBoundaryResult<NestedOrder> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    final id = raw['id'];
+    final productId = raw['product'];
+    final label = raw['label'];
+    if (id is String && productId is String && label is String) {
+      return BoundaryOk<NestedOrder>(
+        NestedOrder(
+          id: id,
+          product: NestedProduct(id: productId, name: 'n-$productId'),
+          label: label,
+        ),
+      );
+    }
+    return BoundaryErr<NestedOrder>(
+      targetType: 'NestedOrder',
+      violations: const <FieldViolation>[],
+    );
+  }
+
+  @override
+  Field<NestedOrder, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.replaceFirst('/', '');
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<NestedOrder> a,
+    ZorphyPatch<NestedOrder> b,
+  ) => a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<NestedOrder> composePatches(
+    ZorphyPatch<NestedOrder> base,
+    ZorphyPatch<NestedOrder> next,
+  ) => base.compose(next);
+}
