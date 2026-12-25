@@ -28,6 +28,40 @@ void main() {
       expect(emitted.identity, <Symbol>[#sellerId, #configVersion]);
     });
 
+    test('declares per-task codec hooks as const arguments', () {
+      const task = ZfaDurableTask(
+        name: 'Scrape',
+        version: 1,
+        decodeInitialInput: 'decodeIntent',
+        encodeInitialInput: 'encodeIntent',
+        decodeFinalOutput: 'decodeReceipt',
+      );
+      expect(task.decodeInitialInput, 'decodeIntent');
+      expect(task.encodeInitialInput, 'encodeIntent');
+      expect(task.decodeFinalOutput, 'decodeReceipt');
+
+      // Omitting the hooks leaves them null: a task without a codec seam
+      // keeps the emitter's default wire shape.
+      const plain = ZfaDurableTask(name: 'RefreshListings', version: 1);
+      expect(plain.decodeInitialInput, isNull);
+      expect(plain.encodeInitialInput, isNull);
+      expect(plain.decodeFinalOutput, isNull);
+
+      // The method form (`#symbol`) the emitter resolves through a receiver,
+      // with the two-parameter final-output decode the reader expects.
+      const methodTask = ZfaDurableTask(
+        name: 'ScrapeAndProject',
+        version: 3,
+        identity: <Symbol>[#id],
+        decodeInitialInput: #decodeInitialInput,
+        encodeInitialInput: #encodeInitialInput,
+        decodeFinalOutput: #decodeFinalOutput,
+      );
+      expect(methodTask.decodeInitialInput, #decodeInitialInput);
+      expect(methodTask.encodeInitialInput, #encodeInitialInput);
+      expect(methodTask.decodeFinalOutput, #decodeFinalOutput);
+    });
+
     test('is canonicalized as a const and shares the identity default', () {
       const a = ZfaDurableTask(name: 'T', version: 1);
       const b = ZfaDurableTask(name: 'T', version: 1);
@@ -114,6 +148,41 @@ void main() {
       );
       expect(emitted.concurrency, 4);
       expect(emitted.partialFailures, isTrue);
+    });
+
+    test('declares per-phase codec hooks as const arguments', () {
+      const phase = ZfaPhase(
+        name: 'fetch',
+        decodeInput: 'decodeIntent',
+        encodeInput: 'encodeIntent',
+        decodeOutput: 'decodeReceipt',
+        encodeOutput: 'encodeReceipt',
+      );
+      expect(phase.decodeInput, 'decodeIntent');
+      expect(phase.encodeInput, 'encodeIntent');
+      expect(phase.decodeOutput, 'decodeReceipt');
+      expect(phase.encodeOutput, 'encodeReceipt');
+
+      // Omitting the hooks leaves them null: a phase without a codec seam
+      // keeps the emitter's default wire shape.
+      const plain = ZfaPhase(name: 'fetch');
+      expect(plain.decodeInput, isNull);
+      expect(plain.encodeInput, isNull);
+      expect(plain.decodeOutput, isNull);
+      expect(plain.encodeOutput, isNull);
+
+      // The method form (`#symbol`) the emitter resolves through a receiver.
+      const methodPhase = ZfaPhase(
+        name: 'project',
+        decodeInput: #decodeProjectInput,
+        encodeInput: #encodeProjectInput,
+        decodeOutput: #decodeProjectOutput,
+        encodeOutput: #encodeProjectOutput,
+      );
+      expect(methodPhase.decodeInput, #decodeProjectInput);
+      expect(methodPhase.encodeInput, #encodeProjectInput);
+      expect(methodPhase.decodeOutput, #decodeProjectOutput);
+      expect(methodPhase.encodeOutput, #encodeProjectOutput);
     });
   });
 }
