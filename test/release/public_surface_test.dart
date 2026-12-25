@@ -715,16 +715,6 @@ void main() {
         'zfaSpanRecord',
         'zfaTransportErrorTypeNames',
         'zfaUntracked',
-        'ZfaDependency',
-        'ZfaLinkBase',
-        'ZfaNode',
-        'ZfaOwned',
-        'ZfaPoolStatsCopyWith',
-        'ZfaPoolStatsLenses',
-        'ZfaPrincipalCopyWith',
-        'ZfaPrincipalLenses',
-        'ZfaRouteStateCopyWith',
-        'ZfaRouteStateLenses',
       });
 
       // The test-only proof/fuzz/fault harnesses live in `testing.dart`
@@ -949,17 +939,6 @@ void main() {
         'zfaIncidentBundleFromTraceJson',
         'zfaIncidentBundleSchemaVersion',
         'zfaRedactedMarker',
-        'ZfaIdempotencyRecordCopyWith',
-        'ZfaIdempotencyRecordLenses',
-        'ZfaJournalStorageDurability',
-        'ZfaOutboxEntryCopyWith',
-        'ZfaOutboxEntryLenses',
-        'ZfaTaskCheckpointCopyWith',
-        'ZfaTaskCheckpointLenses',
-        'ZfaTaskRecordCopyWith',
-        'ZfaTaskRecordLenses',
-        'ZfaWalRecordCopyWith',
-        'ZfaWalRecordLenses',
       });
 
       // The fault injector is a test-only harness (issue #294): it belongs to
