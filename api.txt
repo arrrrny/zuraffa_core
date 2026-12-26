@@ -3291,6 +3291,7 @@ package:zuraffa_core/zuraffa_core.dart:
     readAllScoped (method: List<T> Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>))
     readCandidates (method: List<T> Function<T extends ZorphyEntityBase<Object?>>(ZfaQueryPlan<T>))
     readScoped (method: T? Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, Object))
+    seedFromWire (method: int Function(String, List<Map<String, Object?>>))
     subscribeType (method: void Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>))
     upsert (method: void Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>, T))
     watchAll (method: ZfaWatch<List<T>> Function<T extends ZorphyEntityBase<Object?>>(ZorphyEntityDescriptor<T>))
