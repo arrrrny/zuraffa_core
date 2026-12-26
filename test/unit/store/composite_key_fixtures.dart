@@ -1,6 +1,5 @@
 import 'dart:collection';
 
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../support/single_key_descriptor_doubles.dart';

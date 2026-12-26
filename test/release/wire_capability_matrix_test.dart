@@ -47,7 +47,6 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy/zorphy.dart';
 // The cross-emitter wire-kind vocabulary is deliberately not exported from
 // zorphy's barrel; this matrix is its named consumer (arrrrny/zorphy#1113).
 // This path is coupled to zorphy's private source layout: re-check it whenever

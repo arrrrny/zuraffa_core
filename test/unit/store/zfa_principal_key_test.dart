@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'composite_key_fixtures.dart';
 import '../../release/fixtures/zfa_wire_patch_fixture.dart';
