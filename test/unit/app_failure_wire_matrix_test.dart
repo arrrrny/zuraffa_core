@@ -1,7 +1,6 @@
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 /// ZFC-017 ledger row 5 — the kill set that lets `app_failure.zorphy.dart`
 /// enter `mutation-scope.xml`.

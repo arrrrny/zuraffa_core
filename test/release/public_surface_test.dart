@@ -14,7 +14,8 @@ import 'package:zuraffa_core/testing.dart';
 // ignore: unused_import
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as core;
-import 'package:zorphy_annotation/zorphy_annotation.dart';
+// The zorphy_annotation import is redundant: the umbrella barrel re-exports
+// the package (zuraffa_core#564), so every symbol used below resolves via it.
 
 import '../unit/store/fixtures.dart';
 import '../support/zorphy_polymorphic_doubles.dart';

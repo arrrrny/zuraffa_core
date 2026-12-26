@@ -1,6 +1,5 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 void main() {
   // A generic codec for `T`: how to render a T as wire JSON and how to read it

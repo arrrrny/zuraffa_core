@@ -13,3 +13,9 @@ export 'runtime.dart';
 export 'src/di/zfa_container.dart';
 export 'src/di/zuraffa_bootstrap.dart';
 export 'src/di/process_idempotency_owner_provider.dart';
+
+// The zorphy facade bridge types (zuraffa_core#564): the zuraffa_flutter
+// facade imports only this barrel and uses these annotation-package types in
+// its public API, so the barrel re-exports the curated zorphy_annotation
+// surface. The DI half of #564 landed with #562 (commit 702f3ab).
+export 'package:zorphy_annotation/zorphy_annotation.dart';
