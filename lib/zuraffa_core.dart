@@ -7,3 +7,9 @@ library;
 
 export 'durable.dart';
 export 'runtime.dart';
+// The framework DI (zuraffa_core#562): the container, the in-memory
+// composition-root bootstrap and the owner-id provider, emitted by
+// zuraffa_codegen into the kernel's public surface.
+export 'src/di/zfa_container.dart';
+export 'src/di/zuraffa_bootstrap.dart';
+export 'src/di/process_idempotency_owner_provider.dart';

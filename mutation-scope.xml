@@ -187,6 +187,9 @@
     <file>lib/src/durable/sync/zfa_outbox_storage.dart</file>
     <file>lib/src/durable/sync/zfa_sync_conflict.dart</file>
     <file>lib/src/durable/sync/zfa_sync_drain.dart</file>
+    <file>lib/src/di/zfa_container.dart</file>
+    <file>lib/src/di/zuraffa_bootstrap.dart</file>
+    <file>lib/src/di/process_idempotency_owner_provider.dart</file>
   </files>
   <exclude>
     <!--
