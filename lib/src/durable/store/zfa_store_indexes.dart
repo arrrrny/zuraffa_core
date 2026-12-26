@@ -374,9 +374,34 @@ final class _MaintainedIndex {
   ) => _MaintainedIndex._(
     index.name,
     index.paths,
-    (entity) => index.tupleOf(entity as T),
-    (entity) => index.valuesOf(entity as T),
+    (entity) => _indexTuple(index, entity),
+    (entity) => _indexValues(index, entity),
   );
+
+  /// The tuple of [entity] under [index], computed from [index]'s own fields.
+  ///
+  /// The by-name xray seam passes the widened base type [T] while [index] is
+  /// the runtime-concrete index — its getters are the concrete
+  /// `(Product) => String` closures — so reading the fields and calling the
+  /// getters through the widened [T] collapses them to
+  /// `(ZorphyEntityBase<Object?>) => Object?` and throws (issue #566). The
+  /// fields are therefore read off the runtime index and the getters invoked
+  /// on the runtime entity, which is concrete; the widened [T] never reaches
+  /// the accessors.
+  static List<Object?> _indexValues<T extends ZorphyEntityBase<Object?>>(
+    ZfaStoreIndex<T> index,
+    ZorphyEntityBase<Object?> entity,
+  ) {
+    final fields = (index as dynamic).fields as List<dynamic>;
+    return <Object?>[
+      for (final field in fields) (field.get as dynamic)(entity),
+    ];
+  }
+
+  static String _indexTuple<T extends ZorphyEntityBase<Object?>>(
+    ZfaStoreIndex<T> index,
+    ZorphyEntityBase<Object?> entity,
+  ) => zfaIndexTupleKey(_indexValues(index, entity));
 
   final String name;
   final Set<String> paths;
