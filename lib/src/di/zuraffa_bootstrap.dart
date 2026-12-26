@@ -183,7 +183,10 @@ final class ZuraffaBootstrap {
     late final ZfaIdempotencyStorage idempotencyStorage;
     late final ZfaJournalStorage journalStorage;
     late final ZfaOutboxStorage outboxStorage;
-    Future<void> Function() closeStorage = () async {};
+    // Deliberate no-op: the inMemory-only facade has no durable backend
+    // to close (fileWal/sqlite throw storage.unsupported_backend). A
+    // future durable path is wired by the emitter's durable branch.
+    Future<void> closeStorage() async {}
     try {
       switch (persistence) {
         case FileWalPersistenceDescriptor():
