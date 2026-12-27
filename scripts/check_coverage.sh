@@ -19,7 +19,7 @@ export ZURAFFA_CI_VERSION
 
 MIN=100
 LCOV="coverage/lcov.info"
-EXC_DEFAULT="scripts/coverage_unreachable_dead_code.txt"
+EXC_DEFAULT="$ROOT_DIR/scripts/coverage_unreachable_dead_code.txt"
 EXC=""
 EXTRA=()
 EXCLUDE_TAGS=(proof-chain)
