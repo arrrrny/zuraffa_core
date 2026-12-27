@@ -841,6 +841,11 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<EagerSingletonPolicy> Function({int count = 10}))
     maybeSingle (static method: EagerSingletonPolicy? Function({int depth = 0, int seed = 0}))
     single (static method: EagerSingletonPolicy Function({int depth = 0, int seed = 0}))
+  EntityQuery (class extends Object, final):
+    new (const constructor: EntityQuery Function({int? limit, int? offset, Map<String, Object?> params = {}}))
+    limit (getter: int?)
+    offset (getter: int?)
+    params (getter: Map<String, Object?>)
   Eq (class<TEntity, TValue> extends Filter<TEntity>):
     new (const constructor: Eq<TEntity, TValue> Function(Field<TEntity, TValue>, TValue))
     field (getter: Field<TEntity, TValue>)
@@ -5207,6 +5212,7 @@ package:zuraffa_core/runtime.dart:
   EagerSingletonPolicy (see above)
   EagerSingletonPolicyCopyWith (see above)
   EagerSingletonPolicyMockData (see above)
+  EntityQuery (see above)
   Err (see above)
   FeatureFlagCache (see above)
   FeatureFlagService (see above)
