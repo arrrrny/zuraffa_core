@@ -119,6 +119,36 @@ void main() {
         );
       },
     );
+
+    test(
+      'child borrowing the parent adapter displaces its local and disposes it '
+      '(zuraffa_core#595 review finding 3a)',
+      () async {
+        final root = populated();
+        final parentAdapter = _ProductAdapter();
+        root.registerStoreAdapter(parentAdapter);
+        final child = populated(parent: root);
+        final local = _ProductAdapter();
+        child.registerStoreAdapter(local);
+        child.registerStoreAdapter(parentAdapter); // borrow: displaces local
+        expect(
+          child.storeAdapter<Product>(ProductDescriptor.instance),
+          same(parentAdapter),
+        );
+        await child.dispose();
+        expect(
+          local.disposed,
+          isTrue,
+          reason: 'the displaced local stays queued for disposal in the child',
+        );
+        expect(
+          parentAdapter.disposed,
+          isFalse,
+          reason: 'the parent-owned adapter is not disposed by the child',
+        );
+        await root.dispose(); // release the root-owned adapter
+      },
+    );
   });
 
   group('ZfaContainer sync outboxes', () {
@@ -157,6 +187,26 @@ void main() {
       },
     );
   });
+
+  group('ZfaContainer registerStoreAdapter during dispose', () {
+    test('registering an adapter while draining is rejected and not applied '
+        '(zuraffa_core#595 review finding 3b)', () async {
+      final container = populated();
+      final lateRegister = _ProductAdapter();
+      final dispr = _ProductAdapter()
+        ..onDispose = () => container.registerStoreAdapter(lateRegister);
+      container.registerStoreAdapter(dispr);
+      await expectLater(container.dispose(), throwsA(isA<AppFailure>()));
+      // The mid-dispose registration was rejected by the _disposing guard
+      // and never applied: the late adapter is not resolvable here.
+      expect(
+        container.storeAdapter<Product>(ProductDescriptor.instance),
+        isNot(same(lateRegister)),
+      );
+      // The misbehaving adapter stayed queued for a retry.
+      await expectLater(container.dispose(), throwsA(isA<AppFailure>()));
+    });
+  });
 }
 
 /// A counting [Product] store adapter whose `dispose` can be made to throw,
@@ -165,6 +215,10 @@ class _ProductAdapter implements ZfaStoreAdapter<Product> {
   bool disposed = false;
   bool throwOnDispose = false;
   int disposeAttempts = 0;
+
+  /// Optional hook invoked at the top of [dispose]; drives the
+  /// re-entrant-registration path in the container's drain.
+  void Function()? onDispose;
 
   @override
   ZorphyEntityDescriptor<Product> get descriptor => ProductDescriptor.instance;
@@ -230,6 +284,8 @@ class _ProductAdapter implements ZfaStoreAdapter<Product> {
   @override
   Future<void> dispose() async {
     disposeAttempts++;
+    final hook = onDispose;
+    if (hook != null) hook();
     if (throwOnDispose) throw StateError('adapter dispose failed');
     disposed = true;
   }
