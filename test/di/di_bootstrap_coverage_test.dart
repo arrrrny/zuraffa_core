@@ -10,9 +10,9 @@ import '../unit/store/fixtures.dart';
 /// paths, the sync-worker transport guard, a full composition root (with a store
 /// adapter), the `registerTasks` teardown, and a module-start failure teardown.
 ///
-/// The single irreducible line is the dead completeness throw (the emitter emits
-/// `expectedDurableTaskNames` as an empty const, so the "missing tasks" branch
-/// cannot execute); that is an emitter defect, not a test gap.
+/// The registry completeness check is a no-op: zuraffa_codegen#1918 omits the
+/// vacuous completeness throw when the kernel declares no durable use cases,
+/// so there is no unreachable branch for this suite to cover.
 void main() {
   late ZuraffaBootstrap emptyBooted;
 
