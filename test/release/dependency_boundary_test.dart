@@ -29,6 +29,12 @@ const Set<String> allowedRuntimePackages = <String>{
   'zorphy_annotation',
   'meta',
   'logging',
+  // sqlite3 — the core DI/durable tier opens real Sqlite storage: the
+  // regenerated zuraffa_core bootstrap wires SqliteDurableStorage
+  // (zuraffa_codegen#1958/#1970, zuraffa_core#591), which imports
+  // package:sqlite3. Recorded architecture decision (the durable tier is
+  // platform-bound and legitimately needs sqlite3), not a silent widening.
+  'sqlite3',
 };
 
 /// The tool-time packages the runtime must never re-acquire.

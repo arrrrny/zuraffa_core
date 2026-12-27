@@ -189,7 +189,16 @@
     <file>lib/src/durable/sync/zfa_sync_drain.dart</file>
     <file>lib/src/di/zfa_container.dart</file>
     <file>lib/src/di/zuraffa_bootstrap.dart</file>
+    <file>lib/src/di/zuraffa_bootstrap/lifecycle.dart</file>
     <file>lib/src/di/process_idempotency_owner_provider.dart</file>
+    <file>lib/src/infrastructure/durable/jsonl_durable_storage.dart</file>
+    <file>lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart</file>
+    <file>lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart</file>
+    <file>lib/src/infrastructure/durable/jsonl_durable_storage/wal_and_idempotency.dart</file>
+    <file>lib/src/infrastructure/durable/sqlite_durable_storage.dart</file>
+    <file>lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart</file>
+    <file>lib/src/infrastructure/durable/sqlite_durable_storage/task_records.dart</file>
+    <file>lib/src/infrastructure/durable/sqlite_durable_storage/wal_and_idempotency.dart</file>
   </files>
   <exclude>
     <!--

@@ -9,6 +9,10 @@ dependencies:
   zorphy_annotation: ^3.11.6
   meta: ^1.19.0
   logging: ^1.3.0
+  # The core DI/durable tier opens real Sqlite storage (the regenerated
+  # zuraffa_core bootstrap wires SqliteDurableStorage; zuraffa_codegen#1958/#1970,
+  # zuraffa_core#591). Recorded platform-bound decision — not a silent widening.
+  sqlite3: ^3.0.0
 
 dev_dependencies:
   # The local + hosted CI engine: `scripts/local_ci.sh` drives the engine and
