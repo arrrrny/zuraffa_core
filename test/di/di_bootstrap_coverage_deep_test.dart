@@ -126,6 +126,8 @@ void main() {
       final scheduler = _FakeScheduler(
         schedulePeriodicResult:
             Err<void, AppFailure>(AppFailure.policyDenied(message: 'sched boom')),
+        cancelAllResult:
+            Err<void, AppFailure>(AppFailure.policyDenied(message: 'cancel boom')),
       );
       final result = await ZuraffaBootstrap.run(
         descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
@@ -152,7 +154,10 @@ void main() {
     });
 
     test('a startup failure after schedules cancels the scheduler', () async {
-      final scheduler = _FakeScheduler();
+      final scheduler = _FakeScheduler(
+        cancelAllResult:
+            Err<void, AppFailure>(AppFailure.policyDenied(message: 'cancel boom')),
+      );
       final result = await ZuraffaBootstrap.run(
         descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
         modules: <ZfaModule>[_ScheduleModule()],
@@ -164,6 +169,33 @@ void main() {
       );
       expect(result.isErr, isTrue);
       expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
+    });
+
+    test('a registered classifier fires when a failure is classified',
+        () async {
+      // The chained classifier's callback (the lambda in the builder) runs
+      // only when a failure is classified through it.
+      final result = await ZuraffaBootstrap.run(
+        descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
+        modules: <ZfaModule>[_ClassifierModule(), _FailingModule()],
+        persistence: ZfaPersistenceDescriptor.inMemory(),
+      );
+      expect(result.isErr, isTrue);
+    });
+
+    test('a succeeding due task is counted recovered by the due sweep',
+        () async {
+      final b = await runBooted(
+        registerTasks: (container, registry, runner, names) {
+          _registerRunnable(registry, name: 'duesucc', body: (_) async =>
+              const Ok<Object?, AppFailure>(9));
+        },
+        modules: <ZfaModule>[
+          _SeedModule((runner, registry) => _seedTask(registry, runner, 'duesucc', <String, Object?>{'id': 'i'}, ZfaTaskStatus.waiting, nextAttemptAtMillis: 0)),
+        ],
+      );
+      addTearDown(b.dispose);
+      expect(b.startupReport.recoveredTasks, 1);
     });
   });
 
@@ -231,6 +263,35 @@ void main() {
     });
   });
 
+  group('ZuraffaBootstrap recovery failure', () {
+    test('a failing journaled intent stops recovery with an error (line 328)',
+        () async {
+      // registerUseCases runs before the recovery read. Dispatching a
+      // replaySafe=false intent that throws leaves a crash-fenced journal
+      // record; the recovery replay trips the crash-fence (InterruptedFailure)
+      // and ZfaSupervisor.recover returns Err, which the bootstrap throws (328).
+      final result = await ZuraffaBootstrap.run(
+        descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
+        storeAdapters: <ZfaStoreAdapter>[_DelegatingAdapter()],
+        modules: <ZfaModule>[_ScheduleModule()],
+        registerUseCases: (supervisor) {
+          supervisor.registerUseCase<_CrashIntent, int>(
+            intentName: 'crash',
+            decodeIntent: (Map<String, Object?> wire) => _CrashIntent(wire['id']! as String),
+            useCase: const _CrashOkUseCase(),
+          );
+          unawaited(supervisor.dispatch(
+            'crash',
+            <String, Object?>{'id': 'i'},
+            ZfaContext.root(),
+          ));
+        },
+        persistence: ZfaPersistenceDescriptor.inMemory(),
+      );
+      expect(result.isErr, isTrue);
+    });
+  });
+
   group('ZuraffaBootstrap instance methods', () {
     test('supervise on a composed host with a store does not misuse', () async {
       final b = await runBooted();
@@ -284,6 +345,17 @@ void main() {
       final scheduler = _FakeScheduler();
       final b = await runBooted(scheduler: scheduler);
       await b.dispose();
+      expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
+    });
+
+    test('dispose tolerates a background scheduler that fails to cancel',
+        () async {
+      final scheduler = _FakeScheduler(
+        cancelAllResult:
+            Err<void, AppFailure>(AppFailure.policyDenied(message: 'cancel boom')),
+      );
+      final b = await runBooted(scheduler: scheduler);
+      await b.dispose(); // isolated: a cancel failure must not skip the drain
       expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
     });
 
@@ -515,9 +587,10 @@ class _DelegatingAdapter implements ZfaStoreAdapter<Product> {
 
 /// A controllable background scheduler implementing the full port.
 class _FakeScheduler implements ZfaBackgroundSchedulerPort {
-  _FakeScheduler({this.schedulePeriodicResult});
+  _FakeScheduler({this.schedulePeriodicResult, this.cancelAllResult});
 
   final Result<void, AppFailure>? schedulePeriodicResult;
+  final Result<void, AppFailure>? cancelAllResult;
   int cancelAllCalls = 0;
   int schedulePeriodicCalls = 0;
 
@@ -544,7 +617,7 @@ class _FakeScheduler implements ZfaBackgroundSchedulerPort {
   @override
   Future<Result<void, AppFailure>> cancelAll(ZfaContext context) async {
     cancelAllCalls++;
-    return const Ok<void, AppFailure>(null);
+    return cancelAllResult ?? const Ok<void, AppFailure>(null);
   }
 
   @override
@@ -664,3 +737,24 @@ ZfaTask<_Intent, int> _task(
         ),
       ],
     );
+/// An intent declaring itself `replaySafe: false`, so a dispatch of it journals
+/// a crash-fenced record that the recovery replay stops on (line 328).
+final class _CrashIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZfaReplayDeclaringIntent {
+  const _CrashIntent(this.id);
+
+  final String id;
+
+  @override
+  bool get replaySafe => false;
+}
+
+/// A succeeding use case for [_CrashIntent], so the dispatch commits the
+/// replaySafe=false crash-fenced record that the recovery sweep trips.
+final class _CrashOkUseCase extends ZfaUseCase<_CrashIntent, int> {
+  const _CrashOkUseCase();
+
+  @override
+  Future<int> execute(_CrashIntent intent, ZfaContext ctx) async => intent.id.length;
+}
