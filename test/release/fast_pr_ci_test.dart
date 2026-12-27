@@ -492,7 +492,7 @@ exit 0
       expect(gate, contains('test-concurrency: 2'));
       final pubspec = read('pubspec.yaml');
       expect(
-        pubspec.contains('zuraffa_ci: ^1.5.7') ||
+        pubspec.contains('zuraffa_ci: ^1.5.12') ||
             (pubspec.contains('zuraffa_ci:') &&
                 pubspec.contains('url: https://github.com/arrrrny/zuraffa_ci')),
         isTrue,
