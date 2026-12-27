@@ -173,11 +173,12 @@ void main() {
 
     test('a registered classifier fires when a failure is classified',
         () async {
-      // The chained classifier's callback (the lambda in the builder) runs
-      // only when a failure is classified through it.
+      // The chained classifier's callback (the lambda in the builder, 176-177)
+      // runs only when a RAW error is classified into an AppFailure; an
+      // already-typed AppFailure skips it.
       final result = await ZuraffaBootstrap.run(
         descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
-        modules: <ZfaModule>[_ClassifierModule(), _FailingModule()],
+        modules: <ZfaModule>[_ClassifierModule(), _ThrowRawModule()],
         persistence: ZfaPersistenceDescriptor.inMemory(),
       );
       expect(result.isErr, isTrue);
@@ -757,4 +758,15 @@ final class _CrashOkUseCase extends ZfaUseCase<_CrashIntent, int> {
 
   @override
   Future<int> execute(_CrashIntent intent, ZfaContext ctx) async => intent.id.length;
+}
+
+/// A module whose [start] throws a raw (non-AppFailure) error, so the bootstrap
+/// classifies it through the registered classifier (lines 176-177).
+class _ThrowRawModule extends ZfaModule {
+  @override
+  String get id => 'throw_raw';
+
+  @override
+  Future<Result<void, AppFailure>> start(ZfaContext context) async =>
+      throw StateError('raw boom');
 }
