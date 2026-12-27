@@ -368,6 +368,7 @@ void main() {
         'AppFailureClassification',
         'AppFailureMockData',
         'AppFailureWhenE',
+        'EntityQuery',
         'AppVersionGateService',
         'AppVersionPolicySource',
         'AppVersionStatus',

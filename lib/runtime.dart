@@ -56,6 +56,7 @@ export 'src/runtime/proof/zfa_proof.dart';
 export 'src/runtime/route/zfa_navigation_port.dart' show ZfaNavigationPort;
 export 'src/runtime/route/zfa_route_guard.dart' show ZfaRouteGuard;
 export 'src/runtime/route/zfa_route_params.dart' show ZfaRouteParams;
+export 'src/runtime/query/entity_query.dart';
 export 'src/runtime/route/zfa_route_state.dart'
     show
         ZfaRouteIngress,
