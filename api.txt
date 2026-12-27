@@ -4522,7 +4522,7 @@ package:zuraffa_core/zuraffa_core.dart:
     values (static const getter: List<ZorphyWireMode>)
   ZuraffaBootstrap (class extends Object, final):
     expectedDurableTaskNames (static const getter: List<String> = [])
-    run (static method: Future<Result<ZuraffaBootstrap, AppFailure>> Function({ZfaBackgroundSchedulerPort? backgroundScheduler, CachePolicy? cache, Future<void> Function()? closeStorageOverride, Future<void> Function()? closeSyncTransport, ZfaConnectivityService? connectivity, ZfaContext Function()? context, required List<ZorphyEntityDescriptor<ZorphyEntityBase<Object?>>> descriptors, Duration drainTimeout = Duration(seconds: 10), Duration idempotencyTtl = Duration(milliseconds: 86400000), Duration leaseDuration = Duration(seconds: 30), List<ZfaModule> modules = [], String? ownerId, Duration perTaskDeadline = Duration(minutes: 5), required ZfaPersistenceDescriptor persistence, ZfaRecoveryPolicy recovery = ZfaRecoveryPolicy.recoverOnStartup(), ZfaPool? recoveryPool, void Function(ZfaContainer, ZfaTaskRegistry, ZfaTaskRunner, Set<String>)? registerTasks, void Function(ZfaSupervisor)? registerUseCases, int resumeConcurrency = 4, ZfaTaskRetryPolicy retryPolicy = ZfaTaskRetryPolicy.noRetry(), ZfaSingletonPolicy singletons = ZfaSingletonPolicy.eager(), ZfaStore? store, List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>> storeAdapters = [], ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync, TelemetryInstrumentation? telemetry}))
+    run (static method: Future<Result<ZuraffaBootstrap, AppFailure>> Function({ZfaBackgroundSchedulerPort? backgroundScheduler, CachePolicy? cache, Future<void> Function()? closeStorageOverride, Future<void> Function()? closeSyncTransport, ZfaConnectivityService? connectivity, ZfaContext Function()? context, required List<ZorphyEntityDescriptor<ZorphyEntityBase<Object?>>> descriptors, Duration drainTimeout = Duration(seconds: 10), Duration idempotencyTtl = Duration(milliseconds: 86400000), Duration leaseDuration = Duration(seconds: 30), List<ZfaModule> modules = [], String? ownerId, Duration perTaskDeadline = Duration(minutes: 5), required ZfaPersistenceDescriptor persistence, ZfaReactionIntentCodec? reactionIntentCodec, ZfaRecoveryPolicy recovery = ZfaRecoveryPolicy.recoverOnStartup(), ZfaPool? recoveryPool, void Function(ZfaContainer, ZfaTaskRegistry, ZfaTaskRunner, Set<String>)? registerTasks, void Function(ZfaSupervisor)? registerUseCases, int resumeConcurrency = 4, ZfaTaskRetryPolicy retryPolicy = ZfaTaskRetryPolicy.noRetry(), ZfaSingletonPolicy singletons = ZfaSingletonPolicy.eager(), Database? sqliteDatabase, String sqliteDatabasePath = 'zuraffa_durable.db', ZfaStore? store, List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>> storeAdapters = [], ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync, TelemetryInstrumentation? telemetry}))
     verifyTaskRegistryCompleteness (static method: void Function(Set<String>))
     backgroundScheduler (getter: ZfaBackgroundSchedulerPort?)
     cachePolicy (getter: CachePolicy?)
@@ -4536,6 +4536,7 @@ package:zuraffa_core/zuraffa_core.dart:
     intentRegistry (getter: ZfaIntentRegistry)
     journalStorage (getter: ZfaJournalStorage)
     outboxStorage (getter: ZfaOutboxStorage)
+    reactionDeadLetter (getter: ZfaReactionDeadLetter?)
     startupReport (getter: ZfaStartupReport)
     startupTaskRecoveryResults (getter: List<ZfaTaskResumeOutcome>)
     supervisor (getter: ZfaSupervisor)
@@ -6132,6 +6133,8 @@ package:meta/meta.dart (^1.19.0):
   Immutable (see above)
   RecordUse (see above)
   UseResult (see above)
+package:sqlite3/src/ffi/api.dart (^3.0.0):
+  Database (referenced)
 package:zorphy_annotation/src/archetype_bases.dart (^3.11.6):
   zorphyWireMaxDepth (see above)
   ZorphyBoundedWireEncodable (see above)
