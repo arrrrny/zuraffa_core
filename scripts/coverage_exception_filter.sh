@@ -35,13 +35,10 @@ while read -r spec anchor rest; do
     /^SF:/ { sf=$0; sub(/^SF:/,"",sf); inb = (sf==f || (length(sf)>length(f) && substr(sf, length(sf)-length(f)) == ("/" f))) ? 1 : 0; next }
     inb && /^DA:/ {
       split($0,d,","); ln2=d[1]; sub(/^DA:/,"",ln2); hit=d[2]+0
-      if (ln2+0 == ln) { if (hit!=0) bad=1; else print sf "\t" ln >> drops }
+      if (ln2+0 == ln) { if (hit!=0) bad=1; else { found=1; print sf "\t" ln >> drops } }
     }
-    END { if (bad) exit 20 }
+    END { if (bad) exit 20; if (!found) exit 21 }
   ' "$IN" || { echo "coverage-exceptions: $f:$ln is covered (hit!=0) or has no 0-hit entry in the measurement; refusing to exempt live code" >&2; exit 13; }
-  grep -qF "$(printf '%s\t%s' "$f" "$ln")" "$DROPS" 2>/dev/null || true
-  # confirm at least one matching SF had a 0-hit entry for this line (the drops file uses the absolute sf; check via a marker)
-  awk -v f="$f" -v ln="$ln" 'BEGIN{found=0} /^\t/{ } END{}' "$IN" 2>/dev/null || true
   echo "coverage-exceptions: EXEMPT unreachable generated dead code $spec  # ${rest#\# }" >&2
 done < <(grep -vE '^[[:space:]]*(#|$)' "$EXC")
 # Filter: drop every DA record under a matched SF for a dropped line (incl. duplicates),
