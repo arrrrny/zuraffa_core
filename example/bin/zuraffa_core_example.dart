@@ -6,7 +6,6 @@ import 'dart:typed_data';
 
 import 'package:zuraffa_core/testing.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 // Relative imports (not `package:`) so the editor's Dart language server
 // resolves the generated part-file classes without depending on the nested
