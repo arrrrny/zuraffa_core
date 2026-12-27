@@ -26,7 +26,7 @@ void main() {
 
   /// A container over a populated registry, borrowing the booted composition's
   /// outbox storage and reaction bus (the two required collaborators).
-  ZfaContainer _populated({ZfaStore? store, ZfaContainer? parent}) => ZfaContainer(
+  ZfaContainer populated({ZfaStore? store, ZfaContainer? parent}) => ZfaContainer(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
           ProductDescriptor.instance,
         ]),
@@ -38,7 +38,7 @@ void main() {
 
   group('ZfaContainer store resolution', () {
     test('the store setter replaces the scoped store', () {
-      final container = _populated();
+      final container = populated();
       final replacement = ZfaStore(registry: container.registry);
       container.store = replacement;
       expect(container.store, same(replacement));
@@ -68,14 +68,14 @@ void main() {
       final existing = ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
         ProductDescriptor.instance,
       ]));
-      final container = _populated(store: existing);
+      final container = populated(store: existing);
       expect(container.requireStore(), same(existing));
     });
 
     test('a child whose parent has no store resolves through the parent',
         () {
-      final root = _populated(); // populated registry, no store, no parent
-      final child = _populated(parent: root); // effective store still null
+      final root = populated(); // populated registry, no store, no parent
+      final child = populated(parent: root); // effective store still null
       expect(child.store, isNull);
       final resolved = child.requireStore();
       expect(resolved, same(root.requireStore())); // root created and returned it
@@ -84,7 +84,7 @@ void main() {
 
     test('requireStore creates a store when the scope has none and no parent',
         () {
-      final container = _populated();
+      final container = populated();
       final created = container.requireStore();
       expect(created, isA<ZfaStore>());
       expect(container.store, same(created));
@@ -94,14 +94,14 @@ void main() {
   group('ZfaContainer store adapters', () {
     test('storeAdapter reads the own registration and falls back to the parent',
         () {
-      final root = _populated();
+      final root = populated();
       final adapter = _ProductAdapter();
       root.registerStoreAdapter(adapter);
       expect(
         root.storeAdapter<Product>(ProductDescriptor.instance),
         same(adapter),
       );
-      final child = _populated(parent: root); // no adapter of its own
+      final child = populated(parent: root); // no adapter of its own
       expect(
         child.storeAdapter<Product>(ProductDescriptor.instance),
         same(adapter),
@@ -112,7 +112,7 @@ void main() {
 
   group('ZfaContainer sync outboxes', () {
     test('syncOutbox registers and reads back, falling back to the parent', () {
-      final root = _populated();
+      final root = populated();
       final outbox = ZfaSyncOutbox<Product, String>(
         storage: InMemoryOutboxStorage(),
         codec: _ProductCodec(),
@@ -122,7 +122,7 @@ void main() {
         root.syncOutbox<Product, String>(ProductDescriptor.instance),
         same(outbox),
       );
-      final child = _populated(parent: root);
+      final child = populated(parent: root);
       expect(
         child.syncOutbox<Product, String>(ProductDescriptor.instance),
         same(outbox),
@@ -134,7 +134,7 @@ void main() {
   group('ZfaContainer dispose failure aggregate', () {
     test('dispose aggregates adapter failures, keeps them retryable, rethrows',
         () async {
-      final container = _populated();
+      final container = populated();
       final failing = _ProductAdapter()..throwOnDispose = true;
       container.registerStoreAdapter(failing);
       await expectLater(container.dispose(), throwsA(isA<AppFailure>()));
