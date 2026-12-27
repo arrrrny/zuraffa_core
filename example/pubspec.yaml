@@ -8,9 +8,9 @@ environment:
 dependencies:
   zuraffa_core:
     path: ../
-  zorphy_annotation: ^3.11.2
+  zorphy_annotation: ^3.11.6
 
 dev_dependencies:
-  zorphy: ^3.0.3
+  zorphy: ^3.11.6
   build_runner: ^2.16.1
   lints: ^6.1.0
