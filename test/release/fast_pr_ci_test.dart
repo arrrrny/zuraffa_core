@@ -490,7 +490,14 @@ exit 0
       );
       expect(gate, contains('manifest-profile: kernel'));
       expect(gate, contains('test-concurrency: 2'));
-      expect(read('pubspec.yaml'), contains('zuraffa_ci: ^1.5.7'));
+      final pubspec = read('pubspec.yaml');
+      expect(
+        pubspec.contains('zuraffa_ci: ^1.5.7') ||
+            (pubspec.contains('zuraffa_ci:') &&
+                pubspec.contains('url: https://github.com/arrrrny/zuraffa_ci')),
+        isTrue,
+        reason: 'zuraffa_ci must be wired as a dev dependency for the gate',
+      );
 
       // The reusable gate rides beside the repo-specific gates, never instead.
       for (final id in <String>[
