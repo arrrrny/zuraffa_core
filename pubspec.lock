@@ -572,27 +572,26 @@ packages:
   zuraffa_ci:
     dependency: "direct dev"
     description:
-      path: "."
-      ref: "11cfa19a3bb46d10f813eded8ecaaa039d77d7ad"
-      resolved-ref: "11cfa19a3bb46d10f813eded8ecaaa039d77d7ad"
-      url: "https://github.com/arrrrny/zuraffa_ci"
-    source: git
-    version: "1.5.10"
+      name: zuraffa_ci
+      sha256: "8245ac081231c5b55fd24e86c7e289b72b5f4312e7772825d49cc0ad12c3b372"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.12"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: cc630e33e91ddbfe6c9b9d8a13390090bb880df4c9aca067e1d2368c7a87df82
+      sha256: "2b8a03b00afc0ae1f85b2d009c1776a4ba92fc34f61aa844c2dee6a8a1a301fa"
       url: "https://pub.dev"
     source: hosted
-    version: "0.19.0"
+    version: "0.20.1"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_test
-      sha256: "6305363e8dbbae0874d4f706b2c0260aeb7862d735961ece03ba59708caa84b2"
+      sha256: "9192a23d0a5b1a8774c8b08ef95f98c06c8174cc7fb844f0a639d42339327a61"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.5"
+    version: "2.0.8"
 sdks:
   dart: ">=3.14.0 <4.0.0"

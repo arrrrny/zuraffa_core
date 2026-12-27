@@ -1,3 +1,8 @@
+## 8.0.0-dev.69
+
+### Change
+- Release 8.0.0-dev.69 — train deps: zuraffa_ci ^1.5.12 (hosted, replacing the git pin), zuraffa_mutation_gate ^0.20.1, zuraffa_mutation_test ^2.0.8.
+
 ## 8.0.0-dev.68
 
 ### Change
