@@ -18,4 +18,7 @@ export 'src/di/process_idempotency_owner_provider.dart';
 // facade imports only this barrel and uses these annotation-package types in
 // its public API, so the barrel re-exports the curated zorphy_annotation
 // surface. The DI half of #564 landed with #562 (commit 702f3ab).
-export 'package:zorphy_annotation/zorphy_annotation.dart';
+// Issue #2618: do not leak zorphy_annotation's `Field` unqualified — it
+// collides with code_builder.Field in zuraffa_codegen's emitters. Consumers
+// that need `Field` import package:zorphy_annotation directly.
+export 'package:zorphy_annotation/zorphy_annotation.dart' hide Field;
