@@ -4650,3 +4650,4 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/testing/zfa_incident_replay.dart 223 224
 # mutant-span lib/src/testing/zfa_incident_replay.dart 224 228
 # mutant-span lib/src/testing/zfa_incident_replay.dart 251 253
+lib/src/runtime/query/entity_query.dart 0
