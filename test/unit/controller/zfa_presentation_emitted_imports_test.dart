@@ -36,6 +36,10 @@ void main() {
 // emitted file names no `package:zuraffa/...` and no `package:flutter/...` —
 // the contract carries the whole presentation tier inside the dependency floor.
 import 'package:zuraffa_core/zuraffa_core.dart';
+
+// The generated entity stands in for `<Entity>`; the emitted file names no
+// `package:zuraffa/...` and no `package:flutter/...` — the contract carries the
+// whole presentation tier inside the dependency floor.
 final class _Entity {
   const _Entity(this.id);
 
