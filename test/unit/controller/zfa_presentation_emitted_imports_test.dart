@@ -30,7 +30,6 @@ void main() {
       final snippet = File('${dir.path}/emitted_presentation.dart');
       snippet.writeAsStringSync('''
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 // The generated entity stands in for `<Entity>`; the emitted file names no
 // `package:zuraffa/...` and no `package:flutter/...` — the contract carries the
