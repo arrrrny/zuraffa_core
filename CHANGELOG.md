@@ -1,3 +1,8 @@
+## 8.0.0-dev.68
+
+### Change
+- publish 8.0.0-dev.68 carrying the #566 fix (index getter collapse on widened base-typed upserts)
+
 ## 8.0.0-dev.67
 
 ### Change
