@@ -1,3 +1,8 @@
+## 8.0.0-dev.68
+
+### Change
+- Release 8.0.0-dev.68 — framework DI barrel exports (#562) and the zorphy facade bridge re-export (#564) shipped in the umbrella barrel; correct the pre-#564 presentation stand-in to the post-#564 barrel contract (#568)
+
 ## 8.0.0-dev.67
 
 ### Change
