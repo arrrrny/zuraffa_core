@@ -77,10 +77,15 @@ class CancellationToken {
   /// this registration is removable. A stream that attaches a cancellation
   /// callback for its own lifetime detaches it when it closes, so a
   /// long-lived parent token never accumulates listeners from short-lived
-  /// streams. On an already-cancelled token the listener runs immediately and
-  /// the returned detach is a no-op, matching [onCancel]'s immediate
-  /// completion.
-  @internal
+  /// streams.
+  ///
+  /// The returned detach is idempotent and safe to call at any time: calling
+  /// it twice, calling it after [cancel] already ran the listener, or calling
+  /// it on a registration that has already been detached all leave the token
+  /// in the same state and never fire [listener] again. A listener detached
+  /// before [cancel] never runs; a listener registered on an already-cancelled
+  /// token runs immediately and its detach is a no-op, matching [onCancel]'s
+  /// immediate completion.
   void Function() addCancelListener(void Function() listener) {
     if (_isCancelled) {
       listener();

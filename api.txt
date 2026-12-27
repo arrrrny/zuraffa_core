@@ -634,7 +634,7 @@ package:zuraffa_core/zuraffa_core.dart:
     onCancel (getter: Future<void>)
     parent (getter: CancellationToken?)
     reason (getter: Object?)
-    addCancelListener (method: void Function() Function(void Function()), internal)
+    addCancelListener (method: void Function() Function(void Function()))
     cancel (method: void Function([Object?]))
     newChild (method: CancellationToken Function())
     throwIfCancelled (method: void Function())

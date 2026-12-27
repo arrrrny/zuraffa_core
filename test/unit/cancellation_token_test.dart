@@ -101,6 +101,29 @@ void main() {
       expect(fired, 0);
     });
 
+    test('detaching the same listener twice is idempotent', () {
+      final token = CancellationToken();
+      var fired = 0;
+      final detach = token.addCancelListener(() => fired++);
+      detach();
+      detach(); // a second detach is a safe no-op, not a throw or a re-remove
+      expect(token.cancelListenerCount, 0);
+      token.cancel();
+      expect(fired, 0);
+    });
+
+    test('detaching after cancel is a no-op and never re-fires', () {
+      final token = CancellationToken();
+      var fired = 0;
+      final detach = token.addCancelListener(() => fired++);
+      token.cancel();
+      expect(fired, 1);
+      detach(); // detaching after the listener ran is a no-op
+      detach(); // still idempotent
+      expect(fired, 1);
+      expect(token.cancelListenerCount, 0);
+    });
+
     test('cancelListenerCount tracks registration and detach', () {
       final token = CancellationToken();
       final first = token.addCancelListener(() {});
