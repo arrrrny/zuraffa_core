@@ -26,7 +26,8 @@ void main() {
 
   /// A container over a populated registry, borrowing the booted composition's
   /// outbox storage and reaction bus (the two required collaborators).
-  ZfaContainer populated({ZfaStore? store, ZfaContainer? parent}) => ZfaContainer(
+  ZfaContainer populated({ZfaStore? store, ZfaContainer? parent}) =>
+      ZfaContainer(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
           ProductDescriptor.instance,
         ]),
@@ -63,51 +64,61 @@ void main() {
       );
     });
 
-    test('requireStore returns the existing store when the registry is populated',
-        () {
-      final existing = ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
-        ProductDescriptor.instance,
-      ]));
-      final container = populated(store: existing);
-      expect(container.requireStore(), same(existing));
-    });
+    test(
+      'requireStore returns the existing store when the registry is populated',
+      () {
+        final existing = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            ProductDescriptor.instance,
+          ]),
+        );
+        final container = populated(store: existing);
+        expect(container.requireStore(), same(existing));
+      },
+    );
 
-    test('a child whose parent has no store resolves through the parent',
-        () {
+    test('a child whose parent has no store resolves through the parent', () {
       final root = populated(); // populated registry, no store, no parent
       final child = populated(parent: root); // effective store still null
       expect(child.store, isNull);
       final resolved = child.requireStore();
-      expect(resolved, same(root.requireStore())); // root created and returned it
+      expect(
+        resolved,
+        same(root.requireStore()),
+      ); // root created and returned it
       expect(root.store, same(resolved));
     });
 
-    test('requireStore creates a store when the scope has none and no parent',
-        () {
-      final container = populated();
-      final created = container.requireStore();
-      expect(created, isA<ZfaStore>());
-      expect(container.store, same(created));
-    });
+    test(
+      'requireStore creates a store when the scope has none and no parent',
+      () {
+        final container = populated();
+        final created = container.requireStore();
+        expect(created, isA<ZfaStore>());
+        expect(container.store, same(created));
+      },
+    );
   });
 
   group('ZfaContainer store adapters', () {
-    test('storeAdapter reads the own registration and falls back to the parent',
-        () {
-      final root = populated();
-      final adapter = _ProductAdapter();
-      root.registerStoreAdapter(adapter);
-      expect(
-        root.storeAdapter<Product>(ProductDescriptor.instance),
-        same(adapter),
-      );
-      final child = populated(parent: root); // no adapter of its own
-      expect(
-        child.storeAdapter<Product>(ProductDescriptor.instance),
-        same(adapter),
-        reason: 'a profile child borrows the parent adapter',
-      );
-    });
+    test(
+      'storeAdapter reads the own registration and falls back to the parent',
+      () {
+        final root = populated();
+        final adapter = _ProductAdapter();
+        root.registerStoreAdapter(adapter);
+        expect(
+          root.storeAdapter<Product>(ProductDescriptor.instance),
+          same(adapter),
+        );
+        final child = populated(parent: root); // no adapter of its own
+        expect(
+          child.storeAdapter<Product>(ProductDescriptor.instance),
+          same(adapter),
+          reason: 'a profile child borrows the parent adapter',
+        );
+      },
+    );
   });
 
   group('ZfaContainer sync outboxes', () {
@@ -132,17 +143,19 @@ void main() {
   });
 
   group('ZfaContainer dispose failure aggregate', () {
-    test('dispose aggregates adapter failures, keeps them retryable, rethrows',
-        () async {
-      final container = populated();
-      final failing = _ProductAdapter()..throwOnDispose = true;
-      container.registerStoreAdapter(failing);
-      await expectLater(container.dispose(), throwsA(isA<AppFailure>()));
-      expect(failing.disposeAttempts, 1);
-      // The failed adapter stayed queued, so a second dispose retries it.
-      await expectLater(container.dispose(), throwsA(isA<AppFailure>()));
-      expect(failing.disposeAttempts, 2);
-    });
+    test(
+      'dispose aggregates adapter failures, keeps them retryable, rethrows',
+      () async {
+        final container = populated();
+        final failing = _ProductAdapter()..throwOnDispose = true;
+        container.registerStoreAdapter(failing);
+        await expectLater(container.dispose(), throwsA(isA<AppFailure>()));
+        expect(failing.disposeAttempts, 1);
+        // The failed adapter stayed queued, so a second dispose retries it.
+        await expectLater(container.dispose(), throwsA(isA<AppFailure>()));
+        expect(failing.disposeAttempts, 2);
+      },
+    );
   });
 }
 
@@ -249,6 +262,6 @@ class _ProductCodec implements ZfaOutboxCodec<Product, String> {
   ZorphyBoundaryResult<ZorphyPatch<Product>> decodePatch(
     Map<String, Object?> wire,
   ) => BoundaryOk<ZorphyPatch<Product>>(
-        ProductPatch(Map<String, Object?>.from(wire)),
-      );
+    ProductPatch(Map<String, Object?>.from(wire)),
+  );
 }

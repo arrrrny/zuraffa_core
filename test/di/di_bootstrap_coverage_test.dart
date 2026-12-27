@@ -35,7 +35,8 @@ void main() {
       ZfaTaskRegistry registry,
       ZfaTaskRunner runner,
       Set<String> registeredTaskNames,
-    )? registerTasks,
+    )?
+    registerTasks,
   }) async {
     final result = await ZuraffaBootstrap.run(
       descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
@@ -77,7 +78,9 @@ void main() {
     test('rejects a dependency on a missing module', () async {
       final result = await ZuraffaBootstrap.run(
         descriptors: const <ZorphyEntityDescriptor>[],
-        modules: <ZfaModule>[_Mod('a', dependsOn: const {'ghost'})],
+        modules: <ZfaModule>[
+          _Mod('a', dependsOn: const {'ghost'}),
+        ],
         persistence: ZfaPersistenceDescriptor.inMemory(),
       );
       expect(result.isErr, isTrue);
@@ -128,35 +131,37 @@ void main() {
   });
 
   group('ZuraffaBootstrap composition root', () {
-    test('a full run composes the container, adapters and startup report',
-        () async {
-      final bootstrap = await compose(
-        modules: <ZfaModule>[_SimpleModule()],
-        storeAdapters: <ZfaStoreAdapter>[_productAdapter()],
-      );
-      addTearDown(bootstrap.dispose);
-      expect(bootstrap.container.registry.typeNames, isNotEmpty);
-      expect(bootstrap.startupReport.hydratedEntities, greaterThanOrEqualTo(0));
-      expect(bootstrap.startupReport.durationMillis, greaterThanOrEqualTo(0));
-    });
+    test(
+      'a full run composes the container, adapters and startup report',
+      () async {
+        final bootstrap = await compose(
+          modules: <ZfaModule>[_SimpleModule()],
+          storeAdapters: <ZfaStoreAdapter>[_productAdapter()],
+        );
+        addTearDown(bootstrap.dispose);
+        expect(bootstrap.container.registry.typeNames, isNotEmpty);
+        expect(
+          bootstrap.startupReport.hydratedEntities,
+          greaterThanOrEqualTo(0),
+        );
+        expect(bootstrap.startupReport.durationMillis, greaterThanOrEqualTo(0));
+      },
+    );
 
-    test('a throwing registerTasks tears the started modules down and returns Err',
-        () async {
-      final result = await ZuraffaBootstrap.run(
-        descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
-        modules: <ZfaModule>[_SimpleModule()],
-        registerTasks: (
-          container,
-          registry,
-          runner,
-          registeredTaskNames,
-        ) {
-          throw StateError('registerTasks boom');
-        },
-        persistence: ZfaPersistenceDescriptor.inMemory(),
-      );
-      expect(result.isErr, isTrue);
-    });
+    test(
+      'a throwing registerTasks tears the started modules down and returns Err',
+      () async {
+        final result = await ZuraffaBootstrap.run(
+          descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
+          modules: <ZfaModule>[_SimpleModule()],
+          registerTasks: (container, registry, runner, registeredTaskNames) {
+            throw StateError('registerTasks boom');
+          },
+          persistence: ZfaPersistenceDescriptor.inMemory(),
+        );
+        expect(result.isErr, isTrue);
+      },
+    );
 
     test('a module that fails to start is torn down and returns Err', () async {
       final result = await ZuraffaBootstrap.run(
@@ -201,18 +206,20 @@ class _FailingModule extends ZfaModule {
 
   @override
   Future<Result<void, AppFailure>> start(ZfaContext context) async =>
-      Err<void, AppFailure>(AppFailure.policyDenied(message: 'module start boom'));
+      Err<void, AppFailure>(
+        AppFailure.policyDenied(message: 'module start boom'),
+      );
 }
 
 /// An in-memory store adapter for [Product] so the composition loads/hydrates it.
 ZfaStoreAdapter<Product> _productAdapter() => InMemoryZfaStore<Product>(
-      store: ZfaStore(
-        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
-          ProductDescriptor.instance,
-        ]),
-      ),
-      descriptor: ProductDescriptor.instance,
-    );
+  store: ZfaStore(
+    registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+      ProductDescriptor.instance,
+    ]),
+  ),
+  descriptor: ProductDescriptor.instance,
+);
 
 class _FakeClock implements ClockService {
   @override
@@ -249,6 +256,6 @@ class _ProductCodec implements ZfaOutboxCodec<Product, String> {
   ZorphyBoundaryResult<ZorphyPatch<Product>> decodePatch(
     Map<String, Object?> wire,
   ) => BoundaryOk<ZorphyPatch<Product>>(
-        ProductPatch(Map<String, Object?>.from(wire)),
-      );
+    ProductPatch(Map<String, Object?>.from(wire)),
+  );
 }

@@ -29,7 +29,8 @@ void main() {
       ZfaTaskRegistry registry,
       ZfaTaskRunner runner,
       Set<String> registeredTaskNames,
-    )? registerTasks,
+    )?
+    registerTasks,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
     ZfaSingletonPolicy singletons = const ZfaSingletonPolicy.eager(),
     ZfaStore? store,
@@ -65,12 +66,14 @@ void main() {
   }
 
   group('ZuraffaBootstrap.run input seams', () {
-    test('a registered failure classifier builds the chained classifier',
-        () async {
-      final b = await runBooted(modules: <ZfaModule>[_ClassifierModule()]);
-      addTearDown(b.dispose);
-      expect(b.container.registry.typeNames, isNotEmpty);
-    });
+    test(
+      'a registered failure classifier builds the chained classifier',
+      () async {
+        final b = await runBooted(modules: <ZfaModule>[_ClassifierModule()]);
+        addTearDown(b.dispose);
+        expect(b.container.registry.typeNames, isNotEmpty);
+      },
+    );
 
     test('registerUseCases is invoked with the supervisor', () async {
       var called = 0;
@@ -84,7 +87,9 @@ void main() {
     test('a failing store adapter aborts the run and returns Err', () async {
       final result = await ZuraffaBootstrap.run(
         descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
-        storeAdapters: <ZfaStoreAdapter>[_DelegatingAdapter(loadResult: errLoad)],
+        storeAdapters: <ZfaStoreAdapter>[
+          _DelegatingAdapter(loadResult: errLoad),
+        ],
         persistence: ZfaPersistenceDescriptor.inMemory(),
       );
       expect(result.isErr, isTrue);
@@ -121,26 +126,32 @@ void main() {
       expect(scheduler.schedulePeriodicCalls, 1);
     });
 
-    test('a background scheduler that fails to schedule throws and cancels',
-        () async {
-      final scheduler = _FakeScheduler(
-        schedulePeriodicResult:
-            Err<void, AppFailure>(AppFailure.policyDenied(message: 'sched boom')),
-        cancelAllResult:
-            Err<void, AppFailure>(AppFailure.policyDenied(message: 'cancel boom')),
-      );
-      final result = await ZuraffaBootstrap.run(
-        descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
-        modules: <ZfaModule>[_ScheduleModule()],
-        backgroundScheduler: scheduler,
-        persistence: ZfaPersistenceDescriptor.inMemory(),
-      );
-      expect(result.isErr, isTrue);
-      expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
-    });
+    test(
+      'a background scheduler that fails to schedule throws and cancels',
+      () async {
+        final scheduler = _FakeScheduler(
+          schedulePeriodicResult: Err<void, AppFailure>(
+            AppFailure.policyDenied(message: 'sched boom'),
+          ),
+          cancelAllResult: Err<void, AppFailure>(
+            AppFailure.policyDenied(message: 'cancel boom'),
+          ),
+        );
+        final result = await ZuraffaBootstrap.run(
+          descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
+          modules: <ZfaModule>[_ScheduleModule()],
+          backgroundScheduler: scheduler,
+          persistence: ZfaPersistenceDescriptor.inMemory(),
+        );
+        expect(result.isErr, isTrue);
+        expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
+      },
+    );
 
     test('DeferRecoveryPolicy skips the startup recovery', () async {
-      final b = await runBooted(recovery: const ZfaRecoveryPolicy.deferRecovery());
+      final b = await runBooted(
+        recovery: const ZfaRecoveryPolicy.deferRecovery(),
+      );
       addTearDown(b.dispose);
       expect(b.startupReport.recoveredTasks, 0);
     });
@@ -155,8 +166,9 @@ void main() {
 
     test('a startup failure after schedules cancels the scheduler', () async {
       final scheduler = _FakeScheduler(
-        cancelAllResult:
-            Err<void, AppFailure>(AppFailure.policyDenied(message: 'cancel boom')),
+        cancelAllResult: Err<void, AppFailure>(
+          AppFailure.policyDenied(message: 'cancel boom'),
+        ),
       );
       final result = await ZuraffaBootstrap.run(
         descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
@@ -171,8 +183,7 @@ void main() {
       expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
     });
 
-    test('a registered classifier fires when a failure is classified',
-        () async {
+    test('a registered classifier fires when a failure is classified', () async {
       // The chained classifier's callback (the lambda in the builder, 176-177)
       // runs only when a RAW error is classified into an AppFailure; an
       // already-typed AppFailure skips it.
@@ -184,30 +195,56 @@ void main() {
       expect(result.isErr, isTrue);
     });
 
-    test('a succeeding due task is counted recovered by the due sweep',
-        () async {
-      final b = await runBooted(
-        registerTasks: (container, registry, runner, names) {
-          _registerRunnable(registry, name: 'duesucc', body: (_) async =>
-              const Ok<Object?, AppFailure>(9));
-        },
-        modules: <ZfaModule>[
-          _SeedModule((runner, registry) => _seedTask(registry, runner, 'duesucc', <String, Object?>{'id': 'i'}, ZfaTaskStatus.waiting, nextAttemptAtMillis: 0)),
-        ],
-      );
-      addTearDown(b.dispose);
-      expect(b.startupReport.recoveredTasks, 1);
-    });
+    test(
+      'a succeeding due task is counted recovered by the due sweep',
+      () async {
+        final b = await runBooted(
+          registerTasks: (container, registry, runner, names) {
+            _registerRunnable(
+              registry,
+              name: 'duesucc',
+              body: (_) async => const Ok<Object?, AppFailure>(9),
+            );
+          },
+          modules: <ZfaModule>[
+            _SeedModule(
+              (runner, registry) => _seedTask(
+                registry,
+                runner,
+                'duesucc',
+                <String, Object?>{'id': 'i'},
+                ZfaTaskStatus.waiting,
+                nextAttemptAtMillis: 0,
+              ),
+            ),
+          ],
+        );
+        addTearDown(b.dispose);
+        expect(b.startupReport.recoveredTasks, 1);
+      },
+    );
   });
 
   group('ZuraffaBootstrap resume of seeded incomplete tasks', () {
     test('resumes a seeded running task and reports it recovered', () async {
       final b = await runBooted(
         registerTasks: (container, registry, runner, names) {
-          _registerRunnable(registry, name: 'quick', body: (_) async => const Ok<Object?, AppFailure>(7));
+          _registerRunnable(
+            registry,
+            name: 'quick',
+            body: (_) async => const Ok<Object?, AppFailure>(7),
+          );
         },
         modules: <ZfaModule>[
-          _SeedModule((runner, registry) => _seedTask(registry, runner, 'quick', <String, Object?>{'id': 'i'}, ZfaTaskStatus.running)),
+          _SeedModule(
+            (runner, registry) => _seedTask(
+              registry,
+              runner,
+              'quick',
+              <String, Object?>{'id': 'i'},
+              ZfaTaskStatus.running,
+            ),
+          ),
         ],
       );
       addTearDown(b.dispose);
@@ -219,13 +256,25 @@ void main() {
       final b = await runBooted(
         perTaskDeadline: const Duration(milliseconds: 50),
         registerTasks: (container, registry, runner, names) {
-          _registerRunnable(registry, name: 'blocker', body: (_) async {
-            await blocker.future;
-            return const Ok<Object?, AppFailure>(1);
-          });
+          _registerRunnable(
+            registry,
+            name: 'blocker',
+            body: (_) async {
+              await blocker.future;
+              return const Ok<Object?, AppFailure>(1);
+            },
+          );
         },
         modules: <ZfaModule>[
-          _SeedModule((runner, registry) => _seedTask(registry, runner, 'blocker', <String, Object?>{'id': 'i'}, ZfaTaskStatus.running)),
+          _SeedModule(
+            (runner, registry) => _seedTask(
+              registry,
+              runner,
+              'blocker',
+              <String, Object?>{'id': 'i'},
+              ZfaTaskStatus.running,
+            ),
+          ),
         ],
       );
       addTearDown(b.dispose);
@@ -236,11 +285,24 @@ void main() {
     test('a seeded failing task is reported as a failed recovery', () async {
       final b = await runBooted(
         registerTasks: (container, registry, runner, names) {
-          _registerRunnable(registry, name: 'boom', body: (_) async =>
-              Err<Object?, AppFailure>(AppFailure.policyDenied(message: 'resume boom')));
+          _registerRunnable(
+            registry,
+            name: 'boom',
+            body: (_) async => Err<Object?, AppFailure>(
+              AppFailure.policyDenied(message: 'resume boom'),
+            ),
+          );
         },
         modules: <ZfaModule>[
-          _SeedModule((runner, registry) => _seedTask(registry, runner, 'boom', <String, Object?>{'id': 'i'}, ZfaTaskStatus.running)),
+          _SeedModule(
+            (runner, registry) => _seedTask(
+              registry,
+              runner,
+              'boom',
+              <String, Object?>{'id': 'i'},
+              ZfaTaskStatus.running,
+            ),
+          ),
         ],
       );
       addTearDown(b.dispose);
@@ -251,22 +313,38 @@ void main() {
     test('a seeded due task is picked up by the due sweep', () async {
       final b = await runBooted(
         registerTasks: (container, registry, runner, names) {
-          _registerRunnable(registry, name: 'due', body: (_) async =>
-              Err<Object?, AppFailure>(AppFailure.policyDenied(message: 'due boom')));
+          _registerRunnable(
+            registry,
+            name: 'due',
+            body: (_) async => Err<Object?, AppFailure>(
+              AppFailure.policyDenied(message: 'due boom'),
+            ),
+          );
         },
         modules: <ZfaModule>[
-          _SeedModule((runner, registry) => _seedTask(registry, runner, 'due', <String, Object?>{'id': 'i'}, ZfaTaskStatus.waiting, nextAttemptAtMillis: 0)),
+          _SeedModule(
+            (runner, registry) => _seedTask(
+              registry,
+              runner,
+              'due',
+              <String, Object?>{'id': 'i'},
+              ZfaTaskStatus.waiting,
+              nextAttemptAtMillis: 0,
+            ),
+          ),
         ],
       );
       addTearDown(b.dispose);
-      expect(b.startupReport.recoveredTasks + b.startupReport.failedRecoveries.length,
-          greaterThan(0));
+      expect(
+        b.startupReport.recoveredTasks +
+            b.startupReport.failedRecoveries.length,
+        greaterThan(0),
+      );
     });
   });
 
   group('ZuraffaBootstrap recovery failure', () {
-    test('a failing journaled intent stops recovery with an error (line 328)',
-        () async {
+    test('a failing journaled intent stops recovery with an error (line 328)', () async {
       // registerUseCases runs before the recovery read. Dispatching a
       // replaySafe=false intent that throws leaves a crash-fenced journal
       // record; the recovery replay trips the crash-fence (InterruptedFailure)
@@ -278,14 +356,15 @@ void main() {
         registerUseCases: (supervisor) {
           supervisor.registerUseCase<_CrashIntent, int>(
             intentName: 'crash',
-            decodeIntent: (Map<String, Object?> wire) => _CrashIntent(wire['id']! as String),
+            decodeIntent: (Map<String, Object?> wire) =>
+                _CrashIntent(wire['id']! as String),
             useCase: const _CrashOkUseCase(),
           );
-          unawaited(supervisor.dispatch(
-            'crash',
-            <String, Object?>{'id': 'i'},
-            ZfaContext.root(),
-          ));
+          unawaited(
+            supervisor.dispatch('crash', <String, Object?>{
+              'id': 'i',
+            }, ZfaContext.root()),
+          );
         },
         persistence: ZfaPersistenceDescriptor.inMemory(),
       );
@@ -305,7 +384,8 @@ void main() {
       addTearDown(b.dispose);
       b.registerUseCase<_Intent, int>(
         intentName: 'direct',
-        decodeIntent: (Map<String, Object?> wire) => _Intent(wire['id']! as String),
+        decodeIntent: (Map<String, Object?> wire) =>
+            _Intent(wire['id']! as String),
         useCase: const _EchoUseCase(),
       );
     });
@@ -314,7 +394,8 @@ void main() {
       final withCache = await runBooted(cache: const NoCachePolicy());
       addTearDown(withCache.dispose);
       final pipeline = withCache.cachePipeline<_Intent, int>(
-        (Map<String, Object?> raw, ZorphyWireMode mode) => BoundaryOk<_Intent>(_Intent(raw['id']! as String)),
+        (Map<String, Object?> raw, ZorphyWireMode mode) =>
+            BoundaryOk<_Intent>(_Intent(raw['id']! as String)),
         middlewares: const <ZfaMiddleware<_Intent, int>>[],
       );
       expect(pipeline, isNotNull);
@@ -322,25 +403,26 @@ void main() {
       final withoutCache = await runBooted();
       addTearDown(withoutCache.dispose);
       final plain = withoutCache.cachePipeline<_Intent, int>(
-        (Map<String, Object?> raw, ZorphyWireMode mode) => BoundaryOk<_Intent>(_Intent(raw['id']! as String)),
+        (Map<String, Object?> raw, ZorphyWireMode mode) =>
+            BoundaryOk<_Intent>(_Intent(raw['id']! as String)),
         middlewares: const <ZfaMiddleware<_Intent, int>>[],
       );
       expect(plain, isNotNull);
     });
 
-    test('startSyncWorker returns Ok when a matching transport is configured',
-        () async {
-      final b = await runBooted(
-        sync: _FakeSyncTransport<Product, String>(),
-      );
-      addTearDown(b.dispose);
-      final outbox = ZfaSyncOutbox<Product, String>(
-        storage: InMemoryOutboxStorage(),
-        codec: _ProductCodec(),
-      );
-      final result = b.startSyncWorker<Product, String>(outbox, _FakeClock());
-      expect(result.isOk, isTrue);
-    });
+    test(
+      'startSyncWorker returns Ok when a matching transport is configured',
+      () async {
+        final b = await runBooted(sync: _FakeSyncTransport<Product, String>());
+        addTearDown(b.dispose);
+        final outbox = ZfaSyncOutbox<Product, String>(
+          storage: InMemoryOutboxStorage(),
+          codec: _ProductCodec(),
+        );
+        final result = b.startSyncWorker<Product, String>(outbox, _FakeClock());
+        expect(result.isOk, isTrue);
+      },
+    );
 
     test('dispose cancels a background scheduler', () async {
       final scheduler = _FakeScheduler();
@@ -349,16 +431,19 @@ void main() {
       expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
     });
 
-    test('dispose tolerates a background scheduler that fails to cancel',
-        () async {
-      final scheduler = _FakeScheduler(
-        cancelAllResult:
-            Err<void, AppFailure>(AppFailure.policyDenied(message: 'cancel boom')),
-      );
-      final b = await runBooted(scheduler: scheduler);
-      await b.dispose(); // isolated: a cancel failure must not skip the drain
-      expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
-    });
+    test(
+      'dispose tolerates a background scheduler that fails to cancel',
+      () async {
+        final scheduler = _FakeScheduler(
+          cancelAllResult: Err<void, AppFailure>(
+            AppFailure.policyDenied(message: 'cancel boom'),
+          ),
+        );
+        final b = await runBooted(scheduler: scheduler);
+        await b.dispose(); // isolated: a cancel failure must not skip the drain
+        expect(scheduler.cancelAllCalls, greaterThanOrEqualTo(1));
+      },
+    );
 
     test('dispose closes the sync transport', () async {
       var closed = 0;
@@ -372,29 +457,33 @@ void main() {
 
     test('dispose runs the storage close override', () async {
       var overridden = 0;
-      final b = await runBooted(
-        closeStorageOverride: () async => overridden++,
-      );
+      final b = await runBooted(closeStorageOverride: () async => overridden++);
       await b.dispose();
       expect(overridden, 1);
     });
 
-    test('teardown disposes a hydrated adapter when a module fails to start',
-        () async {
-      final adapter = _DelegatingAdapter();
-      final result = await ZuraffaBootstrap.run(
-        descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
-        modules: <ZfaModule>[_FailingModule()],
-        storeAdapters: <ZfaStoreAdapter>[adapter],
-        persistence: ZfaPersistenceDescriptor.inMemory(),
-      );
-      expect(result.isErr, isTrue);
-      expect(adapter.disposeCalls, 1);
-    });
+    test(
+      'teardown disposes a hydrated adapter when a module fails to start',
+      () async {
+        final adapter = _DelegatingAdapter();
+        final result = await ZuraffaBootstrap.run(
+          descriptors: <ZorphyEntityDescriptor>[ProductDescriptor.instance],
+          modules: <ZfaModule>[_FailingModule()],
+          storeAdapters: <ZfaStoreAdapter>[adapter],
+          persistence: ZfaPersistenceDescriptor.inMemory(),
+        );
+        expect(result.isErr, isTrue);
+        expect(adapter.disposeCalls, 1);
+      },
+    );
 
     test('dispose rethrows when the container dispose fails', () async {
       final b = await runBooted(
-        storeAdapters: <ZfaStoreAdapter>[_DelegatingAdapter(disposeError: AppFailure.storage(message: 'cd boom'))],
+        storeAdapters: <ZfaStoreAdapter>[
+          _DelegatingAdapter(
+            disposeError: AppFailure.storage(message: 'cd boom'),
+          ),
+        ],
       );
       await expectLater(b.dispose(), throwsA(anything));
     });
@@ -412,7 +501,8 @@ void _registerRunnable(
 }) {
   registry.register<_Intent, int>(
     taskName: name,
-    decodeInitialInput: (Map<String, Object?> wire) => _Intent(wire['id']! as String),
+    decodeInitialInput: (Map<String, Object?> wire) =>
+        _Intent(wire['id']! as String),
     buildTask: (input) => _task(name, body: body),
   );
 }
@@ -428,21 +518,23 @@ void _seedTask(
   ZfaTaskStatus status, {
   int? nextAttemptAtMillis,
 }) {
-  unawaited(runner.storage.upsertTask(
-    ZfaTaskRecord.fromTrusted(
-      attemptCount: 0,
-      createdAtMillis: 0,
-      updatedAtMillis: 0,
-      taskId: '$name@v1#${wire['id']}',
-      taskName: name,
-      taskVersion: 1,
-      status: status,
-      initialWireInput: wire,
-      ownerId: ownerId,
-      leaseExpiresAtMillis: 0,
-      nextAttemptAtMillis: nextAttemptAtMillis,
+  unawaited(
+    runner.storage.upsertTask(
+      ZfaTaskRecord.fromTrusted(
+        attemptCount: 0,
+        createdAtMillis: 0,
+        updatedAtMillis: 0,
+        taskId: '$name@v1#${wire['id']}',
+        taskName: name,
+        taskVersion: 1,
+        status: status,
+        initialWireInput: wire,
+        ownerId: ownerId,
+        leaseExpiresAtMillis: 0,
+        nextAttemptAtMillis: nextAttemptAtMillis,
+      ),
     ),
-  ));
+  );
 }
 
 /// A module that registers a failure classifier through the builder.
@@ -537,23 +629,24 @@ class _DelegatingAdapter implements ZfaStoreAdapter<Product> {
   Future<Result<Product, AppFailure>> decode(
     Map<String, Object?> raw, {
     ZfaComputePool? computePool,
-  }) =>
-      _inner.decode(raw, computePool: computePool);
+  }) => _inner.decode(raw, computePool: computePool);
 
   @override
-  Future<Result<Product, AppFailure>> upsert(Product entity) => _inner.upsert(entity);
+  Future<Result<Product, AppFailure>> upsert(Product entity) =>
+      _inner.upsert(entity);
 
   @override
-  Future<Result<Product, AppFailure>> patch(Object key, ZorphyPatch<Product> patch) =>
-      _inner.patch(key, patch);
+  Future<Result<Product, AppFailure>> patch(
+    Object key,
+    ZorphyPatch<Product> patch,
+  ) => _inner.patch(key, patch);
 
   @override
   Future<Result<Product?, AppFailure>> compareAndSet(
     Object key,
     bool Function(Product? current) predicate,
     Product Function(Product? current) next,
-  ) =>
-      _inner.compareAndSet(key, predicate, next);
+  ) => _inner.compareAndSet(key, predicate, next);
 
   @override
   Future<Result<bool, AppFailure>> delete(Object key) => _inner.delete(key);
@@ -561,18 +654,21 @@ class _DelegatingAdapter implements ZfaStoreAdapter<Product> {
   @override
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
-  ) =>
-      _inner.batch(mutations);
+  ) => _inner.batch(mutations);
 
   @override
-  ZfaQuery<Product> query({ZorphyFilter<Product>? where}) => _inner.query(where: where);
+  ZfaQuery<Product> query({ZorphyFilter<Product>? where}) =>
+      _inner.query(where: where);
 
   @override
-  Stream<List<Product>> watch({ZorphyFilter<Product>? where}) => _inner.watch(where: where);
+  Stream<List<Product>> watch({ZorphyFilter<Product>? where}) =>
+      _inner.watch(where: where);
 
   @override
-  Stream<List<Product>> watchQuery(ZfaQuery<Product> query, {Duration debounce = Duration.zero}) =>
-      _inner.watchQuery(query, debounce: debounce);
+  Stream<List<Product>> watchQuery(
+    ZfaQuery<Product> query, {
+    Duration debounce = Duration.zero,
+  }) => _inner.watchQuery(query, debounce: debounce);
 
   @override
   Future<Result<List<Product>, AppFailure>> load() async =>
@@ -608,12 +704,13 @@ class _FakeScheduler implements ZfaBackgroundSchedulerPort {
   Future<Result<void, AppFailure>> scheduleOneOff(
     ZfaBackgroundSchedule schedule,
     ZfaContext context,
-  ) async =>
-      const Ok<void, AppFailure>(null);
+  ) async => const Ok<void, AppFailure>(null);
 
   @override
-  Future<Result<void, AppFailure>> cancel(String taskId, ZfaContext context) async =>
-      const Ok<void, AppFailure>(null);
+  Future<Result<void, AppFailure>> cancel(
+    String taskId,
+    ZfaContext context,
+  ) async => const Ok<void, AppFailure>(null);
 
   @override
   Future<Result<void, AppFailure>> cancelAll(ZfaContext context) async {
@@ -624,23 +721,26 @@ class _FakeScheduler implements ZfaBackgroundSchedulerPort {
   @override
   Future<Result<List<ZfaBackgroundSchedule>, AppFailure>> listScheduled(
     ZfaContext context,
-  ) async =>
-      const Ok<List<ZfaBackgroundSchedule>, AppFailure>(<ZfaBackgroundSchedule>[]);
+  ) async => const Ok<List<ZfaBackgroundSchedule>, AppFailure>(
+    <ZfaBackgroundSchedule>[],
+  );
 }
 
 /// A minimal sync transport (the round-trip is not exercised here).
 class _FakeSyncTransport<T extends ZorphyEntityBase<K>, K>
     implements ZfaSyncTransport<T, K> {
   @override
-  Future<Result<ZfaSyncPull<T, K>, AppFailure>> remotePatches({String? cursor}) async =>
-      Err<ZfaSyncPull<T, K>, AppFailure>(AppFailure.storage(message: 'no remote'));
+  Future<Result<ZfaSyncPull<T, K>, AppFailure>> remotePatches({
+    String? cursor,
+  }) async => Err<ZfaSyncPull<T, K>, AppFailure>(
+    AppFailure.storage(message: 'no remote'),
+  );
 
   @override
   Future<Result<void, AppFailure>> push(
     Map<K, ZorphyPatch<T>> patches, {
     required String idempotencyKey,
-  }) async =>
-      const Ok<void, AppFailure>(null);
+  }) async => const Ok<void, AppFailure>(null);
 }
 
 /// A module that fails to start.
@@ -650,7 +750,9 @@ class _FailingModule extends ZfaModule {
 
   @override
   Future<Result<void, AppFailure>> start(ZfaContext context) async =>
-      Err<void, AppFailure>(AppFailure.policyDenied(message: 'module start boom'));
+      Err<void, AppFailure>(
+        AppFailure.policyDenied(message: 'module start boom'),
+      );
 }
 
 class _FakeClock implements ClockService {
@@ -667,7 +769,8 @@ class _ProductCodec implements ZfaOutboxCodec<Product, String> {
   Map<String, Object?> encodeKey(String key) => <String, Object?>{'id': key};
 
   @override
-  Map<String, Object?> encodePatch(ZorphyPatch<Product> patch) => patch.toWire();
+  Map<String, Object?> encodePatch(ZorphyPatch<Product> patch) =>
+      patch.toWire();
 
   @override
   ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> wire) {
@@ -685,8 +788,9 @@ class _ProductCodec implements ZfaOutboxCodec<Product, String> {
   @override
   ZorphyBoundaryResult<ZorphyPatch<Product>> decodePatch(
     Map<String, Object?> wire,
-  ) =>
-      BoundaryOk<ZorphyPatch<Product>>(ProductPatch(Map<String, Object?>.from(wire)));
+  ) => BoundaryOk<ZorphyPatch<Product>>(
+    ProductPatch(Map<String, Object?>.from(wire)),
+  );
 }
 
 /// A concrete use case for the direct `registerUseCase` path.
@@ -717,27 +821,27 @@ ZfaTask<_Intent, int> _task(
   int version = 1,
   Map<String, Object?> Function(Object? output)? encodeOutput,
   int Function(Map<String, Object?> wire)? decodeFinalOutput,
-}) =>
-    ZfaTask<_Intent, int>(
-      name: name,
-      version: version,
-      input: const _Intent('i'),
-      extractIdentity: (intent) => <String, Object?>{'id': intent.id},
-      encodeInitialInput: (intent) => <String, Object?>{'n': 0, 'id': intent.id},
-      decodeFinalOutput: decodeFinalOutput ?? (wire) => wire['n']! as int,
-      phases: <ZfaTaskPhase<Object?, Object?>>[
-        ZfaTaskPhase<Object?, Object?>(
-          name: 'only',
-          decodeInput: (wire) => wire['n'],
-          encodeInput: (input) => <String, Object?>{'n': input},
-          decodeOutput: (wire) => wire['n'],
-          encodeOutput: encodeOutput ?? (output) => <String, Object?>{'n': output},
-          execute: (input, runtime) => body(runtime),
-          compensate: compensate,
-          compensatePending: compensatePending,
-        ),
-      ],
-    );
+}) => ZfaTask<_Intent, int>(
+  name: name,
+  version: version,
+  input: const _Intent('i'),
+  extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+  encodeInitialInput: (intent) => <String, Object?>{'n': 0, 'id': intent.id},
+  decodeFinalOutput: decodeFinalOutput ?? (wire) => wire['n']! as int,
+  phases: <ZfaTaskPhase<Object?, Object?>>[
+    ZfaTaskPhase<Object?, Object?>(
+      name: 'only',
+      decodeInput: (wire) => wire['n'],
+      encodeInput: (input) => <String, Object?>{'n': input},
+      decodeOutput: (wire) => wire['n'],
+      encodeOutput: encodeOutput ?? (output) => <String, Object?>{'n': output},
+      execute: (input, runtime) => body(runtime),
+      compensate: compensate,
+      compensatePending: compensatePending,
+    ),
+  ],
+);
+
 /// An intent declaring itself `replaySafe: false`, so a dispatch of it journals
 /// a crash-fenced record that the recovery replay stops on (line 328).
 final class _CrashIntent
@@ -757,7 +861,8 @@ final class _CrashOkUseCase extends ZfaUseCase<_CrashIntent, int> {
   const _CrashOkUseCase();
 
   @override
-  Future<int> execute(_CrashIntent intent, ZfaContext ctx) async => intent.id.length;
+  Future<int> execute(_CrashIntent intent, ZfaContext ctx) async =>
+      intent.id.length;
 }
 
 /// A module whose [start] throws a raw (non-AppFailure) error, so the bootstrap
