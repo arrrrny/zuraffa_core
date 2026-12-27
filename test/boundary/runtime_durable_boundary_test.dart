@@ -180,8 +180,8 @@ void main() {
         'lib/src/infrastructure/durable/',
       ];
 
-      bool inDurableStorageBoundary(String path) => durableStorageBoundary
-          .any((dir) => path.startsWith(dir));
+      bool inDurableStorageBoundary(String path) =>
+          durableStorageBoundary.any((dir) => path.startsWith(dir));
 
       // Drivers banned in every file, including the durable-storage boundary.
       const bannedDrivers = <String>[
@@ -200,8 +200,7 @@ void main() {
         for (final uri in _directiveUris(file)) {
           if (bannedDrivers.any(uri.startsWith)) {
             driverViolations.add('${file.path} -> "$uri"');
-          } else if (uri.startsWith(sqlite3OnlyInDurableBoundary) &&
-              !allowed) {
+          } else if (uri.startsWith(sqlite3OnlyInDurableBoundary) && !allowed) {
             driverViolations.add(
               '${file.path} -> "$uri" (sqlite3 outside the durable-storage boundary)',
             );

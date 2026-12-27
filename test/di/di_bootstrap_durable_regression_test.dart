@@ -13,10 +13,14 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 void main() {
   group('ZuraffaBootstrap.run durable backends (#591)', () {
     // The Sqlite descriptor defaults to ./zuraffa_durable.db in the cwd; clear
-    // it so a test run leaves no artifact in the checkout.
+    // it so a test run leaves no artifact in the checkout. SqliteDurableStorage
+    // also creates a sibling <db>.lock (plus journal/wal/shm sidecars), so
+    // remove those too.
     tearDown(() async {
-      final db = File('zuraffa_durable.db');
-      if (await db.exists()) await db.delete();
+      for (final suffix in <String>['', '.lock', '-journal', '-wal', '-shm']) {
+        final db = File('zuraffa_durable.db$suffix');
+        if (await db.exists()) await db.delete();
+      }
     });
     test(
       'FileWalPersistenceDescriptor bootstraps real durable storage',
@@ -44,9 +48,16 @@ void main() {
     test(
       'SqlitePersistenceDescriptor bootstraps real durable storage',
       () async {
+        // Temp DB path so the run leaves no zuraffa_durable.db (or its .lock
+        // sidecar) in the checkout root.
+        final dir = await Directory.systemTemp.createTemp(
+          'zuraffa_core_sqlite_',
+        );
+        addTearDown(() => dir.delete(recursive: true));
         final result = await ZuraffaBootstrap.run(
           descriptors: const <ZorphyEntityDescriptor>[],
           persistence: const SqlitePersistenceDescriptor(),
+          sqliteDatabasePath: '${dir.path}/zuraffa_durable.db',
         );
         final bootstrap = result.valueOrNull;
         expect(
