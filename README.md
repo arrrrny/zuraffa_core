@@ -350,7 +350,7 @@ dart pub get
 dart run
 ```
 
-Expected output (exactly what the program prints):
+Expected output (abridged):
 
 ```
 [PASS] REQ-01: Result, AppFailure & Morphing
