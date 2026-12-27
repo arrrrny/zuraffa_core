@@ -29,12 +29,13 @@ void main() {
       );
       final snippet = File('${dir.path}/emitted_presentation.dart');
       snippet.writeAsStringSync('''
+// Post-#564: the zuraffa_core umbrella barrel re-exports the zorphy_annotation
+// facade surface, so an emitted presentation file relies on the barrel and
+// carries no direct zorphy_annotation import (one would be an unnecessary
+// import under --fatal-infos). The entity is inlined as a local stand-in; the
+// emitted file names no `package:zuraffa/...` and no `package:flutter/...` —
+// the contract carries the whole presentation tier inside the dependency floor.
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-
-// The generated entity stands in for `<Entity>`; the emitted file names no
-// `package:zuraffa/...` and no `package:flutter/...` — the contract carries the
-// whole presentation tier inside the dependency floor.
 final class _Entity {
   const _Entity(this.id);
 
