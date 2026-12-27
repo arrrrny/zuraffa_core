@@ -353,30 +353,32 @@ dart run
 Expected output (exactly what the program prints):
 
 ```
-== Result / AppFailure ==
-== Context / Cancellation / Budget ==
-== Signals ==
-== Store ==
-== Store adapters ==
-== Use cases ==
-== Pipeline ==
-== Cache middleware ==
-== Controller ==
-== Feature state / AsyncSlice ==
-== Sync outbox ==
-== WAL ==
-== Reaction bus ==
-== Links ==
-== Proof ==
-== Plugin contract ==
-== Services ==
-== Layer spec ==
-all example checks passed
+[PASS] REQ-01: Result, AppFailure & Morphing
+[PASS] REQ-02: Context, Cancellation, Drain, Budget & Pool
+[PASS] REQ-03: Reactive Signals & Ownership Graph
+[PASS] REQ-04: Use Cases, Backpressure & Compute Pool
+[PASS] REQ-05: Pipeline, Resilience & Token Refresh
+[PASS] REQ-06: Controller, AsyncSlice Morphing & Routes
+[PASS] REQ-07: Money, FX Rates & ISO 4217
+[PASS] REQ-08: Version Gate, Flags, Connectivity & Principal
+[PASS] REQ-09: Platform Call Guard & Port Registry
+[PASS] REQ-10: Telemetry Records & Service Registry
+[PASS] REQ-11: Links, Plugin Contract & Policy Descriptors
+[PASS] REQ-12: DI Container & Bootstrap Lifecycle
+[PASS] REQ-13: Store, Principal Keys, Canonical JSON & Migrations
+[PASS] REQ-14: Cache Policy Morphing & Media Cache
+[PASS] REQ-15: Idempotency, Profiles & Module Lifecycle
+[PASS] REQ-16: Durable Tasks, Sync Outbox & WAL
+[PASS] REQ-17: Background Scheduler & Reaction Bus
+[PASS] REQ-18: Flight Recorder, Incident Bundles & PII Redaction
+[PASS] REQ-19: Proof Harness, Fuzz, Diff Gate & Reports
+[PASS] REQ-20: Conformance Suites, Fakes, Sinks & Replay
+ALL CHECKS PASSED
 ```
 
 `scripts/check_example.sh` builds and runs the example — resolving the
 example's own dependencies, running it, and asserting it reaches
-`all example checks passed` — so the example cannot drift into code that no
+`ALL CHECKS PASSED` — so the example cannot drift into code that no
 longer runs. Run it as part of the release checklist:
 
 ```bash
