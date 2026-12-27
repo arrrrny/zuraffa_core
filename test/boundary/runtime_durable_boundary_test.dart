@@ -167,25 +167,54 @@ void main() {
         reason: 'runtime and durable libraries must not import dart:io',
       );
 
-      // Concrete storage engines and Flutter SDK are banned across all of lib/.
+      // Recorded architecture decision (zuraffa_core#600, adopted per
+      // zuraffa_codegen#1970): the core DI/durable tier opens REAL sqlite storage —
+      // the regenerated bootstrap wires SqliteDurableStorage under
+      // lib/src/infrastructure/durable/ and the facade under lib/src/di/ — so
+      // package:sqlite3/ is admitted in that boundary and nowhere else. The
+      // pure-Dart rule still applies to every non-durable file: sqlite3 stays
+      // banned outside the durable-storage boundary, and sqflite/hive_ce/flutter
+      // stay banned everywhere.
+      const durableStorageBoundary = <String>[
+        'lib/src/di/',
+        'lib/src/infrastructure/durable/',
+      ];
+
+      bool inDurableStorageBoundary(String path) => durableStorageBoundary
+          .any((dir) => path.startsWith(dir));
+
+      // Drivers banned in every file, including the durable-storage boundary.
       const bannedDrivers = <String>[
-        'package:sqlite3/',
         'package:sqflite/',
         'package:hive_ce/',
         'package:flutter/',
       ];
+
+      // sqlite3 is the one DB driver admitted, and only inside the durable-storage
+      // boundary (see the decision above) — never in non-durable code.
+      const sqlite3OnlyInDurableBoundary = 'package:sqlite3/';
+
       final driverViolations = <String>[];
       for (final file in _dartFilesIn(Directory('lib'))) {
+        final allowed = inDurableStorageBoundary(file.path);
         for (final uri in _directiveUris(file)) {
           if (bannedDrivers.any(uri.startsWith)) {
             driverViolations.add('${file.path} -> "$uri"');
+          } else if (uri.startsWith(sqlite3OnlyInDurableBoundary) &&
+              !allowed) {
+            driverViolations.add(
+              '${file.path} -> "$uri" (sqlite3 outside the durable-storage boundary)',
+            );
           }
         }
       }
       expect(
         driverViolations,
         isEmpty,
-        reason: 'zuraffa_core must remain pure Dart without DB or Flutter SDK drivers',
+        reason:
+            'zuraffa_core must remain pure Dart without DB/Flutter SDK drivers; '
+            'package:sqlite3/ is admitted only in the durable-storage boundary '
+            '(lib/src/di/, lib/src/infrastructure/durable/) per the #600 decision',
       );
     });
   });
