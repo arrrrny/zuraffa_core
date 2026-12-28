@@ -13,6 +13,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 void main() {
   group('ZuraffaBootstrap.run durable backends (#591)', () {
     // The Sqlite descriptor defaults to ./zuraffa_durable.db in the cwd; clear
+<<<<<<< HEAD
     // it so a test run leaves no artifact in the checkout. SqliteDurableStorage
     // also creates a sibling <db>.lock (plus journal/wal/shm sidecars), so
     // remove those too.
@@ -48,6 +49,7 @@ void main() {
     test(
       'SqlitePersistenceDescriptor bootstraps real durable storage',
       () async {
+<<<<<<< HEAD
         // Temp DB path so the run leaves no zuraffa_durable.db (or its .lock
         // sidecar) in the checkout root.
         final dir = await Directory.systemTemp.createTemp(
