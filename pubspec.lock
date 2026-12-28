@@ -613,18 +613,18 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: ff05f38f7b311dbb0b442722908048d2067c3c563788eb4d20ae749d1adff971
+      sha256: f6437d678af5f0e7992e9c54459f582c44a1a1ba45e228ced4b112b2060a2105
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.6"
+    version: "3.11.7"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "3ce05e64ae29fe418b4d23e191b1069e0b90ac02c04759752190a4684b659885"
+      sha256: "3f1735244cd24ce92651b790b0ad93f5fd360eea8dbe3dbb21fa2dc03c5a2485"
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.6"
+    version: "3.11.7"
   zuraffa_ci:
     dependency: "direct dev"
     description:
@@ -645,9 +645,9 @@ packages:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_test
-      sha256: "9192a23d0a5b1a8774c8b08ef95f98c06c8174cc7fb844f0a639d42339327a61"
+      sha256: "1e4843e376c8af32cdd7762f94cb0eaea778c25da97c665589a416b599a8a301"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.8"
+    version: "2.0.9"
 sdks:
   dart: ">=3.14.0 <4.0.0"

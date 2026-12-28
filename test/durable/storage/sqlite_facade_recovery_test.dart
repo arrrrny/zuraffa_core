@@ -422,23 +422,27 @@ void main() {
       final store = newStore();
       final s = await SqliteDurableStorage.open(store);
       addTearDown(s.close);
-      await s.upsertTask(ZfaTaskRecord.fromTrusted(
-        taskId: 't1',
-        taskName: 'n',
-        taskVersion: 1,
-        status: ZfaTaskStatus.running,
-        initialWireInput: const {'id': 't1'},
-        ownerId: 'o',
-        leaseExpiresAtMillis: 1 << 40,
-      ));
-      await s.enqueue(ZfaOutboxEntry.fromTrusted(
-        entryId: 'e1',
-        entityType: 'T',
-        entityKeyWire: const {'id': '1'},
-        requestId: 'r',
-        patchWire: const {'a': 1},
-        createdAtMillis: 0,
-      ));
+      await s.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: 't1',
+          taskName: 'n',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: const {'id': 't1'},
+          ownerId: 'o',
+          leaseExpiresAtMillis: 1 << 40,
+        ),
+      );
+      await s.enqueue(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: 'e1',
+          entityType: 'T',
+          entityKeyWire: const {'id': '1'},
+          requestId: 'r',
+          patchWire: const {'a': 1},
+          createdAtMillis: 0,
+        ),
+      );
       // Abort any INSERT into durable_tasks so the compaction's _rewrite fails
       // mid-way: the rollback (367-368) and the in-memory restore must run.
       s.database.execute(
@@ -453,20 +457,95 @@ void main() {
       await expectLater(s.compactDelivered(), throwsA(anything));
     });
 
-    test('use after close refuses via a second write path (storage.closed)', () async {
+    test(
+      'use after close refuses via a second write path (storage.closed)',
+      () async {
+        final store = newStore();
+        final s = await SqliteDurableStorage.open(store);
+        await s.close();
+        await expectLater(
+          s.saveCursor('after-close'),
+          throwsA(
+            isA<AppFailure>().having((e) => e.code, 'code', 'storage.closed'),
+          ),
+        );
+      },
+    );
+
+    test('open: a failed schema migration rolls back the savepoint and releases the lock', () async {
+      final store = newStore();
+      final raw = sqlite3.open(store.path);
+      raw.execute(
+        'CREATE TABLE durable_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
+      );
+      raw.execute(
+        'CREATE TRIGGER fail_schema_stamp BEFORE INSERT ON durable_meta '
+        "BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+      raw.close();
+      await expectLater(
+        SqliteDurableStorage.open(store),
+        throwsA(isA<SqliteException>()),
+      );
+      final cleanup = sqlite3.open(store.path);
+      cleanup.execute('DROP TRIGGER fail_schema_stamp');
+      cleanup.close();
+      final reopened = await SqliteDurableStorage.open(store);
+      addTearDown(reopened.close);
+      expect(await reopened.loadTask('none'), isNull);
+    });
+
+    test('compactThrough restores the in-memory journal when the rewrite fails', () async {
       final store = newStore();
       final s = await SqliteDurableStorage.open(store);
-      await s.close();
-      await expectLater(
-        s.saveCursor('after-close'),
-        throwsA(
-          isA<AppFailure>().having(
-            (e) => e.code,
-            'code',
-            'storage.closed',
-          ),
+      addTearDown(s.close);
+      await s.append(walRecord(1));
+      await s.append(walRecord(2));
+      // Fail the rewrite at DELETE FROM durable_journal after the in-memory
+      // compaction already removed the doomed entries: the catch must put them
+      // back so RAM never claims a compaction the file does not hold.
+      s.database.execute(
+        'CREATE TRIGGER fail_journal_delete BEFORE DELETE ON durable_journal '
+        "BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+      await expectLater(s.compactThrough(1), throwsA(anything));
+      expect((await s.readAll()).map((ZfaWalRecord r) => r.sequence), [1, 2]);
+    });
+
+    test('compaction rewrite persists checkpoint rows across reopen', () async {
+      final store = newStore();
+      final s = await SqliteDurableStorage.open(store);
+      addTearDown(s.close);
+      const taskId = 't-cp';
+      await s.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: taskId,
+          taskName: 'n',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: const {'id': 't-cp'},
+          ownerId: 'o',
+          leaseExpiresAtMillis: 1 << 40,
         ),
       );
+      final checkpoint = ZfaTaskCheckpoint.fromTrusted(
+        taskId: taskId,
+        taskName: 'n',
+        taskVersion: 1,
+        phaseName: 'charge',
+        phaseIndex: 0,
+        status: ZfaCheckpointStatus.committed,
+        wireInput: const {'id': 't-cp'},
+        wireOutput: const {'charged': true},
+      );
+      expect(await s.saveCheckpoint(checkpoint, ownerId: 'o'), isTrue);
+      await s.compactThrough(0);
+      await s.close();
+      final reopened = await SqliteDurableStorage.open(store);
+      addTearDown(reopened.close);
+      final loaded = await reopened.loadCheckpoints(taskId);
+      expect(loaded, hasLength(1));
+      expect(loaded.single.phaseName, 'charge');
     });
   });
 }
