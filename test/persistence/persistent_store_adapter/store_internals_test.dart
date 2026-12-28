@@ -66,7 +66,7 @@ void main() {
       ], contains(current.name));
     });
 
-    test('a failed write leaves the mirror and the WAL consistent', () async {
+    test('a delete then re-upsert replays the tombstone and re-append to the live row', () async {
       final adapter = newAdapter();
       await adapter.upsert(_product(1));
 
