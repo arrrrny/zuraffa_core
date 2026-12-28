@@ -24,104 +24,130 @@ void main() {
     sqliteFile = File('${dir.path}/store.db');
   });
 
-  Future<JsonlDurableStorage> _openJsonl() => JsonlDurableStorage.open(jsonlFile);
-  Future<SqliteDurableStorage> _openSqlite() =>
-      SqliteDurableStorage.open(sqliteFile);
+  ZfaWalRecord wal(
+    int sequence, {
+    ZfaWalStatus status = ZfaWalStatus.pending,
+  }) => ZfaWalRecord.fromTrusted(
+    sequence: sequence,
+    intentName: 'TestIntent',
+    intentDigest: 'd$sequence',
+    wirePayload: <String, Object?>{'id': 'i$sequence'},
+    status: status,
+  );
 
-  ZfaWalRecord _wal(int sequence, {ZfaWalStatus status = ZfaWalStatus.pending}) =>
-      ZfaWalRecord.fromTrusted(
-        sequence: sequence,
-        intentName: 'TestIntent',
-        intentDigest: 'd$sequence',
-        wirePayload: <String, Object?>{'id': 'i$sequence'},
-        status: status,
-      );
-
-  ZfaIdempotencyRecord _idem(
+  ZfaIdempotencyRecord idem(
     String requestId, {
     required ZfaIdempotencyStatus status,
     int? completedAtMillis,
     String ownerId = 'owner',
-  }) =>
-      ZfaIdempotencyRecord.fromTrusted(
-        requestId: requestId,
-        ownerId: ownerId,
-        leaseExpiresAtMillis: 1000,
-        status: status,
-        replayPolicy: ZfaReplayPolicy.safe,
-        completedAtMillis: completedAtMillis,
-      );
+  }) => ZfaIdempotencyRecord.fromTrusted(
+    requestId: requestId,
+    ownerId: ownerId,
+    leaseExpiresAtMillis: 1000,
+    status: status,
+    replayPolicy: ZfaReplayPolicy.safe,
+    completedAtMillis: completedAtMillis,
+  );
 
-  void _runWalAndIdempotency(
+  void walTests<T extends ZfaJournalStorage>(
     String label,
-    Future<dynamic> Function() open,
+    Future<T> Function() open,
+    Future<void> Function(T) close,
   ) {
     group(label, () {
-      test('WAL: append, readUncommitted (pending only), markCommitted, readAll, maxSequence, compactThrough', () async {
+      test('WAL: append/readUncommitted/markCommitted/readAll/maxSequence/compactThrough', () async {
         final storage = await open();
-        addTearDown(storage.close);
-        final r1 = _wal(1);
-        final r2 = _wal(2);
+        addTearDown(() => close(storage));
+        final r1 = wal(1);
+        final r2 = wal(2);
         await storage.append(r1);
         await storage.append(r2);
-        expect((await storage.readUncommitted()).map((r) => r.sequence), [1, 2]);
+        expect(
+          (await storage.readUncommitted()).map((ZfaWalRecord r) => r.sequence),
+          [1, 2],
+        );
         expect((await storage.maxSequence()), 2);
         await storage.markCommitted(r1.recordId);
         final uncommitted = await storage.readUncommitted();
-        expect(uncommitted.map((r) => r.sequence), [2]);
+        expect(uncommitted.map((ZfaWalRecord r) => r.sequence), [2]);
         expect(uncommitted.single.status, ZfaWalStatus.pending);
         final all = await storage.readAll();
-        expect(all.map((r) => r.sequence), [1, 2]);
-        expect(all.firstWhere((r) => r.sequence == 1).status, ZfaWalStatus.committed);
+        expect(all.map((ZfaWalRecord r) => r.sequence), [1, 2]);
+        expect(
+          all.firstWhere((ZfaWalRecord r) => r.sequence == 1).status,
+          ZfaWalStatus.committed,
+        );
         await storage.compactThrough(1);
-        expect((await storage.readAll()).map((r) => r.sequence), [2]);
-        expect((await storage.maxSequence()), 2); // maxSequence is not reset by compaction
+        expect((await storage.readAll()).map((ZfaWalRecord r) => r.sequence), [
+          2,
+        ]);
+        expect(
+          (await storage.maxSequence()),
+          2,
+        ); // maxSequence is not reset by compaction
       });
 
-      test('WAL: markCommitted on an unknown record id is a no-op; compactThrough keeps later sequences', () async {
+      test('WAL: markCommitted on an unknown id is a no-op; compactThrough removes <= seq', () async {
         final storage = await open();
-        addTearDown(storage.close);
-        final r1 = _wal(1);
+        addTearDown(() => close(storage));
+        final r1 = wal(1);
         await storage.append(r1);
         await storage.markCommitted('does-not-exist'); // no-op
         expect((await storage.readAll()).length, 1);
         await storage.compactThrough(99); // removes everything <= 99
         expect(await storage.readAll(), isEmpty);
       });
+    });
+  }
 
+  void idempotencyTests<T extends ZfaIdempotencyStorage>(
+    String label,
+    Future<T> Function() open,
+    Future<void> Function(T) close,
+  ) {
+    group(label, () {
       test('idempotency: load/renew/commit/release/compactExpired', () async {
         final storage = await open();
-        addTearDown(storage.close);
+        addTearDown(() => close(storage));
         expect(await storage.load('req1'), isNull);
 
         // commit upserts as-is, so pass records with the status you want stored.
-        final inFlight1 = _idem('req1', status: ZfaIdempotencyStatus.inFlight);
+        final inFlight1 = idem('req1', status: ZfaIdempotencyStatus.inFlight);
         await storage.commit(inFlight1);
-        expect((await storage.load('req1'))?.status,
-            ZfaIdempotencyStatus.inFlight);
+        expect(
+          (await storage.load('req1'))?.status,
+          ZfaIdempotencyStatus.inFlight,
+        );
 
         // renew on an inFlight owned record is true and extends the lease;
         // renew on a committed record or wrong owner is false.
-        expect(await storage.renew(
-          requestId: 'req1',
-          ownerId: 'owner',
-          newLeaseExpiresAtMillis: 2000,
-        ), isTrue);
+        expect(
+          await storage.renew(
+            requestId: 'req1',
+            ownerId: 'owner',
+            newLeaseExpiresAtMillis: 2000,
+          ),
+          isTrue,
+        );
         expect((await storage.load('req1'))?.leaseExpiresAtMillis, 2000);
-        expect(await storage.renew(
-          requestId: 'req1',
-          ownerId: 'other',
-          newLeaseExpiresAtMillis: 3000,
-        ), isFalse);
+        expect(
+          await storage.renew(
+            requestId: 'req1',
+            ownerId: 'other',
+            newLeaseExpiresAtMillis: 3000,
+          ),
+          isFalse,
+        );
 
-        final committed = _idem('req2',
-            status: ZfaIdempotencyStatus.committed); // completedAt null: not compacted
+        final committed = idem('req2', status: ZfaIdempotencyStatus.committed);
         await storage.commit(committed);
-        expect((await storage.load('req2'))?.status,
-            ZfaIdempotencyStatus.committed);
+        expect(
+          (await storage.load('req2'))?.status,
+          ZfaIdempotencyStatus.committed,
+        );
 
         // release removes an inFlight owned record; no-op otherwise.
-        final inFlight2 = _idem('req3', status: ZfaIdempotencyStatus.inFlight);
+        final inFlight2 = idem('req3', status: ZfaIdempotencyStatus.inFlight);
         await storage.commit(inFlight2);
         await storage.release('req3', ownerId: 'owner');
         expect(await storage.load('req3'), isNull);
@@ -129,11 +155,17 @@ void main() {
         expect(await storage.load('req3'), isNull);
 
         // compactExpired removes committed records older than beforeMillis
-        final old = _idem('old',
-            status: ZfaIdempotencyStatus.committed, completedAtMillis: 500);
+        final old = idem(
+          'old',
+          status: ZfaIdempotencyStatus.committed,
+          completedAtMillis: 500,
+        );
         await storage.commit(old);
-        final kept = _idem('newer',
-            status: ZfaIdempotencyStatus.committed, completedAtMillis: 5000);
+        final kept = idem(
+          'newer',
+          status: ZfaIdempotencyStatus.committed,
+          completedAtMillis: 5000,
+        );
         await storage.commit(kept);
         final removed = await storage.compactExpired(beforeMillis: 1000);
         expect(removed, 1);
@@ -143,6 +175,24 @@ void main() {
     });
   }
 
-  _runWalAndIdempotency('JsonlDurableStorage WAL + idempotency', _openJsonl);
-  _runWalAndIdempotency('SqliteDurableStorage WAL + idempotency', _openSqlite);
+  walTests<JsonlDurableStorage>(
+    'JsonlDurableStorage WAL',
+    () async => JsonlDurableStorage.open(jsonlFile),
+    (storage) => storage.close(),
+  );
+  walTests<SqliteDurableStorage>(
+    'SqliteDurableStorage WAL',
+    () async => SqliteDurableStorage.open(sqliteFile),
+    (storage) => storage.close(),
+  );
+  idempotencyTests<JsonlDurableStorage>(
+    'JsonlDurableStorage idempotency',
+    () async => JsonlDurableStorage.open(jsonlFile),
+    (storage) => storage.close(),
+  );
+  idempotencyTests<SqliteDurableStorage>(
+    'SqliteDurableStorage idempotency',
+    () async => SqliteDurableStorage.open(sqliteFile),
+    (storage) => storage.close(),
+  );
 }

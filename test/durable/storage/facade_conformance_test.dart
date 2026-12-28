@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/testing.dart';
 // The facades are internal infrastructure (imported by the DI bootstrap, not in
 // a public barrel); the conformance suites need the real on-disk backends.
@@ -21,24 +20,25 @@ void main() {
   final harness = ZfaConformanceHarness(
     group: group,
     test: test,
-    expectEqual: (actual, expected, {reason}) => expect(actual, expected, reason: reason),
+    expectEqual: (actual, expected, {reason}) =>
+        expect(actual, expected, reason: reason),
     fail: fail,
     addTearDown: addTearDown,
   );
 
-  Future<Directory> _tempDir() async {
+  Future<Directory> tempDir() async {
     final dir = await Directory.systemTemp.createTemp('zuraffa_core_facade_');
     addTearDown(() => dir.delete(recursive: true));
     return dir;
   }
 
-  void _registerJsonl() {
+  void registerJsonl() {
     runTaskStorageConformanceSuite<File>(
       harness: harness,
       // A fresh file per case: the facade persists to disk and the suite must
       // start each test from empty (the in-memory backends get a fresh store).
       createBackingStore: () async {
-        final dir = await _tempDir();
+        final dir = await tempDir();
         return File('${dir.path}/store.jsonl');
       },
       openHandle: (f) async => await JsonlDurableStorage.open(f),
@@ -47,7 +47,7 @@ void main() {
     runOutboxStorageConformanceSuite<File>(
       harness: harness,
       createBackingStore: () async {
-        final dir = await _tempDir();
+        final dir = await tempDir();
         return File('${dir.path}/store.jsonl');
       },
       openHandle: (f) async => await JsonlDurableStorage.open(f),
@@ -55,11 +55,11 @@ void main() {
     );
   }
 
-  void _registerSqlite() {
+  void registerSqlite() {
     runTaskStorageConformanceSuite<File>(
       harness: harness,
       createBackingStore: () async {
-        final dir = await _tempDir();
+        final dir = await tempDir();
         return File('${dir.path}/store.db');
       },
       openHandle: (f) async => await SqliteDurableStorage.open(f),
@@ -68,7 +68,7 @@ void main() {
     runOutboxStorageConformanceSuite<File>(
       harness: harness,
       createBackingStore: () async {
-        final dir = await _tempDir();
+        final dir = await tempDir();
         return File('${dir.path}/store.db');
       },
       openHandle: (f) async => await SqliteDurableStorage.open(f),
@@ -76,6 +76,6 @@ void main() {
     );
   }
 
-  group('JsonlDurableStorage conformance', _registerJsonl);
-  group('SqliteDurableStorage conformance', _registerSqlite);
+  group('JsonlDurableStorage conformance', registerJsonl);
+  group('SqliteDurableStorage conformance', registerSqlite);
 }
