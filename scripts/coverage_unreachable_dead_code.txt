@@ -14,6 +14,13 @@
 # lines in the same facades are covered by real tests
 # (test/durable/storage/sqlite_facade_recovery_test.dart,
 # test/durable/storage/durable_facade_edges_test.dart), never exempted here.
+# The generated persistence facades added in #606 carry three defensive guards
+# with no deterministic public-API path (issue #616): the `_writeLatest`
+# scratch-delete catch (persistent_rows.dart:275), the dead `_segment` escape
+# throw (persistent_rows.dart:426), and the synchronous `watch()` addError
+# listener (persistent_store_adapter.dart:358). Their reachable residual lines
+# are covered by real tests (test/persistence/persistence_gap_test.dart,
+# test/persistence/persistence_watch_detach_test.dart), never exempted here.
 # Every entry below is validated at gate time (generated marker, exact anchor,
 # zero-hit DA record) and printed as EXEMPT; any other uncovered line still
 # fails the 100% floor.
@@ -46,3 +53,6 @@ lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:178 onErr
 lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:215 FileSystemException # TOCTOU catch: rival token stat failing with a non-ENOENT error (a vanished path stats as notFound, handled on the next line)
 lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:227 FileSystemException # TOCTOU catch: our own claim token stat failing with a non-ENOENT error (a vanished claim is handled by the notFound branch)
 lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:268 FileSystemException # TOCTOU catch: another actor already removed our claim token before the finally block deletes it
+lib/src/persistence/persistent_rows.dart:275 FileSystemException # generated _writeLatest scratch-delete catch: needs the scratch write to succeed (writable dir) AND its delete to throw FileSystemException after a failed rename, with no hook between the two — contradictory black-box requirements (issue #616)
+lib/src/persistence/persistent_rows.dart:426 ArgumentError.value( # generated _segment escape guard is dead: the :412 validation rejects empty/./../slash/backslash/NUL and Uri.encodeComponent never emits '/' — 42-name probe produced 0 escapes (issue #616)
+lib/src/persistence/persistent_store_adapter.dart:358 controller.addError(error, # generated watch() listener addError: needs a store read throw during a synchronous broadcast notify, but every notify follows a successful write and the broadcast is sync:true with no dispose window, and ZorphyFilter is sealed (issue #616)
