@@ -2,6 +2,30 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_principal_key.dart';
 
+/// Whether [index]'s component getters are readable at the static entity type
+/// [T] the store reached it through.
+///
+/// A generated index is declared at its concrete entity type, while the
+/// by-name xray seam reaches the store through a base-typed descriptor
+/// (issue #566). Dart checks a generic member's function type at the static
+/// instantiation, so reading `get` through the widened [T] raises a
+/// [TypeError]: the stored closure is the concrete `(Product) => Object?`,
+/// assignable only at its own entity type. Probing here lets index
+/// maintenance defer and query planning fall back to a scan instead of
+/// crashing on a widened call.
+bool zfaStoreIndexReadable<T extends ZorphyEntityBase<Object?>>(
+  ZfaStoreIndex<T> index,
+) {
+  try {
+    for (final field in index.fields) {
+      final _ = field.get;
+    }
+    return true;
+  } on TypeError {
+    return false;
+  }
+}
+
 /// The kernel's name for one declared index over an entity type (ZFC-A2, #236).
 ///
 /// `zorphy_annotation` 3.4.0 owns the type: `ZorphyEntityDescriptor.indexes`
@@ -221,6 +245,7 @@ ZfaQueryPlan<T> zfaPlanQuery<T extends ZorphyEntityBase<Object?>>(
   final constraints = _Constraints<T>.of(filter);
   ZfaQueryPlan<T>? best;
   for (final index in indexes) {
+    if (!zfaStoreIndexReadable<T>(index)) continue;
     final plan = constraints._planFor(descriptor, index);
     if (plan == null) continue;
     if (best == null || plan.score > best.score) best = plan;

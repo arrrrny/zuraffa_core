@@ -6,6 +6,7 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   ProcessIdempotencyOwnerProvider([String? ownerId])
     : ownerId = ownerId ?? _generateId();
 
+  // WORKAROUND(codegen-emitcore-di-lint-nits): https://github.com/arrrrny/zuraffa_codegen/issues/2009 — .workarounds/codegen-emitcore-di-lint-nits/workaround.md
   @override
   final String ownerId;
 

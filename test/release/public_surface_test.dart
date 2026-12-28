@@ -1215,6 +1215,47 @@ void main() {
       expect(runtime.ZfaContext.root, isNotNull);
       expect(runtime.ZfaCostLedger, isNotNull);
     });
+
+    test('umbrella barrel does not leak zorphy_annotation.Field unqualified (#2618)', () {
+      // zuraffa_core 8.0.0-dev.68 blanket-re-exported package:zorphy_annotation,
+      // whose `Field` collides with code_builder's `Field` in zuraffa_codegen
+      // (issue #2618). The umbrella must not expose `Field` unqualified: either
+      // the zorro export hides it, or the barrel stops re-exporting the zorro
+      // barrel at all. This guard fails on the unfixed .68 barrel (plain
+      // re-export without `hide Field`) and passes with the fix. (A symbol-set
+      // assertion is not used because the surface helper cannot resolve
+      // external package re-exports, which would be a false green.)
+      final unit = parseString(
+        content: File('lib/zuraffa_core.dart').readAsStringSync(),
+      ).unit;
+
+      final zorroExports = unit.directives.whereType<ExportDirective>().where((
+        d,
+      ) {
+        final uri = d.uri.stringValue;
+        return uri != null &&
+            uri.contains('zorphy_annotation/zorphy_annotation.dart');
+      }).toList();
+
+      var hidesField = false;
+      for (final d in zorroExports) {
+        for (final c in d.combinators) {
+          if (c is HideCombinator &&
+              c.hiddenNames.any((n) => n.name == 'Field')) {
+            hidesField = true;
+          }
+        }
+      }
+
+      expect(
+        hidesField || zorroExports.isEmpty,
+        isTrue,
+        reason:
+            'lib/zuraffa_core.dart must not leak zorphy_annotation.Field '
+            'unqualified (issue #2618): hide Field from the zorro export, or '
+            'drop the zorro barrel re-export entirely.',
+      );
+    });
   });
 
   group('the surface stays usable (compile-time probes)', () {

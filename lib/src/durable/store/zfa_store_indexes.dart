@@ -87,6 +87,15 @@ final class _StoreIndexes {
     if (existing != null && _sameIndexes(existing, declaredIndexes)) {
       return existing;
     }
+    // A widened base-typed descriptor reaches a runtime-concrete index whose
+    // component getters cannot be read at [T] (issue #566). Rather than
+    // collapse or reach for a dynamic call, leave the bucket without handles:
+    // a later concrete-typed access rebuilds them and repopulates from [data],
+    // so no index tuple is lost.
+    if (!declaredIndexes.every(zfaStoreIndexReadable)) {
+      _maintained.remove(bucketKey);
+      return const <_MaintainedIndex>[];
+    }
     final declared = <_MaintainedIndex>[
       for (final index in declaredIndexes) _MaintainedIndex.of<T>(index),
     ];
@@ -380,23 +389,15 @@ final class _MaintainedIndex {
 
   /// The tuple of [entity] under [index], computed from [index]'s own fields.
   ///
-  /// The by-name xray seam passes the widened base type [T] while [index] is
-  /// the runtime-concrete index — its getters are the concrete
-  /// `(Product) => String` closures — so reading the fields and calling the
-  /// getters through the widened [T] collapses them to
-  /// `(ZorphyEntityBase<Object?>) => Object?` and throws (issue #566). The
-  /// fields are therefore read off the runtime index and the getters invoked
-  /// on the runtime entity, which is concrete; the widened [T] never reaches
-  /// the accessors.
+  /// Only built once [zfaStoreIndexReadable] proved the component getters are
+  /// readable at [T] — the by-name xray seam's widened base-typed descriptor
+  /// defers index maintenance instead (issue #566), and the concrete-typed
+  /// access that rebuilds the handles passes its concrete [T], so the typed
+  /// getter read and the entity cast both hold.
   static List<Object?> _indexValues<T extends ZorphyEntityBase<Object?>>(
     ZfaStoreIndex<T> index,
     ZorphyEntityBase<Object?> entity,
-  ) {
-    final fields = (index as dynamic).fields as List<dynamic>;
-    return <Object?>[
-      for (final field in fields) (field.get as dynamic)(entity),
-    ];
-  }
+  ) => <Object?>[for (final field in index.fields) field.get(entity as T)];
 
   static String _indexTuple<T extends ZorphyEntityBase<Object?>>(
     ZfaStoreIndex<T> index,
