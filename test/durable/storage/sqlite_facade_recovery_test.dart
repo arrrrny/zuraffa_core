@@ -289,8 +289,10 @@ void main() {
         final store = newStore();
         final s = await SqliteDurableStorage.open(store);
         addTearDown(s.close);
-        // Seed durable_ with a real row, then add legacy-shaped tables and mark
-        // the schema one version older so the next open migrates and copies.
+        // Seed durable_ with a real row to capture its wire, then add
+        // legacy-shaped tables, stamp schema_version 0 (the only version that
+        // runs the legacy copy) and remove the durable row, so the reopen
+        // restores it purely from the legacy copy.
         await s.upsertTask(
           ZfaTaskRecord.fromTrusted(
             taskId: 'legacy1',
@@ -303,20 +305,13 @@ void main() {
           ),
         );
         final db = s.database;
-        final version = int.parse(
-          db
-                  .select(
-                    "SELECT value FROM durable_meta WHERE key='schema_version'",
-                  )
-                  .first
-                  .columnAt(0)
-              as String,
-        );
         final taskWire = db
             .select('SELECT wire FROM durable_tasks WHERE id=?', ['legacy1'])
             .first
             .columnAt(0);
-        // Legacy tables with the old exact shapes; empty except the seeded row.
+        // Legacy tables with the old exact shapes; the row lives in the legacy
+        // `tasks` table only — the durable row is removed below so the copy is
+        // what restores it on reopen.
         db.execute('CREATE TABLE tasks (id TEXT, wire TEXT)');
         db.execute('INSERT INTO tasks (id, wire) VALUES (?, ?)', [
           'legacy1',
@@ -329,9 +324,13 @@ void main() {
           'CREATE TABLE outbox (id TEXT, wire TEXT, delivered INTEGER)',
         );
         db.execute('CREATE TABLE cursor (id TEXT, wire TEXT)');
+        // Drop the durable copy and rewind the schema to 0: the reopen must
+        // rebuild the row from the legacy tables, so a regression in the copy
+        // fails the assertion instead of passing on the pre-seeded row.
+        db.execute('DELETE FROM durable_tasks WHERE id=?', ['legacy1']);
         db.execute(
           "UPDATE durable_meta SET value = ? WHERE key='schema_version'",
-          ['${version - 1}'],
+          ['0'],
         );
         await s.close();
         final reopened = await SqliteDurableStorage.open(store);
@@ -443,7 +442,7 @@ void main() {
       // Abort any INSERT into durable_tasks so the compaction's _rewrite fails
       // mid-way: the rollback (367-368) and the in-memory restore must run.
       s.database.execute(
-        "CREATE TRIGGER fail_task_insert BEFORE INSERT ON durable_tasks "
+        'CREATE TRIGGER fail_task_insert BEFORE INSERT ON durable_tasks '
         "BEGIN SELECT RAISE(ABORT, 'boom'); END",
       );
       addTearDown(() {
