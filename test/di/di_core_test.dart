@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -76,32 +74,6 @@ void main() {
       expect(result.valueOrNull!.container, isNotNull);
       await result.valueOrNull!.dispose();
     });
-
-    test(
-      'run rejects a fileWal descriptor with a typed storage failure',
-      () async {
-        final result = await ZuraffaBootstrap.run(
-          descriptors: const [],
-          persistence: ZfaPersistenceDescriptor.fileWal(
-            directoryPath: Directory.systemTemp.path,
-          ),
-        );
-        expect(result.isErr, isTrue);
-        expect(result.errorOrNull?.code, 'storage.unsupported_backend');
-      },
-    );
-
-    test(
-      'run rejects a sqlite descriptor with a typed storage failure',
-      () async {
-        final result = await ZuraffaBootstrap.run(
-          descriptors: const [],
-          persistence: ZfaPersistenceDescriptor.sqlite(),
-        );
-        expect(result.isErr, isTrue);
-        expect(result.errorOrNull?.code, 'storage.unsupported_backend');
-      },
-    );
   });
 
   group('ZfaContainer adapter replacement (review finding 3)', () {

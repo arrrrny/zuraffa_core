@@ -121,6 +121,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.2"
+  code_assets:
+    dependency: transitive
+    description:
+      name: code_assets
+      sha256: "1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.0"
   code_builder:
     dependency: transitive
     description:
@@ -217,6 +225,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.2"
+  hooks:
+    dependency: transitive
+    description:
+      name: hooks
+      sha256: eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.0"
   http:
     dependency: transitive
     description:
@@ -297,6 +313,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  native_toolchain_c:
+    dependency: transitive
+    description:
+      name: native_toolchain_c
+      sha256: "6c049c1ca4854a8dc0f118042eefef3e3eac572ad9e5f4047e44cf3dcb9191f0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.19.7"
   package_config:
     dependency: transitive
     description:
@@ -321,6 +345,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.3.0"
+  platform:
+    dependency: transitive
+    description:
+      name: platform
+      sha256: a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.2.0"
   pool:
     dependency: transitive
     description:
@@ -329,6 +361,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.3"
+  process:
+    dependency: transitive
+    description:
+      name: process
+      sha256: "4242ba3508d37e01808bdf71ad1d5bb93a8d671bf2e7450e6b1b353fb0808891"
+      url: "https://pub.dev"
+    source: hosted
+    version: "5.0.6"
   pub_semver:
     dependency: transitive
     description:
@@ -345,6 +385,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.7.0"
+  record_use:
+    dependency: transitive
+    description:
+      name: record_use
+      sha256: "1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.1"
   shelf:
     dependency: transitive
     description:
@@ -409,6 +457,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.10.2"
+  sqlite3:
+    dependency: "direct main"
+    description:
+      name: sqlite3
+      sha256: "6739b101e64a0e7c882e64aae4bbba985a655a59cbb0fac7d67765e29ae35e24"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.9.4"
   stack_trace:
     dependency: transitive
     description:
@@ -557,42 +613,41 @@ packages:
     dependency: "direct dev"
     description:
       name: zorphy
-      sha256: ff05f38f7b311dbb0b442722908048d2067c3c563788eb4d20ae749d1adff971
+      sha256: f6437d678af5f0e7992e9c54459f582c44a1a1ba45e228ced4b112b2060a2105
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.6"
+    version: "3.11.7"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "3ce05e64ae29fe418b4d23e191b1069e0b90ac02c04759752190a4684b659885"
+      sha256: "3f1735244cd24ce92651b790b0ad93f5fd360eea8dbe3dbb21fa2dc03c5a2485"
       url: "https://pub.dev"
     source: hosted
-    version: "3.11.6"
+    version: "3.11.7"
   zuraffa_ci:
     dependency: "direct dev"
     description:
-      path: "."
-      ref: "11cfa19a3bb46d10f813eded8ecaaa039d77d7ad"
-      resolved-ref: "11cfa19a3bb46d10f813eded8ecaaa039d77d7ad"
-      url: "https://github.com/arrrrny/zuraffa_ci"
-    source: git
-    version: "1.5.10"
+      name: zuraffa_ci
+      sha256: "8245ac081231c5b55fd24e86c7e289b72b5f4312e7772825d49cc0ad12c3b372"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.12"
   zuraffa_mutation_gate:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: cc630e33e91ddbfe6c9b9d8a13390090bb880df4c9aca067e1d2368c7a87df82
+      sha256: "2b8a03b00afc0ae1f85b2d009c1776a4ba92fc34f61aa844c2dee6a8a1a301fa"
       url: "https://pub.dev"
     source: hosted
-    version: "0.19.0"
+    version: "0.20.1"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_test
-      sha256: "6305363e8dbbae0874d4f706b2c0260aeb7862d735961ece03ba59708caa84b2"
+      sha256: "1e4843e376c8af32cdd7762f94cb0eaea778c25da97c665589a416b599a8a301"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.5"
+    version: "2.0.9"
 sdks:
   dart: ">=3.14.0 <4.0.0"

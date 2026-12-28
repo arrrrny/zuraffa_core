@@ -198,5 +198,65 @@ void main() {
       expect(read, isA<Product>());
       expect(read, Product(id: 'p2', name: 'desk', price: 12.5));
     });
+
+    test('widened upsert defers index handles until a concrete query rebuilds '
+        'them from the stored rows', () {
+      final (:store, :registry) = newStore();
+      final descriptor = registry.find('Product')!;
+      final entity = descriptor.fromWire(<String, Object?>{
+        'id': 'p3',
+        'name': 'chair',
+        'price': 40.0,
+      }, mode: ZorphyWireMode.strict).getOrThrow();
+      store.upsert(descriptor, entity);
+      final query = store
+          .query(_IndexedProductDescriptor.instance)
+          .where(ProductFields.name.equals('chair'));
+      expect(query.plan.describe(), 'index name (equality)');
+      expect(query.all(), <Product>[
+        const Product(id: 'p3', name: 'chair', price: 40.0),
+      ]);
+    });
+
+    test('a widened base-typed query skips the unreadable index and scans', () {
+      final (:store, :registry) = newStore();
+      final descriptor = registry.find('Product')!;
+      final entity = descriptor.fromWire(<String, Object?>{
+        'id': 'p4',
+        'name': 'chair',
+        'price': 55.0,
+      }, mode: ZorphyWireMode.strict).getOrThrow();
+      store.upsert(descriptor, entity);
+      final query = store
+          .query(descriptor)
+          .where(ProductFields.name.equals('chair'));
+      expect(query.plan.describe(), 'scan');
+      expect(query.all().length, 1);
+    });
+
+    test('a warmed concrete index handle keeps maintaining rows upserted '
+        'through the widened descriptor', () {
+      final (:store, :registry) = newStore();
+      final concrete = _IndexedProductDescriptor.instance;
+      store.upsert(
+        concrete,
+        const Product(id: 'p5', name: 'sofa', price: 100.0),
+      );
+      expect(
+        store.query(concrete).where(ProductFields.name.equals('sofa')).all(),
+        hasLength(1),
+      );
+      final widened = registry.find('Product')!;
+      final entity = widened.fromWire(<String, Object?>{
+        'id': 'p6',
+        'name': 'chair',
+        'price': 60.0,
+      }, mode: ZorphyWireMode.strict).getOrThrow();
+      store.upsert(widened, entity);
+      expect(
+        store.query(concrete).where(ProductFields.name.equals('chair')).all(),
+        <Product>[const Product(id: 'p6', name: 'chair', price: 60.0)],
+      );
+    });
   });
 }

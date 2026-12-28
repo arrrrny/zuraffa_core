@@ -424,6 +424,7 @@ void main() {
         'EagerSingletonPolicyCopyWith',
         'EagerSingletonPolicyMockData',
         'EagerSingletonPolicyMorphing',
+        'EntityQuery',
         'Err',
         'FailureClassifier',
         'FeatureFlagCache',

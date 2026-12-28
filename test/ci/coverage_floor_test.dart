@@ -54,11 +54,14 @@ void main() {
   late Directory root;
   late Directory work;
   late Directory fakePkg;
+  late File emptyManifest;
   var caseId = 0;
 
   setUpAll(() {
     root = _repoRoot();
     work = Directory.systemTemp.createTempSync('coverage_floor_test_');
+    emptyManifest = File('${work.path}/empty-exceptions.txt')
+      ..writeAsStringSync('');
     fakePkg = Directory('${work.path}/fakeci')..createSync(recursive: true);
     File('${fakePkg.path}/pubspec.yaml').writeAsStringSync(
       'name: fakeci\nenvironment:\n  sdk: ">=3.0.0 <4.0.0"\n',
@@ -98,6 +101,12 @@ void main() {
         lcov.path,
         '--exclude-tags',
         'proof-chain',
+        // The stub engine writes a placeholder lcov, not a measurement of this
+        // repo: the two-pass dead-code exemption filter correctly rejects it
+        // when the repo-level manifest is non-empty, so keep this floor-file
+        // test hermetic and single-pass with an empty manifest.
+        '--dead-code-exceptions',
+        emptyManifest.path,
       ],
       workingDirectory: root.path,
       environment: {

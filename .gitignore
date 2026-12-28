@@ -11,3 +11,7 @@ example/pubspec.lock
 # tree, so a tracked one makes it refuse its own deletions (#430). The
 # HTML/Markdown report pair stays tracked.
 mutation-out/*.xml
+
+# mutation tool reports (not source)
+mutation-test-report/
+*.mutation-test.html

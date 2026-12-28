@@ -393,7 +393,7 @@ exit 0
     expect(
       proof,
       contains(
-        'bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.56',
+        'bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.69',
       ),
     );
     expect(proof, isNot(contains('run: dart pub global activate')));
@@ -467,8 +467,8 @@ exit 0
 
   test('mutation dependencies use the published replacement versions', () {
     final pubspec = read('pubspec.yaml');
-    expect(pubspec, contains('zuraffa_mutation_test: ^2.0.5'));
-    expect(pubspec, contains('zuraffa_mutation_gate: ^0.19.0'));
+    expect(pubspec, contains('zuraffa_mutation_test: ^2.0.9'));
+    expect(pubspec, contains('zuraffa_mutation_gate: ^0.20.1'));
     expect(pubspec, contains('build_runner: ^2.17.2'));
     expect(
       RegExp(r'^\s+mutation_test:', multiLine: true).hasMatch(pubspec),
@@ -492,7 +492,7 @@ exit 0
       expect(gate, contains('test-concurrency: 2'));
       final pubspec = read('pubspec.yaml');
       expect(
-        pubspec.contains('zuraffa_ci: ^1.5.7') ||
+        pubspec.contains('zuraffa_ci: ^1.5.12') ||
             (pubspec.contains('zuraffa_ci:') &&
                 pubspec.contains('url: https://github.com/arrrrny/zuraffa_ci')),
         isTrue,
