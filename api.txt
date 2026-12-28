@@ -895,11 +895,6 @@ package:zuraffa_core/zuraffa_core.dart:
   FeatureFlagSource (class extends Object, abstract):
     new (constructor: FeatureFlagSource Function())
     fetch (method: Future<Result<List<ZfaFeatureFlag>, AppFailure>> Function())
-  Field (class<TEntity, TValue> extends Object):
-    new (const constructor: Field<TEntity, TValue> Function(String, [TValue Function(TEntity)?, TEntity Function(TEntity, Object?)?]))
-    getValue (getter: TValue Function(TEntity)?)
-    name (getter: String)
-    setValue (getter: TEntity Function(TEntity, Object?)?)
   FieldViolation (class extends Object, final):
     new (const constructor: FieldViolation Function({required String actual, String? code, required String expected, required String path}))
     actual (getter: String)
@@ -6208,7 +6203,7 @@ package:zorphy_annotation/src/patch_wire.dart (^3.11.7):
   PatchWireSet (see above)
   ZorphyPatchWire (see above)
 package:zorphy_annotation/src/query/field.dart (^3.11.7):
-  Field (see above)
+  Field (referenced)
 package:zorphy_annotation/src/query/filter.dart (^3.11.7):
   AlwaysMatch (see above)
   And (see above)
