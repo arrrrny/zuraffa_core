@@ -1,0 +1,413 @@
+import 'dart:io';
+
+import 'package:sqlite3/sqlite3.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+// The facades are internal infrastructure (imported by the DI bootstrap, not in
+// a public barrel); the recovery edge cases need the real on-disk backend and
+// its raw connection for crafting.
+import 'package:zuraffa_core/src/infrastructure/durable/sqlite_durable_storage.dart';
+
+/// Recovery / open-edge coverage for the SQLite durable facade (#605).
+///
+/// The conformance suites drive the happy path on fresh stores. These tests
+/// craft the states the conformance suites do not — corrupt rows (replay must
+/// skip them and fail closed), a newer on-disk schema (refuse), use after close
+/// (refuse), an injected host connection (path identity, autocommit), and a
+/// competing owner (the single-owner socket arbiter) — and assert the exact
+/// refusal/replay behaviour, which is what the recovery code is for.
+void main() {
+  late Directory dir;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('zuraffa_core_sqlite_edge_');
+    addTearDown(() => dir.delete(recursive: true));
+  });
+
+  File newStore() =>
+      File('${dir.path}/${DateTime.now().microsecondsSinceEpoch}.db');
+
+  ZfaWalRecord walRecord(int sequence) => ZfaWalRecord.fromTrusted(
+    sequence: sequence,
+    intentName: 'TestIntent',
+    intentDigest: 'd$sequence',
+    wirePayload: <String, Object?>{'id': 'i$sequence'},
+    status: ZfaWalStatus.pending,
+  );
+
+  group('SQLite facade recovery edges (#605)', () {
+    test('replay: one undecodable row per table skips it and fails closed', () async {
+      final store = newStore();
+      final first = await SqliteDurableStorage.open(store);
+      // Corrupt the wire of one row in every table the replay reads.
+      first.database
+        ..execute(
+          "INSERT INTO durable_tasks (id, wire) VALUES ('badT', 'not-json')",
+        )
+        ..execute(
+          "INSERT INTO durable_checkpoints (id, wire) VALUES ('badC', 'not-json')",
+        )
+        ..execute(
+          "INSERT INTO durable_idempotency (id, wire) VALUES ('badI', 'not-json')",
+        )
+        ..execute(
+          "INSERT INTO durable_journal (id, wire) VALUES ('badW', 'not-json')",
+        )
+        ..execute(
+          "INSERT INTO durable_outbox (id, wire, delivered) VALUES ('badO', 'not-json', 0)",
+        )
+        ..execute(
+          "INSERT INTO durable_cursor (id, wire) VALUES ('badK', 'not-json')",
+        );
+      await first.close();
+      await expectLater(
+        SqliteDurableStorage.open(store),
+        throwsA(
+          isA<AppFailure>().having(
+            (e) => e.code,
+            'code',
+            'storage.corrupt_record',
+          ),
+        ),
+      );
+    });
+
+    test('open: a newer on-disk schema is refused and the lock is released', () async {
+      final store = newStore();
+      final first = await SqliteDurableStorage.open(store);
+      first.database.execute(
+        "UPDATE durable_meta SET value = '999999' WHERE key = 'schema_version'",
+      );
+      await first.close();
+      await expectLater(
+        SqliteDurableStorage.open(store),
+        throwsA(
+          isA<AppFailure>().having(
+            (e) => e.code,
+            'code',
+            'storage.schema_newer',
+          ),
+        ),
+      );
+      // The refused open must not wedge the single-owner lock: a clean file
+      // opens fine afterwards.
+      final clean = newStore();
+      final ok = await SqliteDurableStorage.open(clean);
+      addTearDown(ok.close);
+      expect(await ok.loadTask('none'), isNull);
+    });
+
+    test('use after close refuses with storage.closed', () async {
+      final store = newStore();
+      final storage = await SqliteDurableStorage.open(store);
+      await storage.close();
+      await expectLater(
+        storage.append(walRecord(1)),
+        throwsA(
+          isA<AppFailure>().having((e) => e.code, 'code', 'storage.closed'),
+        ),
+      );
+    });
+
+    test('injected connection: matching path is adopted', () async {
+      final store = newStore();
+      final hostDb = sqlite3.open(store.path);
+      addTearDown(hostDb.close);
+      // Matching path: the facade adopts the host connection (identity check
+      // passes, autocommit holds, migration + replay run on it).
+      final matching = await SqliteDurableStorage.open(store, database: hostDb);
+      addTearDown(matching.close);
+      expect(await matching.loadTask('none'), isNull);
+    });
+
+    test(
+      'injected connection: mismatched path is refused and lock released',
+      () async {
+        final store = newStore();
+        final otherDb = sqlite3.open('${dir.path}/other.db');
+        addTearDown(otherDb.close);
+        await expectLater(
+          SqliteDurableStorage.open(store, database: otherDb),
+          throwsA(
+            isA<AppFailure>().having(
+              (e) => e.code,
+              'code',
+              'storage.database_path_mismatch',
+            ),
+          ),
+        );
+        // The refused open must not wedge the lock: a normal open on `store` works.
+        final ok = await SqliteDurableStorage.open(store);
+        addTearDown(ok.close);
+        expect(await ok.loadTask('none'), isNull);
+      },
+    );
+
+    test(
+      'injected connection: a host transaction is refused on write',
+      () async {
+        final store = newStore();
+        final hostDb = sqlite3.open(store.path);
+        addTearDown(hostDb.close);
+        final storage = await SqliteDurableStorage.open(
+          store,
+          database: hostDb,
+        );
+        addTearDown(storage.close);
+        hostDb.execute('BEGIN');
+        await expectLater(
+          storage.append(walRecord(1)),
+          throwsA(
+            isA<AppFailure>().having(
+              (e) => e.code,
+              'code',
+              'storage.host_transaction',
+            ),
+          ),
+        );
+        hostDb.execute('ROLLBACK');
+      },
+    );
+
+    test(
+      'single-owner arbiter: a second handle on the same file is refused',
+      () async {
+        final store = newStore();
+        final first = await SqliteDurableStorage.open(store);
+        await expectLater(
+          SqliteDurableStorage.open(store),
+          throwsA(
+            isA<AppFailure>().having(
+              (e) => e.code,
+              'code',
+              'storage.lock_held',
+            ),
+          ),
+        );
+        // After the first closes, a new open succeeds (arbiter released).
+        await first.close();
+        final second = await SqliteDurableStorage.open(store);
+        addTearDown(second.close);
+        expect(await second.loadTask('none'), isNull);
+      },
+    );
+
+    test('replay: rich state rebuilds (tasks/evict/idem upsert+delete/wal/out deliver/cursor) and rewrites', () async {
+      final store = newStore();
+      final s = await SqliteDurableStorage.open(store);
+      final running = ZfaTaskRecord.fromTrusted(
+        taskId: 't1',
+        taskName: 'n1',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: const {'id': 't1'},
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+      );
+      final done = ZfaTaskRecord.fromTrusted(
+        taskId: 't2',
+        taskName: 'n2',
+        taskVersion: 1,
+        status: ZfaTaskStatus.completed,
+        initialWireInput: const {'id': 't2'},
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+      );
+      await s.upsertTask(running);
+      await s.upsertTask(done);
+
+      final idemLive = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'r1',
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+        status: ZfaIdempotencyStatus.inFlight,
+        replayPolicy: ZfaReplayPolicy.safe,
+      );
+      final idemDone = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'r2',
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: 1,
+      );
+      final idemDead = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'r3',
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+        status: ZfaIdempotencyStatus.inFlight,
+        replayPolicy: ZfaReplayPolicy.safe,
+      );
+      await s.commit(idemLive);
+      await s.commit(idemDone);
+      await s.commit(idemDead);
+      await s.release('r3', ownerId: 'o'); // inFlight delete op row
+
+      final wal = walRecord(1);
+      await s.append(wal);
+      await s.markCommitted(wal.recordId);
+
+      final entry = ZfaOutboxEntry.fromTrusted(
+        entryId: 'e1',
+        entityType: 'T',
+        entityKeyWire: const {'id': '1'},
+        requestId: 'req1',
+        patchWire: const {'a': 1},
+        createdAtMillis: 0,
+      );
+      await s.enqueue(entry);
+      await s.markDelivered('e1'); // out deliver op row
+
+      await s.saveCursor('cur1');
+      await s.compactCompletedBefore(0); // evicts t2 (task evict op row)
+      await s.compactDelivered(); // triggers _rewrite of all tables
+
+      await s.close();
+      final reopened = await SqliteDurableStorage.open(store);
+      addTearDown(reopened.close);
+      expect(await reopened.loadTask('t1'), isNotNull); // running survives
+      expect(await reopened.loadTask('t2'), isNull); // completed evicted
+      expect(await reopened.load('r1'), isNotNull); // idem upsert replayed
+      expect(await reopened.load('r2'), isNotNull); // committed idem replayed
+      expect(await reopened.load('r3'), isNull); // inFlight delete replayed
+      expect((await reopened.readAll()), isNotEmpty); // wal replayed
+      expect(await reopened.loadCursor(), isNotNull); // cursor replayed
+    });
+
+    test(
+      'migration: a legacy-shaped table set is copied into the durable tables',
+      () async {
+        final store = newStore();
+        final s = await SqliteDurableStorage.open(store);
+        addTearDown(s.close);
+        // Seed durable_ with a real row, then add legacy-shaped tables and mark
+        // the schema one version older so the next open migrates and copies.
+        await s.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            taskId: 'legacy1',
+            taskName: 'n',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const {'id': 'legacy1'},
+            ownerId: 'o',
+            leaseExpiresAtMillis: 1 << 40,
+          ),
+        );
+        final db = s.database;
+        final version = int.parse(
+          db
+                  .select(
+                    "SELECT value FROM durable_meta WHERE key='schema_version'",
+                  )
+                  .first
+                  .columnAt(0)
+              as String,
+        );
+        final taskWire = db
+            .select('SELECT wire FROM durable_tasks WHERE id=?', ['legacy1'])
+            .first
+            .columnAt(0);
+        // Legacy tables with the old exact shapes; empty except the seeded row.
+        db.execute('CREATE TABLE tasks (id TEXT, wire TEXT)');
+        db.execute('INSERT INTO tasks (id, wire) VALUES (?, ?)', [
+          'legacy1',
+          taskWire,
+        ]);
+        db.execute('CREATE TABLE checkpoints (id TEXT, wire TEXT)');
+        db.execute('CREATE TABLE idempotency (id TEXT, wire TEXT)');
+        db.execute('CREATE TABLE journal (id TEXT, wire TEXT)');
+        db.execute(
+          'CREATE TABLE outbox (id TEXT, wire TEXT, delivered INTEGER)',
+        );
+        db.execute('CREATE TABLE cursor (id TEXT, wire TEXT)');
+        db.execute(
+          "UPDATE durable_meta SET value = ? WHERE key='schema_version'",
+          ['${version - 1}'],
+        );
+        await s.close();
+        final reopened = await SqliteDurableStorage.open(store);
+        addTearDown(reopened.close);
+        expect(await reopened.loadTask('legacy1'), isNotNull);
+      },
+    );
+
+    test('tryAcquire: idempotency guard rejects committed/valid-lease and acquires expired/new', () async {
+      final store = newStore();
+      final s = await SqliteDurableStorage.open(store);
+      addTearDown(s.close);
+      final committed = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'c1',
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: 1,
+      );
+      final validLease = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'v1',
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+        status: ZfaIdempotencyStatus.inFlight,
+        replayPolicy: ZfaReplayPolicy.safe,
+      );
+      final expiredLease = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'e1',
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1000,
+        status: ZfaIdempotencyStatus.inFlight,
+        replayPolicy: ZfaReplayPolicy.safe,
+      );
+      final fresh = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'n1',
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+        status: ZfaIdempotencyStatus.inFlight,
+        replayPolicy: ZfaReplayPolicy.safe,
+      );
+      await s.commit(committed);
+      await s.commit(validLease);
+      await s.commit(expiredLease);
+      expect(
+        await s.tryAcquire(committed, nowMillis: 5000),
+        isFalse,
+      ); // committed
+      expect(
+        await s.tryAcquire(validLease, nowMillis: 5000),
+        isFalse,
+      ); // lease valid
+      expect(
+        await s.tryAcquire(expiredLease, nowMillis: 5000),
+        isTrue,
+      ); // expired -> acquire
+      expect(
+        await s.tryAcquire(fresh, nowMillis: 5000),
+        isTrue,
+      ); // new -> acquire
+    });
+
+    test(
+      'arbiter: a stale token on a dead port is probed, dropped, and ignored',
+      () async {
+        final store = newStore();
+        // A port with nothing listening, so the probe gets ECONNREFUSED.
+        final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final deadPort = probe.port;
+        await probe.close();
+        // A leftover owner token pointing at that dead port.
+        File('${store.path}.lock.owner.$deadPort').writeAsStringSync('x');
+        addTearDown(() {
+          final stale = File('${store.path}.lock.owner.$deadPort');
+          if (stale.existsSync()) stale.deleteSync();
+        });
+        final s = await SqliteDurableStorage.open(store);
+        addTearDown(s.close);
+        expect(await s.loadTask('none'), isNull);
+        // The stale token was reclaimed and removed.
+        expect(
+          File('${store.path}.lock.owner.$deadPort').existsSync(),
+          isFalse,
+        );
+      },
+    );
+  });
+}
