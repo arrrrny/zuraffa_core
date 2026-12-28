@@ -326,26 +326,24 @@ void main() {
       },
     );
 
-    test(
-      'compact swallows an unlistable segment directory (sweep outer catch)',
-      () async {
-        final dir = Directory.systemTemp.createTempSync('wal_nolist_');
-        addTearDown(() => dir.deleteSync(recursive: true));
-        try {
-          final rows = FileWalRows(directoryPath: dir.path);
-          await rows.put('products', 'p-1', {'id': 'p-1'});
-          await rows.put('products', 'p-2', {'id': 'p-2'});
-          await rows.erase('products', 'p-2'); // a dead record
-          // Execute-only directory: the known segment can still be opened
-          // (traverse) but list() throws, so the sweep's outer catch fires
-          // while the compaction best-effort swallows it.
-          await Process.run('chmod', ['0111', dir.path]);
-          await expectLater(rows.compact('products'), throwsA(anything));
-        } finally {
-          await Process.run('chmod', ['755', dir.path]);
-        }
-      },
-    );
+    test('compact throws on an unlistable segment directory (the sweep would swallow it)', () async {
+      final dir = Directory.systemTemp.createTempSync('wal_nolist_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      try {
+        final rows = FileWalRows(directoryPath: dir.path);
+        await rows.put('products', 'p-1', {'id': 'p-1'});
+        await rows.put('products', 'p-2', {'id': 'p-2'});
+        await rows.erase('products', 'p-2'); // a dead record
+        // Execute-only directory: the known segment can still be opened
+        // (traverse) but list() throws, so the sweep's outer catch fires
+        // there. Here the same conditions make the compaction scratch write
+        // fail, so compact throws instead of swallowing its own failure.
+        await Process.run('chmod', ['0111', dir.path]);
+        await expectLater(rows.compact('products'), throwsA(anything));
+      } finally {
+        await Process.run('chmod', ['755', dir.path]);
+      }
+    });
 
     test(
       'auto-compaction survives an unwritable segment and still returns rows',
@@ -863,7 +861,14 @@ void main() {
         rows.putGate!.complete();
         await blocked;
 
-        expect(emissions, isNotEmpty);
+        // The re-arm produced a fresh emission carrying the gated key after
+        // it drained: the weak isNotEmpty below also passed on the initial
+        // onListen snapshot, so assert p-2 actually arrived.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(
+          emissions.where((snapshot) => snapshot.any((p) => p.id == 'p-2')),
+          isNotEmpty,
+        );
         await sub.cancel();
       },
     );
