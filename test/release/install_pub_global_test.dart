@@ -98,11 +98,11 @@ exit 0
   group('activation', () {
     test('a clean activation runs once and forwards the pin', () {
       final bin = install();
-      final result = run(bin, ['zuraffa_codegen', '8.0.0-dev.56']);
+      final result = run(bin, ['zuraffa_codegen', '8.0.0-dev.69']);
 
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
       expect(calls(), <String>[
-        'pub global activate zuraffa_codegen 8.0.0-dev.56',
+        'pub global activate zuraffa_codegen 8.0.0-dev.69',
       ]);
     });
 
@@ -118,14 +118,14 @@ exit 0
       final bin = install();
       final result = run(
         bin,
-        ['zuraffa_codegen', '8.0.0-dev.56'],
+        ['zuraffa_codegen', '8.0.0-dev.69'],
         extraEnv: {'FAIL_FIRST': '1'},
       );
 
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
       expect(calls(), <String>[
-        'pub global activate zuraffa_codegen 8.0.0-dev.56',
-        'pub global activate zuraffa_codegen 8.0.0-dev.56',
+        'pub global activate zuraffa_codegen 8.0.0-dev.69',
+        'pub global activate zuraffa_codegen 8.0.0-dev.69',
       ], reason: 'the race must cost exactly one retry, not a reinstall loop');
       expect(result.stderr.toString(), contains('retrying'));
     });
@@ -134,7 +134,7 @@ exit 0
       final bin = install();
       final result = run(
         bin,
-        ['zuraffa_codegen', '8.0.0-dev.56'],
+        ['zuraffa_codegen', '8.0.0-dev.69'],
         extraEnv: {'FAIL_FIRST': '99'},
       );
 
@@ -147,7 +147,7 @@ exit 0
       final bin = install();
       final result = run(
         bin,
-        ['zuraffa_codegen', '8.0.0-dev.56'],
+        ['zuraffa_codegen', '8.0.0-dev.69'],
         extraEnv: {'FAIL_FIRST': '99', 'PUB_GLOBAL_ATTEMPTS': '2'},
       );
 
