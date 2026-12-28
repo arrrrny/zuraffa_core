@@ -255,8 +255,17 @@ void main() {
         patchWire: const {'a': 1},
         createdAtMillis: 0,
       );
+      final pendingEntry = ZfaOutboxEntry.fromTrusted(
+        entryId: 'e2',
+        entityType: 'T',
+        entityKeyWire: const {'id': '2'},
+        requestId: 'req2',
+        patchWire: const {'b': 2},
+        createdAtMillis: 0,
+      );
       await s.enqueue(entry);
       await s.markDelivered('e1'); // out deliver op row
+      await s.enqueue(pendingEntry); // stays queued so _rewrite inserts it
 
       await s.saveCursor('cur1');
       await s.compactCompletedBefore(0); // evicts t2 (task evict op row)
@@ -409,5 +418,56 @@ void main() {
         );
       },
     );
+
+    test('forced _rewrite failure rolls back and restores (trigger aborts the rewrite INSERT)', () async {
+      final store = newStore();
+      final s = await SqliteDurableStorage.open(store);
+      addTearDown(s.close);
+      await s.upsertTask(ZfaTaskRecord.fromTrusted(
+        taskId: 't1',
+        taskName: 'n',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: const {'id': 't1'},
+        ownerId: 'o',
+        leaseExpiresAtMillis: 1 << 40,
+      ));
+      await s.enqueue(ZfaOutboxEntry.fromTrusted(
+        entryId: 'e1',
+        entityType: 'T',
+        entityKeyWire: const {'id': '1'},
+        requestId: 'r',
+        patchWire: const {'a': 1},
+        createdAtMillis: 0,
+      ));
+      // Abort any INSERT into durable_tasks so the compaction's _rewrite fails
+      // mid-way: the rollback (367-368) and the in-memory restore must run.
+      s.database.execute(
+        "CREATE TRIGGER fail_task_insert BEFORE INSERT ON durable_tasks "
+        "BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+      addTearDown(() {
+        try {
+          s.database.execute('DROP TRIGGER fail_task_insert');
+        } catch (_) {}
+      });
+      await expectLater(s.compactDelivered(), throwsA(anything));
+    });
+
+    test('use after close refuses via a second write path (storage.closed)', () async {
+      final store = newStore();
+      final s = await SqliteDurableStorage.open(store);
+      await s.close();
+      await expectLater(
+        s.saveCursor('after-close'),
+        throwsA(
+          isA<AppFailure>().having(
+            (e) => e.code,
+            'code',
+            'storage.closed',
+          ),
+        ),
+      );
+    });
   });
 }
