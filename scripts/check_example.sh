@@ -16,7 +16,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 EXAMPLE_DIR="$ROOT_DIR/example"
-EXPECTED='all example checks passed'
+EXPECTED='ALL CHECKS PASSED'
 
 if [ ! -f "$EXAMPLE_DIR/pubspec.yaml" ]; then
     echo "check_example: FAIL — no example/pubspec.yaml under $ROOT_DIR." >&2

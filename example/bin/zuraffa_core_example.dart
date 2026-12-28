@@ -613,42 +613,485 @@ final class _DurableLoadPrice
 }
 
 // ---------------------------------------------------------------------------
+// Additional fakes for REQ-09, REQ-10, REQ-14, REQ-20.
+// ---------------------------------------------------------------------------
+
+final class MissingPluginException implements Exception {
+  const MissingPluginException(this.message);
+  final String message;
+  @override
+  String toString() => 'MissingPluginException($message)';
+}
+
+final class PlatformException implements Exception {
+  const PlatformException(this.message);
+  final String message;
+  @override
+  String toString() => 'PlatformException($message)';
+}
+
+final class _FakePlatformPort implements ZfaPlatformPort {
+  int disposeCount = 0;
+
+  @override
+  Future<void> dispose() async {
+    disposeCount++;
+  }
+}
+
+final class _FakeSecureCredentialService implements SecureCredentialService {
+  final Map<String, String> _secrets = <String, String>{};
+
+  @override
+  Future<Result<String?, AppFailure>> read(String key) async =>
+      Ok<String?, AppFailure>(_secrets[key]);
+
+  @override
+  Future<Result<void, AppFailure>> write(String key, String secret) async {
+    _secrets[key] = secret;
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> delete(String key) async {
+    _secrets.remove(key);
+    return const Ok<void, AppFailure>(null);
+  }
+}
+
+final class _MemoryMediaCacheService implements ZfaMediaCacheService {
+  _MemoryMediaCacheService({
+    required this.maxBytes,
+    required this.maxEntries,
+    this.ttl,
+    required this.clock,
+  });
+
+  @override
+  final int maxBytes;
+
+  @override
+  final int maxEntries;
+
+  @override
+  final Duration? ttl;
+
+  final ZfaClock clock;
+  final Map<Uri, CachedAsset> _entries = <Uri, CachedAsset>{};
+
+  @override
+  int get usedBytes =>
+      _entries.values.fold<int>(0, (sum, item) => sum + item.byteLength);
+
+  @override
+  int get entryCount => _entries.length;
+
+  @override
+  Future<Result<CachedAsset, AppFailure>> getOrFetch(
+    Uri uri, {
+    required Future<Result<List<int>, AppFailure>> Function() fetch,
+    String? contentType,
+    ZfaContext? context,
+  }) async {
+    final abort = context?.abortFailure;
+    if (abort != null) return Err<CachedAsset, AppFailure>(abort);
+    final existing = _entries.remove(uri);
+    final now = clock.now;
+    if (existing != null &&
+        (existing.expiresAt == null || !now.isAfter(existing.expiresAt!))) {
+      final hit = CachedAsset(
+        uri: existing.uri,
+        bytes: existing.bytes,
+        fetchedAt: existing.fetchedAt,
+        contentType: existing.contentType,
+        expiresAt: existing.expiresAt,
+        fromCache: true,
+      );
+      _entries[uri] = hit;
+      return Ok<CachedAsset, AppFailure>(hit);
+    }
+    final fetched = await fetch();
+    final postAbort = context?.abortFailure;
+    if (postAbort != null) return Err<CachedAsset, AppFailure>(postAbort);
+    return fetched.fold((bytes) {
+      while (_entries.isNotEmpty &&
+          (_entries.length >= maxEntries ||
+              usedBytes + bytes.length > maxBytes)) {
+        _entries.remove(_entries.keys.first);
+      }
+      final asset = CachedAsset(
+        uri: uri,
+        bytes: bytes,
+        fetchedAt: now,
+        contentType: contentType,
+        expiresAt: ttl == null ? null : now.add(ttl!),
+        fromCache: false,
+      );
+      _entries[uri] = asset;
+      return Ok<CachedAsset, AppFailure>(asset);
+    }, Err<CachedAsset, AppFailure>.new);
+  }
+
+  @override
+  Future<Result<int, AppFailure>> prefetch(
+    Iterable<Uri> uris, {
+    required Future<Result<List<int>, AppFailure>> Function(Uri uri) fetch,
+    ZfaContext? context,
+  }) async {
+    var stored = 0;
+    for (final uri in uris) {
+      final abort = context?.abortFailure;
+      if (abort != null) return Err<int, AppFailure>(abort);
+      final existed = _entries.containsKey(uri);
+      final res = await getOrFetch(
+        uri,
+        fetch: () => fetch(uri),
+        context: context,
+      );
+      if (res.isErr) return Err<int, AppFailure>(res.errorOrNull!);
+      if (!existed && !res.valueOrNull!.fromCache) stored++;
+    }
+    return Ok<int, AppFailure>(stored);
+  }
+
+  @override
+  Future<Result<int, AppFailure>> evictExpired({ZfaContext? context}) async {
+    final abort = context?.abortFailure;
+    if (abort != null) return Err<int, AppFailure>(abort);
+    final now = clock.now;
+    final expired = _entries.entries
+        .where(
+          (e) => e.value.expiresAt != null && now.isAfter(e.value.expiresAt!),
+        )
+        .map((e) => e.key)
+        .toList(growable: false);
+    for (final uri in expired) {
+      _entries.remove(uri);
+    }
+    return Ok<int, AppFailure>(expired.length);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> clear({ZfaContext? context}) async {
+    final abort = context?.abortFailure;
+    if (abort != null) return Err<void, AppFailure>(abort);
+    _entries.clear();
+    return const Ok<void, AppFailure>(null);
+  }
+}
+
+final class _NoopPlatformModule extends ZfaModule {
+  _NoopPlatformModule(this.onStop);
+  final void Function() onStop;
+
+  @override
+  String get id => 'platform-conformance';
+
+  @override
+  void registerDescriptors(ZfaTypeRegistry registry) {}
+
+  @override
+  void configure(ZfaBootstrapBuilder builder) {}
+
+  @override
+  Future<Result<void, AppFailure>> start(ZfaContext context) async =>
+      const Ok<void, AppFailure>(null);
+
+  @override
+  Future<void> stop() async {
+    onStop();
+  }
+}
+
+final class _FakePlatformConformanceSubject
+    implements ZfaPlatformConformanceSubject {
+  int _liveResources = 0;
+
+  late final ZfaModule _module = _NoopPlatformModule(() {
+    _liveResources = 0;
+  });
+
+  @override
+  String get name => 'fake-platform';
+
+  @override
+  ZfaModule get module => _module;
+
+  @override
+  ZfaContext liveContext() => ZfaContext.root();
+
+  @override
+  ZfaContext cancelledContext() {
+    final ctx = ZfaContext.root();
+    ctx.cancellation.cancel('conformance cancel');
+    return ctx;
+  }
+
+  @override
+  Future<Result<Object?, AppFailure>> invoke(ZfaContext context) =>
+      const ZfaPlatformCallGuard().run<Object?>(() async {
+        _liveResources++;
+        return 'ok';
+      }, context: context);
+
+  @override
+  Map<Object, String> get platformErrors => <Object, String>{
+    const MissingPluginException('missing'): zfaPlatformMissingPluginCode,
+    const PlatformException('boom'): zfaPlatformChannelErrorCode,
+    StateError('native'): zfaPlatformNativeErrorCode,
+  };
+
+  @override
+  ZfaPlatformPort? registerWith() => _FakePlatformPort();
+
+  @override
+  int get liveResourceCount => _liveResources;
+}
+
+final class _ConformanceCase {
+  const _ConformanceCase(this.name, this.body);
+  final String name;
+  final FutureOr<void> Function() body;
+}
+
+final class _StandaloneConformanceRunner {
+  final List<_ConformanceCase> _cases = <_ConformanceCase>[];
+  final List<String> _groupStack = <String>[];
+  final List<FutureOr<void> Function()> _tearDowns =
+      <FutureOr<void> Function()>[];
+  int passed = 0;
+  final List<String> failures = <String>[];
+
+  void _groupFn(String description, void Function() body) {
+    _groupStack.add(description);
+    try {
+      body();
+    } finally {
+      _groupStack.removeLast();
+    }
+  }
+
+  void _testFn(String description, FutureOr<void> Function() body) {
+    final fullName = <String>[..._groupStack, description].join(' > ');
+    _cases.add(_ConformanceCase(fullName, body));
+  }
+
+  void _tearDownFn(FutureOr<void> Function() callback) {
+    _tearDowns.add(callback);
+  }
+
+  void _expectEqualFn(Object? actual, Object? expected, {String? reason}) {
+    if (!_deepEquals(actual, expected)) {
+      _failFn(
+        '${reason == null ? '' : '$reason: '}'
+        'expected $expected, got $actual',
+      );
+    }
+  }
+
+  Never _failFn(String message) => throw StateError(message);
+
+  ZfaConformanceHarness get harness {
+    final ZfaConformanceGroupFn groupFn = _groupFn;
+    final ZfaConformanceTestFn testFn = _testFn;
+    final ZfaConformanceTearDownFn tearDownFn = _tearDownFn;
+    final ZfaConformanceExpectEqualFn expectEqualFn = _expectEqualFn;
+    final ZfaConformanceFailFn failFn = _failFn;
+    return ZfaConformanceHarness(
+      group: groupFn,
+      test: testFn,
+      expectEqual: expectEqualFn,
+      fail: failFn,
+      addTearDown: tearDownFn,
+    );
+  }
+
+  Future<void> runAll() async {
+    for (final testCase in _cases) {
+      _tearDowns.clear();
+      try {
+        await testCase.body();
+        passed++;
+      } on Object catch (error) {
+        failures.add('${testCase.name}: $error');
+      } finally {
+        for (final callback in _tearDowns.reversed.toList(growable: false)) {
+          try {
+            await callback();
+          } on Object catch (error) {
+            failures.add('${testCase.name} (tearDown): $error');
+          }
+        }
+        _tearDowns.clear();
+      }
+    }
+    _cases.clear();
+  }
+}
+
+bool _deepEquals(Object? a, Object? b) {
+  if (identical(a, b) || a == b) return true;
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_deepEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (!b.containsKey(entry.key) ||
+          !_deepEquals(entry.value, b[entry.key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (a is Set && b is Set) {
+    if (a.length != b.length) return false;
+    for (final element in a) {
+      if (!b.any((candidate) => _deepEquals(element, candidate))) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/// A minimal direct subclass verifying the abstract base [ZfaController] seam.
+final class _CounterController
+    extends ZfaController<int, LoadPriceIntent, int> {
+  _CounterController(Object owner) : _state = ZfaSignal<int>(owner, 0);
+  final ZfaSignal<int> _state;
+
+  @override
+  ZfaSignal<int> get state => _state;
+
+  @override
+  Future<Result<int?, AppFailure>> dispatch(
+    LoadPriceIntent intent,
+    ZfaContext ctx,
+  ) async {
+    _state.value++;
+    return Ok<int?, AppFailure>(_state.value);
+  }
+
+  @override
+  void dispose() {
+    _state.dispose();
+  }
+}
+
+void _passReq(String id, String title) {
+  print('[PASS] $id: $title');
+}
+
+// ---------------------------------------------------------------------------
 // Entry point.
 // ---------------------------------------------------------------------------
 
 Future<void> main() async {
+  // REQ-01: Result, AppFailure & Morphing
   _resultAndFailure();
+  _failureClassification();
+  _passReq('REQ-01', 'Result, AppFailure & Morphing');
+
+  // REQ-02: Context, Cancellation, Drain, Budget & Pool
   await _contextCancellationBudget();
-  _signals();
-  _store();
-  await _adapters();
+  await _advancedRuntime();
+  _passReq('REQ-02', 'Context, Cancellation, Drain, Budget & Pool');
+
+  // REQ-03: Reactive Signals & Ownership Graph
+  await _signals();
+  _passReq('REQ-03', 'Reactive Signals & Ownership Graph');
+
+  // REQ-04: Use Cases, Backpressure & Compute Pool
   await _useCases();
+  _passReq('REQ-04', 'Use Cases, Backpressure & Compute Pool');
+
+  // REQ-05: Pipeline, Resilience & Token Refresh
   await _pipeline();
-  await _cacheMiddleware();
-  _controller();
+  await _servicesAndMiddleware();
+  _passReq('REQ-05', 'Pipeline, Resilience & Token Refresh');
+
+  // REQ-06: Controller, AsyncSlice Morphing & Routes
+  await _controller();
   _featureStateAndAsyncSlice();
-  _syncOutbox();
-  await _wal();
-  await _reactionBus();
+  await _presentationAndRoutes();
+  _passReq('REQ-06', 'Controller, AsyncSlice Morphing & Routes');
+
+  // REQ-07: Money, FX Rates & ISO 4217
+  _moneyAndFx();
+  _passReq('REQ-07', 'Money, FX Rates & ISO 4217');
+
+  // REQ-08: Version Gate, Flags, Connectivity & Principal
+  await _versionFlagsConnectivityPrincipal();
+  _passReq('REQ-08', 'Version Gate, Flags, Connectivity & Principal');
+
+  // REQ-09: Platform Call Guard & Port Registry
+  await _platformCallGuardAndPorts();
+  _passReq('REQ-09', 'Platform Call Guard & Port Registry');
+
+  // REQ-10: Telemetry Records & Service Registry
+  await _telemetryAndServiceRegistry();
+  _passReq('REQ-10', 'Telemetry Records & Service Registry');
+
+  // REQ-11: Links, Plugin Contract & Policy Descriptors
   await _links();
-  _proof();
   _pluginContract();
   _services();
   _layerSpec();
-  await _advancedRuntime();
-  _failureClassification();
-  await _presentationAndRoutes();
-  await _servicesAndMiddleware();
-  await _reactionExtras();
+  _passReq('REQ-11', 'Links, Plugin Contract & Policy Descriptors');
+
+  // REQ-12: DI Container & Bootstrap Lifecycle
+  await _diContainerAndBootstrap();
+  _passReq('REQ-12', 'DI Container & Bootstrap Lifecycle');
+
+  // REQ-13: Store, Principal Keys, Canonical JSON & Migrations
+  _store();
+  await _adapters();
   await _advancedStore();
+  _storeExtrasReq13();
+  _passReq('REQ-13', 'Store, Principal Keys, Canonical JSON & Migrations');
+
+  // REQ-14: Cache Policy Morphing & Media Cache
+  await _cacheMiddleware();
+  await _cachePolicyMorphingAndMediaCache();
+  _passReq('REQ-14', 'Cache Policy Morphing & Media Cache');
+
+  // REQ-15: Idempotency, Profiles & Module Lifecycle
   await _idempotency();
   await _moduleLifecycle();
+  _passReq('REQ-15', 'Idempotency, Profiles & Module Lifecycle');
+
+  // REQ-16: Durable Tasks, Sync Outbox & WAL
+  _syncOutbox();
+  await _wal();
   await _taskRunnerSection();
   await _syncSection();
   await _walStorageSection();
-  _testingPolicies();
+  _passReq('REQ-16', 'Durable Tasks, Sync Outbox & WAL');
 
-  print('all example checks passed');
+  // REQ-17: Background Scheduler & Reaction Bus
+  await _backgroundScheduler();
+  await _reactionBus();
+  await _reactionExtras();
+  _passReq('REQ-17', 'Background Scheduler & Reaction Bus');
+
+  // REQ-18: Flight Recorder, Incident Bundles & PII Redaction
+  final incidentBundle = _flightRecorderAndIncidentBundles();
+  _passReq('REQ-18', 'Flight Recorder, Incident Bundles & PII Redaction');
+
+  // REQ-19: Proof Harness, Fuzz, Diff Gate & Reports
+  _proof();
+  _testingPolicies();
+  _passReq('REQ-19', 'Proof Harness, Fuzz, Diff Gate & Reports');
+
+  // REQ-20: Conformance Suites, Fakes, Sinks & Replay
+  await _conformanceAndReplay(incidentBundle);
+  _passReq('REQ-20', 'Conformance Suites, Fakes, Sinks & Replay');
+
+  print('ALL CHECKS PASSED');
 }
 
 /// Decodes untrusted wire data into a [LoadPriceIntent] — the shape a generated
@@ -670,10 +1113,26 @@ ZorphyPatch<Product> _decodeProductPatchWire(Map<String, Object?> wire) =>
 void _resultAndFailure() {
   print('== Result / AppFailure ==');
 
-  // All ten variants, exhaustive switch, fixed retryability.
+  // All 14 variants, exhaustive switch, fixed retryability, wire codecs.
   final failures = <AppFailure>[
-    AppFailure.network(message: 'n'),
-    AppFailure.timeout(message: 't'),
+    AppFailure.network(
+      message: 'n',
+      traceId: 't-1',
+      code: 'net.err',
+      statusCode: 503,
+      retryAfter: const Duration(seconds: 2),
+      requestUri: Uri.parse('https://example.invalid/item'),
+      reason: NetworkFailureReason.offline,
+      vendorCode: 'econn',
+    ),
+    AppFailure.rateLimit(
+      message: 'rl',
+      traceId: 't-2',
+      code: 'http.429',
+      retryAfter: const Duration(seconds: 5),
+      scope: 'catalog',
+    ),
+    AppFailure.timeout(message: 't', traceId: 't-3', code: 'to'),
     AppFailure.boundaryViolation(
       message: 'b',
       violations: const [
@@ -681,12 +1140,37 @@ void _resultAndFailure() {
       ],
     ),
     AppFailure.cancelled(message: 'c'),
-    AppFailure.interrupted(message: 'i'),
+    AppFailure.compositeAbort(
+      message: 'ca',
+      traceId: 't-ca',
+      code: 'abort.multi',
+      failures: <AppFailure>[
+        AppFailure.interrupted(
+          message: 'nested',
+          partialOutput: const <String, Object?>{'step': 1},
+        ),
+      ],
+      attemptedCompensations: 2,
+    ),
+    AppFailure.interrupted(
+      message: 'i',
+      requestId: 'req-1',
+      partialOutput: const <String, Object?>{'done': true},
+    ),
     AppFailure.conflict(message: 'cf'),
     AppFailure.notFound(message: 'nf'),
     AppFailure.policyDenied(message: 'pd'),
+    AppFailure.unauthenticated(
+      message: 'ua',
+      provider: 'oauth',
+      renewalHint: 're-login',
+    ),
     AppFailure.storage(message: 's'),
-    AppFailure.syncCursorRejected(message: 'sc'),
+    AppFailure.syncCursorRejected(
+      message: 'sc',
+      traceId: 't-sc',
+      code: 'sync.cursor_rejected',
+    ),
     AppFailure.unexpected(message: 'u'),
   ];
   final retryable = <bool>[];
@@ -708,10 +1192,166 @@ void _resultAndFailure() {
       CompositeAbortFailure() => false,
     });
   }
-  _check(retryable.where((r) => r).length == 5, 'five retryable variants');
+  _check(retryable.where((r) => r).length == 6, 'six retryable variants');
   _check(
     failures.every((f) => f.isRetryable == retryable[failures.indexOf(f)]),
     'isRetryable matches the variant',
+  );
+
+  // Wire round-trip via AppFailureWireCodecs.table and AppFailureWhenE.
+  for (final f in failures) {
+    final typeName = AppFailureWireCodecs.table.typeNameOf(f)!;
+    final wire = AppFailureWireCodecs.table.encodeWire(f)!;
+    final decoded = AppFailureWireCodecs.table.decodeWire(typeName, wire);
+    _check(decoded != null, 'wire codec decodes ${f.kind}');
+    _check(decoded!.kind == f.kind, 'wire round-trip preserves kind ${f.kind}');
+    _check(
+      decoded.isRetryable == f.isRetryable,
+      'wire round-trip preserves isRetryable ${f.kind}',
+    );
+    final checked = appFailureFromWireChecked(wire);
+    _check(
+      checked is BoundaryOk<AppFailure>,
+      'checked wire decode accepts ${f.kind}',
+    );
+    final tag = AppFailureWhenE(f).when<String>(
+      networkFailure: (_) => 'network',
+      rateLimitFailure: (_) => 'rate_limit',
+      timeoutFailure: (_) => 'timeout',
+      boundaryViolationFailure: (_) => 'boundary_violation',
+      cancelledFailure: (_) => 'cancelled',
+      compositeAbortFailure: (_) => 'composite_abort',
+      conflictFailure: (_) => 'conflict',
+      notFoundFailure: (_) => 'not_found',
+      policyDeniedFailure: (_) => 'policy_denied',
+      unauthenticatedFailure: (_) => 'unauthenticated',
+      storageFailure: (_) => 'storage',
+      unexpectedFailure: (_) => 'unexpected',
+      syncCursorRejectedFailure: (_) => 'sync_cursor_rejected',
+      interruptedFailure: (_) => 'interrupted',
+    );
+    _check(tag == f.kind, 'AppFailureWhenE.when matches ${f.kind}');
+    _check(
+      AppFailureWhenE(f).maybeWhen<String>(
+            networkFailure: (_) => 'net',
+            orElse: () => 'other',
+          ) ==
+          (f is NetworkFailure ? 'net' : 'other'),
+      'AppFailureWhenE.maybeWhen matches ${f.kind}',
+    );
+  }
+
+  // Battle-test probe: CompositeAbortFailure & SyncCursorRejectedFailure fields.
+  final composite = failures.whereType<CompositeAbortFailure>().single;
+  final compositeRoundTrip =
+      appFailureFromWireChecked(composite.toWire()).valueOrNull!
+          as CompositeAbortFailure;
+  _check(
+    compositeRoundTrip.attemptedCompensations == 2 &&
+        compositeRoundTrip.failures.length == 1 &&
+        compositeRoundTrip.code == 'abort.multi' &&
+        compositeRoundTrip.traceId == 't-ca',
+    'CompositeAbortFailure preserves fields across wire round-trip',
+  );
+  final cursorRejected = failures.whereType<SyncCursorRejectedFailure>().single;
+  final cursorRoundTrip =
+      appFailureFromWireChecked(cursorRejected.toWire()).valueOrNull!
+          as SyncCursorRejectedFailure;
+  _check(
+    cursorRoundTrip.code == 'sync.cursor_rejected' &&
+        cursorRoundTrip.traceId == 't-sc',
+    'SyncCursorRejectedFailure preserves fields across wire round-trip',
+  );
+
+  // Nested non-JSON inside CompositeAbortFailure rejected by checked decode.
+  final badCompositeWire = Map<String, Object?>.of(composite.toWire())
+    ..['failures'] = <Object?>[
+      Map<String, Object?>.of(composite.failures.single.toWire())
+        ..['partialOutput'] = <String, Object?>{'when': DateTime(2026)},
+    ];
+  _check(
+    appFailureFromWireChecked(badCompositeWire) is BoundaryErr<AppFailure>,
+    'checked decode rejects nested non-JSON partialOutput',
+  );
+
+  // Explicit exercise of all 14 *FailureMorphing extensions.
+  final netF = failures[0] as NetworkFailure;
+  final rlF = failures[1] as RateLimitFailure;
+  final toF = failures[2] as TimeoutFailure;
+  final bvF = failures[3] as BoundaryViolationFailure;
+  final caF = failures[4] as CancelledFailure;
+  final compF = failures[5] as CompositeAbortFailure;
+  final intF = failures[6] as InterruptedFailure;
+  final cfF = failures[7] as ConflictFailure;
+  final nfF = failures[8] as NotFoundFailure;
+  final pdF = failures[9] as PolicyDeniedFailure;
+  final uaF = failures[10] as UnauthenticatedFailure;
+  final stF = failures[11] as StorageFailure;
+  final scF = failures[12] as SyncCursorRejectedFailure;
+  final unF = failures[13] as UnexpectedFailure;
+
+  _check(
+    NetworkFailureMorphing(netF).changeToTimeoutFailure().message == 'n',
+    'NetworkFailureMorphing preserves message',
+  );
+  _check(
+    RateLimitFailureMorphing(rlF).changeToUnexpectedFailure().message == 'rl',
+    'RateLimitFailureMorphing preserves message',
+  );
+  _check(
+    TimeoutFailureMorphing(toF).changeToUnexpectedFailure().message == 't',
+    'TimeoutFailureMorphing preserves message',
+  );
+  _check(
+    BoundaryViolationFailureMorphing(bvF).changeToUnexpectedFailure().message ==
+        'b',
+    'BoundaryViolationFailureMorphing preserves message',
+  );
+  _check(
+    CancelledFailureMorphing(caF).changeToUnexpectedFailure().message == 'c',
+    'CancelledFailureMorphing preserves message',
+  );
+  _check(
+    CompositeAbortFailureMorphing(compF).changeToUnexpectedFailure().message ==
+        'ca',
+    'CompositeAbortFailureMorphing preserves message',
+  );
+  _check(
+    ConflictFailureMorphing(cfF).changeToUnexpectedFailure().message == 'cf',
+    'ConflictFailureMorphing preserves message',
+  );
+  _check(
+    NotFoundFailureMorphing(nfF).changeToUnexpectedFailure().message == 'nf',
+    'NotFoundFailureMorphing preserves message',
+  );
+  _check(
+    PolicyDeniedFailureMorphing(pdF).changeToUnexpectedFailure().message ==
+        'pd',
+    'PolicyDeniedFailureMorphing preserves message',
+  );
+  _check(
+    UnauthenticatedFailureMorphing(uaF).changeToUnexpectedFailure().message ==
+        'ua',
+    'UnauthenticatedFailureMorphing preserves message',
+  );
+  _check(
+    StorageFailureMorphing(stF).changeToUnexpectedFailure().message == 's',
+    'StorageFailureMorphing preserves message',
+  );
+  _check(
+    UnexpectedFailureMorphing(unF).changeToNotFoundFailure().message == 'u',
+    'UnexpectedFailureMorphing preserves message',
+  );
+  _check(
+    SyncCursorRejectedFailureMorphing(scF)
+            .changeToUnexpectedFailure()
+            .message ==
+        'sc',
+    'SyncCursorRejectedFailureMorphing preserves message',
+  );
+  _check(
+    InterruptedFailureMorphing(intF).changeToUnexpectedFailure().message == 'i',
+    'InterruptedFailureMorphing preserves message',
   );
 
   // AppFailure.from normalizes raw throws into typed failures.
@@ -807,6 +1447,46 @@ Future<void> _contextCancellationBudget() async {
   final unlimited = CostBudget.unlimited().add(tokens: 1000000);
   _check(!unlimited.isExhausted, 'unlimited never exhausts');
 
+  // Concurrent parent + child cancel fires child onCancel once.
+  final parentToken = CancellationToken();
+  final childToken = parentToken.newChild();
+  var childFired = 0;
+  childToken.onCancel.then((_) => childFired++);
+  parentToken.cancel('parent');
+  childToken.cancel('child');
+  await Future<void>.delayed(Duration.zero);
+  _check(childFired == 1, 'concurrent parent/child cancel fires once');
+
+  // Drain helper: null, settled, failing, and timed-out outcomes.
+  _check(
+    await zfaAwaitDrain(null, const Duration(milliseconds: 20)) ==
+        ZfaDrainOutcome.drained,
+    'null work drains immediately',
+  );
+  _check(
+    await zfaAwaitDrain(
+          Future<void>.value(),
+          const Duration(milliseconds: 20),
+        ) ==
+        ZfaDrainOutcome.drained,
+    'completed work drains cleanly',
+  );
+  _check(
+    await zfaAwaitDrain(
+          Future<void>.error(StateError('ignored')),
+          const Duration(milliseconds: 20),
+        ) ==
+        ZfaDrainOutcome.drained,
+    'failing work settles as drained without rethrow',
+  );
+  final stalled = Completer<void>();
+  _check(
+    await zfaAwaitDrain(stalled.future, const Duration(milliseconds: 5)) ==
+        ZfaDrainOutcome.timedOut,
+    'stalled work reports ZfaDrainOutcome.timedOut',
+  );
+  stalled.complete();
+
   // ZfaContext root + child + deadline + isDone.
   final ctx = ZfaContext.root();
   final childCtx = ctx.child(metadata: <String, Object>{'k': 'v'});
@@ -838,12 +1518,20 @@ Future<void> _contextCancellationBudget() async {
 // 3. Signals.
 // ---------------------------------------------------------------------------
 
-void _signals() {
+Future<void> _signals() async {
   print('== Signals ==');
 
   final owner = Object();
   final cart = ZfaSignal<int>(owner, 2);
   final total = ZfaComputed<double>(owner, () => cart.value * 12.5);
+
+  // Explicit graph primitive references (ZfaOwned, ZfaDependency, ZfaNode).
+  final ZfaOwned ownedNode = cart;
+  _check(ownedNode.isOwnerAlive, 'ZfaOwned reports live owner');
+  final ZfaDependency dependencyNode = cart;
+  _check(dependencyNode is ZfaSignal<int>, 'ZfaSignal mixes ZfaDependency');
+  final ZfaNode observerNode = total;
+  _check(observerNode is ZfaComputed<double>, 'ZfaComputed mixes ZfaNode');
 
   final seen = <double>[];
   ZfaEffect(owner, () => seen.add(total.value));
@@ -861,6 +1549,79 @@ void _signals() {
   // Writing the same value does not notify.
   cart.value = 4;
   _check(seen.length == 2, 'same-value write does not notify');
+
+  // zfaUntracked skips dependency registration and restores observer on throw.
+  final tracked = ZfaSignal<int>(owner, 1);
+  final untrackedSig = ZfaSignal<int>(owner, 10);
+  var recomputes = 0;
+  final derived = ZfaComputed<int>(owner, () {
+    recomputes++;
+    final base = zfaUntracked(() => untrackedSig.value);
+    try {
+      zfaUntracked(() => throw StateError('untracked boom'));
+    } on StateError {
+      // Expected: tracking frame must still be restored.
+    }
+    return base + tracked.value;
+  });
+  _check(derived.value == 11 && recomputes == 1, 'initial untracked compute');
+  untrackedSig.value = 20;
+  _check(derived.value == 11 && recomputes == 1, 'untracked write skipped');
+  tracked.value = 2;
+  _check(
+    derived.value == 22 && recomputes == 2,
+    'observer restored after throw inside zfaUntracked',
+  );
+
+  // Battle-test probe: conditional reads drop stale subscriptions.
+  final flag = ZfaSignal<bool>(owner, true);
+  final branchA = ZfaSignal<int>(owner, 1);
+  final branchB = ZfaSignal<int>(owner, 100);
+  var branchRuns = 0;
+  final conditional = ZfaComputed<int>(owner, () {
+    branchRuns++;
+    return flag.value ? branchA.value : branchB.value;
+  });
+  _check(conditional.value == 1 && branchRuns == 1, 'initial branch A');
+  flag.value = false;
+  _check(conditional.value == 100 && branchRuns == 2, 'switched to branch B');
+  branchA.value = 999;
+  _check(
+    conditional.value == 100 && branchRuns == 2,
+    'stale branch A no longer triggers recompute',
+  );
+
+  // ZfaCollectionPressure + ZfaLeakReport + ZfaLeakReportDerived.
+  final detector = ZfaSignalLeakDetector();
+  final pressureNode = ZfaSignal<int>(owner, 7);
+  Future<void> pressure() async {}
+  final ZfaCollectionPressure asPressure = pressure;
+  final emptyReport = await detector.verify(asPressure);
+  _check(
+    ZfaLeakReportDerived(emptyReport).passed &&
+        !ZfaLeakReportDerived(emptyReport).certified,
+    'empty leak report is vacuous pass (passed && !certified)',
+  );
+  detector.watch(pressureNode);
+  final retainedReport = await detector.verify(asPressure);
+  _check(
+    ZfaLeakReportDerived(retainedReport).retainedCount == 1 &&
+        !ZfaLeakReportDerived(retainedReport).passed,
+    'live watched node is reported retained',
+  );
+  final leakWire = retainedReport.toWire();
+  _check(
+    ZfaLeakReport.fromWire(leakWire).valueOrNull == retainedReport,
+    'ZfaLeakReport survives wire round-trip',
+  );
+  final cleanReport = ZfaLeakReport.fromTrusted(
+    watchedCount: 1,
+    retained: const <int>[],
+  );
+  _check(
+    ZfaLeakReportDerived(cleanReport).certified,
+    'non-empty zero-retained report is certified',
+  );
 
   // The store is observable the same way.
   final registry = ZfaTypeRegistry()..register(Product.descriptor);
@@ -1055,14 +1816,36 @@ Future<void> _useCases() async {
   await bg.call(LoadPriceIntent(sku: 'SKU-1'), ctx);
   _check(true, 'background awaited to completion');
 
-  // Cancelled context returns a typed Err before execute runs (#73).
+  // Cancelled context returns a typed Err/error before execute runs on all 4.
   final cancelled = ZfaContext.root();
   cancelled.cancellation.cancel();
   final outcome = await async.call(LoadPriceIntent(sku: 'SKU-1'), cancelled);
   final caught = outcome.fold<Object?>((_) => null, (failure) => failure);
   _check(caught is CancelledFailure, 'cancelled → CancelledFailure');
 
-  // Backpressure: dropOldest keeps the newest N.
+  Object? syncAbort;
+  try {
+    sync.call(LoadPriceIntent(sku: 'SKU-1'), cancelled);
+  } on ZfaContextAbortedException catch (aborted) {
+    syncAbort = aborted.failure;
+  }
+  _check(syncAbort is CancelledFailure, 'sync cancelled → abort exception');
+
+  Object? streamAbort;
+  try {
+    await stream.call(LoadPriceIntent(sku: 'abc'), cancelled).toList();
+  } on AppFailure catch (failure) {
+    streamAbort = failure;
+  }
+  _check(streamAbort is CancelledFailure, 'stream cancelled → AppFailure');
+
+  final bgCancelled = await bg.call(LoadPriceIntent(sku: 'SKU-1'), cancelled);
+  _check(
+    bgCancelled.errorOrNull is CancelledFailure,
+    'background cancelled → CancelledFailure',
+  );
+
+  // Backpressure: dropOldest and dropLatest bound the buffer.
   final policy = StreamBackpressurePolicy.dropOldest(capacity: 2);
   final source = Stream<int>.fromIterable(<int>[1, 2, 3, 4, 5]);
   final bounded = policy.pipe(source);
@@ -1070,6 +1853,17 @@ Future<void> _useCases() async {
   final sub = bounded.listen(collected.add);
   await sub.cancel();
   _check(collected.length <= 5, 'dropOldest bounds the buffer');
+
+  final dropLatest = StreamBackpressurePolicy.dropLatest(capacity: 1);
+  final latestCollected = <int>[];
+  final latestSub = dropLatest
+      .pipe(Stream<int>.fromIterable(<int>[1, 2, 3]))
+      .listen(latestCollected.add);
+  latestSub.pause();
+  await Future<void>.delayed(Duration.zero);
+  latestSub.resume();
+  await latestSub.cancel();
+  _check(latestCollected.length <= 1, 'dropLatest bounds the buffer');
 
   // failOnOverflow surfaces a typed failure when the consumer cannot keep up.
   // Use an async stream so the consumer can pause before all values arrive.
@@ -1094,6 +1888,33 @@ Future<void> _useCases() async {
   _check(
     overflowErr is InterruptedFailure,
     'failOnOverflow → InterruptedFailure',
+  );
+
+  // ZfaComputePool / InlineComputePool: ok, cancelled, and throwing work.
+  const ZfaComputePool computePool = InlineComputePool();
+  final computed = await computePool.run<int, int>(
+    21,
+    (v) => v * 2,
+    context: ctx,
+  );
+  _check(computed.valueOrNull == 42, 'InlineComputePool runs work');
+  final abortedCompute = await computePool.run<int, int>(
+    21,
+    (v) => throw StateError('must not run'),
+    context: cancelled,
+  );
+  _check(
+    abortedCompute.errorOrNull is CancelledFailure,
+    'InlineComputePool honors cancellation before work',
+  );
+  final failedCompute = await computePool.run<int, int>(
+    21,
+    (v) => throw StateError('compute boom'),
+    context: ctx,
+  );
+  _check(
+    failedCompute.errorOrNull is UnexpectedFailure,
+    'InlineComputePool converts raw throw to AppFailure',
   );
 }
 
@@ -1159,6 +1980,246 @@ Future<void> _pipeline() async {
   final d1 = LoadPriceIntent(sku: 'SKU-1').intentDigest();
   final d2 = LoadPriceIntent(sku: 'SKU-1').intentDigest();
   _check(d1 == d2, 'value-equal intents share digest');
+
+  // Explicit ZfaHandler binding.
+  final ZfaHandler<LoadPriceIntent, double> typedHandler = loadPrice;
+  _check(
+    (await typedHandler(
+          LoadPriceIntent(sku: 'SKU-1'),
+          ZfaContext.root(),
+        )).valueOrNull ==
+        12.5,
+    'typed ZfaHandler invokes use case',
+  );
+
+  // CircuitBreakerMiddleware driven by ZfaVirtualClock.
+  final clock = ZfaVirtualClock(0);
+  final breaker = CircuitBreakerMiddleware<LoadPriceIntent, double>(
+    clock: clock,
+    failureThreshold: 2,
+    resetTimeout: const Duration(seconds: 10),
+    channel: 'pricing',
+  );
+  final breakerPipeline = ZfaPipeline<LoadPriceIntent, double>(
+    middlewares: <ZfaMiddleware<LoadPriceIntent, double>>[breaker],
+  );
+  _check(breaker.state == ZfaCircuitState.closed, 'breaker starts closed');
+  var breakerResult = Result<double, AppFailure>.err(
+    AppFailure.network(message: 'down'),
+  );
+  Future<Result<double, AppFailure>> breakerHandler(
+    LoadPriceIntent intent,
+    ZfaContext ctx,
+  ) async => breakerResult;
+
+  await breakerPipeline.run(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(clock: clock),
+    handler: breakerHandler,
+  );
+  await breakerPipeline.run(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(clock: clock),
+    handler: breakerHandler,
+  );
+  _check(
+    breaker.state == ZfaCircuitState.open,
+    'breaker opens after threshold',
+  );
+  final fastFail = await breakerPipeline.run(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(clock: clock),
+    handler: breakerHandler,
+  );
+  _check(
+    fastFail.errorOrNull?.code == 'circuit_open',
+    'open breaker fails fast with circuit_open',
+  );
+  clock.advance(const Duration(seconds: 10));
+  final probeGate = Completer<Result<double, AppFailure>>();
+  final probeFuture = breakerPipeline.run(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(clock: clock),
+    handler: (_, _) => probeGate.future,
+  );
+  _check(
+    breaker.state == ZfaCircuitState.halfOpen,
+    'breaker enters halfOpen for probe',
+  );
+  final blockedWhileProbing = await breakerPipeline.run(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(clock: clock),
+    handler: breakerHandler,
+  );
+  _check(
+    blockedWhileProbing.errorOrNull?.code == 'circuit_open',
+    'concurrent call fails fast during halfOpen probe',
+  );
+  probeGate.complete(const Ok<double, AppFailure>(12.5));
+  _check((await probeFuture).isOk, 'probe ok succeeds');
+  _check(breaker.state == ZfaCircuitState.closed, 'breaker closes after probe');
+
+  // BulkheadMiddleware: bounds concurrency, queues up to maxWaiting, releases on throw.
+  final bulkhead = BulkheadMiddleware<LoadPriceIntent, double>(
+    maxConcurrent: 1,
+    maxWaiting: 1,
+    channel: 'bulk',
+  );
+  final slotGate = Completer<void>();
+  final firstBulk = bulkhead.intercept(
+    LoadPriceIntent(sku: '1'),
+    ZfaContext.root(),
+    (_, _) async {
+      await slotGate.future;
+      throw StateError('inner boom');
+    },
+  );
+  final secondBulk = bulkhead.intercept(
+    LoadPriceIntent(sku: '2'),
+    ZfaContext.root(),
+    (_, _) async => const Ok<double, AppFailure>(2.0),
+  );
+  _check(
+    bulkhead.inFlight == 1 && bulkhead.waiting == 1,
+    'bulkhead reports active and waiting counts',
+  );
+  final thirdBulk = await bulkhead.intercept(
+    LoadPriceIntent(sku: '3'),
+    ZfaContext.root(),
+    (_, _) async => const Ok<double, AppFailure>(3.0),
+  );
+  _check(
+    thirdBulk.errorOrNull is RateLimitFailure,
+    'saturated bulkhead fails fast with RateLimitFailure',
+  );
+  slotGate.complete();
+  Object? firstBulkErr;
+  try {
+    await firstBulk;
+  } on StateError catch (e) {
+    firstBulkErr = e;
+  }
+  _check(firstBulkErr is StateError, 'bulkhead propagates raw throw');
+  _check(
+    (await secondBulk).valueOrNull == 2.0,
+    'queued call gets released slot',
+  );
+  _check(bulkhead.inFlight == 0, 'bulkhead releases permit after throw');
+
+  // RateLimitMiddleware: burst limit + virtual-clock refill.
+  final rlClock = ZfaVirtualClock(0);
+  final rateLimiter = RateLimitMiddleware<LoadPriceIntent, double>(
+    clock: rlClock,
+    maxTokens: 1,
+    refillInterval: const Duration(seconds: 5),
+    channel: 'rate',
+  );
+  final rlPipeline = ZfaPipeline<LoadPriceIntent, double>(
+    middlewares: <ZfaMiddleware<LoadPriceIntent, double>>[rateLimiter],
+  );
+  _check(
+    (await rlPipeline.run(
+      LoadPriceIntent(sku: 'SKU-1'),
+      ZfaContext.root(clock: rlClock),
+      handler: loadPrice,
+    )).isOk,
+    'rate limiter allows first token',
+  );
+  final throttled = await rlPipeline.run(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(clock: rlClock),
+    handler: loadPrice,
+  );
+  _check(
+    throttled.errorOrNull is RateLimitFailure &&
+        (throttled.errorOrNull! as RateLimitFailure).retryAfter ==
+            const Duration(seconds: 5),
+    'exhausted rate limiter reports retryAfter',
+  );
+  rlClock.advance(const Duration(seconds: 5));
+  _check(
+    (await rlPipeline.run(
+      LoadPriceIntent(sku: 'SKU-1'),
+      ZfaContext.root(clock: rlClock),
+      handler: loadPrice,
+    )).isOk,
+    'rate limiter refills after interval',
+  );
+
+  // ZfaTokenMint + ZfaTokenRefresher + TokenRefreshMiddleware (single-flight).
+  var mintCalls = 0;
+  final mintGate = Completer<Result<String, AppFailure>>();
+  Future<Result<String, AppFailure>> mintFn(String? stale) async {
+    mintCalls++;
+    return mintGate.future;
+  }
+
+  final ZfaTokenMint mint = mintFn;
+  final refresher = ZfaTokenRefresher(mint: mint, initialToken: 'stale');
+  final refreshMw = TokenRefreshMiddleware<LoadPriceIntent, double>(
+    refresher: refresher,
+    isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+    withToken: (ctx, token) =>
+        ctx.child(metadata: <String, Object>{'token': token}),
+  );
+  Future<Result<double, AppFailure>> authHandler(
+    LoadPriceIntent intent,
+    ZfaContext ctx,
+  ) async => ctx.metadata['token'] == 'fresh'
+      ? const Ok<double, AppFailure>(12.5)
+      : Err<double, AppFailure>(AppFailure.unauthenticated(message: 'expired'));
+  final refreshA = refreshMw.intercept(
+    LoadPriceIntent(sku: 'a'),
+    ZfaContext.root(),
+    authHandler,
+  );
+  final refreshB = refreshMw.intercept(
+    LoadPriceIntent(sku: 'b'),
+    ZfaContext.root(),
+    authHandler,
+  );
+  await Future<void>.delayed(Duration.zero);
+  _check(refresher.isRefreshing, 'refresher reports in-flight mint');
+  mintGate.complete(const Ok<String, AppFailure>('fresh'));
+  final results = await Future.wait<Result<double, AppFailure>>([
+    refreshA,
+    refreshB,
+  ]);
+  _check(
+    mintCalls == 1 &&
+        results.every((r) => r.valueOrNull == 12.5) &&
+        refresher.currentToken == 'fresh',
+    'TokenRefreshMiddleware shares one mint across concurrent 401s',
+  );
+
+  // Battle-test probe: retry returning UnauthenticatedFailure stops after 1 retry.
+  var alwaysFailAttempts = 0;
+  final alwaysFailRefresher = ZfaTokenRefresher(
+    mint: (_) async => const Ok<String, AppFailure>('still-bad'),
+    initialToken: 'old',
+  )..adopt('adopted');
+  _check(alwaysFailRefresher.currentToken == 'adopted', 'adopt updates token');
+  final onceOnlyMw = TokenRefreshMiddleware<LoadPriceIntent, double>(
+    refresher: alwaysFailRefresher,
+    isUnauthenticated: (f) => f is UnauthenticatedFailure,
+    withToken: (ctx, token) =>
+        ctx.child(metadata: <String, Object>{'token': token}),
+  );
+  final stillUnauth = await onceOnlyMw.intercept(
+    LoadPriceIntent(sku: 'x'),
+    ZfaContext.root(),
+    (_, _) async {
+      alwaysFailAttempts++;
+      return Err<double, AppFailure>(
+        AppFailure.unauthenticated(message: 'still expired'),
+      );
+    },
+  );
+  _check(
+    stillUnauth.errorOrNull is UnauthenticatedFailure &&
+        alwaysFailAttempts == 2,
+    'TokenRefreshMiddleware retries exactly once (no infinite loop)',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1233,7 +2294,7 @@ Future<void> _cacheMiddleware() async {
 // 9. Controller.
 // ---------------------------------------------------------------------------
 
-void _controller() {
+Future<void> _controller() async {
   print('== Controller ==');
 
   final owner = Object();
@@ -1248,13 +2309,33 @@ void _controller() {
   _check(controller.status.value is AsyncSliceIdle<Product>, 'status idle');
 
   // Dispatch success → Ready.
-  unawaited(
-    controller.dispatch(LoadPriceIntent(sku: 'SKU-1'), ZfaContext.root()).then((
-      result,
-    ) {
-      _check(result is Ok<Product?, AppFailure>, 'controller dispatch ok');
-    }),
+  final result = await controller.dispatch(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(),
   );
+  _check(result is Ok<Product?, AppFailure>, 'controller dispatch ok');
+  _check(controller.status.value is AsyncSliceReady<Product>, 'status ready');
+  controller.dispose();
+  final disposedDispatch = await controller.dispatch(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(),
+  );
+  _check(
+    disposedDispatch.errorOrNull?.code == 'controller.disposed',
+    'disposed controller returns typed Err',
+  );
+
+  // Direct ZfaController base subclass.
+  final base = _CounterController(owner);
+  final baseOut = await base.dispatch(
+    LoadPriceIntent(sku: 'SKU-1'),
+    ZfaContext.root(),
+  );
+  _check(
+    baseOut.valueOrNull == 1 && base.state.value == 1,
+    'ZfaController base',
+  );
+  base.dispose();
 }
 
 // ---------------------------------------------------------------------------
@@ -1273,12 +2354,12 @@ void _featureStateAndAsyncSlice() {
   _check(state.remove('p1'), 'remove');
   _check(state.length == 0, 'state empty after remove');
 
-  // AsyncSlice exhaustive switch.
+  // AsyncSlice exhaustive switch + AsyncSliceWhenE + all 4 *Morphing extensions.
   final slices = <AsyncSlice<int>>[
     AsyncSlice.idle(),
     AsyncSlice.loading(),
     AsyncSlice.ready(data: 1, isRefreshing: false),
-    AsyncSlice.failed(failure: AppFailure.network(message: 'n')),
+    AsyncSlice.failed(failure: AppFailure.network(message: 'n'), staleData: 99),
   ];
   final kinds = <String>[];
   for (final s in slices) {
@@ -1288,8 +2369,65 @@ void _featureStateAndAsyncSlice() {
       AsyncSliceReady<int>() => 'ready',
       AsyncSliceFailed<int>() => 'failed',
     });
+    final whenLabel = AsyncSliceWhenE<int>(s).when<String>(
+      asyncSliceIdle: (_) => 'idle',
+      asyncSliceLoading: (_) => 'loading',
+      asyncSliceReady: (_) => 'ready',
+      asyncSliceFailed: (_) => 'failed',
+    );
+    _check(whenLabel == kinds.last, 'AsyncSliceWhenE.when matches $whenLabel');
+    _check(
+      AsyncSliceWhenE<int>(s).maybeWhen<String>(
+            asyncSliceReady: (_) => 'ready',
+            orElse: () => 'other',
+          ) ==
+          (s is AsyncSliceReady<int> ? 'ready' : 'other'),
+      'AsyncSliceWhenE.maybeWhen works',
+    );
   }
   _check(kinds.join(',') == 'idle,loading,ready,failed', 'exhaustive switch');
+
+  final idleSlice = slices[0] as AsyncSliceIdle<int>;
+  final loadingSlice = slices[1] as AsyncSliceLoading<int>;
+  final readySlice = slices[2] as AsyncSliceReady<int>;
+  final failedSlice = slices[3] as AsyncSliceFailed<int>;
+  final AsyncSliceLoading<int> morphedLoading = AsyncSliceIdleMorphing<int>(
+    idleSlice,
+  ).changeToAsyncSliceLoading();
+  _check(morphedLoading == AsyncSlice<int>.loading(), 'AsyncSliceIdleMorphing');
+  _check(
+    AsyncSliceLoadingMorphing<int>(loadingSlice)
+            .changeToAsyncSliceReady(data: 7, isRefreshing: false)
+            .data ==
+        7,
+    'AsyncSliceLoadingMorphing',
+  );
+  _check(
+    AsyncSliceReadyMorphing<int>(readySlice)
+            .changeToAsyncSliceFailed(
+              failure: AppFailure.timeout(message: 'slow'),
+              staleData: readySlice.data,
+            )
+            .staleData ==
+        1,
+    'AsyncSliceReadyMorphing',
+  );
+  _check(
+    AsyncSliceFailedMorphing<int>(failedSlice)
+            .changeToAsyncSliceReady(
+              data: failedSlice.staleData!,
+              isRefreshing: false,
+            )
+            .data ==
+        99,
+    'AsyncSliceFailedMorphing',
+  );
+  final AsyncSliceLoading<int> morphedFromFailed =
+      AsyncSliceFailedMorphing<int>(failedSlice).changeToAsyncSliceLoading();
+  _check(
+    morphedFromFailed == AsyncSlice<int>.loading(),
+    'AsyncSliceFailedMorphing to loading',
+  );
 
   // AsyncSlice wire round-trip with a codec.
   final codec = ZfaCodec<int>(
@@ -1561,9 +2699,13 @@ Future<void> _links() async {
   await link.close();
   _check(true, 'double close is a no-op');
 
-  // ZfaLink is the transport contract every link implements.
+  // ZfaLink and ZfaLinkBase are the transport contracts every link implements.
   final ZfaLink<Product> baseLink = InMemoryZfaLink<Product>(decode);
   await baseLink.close();
+  final ZfaLinkBase<Product> linkBase = InMemoryZfaLink<Product>(decode);
+  await linkBase.send(ProductPatch().withName('via-base'));
+  await linkBase.close();
+  await linkBase.close();
 
   // Isolate link over one receive port used as both ends.
   final port = ReceivePort();
@@ -1603,6 +2745,7 @@ Future<void> _links() async {
     (await socketDelivered).toWire()['name'] == 'socket',
     'socket link reassembles a newline frame',
   );
+  await clientLink.close();
   await clientLink.close();
   await serverLink.close();
   await server.close();
@@ -1644,6 +2787,33 @@ void _proof() {
   _check(fuzz.leakedCases == 0, 'no leaked cases');
   _check(ZfaFuzzReportDerived(fuzz).cleanCases > 0, 'fuzz derived extension');
 
+  // Report & row archetypes round-trip through toWire / fromWire.
+  final ZfaFuzzReport fuzzRoundTrip = ZfaFuzzReport.fromWire(fuzz.toWire())
+      .valueOrNull!;
+  _check(fuzzRoundTrip == fuzz, 'ZfaFuzzReport wire round-trip');
+  final ZfaFuzzOutcome fuzzOutcome = fuzz.rows.first;
+  final ZfaFuzzCase fuzzCase = fuzzOutcome.probe;
+  _check(
+    ZfaFuzzCase.fromWire(fuzzCase.toWire()).valueOrNull == fuzzCase,
+    'ZfaFuzzCase wire round-trip',
+  );
+  _check(
+    ZfaFuzzOutcome.fromWire(fuzzOutcome.toWire()).valueOrNull == fuzzOutcome,
+    'ZfaFuzzOutcome wire round-trip',
+  );
+  const fuzzRejection = ZfaFuzzRejection(index: 0, reason: 'bad seed');
+  _check(
+    ZfaFuzzRejection.fromWire(fuzzRejection.toWire()).valueOrNull ==
+        fuzzRejection,
+    'ZfaFuzzRejection wire round-trip',
+  );
+  // Deterministic ordering across repeated runs.
+  final fuzzAgain = ZfaBoundaryFuzzRunner<Product>(
+    descriptor: Product.descriptor,
+    corpus: corpus,
+  ).run();
+  _check(fuzzAgain == fuzz, 'ZfaBoundaryFuzzRunner is deterministic');
+
   // Differential gate: parity + storm-proof + drift.
   final gate = const ZfaWorldDifferentialGate();
   final report = gate.run(<ZfaDifferentialBehavior>[
@@ -1660,6 +2830,23 @@ void _proof() {
   _check(ZfaDiffReportDerived(report).parity == 1, 'diff derived extension');
   _check(ZfaDiffClass.values.length == 3, 'diff classes are exhaustive');
   _check(ZfaDiffOutcome.of(() => 1).passed, 'diff outcome captures a run');
+  final ZfaDiffRow diffRow = report.rows.first;
+  _check(
+    ZfaDiffRow.fromWire(diffRow.toWire()).valueOrNull == diffRow,
+    'ZfaDiffRow wire round-trip',
+  );
+  _check(
+    ZfaDiffReport.fromWire(report.toWire()).valueOrNull == report,
+    'ZfaDiffReport wire round-trip',
+  );
+  final driftReport = gate.run(<ZfaDifferentialBehavior>[
+    ZfaDifferentialBehavior(name: 'drift', world: () => 1, real: () => 2),
+  ]);
+  _check(
+    driftReport.verdict == ZfaDiffVerdict.drift &&
+        driftReport.rows.single.outcome == ZfaDiffClass.drift,
+    'differential gate detects injected divergence',
+  );
 
   // Proof harness: a seeded mutant is killed.
   final harness = ZfaProofHarness(
@@ -1672,6 +2859,15 @@ void _proof() {
     ZfaProofReportDerived(proofReport).score == 1.0,
     'harness derived extension',
   );
+  final ZfaMutantRow mutantRow = proofReport.mutants.single;
+  _check(
+    ZfaMutantRow.fromWire(mutantRow.toWire()).valueOrNull == mutantRow,
+    'ZfaMutantRow wire round-trip',
+  );
+  _check(
+    ZfaProofReport.fromWire(proofReport.toWire()).valueOrNull == proofReport,
+    'ZfaProofReport wire round-trip',
+  );
 
   // Proof suite: wire-boundary flow certifies.
   final suite = ZfaProofSuite(
@@ -1682,6 +2878,11 @@ void _proof() {
   _check(
     ZfaProofSuiteReportCertified(suiteReport).certified,
     'suite derived extension',
+  );
+  _check(
+    ZfaProofSuiteReport.fromWire(suiteReport.toWire()).valueOrNull ==
+        suiteReport,
+    'ZfaProofSuiteReport wire round-trip',
   );
 
   // Signal leak detector: a watched node that is dropped is reclaimed.
@@ -1802,6 +3003,117 @@ void _layerSpec() {
     misuse == const ZfaMisuseError('bad', fixHint: 'do this'),
     'misuse equality',
   );
+
+  // Wire codecs, WhenE and Morphing for persistence, singleton & recovery unions.
+  final inMem = ZfaPersistenceDescriptor.inMemory();
+  final sqlite = ZfaPersistenceDescriptor.sqlite(tasksTable: 'custom_tasks');
+  final fileWal = ZfaPersistenceDescriptor.fileWal(
+    directoryPath: '/tmp/zfa-wal',
+    schemaVersion: 2,
+  );
+  for (final p in <ZfaPersistenceDescriptor>[inMem, sqlite, fileWal]) {
+    final typeName = ZfaPersistenceDescriptorWireCodecs.table.typeNameOf(p)!;
+    final wire = ZfaPersistenceDescriptorWireCodecs.table.encodeWire(p)!;
+    final decoded = ZfaPersistenceDescriptorWireCodecs.table.decodeWire(
+      typeName,
+      wire,
+    );
+    _check(decoded == p, 'persistence wire round-trip');
+    final label = ZfaPersistenceDescriptorWhenE(p).when<String>(
+      inMemoryPersistenceDescriptor: (_) => 'mem',
+      sqlitePersistenceDescriptor: (_) => 'sqlite',
+      fileWalPersistenceDescriptor: (_) => 'wal',
+    );
+    _check(label.isNotEmpty, 'ZfaPersistenceDescriptorWhenE.when');
+  }
+  final SqlitePersistenceDescriptor morphedSqlite =
+      InMemoryPersistenceDescriptorMorphing(
+        inMem as InMemoryPersistenceDescriptor,
+      ).changeToSqlitePersistenceDescriptor(
+        tasksTable: 't',
+        checkpointsTable: 'c',
+        idempotencyTable: 'i',
+        journalTable: 'j',
+        outboxTable: 'o',
+      );
+  _check(morphedSqlite.tasksTable == 't', 'InMemory -> Sqlite morph');
+  final FileWalPersistenceDescriptor morphedWal =
+      SqlitePersistenceDescriptorMorphing(morphedSqlite)
+          .changeToFileWalPersistenceDescriptor(
+            directoryPath: '/tmp/wal2',
+            schemaVersion: 3,
+          );
+  _check(morphedWal.schemaVersion == 3, 'Sqlite -> FileWal morph');
+  final InMemoryPersistenceDescriptor morphedInMem =
+      FileWalPersistenceDescriptorMorphing(morphedWal)
+          .changeToInMemoryPersistenceDescriptor();
+  _check(morphedInMem == inMem, 'FileWal -> InMemory morph');
+
+  final eager = ZfaSingletonPolicy.eager();
+  final lazy = ZfaSingletonPolicy.lazy();
+  for (final s in <ZfaSingletonPolicy>[eager, lazy]) {
+    final typeName = ZfaSingletonPolicyWireCodecs.table.typeNameOf(s)!;
+    final wire = ZfaSingletonPolicyWireCodecs.table.encodeWire(s)!;
+    _check(
+      ZfaSingletonPolicyWireCodecs.table.decodeWire(typeName, wire) == s,
+      'singleton policy wire round-trip',
+    );
+    _check(
+      ZfaSingletonPolicyWhenE(s)
+          .when<String>(
+            eagerSingletonPolicy: (_) => 'eager',
+            lazySingletonPolicy: (_) => 'lazy',
+          )
+          .isNotEmpty,
+      'ZfaSingletonPolicyWhenE.when',
+    );
+  }
+  final LazySingletonPolicy morphedLazy = EagerSingletonPolicyMorphing(
+    eager as EagerSingletonPolicy,
+  ).changeToLazySingletonPolicy();
+  _check(morphedLazy == lazy, 'Eager -> Lazy morph');
+  final EagerSingletonPolicy morphedEager = LazySingletonPolicyMorphing(
+    lazy as LazySingletonPolicy,
+  ).changeToEagerSingletonPolicy();
+  _check(morphedEager == eager, 'Lazy -> Eager morph');
+
+  final recoverNow = ZfaRecoveryPolicy.recoverOnStartup();
+  final recoverLater = ZfaRecoveryPolicy.deferRecovery();
+  for (final r in <ZfaRecoveryPolicy>[recoverNow, recoverLater]) {
+    final typeName = ZfaRecoveryPolicyWireCodecs.table.typeNameOf(r)!;
+    final wire = ZfaRecoveryPolicyWireCodecs.table.encodeWire(r)!;
+    _check(
+      ZfaRecoveryPolicyWireCodecs.table.decodeWire(typeName, wire) == r,
+      'recovery policy wire round-trip',
+    );
+    _check(
+      ZfaRecoveryPolicyWhenE(r)
+          .when<String>(
+            recoverOnStartupPolicy: (_) => 'now',
+            deferRecoveryPolicy: (_) => 'later',
+          )
+          .isNotEmpty,
+      'ZfaRecoveryPolicyWhenE.when',
+    );
+  }
+  final DeferRecoveryPolicy morphedDefer = RecoverOnStartupPolicyMorphing(
+    recoverNow as RecoverOnStartupPolicy,
+  ).changeToDeferRecoveryPolicy();
+  _check(morphedDefer == recoverLater, 'RecoverOnStartup -> Defer morph');
+  final RecoverOnStartupPolicy morphedRecover = DeferRecoveryPolicyMorphing(
+    recoverLater as DeferRecoveryPolicy,
+  ).changeToRecoverOnStartupPolicy();
+  _check(morphedRecover == recoverNow, 'Defer -> RecoverOnStartup morph');
+
+  const outcome = ZfaTaskRecoveryOutcome(
+    taskId: 't@v1#{}',
+    taskName: 't',
+    durationMillis: 12,
+  );
+  _check(
+    ZfaTaskRecoveryOutcome.fromWire(outcome.toWire()).valueOrNull == outcome,
+    'ZfaTaskRecoveryOutcome wire round-trip',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1874,6 +3186,34 @@ Future<void> _advancedRuntime() async {
     'pool preserves input order',
   );
   _check(pool.stats.maxAllocated == 2, 'pool stats know the bound');
+  final zeroStats = const ZfaPoolStats(
+    allocated: 0,
+    available: 2,
+    queued: 0,
+    maxAllocated: 2,
+  );
+  _check(
+    pool.stats == zeroStats &&
+        ZfaPoolStats.fromWire(zeroStats.toWire()).valueOrNull == zeroStats &&
+        zeroStats.copyWith(allocated: 1, available: 1).allocated == 1,
+    'ZfaPoolStats equality, copyWith, and wire round-trip preserve zero counts',
+  );
+  final singlePool = ZfaPool(1);
+  final holdSlot = Completer<void>();
+  final activeRun = singlePool.withResource<int>(() async {
+    await holdSlot.future;
+    return 1;
+  });
+  final queuedRun = singlePool.withResource<int>(() async => 2);
+  _check(
+    singlePool.stats.allocated == 1 &&
+        singlePool.stats.available == 0 &&
+        singlePool.stats.queued == 1,
+    'pool stats reflect active and queued work',
+  );
+  holdSlot.complete();
+  await Future.wait([activeRun, queuedRun]);
+  await singlePool.close();
   await pool.close();
   final closed = await pool.withResource<int>(() => 4);
   _check(
@@ -1951,12 +3291,22 @@ void _failureClassification() {
     'runtime-type classifier matches the exact type name',
   );
   _check(
+    zfaTransportErrorTypeNames.isNotEmpty &&
+        zfaTransportErrorTypeNames.contains('SocketException') &&
+        zfaTransportErrorTypeNames.contains('ClientException'),
+    'zfaTransportErrorTypeNames lists core transport types',
+  );
+  _check(
     chain.classify(SocketException('boom'), null) is NetworkFailure,
     'transport classifier recognizes SocketException',
   );
   _check(
     chain.classify(ArgumentError('x'), null) == null,
     'an unknown error falls through to the kernel default',
+  );
+  _check(
+    AppFailure.from(ArgumentError('x'), null, chain) is UnexpectedFailure,
+    'unclassified error normalizes to UnexpectedFailure',
   );
 
   final wire = AppFailure.interrupted(
@@ -2432,6 +3782,47 @@ Future<void> _idempotency() async {
     record?.replayPolicy == ZfaReplayPolicy.safe,
     'the replay policy is persisted',
   );
+  final ZfaIdempotencyRecord typedRecord = record!;
+  _check(
+    ZfaIdempotencyRecord.fromWire(typedRecord.toWire()).valueOrNull ==
+        typedRecord,
+    'ZfaIdempotencyRecord survives wire round-trip',
+  );
+
+  // ZfaProfileScope, ZfaProfileScoped and ZfaIdempotencyStorageProfiles.
+  final scopeA = ZfaProfileScope.named('tenant-a');
+  final scopeB = ZfaProfileScope.named('tenant-b');
+  _check(
+    ZfaProfileScope.root.isRoot &&
+        scopeA.child('sub').id == 'tenant-a/sub' &&
+        ZfaProfileScope.named('a').qualify('b/c') !=
+            ZfaProfileScope.named('a/b').qualify('c'),
+    'ZfaProfileScope qualifies keys injectively',
+  );
+  final ZfaProfileScoped<ZfaIdempotencyStorage> scoped = storage;
+  _check(scoped.profileScope == ZfaProfileScope.root, 'root profile scope');
+  final storageA = ZfaIdempotencyStorageProfiles(asStorage).forProfile(scopeA);
+  final storageB = ZfaIdempotencyStorageProfiles(asStorage).forProfile(scopeB);
+  await storageA.commit(typedRecord.copyWith(requestId: 'isolated-1'));
+  _check(
+    await storageA.load('isolated-1') != null &&
+        await storageB.load('isolated-1') == null,
+    'ZfaIdempotencyStorageProfiles isolates profiles',
+  );
+  Object? badScopeErr;
+  try {
+    ZfaProfileScope.named('');
+  } on ArgumentError catch (e) {
+    badScopeErr = e;
+  }
+  _check(badScopeErr is ArgumentError, 'empty profile scope id rejected');
+  Object? traversalErr;
+  try {
+    ZfaProfileScope.named('a/../b');
+  } on ArgumentError catch (e) {
+    traversalErr = e;
+  }
+  _check(traversalErr is ArgumentError, 'relative profile segment rejected');
   _check(
     !await store.renewLease(requestId: 'req-1', context: context),
     'a committed lease cannot be renewed',
@@ -2531,9 +3922,24 @@ Future<void> _taskRunnerSection() async {
     ),
     'the phase checkpoint is committed',
   );
+  final ZfaTaskRecord typedTaskRecord = record!;
   _check(
-    zfaDecodeTaskRecord(record!.toWire()).valueOrNull!.taskId == task.taskId,
+    zfaDecodeTaskRecord(typedTaskRecord.toWire()).valueOrNull!.taskId ==
+        task.taskId,
     'the task record wire decodes back',
+  );
+  final ZfaTaskCheckpoint typedCheckpoint = checkpoints.first;
+  _check(
+    ZfaTaskCheckpoint.fromWire(typedCheckpoint.toWire()).valueOrNull ==
+        typedCheckpoint,
+    'ZfaTaskCheckpoint survives wire round-trip',
+  );
+  final taskScopeA = ZfaTaskStorageProfiles(asStorage)
+      .forProfile(ZfaProfileScope.named('task-a'));
+  _check(
+    ZfaTaskStorageProfiles(taskScopeA).profileScope.id == 'task-a' &&
+        await taskScopeA.loadTask(task.taskId) == null,
+    'ZfaTaskStorageProfiles isolates profiles',
   );
   final List<ZfaTaskResumeOutcome> outcomes = await runner.resumeAll(context);
   _check(outcomes.isEmpty, 'nothing incomplete is left to resume');
@@ -2627,6 +4033,13 @@ Future<void> _syncSection() async {
   await outbox.enqueue('p1', ProductPatch().withName('A'), requestId: 'req-1');
   final pending = await asStorage.readPending();
   _check(pending.length == 1, 'the outbox storage holds one entry');
+  final outboxScopeA = ZfaOutboxStorageProfiles(asStorage)
+      .forProfile(ZfaProfileScope.named('outbox-a'));
+  _check(
+    ZfaOutboxStorageProfiles(outboxScopeA).profileScope.id == 'outbox-a' &&
+        (await outboxScopeA.readPending()).isEmpty,
+    'ZfaOutboxStorageProfiles isolates profiles',
+  );
   final ZfaOutboxEntry entry = pending.single;
   _check(entry.entityType.isNotEmpty, 'the entry carries its entity type');
   final decodedEntry = zfaDecodeOutboxEntry(entry.toWire());
@@ -2730,9 +4143,22 @@ Future<void> _walStorageSection() async {
     replaySafe: true,
   );
   _check(record.status == ZfaWalStatus.pending, 'a new record is pending');
+  final ZfaWalRecord typedWalRecord = record;
+  _check(
+    ZfaWalRecord.fromWire(typedWalRecord.toWire()).valueOrNull ==
+        typedWalRecord,
+    'ZfaWalRecord survives wire round-trip',
+  );
   _check(
     ZfaWalRecordKey(record).recordId == record.recordId,
     'the record-key extension is invoked explicitly',
+  );
+  final journalScopeA = ZfaJournalStorageProfiles(asStorage)
+      .forProfile(ZfaProfileScope.named('journal-a'));
+  _check(
+    ZfaJournalStorageProfiles(journalScopeA).profileScope.id == 'journal-a' &&
+        (await journalScopeA.readAll()).isEmpty,
+    'ZfaJournalStorageProfiles isolates profiles',
   );
   await journal.markCommitted(record.recordId);
   _check(
@@ -2743,12 +4169,14 @@ Future<void> _walStorageSection() async {
   final segment = InMemoryJournalSegment();
   final ZfaJournalSegment asSegment = segment;
   final jsonl = JsonlJournalStorage(asSegment);
+  final ZfaJournalStorageDurability durableJournal = jsonl;
   final jsonlJournal = ZfaWalJournal(jsonl);
   final appended = await jsonlJournal.appendWire(
     intentName: 'LoadPriceIntent',
     wirePayload: <String, Object?>{'sku': 'SKU-2'},
     replaySafe: true,
   );
+  await durableJournal.fsync();
   _check(
     (await jsonl.readAll()).single.recordId == appended.recordId,
     'the JSONL segment round-trips a record',
@@ -2756,6 +4184,28 @@ Future<void> _walStorageSection() async {
   await jsonl.markCommitted(appended.recordId);
   _check((await jsonl.readUncommitted()).isEmpty, 'the JSONL commit lands');
   _check((await asSegment.readBytes()).isNotEmpty, 'the segment holds bytes');
+
+  // Reopen the same segment on a new handle and verify persistence.
+  final reopened = JsonlJournalStorage(asSegment);
+  _check(
+    (await reopened.readAll()).single.recordId == appended.recordId,
+    'JsonlJournalStorage survives reopen',
+  );
+  await durableJournal.close();
+
+  // Battle-test probe: a corrupt complete trailing line fails closed with StorageFailure.
+  final corruptSeg = InMemoryJournalSegment(utf8.encode('{corrupt\n'));
+  final corruptJournal = JsonlJournalStorage(corruptSeg);
+  Object? corruptErr;
+  try {
+    await corruptJournal.readAll();
+  } on AppFailure catch (failure) {
+    corruptErr = failure;
+  }
+  _check(
+    corruptErr is StorageFailure && corruptErr.code == 'corrupt_wal_record',
+    'corrupt JSONL line fails closed with StorageFailure',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2778,6 +4228,951 @@ void _testingPolicies() {
   _check(
     labels.join(',') == 'happy,empty,failure,timeout,cancelled',
     'the mock scenario policy is exhaustive',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 31. REQ-07: Money, FX rates & ISO 4217 arithmetic.
+// ---------------------------------------------------------------------------
+
+void _moneyAndFx() {
+  print('== Money / FX / ISO 4217 ==');
+
+  _check(zfaIso4217MinorUnits['JPY'] == 0, 'ISO 4217 table lists JPY');
+  _check(zfaIso4217MinorUnitDigits('USD') == 2, 'USD has 2 minor digits');
+  _check(zfaIso4217MinorUnitDigits('jpy') == 0, 'JPY has 0 minor digits');
+  _check(zfaIso4217MinorUnitDigits('KWD') == 3, 'KWD has 3 minor digits');
+
+  final usd = const ZfaMoney(amountMinor: 100, currencyCode: 'USD');
+  final jpy = const ZfaMoney(amountMinor: 500, currencyCode: 'JPY');
+  final kwd = const ZfaMoney(amountMinor: 1250, currencyCode: 'KWD');
+  _check(
+    ZfaMoney.fromWire(usd.toWire()).valueOrNull == usd &&
+        ZfaMoney.fromWire(kwd.toWire()).valueOrNull == kwd,
+    'ZfaMoney survives wire round-trip',
+  );
+  final fx = const ZfaFxRate(numerator: 1, denominator: 100);
+  _check(
+    ZfaFxRate.fromWire(fx.toWire()).valueOrNull == fx,
+    'ZfaFxRate survives wire round-trip',
+  );
+
+  // Exact add/subtract & currency-mismatch refusal.
+  _check(
+    ZfaMoneyArithmetic(usd)
+            .add(const ZfaMoney(amountMinor: 50, currencyCode: 'USD'))
+            .valueOrNull ==
+        const ZfaMoney(amountMinor: 150, currencyCode: 'USD'),
+    'same-currency add is exact',
+  );
+  _check(
+    ZfaMoneyArithmetic(usd)
+            .subtract(const ZfaMoney(amountMinor: 25, currencyCode: 'USD'))
+            .valueOrNull ==
+        const ZfaMoney(amountMinor: 75, currencyCode: 'USD'),
+    'same-currency subtract is exact',
+  );
+  _check(
+    ZfaMoneyArithmetic(usd).add(jpy).isErr,
+    'cross-currency add without FX rate returns Err',
+  );
+  _check(
+    ZfaMoneyArithmetic(usd).add(jpy, fxRate: fx).valueOrNull ==
+        const ZfaMoney(amountMinor: 600, currencyCode: 'USD'),
+    'cross-currency add converts with exact FX rate',
+  );
+
+  // Every ZfaMoneyRounding mode.
+  final five = const ZfaMoney(amountMinor: 5, currencyCode: 'USD');
+  _check(
+    ZfaMoneyArithmetic(five)
+            .multiply(
+              1,
+              denominator: 2,
+              rounding: ZfaMoneyRounding.halfAwayFromZero,
+            )
+            .valueOrNull!
+            .amountMinor ==
+        3,
+    'halfAwayFromZero rounds 5/2 to 3',
+  );
+  _check(
+    ZfaMoneyArithmetic(five)
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.halfEven)
+            .valueOrNull!
+            .amountMinor ==
+        2,
+    'halfEven rounds 5/2 to 2',
+  );
+  _check(
+    ZfaMoneyArithmetic(five)
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.towardZero)
+            .valueOrNull!
+            .amountMinor ==
+        2,
+    'towardZero rounds 5/2 to 2',
+  );
+  _check(
+    ZfaMoneyArithmetic(const ZfaMoney(amountMinor: -5, currencyCode: 'USD'))
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.floor)
+            .valueOrNull!
+            .amountMinor ==
+        -3,
+    'floor rounds -5/2 to -3',
+  );
+  _check(
+    ZfaMoneyArithmetic(five)
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.ceiling)
+            .valueOrNull!
+            .amountMinor ==
+        3,
+    'ceiling rounds 5/2 to 3',
+  );
+
+  // Allocation preserves remainder exactly ($1.00 / 3 => 34, 33, 33).
+  final shares = ZfaMoneyArithmetic(usd)
+      .allocate(const <int>[1, 1, 1])
+      .valueOrNull!;
+  _check(
+    shares.map((s) => s.amountMinor).toList().join(',') == '34,33,33' &&
+        shares.fold<int>(0, (sum, s) => sum + s.amountMinor) == 100,
+    'allocation distributes remainder without losing cents',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 32. REQ-08: App version gate, feature flags, connectivity, market, principal.
+// ---------------------------------------------------------------------------
+
+Future<void> _versionFlagsConnectivityPrincipal() async {
+  print('== Version gate / flags / connectivity / principal ==');
+
+  _check(
+    compareAppVersions('8.0.0-dev.9', '8.0.0-dev.10') < 0 &&
+        compareAppVersions('8.0.0-dev.10', '8.0.0') < 0,
+    'compareAppVersions handles numeric prerelease ordering',
+  );
+
+  const market = ZfaMarketContext(
+    languageTag: 'en-US',
+    countryCode: 'US',
+    currencyCode: 'USD',
+    timeZoneId: 'America/New_York',
+    isRtl: false,
+  );
+  _check(
+    ZfaMarketContext.fromWire(market.toWire()).valueOrNull == market,
+    'ZfaMarketContext survives wire round-trip',
+  );
+
+  const policy = ZfaAppVersionPolicy(
+    minimumSupportedVersion: '2.0.0',
+    latestVersion: '2.5.0',
+    storeUrl: 'https://example.invalid/store',
+    storeUrlsByCountry: <String, String>{'US': 'https://example.invalid/us'},
+  );
+  _check(
+    ZfaAppVersionPolicy.fromWire(policy.toWire()).valueOrNull == policy,
+    'ZfaAppVersionPolicy survives wire round-trip',
+  );
+  final AppVersionPolicySource versionSource = InMemoryAppVersionPolicySource(
+    policy,
+  );
+  final gate = AppVersionGateService(
+    market: market,
+    currentVersion: '1.9.0',
+    source: versionSource,
+  );
+  _check((await gate.refresh()).isOk, 'version gate refresh ok');
+  _check(
+    gate.status == AppVersionStatus.forceUpgradeRequired && gate.blocksApp,
+    'below minimumSupportedVersion requires force upgrade',
+  );
+  gate.currentVersion = '2.2.0';
+  _check(
+    gate.status == AppVersionStatus.softUpgradeAvailable && !gate.blocksApp,
+    'below latestVersion offers soft upgrade',
+  );
+  gate.currentVersion = '2.5.0';
+  _check(
+    gate.status == AppVersionStatus.supported,
+    'at latestVersion is supported',
+  );
+  gate.applyPolicy(policy.copyWith(maintenance: true));
+  _check(
+    gate.status == AppVersionStatus.regionalMaintenance && gate.blocksApp,
+    'maintenance overrides supported version',
+  );
+
+  final flags = <ZfaFeatureFlag>[
+    const ZfaFeatureFlag(
+      key: 'checkout.fast',
+      type: ZfaFeatureFlagType.boolean,
+      boolValue: true,
+    ),
+    const ZfaFeatureFlag(
+      key: 'checkout.label',
+      type: ZfaFeatureFlagType.string,
+      stringValue: 'Pay',
+    ),
+    const ZfaFeatureFlag(
+      key: 'checkout.max_items',
+      type: ZfaFeatureFlagType.integer,
+      intValue: 10,
+    ),
+  ];
+  for (final flag in flags) {
+    _check(
+      ZfaFeatureFlag.fromWire(flag.toWire()).valueOrNull == flag,
+      'ZfaFeatureFlag survives wire round-trip (${flag.key})',
+    );
+  }
+  final flagSource = InMemoryFeatureFlagSource(flags);
+  final FeatureFlagSource asFlagSource = flagSource;
+  final flagCache = InMemoryFeatureFlagCache();
+  final FeatureFlagCache asFlagCache = flagCache;
+  final flagService = FeatureFlagService(
+    market: market,
+    appVersion: '2.5.0',
+    accountId: 'acct-1',
+    source: asFlagSource,
+    cache: asFlagCache,
+  );
+  _check((await flagService.refresh()).isOk, 'feature flag refresh ok');
+  _check(
+    flagService.boolFlag('checkout.fast') &&
+        flagService.stringFlag('checkout.label') == 'Pay' &&
+        flagService.intFlag('checkout.max_items') == 10,
+    'all three ZfaFeatureFlagType evaluators work',
+  );
+  flagSource.fail(AppFailure.network(message: 'offline'));
+  _check(
+    (await flagService.refresh()).isErr &&
+        flagService.boolFlag('checkout.fast'),
+    'failed refresh falls back to cached flags',
+  );
+
+  final connectivity = ZfaConnectivityService(
+    initial: ZfaConnectivityState.offline,
+  );
+  final transitions = <String>[];
+  final detach = connectivity.onConnectivityChange((prev, next) {
+    transitions.add('${prev.name}->${next.name}');
+  });
+  connectivity.update(ZfaConnectivityState.wifi);
+  connectivity.update(ZfaConnectivityState.wifi);
+  connectivity.update(ZfaConnectivityState.cellular);
+  detach();
+  _check(
+    transitions.join(',') == 'offline->wifi,wifi->cellular' &&
+        connectivity.isOnline &&
+        connectivity.isMetered,
+    'connectivity emits only real transitions',
+  );
+
+  const principal = ZfaPrincipal(
+    id: 'user-42',
+    kind: ZfaPrincipalKind.authenticated,
+    scopes: <String>['read', 'write'],
+  );
+  _check(
+    ZfaPrincipal.fromWire(principal.toWire()).valueOrNull == principal &&
+        principal.copyWith(id: '').kind == ZfaPrincipalKind.authenticated,
+    'ZfaPrincipal survives wire round-trip and copyWith',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 33. REQ-09: Platform call guard, failure mapper & port registry.
+// ---------------------------------------------------------------------------
+
+Future<void> _platformCallGuardAndPorts() async {
+  print('== Platform call guard / ports ==');
+
+  final registry = ZfaPlatformPortRegistry<_FakePlatformPort>(
+    _FakePlatformPort.new,
+  );
+  final first = registry.port;
+  final replacement = _FakePlatformPort();
+  registry.register(replacement);
+  _check(
+    identical(registry.port, replacement),
+    'registry replaces active port',
+  );
+  await registry.resetForTesting();
+  _check(replacement.disposeCount == 1, 'resetForTesting disposes cached port');
+  _check(!identical(registry.port, replacement), 'port recreated after reset');
+  await registry.dispose();
+  _check(first.disposeCount == 0, 'unregistered port stays caller-owned');
+  Object? closedErr;
+  try {
+    registry.port;
+  } on StateError catch (e) {
+    closedErr = e;
+  }
+  _check(closedErr is StateError, 'disposed registry throws StateError');
+
+  const mapper = ZfaPlatformFailureMapper();
+  const guard = ZfaPlatformCallGuard(mapper: mapper);
+  final ctx = ZfaContext.root();
+  final missing = await guard.run<int>(
+    () async => throw const MissingPluginException('nope'),
+    context: ctx,
+  );
+  _check(
+    missing.errorOrNull is NotFoundFailure &&
+        missing.errorOrNull!.code == zfaPlatformMissingPluginCode,
+    'MissingPluginException maps to NotFoundFailure with code',
+  );
+  final channel = await guard.run<int>(
+    () async => throw const PlatformException('err'),
+    context: ctx,
+  );
+  _check(
+    channel.errorOrNull is UnexpectedFailure &&
+        channel.errorOrNull!.code == zfaPlatformChannelErrorCode,
+    'PlatformException maps to UnexpectedFailure with code',
+  );
+  final native = await guard.run<int>(
+    () async => throw StateError('ffi trap'),
+    context: ctx,
+  );
+  _check(
+    native.errorOrNull is UnexpectedFailure &&
+        native.errorOrNull!.code == zfaPlatformNativeErrorCode,
+    'native error maps to UnexpectedFailure with code',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 34. REQ-10: Telemetry records & service registry.
+// ---------------------------------------------------------------------------
+
+Future<void> _telemetryAndServiceRegistry() async {
+  print('== Telemetry / service registry ==');
+
+  final clock = ZfaVirtualClock(0);
+  final ctx = ZfaContext.root(clock: clock);
+  final sink = RecordingTelemetrySink();
+  final TelemetryInstrumentation instrumentation = sink;
+
+  final span = zfaSpanRecord(
+    name: 'db.query',
+    timestamp: clock.now,
+    traceId: ctx.traceId,
+    elapsed: const Duration(milliseconds: 5),
+    spanId: ctx.spanId,
+    status: TelemetryStatus.ok,
+  );
+  final metric = zfaMetricRecord(
+    name: 'cache.hit',
+    timestamp: clock.now,
+    traceId: ctx.traceId,
+    value: 1,
+  );
+  final ctxSpan = zfaContextSpanRecord(
+    name: 'http.get',
+    context: ctx,
+    elapsed: const Duration(milliseconds: 10),
+    status: TelemetryStatus.error,
+  );
+  instrumentation.record(span);
+  instrumentation.record(metric);
+  instrumentation.record(ctxSpan);
+
+  _check(sink.records.length == 3, 'instrumentation records spans & metrics');
+  _check(
+    ctxSpan.traceId == ctx.traceId && ctxSpan.spanId == ctx.spanId,
+    'zfaContextSpanRecord preserves traceId and spanId',
+  );
+  _check(
+    span.severity == TelemetrySeverity.info &&
+        span.kind == TelemetrySignalKind.span &&
+        span.status == TelemetryStatus.ok &&
+        metric.kind == TelemetrySignalKind.metric &&
+        ctxSpan.severity == TelemetrySeverity.error,
+    'TelemetryRecord carries exact severity/status/kind',
+  );
+  for (final record in sink.records) {
+    _check(
+      TelemetryRecord.fromWire(record.toWire()).valueOrNull == record,
+      'TelemetryRecord survives wire round-trip (${record.name})',
+    );
+  }
+
+  const labelKey = ZfaServiceKey<String>('label');
+  const credsKey = ZfaServiceKey<SecureCredentialService>('creds');
+  const sinkKey = ZfaServiceKey<TelemetrySinkService>('telemetry');
+  final scope = ZfaServiceScope();
+  final ZfaServiceRegistry root = scope;
+  root.register<String>(labelKey, 'root');
+  root.register<SecureCredentialService>(
+    credsKey,
+    _FakeSecureCredentialService(),
+  );
+  root.register<TelemetrySinkService>(sinkKey, sink);
+
+  final child = root.child();
+  child.register<String>(labelKey, 'child');
+  _check(
+    root.resolve<String>(labelKey) == 'root' &&
+        child.resolve<String>(labelKey) == 'child',
+    'child ZfaServiceScope overrides without mutating parent',
+  );
+  final creds = child.resolve<SecureCredentialService>(credsKey);
+  _check((await creds.write('tok', 'abc')).isOk, 'credential write ok');
+  _check((await creds.read('tok')).valueOrNull == 'abc', 'credential read ok');
+  _check((await creds.delete('tok')).isOk, 'credential delete ok');
+  Object? missingServiceErr;
+  try {
+    child.resolve<int>(const ZfaServiceKey<int>('missing'));
+  } on StateError catch (e) {
+    missingServiceErr = e;
+  }
+  _check(missingServiceErr is StateError, 'missing service throws StateError');
+  child.dispose();
+  scope.dispose();
+}
+
+// ---------------------------------------------------------------------------
+// 35. REQ-12: Root DI container & bootstrap lifecycle.
+// ---------------------------------------------------------------------------
+
+Future<void> _diContainerAndBootstrap() async {
+  print('== DI container / bootstrap ==');
+
+  final ownerProvider = ProcessIdempotencyOwnerProvider();
+  _check(
+    ownerProvider.ownerId.isNotEmpty &&
+        ownerProvider.ownerId == ownerProvider.ownerId,
+    'ProcessIdempotencyOwnerProvider returns stable ownerId per instance',
+  );
+  _check(
+    ProcessIdempotencyOwnerProvider('fixed-owner').ownerId == 'fixed-owner',
+    'ProcessIdempotencyOwnerProvider honors explicit ownerId',
+  );
+
+  // Unbootstrapped container throws ZfaMisuseError with actionable fixHint.
+  final unbootstrapped = ZfaContainer(
+    registry: ZfaTypeRegistry(),
+    store: null,
+    outboxStorage: InMemoryOutboxStorage(),
+    reactionBus: ZfaReactionBus(),
+  );
+  Object? misuseErr;
+  try {
+    unbootstrapped.requireStore();
+  } on ZfaMisuseError catch (e) {
+    misuseErr = e;
+  }
+  _check(
+    misuseErr is ZfaMisuseError && misuseErr.fixHint.isNotEmpty,
+    'unbootstrapped requireStore throws ZfaMisuseError with fixHint',
+  );
+
+  final bootResult = await ZuraffaBootstrap.run(
+    descriptors: <ZorphyEntityDescriptor>[Product.descriptor],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+  );
+  _check(bootResult.isOk, 'ZuraffaBootstrap.run succeeds');
+  final bootstrap = bootResult.valueOrNull!;
+  final ZfaStartupReport report = bootstrap.startupReport;
+  _check(
+    report.recoveredTasks == 0 && report.failedRecoveries.isEmpty,
+    'ZfaStartupReport reflects clean startup',
+  );
+  final container = bootstrap.container;
+  _check(container.store != null, 'container exposes booted store');
+  container.register<String>('root-service');
+  final child = ZfaContainer.child(container);
+  child.register<String>('child-service');
+  _check(
+    container.resolve<String>() == 'root-service' &&
+        child.resolve<String>() == 'child-service',
+    'child container shadows parent binding',
+  );
+  await child.dispose();
+  await bootstrap.dispose();
+  await bootstrap.dispose();
+  _check(
+    !bootstrap.drainTimedOut,
+    'bootstrap dispose drains cleanly and idempotently',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 36. REQ-13 extras: canonical JSON, principal keys, commits, migrations.
+// ---------------------------------------------------------------------------
+
+void _storeExtrasReq13() {
+  print('== Store canonical JSON / principal keys / migrations ==');
+
+  final c1 = zfaCanonicalJson(<String, Object?>{'b': 1, 'a': 2});
+  final c2 = zfaCanonicalJson(<String, Object?>{'a': 2, 'b': 1});
+  _check(c1 == c2, 'zfaCanonicalJson is key-order independent');
+  _check(
+    zfaCanonicalDigest(<String, Object?>{'b': 1, 'a': 2}) ==
+        zfaCanonicalDigest(<String, Object?>{'a': 2, 'b': 1}),
+    'zfaCanonicalDigest matches across key orders',
+  );
+
+  // Principal key helpers & collision probe.
+  final wireA = zfaEncodePrincipalKey(Product.descriptor, 'p1');
+  final wireB = zfaEncodePrincipalKey(Product.descriptor, 'p1');
+  _check(
+    zfaDecodePrincipalKey<Product, String>(
+          Product.descriptor,
+          wireA,
+        ).valueOrNull ==
+        'p1',
+    'zfaDecodePrincipalKey round-trips encoded key',
+  );
+  _check(
+    zfaDecodePrincipalKey<Product, String>(
+      Product.descriptor,
+      const <String, Object?>{'@key': <String, Object?>{}},
+    ) is BoundaryErr<String>,
+    'zfaDecodePrincipalKey rejects empty @key envelope',
+  );
+  _check(
+    zfaSamePrincipalKey(wireA, wireB),
+    'zfaSamePrincipalKey matches equal',
+  );
+  _check(
+    zfaPrincipalKeyDigest(Product.descriptor, 'p1') ==
+        zfaPrincipalKeyWireDigest(wireA),
+    'zfaPrincipalKeyDigest matches zfaPrincipalKeyWireDigest',
+  );
+  _check(
+    zfaPrincipalKeyWireValue('p1') == 'p1' &&
+        zfaCanonicalKeyText(<String>['a:b', 'c']) !=
+            zfaCanonicalKeyText(<String>['a', 'b:c']),
+    'principal key text avoids separator collisions',
+  );
+
+  // ZfaStoreCommit & ZfaStoreKeyRef via onCommit.
+  final registry = ZfaTypeRegistry()..register(Product.descriptor);
+  final store = ZfaStore(registry: registry);
+  final commits = <ZfaStoreCommit>[];
+  final detach = store.onCommit(commits.add);
+  store.upsert(
+    Product.descriptor,
+    Product.fromTrusted(id: 'k1', name: 'Item', price: 9.0),
+  );
+  detach();
+  final ZfaStoreCommit commit = commits.single;
+  final ZfaStoreKeyRef keyRef = commit.keys.single;
+  _check(
+    keyRef.typeName == 'Product' &&
+        keyRef.principalKey == 'k1' &&
+        keyRef.kind == ZfaStoreMutationKind.upsert,
+    'onCommit delivers ZfaStoreCommit with ZfaStoreKeyRef',
+  );
+
+  // ZfaSchemaMigration & ZfaSchemaMigrationPlan.
+  final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+    ZfaSchemaMigration(
+      fromVersion: 1,
+      toVersion: 2,
+      migrate: (r) => <String, Object?>{...r, 'currency': 'USD'},
+    ),
+  ]);
+  final migrated = plan.migrate(<String, Object?>{'id': 'p1'}, fromVersion: 1);
+  _check(
+    migrated.valueOrNull?['currency'] == 'USD' &&
+        migrated.valueOrNull?['schemaVersion'] == 2,
+    'ZfaSchemaMigrationPlan migrates v1 to v2',
+  );
+  _check(
+    plan.migrate(<String, Object?>{'id': 'p1'}, fromVersion: 3).isErr,
+    'ZfaSchemaMigrationPlan rejects newer record version',
+  );
+  Object? badMigrationErr;
+  try {
+    ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+      ZfaSchemaMigration(fromVersion: 1, toVersion: 2, migrate: (r) => r),
+      ZfaSchemaMigration(fromVersion: 1, toVersion: 2, migrate: (r) => r),
+    ]);
+  } on ArgumentError catch (e) {
+    badMigrationErr = e;
+  }
+  _check(
+    badMigrationErr is ArgumentError,
+    'ZfaSchemaMigrationPlan rejects duplicate version steps',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 37. REQ-14 extras: CachePolicy codecs/when/morphing & ZfaMediaCacheService.
+// ---------------------------------------------------------------------------
+
+Future<void> _cachePolicyMorphingAndMediaCache() async {
+  print('== CachePolicy morphing / media cache ==');
+
+  final noCache = CachePolicy.noCache();
+  final cacheFirst = CachePolicy.cacheFirst(ttl: const Duration(minutes: 2));
+  final networkFirst = CachePolicy.networkFirst(
+    ttl: const Duration(seconds: 30),
+  );
+  final swr = CachePolicy.staleWhileRevalidate(
+    maxAge: const Duration(minutes: 5),
+  );
+  for (final policy in <CachePolicy>[noCache, cacheFirst, networkFirst, swr]) {
+    final typeName = CachePolicyWireCodecs.table.typeNameOf(policy)!;
+    final wire = CachePolicyWireCodecs.table.encodeWire(policy)!;
+    _check(
+      CachePolicyWireCodecs.table.decodeWire(typeName, wire) == policy,
+      'CachePolicy wire round-trip',
+    );
+    _check(
+      CachePolicyWhenE(policy)
+          .when<String>(
+            noCachePolicy: (_) => 'none',
+            cacheFirstPolicy: (_) => 'cf',
+            networkFirstPolicy: (_) => 'nf',
+            staleWhileRevalidatePolicy: (_) => 'swr',
+          )
+          .isNotEmpty,
+      'CachePolicyWhenE.when',
+    );
+  }
+  final CacheFirstPolicy morphedCf = NoCachePolicyMorphing(
+    noCache as NoCachePolicy,
+  ).changeToCacheFirstPolicy(ttl: const Duration(seconds: 1));
+  _check(morphedCf.ttl == const Duration(seconds: 1), 'NoCachePolicyMorphing');
+  final NetworkFirstPolicy morphedNf = CacheFirstPolicyMorphing(
+    cacheFirst as CacheFirstPolicy,
+  ).changeToNetworkFirstPolicy();
+  _check(morphedNf.ttl == cacheFirst.ttl, 'CacheFirstPolicyMorphing');
+  final StaleWhileRevalidatePolicy morphedSwr = NetworkFirstPolicyMorphing(
+    networkFirst as NetworkFirstPolicy,
+  ).changeToStaleWhileRevalidatePolicy(maxAge: const Duration(minutes: 1));
+  _check(
+    morphedSwr.maxAge == const Duration(minutes: 1),
+    'NetworkFirstPolicyMorphing',
+  );
+  final NoCachePolicy morphedNc = StaleWhileRevalidatePolicyMorphing(
+    swr as StaleWhileRevalidatePolicy,
+  ).changeToNoCachePolicy();
+  _check(morphedNc == noCache, 'StaleWhileRevalidatePolicyMorphing');
+
+  // ZfaMediaCacheService & CachedAsset.
+  final clock = ZfaVirtualClock(0);
+  final ZfaMediaCacheService mediaCache = _MemoryMediaCacheService(
+    maxBytes: 100,
+    maxEntries: 2,
+    ttl: const Duration(minutes: 1),
+    clock: clock,
+  );
+  final uri = Uri.parse('https://example.invalid/a.png');
+  var fetches = 0;
+  final miss = await mediaCache.getOrFetch(
+    uri,
+    contentType: 'image/png',
+    fetch: () async {
+      fetches++;
+      return const Ok<List<int>, AppFailure>(<int>[1, 2, 3, 4]);
+    },
+  );
+  final CachedAsset asset = miss.valueOrNull!;
+  _check(!asset.fromCache && asset.byteLength == 4, 'media cache miss fetches');
+  final hit = await mediaCache.getOrFetch(
+    uri,
+    fetch: () async {
+      fetches++;
+      return const Ok<List<int>, AppFailure>(<int>[9]);
+    },
+  );
+  _check(
+    hit.valueOrNull!.fromCache && fetches == 1,
+    'media cache hit skips fetch',
+  );
+  clock.advance(const Duration(minutes: 2));
+  _check(
+    (await mediaCache.evictExpired()).valueOrNull == 1 &&
+        mediaCache.entryCount == 0,
+    'media cache evicts expired entries',
+  );
+  await mediaCache.clear();
+}
+
+// ---------------------------------------------------------------------------
+// 38. REQ-17 extras: Background scheduler port & checkpoint ledger.
+// ---------------------------------------------------------------------------
+
+Future<void> _backgroundScheduler() async {
+  print('== Background scheduler ==');
+
+  final scheduler = InMemoryBackgroundScheduler();
+  final ZfaBackgroundSchedulerPort port = scheduler;
+  final ZfaBackgroundCheckpointLedger ledger = scheduler;
+  final ZfaBackgroundSchedulerSubject subject = scheduler;
+  final ctx = ZfaContext.root();
+
+  const schedule = ZfaBackgroundSchedule(
+    id: 'sync-job',
+    taskName: 'sync',
+    interval: Duration(minutes: 15),
+    requiresNetwork: true,
+    backoffPolicy: ZfaBackgroundBackoffPolicy.exponential,
+  );
+  _check(
+    ZfaBackgroundSchedule.fromWire(schedule.toWire()).valueOrNull == schedule,
+    'ZfaBackgroundSchedule survives wire round-trip',
+  );
+  _check(
+    (await port.schedulePeriodic(schedule, ctx)).isOk &&
+        (await subject.listScheduled(ctx)).valueOrNull!.single == schedule,
+    'schedulePeriodic registers schedule',
+  );
+  _check(
+    (await port.schedulePeriodic(
+      schedule.copyWith(interval: Duration.zero),
+      ctx,
+    )).isErr,
+    'non-positive periodic interval rejected',
+  );
+  ledger.saveCheckpoint('sync-job', <String, Object?>{'cursor': 42});
+  ledger.recordRunOutcome('sync-job', ZfaBackgroundRunOutcome.failedRetryable);
+  _check(
+    ledger.attemptCountOf('sync-job') == 1 &&
+        ledger.checkpointOf('sync-job')?['cursor'] == 42,
+    'failedRetryable preserves checkpoint and increments attempts',
+  );
+  ledger.recordRunOutcome(
+    'sync-job',
+    ZfaBackgroundRunOutcome.checkpointedForForeground,
+  );
+  _check(
+    ledger.isParkedForForeground('sync-job') &&
+        ledger.attemptCountOf('sync-job') == 1,
+    'checkpointedForForeground parks without burning retry budget',
+  );
+  ledger.recordRunOutcome('sync-job', ZfaBackgroundRunOutcome.completed);
+  _check(
+    ledger.checkpointOf('sync-job') == null &&
+        ledger.attemptCountOf('sync-job') == 0,
+    'completed clears checkpoint and attempts',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 39. REQ-18: Flight recorder, incident bundles & PII redaction.
+// ---------------------------------------------------------------------------
+
+ZfaIncidentBundle _flightRecorderAndIncidentBundles() {
+  print('== Flight recorder / incident bundles / PII redaction ==');
+
+  _check(
+    zfaRedactedMarker == '<redacted>' &&
+        zfaDefaultSensitiveKeyFragments.contains('password') &&
+        zfaDefaultSensitiveKeyFragments.contains('token'),
+    'redaction marker and default sensitive fragments present',
+  );
+  const redaction = ZfaPiiRedactionPolicy();
+  final redacted = redaction.redact(<String, Object?>{
+    'password': 'secret',
+    'nested': <String, Object?>{
+      'authorization': 'Bearer abc.def',
+      'list': <Object?>[
+        <String, Object?>{'email': 'a@example.com'},
+      ],
+    },
+  });
+  redaction.assertRedacted(redacted);
+  _check(
+    redacted['password'] == zfaRedactedMarker &&
+        (redacted['nested']! as Map<String, Object?>)['authorization'] ==
+            zfaRedactedMarker,
+    'nested sensitive keys are redacted',
+  );
+
+  final clock = ZfaVirtualClock(0);
+  final archive = InMemoryFlightRecorderArchive();
+  final ZfaFlightRecorderArchive asArchive = archive;
+  final recorder = ZfaFlightRecorder(
+    clock: clock,
+    maxEntries: 10,
+    maxBytes: 10000,
+    redaction: redaction,
+    archive: asArchive,
+  );
+  final ZfaFlightRecord bootRecord = recorder.recordBootMilestone('boot.done');
+  _check(bootRecord.kind == ZfaFlightRecordKind.boot, 'boot milestone kind');
+  recorder.recordMarketContext(
+    const ZfaMarketContext(
+      languageTag: 'en',
+      countryCode: 'US',
+      currencyCode: 'USD',
+      timeZoneId: 'UTC',
+      isRtl: false,
+    ),
+  );
+  recorder.recordConnectivity(ZfaConnectivityState.wifi);
+  recorder.recordStoreRevision('products', 'rev-1');
+  recorder.recordTelemetry(
+    zfaMetricRecord(
+      name: 'req.count',
+      timestamp: clock.now,
+      traceId: 'trace-1',
+      value: 1,
+    ),
+  );
+  recorder.recordIntent(
+    LoadPriceIntent(sku: 'SKU-1'),
+    traceId: 'trace-1',
+    name: 'LoadPriceIntent',
+  );
+  final terminalFailure = AppFailure.timeout(
+    message: 'boom',
+    traceId: 'trace-1',
+  );
+  recorder.recordFailure(terminalFailure, traceId: 'trace-1');
+
+  final ZfaIncidentBundle bundle = recorder.export(
+    appVersion: '8.0.0-dev.68',
+    bootId: 'boot-1',
+    failure: terminalFailure,
+  );
+  _check(
+    bundle.schemaVersion == zfaIncidentBundleSchemaVersion &&
+        ZfaIncidentBundleConnectivity(bundle).connectivityState ==
+            ZfaConnectivityState.wifi &&
+        bundle.records.length == ZfaFlightRecordKind.values.length,
+    'incident bundle captures every ZfaFlightRecordKind',
+  );
+  final traceJson = ZfaIncidentBundleTraceJson(bundle).toTraceJson();
+  final decoded = zfaIncidentBundleFromTraceJson(traceJson);
+  _check(
+    decoded.schemaVersion == zfaIncidentBundleSchemaVersion &&
+        decoded.records.length == bundle.records.length,
+    'incident bundle trace JSON round-trips cleanly',
+  );
+  Object? badSchemaErr;
+  try {
+    final wrong = Map<String, Object?>.of(bundle.toWire())
+      ..['schemaVersion'] = 'zfa.trace.v999';
+    zfaIncidentBundleFromTraceJson(jsonEncode(wrong));
+  } on FormatException catch (e) {
+    badSchemaErr = e;
+  }
+  _check(badSchemaErr is FormatException, 'wrong schema version rejected');
+  _check(asArchive.read().length == bundle.records.length, 'archive flushed');
+  return bundle;
+}
+
+// ---------------------------------------------------------------------------
+// 40. REQ-20: Conformance suites, fakes, telemetry sinks & incident replay.
+// ---------------------------------------------------------------------------
+
+Future<void> _conformanceAndReplay(ZfaIncidentBundle bundle) async {
+  print('== Conformance suites / sinks / incident replay ==');
+
+  // Verify standalone harness runs tearDown even when a test throws.
+  var tearDownRan = false;
+  final probeRunner = _StandaloneConformanceRunner();
+  probeRunner.harness.test('failing probe', () {
+    probeRunner.harness.addTearDown?.call(() => tearDownRan = true);
+    throw StateError('intentional failure');
+  });
+  await probeRunner.runAll();
+  _check(
+    tearDownRan && probeRunner.failures.length == 1,
+    'conformance harness invokes tearDown on failing test',
+  );
+
+  final runner = _StandaloneConformanceRunner();
+  final harness = runner.harness;
+
+  // All 7 conformance suites (6 named in REQ-20 + store adapter suite).
+  ZfaBackgroundSchedulerConformanceSuite(
+    harness: harness,
+    subject: InMemoryBackgroundScheduler(),
+  ).run();
+  ZfaPlatformConformanceSuite(
+    harness: harness,
+    subject: _FakePlatformConformanceSubject(),
+  ).run();
+  runIdempotencyStorageConformanceSuite<InMemoryIdempotencyStorage>(
+    harness: harness,
+    createBackingStore: () async => InMemoryIdempotencyStorage(),
+    openHandle: (store) async => store,
+  );
+  runJournalStorageConformanceSuite<InMemoryJournalStorage>(
+    harness: harness,
+    createBackingStore: () async => InMemoryJournalStorage(),
+    openHandle: (store) async => store,
+  );
+  runOutboxStorageConformanceSuite<InMemoryOutboxStorage>(
+    harness: harness,
+    createBackingStore: () async => InMemoryOutboxStorage(),
+    openHandle: (store) async => store,
+  );
+  runTaskStorageConformanceSuite<InMemoryTaskStorage>(
+    harness: harness,
+    createBackingStore: () async => InMemoryTaskStorage(),
+    openHandle: (store) async => store,
+  );
+  runStoreAdapterConformanceSuite<Product>(
+    harness: harness,
+    createAdapter: () => InMemoryZfaStore<Product>(
+      store: ZfaStore(
+        registry: ZfaTypeRegistry()..register(Product.descriptor),
+      ),
+      descriptor: Product.descriptor,
+    ),
+    buildEntity: (seed) => Product.fromTrusted(
+      id: 'p-$seed',
+      name: 'Product $seed',
+      price: seed.toDouble(),
+    ),
+    buildPatch: (entity) => ProductPatch().withPrice(entity.price + 1),
+    buildFilter: (entity) => ProductFields.id.equals(entity.id),
+  );
+
+  await runner.runAll();
+  _check(
+    runner.failures.isEmpty && runner.passed > 0,
+    'all conformance suites pass (${runner.passed} passed, ${runner.failures.join('; ')})',
+  );
+
+  // Telemetry sinks: Noop & Recording.
+  final ctx = ZfaContext.root();
+  const noopSink = NoopTelemetrySink();
+  final recSink = RecordingTelemetrySink();
+  final sampleRecord = zfaMetricRecord(
+    name: 'ex.metric',
+    timestamp: ctx.clock.now,
+    traceId: ctx.traceId,
+    value: 42,
+  );
+  noopSink.record(sampleRecord);
+  recSink.record(sampleRecord);
+  _check(
+    (await noopSink.flush(context: ctx)).isOk &&
+        (await recSink.flush(context: ctx)).isOk &&
+        recSink.records.single == sampleRecord,
+    'NoopTelemetrySink and RecordingTelemetrySink behave as declared',
+  );
+
+  // Incident replay.
+  Future<Result<Object?, AppFailure>> replayHandler(
+    Object? intent,
+    ZfaContext replayCtx,
+  ) async => Result<Object?, AppFailure>.err(
+    AppFailure.timeout(message: 'boom', traceId: 'trace-1'),
+  );
+  final ZfaIncidentReplayHandler handler = replayHandler;
+  final replay =
+      ZfaIncidentReplay(bundle: bundle, bus: ZfaReactionBus(), handler: handler)
+        ..registerIntent<LoadPriceIntent>(
+          'LoadPriceIntent',
+          (wire) => LoadPriceIntent(sku: (wire['sku'] as String?) ?? ''),
+        );
+  final ZfaIncidentReplayResult replayResult = await replay.replay();
+  _check(
+    replayResult.reproduced && replayResult.replayedIntents == 1,
+    'ZfaIncidentReplay reproduces incident bundle cleanly',
   );
 }
 
