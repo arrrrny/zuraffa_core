@@ -1185,6 +1185,14 @@ void main() {
           'InMemoryZfaLink',
           'ZfaStoreAdapter',
           'InMemoryZfaStore',
+          // #604: Layer-3 file_wal entity-persistence surface, emitted by
+          // zuraffa_codegen into the core target and exported facade-free
+          // through the main barrel (not the durable/runtime sub-barrels).
+          'FileWalRows',
+          'FileWalStoreDataSource',
+          'PersistentStoreRows',
+          'PersistentStoreDataSource',
+          'WalCorruption',
         ]),
       );
 

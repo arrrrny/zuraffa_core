@@ -24,14 +24,19 @@ const String linkTierDir = 'lib/src/runtime/link/';
 /// Directories allowed to import `dart:io`.
 ///
 /// `lib/src/runtime/link/` — the platform-free link tier.
-/// `lib/src/di/` and `lib/src/infrastructure/durable/` — the platform-bound core
-/// DI/durable tier (zuraffa_codegen#1958/#1970, zuraffa_core#591): the generated
-/// bootstrap opens real FileWal/Sqlite storage, which needs `dart:io` and
-/// `package:sqlite3`. Recorded architecture decision, not a silent widening.
+/// `lib/src/di/`, `lib/src/infrastructure/durable/` and `lib/src/persistence/`
+/// — the platform-bound core DI/durable/storage tier
+/// (zuraffa_codegen#1958/#1970, zuraffa_core#591, zuraffa_core#604): the
+/// generated bootstrap opens real FileWal/Sqlite storage, which needs
+/// `dart:io` and `package:sqlite3`, and the Layer-3 file_wal persistence tier
+/// ships a real `dart:io` WAL driver (`persistence_factory.dart` documents
+/// `lib/src/persistence/persistent_rows.dart` as such). Recorded architecture
+/// decision, not a silent widening.
 const Set<String> ioAllowedDirs = <String>{
   linkTierDir,
   'lib/src/di/',
   'lib/src/infrastructure/durable/',
+  'lib/src/persistence/',
 };
 
 /// A `dart:io` import outside the allowed tiers, as `path:line`.

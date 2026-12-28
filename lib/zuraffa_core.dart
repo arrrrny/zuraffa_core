@@ -19,3 +19,13 @@ export 'src/di/process_idempotency_owner_provider.dart';
 // its public API, so the barrel re-exports the curated zorphy_annotation
 // surface. The DI half of #564 landed with #562 (commit 702f3ab).
 export 'package:zorphy_annotation/zorphy_annotation.dart';
+
+// Layer-3 file_wal entity-persistence (zuraffa_core#604): the rows seam,
+// the WAL driver, the shared store adapter and the file_wal mechanism wrapper,
+// emitted by zuraffa_codegen into the core target (zuraffa_codegen#1958#604).
+export 'src/persistence/persistent_rows.dart'
+    show PersistentStoreRows, FileWalRows, WalCorruption;
+export 'src/persistence/persistent_store_adapter.dart'
+    show PersistentStoreDataSource;
+export 'src/persistence/file_wal_store_datasource.dart'
+    show FileWalStoreDataSource;
