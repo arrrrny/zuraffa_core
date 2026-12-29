@@ -129,11 +129,6 @@ void main() {
           'CREATE TRIGGER fail_task_insert BEFORE INSERT ON durable_tasks '
           "BEGIN SELECT RAISE(ABORT, 'boom'); END",
         );
-        addTearDown(() {
-          try {
-            s.database.execute('DROP TRIGGER fail_task_insert');
-          } catch (_) {}
-        });
         await expectLater(s.compactThrough(2), throwsA(anything));
       },
     );
