@@ -200,6 +200,10 @@
     <file>lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart</file>
     <file>lib/src/infrastructure/durable/sqlite_durable_storage/task_records.dart</file>
     <file>lib/src/infrastructure/durable/sqlite_durable_storage/wal_and_idempotency.dart</file>
+    <file>lib/src/persistence/persistent_rows.dart</file>
+    <file>lib/src/persistence/persistent_store_adapter.dart</file>
+    <file>lib/src/persistence/persistent_store_adapter/store_internals.dart</file>
+    <file>lib/src/persistence/file_wal_store_datasource.dart</file>
   </files>
   <exclude>
     <!--
