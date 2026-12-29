@@ -935,6 +935,15 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<FileWalPersistenceDescriptor> Function({int count = 10}))
     maybeSingle (static method: FileWalPersistenceDescriptor? Function({int depth = 0, int seed = 0}))
     single (static method: FileWalPersistenceDescriptor Function({int depth = 0, int seed = 0}))
+  FileWalRows (class extends Object implements PersistentStoreRows, final):
+    new (const constructor: FileWalRows Function({required String directoryPath}))
+    directoryPath (getter: String)
+    compact (method: Future<void> Function(String))
+    erase (method: Future<bool> Function(String, Object))
+    put (method: Future<void> Function(String, Object, Map<String, Object?>))
+    rows (method: Future<List<Map<String, Object?>>> Function(String))
+  FileWalStoreDataSource (class<T extends ZorphyEntityBase<Object?>> extends PersistentStoreDataSource<T>, final):
+    new (constructor: FileWalStoreDataSource<T> Function(ZfaStore, ZorphyEntityDescriptor<T>, {Duration disposeTimeout = Duration(seconds: 30), required PersistentStoreRows rows}))
   Filter (class<TEntity> extends Object, sealed (immediate subtypes: AlwaysMatch, And, Contains, Eq, Gt, Gte, Has, InList, Lt, Lte, Neq, Nested, Not, Or)):
     always (static method: Filter<T> Function<T>())
     matches (method: bool Function(TEntity))
@@ -1570,6 +1579,26 @@ package:zuraffa_core/zuraffa_core.dart:
   PatchWireSet (class extends Object, final):
     new (const constructor: PatchWireSet Function(Object?))
     value (getter: Object?)
+  PersistentStoreDataSource (class<T extends ZorphyEntityBase<Object?>> extends _PersistentStoreState<T> implements ZfaStoreAdapter<T>, abstract, base):
+    new (constructor: PersistentStoreDataSource<T> Function(ZfaStore, ZorphyEntityDescriptor<T>, {Duration disposeTimeout = Duration(seconds: 30), required PersistentStoreRows rows}))
+    descriptor (getter: ZorphyEntityDescriptor<T>)
+    batch (method: Future<Result<ZfaStoreMutation, AppFailure>> Function(void Function(ZfaStoreBatch)))
+    compareAndSet (method: Future<Result<T?, AppFailure>> Function(Object, bool Function(T?), T Function(T?)))
+    decode (method: Future<Result<T, AppFailure>> Function(Map<String, Object?>, {ZfaComputePool? computePool}))
+    delete (method: Future<Result<bool, AppFailure>> Function(Object))
+    dispose (method: Future<void> Function())
+    load (method: Future<Result<List<T>, AppFailure>> Function())
+    patch (method: Future<Result<T, AppFailure>> Function(Object, ZorphyPatch<T>))
+    query (method: ZfaQuery<T> Function({ZorphyFilter<T>? where}))
+    read (method: Future<Result<T?, AppFailure>> Function(Object))
+    readAll (method: Future<Result<List<T>, AppFailure>> Function())
+    upsert (method: Future<Result<T, AppFailure>> Function(T))
+    watch (method: Stream<List<T>> Function({ZorphyFilter<T>? where}))
+    watchQuery (method: Stream<List<T>> Function(ZfaQuery<T>, {Duration debounce = Duration(seconds: 0)}))
+  PersistentStoreRows (class extends Object, abstract, interface):
+    erase (method: Future<bool> Function(String, Object))
+    put (method: Future<void> Function(String, Object, Map<String, Object?>))
+    rows (method: Future<List<Map<String, Object?>>> Function(String))
   PolicyDeniedFailure (class extends AppFailure implements ZorphyUnionBase, ZorphyBoundedWireEncodable, final):
     codePointer (static const getter: String = '/code')
     isRetryablePointer (static const getter: String = '/isRetryable')
@@ -2124,6 +2153,13 @@ package:zuraffa_core/zuraffa_core.dart:
     unless (const constructor: UseResult Function({required String? parameterDefined, String reason = ''}))
     parameterDefined (getter: String?)
     reason (getter: String)
+  WalCorruption (class extends Object implements Exception, final):
+    new (const constructor: WalCorruption Function({required String collection, required String line, required int lineNumber, required bool tornTail}))
+    collection (getter: String)
+    line (getter: String)
+    lineNumber (getter: int)
+    tornTail (getter: bool)
+    toString (method: String Function())
   ZfaAppVersionPolicy (class extends Object implements ZorphyValueBase, ZorphyBoundedWireEncodable, final):
     descriptor (static const getter: ZorphyValueDescriptor<ZfaAppVersionPolicy>)
     forceUpgradeMessageKeyPointer (static const getter: String = '/forceUpgradeMessageKey')
@@ -6075,6 +6111,8 @@ package:zuraffa_core/testing.dart:
   ZfaConformanceTearDownFn (type alias for void Function(FutureOr<void> Function()))
   ZfaConformanceTestFn (type alias for void Function(String, FutureOr<void> Function()))
   ZfaIncidentReplayHandler (type alias for Future<Result<Object?, AppFailure>> Function(Object?, ZfaContext))
+package:zuraffa_core/src/persistence/persistent_store_adapter.dart:
+  _PersistentStoreState (non-public)
 dart:async:
   Future (referenced)
   FutureOr (referenced)
