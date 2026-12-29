@@ -8,8 +8,9 @@ the normalized store, the durable engine, the durable periphery, the new archite
 - **Slice reports**: [`slices/slice-A.md`](slices/slice-A.md) … [`slices/slice-H.md`](slices/slice-H.md)
   — each with scope, SWOT input, verified gaps (`path:line` anchors, quoted code, masks) and a
   Not-verified section.
-- **Synthesis**: pending the parent run's final SWOT artifact; it will be added here when the
-  parent writes it. The slice reports below are complete and delivered.
+- **Synthesis**: [`final-report.md`](final-report.md) — the parent run's closing report (scope,
+  checks, SWOT, the 43 filed issues, 15 fold-ins, and its stated gaps). The run did not write a
+  separate toward-artifact; this message is its deliverable.
 
 ## What was filed (2026-12-29, by the parent run)
 
