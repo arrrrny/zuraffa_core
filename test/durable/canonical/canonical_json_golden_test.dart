@@ -195,8 +195,17 @@ void main() {
 
       // Root sits at depth 0; a container at depth > maxDepth is refused, so
       // nest(levels) has its deepest container at depth levels-1.
-      expect(() => zfaCanonicalJson(nest(66)), throwsFormatException); // 65 > 64
+      expect(
+        () => zfaCanonicalJson(nest(66)),
+        throwsFormatException,
+      ); // 65 > 64
       expect(() => zfaCanonicalJson(nest(65)), returnsNormally); // 64 allowed
+      // The explicit ceiling: maxDepth 2 allows 3 levels and refuses 4.
+      expect(
+        () => zfaCanonicalJson(nest(4), maxDepth: 2),
+        throwsFormatException,
+      );
+      expect(() => zfaCanonicalJson(nest(3), maxDepth: 2), returnsNormally);
     });
 
     test('a shared non-cyclic DAG reference still encodes and digests', () {
