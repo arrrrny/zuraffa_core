@@ -47,9 +47,9 @@ abstract interface class ZfaServiceRegistry {
 
   /// Registers a factory that [create]s the service on first resolve.
   ///
-  /// The factory receives the resolving scope, so it can resolve its own
-  /// dependencies. The created service is cached: later resolves answer the
-  /// same instance.
+  /// The factory receives the declaring scope — the scope that registered the
+  /// lazy — so it can resolve its own dependencies from there. The created
+  /// service is cached in that scope: later resolves answer the same instance.
   void registerLazy<T>(
     ZfaServiceKey<T> key,
     T Function(ZfaServiceRegistry scope) create,
