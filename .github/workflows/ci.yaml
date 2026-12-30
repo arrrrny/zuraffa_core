@@ -104,7 +104,7 @@ jobs:
         # place, so the activation exits 66 even though the executables were
         # built (zuraffa_core#499). The helper retries that race with a bounded
         # budget and still fails on a real error.
-        run: bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.69
+        run: bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.72
       - name: Run the untrimmed proof chain
         run: dart test -j 2 test --tags proof-chain --run-skipped
 
