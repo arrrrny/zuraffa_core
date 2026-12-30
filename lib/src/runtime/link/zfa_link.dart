@@ -5,7 +5,8 @@ import 'dart:isolate';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../failure/app_failure.dart';
+import '../usecase/zfa_usecase.dart';
 
 /// Decodes a patch's wire map back into a typed [ZorphyPatch].
 ///

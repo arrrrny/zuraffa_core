@@ -16,7 +16,11 @@ library;
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../context/zfa_clock.dart';
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import 'zfa_middleware.dart';
 
 /// The three states of a [CircuitBreakerMiddleware] (zuraffa_core#348).
 enum ZfaCircuitState {

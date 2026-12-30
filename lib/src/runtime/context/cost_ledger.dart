@@ -1,4 +1,6 @@
-import 'package:zuraffa_core/runtime.dart';
+import 'cost_budget.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
 
 /// The meter that spends a [CostBudget] (ZFC-003, issue #109).
 ///
