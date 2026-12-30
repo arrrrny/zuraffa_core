@@ -449,7 +449,15 @@ final class ZfaIdempotencyStore {
   /// gone. Reuses the existing storage contract — [ZfaIdempotencyStorage] is
   /// not extended, so generated backends are untouched.
   Future<Result<bool, AppFailure>> clearFencedUnsafe(String requestId) async {
-    final existing = await storage.load(requestId);
+    final ZfaIdempotencyRecord? existing;
+    try {
+      existing = await storage.load(requestId);
+    } on Object catch (error, stackTrace) {
+      // A backend failure on the load boundary is a failure of the operation,
+      // normalized onto the Result channel like every other Result-returning
+      // path here — never a raw throw escaped to the caller.
+      return Result<bool, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
     if (existing == null) return const Result<bool, AppFailure>.ok(false);
     if (existing.status != ZfaIdempotencyStatus.inFlight ||
         existing.replayPolicy != ZfaReplayPolicy.unsafe) {
@@ -463,7 +471,13 @@ final class ZfaIdempotencyStore {
         ),
       );
     }
-    await storage.release(requestId, ownerId: existing.ownerId);
+    try {
+      await storage.release(requestId, ownerId: existing.ownerId);
+    } on Object catch (error, stackTrace) {
+      // A backend failure on the release boundary is normalized onto the
+      // Result channel; the fence is left intact for a retry.
+      return Result<bool, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
     return const Result<bool, AppFailure>.ok(true);
   }
 

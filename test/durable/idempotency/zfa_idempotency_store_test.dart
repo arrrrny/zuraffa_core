@@ -1186,6 +1186,63 @@ void main() {
       // The safe fence is NOT cleared by the unsafe-fence cleaner.
       expect(await storage.load('safe-in-flight'), isNotNull);
     });
+
+    test('clearFencedUnsafe returns Err (never a raw throw) when storage.load fails', () async {
+      final operator = ZfaIdempotencyStore(
+        storage: _ThrowingLoadStorage(InMemoryIdempotencyStorage()),
+        ownerId: 'operator',
+      );
+
+      Object? raw;
+      AppFailure? failure;
+      try {
+        final cleared = await operator.clearFencedUnsafe('load-exploded');
+        expect(cleared.isErr, isTrue);
+        failure = cleared.errorOrNull;
+      } catch (error) {
+        raw = error;
+      }
+      expect(
+        raw,
+        isNull,
+        reason: 'a raw storage exception must not escape clearFencedUnsafe',
+      );
+      expect(failure, isA<AppFailure>());
+    });
+
+    test('clearFencedUnsafe returns Err (never a raw throw) when storage.release fails', () async {
+      final inner = InMemoryIdempotencyStorage();
+      await inner.tryAcquire(
+        ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'release-exploded',
+          ownerId: 'worker-crashed',
+          leaseExpiresAtMillis: 2000,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.unsafe,
+        ),
+        nowMillis: 1000,
+      );
+      final operator = ZfaIdempotencyStore(
+        storage: _ThrowingReleaseStorage(inner),
+        ownerId: 'operator',
+      );
+
+      Object? raw;
+      AppFailure? failure;
+      try {
+        final cleared = await operator.clearFencedUnsafe('release-exploded');
+        expect(cleared.isErr, isTrue);
+        failure = cleared.errorOrNull;
+      } catch (error) {
+        raw = error;
+      }
+      expect(
+        raw,
+        isNull,
+        reason: 'a raw storage exception must not escape clearFencedUnsafe',
+      );
+      expect(failure, isA<AppFailure>());
+    });
   });
 
   group('ZfaIdempotencyStore wire guards & failure codec', () {
@@ -1690,6 +1747,46 @@ final class _ThrowingReleaseStorage implements ZfaIdempotencyStorage {
   @override
   Future<void> release(String requestId, {required String ownerId}) async =>
       throw StateError('release exploded');
+
+  @override
+  Future<int> compactExpired({required int beforeMillis}) =>
+      inner.compactExpired(beforeMillis: beforeMillis);
+}
+
+/// Delegates to [inner] but fails every load: the load boundary of
+/// `clearFencedUnsafe`.
+final class _ThrowingLoadStorage implements ZfaIdempotencyStorage {
+  _ThrowingLoadStorage(this.inner);
+
+  final ZfaIdempotencyStorage inner;
+
+  @override
+  Future<ZfaIdempotencyRecord?> load(String requestId) async =>
+      throw StateError('load exploded');
+
+  @override
+  Future<bool> tryAcquire(
+    ZfaIdempotencyRecord record, {
+    required int nowMillis,
+  }) => inner.tryAcquire(record, nowMillis: nowMillis);
+
+  @override
+  Future<bool> renew({
+    required String requestId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => inner.renew(
+    requestId: requestId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<void> commit(ZfaIdempotencyRecord record) => inner.commit(record);
+
+  @override
+  Future<void> release(String requestId, {required String ownerId}) =>
+      inner.release(requestId, ownerId: ownerId);
 
   @override
   Future<int> compactExpired({required int beforeMillis}) =>
