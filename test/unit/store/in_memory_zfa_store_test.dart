@@ -1008,6 +1008,41 @@ void main() {
       await subscription.cancel();
     });
 
+    test('a paused watchQuery defers emissions and flushes the pending window '
+        'on resume', () async {
+      // Pins the paused/pending path of the refactored onResume/emit: a
+      // window change while paused sets the single pending flag and emits
+      // nothing, and resume flushes the pending window once.
+      final events = <List<Product>>[];
+      final subscription = adapter
+          .watchQuery(adapter.query())
+          .listen(events.add);
+      await pumpEventQueue();
+      expect(events, hasLength(1), reason: 'the initial window is emitted');
+
+      subscription.pause();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p3', name: 'C', price: 3),
+      );
+      await pumpEventQueue();
+      expect(
+        events,
+        hasLength(1),
+        reason: 'a paused watchQuery emits nothing while paused',
+      );
+
+      subscription.resume();
+      await pumpEventQueue();
+      expect(
+        events,
+        hasLength(2),
+        reason: 'resume flushes the pending window exactly once',
+      );
+      expect(events.last, hasLength(3));
+      await subscription.cancel();
+    });
+
     test('load returns every entity like readAll', () async {
       final loaded = await adapter.load();
       final all = await adapter.readAll();
