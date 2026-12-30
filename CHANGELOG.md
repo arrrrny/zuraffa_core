@@ -1,3 +1,10 @@
+## 8.0.0-dev.72
+
+### Change
+- `file_wal` entity-persistence classes and durable SQLite coverage (#604, #605, #609); the umbrella barrel no longer hides `zorphy_annotation.Field` (zuraffa#2618).
+- Example completes `EXAMPLE_PLAN.md` coverage (#594); proof headers refreshed for dev.72 (#603, #611); durable coverage and the api golden restored (#608, #619, #622).
+- Dev deps move to zorphy/zorphy_annotation ^3.11.8, zuraffa_ci ^1.5.13, zuraffa_mutation_gate ^0.20.2 and zuraffa_mutation_test ^2.0.11; CI cancels PR runs on close with a daily full mutation sweep (#623).
+
 ## 8.0.0-dev.70
 
 ### Change
