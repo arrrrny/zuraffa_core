@@ -29,6 +29,37 @@ final class _BareIntent
   final String id;
 }
 
+/// A digestible whose canonical [ZorphyIntentDigestible.intentDigest] is a
+/// sentinel that differs from the default `'<toString>@<hashCode>'` pair, so
+/// delegation to the interface is observable and the old fallback fails.
+final class _DigestibleIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
+  const _DigestibleIntent(this.id);
+
+  final String id;
+
+  @override
+  String toString() => '_DigestibleIntent($id)';
+
+  @override
+  String intentDigest() => 'canonical:$id';
+}
+
+/// A digestible with no `toString`/`hashCode` override — the generated
+/// `@ZorphyIntent` shape — whose canonical digest is likewise a sentinel, so
+/// the old fallback (`"Instance of ...@<identity hash>"`) cannot masquerade.
+final class _BareDigestibleIntent
+    with ZorphyPolymorphicDoubles, ZorphyIntentDoubles
+    implements ZorphyIntentBase {
+  const _BareDigestibleIntent(this.id);
+
+  final String id;
+
+  @override
+  String intentDigest() => 'canonical-bare:$id';
+}
+
 /// The typed failure of an [Err], or `null` for an [Ok].
 AppFailure? _failureOf(Result<Object?, AppFailure> result) =>
     result.fold((_) => null, (failure) => failure);
@@ -67,6 +98,19 @@ void main() {
       expect(
         intentDigest(_BareIntent('a')),
         isNot(intentDigest(_BareIntent('a'))),
+      );
+    });
+
+    test('a ZorphyIntentDigestible keys by its canonical digest, not toString@hashCode', () {
+      expect(intentDigest(const _DigestibleIntent('a')), 'canonical:a');
+    });
+
+    test('a toString-less ZorphyIntentDigestible still keys by its canonical digest', () {
+      // No toString/hashCode override: the old fallback would yield
+      // "Instance of ...@<identity hash>", never the sentinel.
+      expect(
+        intentDigest(const _BareDigestibleIntent('a')),
+        'canonical-bare:a',
       );
     });
   });
