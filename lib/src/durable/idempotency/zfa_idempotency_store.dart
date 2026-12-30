@@ -439,11 +439,33 @@ final class ZfaIdempotencyStore {
     return storage.compactExpired(beforeMillis: cutoffMillis);
   }
 
-  /// Stub for the #646 operator recovery method; replaced by the real
-  /// implementation in the green commit so the regression tests can be
-  /// written red first.
-  Future<Result<bool, AppFailure>> clearFencedUnsafe(String requestId) =>
-      throw UnimplementedError('clearFencedUnsafe: implementation lands next');
+  /// Explicitly clears an interrupted [ZfaReplayPolicy.unsafe] `inFlight`
+  /// fence after an operator has verified the external side effect out of
+  /// band. Refuses committed or `safe` records.
+  ///
+  /// The record is released under its own `ownerId` (recovered via
+  /// [ZfaIdempotencyStorage.load]), so an operator holding a different
+  /// credential can resolve a crash-fenced record whose original owner is
+  /// gone. Reuses the existing storage contract — [ZfaIdempotencyStorage] is
+  /// not extended, so generated backends are untouched.
+  Future<Result<bool, AppFailure>> clearFencedUnsafe(String requestId) async {
+    final existing = await storage.load(requestId);
+    if (existing == null) return const Result<bool, AppFailure>.ok(false);
+    if (existing.status != ZfaIdempotencyStatus.inFlight ||
+        existing.replayPolicy != ZfaReplayPolicy.unsafe) {
+      return Result<bool, AppFailure>.err(
+        AppFailure.policyDenied(
+          code: 'idempotency.not_fenced_unsafe',
+          message:
+              'Request "$requestId" is not a crash-fenced unsafe record '
+              '(status=${existing.status.name}, '
+              'policy=${existing.replayPolicy.name}).',
+        ),
+      );
+    }
+    await storage.release(requestId, ownerId: existing.ownerId);
+    return const Result<bool, AppFailure>.ok(true);
+  }
 
   Result<T, AppFailure> _replayCommitted<T>(
     ZfaIdempotencyRecord record, {
