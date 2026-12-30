@@ -413,8 +413,7 @@ void main() {
       expect(() => ZfaProfileScope.root.child('a\u0000b'), throwsArgumentError);
     });
 
-    test('allows ordinary characters, interior spaces and the control window edges',
-        () {
+    test('allows ordinary characters, interior spaces and the control window edges', () {
       // Interior whitespace and the printable range around the boundaries are
       // legal; only a whitespace-only segment and the refused characters are
       // not. 0x1f/0x20/0x7e/0x7f pin the control window exactly.
@@ -432,24 +431,32 @@ void main() {
   group('forProfile handle identity', () {
     // One scope is one handle whichever handle resolves it (the ZfaStore
     // convention): the cache is shared, not per handle.
-    test('the journal returns one handle per profile, shared by every handle',
-        () {
-      final journal = ZfaWalJournal();
-      final work = journal.forProfile(_work());
-      final home = journal.forProfile(_home());
-      expect(identical(work, journal.forProfile(_work())), isTrue);
-      expect(identical(work, work.forProfile(_work())), isTrue);
-      expect(identical(work.forProfile(_home()), home), isTrue);
-      expect(identical(work.forProfile(ZfaProfileScope.root), journal), isTrue);
-      expect(identical(work, home), isFalse);
-    });
+    test(
+      'the journal returns one handle per profile, shared by every handle',
+      () {
+        final journal = ZfaWalJournal();
+        final work = journal.forProfile(_work());
+        final home = journal.forProfile(_home());
+        expect(identical(work, journal.forProfile(_work())), isTrue);
+        expect(identical(work, work.forProfile(_work())), isTrue);
+        expect(identical(work.forProfile(_home()), home), isTrue);
+        expect(
+          identical(work.forProfile(ZfaProfileScope.root), journal),
+          isTrue,
+        );
+        expect(identical(work, home), isFalse);
+      },
+    );
 
     test('InMemoryJournalStorage returns one handle per profile', () {
       final root = InMemoryJournalStorage();
       final work = root.forProfile(_work());
       expect(identical(work, root.forProfile(_work())), isTrue);
       expect(identical(work, work.forProfile(_work())), isTrue);
-      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(
+        identical(work.forProfile(_home()), root.forProfile(_home())),
+        isTrue,
+      );
       expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
     });
 
@@ -458,7 +465,10 @@ void main() {
       final work = root.forProfile(_work());
       expect(identical(work, root.forProfile(_work())), isTrue);
       expect(identical(work, work.forProfile(_work())), isTrue);
-      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(
+        identical(work.forProfile(_home()), root.forProfile(_home())),
+        isTrue,
+      );
       expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
     });
 
@@ -467,7 +477,10 @@ void main() {
       final work = root.forProfile(_work());
       expect(identical(work, root.forProfile(_work())), isTrue);
       expect(identical(work, work.forProfile(_work())), isTrue);
-      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(
+        identical(work.forProfile(_home()), root.forProfile(_home())),
+        isTrue,
+      );
       expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
     });
 
@@ -476,7 +489,10 @@ void main() {
       final work = root.forProfile(_work());
       expect(identical(work, root.forProfile(_work())), isTrue);
       expect(identical(work, work.forProfile(_work())), isTrue);
-      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(
+        identical(work.forProfile(_home()), root.forProfile(_home())),
+        isTrue,
+      );
       expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
     });
   });
