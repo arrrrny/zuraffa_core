@@ -1118,6 +1118,87 @@ void main() {
       },
     );
   });
+
+  group('StreamBackpressurePolicy cancel hardening (#693)', () {
+    test('a throwing upstream cancel during overflow is swallowed and one failure still arrives', () async {
+      final uncaught = <Object>[];
+      final values = <int>[];
+      final errors = <Object>[];
+      final closed = Completer<void>();
+      final scenarioDone = Completer<void>();
+
+      Future<void> scenario() async {
+        final ctx = ZfaContext.root();
+        final source = StreamController<int>(
+          onCancel: () async => throw StateError('source cancel boom'),
+        );
+        final subscription = _ControlledStreamUseCase(source)
+            .call(
+              const _AddIntent(1, 2),
+              ctx,
+              backpressure:
+                  StreamBackpressurePolicy.failOnOverflow(capacity: 1),
+            )
+            .listen(values.add, onError: errors.add, onDone: closed.complete);
+        subscription.pause();
+        source.add(10);
+        await Future<void>.delayed(Duration.zero);
+        source.add(20); // overflow: cancels the source (throwing) and queues the failure
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
+        await closed.future.timeout(const Duration(seconds: 5));
+        expect(errors, hasLength(1));
+        expect(errors.single, isA<AppFailure>());
+        expect(values, isNotEmpty);
+      }
+
+      runZonedGuarded<void>(
+        () {
+          scenario().then(
+            (_) => scenarioDone.complete(),
+            onError: scenarioDone.completeError,
+          );
+        },
+        (error, stackTrace) => uncaught.add(error),
+      );
+      await scenarioDone.future;
+      // Let an unawaited cancel error surface before asserting.
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(
+        uncaught,
+        isEmpty,
+        reason:
+            'a throwing upstream cancel must not surface as an unhandled error',
+      );
+    });
+
+    test('cancelling a paused pipe with buffered emissions closes cleanly and drops them', () async {
+      final ctx = ZfaContext.root();
+      final source = StreamController<int>();
+      final values = <int>[];
+      final errors = <Object>[];
+      final subscription = _ControlledStreamUseCase(source)
+          .call(
+            const _AddIntent(1, 2),
+            ctx,
+            backpressure: StreamBackpressurePolicy.dropOldest(capacity: 2),
+          )
+          .listen(values.add, onError: errors.add);
+      subscription.pause();
+      source.add(1);
+      source.add(2);
+      await Future<void>.delayed(Duration.zero);
+      await subscription.cancel(); // cancels the pipe while it holds 2 buffered emissions
+      expect(errors, isEmpty);
+      expect(values, isEmpty); // buffered emissions are dropped on cancel
+      source.add(3); // a late source emission after cancel must not throw into the zone
+      await Future<void>.delayed(Duration.zero);
+      expect(errors, isEmpty);
+      await source.close();
+    });
+  });
 }
 
 /// A streaming use case that emits every value of the stream it was built

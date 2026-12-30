@@ -219,4 +219,61 @@ void main() {
       expect(() => slice.toWire(), throwsArgumentError);
     });
   });
+
+  group('AsyncSlice nested violation paths are prefixed (#693)', () {
+    final failingCodec = ZfaCodec<int>(
+      encode: (value) => value,
+      decode: (raw) => raw is int
+          ? BoundaryOk<int>(raw)
+          : const BoundaryErr<int>(
+              targetType: 'int',
+              violations: [
+                FieldViolation(
+                  path: '/value',
+                  expected: 'int',
+                  actual: 'String',
+                ),
+              ],
+            ),
+    );
+
+    test('a malformed failure map prefixes its violations with /failure', () {
+      final back = asyncSliceFromWire<int>(
+        {'kind': 'async_slice_failed', 'failure': {'kind': 'nope'}},
+        codec: failingCodec,
+      );
+      expect(back, isA<BoundaryErr<AsyncSlice<int>>>());
+      final paths = (back as BoundaryErr<AsyncSlice<int>>)
+          .violations
+          .map((v) => v.path)
+          .toList();
+      expect(paths, contains('/failure/kind'));
+    });
+
+    test('bad staleData prefixes its violation with /staleData', () {
+      final back = asyncSliceFromWire<int>(
+        {
+          'kind': 'async_slice_failed',
+          'failure': AppFailure.network(message: 'x').toWire(),
+          'staleData': 'wrong',
+        },
+        codec: failingCodec,
+      );
+      expect(back, isA<BoundaryErr<AsyncSlice<int>>>());
+      final paths =
+          (back as BoundaryErr<AsyncSlice<int>>).violations.map((v) => v.path).toList();
+      expect(paths, contains('/staleData/value'));
+    });
+
+    test('bad ready data prefixes its violation with /data', () {
+      final back = asyncSliceFromWire<int>(
+        {'kind': 'async_slice_ready', 'data': 'wrong', 'isRefreshing': false},
+        codec: failingCodec,
+      );
+      expect(back, isA<BoundaryErr<AsyncSlice<int>>>());
+      final paths =
+          (back as BoundaryErr<AsyncSlice<int>>).violations.map((v) => v.path).toList();
+      expect(paths, contains('/data/value'));
+    });
+  });
 }
