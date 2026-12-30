@@ -1020,41 +1020,171 @@ void main() {
       expect(await storage.load('negative-lease'), isNull);
     });
 
-    test('renewLease throws ArgumentError for a zero or negative leaseDuration', () async {
-      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+    test(
+      'renewLease throws ArgumentError for a zero or negative leaseDuration',
+      () async {
+        final store = ZfaIdempotencyStore(
+          storage: storage,
+          ownerId: 'worker-1',
+        );
 
-      // A non-positive lease is a caller error, not a storage result: renewLease
-      // throws ArgumentError.value before it touches storage.
-      expect(
-        () => store.renewLease(
-          requestId: 'zero-renew',
-          context: context(),
-          leaseDuration: Duration.zero,
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('must be greater than Duration.zero'),
+        // A non-positive lease is a caller error, not a storage result: renewLease
+        // throws ArgumentError.value before it touches storage.
+        expect(
+          () => store.renewLease(
+            requestId: 'zero-renew',
+            context: context(),
+            leaseDuration: Duration.zero,
           ),
-        ),
-      );
-      expect(
-        () => store.renewLease(
-          requestId: 'negative-renew',
-          context: context(),
-          leaseDuration: const Duration(seconds: -1),
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('must be greater than Duration.zero'),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('must be greater than Duration.zero'),
+            ),
           ),
-        ),
+        );
+        expect(
+          () => store.renewLease(
+            requestId: 'negative-renew',
+            context: context(),
+            leaseDuration: const Duration(seconds: -1),
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('must be greater than Duration.zero'),
+            ),
+          ),
+        );
+        expect(await storage.load('zero-renew'), isNull);
+        expect(await storage.load('negative-renew'), isNull);
+      },
+    );
+
+    test('clearFencedUnsafe clears an abandoned unsafe fence owned by another worker and allows takeover', () async {
+      final crashed = ZfaIdempotencyStore(
+        storage: storage,
+        ownerId: 'worker-crashed',
       );
-      expect(await storage.load('zero-renew'), isNull);
-      expect(await storage.load('negative-renew'), isNull);
+      final operator = ZfaIdempotencyStore(
+        storage: storage,
+        ownerId: 'operator',
+      );
+      final recovery = ZfaIdempotencyStore(
+        storage: storage,
+        ownerId: 'worker-recovery',
+      );
+
+      // Worker A dies mid-flight under the unsafe policy: the record stays
+      // inFlight as the permanent crash fence, owned by 'worker-crashed'.
+      final crashedOutcome = await crashed.executeOnce<String>(
+        requestId: 'fenced-transfer',
+        context: context(),
+        initialPartialOutput: const <String, Object?>{'step': 'dispatched'},
+        encode: (v) => <String, Object?>{'tx': v},
+        decode: (w) => w['tx']! as String,
+        action: (_) async => throw StateError('worker crash mid-transfer'),
+      );
+      expect(crashedOutcome.isErr, isTrue);
+      expect(crashedOutcome.errorOrNull, isA<UnexpectedFailure>());
+      final fence = await storage.load('fenced-transfer');
+      expect(fence, isNotNull);
+      expect(fence!.status, ZfaIdempotencyStatus.inFlight);
+      expect(fence.replayPolicy, ZfaReplayPolicy.unsafe);
+      expect(fence.ownerId, 'worker-crashed');
+
+      // The operator (a different ownerId) clears the fence after verifying
+      // the external side effect out of band.
+      final cleared = await operator.clearFencedUnsafe('fenced-transfer');
+      expect(cleared.isOk, isTrue);
+      expect(cleared.valueOrNull, isTrue);
+      expect(await storage.load('fenced-transfer'), isNull);
+
+      // A subsequent executeOnce by a different owner acquires and succeeds.
+      var attempts = 0;
+      final recovered = await recovery.executeOnce<String>(
+        requestId: 'fenced-transfer',
+        context: context(),
+        encode: (v) => <String, Object?>{'tx': v},
+        decode: (w) => w['tx']! as String,
+        action: (_) async {
+          attempts++;
+          return const Result<String, AppFailure>.ok('tx-completed');
+        },
+      );
+      expect(attempts, 1);
+      expect(recovered.isOk, isTrue);
+      expect(recovered.valueOrNull, 'tx-completed');
+    });
+
+    test(
+      'clearFencedUnsafe returns Ok(false) when the requestId is unknown',
+      () async {
+        final operator = ZfaIdempotencyStore(
+          storage: storage,
+          ownerId: 'operator',
+        );
+
+        final cleared = await operator.clearFencedUnsafe('never-seen');
+        expect(cleared.isOk, isTrue);
+        expect(cleared.valueOrNull, isFalse);
+      },
+    );
+
+    test(
+      'clearFencedUnsafe refuses a committed record and leaves it intact',
+      () async {
+        final store = ZfaIdempotencyStore(
+          storage: storage,
+          ownerId: 'worker-1',
+        );
+        await store.executeOnce<int>(
+          requestId: 'committed-req',
+          context: context(),
+          encode: (v) => <String, Object?>{'v': v},
+          decode: (w) => w['v']! as int,
+          action: (_) async => const Result<int, AppFailure>.ok(1),
+        );
+        final operator = ZfaIdempotencyStore(
+          storage: storage,
+          ownerId: 'operator',
+        );
+
+        final cleared = await operator.clearFencedUnsafe('committed-req');
+        expect(cleared.isErr, isTrue);
+        expect(cleared.errorOrNull, isA<PolicyDeniedFailure>());
+        expect(cleared.errorOrNull!.code, 'idempotency.not_fenced_unsafe');
+        // The committed record survives the refusal untouched.
+        final still = await storage.load('committed-req');
+        expect(still, isNotNull);
+        expect(still!.status, ZfaIdempotencyStatus.committed);
+      },
+    );
+
+    test('clearFencedUnsafe refuses an inFlight safe record', () async {
+      await storage.tryAcquire(
+        ZfaIdempotencyRecord.fromTrusted(
+          requestId: 'safe-in-flight',
+          ownerId: 'safe-worker',
+          leaseExpiresAtMillis: 2000,
+          status: ZfaIdempotencyStatus.inFlight,
+          replayPolicy: ZfaReplayPolicy.safe,
+        ),
+        nowMillis: 1000,
+      );
+      final operator = ZfaIdempotencyStore(
+        storage: storage,
+        ownerId: 'operator',
+      );
+
+      final cleared = await operator.clearFencedUnsafe('safe-in-flight');
+      expect(cleared.isErr, isTrue);
+      expect(cleared.errorOrNull, isA<PolicyDeniedFailure>());
+      expect(cleared.errorOrNull!.code, 'idempotency.not_fenced_unsafe');
+      // The safe fence is NOT cleared by the unsafe-fence cleaner.
+      expect(await storage.load('safe-in-flight'), isNotNull);
     });
   });
 

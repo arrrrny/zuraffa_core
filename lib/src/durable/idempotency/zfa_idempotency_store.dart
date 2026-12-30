@@ -439,6 +439,12 @@ final class ZfaIdempotencyStore {
     return storage.compactExpired(beforeMillis: cutoffMillis);
   }
 
+  /// Stub for the #646 operator recovery method; replaced by the real
+  /// implementation in the green commit so the regression tests can be
+  /// written red first.
+  Future<Result<bool, AppFailure>> clearFencedUnsafe(String requestId) =>
+      throw UnimplementedError('clearFencedUnsafe: implementation lands next');
+
   Result<T, AppFailure> _replayCommitted<T>(
     ZfaIdempotencyRecord record, {
     required T Function(Map<String, Object?> wire) decode,
