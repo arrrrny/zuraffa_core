@@ -160,13 +160,32 @@ void main() {
             Result<String, AppFailure>.err(AppFailure.network(message: 'n')),
       );
 
-      // attempt 1 seed = ((0x811c9dc5 ^ 1) * 0x01000193) & 0xffffffff =
-      // 67918732, fraction = 67918732 / 0xffffffff. With jitter 1 the delay
-      // is 1000us * (1 + 1 * (fraction * 2 - 1)) = 1000us * 2 * fraction, so
-      // 31.627us rounds to 32us. The sign and the `fraction * 2` are pinned
-      // by the exact number: `1 - ...` would wait 1968us and `fraction / 2`
-      // would wait 16us.
-      expect(clock.elapsed, const Duration(microseconds: 32));
+      // The seed is now FNV-1a over the intent digest folded with the attempt,
+      // masked to 31 bits — the (input, attempt) seed, not the attempt alone.
+      // Recomputed here independently so the test pins the formula rather than
+      // the implementation: with jitter 1 the delay is 1000us * (1 + (fraction*2-1))
+      // = 1000us * 2 * fraction, and both the sign and the divisor are pinned
+      // by the value it produces.
+      final digest = intentDigest('a');
+      var hash = 0x811c9dc5;
+      int step(int value) =>
+          (value +
+                  (value << 1) +
+                  (value << 4) +
+                  (value << 7) +
+                  (value << 8) +
+                  (value << 24)) &
+              0x7fffffff;
+      for (final unit in digest.codeUnits) {
+        hash = step(hash ^ unit);
+      }
+      hash = step(hash ^ 1);
+      final fraction = hash / 0x7fffffff;
+      expect(
+        clock.elapsed,
+        Duration(microseconds: (1000 * 2 * fraction).round()),
+        reason: 'the (intent, attempt) seed spreads the pinned backoff',
+      );
     });
 
     test('zero jitter waits exactly the backoff', () async {
@@ -326,6 +345,114 @@ void main() {
         clock.elapsed,
         const Duration(seconds: 3),
         reason: 'the server-asked backoff is capped by the remaining deadline',
+      );
+    });
+
+    test('cancelling during the retry sleep wakes at once and runs no further attempt', () async {
+      final clock = ZfaVirtualClock(1);
+      final cancellation = CancellationToken();
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          RetryMiddleware<String, String>(
+            maxAttempts: 3,
+            backoff: (_) => const Duration(seconds: 30),
+            jitter: 0,
+            clock: clock,
+          ),
+        ],
+      );
+
+      final run = pipeline.run(
+        'a',
+        ZfaContext.root(clock: clock, cancellation: cancellation),
+        handler: (_, _) async {
+          calls++;
+          return Result<String, AppFailure>.err(
+            AppFailure.network(message: 'n'),
+          );
+        },
+      );
+
+      // Let the first attempt fail and the backoff sleep begin, then abort it.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      cancellation.cancel();
+
+      final result = await run.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => fail('the retry sleep did not wake on cancellation'),
+      );
+
+      expect(_failureOf(result), isA<CancelledFailure>());
+      expect(calls, 1, reason: 'no second attempt after the sleep was cancelled');
+      expect(
+        clock.elapsed,
+        Duration.zero,
+        reason: 'the 30s backoff never elapsed',
+      );
+    });
+
+    test('a NetworkFailure retryAfter overrides the backoff like a rate limit', () async {
+      final clock = ZfaVirtualClock(1);
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          RetryMiddleware<String, String>(
+            maxAttempts: 2,
+            backoff: (_) => const Duration(seconds: 100),
+            clock: clock,
+          ),
+        ],
+      );
+
+      await pipeline.run(
+        'a',
+        ZfaContext.root(clock: clock),
+        handler: (_, _) async => Result<String, AppFailure>.err(
+          NetworkFailure(
+            message: 'slow',
+            retryAfter: const Duration(seconds: 7),
+          ),
+        ),
+      );
+
+      expect(
+        clock.elapsed,
+        const Duration(seconds: 7),
+        reason: 'the server-asked retryAfter wins over the 100s backoff',
+      );
+    });
+
+    test('jitter spreads by (input, attempt): distinct inputs differ, the same input repeats identically', () async {
+      Future<Duration> runJittered(String input) async {
+        final clock = ZfaVirtualClock(1);
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            RetryMiddleware<String, String>(
+              maxAttempts: 2,
+              backoff: (_) => const Duration(milliseconds: 1000),
+              jitter: 1,
+              clock: clock,
+            ),
+          ],
+        );
+        await pipeline.run(
+          input,
+          ZfaContext.root(clock: clock),
+          handler: (_, _) async =>
+              Result<String, AppFailure>.err(AppFailure.network(message: 'n')),
+        );
+        return clock.elapsed;
+      }
+
+      final a1 = await runJittered('a');
+      final a2 = await runJittered('a');
+      final b1 = await runJittered('b');
+
+      expect(a1, a2, reason: 'repeating the same input is deterministic');
+      expect(
+        a1,
+        isNot(b1),
+        reason: 'distinct inputs spread to distinct backoff delays',
       );
     });
   });
