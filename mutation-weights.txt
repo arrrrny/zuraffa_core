@@ -43,7 +43,7 @@ lib/src/durable/sync/zfa_outbox_codec.dart 4
 lib/src/durable/sync/zfa_outbox_storage.dart 25
 lib/src/durable/sync/zfa_sync_conflict.dart 2
 lib/src/durable/sync/zfa_sync_drain.dart 40
-lib/src/durable/sync/zfa_sync_drain_policy.dart 24
+lib/src/durable/sync/zfa_sync_drain_policy.dart 48
 lib/src/durable/sync/zfa_sync_outbox.dart 3
 lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 41
 lib/src/durable/sync/zfa_sync_transport.dart 0
@@ -787,19 +787,25 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/sync/zfa_sync_drain.dart 180 1
 # mutant-line lib/src/durable/sync/zfa_sync_drain.dart 184 1
 # mutant-line lib/src/durable/sync/zfa_sync_drain.dart 189 2
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 107 1
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 109 1
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 112 3
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 116 1
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 117 1
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 118 2
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 119 3
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 120 3
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 121 3
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 122 1
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 126 3
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 132 1
-# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 136 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 29 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 155 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 159 7
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 161 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 172 9
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 175 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 187 7
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 190 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 194 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 195 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 196 2
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 197 3
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 198 3
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 199 3
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 200 3
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 201 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 216 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 217 1
+# mutant-line lib/src/durable/sync/zfa_sync_drain_policy.dart 221 1
 # mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 110 1
 # mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 111 1
 # mutant-line lib/src/durable/sync/zfa_sync_outbox.dart 112 1
@@ -3348,19 +3354,25 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/sync/zfa_sync_drain.dart 180 181
 # mutant-span lib/src/durable/sync/zfa_sync_drain.dart 184 185
 # mutant-span lib/src/durable/sync/zfa_sync_drain.dart 189 193
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 107 129
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 109 109
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 112 116
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 116 116
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 117 117
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 118 119
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 119 120
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 120 121
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 121 126
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 122 122
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 126 126
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 132 132
-# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 136 136
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 29 29
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 155 161
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 159 159
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 161 161
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 172 172
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 175 175
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 187 187
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 190 190
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 194 194
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 195 195
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 196 197
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 197 198
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 198 199
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 199 200
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 200 210
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 201 201
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 216 216
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 217 217
+# mutant-span lib/src/durable/sync/zfa_sync_drain_policy.dart 221 221
 # mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 110 110
 # mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 111 111
 # mutant-span lib/src/durable/sync/zfa_sync_outbox.dart 112 114
