@@ -30,6 +30,7 @@ lib/src/durable/store/zfa_index.dart 80
 lib/src/durable/store/zfa_principal_key.dart 51
 lib/src/durable/store/zfa_query.dart 54
 lib/src/durable/store/zfa_store.dart 22
+lib/src/durable/store/zfa_store_access.dart 14
 lib/src/durable/store/zfa_store_adapter.dart 3
 lib/src/durable/store/zfa_store_batch.dart 48
 lib/src/durable/store/zfa_store_indexes.dart 75
@@ -37,6 +38,7 @@ lib/src/durable/store/zfa_store_lifecycle.dart 6
 lib/src/durable/store/zfa_store_mutation.dart 0
 lib/src/durable/store/zfa_store_revisions.dart 32
 lib/src/durable/store/zfa_store_watches.dart 15
+lib/src/durable/store/zfa_watch.dart 2
 lib/src/durable/store/zfa_type_registry.dart 3
 lib/src/durable/supervisor/zfa_supervisor.dart 34
 lib/src/durable/sync/zfa_outbox_codec.dart 4
@@ -2733,6 +2735,16 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/testing/zfa_incident_replay.dart 223 2
 # mutant-line lib/src/testing/zfa_incident_replay.dart 224 2
 # mutant-line lib/src/testing/zfa_incident_replay.dart 251 2
+# mutant-line lib/src/durable/store/zfa_store_access.dart 17 1
+# mutant-line lib/src/durable/store/zfa_store_access.dart 22 1
+# mutant-line lib/src/durable/store/zfa_store_access.dart 34 1
+# mutant-line lib/src/durable/store/zfa_store_access.dart 40 2
+# mutant-line lib/src/durable/store/zfa_store_access.dart 46 2
+# mutant-line lib/src/durable/store/zfa_store_access.dart 52 2
+# mutant-line lib/src/durable/store/zfa_store_access.dart 58 3
+# mutant-line lib/src/durable/store/zfa_store_access.dart 65 2
+# mutant-line lib/src/durable/store/zfa_watch.dart 20 1
+# mutant-line lib/src/durable/store/zfa_watch.dart 21 1
 # mutant-span lib/durable.dart 54 54
 # mutant-span lib/durable.dart 55 55
 # mutant-span lib/durable.dart 56 56
@@ -5294,3 +5306,13 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/testing/zfa_incident_replay.dart 223 224
 # mutant-span lib/src/testing/zfa_incident_replay.dart 224 228
 # mutant-span lib/src/testing/zfa_incident_replay.dart 251 253
+# mutant-span lib/src/durable/store/zfa_store_access.dart 17 19
+# mutant-span lib/src/durable/store/zfa_store_access.dart 22 24
+# mutant-span lib/src/durable/store/zfa_store_access.dart 34 36
+# mutant-span lib/src/durable/store/zfa_store_access.dart 40 43
+# mutant-span lib/src/durable/store/zfa_store_access.dart 46 49
+# mutant-span lib/src/durable/store/zfa_store_access.dart 52 55
+# mutant-span lib/src/durable/store/zfa_store_access.dart 58 62
+# mutant-span lib/src/durable/store/zfa_store_access.dart 65 68
+# mutant-span lib/src/durable/store/zfa_watch.dart 20 21
+# mutant-span lib/src/durable/store/zfa_watch.dart 21 21
