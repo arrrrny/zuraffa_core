@@ -124,6 +124,77 @@ void main() {
         });
         expect(violations, isEmpty);
       });
+
+      // Issue #683: the runtime tier is wider than `lib/src/runtime/`. The DI
+      // composition root, the infrastructure storage adapters, the persistence
+      // seam and the two public entrypoints must not reach into durable
+      // internals either — each gets a non-vacuity probe below.
+      test('a lib/src/di/ source importing durable internals is flagged', () {
+        final violations = runtimeToDurableViolations({
+          'lib/src/di/zfa_container.dart':
+              "import '../durable/store/zfa_store.dart';\n",
+        });
+        expect(violations, hasLength(1));
+        expect(violations.single, contains('runtime imports durable'));
+      });
+
+      test('a lib/src/infrastructure/ source importing durable internals is flagged', () {
+        final violations = runtimeToDurableViolations({
+          'lib/src/infrastructure/zfa_json_storage.dart':
+              "import '../durable/store/zfa_store.dart';\n",
+        });
+        expect(violations, hasLength(1));
+      });
+
+      test(
+        'a lib/src/persistence/ source importing durable internals is flagged',
+        () {
+          final violations = runtimeToDurableViolations({
+            'lib/src/persistence/file_wal_store_datasource.dart':
+                "import '../durable/store/zfa_store.dart';\n",
+          });
+          expect(violations, hasLength(1));
+        },
+      );
+
+      test('the lib/durable.dart entrypoint importing durable internals is flagged', () {
+        final violations = runtimeToDurableViolations({
+          'lib/durable.dart': "import './src/durable/store/zfa_store.dart';\n",
+        });
+        expect(violations, hasLength(1));
+      });
+
+      test('the lib/zuraffa_core.dart entrypoint importing durable internals is flagged', () {
+        final violations = runtimeToDurableViolations({
+          'lib/zuraffa_core.dart':
+              "import './src/durable/store/zfa_store.dart';\n",
+        });
+        expect(violations, hasLength(1));
+      });
+
+      // Negative controls: a barrel re-exporting the domain it lives in is the
+      // barrel contract, not a bypass, and importing the durable public BARREL
+      // (not its internals) is a legitimate dependency.
+      test(
+        'the lib/durable.dart barrel re-exporting durable is not a violation',
+        () {
+          final violations = runtimeToDurableViolations({
+            'lib/durable.dart': "export 'src/durable/store/zfa_store.dart';\n",
+          });
+          expect(violations, isEmpty);
+        },
+      );
+
+      test(
+        'a durable-tier source importing the durable barrel is not a violation',
+        () {
+          final violations = runtimeToDurableViolations({
+            'lib/src/infrastructure/durable/jsonl_durable_storage.dart':
+                "import 'package:zuraffa_core/durable.dart';\n",
+          });
+          expect(violations, isEmpty);
+        },
+      );
     });
   });
 }
