@@ -589,7 +589,8 @@ void main() {
       expect(
         hop.failure,
         isA<CancelledFailure>(),
-        reason: 'the hop reports the cancellation, not a retryable storage failure',
+        reason:
+            'the hop reports the cancellation, not a retryable storage failure',
       );
     });
   });
