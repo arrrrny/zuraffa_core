@@ -967,6 +967,95 @@ void main() {
       expect(failure.code, 'idempotency_release_failed');
       expect(failure.message, contains('while release'));
     });
+
+    test('rejects a zero leaseDuration in executeOnce before touching the action or storage', () async {
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+
+      var actionCalls = 0;
+      final outcome = await store.executeOnce<int>(
+        requestId: 'zero-lease',
+        context: context(),
+        leaseDuration: Duration.zero,
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async {
+          actionCalls++;
+          return const Result<int, AppFailure>.ok(1);
+        },
+      );
+
+      // A zero lease would create an already-expired fence, so the request is
+      // refused before the action runs and before anything is written.
+      expect(actionCalls, 0, reason: 'the action must not run');
+      expect(outcome.isErr, isTrue);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<PolicyDeniedFailure>());
+      expect(failure.code, 'idempotency.invalid_lease');
+      expect(failure.isRetryable, isFalse);
+      expect(await storage.load('zero-lease'), isNull);
+    });
+
+    test('rejects a negative leaseDuration in executeOnce before touching the action or storage', () async {
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+
+      var actionCalls = 0;
+      final outcome = await store.executeOnce<int>(
+        requestId: 'negative-lease',
+        context: context(),
+        leaseDuration: const Duration(seconds: -1),
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async {
+          actionCalls++;
+          return const Result<int, AppFailure>.ok(1);
+        },
+      );
+
+      expect(actionCalls, 0, reason: 'the action must not run');
+      expect(outcome.isErr, isTrue);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<PolicyDeniedFailure>());
+      expect(failure.code, 'idempotency.invalid_lease');
+      expect(failure.isRetryable, isFalse);
+      expect(await storage.load('negative-lease'), isNull);
+    });
+
+    test('renewLease throws ArgumentError for a zero or negative leaseDuration', () async {
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+
+      // A non-positive lease is a caller error, not a storage result: renewLease
+      // throws ArgumentError.value before it touches storage.
+      expect(
+        () => store.renewLease(
+          requestId: 'zero-renew',
+          context: context(),
+          leaseDuration: Duration.zero,
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('must be greater than Duration.zero'),
+          ),
+        ),
+      );
+      expect(
+        () => store.renewLease(
+          requestId: 'negative-renew',
+          context: context(),
+          leaseDuration: const Duration(seconds: -1),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('must be greater than Duration.zero'),
+          ),
+        ),
+      );
+      expect(await storage.load('zero-renew'), isNull);
+      expect(await storage.load('negative-renew'), isNull);
+    });
   });
 
   group('ZfaIdempotencyStore wire guards & failure codec', () {
