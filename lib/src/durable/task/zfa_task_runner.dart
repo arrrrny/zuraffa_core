@@ -60,7 +60,10 @@ final class ZfaTaskRunner {
   /// task still counts as drained.
   Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
     _closed = true;
-    _pausedFlushes.clear();
+    // Release the connectivity subscription and drop the paused drives, so a
+    // closed runner never re-drives queued work on a later reconnect and
+    // retains no listener on the link (issue #691).
+    _disposeConnectivity();
     final pending = _inFlight.values.toList(growable: false);
     return zfaAwaitDrain(
       pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {}),
@@ -194,23 +197,29 @@ final class ZfaTaskRunner {
     _inFlight[task.taskId] = settled.future;
     Future<Result<O, AppFailure>> run() async {
       if (previous != null) await previous;
-      final started = context.clock.now;
-      final result = await _runOrResume(task, context);
-      telemetry?.record(
-        zfaContextSpanRecord(
-          name: 'zfa.task.run',
-          context: context,
-          elapsed: context.clock.now.difference(started),
-          status: result is Ok<O, AppFailure>
-              ? TelemetryStatus.ok
-              : TelemetryStatus.error,
-          attributes: <String, Object?>{
-            'taskName': task.name,
-            'taskId': task.taskId,
-          },
-        ),
-      );
-      return result;
+      try {
+        final started = context.clock.now;
+        final result = await _runOrResume(task, context);
+        telemetry?.record(
+          zfaContextSpanRecord(
+            name: 'zfa.task.run',
+            context: context,
+            elapsed: context.clock.now.difference(started),
+            status: result is Ok<O, AppFailure>
+                ? TelemetryStatus.ok
+                : TelemetryStatus.error,
+            attributes: <String, Object?>{
+              'taskName': task.name,
+              'taskId': task.taskId,
+            },
+          ),
+        );
+        return result;
+      } on Object catch (error, stackTrace) {
+        // A boundary throw (an input encoder, the storage, a hydrator) is a
+        // failure of the run, not an exception across the Result: convert it.
+        return Result<O, AppFailure>.err(AppFailure.from(error, stackTrace));
+      }
     }
 
     return run().whenComplete(() {

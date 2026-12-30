@@ -167,6 +167,20 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     return highest < 0 ? 0 : highest + 1;
   }
 
+  /// Whether the queue holds at least one entry due at [nowMillis].
+  ///
+  /// An entry is due when it carries no retry backoff (`nextRetryAtMillis`
+  /// null) or its retry instant has passed. [ZfaSyncWorker] gates its remote
+  /// pull on this so a queue of backed-off entries costs no network
+  /// round-trip: an empty pull would resolve nothing and push nothing.
+  Future<bool> hasDue(int nowMillis) async {
+    for (final entry in await _readOwnPending()) {
+      final retryAt = entry.nextRetryAtMillis;
+      if (retryAt == null || retryAt <= nowMillis) return true;
+    }
+    return false;
+  }
+
   /// The typed keys with a pending entry, as an unmodifiable snapshot.
   Future<List<K>> get pendingKeys async {
     final keys = <K>[];
@@ -324,7 +338,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     int? dueAtMillis,
     int? limit,
   }) async {
-    context?.throwIfCancelled();
+    // A cancelled context is the context's typed failure, reported on the
+    // Result channel instead of escaping as a thrown exception (issue #691).
+    final abort = context?.abortFailure;
+    if (abort != null) {
+      return Result<ZfaSyncTick<T, K>, AppFailure>.err(abort);
+    }
     final resolution = await resolve(
       remotePatches,
       dueAtMillis: dueAtMillis,
@@ -357,7 +376,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     int? dueAtMillis,
     int? limit,
   }) async {
-    context?.throwIfCancelled();
+    // A cancelled context is the context's typed failure, reported on the
+    // Result channel instead of escaping as a thrown exception (issue #691).
+    final abort = context?.abortFailure;
+    if (abort != null) {
+      return Result<ZfaOutboxDrain<T, K>, AppFailure>.err(abort);
+    }
     if (limit != null) {
       if (limit < 0) {
         throw ArgumentError.value(limit, 'limit', 'must not be negative');

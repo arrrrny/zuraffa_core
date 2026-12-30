@@ -120,7 +120,13 @@ final class ZfaSupervisor {
         ),
       );
     }
-    final started = _dispatchNow(intentName, wirePayload, context);
+    // A journal or use-case that throws is a boundary, not an escape: the
+    // dispatch is a Result channel, so a throw normalizes to an AppFailure
+    // (issue #691).
+    final started = _dispatchNow(intentName, wirePayload, context).catchError(
+      (Object error, StackTrace stackTrace) =>
+          Result<Object?, AppFailure>.err(AppFailure.from(error, stackTrace)),
+    );
     _inFlight.add(started);
     return started.whenComplete(() => _inFlight.remove(started));
   }
@@ -163,9 +169,33 @@ final class ZfaSupervisor {
   /// Replays the pending journal records, then the reaction dead letter;
   /// returns the number of records and reaction hops replayed.
   ///
-  /// A journal failure ends the call before any dead letter is touched, so a
-  /// crash-fenced WAL is never replayed past.
-  Future<Result<int, AppFailure>> recover(ZfaContext context) async {
+  /// A closed supervisor refuses with a typed [PolicyDeniedFailure] instead of
+  /// replaying after shutdown, and a throw while replaying normalizes onto
+  /// the Result channel. The replay is tracked in [_inFlight], so
+  /// [drainAndClose] waits for it (issue #691).
+  Future<Result<int, AppFailure>> recover(ZfaContext context) {
+    if (_closed) {
+      return Future<Result<int, AppFailure>>.value(
+        Result<int, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'supervisor.closed',
+            isRetryable: false,
+            message:
+                'ZfaSupervisor is closed by drainAndClose and accepts no '
+                'recover',
+          ),
+        ),
+      );
+    }
+    final started = _recoverNow(context).catchError(
+      (Object error, StackTrace stackTrace) =>
+          Result<int, AppFailure>.err(AppFailure.from(error, stackTrace)),
+    );
+    _inFlight.add(started);
+    return started.whenComplete(() => _inFlight.remove(started));
+  }
+
+  Future<Result<int, AppFailure>> _recoverNow(ZfaContext context) async {
     final swept = await _recoverJournal(context);
     if (swept.isErr) return swept;
     return _recoverReactions(context, swept.valueOrNull!);
