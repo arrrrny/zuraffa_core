@@ -381,6 +381,39 @@ void main() {
         expect(() => policy.assertRedacted(redacted), returnsNormally);
       },
     );
+
+    test('assertRedacted enforces a caller-supplied redactedFields set', () {
+      // a declared field holding a non-marker value throws
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{'taxId': '123-456'},
+          redactedFields: <String>{'taxId'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/taxId'),
+          ),
+        ),
+      );
+      // ...and passes when it holds the marker
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{'taxId': zfaRedactedMarker},
+          redactedFields: <String>{'taxId'},
+        ),
+        returnsNormally,
+      );
+      // an undeclared, non-sensitive key is still not enforced
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{'amount': 5},
+          redactedFields: <String>{'taxId'},
+        ),
+        returnsNormally,
+      );
+    });
   });
 }
 
