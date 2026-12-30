@@ -75,6 +75,19 @@ void main() {
       expect(compareAppVersions('1.x.0', '1.0.0'), 0);
     });
 
+    test('a leading v/V prefix is stripped before comparing', () {
+      expect(compareAppVersions('v2.0.0', '1.9.9'), greaterThan(0));
+      expect(compareAppVersions('V1.2.3', '1.2.3'), 0);
+      expect(compareAppVersions('v1.2.3', 'V1.2.3'), 0);
+    });
+
+    test('a leading v not followed by a digit is not stripped', () {
+      // 'version' stays malformed and reads as 0.0.0 (backward compatible),
+      // rather than being coerced by a naive strip.
+      expect(compareAppVersions('version', '0.0.0'), 0);
+      expect(compareAppVersions('version', '1.0.0'), lessThan(0));
+    });
+
     test('a trailing dash with no identifiers reads as a release', () {
       expect(compareAppVersions('1.0.0-', '1.0.0'), 0);
     });
