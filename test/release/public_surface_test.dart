@@ -453,6 +453,7 @@ void main() {
         'InterruptedFailureMorphing',
         'IsolateZfaLink',
         'KeyValueStore',
+        'RemovableKeyValueStore',
         'LazySingletonPolicy',
         'LazySingletonPolicyCopyWith',
         'LazySingletonPolicyMockData',

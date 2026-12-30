@@ -593,7 +593,6 @@ void main() {
 
       // The new interface is opt-in: an existing KeyValueStore implementer
       // stays a KeyValueStore and is not forced to implement delete/keys.
-      expect(store is KeyValueStore, isTrue);
       expect(store is RemovableKeyValueStore, isFalse);
     });
   });
