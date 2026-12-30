@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 
@@ -253,6 +255,43 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('hoists the non-alphanumeric RegExp out of the per-call hot loop', () {
+      // The fix hoists the pattern to a top-level final (next to
+      // _bearerPattern/_jwtPattern/_emailPattern); _normalizeKey must then
+      // contain no RegExp( construction of its own. On the unfixed tree this
+      // fails: the body constructs RegExp(r'[^a-z0-9]') on every call.
+      final lines = File('lib/src/durable/observability/zfa_pii_redaction.dart')
+          .readAsStringSync()
+          .split('\n');
+      final start = lines.indexWhere(
+        (line) => line.startsWith('String _normalizeKey('),
+      );
+      expect(start, greaterThanOrEqualTo(0), reason: '_normalizeKey not found');
+      final body = <String>[];
+      for (var index = start + 1; index < lines.length; index++) {
+        final line = lines[index];
+        if (line.isEmpty) continue; // blank separator after the body
+        if (!line.startsWith(' ')) break; // next top-level declaration
+        body.add(line);
+      }
+      expect(
+        body.join('\n').contains('RegExp('),
+        isFalse,
+        reason:
+            '_normalizeKey must not construct RegExp per call; '
+            'hoist the pattern to a top-level final',
+      );
+    });
+
+    test('normalization keeps digits and strips every separator class', () {
+      // Pins the exact pattern the hoist carries: `[^a-z0-9]`. Dropping the
+      // `0-9` range would make `tok3n` normalize to `token` (sensitive),
+      // and a widened/dropped class would flip the separator cases.
+      expect(policy.isSensitiveKey('tok3n'), isFalse);
+      expect(policy.isSensitiveKey('X-API_KEY2'), isTrue);
+      expect(policy.isSensitiveKey('pass.word'), isTrue);
     });
   });
 }
