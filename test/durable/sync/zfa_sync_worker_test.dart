@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/testing.dart';
+import 'package:zuraffa_core/src/durable/sync/zfa_sync_drain_policy.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../support/zorphy_polymorphic_doubles.dart';
@@ -405,7 +406,9 @@ void main() {
     test('hashCode combines every field, in the declared order', () {
       // Pinned as an exact composition, not just "two equal policies share a
       // hash": a reordered `Object.hash` still keeps equal policies equal, so
-      // only the value proves each of the four fields contributes its own slot.
+      // only the value proves each of the five fields contributes its own slot.
+      // The fifth is the backoff kind (#647): a linear and an exponential
+      // policy with identical other fields are distinct values.
       const policy = ZfaSyncDrainPolicy.interval(
         Duration(seconds: 5),
         retryBackoff: Duration(seconds: 2),
@@ -418,6 +421,7 @@ void main() {
           false,
           const Duration(seconds: 2),
           const Duration(seconds: 9),
+          ZfaSyncBackoffKind.linear,
         ),
       );
     });

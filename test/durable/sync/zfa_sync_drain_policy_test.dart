@@ -88,29 +88,34 @@ void main() {
       expect(policy.retryDelay(6), const Duration(seconds: 10));
     });
 
-    test('manual / onEnqueue / interval value equality and toString intact',
-        () {
-      expect(ZfaSyncDrainPolicy.manual(), ZfaSyncDrainPolicy.manual());
-      expect(
-        ZfaSyncDrainPolicy.manual().hashCode,
-        ZfaSyncDrainPolicy.manual().hashCode,
-      );
-      expect(ZfaSyncDrainPolicy.manual().toString(), contains('manual'));
-      expect(ZfaSyncDrainPolicy.onEnqueue().toString(), contains('onEnqueue'));
+    test(
+      'manual / onEnqueue / interval value equality and toString intact',
+      () {
+        expect(ZfaSyncDrainPolicy.manual(), ZfaSyncDrainPolicy.manual());
+        expect(
+          ZfaSyncDrainPolicy.manual().hashCode,
+          ZfaSyncDrainPolicy.manual().hashCode,
+        );
+        expect(ZfaSyncDrainPolicy.manual().toString(), contains('manual'));
+        expect(
+          ZfaSyncDrainPolicy.onEnqueue().toString(),
+          contains('onEnqueue'),
+        );
 
-      const a = ZfaSyncDrainPolicy.interval(
-        Duration(seconds: 5),
-        retryBackoff: Duration(seconds: 2),
-      );
-      const b = ZfaSyncDrainPolicy.interval(
-        Duration(seconds: 5),
-        retryBackoff: Duration(seconds: 2),
-      );
-      expect(a, b);
-      expect(a.hashCode, b.hashCode);
-      expect(a.toString(), contains('interval: 0:00:05.000000'));
-      expect(a.toString(), isNot(contains('exponential')));
-    });
+        const a = ZfaSyncDrainPolicy.interval(
+          Duration(seconds: 5),
+          retryBackoff: Duration(seconds: 2),
+        );
+        const b = ZfaSyncDrainPolicy.interval(
+          Duration(seconds: 5),
+          retryBackoff: Duration(seconds: 2),
+        );
+        expect(a, b);
+        expect(a.hashCode, b.hashCode);
+        expect(a.toString(), contains('interval: 0:00:05.000000'));
+        expect(a.toString(), isNot(contains('exponential')));
+      },
+    );
   });
 
   group('ZfaSyncDrainPolicy.exponential (#647)', () {
@@ -127,7 +132,10 @@ void main() {
       expect(policy.retryDelay(5), const Duration(seconds: 16));
       expect(policy.retryDelay(6), const Duration(seconds: 32));
       expect(policy.retryDelay(7), const Duration(minutes: 1)); // 64s capped
-      expect(policy.retryDelay(10000), const Duration(minutes: 1)); // capped, no overflow
+      expect(
+        policy.retryDelay(10000),
+        const Duration(minutes: 1),
+      ); // capped, no overflow
     });
 
     test('an uncapped exponential schedule saturates without overflow', () {
