@@ -210,6 +210,31 @@ void main() {
       );
     });
 
+    test('assertRedacted honours redactedFields inside lists', () {
+      // A declared-but-non-sensitive key inside a list must still be held to
+      // the redactedFields standard through the List branch of _assertValue.
+      // (The review snippet's 'customSecret' is sensitive by the default
+      // 'secret' fragment, so it would not kill the mutant; 'customField'
+      // carries no sensitive fragment and does.)
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{
+            'items': <Object?>[
+              {'customField': 'x'},
+            ],
+          },
+          redactedFields: <String>{'customField'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/items/0/customField'),
+          ),
+        ),
+      );
+    });
+
     test('assertRedacted rejects a sensitive value left in a plain string', () {
       expect(
         () => policy.assertRedacted(<String, Object?>{
