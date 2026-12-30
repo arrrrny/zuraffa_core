@@ -239,4 +239,27 @@ void main() {
     expect(child.reason, 'local');
     expect(parent.isCancelled, isFalse);
   });
+
+  test('detach stops downward propagation and is a safe no-op when repeated or on a root', () {
+    final parent = CancellationToken();
+    final child = CancellationToken.childOf(parent);
+    child.detach();
+    child.detach(); // idempotent
+    final root = CancellationToken();
+    root.detach(); // safe on a root token (no parent)
+    parent.cancel('after-detach');
+    expect(child.isCancelled, isFalse);
+    expect(root.isCancelled, isFalse);
+  });
+
+  test('detach after cancellation is a safe no-op', () {
+    final parent = CancellationToken();
+    final child = CancellationToken.childOf(parent);
+    parent.cancel('first');
+    expect(child.isCancelled, isTrue);
+    child.detach(); // no-op after cancellation
+    child.detach(); // still idempotent
+    expect(child.isCancelled, isTrue);
+    expect(parent.isCancelled, isTrue);
+  });
 }
