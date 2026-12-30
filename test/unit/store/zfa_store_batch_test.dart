@@ -613,8 +613,10 @@ void main() {
       expect(failure.violations.single.path, '/operations/0/id');
       expect(failure.violations.single.code, 'store.patch.key');
       // Atomic: the rejected batch applied nothing — p1 intact, no p2 row.
-      expect(store.read<Product>(ProductDescriptor.instance, 'p1'),
-          product('p1'));
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        product('p1'),
+      );
       expect(store.read<Product>(ProductDescriptor.instance, 'p2'), isNull);
     });
 

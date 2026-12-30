@@ -316,6 +316,22 @@ final class ZfaStoreBatch {
             break;
           }
           final next = descriptor.applyPatch(current, operation.patch!);
+          // Principal-key immutability for batch patches: the patched entity
+          // must stay keyed under the operation's key, matching the single
+          // patch and compareAndSet (store.patch.key). Without this a batch
+          // commits the same drift the single path now refuses.
+          if (_storedKeyFor(descriptor, descriptor.zfaPrincipalKeyOf(next)) !=
+              _storedKeyFor(descriptor, operation.key)) {
+            violations.add(
+              FieldViolation(
+                path:
+                    '/operations/$index/${descriptor.zfaPrincipalKeyField.name}',
+                expected: 'an entity under ${operation.key}',
+                actual: 'an entity keyed ${descriptor.zfaPrincipalKeyOf(next)}',
+                code: 'store.patch.key',
+              ),
+            );
+          }
           _collectKeyViolations(index, descriptor, next, violations);
           overlay[identity] = next;
         case ZfaStoreMutationKind.delete:

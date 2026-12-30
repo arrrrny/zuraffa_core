@@ -321,6 +321,21 @@ final class _StoreIndexes {
     if (patch.isEmpty) return current;
     final handles = indexes ?? indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
+    // Principal-key immutability: a patch may not move the entity to another
+    // key. Accepting it would leave the row under the old storedKey holding an
+    // entity keyed elsewhere — the duplicate the next upsert creates — which
+    // InMemoryZfaStore.compareAndSet already rejects with store.cas.key.
+    if (_storedKeyFor(descriptor, descriptor.zfaPrincipalKeyOf(next)) !=
+        storedKey) {
+      throw AppFailure.boundaryViolation(
+        message:
+            'patching "${descriptor.typeName}" under "$key" produced an '
+            'entity keyed "${descriptor.zfaPrincipalKeyOf(next)}"; the '
+            'principal key is immutable',
+        violations: const <FieldViolation>[],
+        code: 'store.patch.key',
+      );
+    }
     final updates = prepareUpdates(
       handles,
       current,
