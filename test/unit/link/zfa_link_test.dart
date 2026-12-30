@@ -926,7 +926,12 @@ void main() {
     );
 
     test('a post-close oversized chunk does not throw StateError', () async {
-      final socket = _LateChunkSocket();
+      // The inbound controller is test-owned; the socket retains its stream so a
+      // chunk in flight when the link closed still arrives, and the test closes
+      // the controller at the end. The lint does not track that close across
+      // the test double, so it is suppressed here.
+      final incoming = StreamController<Uint8List>();
+      final socket = _LateSocket(incoming.stream); // ignore: close_sinks
       final errors = <Object>[];
       await runZonedGuarded(() async {
         final link = SocketZfaLink<Product>(
@@ -939,7 +944,9 @@ void main() {
 
         // A frame still in flight when the link closed must be a no-op, not
         // a StateError from writing to the closed controller.
-        socket.emit(List<int>.filled((1 << 20) + 16, 0x41));
+        incoming.add(
+          Uint8List.fromList(List<int>.filled((1 << 20) + 16, 0x41)),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }, (error, stackTrace) => errors.add(error));
 
@@ -948,6 +955,7 @@ void main() {
         isEmpty,
         reason: 'no error may escape a post-close oversized chunk',
       );
+      await incoming.close();
     });
 
     test('concurrent close() calls await the same teardown', () async {
@@ -1248,20 +1256,15 @@ final class _SlowFlushSocket implements Socket {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A socket that keeps delivering after teardown: models a frame that was
-/// already in flight when the link closed, so the link's reader can still
-/// observe an oversized chunk after the controller is closed. The subscription
-/// ignores cancel and [destroy] does not close the stream.
-final class _LateChunkSocket implements Socket {
-  final _incoming = StreamController<Uint8List>();
+/// A [Socket] over an externally owned stream that keeps delivering after
+/// teardown: it models a frame that was in flight when the link closed, so an
+/// oversized chunk still reaches the link's reader after the controller
+/// closed. The subscription ignores cancel and [destroy] does not close the
+/// stream; the stream itself is owned and closed by the test that creates it.
+final class _LateSocket implements Socket {
+  _LateSocket(this._incoming);
 
-  /// Delivers one chunk exactly as one socket read would.
-  void emit(List<int> chunk) => _incoming.add(Uint8List.fromList(chunk));
-
-  /// Closes the inbound stream (test teardown only).
-  void closeIncoming() {
-    if (!_incoming.isClosed) unawaited(_incoming.close());
-  }
+  final Stream<Uint8List> _incoming;
 
   @override
   StreamSubscription<Uint8List> listen(
@@ -1270,7 +1273,7 @@ final class _LateChunkSocket implements Socket {
     void Function()? onDone,
     bool? cancelOnError,
   }) => _LateSubscription(
-    _incoming.stream.listen(
+    _incoming.listen(
       onData,
       onError: onError,
       onDone: onDone,
@@ -1305,7 +1308,7 @@ final class _LateSubscription<T> implements StreamSubscription<T> {
   Future<void> cancel() async {}
 
   @override
-  void onData(Function(T)? onData) => _inner.onData(onData);
+  void onData(void Function(T)? onData) => _inner.onData(onData);
 
   @override
   void onError(Function? onError) => _inner.onError(onError);
@@ -1321,9 +1324,6 @@ final class _LateSubscription<T> implements StreamSubscription<T> {
 
   @override
   bool get isPaused => _inner.isPaused;
-
-  @override
-  bool get isCancelled => false;
 
   @override
   Future<E> asFuture<E>([E? futureValue]) => _inner.asFuture(futureValue);
