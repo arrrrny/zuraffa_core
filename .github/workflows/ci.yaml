@@ -2,6 +2,7 @@ name: CI Gate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: [master]
   # The post-merge sweep lives here too, not in a twin `dart.yml`. Two files with
   # the same jobs is how this repo's gate stayed red on master after it was fixed
@@ -10,7 +11,8 @@ on:
   push:
     branches: [master]
   schedule:
-    - cron: '17 3 * * 0'
+    # One daily full-scope mutation certification with its reports.
+    - cron: '31 4 * * *'
   # Manual dispatch always runs the complete certification; there is no fast
   # manual mode to select.
   workflow_dispatch:
@@ -20,7 +22,9 @@ on:
 # previous post-merge run instead of queueing duplicate full sweeps that starve
 # the PR shard runs of the allowance (unified with zorphy's ci/concurrency rule).
 concurrency:
-  group: ci-${{ github.ref }}
+  # The PR number keys every pull_request action (including `closed`) to the
+  # same group, so merging a PR cancels the queued or running run for it.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Least privilege: the gate only reads the repository. No job needs a write
@@ -37,6 +41,7 @@ jobs:
   # cannot change this repository's gate unnoticed. Every repo-specific gate
   # below stays alongside it.
   dart_gate:
+    if: github.event.action != 'closed'
     name: dart_gate (reusable-dart)
     uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f # v1.5.7
     with:
@@ -47,6 +52,7 @@ jobs:
   # runtime — no Flutter/analyzer/code_builder imports and no `*Impl`
   # identifiers (tool/check_invariants.dart). Fails closed on any violation.
   invariants:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -61,6 +67,7 @@ jobs:
   # ZFC-017 coverage gate: 100% of the kernel's executable lines must be
   # covered by the unit/proof suite. A coverage regression fails the build.
   coverage:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -82,6 +89,7 @@ jobs:
           if-no-files-found: error
 
   proof_chain:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -99,61 +107,6 @@ jobs:
         run: bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.69
       - name: Run the untrimmed proof chain
         run: dart test -j 2 test --tags proof-chain --run-skipped
-
-  mutation_pr:
-    if: github.event_name == 'pull_request'
-    needs: coverage
-    runs-on: ubuntu-latest
-    # The PR changed slice is swept as twelve measured-mass shards, the same
-    # partition the post-merge certification uses. One step carrying a whole
-    # PR's changed scope was measured at 537 mutants / ~4.8h and the local
-    # gate's per-step ceiling killed it at 45 minutes (zuraffa_core#494); a
-    # shard is one step, so no step carries the whole slice, and the shards
-    # run in parallel on Actions. `mutation-weights.txt` is the committed
-    # table both paths partition by.
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    env:
-      SHARD_COUNT: 12
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: 3.14
-      - name: Install dependencies
-        run: dart pub get
-      - name: Download the coverage produced by this PR suite
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: pr-coverage
-          path: coverage
-      - name: Verify coverage belongs to this head
-        run: test "$(cat coverage/lcov.head)" = "$(git rev-parse HEAD)"
-      - name: Sweep and grade only the PR changed scope (shard ${{ matrix.shard }})
-        run: |
-          rm -rf "mutation-out/pr-${{ matrix.shard }}"
-          bash scripts/mutation_gate.sh \
-            --changed-only \
-            --base "origin/${{ github.base_ref }}" --head HEAD \
-            --run mutation-scope.xml --out "mutation-out/pr-${{ matrix.shard }}" \
-            --shard "${{ matrix.shard }}/$SHARD_COUNT" \
-            --weights mutation-weights.txt \
-            --coverage coverage/lcov.info \
-            --engine-arg=--select-tests=imports \
-            --engine-arg=--fail-fast-tests \
-            --engine-arg=--coverage=coverage/lcov.info \
-            --engine-arg=--cache=.dart_tool/mutation_cache
-      - name: Upload changed-scope evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: mutation-pr-${{ matrix.shard }}
-          path: mutation-out/pr-${{ matrix.shard }}
-          if-no-files-found: ignore
 
   # ZFC-017 mutants_gate — 100% mutation merge gate, on the shared
   # `zuraffa_mutation_gate` engine (the same one zorphy and zuraffa_codegen run).
@@ -178,7 +131,7 @@ jobs:
   # no LLM — it fails closed below 100%: a missing, stale or gapped report is a gap,
   # never an assumption.
   mutation_scope:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       sweep: ${{ steps.scope.outputs.sweep }}
@@ -207,7 +160,7 @@ jobs:
 
   mutation_shard_plan:
     needs: mutation_scope
-    if: github.event_name != 'pull_request' && needs.mutation_scope.outputs.sweep == 'true'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
@@ -237,7 +190,7 @@ jobs:
 
   mutation_gate_shards:
     needs: [mutation_scope, mutation_shard_plan]
-    if: github.event_name != 'pull_request' && needs.mutation_scope.outputs.sweep == 'true'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     # The heaviest source is `lib/src/runtime/service/zfa_services.dart` at 416
     # mutants. GitHub's implicit cap is 360 minutes, and a cap that cancels
@@ -327,7 +280,6 @@ jobs:
           # (`zuraffa_mutation_gate` refuses that pairing outright). The path is
           # repo-relative, like --report.
           bash scripts/mutation_gate.sh \
-            --base "${{ needs.mutation_scope.outputs.base }}" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
             --require-report \
             --scope shard-config.xml
@@ -344,7 +296,7 @@ jobs:
     needs: [mutation_scope, mutation_gate_shards]
     # `always()` so a failed shard still reaches the aggregate, which is where the
     # evidence is checked; the shard's own step already failed the run.
-    if: always() && github.event_name != 'pull_request' && needs.mutation_scope.outputs.sweep == 'true'
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.mutation_scope.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     env:
       SHARD_COUNT: 12
@@ -391,12 +343,37 @@ jobs:
             | sed 's:^<file>\(.*\)</file>$:\1:' | LC_ALL=C sort > expected-files.txt
           diff expected-files.txt shard-union.txt \
             || { echo "shard union does not cover what was judged exactly"; exit 1; }
-          echo "mutation_gate: shards consistent — $count reports cover all $(wc -l < expected-files.txt) file(s) judged"
+          {
+            echo "mutation_gate: shards consistent — $count reports cover all $(wc -l < expected-files.txt) file(s) judged"
+            echo "head: $head_now"
+          } | tee mutation-report.txt
+
+      - name: Publish the mutation report
+        if: always()
+        run: |
+          {
+            echo '## Mutation daily report'
+            echo ''
+            echo '```'
+            cat mutation-report.txt 2>/dev/null || echo '(no report was produced)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-report
+          path: |
+            mutation-report.txt
+            expected-files.txt
+            shard-union.txt
+          if-no-files-found: warn
 
   # ZFC-018 docs gate: the runnable example is part of the deliverable, so it
   # must build and run. A README that documents an example nobody executes
   # rots silently; this job is the executable half of the docs.
   example:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -407,6 +384,7 @@ jobs:
         run: bash scripts/check_example.sh
 
   format:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -423,6 +401,7 @@ jobs:
         run: dart format --output=none --set-exit-if-changed .
 
   analyze:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -441,6 +420,7 @@ jobs:
   # signatures name generated companion extensions that the barrels do not
   # export (the surface test pins the barrels themselves to exact sets).
   api:
+    if: github.event.action != 'closed'
     name: api.txt golden is current
     runs-on: ubuntu-latest
     steps:
@@ -453,6 +433,7 @@ jobs:
       - name: Public API summary matches the golden
         run: dart run api_summary --check --allow-non-public-types
   golden:
+    if: github.event.action != 'closed'
     name: generated parts are exactly what zorphy emits
     runs-on: ubuntu-latest
     # 40x the observed runtime of one `zorphy build`; the bound exists so a

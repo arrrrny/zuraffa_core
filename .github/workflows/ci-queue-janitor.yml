@@ -30,13 +30,13 @@ on:
         type: boolean
         default: false
       max_age_hours:
-        description: 'Accepted for compatibility; the adapter only warns, because pass 1 cancels superseded runs, not merely old ones (0 = off)'
+        description: 'Cancel active runs older than this many hours too (0 = off)'
         required: false
-        default: '0'
+        default: '24'
 
 concurrency:
   group: ${{ github.workflow }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   actions: write
@@ -50,7 +50,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
       DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-      MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '0' }}
+      MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '24' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2

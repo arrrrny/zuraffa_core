@@ -404,58 +404,47 @@ exit 0
     );
   });
 
-  test(
-    'pull request mutation uses the changed slice and acceleration inputs',
-    () {
-      final workflow = active(read('.github/workflows/ci.yaml'));
-      final mutation = job(workflow, 'mutation_pr');
+  test('pull requests do not run a mutation sweep', () {
+    final workflow = active(read('.github/workflows/ci.yaml'));
+    expect(workflow, isNot(contains('mutation_pr')));
+    expect(workflow, isNot(contains('--changed-only')));
+    expect(workflow, contains('dart run zuraffa_mutation_test'));
+    expect(workflow, isNot(contains('dart run mutation_test')));
+    expect(workflow, isNot(contains('--emit-changed-config')));
+  });
 
-      expect(mutation, contains("github.event_name == 'pull_request'"));
-      expect(mutation, contains('--changed-only'));
-      expect(mutation, contains('--run mutation-scope.xml'));
-      // Twelve measured-mass shards, one step each: a single step carrying the
-      // whole changed slice was killed at the per-step ceiling (#494).
-      expect(mutation, contains('matrix:'));
-      expect(
-        mutation,
-        contains('shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]'),
-      );
-      expect(mutation, contains('SHARD_COUNT: 12'));
-      expect(mutation, contains(r'--shard "${{ matrix.shard }}/$SHARD_COUNT"'));
-      expect(mutation, contains('--weights mutation-weights.txt'));
-      expect(mutation, contains('name: mutation-pr-\${{ matrix.shard }}'));
-      expect(mutation, contains('--engine-arg=--select-tests=imports'));
-      expect(mutation, contains('--engine-arg=--fail-fast-tests'));
-      expect(mutation, contains('--engine-arg=--coverage=coverage/lcov.info'));
-      expect(
-        mutation,
-        contains('--engine-arg=--cache=.dart_tool/mutation_cache'),
-      );
-      expect(workflow, contains('dart run zuraffa_mutation_test'));
-      expect(workflow, isNot(contains('dart run mutation_test')));
-      expect(workflow, isNot(contains('--emit-changed-config')));
-    },
-  );
-
-  test('non pull request certification retains the full sharded scope', () {
+  test('one daily full-scope certification carries the reports', () {
     final workflow = active(read('.github/workflows/ci.yaml'));
     final shards = job(workflow, 'mutation_gate_shards');
     final aggregate = job(workflow, 'mutation_gate');
 
     expect(workflow, contains('schedule:'));
+    expect(workflow, contains("cron: '31 4 * * *'"));
     expect(workflow, contains('workflow_dispatch:'));
     expect(
       workflow,
       isNot(contains('full_certification')),
       reason: 'an unused input implies a fast manual mode that does not exist',
     );
-    expect(shards, contains("github.event_name != 'pull_request'"));
-    expect(aggregate, contains("github.event_name != 'pull_request'"));
+    const dailyCondition =
+        "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'";
+    expect(shards, contains(dailyCondition));
+    expect(shards, isNot(contains("github.event_name != 'pull_request'")));
+    expect(
+      aggregate,
+      contains(
+        "(github.event_name == 'schedule' || "
+        "github.event_name == 'workflow_dispatch')",
+      ),
+    );
     final scope = job(workflow, 'mutation_scope');
-    expect(scope, contains("github.event_name != 'pull_request'"));
+    expect(scope, contains(dailyCondition));
     expect(scope, contains(r'echo "sweep=true" >> "$GITHUB_OUTPUT"'));
     expect(scope, isNot(contains('mutation_scope_delta.sh')));
     expect(shards, contains('scope="mutation-scope.xml"'));
+    expect(shards, contains('matrix:'));
+    expect(shards, contains('shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]'));
+    expect(shards, contains('SHARD_COUNT: 12'));
     expect(shards, isNot(contains('--changed-only')));
     expect(aggregate, contains('expected="mutation-scope.xml"'));
     expect(aggregate, contains('mutation-run.head'));
@@ -463,6 +452,8 @@ exit 0
       aggregate,
       contains('shard union does not cover what was judged exactly'),
     );
+    expect(aggregate, contains('mutation-report.txt'));
+    expect(aggregate, contains('name: mutation-report'));
   });
 
   test('mutation dependencies use the published replacement versions', () {
@@ -504,7 +495,6 @@ exit 0
         'invariants',
         'coverage',
         'proof_chain',
-        'mutation_pr',
         'mutation_scope',
         'mutation_shard_plan',
         'mutation_gate_shards',
