@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:meta/meta.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/context/zfa_clock.dart';
@@ -169,6 +168,12 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Number of live per-tuple revision signals (zuraffa_core#636 test seam).
   @visibleForTesting
   int get tupleRevisionCount => _revisions.tupleRevisionCount;
+
+  /// Prunes every idle revision signal across all scopes and returns how many
+  /// were released (zuraffa_core#636 test seam). A live watcher is never
+  /// pruned; the delete path prunes the deleted key on its own.
+  @visibleForTesting
+  int pruneIdleScopes() => _revisions.pruneIdleScopes();
 
   /// Registers [listener] to run after every mutation that bumps [revision],
   /// returning a function that removes it again.

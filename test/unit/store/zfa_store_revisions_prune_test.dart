@@ -3,15 +3,6 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'fixtures.dart';
 
-/// A live recompute counter: the number of times a reactive node handed to
-/// [track] was evaluated. The read runs inside a [ZfaEffect], so every
-/// notification is drained eagerly — the count is never a stale lazy read.
-final class _Evaluations {
-  _Evaluations(this.count);
-
-  int count;
-}
-
 void main() {
   final owner = Object();
   late ZfaStore store;
@@ -30,7 +21,7 @@ void main() {
   /// Mints [key]'s per-key revision through a scoped read and then releases
   /// the effect, leaving the revision entry IDLE but still retained — the
   /// memory leak this issue fixes (zuraffa_core#636).
-  void _retainIdleKey(String key) {
+  void mintIdleKey(String key) {
     final effect = ZfaEffect(
       owner,
       () => store.readScoped<Product>(ProductDescriptor.instance, key),
@@ -47,7 +38,7 @@ void main() {
       // Mint the key revision, then drop its only subscriber: the entry is
       // idle but retained by the store (the leak). Without the fix this is 1
       // after the delete too.
-      _retainIdleKey('p1');
+      mintIdleKey('p1');
       expect(store.keyRevisionCount, 1);
 
       expect(store.delete(ProductDescriptor.instance, 'p1'), isTrue);
@@ -84,6 +75,28 @@ void main() {
       expect(seen.last, isNotNull);
       expect(store.keyRevisionCount, 1); // still subscribed, not pruned
       effect.dispose();
+    });
+  });
+
+  group('pruneIdleScopes — sweeps idle entries across all scopes', () {
+    test('releases an idle key and keeps a live one', () {
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      store.upsert<Product>(ProductDescriptor.instance, product('p2'));
+
+      // p1 stays subscribed (live); p2 is minted then released (idle).
+      final live = ZfaEffect(
+        owner,
+        () => store.readScoped<Product>(ProductDescriptor.instance, 'p1'),
+      );
+      mintIdleKey('p2');
+      expect(store.keyRevisionCount, 2); // live p1 + idle p2
+
+      final removed = store.pruneIdleScopes();
+
+      expect(removed, 1); // only the idle p2
+      expect(store.keyRevisionCount, 1); // live p1 survives
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'), isNotNull);
+      live.dispose();
     });
   });
 }
