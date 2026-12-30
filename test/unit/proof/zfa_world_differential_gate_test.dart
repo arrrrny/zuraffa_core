@@ -1,5 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_core/testing.dart';
+import 'package:zuraffa_core/runtime.dart'
+    show AppFailure, NetworkFailure, Result;
 
 void main() {
   group('ZfaWorldDifferentialGate', () {
@@ -129,7 +131,7 @@ void main() {
       expect(row.payloadsEqual, isFalse);
     });
 
-    test('a declared storm that never fired is reported as unrehearsed', () {
+    test('a declared storm that never fired is drift, not parity', () {
       final report = gate.run(<ZfaDifferentialBehavior>[
         behavior(
           name: 'no-storm',
@@ -138,7 +140,9 @@ void main() {
           expectWorldRed: true,
         ),
       ]);
-      expect(report.rows.single.outcome, ZfaDiffClass.parity);
+      // A declared storm that never fired must not be scored parity: the world
+      // lane did not land the red the program declared, so the pair is drift.
+      expect(report.rows.single.outcome, ZfaDiffClass.drift);
       expect(report.unrehearsedStorms, <String>['no-storm']);
       expect(report.stormsRehearsed, isFalse);
       expect(
@@ -146,6 +150,40 @@ void main() {
         ZfaDiffVerdict.drift,
         reason: 'a declared-but-never-fired storm is not a pass',
       );
+    });
+
+    test('a lane returning an Err Result is red, not parity', () {
+      // A binding that returns a kernel Result.Err must be a red lane, not a
+      // green one: two lanes both returning Err(same failure) must not score
+      // parity (the old ZfaDiffOutcome.of treated the Err as a value).
+      final failure = const NetworkFailure(message: 'storm');
+      final report = gate.run(<ZfaDifferentialBehavior>[
+        behavior(
+          name: 'both-err',
+          world: () => Result<int, NetworkFailure>.err(failure),
+          real: () => Result<int, NetworkFailure>.err(failure),
+        ),
+      ]);
+      final row = report.rows.single;
+      expect(row.worldPassed, isFalse);
+      expect(row.realPassed, isFalse);
+      expect(row.outcome, ZfaDiffClass.drift);
+      expect(report.verdict, ZfaDiffVerdict.drift);
+    });
+
+    test('a declared storm with no declared error is drift, not storm-proof', () {
+      // expectWorldRed without an expectWorldError predicate is under-specified:
+      // the gate cannot claim the throw was the rehearsed storm, so it is drift.
+      final report = gate.run(<ZfaDifferentialBehavior>[
+        behavior(
+          name: 'under-specified',
+          world: () => throw StateError('injected storm'),
+          real: () => 'ok',
+          expectWorldRed: true,
+        ),
+      ]);
+      expect(report.rows.single.outcome, ZfaDiffClass.drift);
+      expect(report.verdict, ZfaDiffVerdict.drift);
     });
 
     test('an empty program is a vacuous pass, reported as such', () {
