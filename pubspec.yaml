@@ -17,7 +17,7 @@ dependencies:
 dev_dependencies:
   # The local + hosted CI engine: `scripts/local_ci.sh` drives the engine and
   # the reusable-dart caller in ci.yaml resolves `dart run zuraffa_ci:zci`
-  # from this package config. Hosted ^1.5.12 (the release train's 1.5.12).
+  # from this package config. Hosted ^1.5.13 (the release train's 1.5.13).
   zuraffa_ci: ^1.5.13
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model instead of three
