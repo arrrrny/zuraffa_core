@@ -242,6 +242,20 @@ final class ZfaIdempotencyStore {
 
     final nowMillis = context.clock.nowMillis;
     final effectiveLease = leaseDuration ?? defaultLeaseDuration;
+    if (effectiveLease <= Duration.zero) {
+      // A zero or negative lease would mint an already-expired inFlight fence
+      // that a safe-policy takeover could claim immediately, so the request is
+      // refused before the lease is written or the action runs. Typed failure
+      // on the Result boundary (AGENTS.md rule 4).
+      return Result<T, AppFailure>.err(
+        AppFailure.policyDenied(
+          code: 'idempotency.invalid_lease',
+          message:
+              'leaseDuration must be greater than Duration.zero; got '
+              '$effectiveLease.',
+        ),
+      );
+    }
     final candidate = ZfaIdempotencyRecord.fromTrusted(
       requestId: requestId,
       ownerId: ownerId,
@@ -397,12 +411,26 @@ final class ZfaIdempotencyStore {
     Duration? leaseDuration,
   }) {
     final effectiveLease = leaseDuration ?? defaultLeaseDuration;
+    _validateLease(effectiveLease);
     final newExpiry = context.clock.nowMillis + effectiveLease.inMilliseconds;
     return storage.renew(
       requestId: requestId,
       ownerId: ownerId,
       newLeaseExpiresAtMillis: newExpiry,
     );
+  }
+
+  /// Rejects a non-positive [effectiveLease] with an [ArgumentError] naming the
+  /// offending duration: a zero or negative lease cannot mint a forward expiry
+  /// or a valid fence, so it is a caller error, not a storage outcome.
+  void _validateLease(Duration effectiveLease) {
+    if (effectiveLease <= Duration.zero) {
+      throw ArgumentError.value(
+        effectiveLease,
+        'leaseDuration',
+        'must be greater than Duration.zero',
+      );
+    }
   }
 
   /// Evicts committed records completed strictly before `nowMillis - ttl`.
