@@ -6,6 +6,8 @@
 /// flush the moment the link returns.
 library;
 
+import 'dart:async';
+
 import '../signals/zfa_signals.dart';
 
 /// The link states a host can report (zuraffa_core#348).
@@ -104,9 +106,11 @@ final class ZfaConnectivityService {
   ///
   /// Listeners are notified from a copy of the registry, so a listener that
   /// unsubscribes (or subscribes) while being called cannot disturb this
-  /// dispatch. A listener that throws is isolated: the remaining listeners
-  /// still see the transition, and the error never escapes into the platform
-  /// callback that reported the state.
+  /// dispatch. A listener that throws is routed to
+  /// `Zone.current.handleUncaughtError`: the error is reported to the current
+  /// zone's handler instead of being silently swallowed, and the remaining
+  /// listeners still see the transition, so one bad subscriber cannot starve
+  /// the rest of the dispatch.
   void update(ZfaConnectivityState next) {
     final previous = _state.value;
     _state.value = next;
@@ -117,8 +121,11 @@ final class ZfaConnectivityService {
         )) {
       try {
         listener(previous, next);
-      } on Object {
-        // Isolated by design: one bad subscriber must not starve the rest.
+      } on Object catch (error, stack) {
+        // Routed to the zone, not swallowed: the error is reported to the
+        // current zone's handler while the dispatch continues, so one bad
+        // subscriber cannot starve the rest.
+        Zone.current.handleUncaughtError(error, stack);
       }
     }
   }
