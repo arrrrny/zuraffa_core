@@ -254,5 +254,161 @@ void main() {
         ),
       );
     });
+
+    test('scrubs Basic auth credentials in plain strings', () {
+      final redacted = policy.redact(<String, Object?>{
+        'note': 'Authorization: Basic dXNlcjpwYXNz',
+        'padded': 'Basic dXNlcjpwYXNz=',
+        'other': 'keep me',
+      });
+
+      expect(redacted['note'], 'Authorization: Basic $zfaRedactedMarker');
+      expect(redacted['padded'], 'Basic $zfaRedactedMarker');
+      expect(redacted['other'], 'keep me');
+    });
+
+    test('scrubs URL query secrets while keeping non-secret parameters', () {
+      final redacted = policy.redact(<String, Object?>{
+        'url':
+            'https://x/y?api_key=abc&ok=1&access_token=xyz&token=t1'
+            '&secret=s1&password=p1',
+      });
+
+      final url = redacted['url']! as String;
+      expect(url, contains('api_key=$zfaRedactedMarker'));
+      expect(url, contains('access_token=$zfaRedactedMarker'));
+      expect(url, contains('token=$zfaRedactedMarker'));
+      expect(url, contains('secret=$zfaRedactedMarker'));
+      expect(url, contains('password=$zfaRedactedMarker'));
+      expect(url, contains('ok=1'));
+      expect(url, isNot(contains('abc')));
+      expect(url, isNot(contains('xyz')));
+      expect(url, isNot(contains('t1')));
+      expect(url, isNot(contains('s1')));
+      expect(url, isNot(contains('p1')));
+    });
+
+    test(
+      'rejects a Basic credential left in a plain string via assertRedacted',
+      () {
+        expect(
+          () => policy.assertRedacted(<String, Object?>{
+            'note': 'Authorization: Basic dXNlcjpwYXNz',
+          }),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('/note'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'collapses a cyclic map/list to the marker instead of StackOverflowError',
+      () {
+        final cyc = <String, Object?>{};
+        cyc['self'] = cyc;
+        final redacted = policy.redact(<String, Object?>{'root': cyc});
+        // fail closed: the cycle collapses to the marker at the cycle edge and
+        // the result is finite; the unfixed tree overflows the stack.
+        expect(_containsValue(redacted, zfaRedactedMarker), isTrue);
+
+        final cycList = <Object?>[];
+        cycList.add(cycList);
+        final redactedList = policy.redact(<String, Object?>{'root': cycList});
+        expect(_containsValue(redactedList, zfaRedactedMarker), isTrue);
+      },
+    );
+
+    test('assertRedacted throws StateError on a cyclic payload instead of StackOverflowError', () {
+      final cyc = <String, Object?>{};
+      cyc['self'] = cyc;
+      expect(
+        () => policy.assertRedacted(<String, Object?>{'root': cyc}),
+        throwsA(isA<StateError>()),
+      );
+
+      final cycList = <Object?>[];
+      cycList.add(cycList);
+      expect(
+        () => policy.assertRedacted(<String, Object?>{'root': cycList}),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('collapses nesting past maxDepth to the marker in redact', () {
+      Object? deep = <String, Object?>{
+        'sentinel': 'unique-non-sensitive-value',
+      };
+      for (var i = 0; i < 80; i++) {
+        deep = <String, Object?>{'n': deep};
+      }
+      final redacted = policy.redact(<String, Object?>{'root': deep});
+      // past maxDepth the subtree collapses to the marker, so the deep
+      // non-sensitive sentinel does not survive; the unfixed tree walks all
+      // 80 levels and leaves it in place.
+      expect(
+        _containsValue(redacted['root'], 'unique-non-sensitive-value'),
+        isFalse,
+      );
+    });
+
+    test('assertRedacted throws StateError when nesting exceeds maxDepth', () {
+      Object? deep = <String, Object?>{'leaf': 'value'};
+      for (var i = 0; i < 80; i++) {
+        deep = <String, Object?>{'n': deep};
+      }
+      // no sensitive key: the unfixed tree walks it fully and passes; the
+      // fixed tree must throw at maxDepth instead.
+      expect(
+        () => policy.assertRedacted(<String, Object?>{'root': deep}),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test(
+      'negative control: already-redacted credentials pass assertRedacted',
+      () {
+        final redacted = policy.redact(<String, Object?>{
+          'note': 'Authorization: Basic dXNlcjpwYXNz',
+          'url': 'https://x/y?token=abc&ok=1',
+          'message': 'reach me at a@b.co',
+          'bearer': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig',
+        });
+        expect(() => policy.assertRedacted(redacted), returnsNormally);
+      },
+    );
   });
+}
+
+/// Whether [node] (a finite redacted tree) contains [target] by value, cycling
+/// safely: a cycle collapses to the marker, so the walk terminates.
+bool _containsValue(Object? node, Object? target) =>
+    _walkContains(node, target, <Object>{});
+
+bool _walkContains(Object? node, Object? target, Set<Object> active) {
+  if (node == target) return true;
+  if (node is Map) {
+    if (!active.add(node)) return false;
+    try {
+      for (final v in node.values) {
+        if (_walkContains(v, target, active)) return true;
+      }
+    } finally {
+      active.remove(node);
+    }
+  } else if (node is List) {
+    if (!active.add(node)) return false;
+    try {
+      for (final e in node) {
+        if (_walkContains(e, target, active)) return true;
+      }
+    } finally {
+      active.remove(node);
+    }
+  }
+  return false;
 }
