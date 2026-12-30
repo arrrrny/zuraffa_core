@@ -34,12 +34,19 @@ class CancellationToken {
 
   /// A child of [parent]. The child is born cancelled when the parent already
   /// is, so a subtree attached to a cancelled parent starts cancelled.
+  ///
+  /// The child is registered in [parent]'s descendant list unless the parent is
+  /// already cancelled, so a later [parent.cancel] propagates down to it.
   factory CancellationToken.childOf(CancellationToken parent) {
-    return CancellationToken._(
+    final child = CancellationToken._(
       parent: parent,
       cancelled: parent.isCancelled,
       reason: parent.isCancelled ? parent._reason : null,
     );
+    if (!parent.isCancelled) {
+      parent._children.add(child);
+    }
+    return child;
   }
 
   final CancellationToken? parent;
@@ -159,11 +166,5 @@ class CancellationToken {
 
   /// A child token that is cancelled with this one. The child is registered so
   /// [cancel] reaches it; prefer [CancellationToken.childOf] at construction.
-  CancellationToken newChild() {
-    final child = CancellationToken.childOf(this);
-    if (!_isCancelled) {
-      _children.add(child);
-    }
-    return child;
-  }
+  CancellationToken newChild() => CancellationToken.childOf(this);
 }
