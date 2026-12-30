@@ -105,7 +105,7 @@ lib/src/runtime/link/zfa_link.dart 36
 lib/src/runtime/money/zfa_money.dart 0
 lib/src/runtime/money/zfa_money_extensions.dart 65
 lib/src/runtime/pipeline/zfa_middleware.dart 7
-lib/src/runtime/pipeline/zfa_middlewares.dart 43
+lib/src/runtime/pipeline/zfa_middlewares.dart 33
 lib/src/runtime/pipeline/zfa_reaction.dart 9
 lib/src/runtime/pipeline/zfa_reaction_buffer.dart 4
 lib/src/runtime/pipeline/zfa_reaction_bus.dart 59
@@ -1654,12 +1654,10 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/runtime/pipeline/zfa_middleware.dart 101 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 17 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 50 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 51 2
+# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 51 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 52 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 93 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 94 3
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 100 6
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 101 2
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 134 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 140 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 142 4
@@ -1668,16 +1666,13 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 147 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 151 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 170 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 172 2
+# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 172 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 176 5
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 190 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 195 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 235 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 236 1
 # mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 238 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 239 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 287 1
-# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 288 1
+# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 299 1
+# mutant-line lib/src/runtime/pipeline/zfa_middlewares.dart 300 1
 # mutant-line lib/src/runtime/pipeline/zfa_reaction.dart 12 2
 # mutant-line lib/src/runtime/pipeline/zfa_reaction.dart 67 2
 # mutant-line lib/src/runtime/pipeline/zfa_reaction.dart 71 1
@@ -4215,12 +4210,10 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/runtime/pipeline/zfa_middleware.dart 101 101
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 17 17
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 50 50
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 51 92
+# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 51 51
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 52 52
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 93 93
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 94 98
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 100 100
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 101 101
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 134 134
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 140 143
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 142 142
@@ -4229,16 +4222,13 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 147 147
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 151 151
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 170 170
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 172 284
+# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 172 172
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 176 176
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 190 190
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 195 195
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 235 236
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 236 236
 # mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 238 238
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 239 240
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 287 287
-# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 288 288
+# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 299 299
+# mutant-span lib/src/runtime/pipeline/zfa_middlewares.dart 300 300
 # mutant-span lib/src/runtime/pipeline/zfa_reaction.dart 12 15
 # mutant-span lib/src/runtime/pipeline/zfa_reaction.dart 67 70
 # mutant-span lib/src/runtime/pipeline/zfa_reaction.dart 71 71
