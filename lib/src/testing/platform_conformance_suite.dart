@@ -139,7 +139,8 @@ final class ZfaPlatformConformanceSuite {
         // zero assertions, green. Require at least one declared shape first.
         harness.expectTrue(
           subject.platformErrors.isNotEmpty,
-          reason: 'subject.platformErrors must declare at least one error '
+          reason:
+              'subject.platformErrors must declare at least one error '
               'shape; an empty map would make this check vacuous',
         );
         const mapper = ZfaPlatformFailureMapper();
@@ -170,7 +171,8 @@ final class ZfaPlatformConformanceSuite {
               final live = await subject.invoke(context);
               harness.expectTrue(
                 live.isOk,
-                reason: 'invoke() on a live context must answer Ok before teardown',
+                reason:
+                    'invoke() on a live context must answer Ok before teardown',
               );
             } finally {
               await subject.module.stop();

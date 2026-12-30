@@ -57,81 +57,77 @@ void runStoreAdapterConformanceSuite<T extends ZorphyEntityBase<Object?>>({
       buildEntity: buildEntity,
       buildPatch: buildPatch,
     );
-    harness.test(
-      'batch applies every staged write and reports the mutation set on success',
-      () async {
-        final adapter = _createAdapter(harness, createAdapter);
-        final entity = buildEntity(1);
-        final patch = buildPatch(entity);
-        final result = await adapter.batch((batch) {
-          batch.upsert(adapter.descriptor, entity);
-          batch.patch(
-            adapter.descriptor,
+    harness.test('batch applies every staged write and reports the mutation set on success', () async {
+      final adapter = _createAdapter(harness, createAdapter);
+      final entity = buildEntity(1);
+      final patch = buildPatch(entity);
+      final result = await adapter.batch((batch) {
+        batch.upsert(adapter.descriptor, entity);
+        batch.patch(
+          adapter.descriptor,
+          adapter.descriptor.zfaPrincipalKeyOf(entity),
+          patch,
+        );
+      });
+      final mutation = _value(harness, result, 'batch');
+      harness.expectEqual(
+        mutation.applied,
+        2,
+        reason:
+            'a successful batch applies every staged write (upsert + patch)',
+      );
+      harness.expectEqual(
+        mutation.entries.length,
+        2,
+        reason: 'the mutation reports both writes',
+      );
+      // The upsert entry holds the inserted entity; the patch entry holds the
+      // patched one — the store's own result of applying each staged write.
+      harness.expectEqual(
+        mutation.entries[0].entity,
+        entity,
+        reason: 'the upsert entry holds the inserted entity',
+      );
+      harness.expectTrue(
+        mutation.entries[1].entity != null &&
+            mutation.entries[1].entity != entity,
+        reason: 'the patch entry holds a patched entity, not the pre-patch one',
+      );
+      // The store now holds the patched entity under the key.
+      final readBack = _value(harness, await adapter.readAll(), 'readAll');
+      final stored = readBack.singleWhere(
+        (e) =>
+            adapter.descriptor.zfaPrincipalKeyOf(e) ==
             adapter.descriptor.zfaPrincipalKeyOf(entity),
-            patch,
-          );
-        });
-        final mutation = _value(harness, result, 'batch');
-        harness.expectEqual(
-          mutation.applied,
-          2,
-          reason: 'a successful batch applies every staged write (upsert + patch)',
+      );
+      harness.expectEqual(
+        stored,
+        mutation.entries[1].entity,
+        reason: 'the committed batch leaves the patched entity stored',
+      );
+    });
+    harness.test('dispose is idempotent and a later batch answers without hanging', () async {
+      final adapter = _createAdapter(harness, createAdapter);
+      await adapter.dispose();
+      await adapter
+          .dispose(); // idempotent: a second dispose is a no-op, must not throw
+      // After dispose the adapter must neither hang nor leak a raw async
+      // error: it answers a Result (fail-closed, or its documented
+      // post-dispose answer) within a bounded time. A hang or a raw throw
+      // fails here instead of hanging the suite.
+      try {
+        await adapter
+            .batch((batch) {
+              batch.upsert(adapter.descriptor, buildEntity(2));
+            })
+            .timeout(const Duration(seconds: 10));
+      } on Exception catch (error) {
+        harness.fail(
+          'batch after dispose did not answer cleanly within 10s ($error); '
+          'expected a Result',
         );
-        harness.expectEqual(
-          mutation.entries.length,
-          2,
-          reason: 'the mutation reports both writes',
-        );
-        // The upsert entry holds the inserted entity; the patch entry holds the
-        // patched one — the store's own result of applying each staged write.
-        harness.expectEqual(
-          mutation.entries[0].entity,
-          entity,
-          reason: 'the upsert entry holds the inserted entity',
-        );
-        harness.expectTrue(
-          mutation.entries[1].entity != null &&
-              mutation.entries[1].entity != entity,
-          reason: 'the patch entry holds a patched entity, not the pre-patch one',
-        );
-        // The store now holds the patched entity under the key.
-        final readBack = _value(harness, await adapter.readAll(), 'readAll');
-        final stored = readBack.singleWhere(
-          (e) =>
-              adapter.descriptor.zfaPrincipalKeyOf(e) ==
-              adapter.descriptor.zfaPrincipalKeyOf(entity),
-        );
-        harness.expectEqual(
-          stored,
-          mutation.entries[1].entity,
-          reason: 'the committed batch leaves the patched entity stored',
-        );
-      },
-    );
-    harness.test(
-      'dispose is idempotent and a later batch answers without hanging',
-      () async {
-        final adapter = _createAdapter(harness, createAdapter);
-        await adapter.dispose();
-        await adapter.dispose(); // idempotent: a second dispose is a no-op, must not throw
-        // After dispose the adapter must neither hang nor leak a raw async
-        // error: it answers a Result (fail-closed, or its documented
-        // post-dispose answer) within a bounded time. A hang or a raw throw
-        // fails here instead of hanging the suite.
-        try {
-          await adapter
-              .batch((batch) {
-                batch.upsert(adapter.descriptor, buildEntity(2));
-              })
-              .timeout(const Duration(seconds: 10));
-        } catch (error) {
-          harness.fail(
-            'batch after dispose did not answer cleanly within 10s ($error); '
-            'expected a Result',
-          );
-        }
-      },
-    );
+      }
+    });
     _registerStoreAdapterCompareAndSetTests<T>(
       harness: harness,
       createAdapter: createAdapter,

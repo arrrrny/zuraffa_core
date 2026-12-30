@@ -291,7 +291,11 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           await subject.listScheduled(_liveContext()),
           'listScheduled',
         );
-        harness.expectHasLength(before, 2, reason: 'two tasks scheduled before the cancel');
+        harness.expectHasLength(
+          before,
+          2,
+          reason: 'two tasks scheduled before the cancel',
+        );
         _expectOk(
           await subject.cancel(doomedId, _liveContext()),
           'cancel(doomedId)',

@@ -13,12 +13,12 @@ void _registerTaskCheckpointTests<B>({
   required Future<ZfaTaskStorage> Function(B backingStore) openHandle,
 }) {
   // Display title retains "phaseName" solely because the out-of-scope
-    // test/conformance/broken_storage_conformance_test.dart pins that exact
-    // title (_On.taskCheckpoints); renaming it would break that consumer and
-    // fail the test/conformance acceptance. The identity logic and every
-    // assertion below are phaseIndex-based — the canonical key the JSONL and
-    // SQLite backends use.
-    harness.test('saves and updates phase checkpoints by (taskId, phaseName) without duplicates', () async {
+  // test/conformance/broken_storage_conformance_test.dart pins that exact
+  // title (_On.taskCheckpoints); renaming it would break that consumer and
+  // fail the test/conformance acceptance. The identity logic and every
+  // assertion below are phaseIndex-based — the canonical key the JSONL and
+  // SQLite backends use.
+  harness.test('saves and updates phase checkpoints by (taskId, phaseName) without duplicates', () async {
     final store = await createBackingStore();
     final storage = await openHandle(store);
     const taskId = 'FulfillOrder:ord42';
@@ -97,7 +97,8 @@ void _registerTaskCheckpointTests<B>({
     harness.expectHasLength(
       checkpoints,
       2,
-      reason: 'one checkpoint per phase after the re-save — appending instead '
+      reason:
+          'one checkpoint per phase after the re-save — appending instead '
           'of replacing, or dropping checkpoints, is rejected here',
     );
     final reserveCheckpoints = checkpoints
@@ -119,13 +120,15 @@ void _registerTaskCheckpointTests<B>({
     harness.expectEqual(
       reserveCheckpoints.single,
       committedCheckpoint,
-      reason: 'the phase-0 checkpoint round-trips exactly (status, taskVersion, '
+      reason:
+          'the phase-0 checkpoint round-trips exactly (status, taskVersion, '
           'traceId, wireOutput)',
     );
     harness.expectEqual(
       paymentCheckpoints.single,
       paymentCheckpoint,
-      reason: 'the phase-1 checkpoint round-trips exactly (status, taskVersion, '
+      reason:
+          'the phase-1 checkpoint round-trips exactly (status, taskVersion, '
           'traceId, wireOutput)',
     );
   });

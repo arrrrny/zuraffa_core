@@ -343,7 +343,8 @@ void main() {
       expect(
         duplicateTargets(scoped),
         isEmpty,
-        reason: 'a duplicated <file> entry sweeps the same file twice and can '
+        reason:
+            'a duplicated <file> entry sweeps the same file twice and can '
             'hide rot behind the first listing',
       );
       expect(
@@ -355,10 +356,9 @@ void main() {
 
     group('the duplicate/blank guard is not vacuous', () {
       test('a duplicated manifest entry is flagged', () {
-        expect(
-          duplicateTargets(['lib/a.dart', 'lib/a.dart', 'lib/b.dart']),
-          {'lib/a.dart'},
-        );
+        expect(duplicateTargets(['lib/a.dart', 'lib/a.dart', 'lib/b.dart']), {
+          'lib/a.dart',
+        });
       });
 
       test('a blank manifest entry is flagged', () {
