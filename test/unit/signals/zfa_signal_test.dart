@@ -140,24 +140,27 @@ void main() {
   });
 
   group('diamond glitch (#661)', () {
-    test('an effect reading a signal and its computed sees one consistent update', () {
-      final owner = Object();
-      final source = ZfaSignal<int>(owner, 1);
-      final doubled = ZfaComputed<int>(owner, () => source.value * 2);
-      final seen = <int>[];
-      ZfaEffect(owner, () {
-        // Read the raw signal and the computed in the same run: both must
-        // reflect the same write, or the effect sees (newS, staleC).
-        final sv = source.value;
-        final cv = doubled.value;
-        seen.add(sv * 100 + cv);
-      });
-      expect(seen, [102]);
+    test(
+      'an effect reading a signal and its computed sees one consistent update',
+      () {
+        final owner = Object();
+        final source = ZfaSignal<int>(owner, 1);
+        final doubled = ZfaComputed<int>(owner, () => source.value * 2);
+        final seen = <int>[];
+        ZfaEffect(owner, () {
+          // Read the raw signal and the computed in the same run: both must
+          // reflect the same write, or the effect sees (newS, staleC).
+          final sv = source.value;
+          final cv = doubled.value;
+          seen.add(sv * 100 + cv);
+        });
+        expect(seen, [102]);
 
-      source.value = 2;
-      // Exactly one re-run, with (newS=2, newC=4) consistent — not (2, stale 2).
-      expect(seen, [102, 204]);
-    });
+        source.value = 2;
+        // Exactly one re-run, with (newS=2, newC=4) consistent — not (2, stale 2).
+        expect(seen, [102, 204]);
+      },
+    );
 
     test('a diamond through two computed levels stays consistent', () {
       final owner = Object();
