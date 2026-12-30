@@ -86,25 +86,25 @@ void main() {
     });
 
     group('runtimeType symmetry (cross-type)', () {
-    test('Ok cross-type == is false in both operand orders', () {
-      // Ok<int, AppFailure> and Ok<num, AppFailure> carry the same value but
-      // differ in T; under covariant generics the directional `is` check used
-      // to report one order true and the reverse false (#659).
-      final okInt = Ok<int, AppFailure>(1);
-      final okNum = Ok<num, AppFailure>(1);
-      expect(okInt == okNum, isFalse);
-      expect(okNum == okInt, isFalse);
+      test('Ok cross-type == is false in both operand orders', () {
+        // Ok<int, AppFailure> and Ok<num, AppFailure> carry the same value but
+        // differ in T; under covariant generics the directional `is` check used
+        // to report one order true and the reverse false (#659).
+        final okInt = Ok<int, AppFailure>(1);
+        final okNum = Ok<num, AppFailure>(1);
+        expect(okInt == okNum, isFalse);
+        expect(okNum == okInt, isFalse);
+      });
+
+      test('Err cross-type == is false in both operand orders', () {
+        final errInt = Err<int, AppFailure>(AppFailure.network(message: 'x'));
+        final errNum = Err<num, AppFailure>(AppFailure.network(message: 'x'));
+        expect(errInt == errNum, isFalse);
+        expect(errNum == errInt, isFalse);
+      });
     });
 
-    test('Err cross-type == is false in both operand orders', () {
-      final errInt = Err<int, AppFailure>(AppFailure.network(message: 'x'));
-      final errNum = Err<num, AppFailure>(AppFailure.network(message: 'x'));
-      expect(errInt == errNum, isFalse);
-      expect(errNum == errInt, isFalse);
-    });
-  });
-
-  test('toString renders the shape and payload', () {
+    test('toString renders the shape and payload', () {
       expect(
         Result<int, AppFailure>.ok(1).toString(),
         'Ok<int, AppFailure>(1)',
