@@ -148,6 +148,10 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// The cadence this worker drains on.
   ZfaSyncDrainPolicy get policy => _policy;
 
+  /// The outbox this worker drains, exposed so coordinators can verify
+  /// worker/outbox pairing without duplicating a private reference.
+  ZfaSyncOutbox<T, K> get outbox => _outbox;
+
   /// The conflicts the latest drain reported, as an unmodifiable snapshot.
   ///
   /// A `failOnConflict` key that diverged is left queued and reported here
