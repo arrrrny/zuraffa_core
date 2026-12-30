@@ -264,13 +264,10 @@ void main() {
     test('a throwing computed does not strand the queued effects', () {
       final owner = Object();
       final source = ZfaSignal<int>(owner, 0);
-      final bad = ZfaComputed<int>(
-        owner,
-        () {
-          if (source.value == 2) throw StateError('computed boom');
-          return source.value;
-        },
-      );
+      final bad = ZfaComputed<int>(owner, () {
+        if (source.value == 2) throw StateError('computed boom');
+        return source.value;
+      });
       var dependentRuns = 0;
       var siblingRuns = 0;
       // The dependent reads the computed that throws at source==2 ...
@@ -287,7 +284,7 @@ void main() {
       expect(dependentRuns, 1);
       expect(siblingRuns, 1);
 
-      expect(() => source.value = 2, throwsA(throwsStateError));
+      expect(() => source.value = 2, throwsStateError);
       expect(
         siblingRuns,
         2,
@@ -301,17 +298,19 @@ void main() {
       final owner = Object();
       final source = ZfaSignal<int>(owner, 0);
       final mirrored = ZfaComputed<int>(owner, () => source.value);
+      final observed = <int>[];
       var runs = 0;
       ZfaEffect(owner, () {
         final sv = source.value;
         final cv = mirrored.value; // the write is routed through this edge
+        observed.add(sv * 1000 + cv);
         runs++;
         if (runs < 100000) source.value = sv + 1; // self-write via mirrored
       });
       // The #271 self-write must not re-enter the effect through the computed
-      // edge: it terminates instead of looping. Exactly one run (the initial),
-      // the same convention as the direct self-write test above.
+      // edge: it terminates instead of looping, in one consistent run.
       expect(runs, 1, reason: 'the self-write must not re-run the effect');
+      expect(observed, [0], reason: 'one consistent run at (0, 0)');
       expect(source.value, 1);
     });
   });
