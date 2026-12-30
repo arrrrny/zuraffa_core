@@ -35,7 +35,7 @@ Map<String, Set<String>> _internalImportGraph() {
 }
 
 String _normalize(String path) =>
-    path.replaceAll('\\', '/').replaceAll(RegExp('^\./'), '');
+    path.replaceAll('\\', '/').replaceAll(RegExp(r'^\./'), '');
 
 /// Resolves the `lib/`-relative target of each import line in [source], or
 /// skips it when the target is outside the package (a dependency) or does not
@@ -69,11 +69,7 @@ String? _resolve(String uri, String from) {
     // bare relative: Dart treats 'x.dart' as './x.dart'
     base = _normalize('${_dirname(from)}/$uri');
   }
-  for (final candidate in <String>[
-    base,
-    '$base.dart',
-    '$base/index.dart',
-  ]) {
+  for (final candidate in <String>[base, '$base.dart', '$base/index.dart']) {
     if (File(candidate).existsSync()) return candidate;
   }
   return null;
@@ -128,7 +124,8 @@ void main() {
     expect(
       cycles,
       isEmpty,
-      reason: 'import cycles found in lib/ '
+      reason:
+          'import cycles found in lib/ '
           '(${cycles.length}); each is a cycle of internal imports. '
           'Break them by extracting shared leaf types or replacing barrel '
           'imports with direct src/ imports (issue #708):\n'

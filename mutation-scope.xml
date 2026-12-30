@@ -55,7 +55,9 @@
     <file>lib/src/durable/store/zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_store_revisions.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
+    <file>lib/src/durable/store/zfa_store_access.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
+    <file>lib/src/durable/store/zfa_watch.dart</file>
     <file>lib/src/durable/migration/zfa_schema_migration.dart</file>
     <file>lib/src/durable/module/zfa_module.dart</file>
     <file>lib/src/durable/observability/zfa_flight_record.dart</file>

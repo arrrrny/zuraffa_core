@@ -1,7 +1,8 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/signals/zfa_signals.dart';
-import 'zfa_store.dart';
+import 'zfa_store_access.dart';
+import 'zfa_watch.dart';
 
 /// A reactive handle to one entity inside a [ZfaStore] (ZFC-008).
 ///
@@ -25,7 +26,7 @@ final class ZfaDocument<T extends ZorphyEntityBase<Object?>> {
   /// Creates a document over [key] in [store], scoped to [owner]'s reactive
   /// island.
   ZfaDocument(
-    ZfaStore store,
+    ZfaStoreAccess store,
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
     Object owner,
@@ -37,7 +38,7 @@ final class ZfaDocument<T extends ZorphyEntityBase<Object?>> {
         () => store.readScoped<T>(descriptor, key),
       );
 
-  final ZfaStore _store;
+  final ZfaStoreAccess _store;
   final ZorphyEntityDescriptor<T> _descriptor;
   final Object _key;
   final ZfaComputed<T?> _value;
