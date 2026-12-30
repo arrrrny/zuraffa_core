@@ -27,6 +27,18 @@ const _identitySources = <String>[
   'lib/src/durable/wal/zfa_wal_journal.dart',
   'lib/src/durable/task/zfa_task_storage.dart',
   'lib/src/durable/task/zfa_task_checkpoint.dart',
+  'lib/src/infrastructure/durable/jsonl_durable_storage.dart',
+  'lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart',
+  'lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart',
+  'lib/src/infrastructure/durable/jsonl_durable_storage/wal_and_idempotency.dart',
+  'lib/src/infrastructure/durable/sqlite_durable_storage.dart',
+  'lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart',
+  'lib/src/infrastructure/durable/sqlite_durable_storage/task_records.dart',
+  'lib/src/infrastructure/durable/sqlite_durable_storage/wal_and_idempotency.dart',
+  'lib/src/persistence/file_wal_store_datasource.dart',
+  'lib/src/persistence/persistent_rows.dart',
+  'lib/src/persistence/persistent_store_adapter.dart',
+  'lib/src/persistence/persistent_store_adapter/store_internals.dart',
 ];
 
 /// The lines of [source] that reach for `.hashCode` outside a comment.
