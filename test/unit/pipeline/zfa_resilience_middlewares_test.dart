@@ -325,6 +325,31 @@ void main() {
       await second;
     });
 
+    test(
+      'a half-open probe returning Err(NotFoundFailure) still closes it',
+      () async {
+        final circuit = breaker();
+        await circuit.intercept('a', context, _fail(_retryable()));
+        await circuit.intercept('a', context, _fail(_retryable()));
+        expect(circuit.state, ZfaCircuitState.open);
+        clock.advance(const Duration(seconds: 10));
+
+        final probe = await circuit.intercept(
+          'a',
+          context,
+          _fail(AppFailure.notFound(message: 'missing')),
+        );
+
+        expect(probe.isErr, isTrue);
+        expect(
+          circuit.state,
+          ZfaCircuitState.closed,
+          reason: 'the endpoint answered, so the machine resolves',
+        );
+        expect(circuit.consecutiveFailures, 0);
+      },
+    );
+
     test('a thrown failure is counted like a returned Err', () async {
       final circuit = breaker();
       Future<Result<String, AppFailure>> throwing(
@@ -419,6 +444,70 @@ void main() {
       expect(probe.valueOrNull, 'ok:a');
       expect(circuit.state, ZfaCircuitState.closed);
     });
+
+    test(
+      'a half-open probe returning Err(CancelledFailure) rolls back to open',
+      () async {
+        final circuit = breaker();
+        await circuit.intercept('a', context, _fail(_retryable()));
+        await circuit.intercept('a', context, _fail(_retryable()));
+        expect(circuit.state, ZfaCircuitState.open);
+        clock.advance(const Duration(seconds: 10));
+
+        final probe = await circuit.intercept(
+          'a',
+          context,
+          _fail(AppFailure.cancelled(message: 'user left')),
+        );
+
+        expect(probe.isErr, isTrue);
+        expect(probe.errorOrNull, isA<CancelledFailure>());
+        expect(
+          circuit.state,
+          ZfaCircuitState.open,
+          reason: 'a cancelled probe proves nothing about endpoint health',
+        );
+        expect(
+          circuit.consecutiveFailures,
+          2,
+          reason: 'the trip-point admission pre-set is rolled back',
+        );
+
+        // The next eligible call probes again and closes on the Ok.
+        final retry = await circuit.intercept('a', context, _ok());
+        expect(retry.valueOrNull, 'ok:a');
+        expect(circuit.state, ZfaCircuitState.closed);
+      },
+    );
+
+    test(
+      'a half-open probe throwing a typed CancelledFailure rolls back to open',
+      () async {
+        final circuit = breaker();
+        await circuit.intercept('a', context, _fail(_retryable()));
+        await circuit.intercept('a', context, _fail(_retryable()));
+        expect(circuit.state, ZfaCircuitState.open);
+        clock.advance(const Duration(seconds: 10));
+
+        Future<Result<String, AppFailure>> throwingCancelled(
+          String _,
+          ZfaContext _,
+        ) async {
+          throw AppFailure.cancelled(message: 'user left');
+        }
+
+        await expectLater(
+          circuit.intercept('a', context, throwingCancelled),
+          throwsA(isA<CancelledFailure>()),
+        );
+        expect(circuit.state, ZfaCircuitState.open);
+        expect(circuit.consecutiveFailures, 2);
+
+        final retry = await circuit.intercept('a', context, _ok());
+        expect(retry.valueOrNull, 'ok:a');
+        expect(circuit.state, ZfaCircuitState.closed);
+      },
+    );
 
     test(
       'a half-open probe that outlives its deadline is rolled back too',
@@ -885,6 +974,12 @@ void main() {
       channel: 'media',
     );
 
+    ZfaContext cancelledContext(String reason) {
+      final cancellation = CancellationToken();
+      cancellation.cancel(reason);
+      return ZfaContext.root(clock: clock, cancellation: cancellation);
+    }
+
     test('rejects a non-positive capacity and a non-positive interval', () {
       expect(
         () => RateLimitMiddleware<String, String>(clock: clock, maxTokens: 0),
@@ -1006,6 +1101,72 @@ void main() {
         expect(
           (await limit.intercept('a', steppingContext, _ok())).isOk,
           isTrue,
+        );
+      },
+    );
+
+    test(
+      'a cancelled context returns Err(abortFailure) without spending a token',
+      () async {
+        final limit = bucket(maxTokens: 1);
+        var nextCalls = 0;
+        Future<Result<String, AppFailure>> counting(
+          String input,
+          ZfaContext context,
+        ) async {
+          nextCalls++;
+          return Ok<String, AppFailure>('ok:$input');
+        }
+
+        final rejected = await limit.intercept(
+          'a',
+          cancelledContext('user left'),
+          counting,
+        );
+
+        expect(rejected.errorOrNull, isA<CancelledFailure>());
+        expect(nextCalls, 0, reason: 'a done context never reaches next');
+        expect(
+          limit.availableTokens,
+          1,
+          reason: 'the abort is answered before the bucket is touched',
+        );
+
+        // The token was NOT spent: the next live call still admits.
+        expect(
+          (await limit.intercept('b', context, counting)).valueOrNull,
+          'ok:b',
+        );
+        expect(nextCalls, 1);
+      },
+    );
+
+    test(
+      'an expired context returns Err(abortFailure) without spending a token',
+      () async {
+        final limit = bucket(maxTokens: 1);
+        final expired = ZfaContext.root(
+          clock: clock,
+          deadline: clock.now.subtract(const Duration(seconds: 1)),
+        );
+        var nextCalls = 0;
+        Future<Result<String, AppFailure>> counting(
+          String input,
+          ZfaContext context,
+        ) async {
+          nextCalls++;
+          return Ok<String, AppFailure>('ok:$input');
+        }
+
+        final rejected = await limit.intercept('a', expired, counting);
+
+        expect(rejected.errorOrNull, isA<TimeoutFailure>());
+        expect(nextCalls, 0, reason: 'a done context never reaches next');
+        expect(limit.availableTokens, 1);
+
+        expect(
+          (await limit.intercept('b', context, counting)).valueOrNull,
+          'ok:b',
         );
       },
     );
