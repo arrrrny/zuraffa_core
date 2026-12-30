@@ -14,15 +14,14 @@
 
 ## Scripts
 
-This repo has **no** publish script of its own — `scripts/` holds only CI gates
-(`check_coverage.sh`, `check_example.sh`, `mutation_gate.sh`,
-`summarize_mutation_survivors.sh`).
+This repo ships its own publish script: `scripts/publish.sh <version> [description] [--dry-run] [--tag-prefix <prefix>] [--with-coverage] [--with-mutants] [--no-github-release] [--skip]`. It is the single-package release flow: bump `version:` in `pubspec.yaml`, prepend the CHANGELOG entry, run the pre-publish gate (`dart analyze --fatal-infos`, `dart format`, `dart run tool/check_invariants.dart`, `dart test -j 2`, plus the opt-in coverage/mutation gates), commit `chore: release <version>`, `dart pub publish --force`, then tag `v<version>`, push, and create the GitHub release. `--dry-run` prints every step and executes none of it; `--skip` bypasses the check steps but never the preconditions (dirty tree, malformed version, missing changelog entry).
 
 The fleet scripts live in the sibling monorepo and must NOT be used to publish
 this package: `../zuraffa/scripts/publish_fleet.sh` builds its `INVENTORY` from a
 hardcoded list that **does not include `zuraffa_core`**, so it cannot publish it
 (`--only zuraffa_core` is a hard error). `update_fleet.sh` likewise does not
-mono-version this repo. `zuraffa_core` publishes **standalone**.
+mono-version this repo. `zuraffa_core` publishes **standalone** via
+`scripts/publish.sh`.
 
 - **Pre-publish gate** (all must pass, per `AGENTS.md`):
   ```bash
@@ -42,6 +41,9 @@ mono-version this repo. `zuraffa_core` publishes **standalone**.
 - **Post-publish**: `v<version>` git tag (see below).
 
 ## Workflow
+
+`scripts/publish.sh <version>` performs the whole flow below; the steps are
+listed here for reviewers.
 
 1. Confirm the release is already prepared and committed: `version:` in
    `pubspec.yaml`, the matching top `CHANGELOG.md` entry, a clean working tree,
