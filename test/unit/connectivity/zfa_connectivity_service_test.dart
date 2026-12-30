@@ -158,7 +158,9 @@ void main() {
         ),
       );
 
-      expect(zoneErrors, [isA<StateError>()]); // routed to the zone, not swallowed
+      expect(zoneErrors, [
+        isA<StateError>(),
+      ]); // routed to the zone, not swallowed
       expect(seen, ['second']); // the dispatch continued past the thrower
       expect(service.current, ZfaConnectivityState.offline); // state written
     });
