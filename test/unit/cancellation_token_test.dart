@@ -206,17 +206,20 @@ void main() {
     expect(errors.single, isA<StateError>());
   });
 
-  test('childOf propagates parent cancellation and the reason (issue #624)', () {
-    final parent = CancellationToken();
-    final child = CancellationToken.childOf(parent);
-    final grandchild = CancellationToken.childOf(child);
-    expect(child.isCancelled, isFalse);
-    parent.cancel('propagated');
-    expect(child.isCancelled, isTrue);
-    expect(child.reason, 'propagated');
-    expect(grandchild.isCancelled, isTrue);
-    expect(grandchild.reason, 'propagated');
-  });
+  test(
+    'childOf propagates parent cancellation and the reason (issue #624)',
+    () {
+      final parent = CancellationToken();
+      final child = CancellationToken.childOf(parent);
+      final grandchild = CancellationToken.childOf(child);
+      expect(child.isCancelled, isFalse);
+      parent.cancel('propagated');
+      expect(child.isCancelled, isTrue);
+      expect(child.reason, 'propagated');
+      expect(grandchild.isCancelled, isTrue);
+      expect(grandchild.reason, 'propagated');
+    },
+  );
 
   test('newChild fires its listeners and cancels exactly once per parent cancellation', () {
     final parent = CancellationToken();

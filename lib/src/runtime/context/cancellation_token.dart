@@ -143,7 +143,7 @@ class CancellationToken {
     // The descendants are cancelled through their own guarded entry point, and
     // each detaches from this token as it goes: a cancelled subtree is no
     // longer retained by its parent.
-    parent?._children.remove(this);
+    detach();
     final children = List<CancellationToken>.of(_children);
     _children.clear();
     for (final child in children) {
@@ -167,4 +167,12 @@ class CancellationToken {
   /// A child token that is cancelled with this one. The child is registered so
   /// [cancel] reaches it; prefer [CancellationToken.childOf] at construction.
   CancellationToken newChild() => CancellationToken.childOf(this);
+
+  /// Removes this child token from its [parent]'s descendant list so a
+  /// short-lived child is not retained by a long-lived parent.
+  ///
+  /// Idempotent and safe on a root token or after cancellation.
+  void detach() {
+    parent?._children.remove(this);
+  }
 }
