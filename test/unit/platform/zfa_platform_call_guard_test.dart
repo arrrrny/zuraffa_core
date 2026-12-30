@@ -67,6 +67,23 @@ void main() {
       },
     );
 
+    test('answers the abort failure when the platform error wins the race but '
+        'the context is cancelled by post-flight', () async {
+      final context = ZfaContext.root();
+      final completer = Completer<int>();
+      final pending = guard.run(() => completer.future, context: context);
+      // The error lands before the cancel in the same turn: the error
+      // handler is registered before the abort handler, so the mapped error
+      // wins the race. Post-flight must still discard it for the abort
+      // failure — the contract promises the abort for a value OR a mapped
+      // error that arrived after the context became done.
+      completer.completeError(StateError('native teardown'));
+      context.cancellation.cancel();
+      final result = await pending;
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(result.valueOrNull, isNull);
+    });
+
     test('bounds the call by the context deadline', () async {
       final context = ZfaContext.root(
         deadline: DateTime.now().add(const Duration(milliseconds: 20)),

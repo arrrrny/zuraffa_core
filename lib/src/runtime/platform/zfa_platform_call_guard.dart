@@ -108,9 +108,9 @@ final class ZfaPlatformCallGuard {
         ],
       );
       final postflight = context.abortFailure;
-      if (postflight != null && value.isOk) {
+      if (postflight != null) {
         // The context became done after the value arrived: the abort
-        // supersedes the late value (unchanged post-flight contract).
+        // supersedes the late value OR mapped error (post-flight contract).
         return Result.err(postflight);
       }
       return value;
