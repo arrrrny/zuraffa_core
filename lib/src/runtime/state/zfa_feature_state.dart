@@ -74,23 +74,6 @@ final class ZfaFeatureState<T extends ZorphyEntityBase<Object?>> {
   Object _keyOf(T entity) => _descriptor.zfaPrincipalKeyOf(entity);
 }
 
-/// The canonical text of a principal-key [value], used as the state's map key.
-///
-/// A `Map`/`List` key compares by identity in Dart, so a composite identity
-/// from two decodes would be two entries and [ZfaFeatureState.get] would miss
-/// the slice [ZfaFeatureState.put] stored. This renders the value
-/// deterministically instead: map entries sorted by their rendered text, list
-/// order preserved, every other kind tagged by its runtime type so `1` and
-/// `'1'` never collide.
-///
-/// Every component is [_framed] before it is joined, so the text is injective:
-/// a string carrying the delimiters of the encoding (`'x,"b":String:y'`) can
-/// never render like the two components it imitates.
-///
-/// It mirrors the kernel's durable key codec
-/// (`zfaCanonicalKeyText`) for the kinds a descriptor emits, but stays local
-/// on purpose: a runtime source must not import the durable domain
-/// (`test/release/durable_runtime_boundary_test.dart`).
 /// The depth above which a principal key is malformed: recursing it would
 /// risk a stack overflow, so it fails closed instead (zuraffa_core#693).
 const int _kMaxKeyDepth = 64;
