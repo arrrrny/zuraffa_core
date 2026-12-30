@@ -139,7 +139,13 @@ final class ZfaIncidentReplay {
     final expectedFailures = <AppFailure>[];
     var replayedIntents = 0;
 
-    for (final record in bundle.records) {
+    // Issue #681: replay in the bundle's sequence order, not the array order.
+    // A bundle restored from an archive or concatenated is not guaranteed to
+    // list its records in sequence order; sorting a copy leaves the bundle's
+    // own list untouched and removes the spurious 'not monotonic'.
+    final orderedRecords = <ZfaFlightRecord>[...bundle.records]
+      ..sort((a, b) => a.sequence.compareTo(b.sequence));
+    for (final record in orderedRecords) {
       final delta = record.timestamp.difference(clock.now);
       // `advance` clamps a non-positive delta, so the clock can never rewind;
       // a backwards record is reported instead.
@@ -168,10 +174,25 @@ final class ZfaIncidentReplay {
               ZfaContext.root(clock: clock, traceId: record.traceId),
               handler: handler,
             );
-            replayedIntents++;
-            final failure = result.valueOrNull?.failure;
-            if (failure != null) {
-              replayedFailures.add(failure);
+            // Issue #681: a bus-level Err (closed bus, buffer overflow, cycle halt)
+            // carries its failure in `errorOrNull`, not `valueOrNull` (which is
+            // null on an Err), so the old `valueOrNull?.failure` dropped it and
+            // still counted the intent. Pattern-match: an Ok carries the run's
+            // terminal failure in `value.failure`; an Err is a bus fault —
+            // record it and the divergence, but it is not a replayed intent.
+            switch (result) {
+              case Ok(value: final run):
+                replayedIntents++;
+                final runFailure = run.failure;
+                if (runFailure != null) {
+                  replayedFailures.add(runFailure);
+                }
+              case Err(failure: final busFailure):
+                replayedFailures.add(busFailure);
+                mismatches.add(
+                  'intent ${record.name} (sequence ${record.sequence}) '
+                  'failed at the bus: $busFailure',
+                );
             }
           } on Object catch (error) {
             // A decoder meeting a redaction marker where it expected a typed
