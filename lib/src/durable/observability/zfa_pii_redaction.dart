@@ -82,9 +82,16 @@ final RegExp _emailPattern = RegExp(
   r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
 );
 
+/// The non-alphanumeric separator set used when normalizing a key.
+///
+/// Hoisted out of `_normalizeKey` so a key lookup compiles it once instead of
+/// once per fragment: `isSensitiveKey` normalizes the key plus every default
+/// fragment (17 constructions per call).
+final RegExp _nonAlnumPattern = RegExp(r'[^a-z0-9]');
+
 /// Normalizes a key for fragment matching: lowercase, alphanumerics only.
 String _normalizeKey(String key) =>
-    key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    key.toLowerCase().replaceAll(_nonAlnumPattern, '');
 
 /// Rewrites every credential-shaped substring of [value] with
 /// [zfaRedactedMarker].
