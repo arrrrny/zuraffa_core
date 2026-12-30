@@ -59,8 +59,8 @@ final class _UnhonestBaselineMutant implements ZfaBaselineMutant {
   @override
   Map<String, Object?> observe(ZfaMutantVariant variant) =>
       variant == ZfaMutantVariant.original
-          ? <String, Object?>{'ok': false, 'why': 'original unrelated red'}
-          : <String, Object?>{'ok': false, 'why': 'mutant', 'extra': 1};
+      ? <String, Object?>{'ok': false, 'why': 'original unrelated red'}
+      : <String, Object?>{'ok': false, 'why': 'mutant', 'extra': 1};
 }
 
 void main() {
@@ -230,7 +230,9 @@ void main() {
       for (final wire in wires) {
         for (final v in wire.values) {
           if (v is Duration || v is Uri) {
-            fail('wire carries a live ${v.runtimeType} instead of a JSON primitive: $wire');
+            fail(
+              'wire carries a live ${v.runtimeType} instead of a JSON primitive: $wire',
+            );
           }
         }
       }

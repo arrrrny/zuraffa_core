@@ -152,16 +152,23 @@ final class ZfaProofHarness {
   final List<ZfaSeededMutant> _mutants;
 
   /// Runs every mutant's two variants and reports which the probes killed.
+  ///
+  /// A mutant is killed only when the original holds its [ZfaBaselineMutant]
+  /// baseline AND the two payloads differ; without a baseline the original is
+  /// assumed honest, so a dual-red / wrong-direction pair cannot score a kill
+  /// that does not demonstrate the seeded defect (issue #669).
   ZfaProofReport run() {
     final rows = <ZfaMutantRow>[];
     for (final mutant in _mutants) {
       final original = mutant.observe(ZfaMutantVariant.original);
       final mutated = mutant.observe(ZfaMutantVariant.mutant);
+      final baseline = mutant is ZfaBaselineMutant ? mutant.baseline : null;
+      final baselineHolds = baseline?.call(original) ?? true;
       rows.add(
         ZfaMutantRow.fromTrusted(
           id: mutant.id,
           description: mutant.description,
-          killed: !zfaDeepEquals(original, mutated),
+          killed: baselineHolds && !zfaDeepEquals(original, mutated),
         ),
       );
     }

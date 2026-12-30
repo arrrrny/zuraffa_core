@@ -36,6 +36,7 @@ const Set<String> relocatedTestingSymbols = <String>{
   'ZfaBoundaryFuzzRunner',
   'ZfaWorldDifferentialGate',
   'ZfaSeededMutant',
+  'ZfaBaselineMutant',
   'ZfaWireBoundaryProof',
   'FaultInjectingStoreAdapter',
 };

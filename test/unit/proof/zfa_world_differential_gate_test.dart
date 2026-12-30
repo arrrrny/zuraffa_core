@@ -89,6 +89,7 @@ void main() {
           world: () => throw StateError('injected storm'),
           real: () => 'ok',
           expectWorldRed: true,
+          expectWorldError: (e) => e is StateError,
         ),
       ]);
       final row = report.rows.single;
@@ -174,20 +175,23 @@ void main() {
       expect(report.verdict, ZfaDiffVerdict.drift);
     });
 
-    test('a declared storm with no declared error is drift, not storm-proof', () {
-      // expectWorldRed without an expectWorldError predicate is under-specified:
-      // the gate cannot claim the throw was the rehearsed storm, so it is drift.
-      final report = gate.run(<ZfaDifferentialBehavior>[
-        behavior(
-          name: 'under-specified',
-          world: () => throw StateError('injected storm'),
-          real: () => 'ok',
-          expectWorldRed: true,
-        ),
-      ]);
-      expect(report.rows.single.outcome, ZfaDiffClass.drift);
-      expect(report.verdict, ZfaDiffVerdict.drift);
-    });
+    test(
+      'a declared storm with no declared error is drift, not storm-proof',
+      () {
+        // expectWorldRed without an expectWorldError predicate is under-specified:
+        // the gate cannot claim the throw was the rehearsed storm, so it is drift.
+        final report = gate.run(<ZfaDifferentialBehavior>[
+          behavior(
+            name: 'under-specified',
+            world: () => throw StateError('injected storm'),
+            real: () => 'ok',
+            expectWorldRed: true,
+          ),
+        ]);
+        expect(report.rows.single.outcome, ZfaDiffClass.drift);
+        expect(report.verdict, ZfaDiffVerdict.drift);
+      },
+    );
 
     test('a world throw that is not the declared storm error is drift, not storm-proof', () {
       // A declared storm must name its error; a throw that does not satisfy

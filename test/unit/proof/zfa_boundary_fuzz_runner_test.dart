@@ -170,10 +170,10 @@ void main() {
       expect(flag.probe.wire['flag'], 'not-a-boolean');
     });
 
-    test('a null seed value derives the fallback wrong-type sentinel', () {
-      // A field whose valid wire value is null: `_wrongTypeFor` cannot derive a
-      // wrong type from null's (absent) runtime type, so it falls through to the
-      // catch-all sentinel — a map, malformed for this string-typed field.
+    test('a null seed value derives a non-JSON wrong-type sentinel (not a map)', () {
+      // A field whose valid wire value is null: `_wrongTypeFor` has no runtime
+      // type to derive from, so it must probe a non-map non-JSON sentinel — a
+      // map would be VALID for a nullable Map field and leak (issue #669).
       final report = ZfaBoundaryFuzzRunner<Note>(
         descriptor: NoteDescriptor.instance,
         corpus: <Map<String, Object?>>[
@@ -186,7 +186,7 @@ void main() {
             row.probe.pointer == '/body' && row.probe.category == 'wrong-type',
       );
       expect(wrongType.refused, isTrue);
-      expect(wrongType.probe.wire['body'], isA<Map<Object?, Object?>>());
+      expect(wrongType.probe.wire['body'], isNot(isA<Map<Object?, Object?>>()));
     });
 
     test('a declared nullable field is not probed as missing or null', () {
@@ -260,36 +260,48 @@ void main() {
         corpus: <Map<String, Object?>>[
           <String, Object?>{'id': 'b1', 'label': 'x', 'meta': null},
         ],
+        nullableFields: const <String>{'label', 'meta'},
       ).run();
       expect(report.rejected, isEmpty);
       final metaWrongType = report.rows.singleWhere(
         (row) =>
             row.probe.pointer == '/meta' && row.probe.category == 'wrong-type',
       );
-      expect(metaWrongType.refused, isTrue, reason: 'nullable Map null seed must refuse, not leak');
-      expect(report.leakedCases, 0);
-      expect(report.passed, isTrue);
-    });
-
-    test('an all-nullable entity skips the empty-document case (it is valid wire)', () {
-      // When every field is nullable the empty document `{}` is VALID, so the
-      // document-level probe must be skipped rather than reported as a leak.
-      final report = ZfaBoundaryFuzzRunner<Opts>(
-        descriptor: OptsDescriptor.instance,
-        corpus: <Map<String, Object?>>[
-          <String, Object?>{'a': 'x', 'b': 'y'},
-        ],
-        nullableFields: const <String>{'a', 'b'},
-      ).run();
-      expect(report.rejected, isEmpty);
       expect(
-        report.rows.where((row) => row.probe.pointer == '/' && row.probe.category == 'empty-document'),
-        isEmpty,
-        reason: 'the empty-document case must not be probed for an all-nullable entity',
+        metaWrongType.refused,
+        isTrue,
+        reason: 'nullable Map null seed must refuse, not leak',
       );
       expect(report.leakedCases, 0);
       expect(report.passed, isTrue);
     });
+
+    test(
+      'an all-nullable entity skips the empty-document case (it is valid wire)',
+      () {
+        // When every field is nullable the empty document `{}` is VALID, so the
+        // document-level probe must be skipped rather than reported as a leak.
+        final report = ZfaBoundaryFuzzRunner<Opts>(
+          descriptor: OptsDescriptor.instance,
+          corpus: <Map<String, Object?>>[
+            <String, Object?>{'a': 'x', 'b': 'y'},
+          ],
+          nullableFields: const <String>{'a', 'b'},
+        ).run();
+        expect(report.rejected, isEmpty);
+        expect(
+          report.rows.where(
+            (row) =>
+                row.probe.pointer == '/' &&
+                row.probe.category == 'empty-document',
+          ),
+          isEmpty,
+          reason: 'the empty-document case must not be probed for an all-nullable entity',
+        );
+        expect(report.leakedCases, 0);
+        expect(report.passed, isTrue);
+      },
+    );
 
     test('a throwing fromWire on a malformed probe does not crash the run', () {
       // A boundary that throws instead of returning BoundaryErr on a wrong-type
@@ -301,7 +313,11 @@ void main() {
         ],
       ).run();
       expect(report.rejected, isEmpty);
-      expect(report.leakedCases, 0, reason: 'a throwing boundary did not accept the malformed value');
+      expect(
+        report.leakedCases,
+        0,
+        reason: 'a throwing boundary did not accept the malformed value',
+      );
       expect(report.passed, isTrue);
     });
 
@@ -318,7 +334,8 @@ void main() {
       ).run();
       expect(report.rejected, isEmpty);
       final missing = report.rows.singleWhere(
-        (row) => row.probe.pointer == '/itemId' && row.probe.category == 'missing',
+        (row) =>
+            row.probe.pointer == '/itemId' && row.probe.category == 'missing',
       );
       expect(missing.refused, isTrue);
       expect(missing.probe.wire.containsKey('itemId'), isFalse);
@@ -867,15 +884,20 @@ final class ReadingDescriptor
 
 /// A fixture with one required field and two nullable fields, one of them a
 /// Map — the nullable-Map null-seed leak fixture (ZFC-016).
-final class Bag with ZorphyPolymorphicDoubles implements ZorphyEntityBase<String> {
+final class Bag
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Bag({required this.id, this.label, this.meta});
 
   final String id;
   final String? label;
   final Map<String, Object?>? meta;
 
-  Bag copyWith({String? id, String? label, Map<String, Object?>? meta}) =>
-      Bag(id: id ?? this.id, label: label ?? this.label, meta: meta ?? this.meta);
+  Bag copyWith({String? id, String? label, Map<String, Object?>? meta}) => Bag(
+    id: id ?? this.id,
+    label: label ?? this.label,
+    meta: meta ?? this.meta,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -941,27 +963,28 @@ final class BagDescriptor
   Field<Bag, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Bag, Object?>> get fields =>
-      <Field<Bag, Object?>>[_id, _label, _meta];
+  List<Field<Bag, Object?>> get fields => <Field<Bag, Object?>>[
+    _id,
+    _label,
+    _meta,
+  ];
 
   @override
-  ZorphyPatch<Bag> diff(Bag previous, Bag next) => _BagPatch(
-        <String, Object?>{
-          'id': next.id,
-          'label': next.label,
-          'meta': next.meta,
-        },
-      );
+  ZorphyPatch<Bag> diff(Bag previous, Bag next) => _BagPatch(<String, Object?>{
+    'id': next.id,
+    'label': next.label,
+    'meta': next.meta,
+  });
 
   @override
   Bag applyPatch(Bag entity, ZorphyPatch<Bag> patch) => patch.apply(entity);
 
   @override
   Map<String, Object?> toWire(Bag entity) => <String, Object?>{
-        'id': entity.id,
-        'label': entity.label,
-        'meta': entity.meta,
-      };
+    'id': entity.id,
+    'label': entity.label,
+    'meta': entity.meta,
+  };
 
   @override
   ZorphyBoundaryResult<Bag> fromWire(
@@ -971,11 +994,18 @@ final class BagDescriptor
     final id = raw['id'];
     final label = raw['label'];
     final meta = raw['meta'];
-    final ok = id is String &&
+    final ok =
+        id is String &&
         (label == null || label is String) &&
         (meta == null || meta is Map<String, Object?>);
     if (ok) {
-      return BoundaryOk<Bag>(Bag(id: id, label: label as String?, meta: meta as Map<String, Object?>?));
+      return BoundaryOk<Bag>(
+        Bag(
+          id: id,
+          label: label as String?,
+          meta: meta as Map<String, Object?>?,
+        ),
+      );
     }
     return BoundaryErr<Bag>(
       targetType: 'Bag',
@@ -1019,19 +1049,20 @@ final class _BagPatch implements ZorphyPatch<Bag> {
   bool get isNotEmpty => !isEmpty;
 
   @override
-  Set<String> get changedPaths =>
-      <String>{for (final key in changes.keys) '/$key'};
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   Bag apply(Bag target) => Bag(
-        id: changes['id'] as String? ?? target.id,
-        label: changes.containsKey('label')
-            ? changes['label'] as String?
-            : target.label,
-        meta: changes.containsKey('meta')
-            ? changes['meta'] as Map<String, Object?>?
-            : target.meta,
-      );
+    id: changes['id'] as String? ?? target.id,
+    label: changes.containsKey('label')
+        ? changes['label'] as String?
+        : target.label,
+    meta: changes.containsKey('meta')
+        ? changes['meta'] as Map<String, Object?>?
+        : target.meta,
+  );
 
   @override
   ZorphyPatch<Bag> compose(covariant ZorphyPatch<Bag> next) => next;
@@ -1045,7 +1076,9 @@ final class _BagPatch implements ZorphyPatch<Bag> {
 
 /// An entity whose every field is nullable — the all-nullable empty-document
 /// fixture (ZFC-016).
-final class Opts with ZorphyPolymorphicDoubles implements ZorphyEntityBase<String> {
+final class Opts
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Opts({this.a, this.b});
 
   final String? a;
@@ -1054,7 +1087,8 @@ final class Opts with ZorphyPolymorphicDoubles implements ZorphyEntityBase<Strin
   Opts copyWith({String? a, String? b}) => Opts(a: a ?? this.a, b: b ?? this.b);
 
   @override
-  bool operator ==(Object other) => other is Opts && other.a == a && other.b == b;
+  bool operator ==(Object other) =>
+      other is Opts && other.a == a && other.b == b;
 
   @override
   int get hashCode => Object.hash(a, b);
@@ -1098,20 +1132,20 @@ final class OptsDescriptor
   Field<Opts, Object?> get principalKeyField => _a;
 
   @override
-  List<Field<Opts, Object?>> get fields =>
-      <Field<Opts, Object?>>[_a, _b];
+  List<Field<Opts, Object?>> get fields => <Field<Opts, Object?>>[_a, _b];
 
   @override
-  ZorphyPatch<Opts> diff(Opts previous, Opts next) => _OptsPatch(
-        <String, Object?>{'a': next.a, 'b': next.b},
-      );
+  ZorphyPatch<Opts> diff(Opts previous, Opts next) =>
+      _OptsPatch(<String, Object?>{'a': next.a, 'b': next.b});
 
   @override
   Opts applyPatch(Opts entity, ZorphyPatch<Opts> patch) => patch.apply(entity);
 
   @override
-  Map<String, Object?> toWire(Opts entity) =>
-      <String, Object?>{'a': entity.a, 'b': entity.b};
+  Map<String, Object?> toWire(Opts entity) => <String, Object?>{
+    'a': entity.a,
+    'b': entity.b,
+  };
 
   @override
   ZorphyBoundaryResult<Opts> fromWire(
@@ -1166,20 +1200,22 @@ final class _OptsPatch implements ZorphyPatch<Opts> {
   bool get isNotEmpty => !isEmpty;
 
   @override
-  Set<String> get changedPaths =>
-      <String>{for (final key in changes.keys) '/$key'};
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   Opts apply(Opts target) => Opts(
-        a: changes.containsKey('a') ? changes['a'] as String? : target.a,
-        b: changes.containsKey('b') ? changes['b'] as String? : target.b,
-      );
+    a: changes.containsKey('a') ? changes['a'] as String? : target.a,
+    b: changes.containsKey('b') ? changes['b'] as String? : target.b,
+  );
 
   @override
   ZorphyPatch<Opts> compose(covariant ZorphyPatch<Opts> next) => next;
 
   @override
-  ZorphyPatch<Opts> invert(Opts before) => const _OptsPatch(<String, Object?>{});
+  ZorphyPatch<Opts> invert(Opts before) =>
+      const _OptsPatch(<String, Object?>{});
 
   @override
   Map<String, Object?> toWire() => changes;
@@ -1187,7 +1223,9 @@ final class _OptsPatch implements ZorphyPatch<Opts> {
 
 /// A fixture whose boundary CRASHES (throws) instead of returning a typed
 /// error on a wrong-type value — the throwing-`fromWire` fixture (ZFC-016).
-final class Boom with ZorphyPolymorphicDoubles implements ZorphyEntityBase<String> {
+final class Boom
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Boom({required this.id, required this.code});
 
   final String id;
@@ -1242,20 +1280,20 @@ final class BoomDescriptor
   Field<Boom, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<Boom, Object?>> get fields =>
-      <Field<Boom, Object?>>[_id, _code];
+  List<Field<Boom, Object?>> get fields => <Field<Boom, Object?>>[_id, _code];
 
   @override
-  ZorphyPatch<Boom> diff(Boom previous, Boom next) => _BoomPatch(
-        <String, Object?>{'id': next.id, 'code': next.code},
-      );
+  ZorphyPatch<Boom> diff(Boom previous, Boom next) =>
+      _BoomPatch(<String, Object?>{'id': next.id, 'code': next.code});
 
   @override
   Boom applyPatch(Boom entity, ZorphyPatch<Boom> patch) => patch.apply(entity);
 
   @override
-  Map<String, Object?> toWire(Boom entity) =>
-      <String, Object?>{'id': entity.id, 'code': entity.code};
+  Map<String, Object?> toWire(Boom entity) => <String, Object?>{
+    'id': entity.id,
+    'code': entity.code,
+  };
 
   @override
   ZorphyBoundaryResult<Boom> fromWire(
@@ -1314,20 +1352,22 @@ final class _BoomPatch implements ZorphyPatch<Boom> {
   bool get isNotEmpty => !isEmpty;
 
   @override
-  Set<String> get changedPaths =>
-      <String>{for (final key in changes.keys) '/$key'};
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   Boom apply(Boom target) => Boom(
-        id: changes['id'] as String? ?? target.id,
-        code: changes['code'] as String? ?? target.code,
-      );
+    id: changes['id'] as String? ?? target.id,
+    code: changes['code'] as String? ?? target.code,
+  );
 
   @override
   ZorphyPatch<Boom> compose(covariant ZorphyPatch<Boom> next) => next;
 
   @override
-  ZorphyPatch<Boom> invert(Boom before) => const _BoomPatch(<String, Object?>{});
+  ZorphyPatch<Boom> invert(Boom before) =>
+      const _BoomPatch(<String, Object?>{});
 
   @override
   Map<String, Object?> toWire() => changes;
@@ -1335,7 +1375,9 @@ final class _BoomPatch implements ZorphyPatch<Boom> {
 
 /// A fixture whose field is named `id` but whose wire key is `itemId` — the
 /// wireNames remap fixture (issue #669).
-final class Renamed with ZorphyPolymorphicDoubles implements ZorphyEntityBase<String> {
+final class Renamed
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
   const Renamed({required this.id});
 
   final String id;
@@ -1384,16 +1426,17 @@ final class RenamedDescriptor
   List<Field<Renamed, Object?>> get fields => <Field<Renamed, Object?>>[_id];
 
   @override
-  ZorphyPatch<Renamed> diff(Renamed previous, Renamed next) => _RenamedPatch(
-        <String, Object?>{'itemId': next.id},
-      );
+  ZorphyPatch<Renamed> diff(Renamed previous, Renamed next) =>
+      _RenamedPatch(<String, Object?>{'itemId': next.id});
 
   @override
   Renamed applyPatch(Renamed entity, ZorphyPatch<Renamed> patch) =>
       patch.apply(entity);
 
   @override
-  Map<String, Object?> toWire(Renamed entity) => <String, Object?>{'itemId': entity.id};
+  Map<String, Object?> toWire(Renamed entity) => <String, Object?>{
+    'itemId': entity.id,
+  };
 
   @override
   ZorphyBoundaryResult<Renamed> fromWire(
@@ -1423,8 +1466,10 @@ final class RenamedDescriptor
   }
 
   @override
-  Set<String> conflictingPaths(ZorphyPatch<Renamed> a, ZorphyPatch<Renamed> b) =>
-      a.conflictingPaths(b);
+  Set<String> conflictingPaths(
+    ZorphyPatch<Renamed> a,
+    ZorphyPatch<Renamed> b,
+  ) => a.conflictingPaths(b);
 
   @override
   ZorphyPatch<Renamed> composePatches(
@@ -1446,8 +1491,9 @@ final class _RenamedPatch implements ZorphyPatch<Renamed> {
   bool get isNotEmpty => !isEmpty;
 
   @override
-  Set<String> get changedPaths =>
-      <String>{for (final key in changes.keys) '/$key'};
+  Set<String> get changedPaths => <String>{
+    for (final key in changes.keys) '/$key',
+  };
 
   @override
   Renamed apply(Renamed target) =>
