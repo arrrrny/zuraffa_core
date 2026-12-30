@@ -98,7 +98,43 @@ final class ZfaTaskRegistry {
         }
         return runner.runOrResume(child, context);
       }
-      return runner.runOrResume(buildTask(input), context);
+      // Root recovery rebuilds the task from the persisted record and must
+      // refuse a build that no longer matches it: a stale version or a
+      // different identity would otherwise be run under a *different* record
+      // id, re-running committed work as if it were fresh. Same invariant as
+      // the child branch above, which checks the rebuilt child's id.
+      final rebuilt = buildTask(input);
+      if (rebuilt.version != record.taskVersion) {
+        return Future<Result<Object?, AppFailure>>.value(
+          Result<Object?, AppFailure>.err(
+            UnexpectedFailure.fromTrusted(
+              code: 'root_task_version_mismatch',
+              isRetryable: false,
+              message:
+                  'Root builder for "${record.taskName}" is at v${rebuilt.version} '
+                  'but the persisted record is at v${record.taskVersion} '
+                  '--> fix: build the root task at the persisted version.',
+            ),
+          ),
+        );
+      }
+      if (rebuilt.taskId != record.taskId) {
+        return Future<Result<Object?, AppFailure>>.value(
+          Result<Object?, AppFailure>.err(
+            UnexpectedFailure.fromTrusted(
+              code: 'root_task_id_mismatch',
+              isRetryable: false,
+              traceId: context.traceId,
+              message:
+                  'Root builder for "${record.taskName}" produced '
+                  '"${rebuilt.taskId}", not the persisted "${record.taskId}" '
+                  '--> fix: build the root task so its identity matches the '
+                  'persisted record.',
+            ),
+          ),
+        );
+      }
+      return runner.runOrResume(rebuilt, context);
     };
   }
 
