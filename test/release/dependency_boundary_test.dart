@@ -1,11 +1,12 @@
 // Dependency-boundary release gate (ZFC-017).
 //
 // `AGENTS.md` rule 1 states the dependency FLOOR: `zorphy` (plus
-// `zorphy_annotation`, `meta`, `logging`). Nothing else. This gate is the
-// executable half of that sentence — it fails closed on any other runtime
-// package, on any of the twelve tool-time packages the floor must never
-// re-acquire, and on any `package:` import under `lib/` that is not one of the
-// four allowed names.
+// `zorphy_annotation`, `meta`, `logging`), with one recorded exception: the
+// core DI/durable tier carries `sqlite3` for the real Sqlite arm
+// (zuraffa_core#591, zuraffa_codegen#1958/#1970). This gate is the executable
+// half of that sentence — it fails closed on any other runtime package, on any
+// of the twelve tool-time packages the floor must never re-acquire, and on any
+// `package:` import under `lib/` that is not one of the five allowed names.
 //
 // The check runs over TWO sources so a violation cannot hide in either:
 //
@@ -23,7 +24,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// The four names the kernel's dependency floor permits (AGENTS.md rule 1).
+/// The five names the kernel's dependency floor permits (AGENTS.md rule 1), including the recorded `sqlite3` exception for the core DI/durable tier (zuraffa_core#591).
 const Set<String> allowedRuntimePackages = <String>{
   'zorphy',
   'zorphy_annotation',
