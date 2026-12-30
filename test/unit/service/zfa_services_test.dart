@@ -187,20 +187,29 @@ void main() {
       expect(I18nService.normalizeLocaleTag(''), '');
     });
 
-    test('normalizeLocaleTag preserves extension and private-use subtag casing', () {
-      // A one-letter subtag after the language is a singleton extension key
-      // (`-u-`, `-t-`) or the private-use marker (`-x-`). Once seen, every
-      // following subtag is extension/private-use content and is lower-cased:
-      // `ca` is not a region and `test` is not a script.
-      expect(I18nService.normalizeLocaleTag('en-u-ca-gregory'), 'en-u-ca-gregory');
-      expect(I18nService.normalizeLocaleTag('en-x-test'), 'en-x-test');
-      expect(I18nService.normalizeLocaleTag('en-US-u-nu-latn'), 'en-US-u-nu-latn');
-      // A four-digit variant is not a singleton and keeps its region casing.
-      expect(I18nService.normalizeLocaleTag('de-de-1996'), 'de-DE-1996');
-      // Ordinary script/region casing is untouched by the singleton rule.
-      expect(I18nService.normalizeLocaleTag('zh-Hant-TW'), 'zh-Hant-TW');
-      expect(I18nService.normalizeLocaleTag('en-US'), 'en-US');
-    });
+    test(
+      'normalizeLocaleTag preserves extension and private-use subtag casing',
+      () {
+        // A one-letter subtag after the language is a singleton extension key
+        // (`-u-`, `-t-`) or the private-use marker (`-x-`). Once seen, every
+        // following subtag is extension/private-use content and is lower-cased:
+        // `ca` is not a region and `test` is not a script.
+        expect(
+          I18nService.normalizeLocaleTag('en-u-ca-gregory'),
+          'en-u-ca-gregory',
+        );
+        expect(I18nService.normalizeLocaleTag('en-x-test'), 'en-x-test');
+        expect(
+          I18nService.normalizeLocaleTag('en-US-u-nu-latn'),
+          'en-US-u-nu-latn',
+        );
+        // A four-digit variant is not a singleton and keeps its region casing.
+        expect(I18nService.normalizeLocaleTag('de-de-1996'), 'de-DE-1996');
+        // Ordinary script/region casing is untouched by the singleton rule.
+        expect(I18nService.normalizeLocaleTag('zh-Hant-TW'), 'zh-Hant-TW');
+        expect(I18nService.normalizeLocaleTag('en-US'), 'en-US');
+      },
+    );
 
     test('pluralCategoryFor resolves the major language families', () {
       const cases = <(String, num, String)>[
