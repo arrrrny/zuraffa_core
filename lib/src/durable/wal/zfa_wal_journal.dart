@@ -382,8 +382,15 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   });
 
   /// Rehydrates the intent a pending [record] journaled, through the registry.
-  Result<ZorphyIntentBase, AppFailure> resolveIntent(ZfaWalRecord record) {
-    final activeRegistry = registry;
+  ///
+  /// [registry] is used when this journal has none of its own, so a supervisor
+  /// can recover a journal it was handed registry-less through its own
+  /// registry (issue #678).
+  Result<ZorphyIntentBase, AppFailure> resolveIntent(
+    ZfaWalRecord record, {
+    ZfaIntentRegistry? registry,
+  }) {
+    final activeRegistry = this.registry ?? registry;
     if (activeRegistry == null) {
       return Result<ZorphyIntentBase, AppFailure>.err(
         NotFoundFailure.fromTrusted(
