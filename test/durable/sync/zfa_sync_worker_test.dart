@@ -487,7 +487,7 @@ void main() {
       final outcome = await worker.tick();
 
       // A conflict is an outcome with data, not a failure of the drain.
-      expect(outcome.isOk, isTrue);
+      expect(outcome.valueOrNull!.conflicts, hasLength(1));
       final tick = outcome.fold(
         (value) => value,
         (failure) => fail('expected Ok, got $failure'),
@@ -981,7 +981,7 @@ void main() {
       // Once the backoff has elapsed on the clock the queue drains.
       clock.clock.advance(const Duration(seconds: 10));
       final drained = await worker.tick();
-      expect(drained.isOk, isTrue);
+      expect(drained.valueOrNull!.conflicts, isEmpty);
       final merged = drained.fold(
         (value) => value.pushed,
         (_) => fail('expected Ok'),
@@ -1014,7 +1014,7 @@ void main() {
       final outcome = await worker.scheduledTick();
       final wallClockAfter = DateTime.now();
 
-      expect(outcome.isOk, isTrue);
+      expect(outcome.valueOrNull!.pushed.keys, <String>['d1']);
       // Simulated time moved by exactly the policy interval, the queue drained,
       // and no wall-clock second elapsed: the worker slept nowhere real.
       expect(virtualClock.elapsed, const Duration(minutes: 5));
@@ -1743,7 +1743,7 @@ void main() {
 
       final result = await worker.tick();
 
-      expect(result.isOk, isTrue);
+      expect(result.valueOrNull!.pushed.keys, <String>['d1']);
       // The committed base is the delta's only argument ...
       expect(transport.requestedCursors, <String?>['base-1']);
       // ... and the answer is the delta's two keys, not the whole remote state.
@@ -1786,7 +1786,7 @@ void main() {
         // The replay pushes the same batch under the SAME key (the server
         // answers its stored result) and only then retires and advances.
         final replayed = await worker.tick();
-        expect(replayed.isOk, isTrue);
+        expect(replayed.valueOrNull!.pushed.keys, <String>['d1']);
         expect(transport.idempotencyKeys, hasLength(2));
         expect(transport.idempotencyKeys[1], transport.idempotencyKeys[0]);
         expect(await outbox.pendingCount, 0);
@@ -1825,7 +1825,7 @@ void main() {
 
         final result = await worker.tick();
 
-        expect(result.isOk, isTrue);
+        expect(result.valueOrNull!.pushed.keys, <String>['d1']);
         // Exactly one rejected delta, then exactly one full pull.
         expect(transport.requestedCursors, <String?>['stale-base', null]);
         expect(await storage.loadCursor(), 'fresh-base');
@@ -1957,7 +1957,7 @@ void main() {
 
       final result = await worker.tick();
 
-      expect(result.isOk, isTrue);
+      expect(result.valueOrNull!.pushed.keys, <String>['d1']);
       expect(await storage.loadCursor(), isNull);
     });
 
@@ -2013,7 +2013,7 @@ void main() {
 
         final replayed = await secondWorker.tick();
 
-        expect(replayed.isOk, isTrue);
+        expect(replayed.valueOrNull!.pushed.keys, <String>['d1']);
         expect(secondTransport.requestedCursors, <String?>['base-1', null]);
         expect(
           secondTransport.idempotencyKeys.single,
@@ -2192,7 +2192,7 @@ void main() {
         requestId: 'r1',
       );
       final outcome = await worker.tick();
-      expect(outcome.isOk, isTrue);
+      expect(outcome.valueOrNull!.pushed.keys, <String>['d1']);
       final record = sink.records.single;
       expect(record.name, 'zfa.sync.tick');
       expect(record.traceId, 'zfa.sync');
@@ -2239,7 +2239,7 @@ void main() {
             remote: () async => <String, ZorphyPatch<Doc>>{},
           ),
         );
-        expect((await quiet.tick()).isOk, isTrue);
+        expect((await quiet.tick()).valueOrNull!.pushed, isEmpty);
         expect(sink.records, hasLength(1));
       },
     );
@@ -2356,7 +2356,7 @@ void main() {
         expect(identical(second, running), isTrue);
 
         gate.complete();
-        expect((await running).isOk, isTrue);
+        expect((await running).valueOrNull!.pushed.keys, <String>['d1']);
         expect(await outbox.pendingCount, 0);
       },
     );
