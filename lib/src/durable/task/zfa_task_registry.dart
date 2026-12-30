@@ -110,6 +110,7 @@ final class ZfaTaskRegistry {
             UnexpectedFailure.fromTrusted(
               code: 'root_task_version_mismatch',
               isRetryable: false,
+              traceId: context.traceId,
               message:
                   'Root builder for "${record.taskName}" is at v${rebuilt.version} '
                   'but the persisted record is at v${record.taskVersion} '
