@@ -24,6 +24,15 @@ final class ZfaWireBoundaryProof {
   @visibleForTesting
   List<ZfaSeededMutant> get debugMutants => _mutants;
 
+  /// The raw wire of each field-loss mutant, exposed so a test can pin that the
+  /// boundary is fed JSON wire primitives (int micros / string URI) rather than
+  /// live `Duration`/`Uri` objects (issue #669).
+  @visibleForTesting
+  List<Map<String, Object?>> get debugFieldLossWires => _mutants
+      .whereType<_FieldLossMutant>()
+      .map((mutant) => Map<String, Object?>.unmodifiable(mutant._wire))
+      .toList();
+
   static final List<ZfaSeededMutant> _mutants =
       List<ZfaSeededMutant>.unmodifiable(<ZfaSeededMutant>[
         const _TypeCorruptionMutant(),

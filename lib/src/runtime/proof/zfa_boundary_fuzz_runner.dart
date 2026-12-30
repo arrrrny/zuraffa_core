@@ -149,10 +149,16 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   /// is kept. The descriptor cannot answer nullability, so the caller declares
   /// it (issue #372). A name that is not a field of the descriptor is refused
   /// with an [ArgumentError]: a typo would otherwise silently weaken the proof.
+  ///
+  /// [wireNames] optionally remaps a field name to the wire key it is stored
+  /// under, so the derived probes mutate the actual wire key instead of
+  /// assuming `field.name` (issue #669). A `null` (the default) means the wire
+  /// key equals the field name.
   ZfaBoundaryFuzzRunner({
     required this._descriptor,
     required List<Map<String, Object?>> corpus,
     Set<String> nullableFields = const <String>{},
+    this.wireNames,
   }) : _corpus = List<Map<String, Object?>>.of(corpus),
        _nullableFields = <String>{...nullableFields} {
     if (_corpus.isEmpty) {
@@ -175,6 +181,8 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   final ZorphyEntityDescriptor<T> _descriptor;
   final List<Map<String, Object?>> _corpus;
   final Set<String> _nullableFields;
+  /// Field name → wire key remap (issue #669); `null` when unset.
+  final Map<String, String>? wireNames;
 
   /// Runs every derived case over every usable corpus entry.
   ZfaFuzzReport run() {

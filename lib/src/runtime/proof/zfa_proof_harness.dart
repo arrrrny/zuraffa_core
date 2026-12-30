@@ -38,6 +38,19 @@ abstract interface class ZfaSeededMutant {
   Map<String, Object?> observe(ZfaMutantVariant variant);
 }
 
+/// A mutant that pins a baseline invariant its ORIGINAL run must satisfy for a
+/// kill to count (issue #669).
+///
+/// Kept as a separate capability rather than a member of [ZfaSeededMutant] so
+/// the many existing mutants that `implements` the base need not implement it.
+/// The harness kills such a mutant only when the original holds [baseline] AND
+/// differs from the mutant run; without a baseline, a dual-red or wrong-direction
+/// pair could score a kill that does not demonstrate the seeded defect.
+abstract interface class ZfaBaselineMutant implements ZfaSeededMutant {
+  /// Invariant the original payload must satisfy for a kill to count.
+  bool Function(Map<String, Object?> original) get baseline;
+}
+
 /// One mutant's verdict in a harness run (ZFC-016).
 ///
 /// A Zorphy value archetype — three fields and nothing else, so equality, the

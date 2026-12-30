@@ -38,13 +38,16 @@ final class ZfaDifferentialBehavior {
   ///
   /// [expectWorldRed] declares that the world binding is *supposed* to land an
   /// honest red — a failure-storm behavior. Such a behavior is storm-proof only
-  /// when the world red actually fires and the real lane is green; a declared
-  /// storm that never fires is reported as unrehearsed, never silently passed.
+  /// when the world red actually fires and the real lane is green and the
+  /// thrown error satisfies [expectWorldError]; a declared storm that never
+  /// fires, or throws something other than the declared error, is drift (issue
+  /// #669).
   const ZfaDifferentialBehavior({
     required this.name,
     required this.world,
     required this.real,
     this.expectWorldRed = false,
+    this.expectWorldError,
   });
 
   /// The behavior's causal name.
@@ -58,6 +61,11 @@ final class ZfaDifferentialBehavior {
 
   /// Whether the world lane is declared to land an honest red.
   final bool expectWorldRed;
+
+  /// Optional predicate the world lane's thrown error must satisfy for a
+  /// declared storm to count as storm-proof. When absent, a declared storm is
+  /// under-specified and classified drift, never storm-proof (issue #669).
+  final bool Function(Object? worldError)? expectWorldError;
 }
 
 /// One behavior's differential comparison row (ZFC-016).
