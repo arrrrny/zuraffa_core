@@ -404,6 +404,23 @@ void main() {
         expect(policy.backoff(5), const Duration(seconds: 1));
         expect(policy.maxAttempts, 3);
       });
+
+      test('a non-positive attempt and a zero initial delay wait nothing', () {
+        final policy = ZfaTaskRetryPolicy.exponential(
+          initialDelay: const Duration(seconds: 1),
+          factor: 2.0,
+        );
+        expect(policy.backoff(0), Duration.zero);
+        expect(policy.backoff(-3), Duration.zero);
+        // A zero initial delay is zero waits even for an attempt whose
+        // factor^exponent would overflow: the zero base short-circuits before
+        // the power, so no NaN ever reaches the schedule.
+        final zero = ZfaTaskRetryPolicy.exponential(
+          initialDelay: Duration.zero,
+          factor: 2.0,
+        );
+        expect(zero.backoff(1 << 40), Duration.zero);
+      });
     });
   });
 }
