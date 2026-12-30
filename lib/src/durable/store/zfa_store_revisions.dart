@@ -99,6 +99,23 @@ final class _StoreRevisions {
   /// ONE change, so it owns the single bump.
   ZfaSignal<int> get revisionSignal => _revision;
 
+  /// Number of live per-key revision signals held by this store.
+  ///
+  /// Test seam for zuraffa_core#636: a key whose entry is pruned on delete
+  /// must drop this count; a key with a live watcher must not.
+  int get keyRevisionCount => _keyRevisions.length;
+
+  /// Number of live per-(bucket, index) revision signals held by this store.
+  ///
+  /// Test seam for zuraffa_core#636 (the `pruneIdleScopes` sweep).
+  int get indexRevisionCount => _indexRevisions.length;
+
+  /// Number of live per-(bucket, index, tuple) revision signals held by this
+  /// store.
+  ///
+  /// Test seam for zuraffa_core#636 (the `pruneIdleScopes` sweep).
+  int get tupleRevisionCount => _tupleRevisions.length;
+
   /// Registers [listener] to run after every mutation that bumps [revision],
   /// returning a function that removes it again.
   ///

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:meta/meta.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../runtime/context/zfa_clock.dart';
@@ -153,6 +154,21 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// exposed so a host can key derived caches off it or assert a mutation
   /// happened without diffing the whole store.
   int get revision => _revisions.revision;
+
+  /// Number of live per-key revision signals (zuraffa_core#636 test seam).
+  ///
+  /// A deleted idle key must drop this to zero; a key with a live watcher must
+  /// not. The pruning logic itself lives in `_StoreRevisions`.
+  @visibleForTesting
+  int get keyRevisionCount => _revisions.keyRevisionCount;
+
+  /// Number of live per-index revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get indexRevisionCount => _revisions.indexRevisionCount;
+
+  /// Number of live per-tuple revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get tupleRevisionCount => _revisions.tupleRevisionCount;
 
   /// Registers [listener] to run after every mutation that bumps [revision],
   /// returning a function that removes it again.
