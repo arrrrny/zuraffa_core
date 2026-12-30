@@ -3,6 +3,8 @@ import 'dart:collection';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import 'context/cancellation_token.dart';
+
 import 'failure/app_failure.dart';
 import 'failure/result.dart';
 
@@ -58,9 +60,15 @@ final class ZfaPool {
   bool _closed = false;
   Completer<void>? _closeCompleter;
 
-  ZfaPool(int maxAllocated) : _maxAllocated = maxAllocated {
+  ZfaPool(int maxAllocated, {int? maxQueued}) : _maxAllocated = maxAllocated {
     if (maxAllocated < 1) {
       throw ArgumentError.value(maxAllocated, 'maxAllocated', 'must be >= 1');
+    }
+    // STUB (scaffold for the #650 red commit): a negative queue bound is
+    // rejected, but the bound itself is not enforced yet — the red tests
+    // exercise exactly that missing saturation behavior.
+    if (maxQueued != null && maxQueued < 0) {
+      throw ArgumentError.value(maxQueued, 'maxQueued', 'must be >= 0');
     }
   }
 
@@ -83,8 +91,12 @@ final class ZfaPool {
   /// [callback]; a callback that throws answers `Err` with the normalized
   /// failure, and the slot is released either way.
   Future<Result<T, AppFailure>> withResource<T>(
-    FutureOr<T> Function() callback,
-  ) async {
+    FutureOr<T> Function() callback, {
+    CancellationToken? cancellationToken,
+  }) async {
+    // STUB (scaffold for the #650 red commit): the token is accepted but not
+    // wired — waiter cancellation is implemented in the following commit,
+    // which is exactly what the red tests exercise.
     if (!await _acquire()) {
       return Err<T, AppFailure>(_closedFailure);
     }
@@ -102,10 +114,14 @@ final class ZfaPool {
   /// runs to completion, so a later callback's failure never short-circuits an
   /// earlier one.
   Future<Result<List<T>, AppFailure>> withResources<T>(
-    Iterable<FutureOr<T> Function()> callbacks,
-  ) async {
+    Iterable<FutureOr<T> Function()> callbacks, {
+    CancellationToken? cancellationToken,
+  }) async {
     final futures = callbacks
-        .map((FutureOr<T> Function() callback) => withResource<T>(callback))
+        .map(
+          (FutureOr<T> Function() callback) =>
+              withResource<T>(callback, cancellationToken: cancellationToken),
+        )
         .toList(growable: false);
     final values = <T>[];
     for (final result in await Future.wait<Result<T, AppFailure>>(futures)) {
