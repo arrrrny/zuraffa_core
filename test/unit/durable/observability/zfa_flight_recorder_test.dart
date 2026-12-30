@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -560,6 +561,96 @@ void main() {
       expect(bundle.failure, isNull);
       expect(bundle.bootId, isNull);
       expect(bundle.records, isEmpty);
+    });
+
+    test(
+      'computes each record byte size once and never re-encodes on eviction',
+      () {
+        // AC1: eviction subtracts a stored size; the old implementation re-encoded
+        // every evicted record with _sizeOf inside _trim(). No behavioural
+        // difference exposes that, so the property is structural.
+        final source = File(
+          'lib/src/durable/observability/zfa_flight_recorder.dart',
+        ).readAsStringSync();
+
+        final trimStart = source.indexOf('void _trim()');
+        expect(trimStart, greaterThan(-1));
+        final trimEnd = source.indexOf('void _markArchiveDirty()', trimStart);
+        expect(trimEnd, greaterThan(trimStart));
+        final trimBody = source.substring(trimStart, trimEnd);
+        expect(
+          trimBody.split('_sizeOf(').length - 1,
+          0,
+          reason:
+              '_trim() must not re-encode evicted records; '
+              'it should subtract a stored size',
+        );
+
+        // The append path computes exactly one size per record.
+        final appendStart = source.indexOf('ZfaFlightRecord _append(');
+        expect(appendStart, greaterThan(-1));
+        final appendEnd = source.indexOf('void _trim()', appendStart);
+        final appendBody = source.substring(appendStart, appendEnd);
+        expect(appendBody.split('_sizeOf(').length - 1, 1);
+      },
+    );
+
+    test('keeps byte accounting exact across mixed-size multibyte evictions', () {
+      final clock = ZfaVirtualClock(9);
+      // Entry-cap eviction with payloads of varying multi-byte sizes: the ring
+      // total must equal the sum of the surviving records' canonical UTF-8
+      // sizes, proving the stored sizes are subtracted correctly.
+      final byEntries = _recorder(clock: clock, maxEntries: 5);
+      for (var index = 0; index < 60; index++) {
+        byEntries.recordBootMilestone(
+          'm$index',
+          data: <String, Object?>{
+            'note': 'ü' * (1 + index % 7), // 2 UTF-8 bytes per 'ü'
+            'pad': 'x' * (index % 11),
+          },
+        );
+      }
+      var expectedEntries = 0;
+      for (final record in byEntries.records) {
+        expectedEntries += utf8
+            .encode(zfaCanonicalJson(record.toWire()))
+            .length;
+      }
+      expect(byEntries.byteSize, expectedEntries);
+      expect(byEntries.entryCount, 5);
+      expect(byEntries.droppedRecords, 55);
+      expect(byEntries.records.last.name, 'm59');
+
+      // Byte-cap eviction with mixed sizes: a cap just above one small record
+      // forces byte-driven evictions while sizes keep varying.
+      final probe = _recorder(clock: clock);
+      probe.recordBootMilestone(
+        'probe',
+        data: <String, Object?>{'note': 'ü' * 3},
+      );
+      final oneByte = probe.byteSize;
+      final byBytes = _recorder(
+        clock: clock,
+        maxEntries: 1000,
+        maxBytes: oneByte + 50,
+      );
+      for (var index = 0; index < 40; index++) {
+        byBytes.recordBootMilestone(
+          'b$index',
+          data: <String, Object?>{
+            'note': 'ü' * (1 + index % 5),
+            'pad': 'y' * (index % 9),
+          },
+        );
+      }
+      var expectedBytes = 0;
+      for (final record in byBytes.records) {
+        expectedBytes += utf8.encode(zfaCanonicalJson(record.toWire())).length;
+      }
+      expect(byBytes.byteSize, expectedBytes);
+      expect(byBytes.entryCount, lessThan(40));
+      expect(byBytes.droppedRecords, greaterThan(0));
+      expect(byBytes.records.last.name, 'b39');
     });
   });
 }
