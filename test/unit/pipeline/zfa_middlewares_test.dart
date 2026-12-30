@@ -428,6 +428,39 @@ void main() {
       },
     );
 
+    test(
+      'a RateLimitFailure retryAfter still overrides the backoff (parity)',
+      () async {
+        final clock = ZfaVirtualClock(1);
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            RetryMiddleware<String, String>(
+              maxAttempts: 2,
+              backoff: (_) => const Duration(seconds: 100),
+              clock: clock,
+            ),
+          ],
+        );
+
+        await pipeline.run(
+          'a',
+          ZfaContext.root(clock: clock),
+          handler: (_, _) async => Result<String, AppFailure>.err(
+            RateLimitFailure(
+              message: 'slow',
+              retryAfter: const Duration(seconds: 7),
+            ),
+          ),
+        );
+
+        expect(
+          clock.elapsed,
+          const Duration(seconds: 7),
+          reason: 'the rate-limit retryAfter still wins over the 100s backoff',
+        );
+      },
+    );
+
     test('jitter spreads by (input, attempt): distinct inputs differ, the same input repeats identically', () async {
       Future<Duration> runJittered(String input) async {
         final clock = ZfaVirtualClock(1);
