@@ -304,6 +304,27 @@ void main() {
       expect(report.leakedCases, 0, reason: 'a throwing boundary did not accept the malformed value');
       expect(report.passed, isTrue);
     });
+
+    test('wireNames remaps probes to the wire key, not the field name', () {
+      // The fixture's field is named `id` but its wire key is `itemId`; without
+      // the remap the runner would probe the wrong key. With wireNames the
+      // missing-case must target/remove `itemId` and the run must pass.
+      final report = ZfaBoundaryFuzzRunner<Renamed>(
+        descriptor: RenamedDescriptor.instance,
+        corpus: <Map<String, Object?>>[
+          <String, Object?>{'itemId': 'r1'},
+        ],
+        wireNames: const <String, String>{'id': 'itemId'},
+      ).run();
+      expect(report.rejected, isEmpty);
+      final missing = report.rows.singleWhere(
+        (row) => row.probe.pointer == '/itemId' && row.probe.category == 'missing',
+      );
+      expect(missing.refused, isTrue);
+      expect(missing.probe.wire.containsKey('itemId'), isFalse);
+      expect(report.leakedCases, 0);
+      expect(report.passed, isTrue);
+    });
   });
 }
 
@@ -954,7 +975,7 @@ final class BagDescriptor
         (label == null || label is String) &&
         (meta == null || meta is Map<String, Object?>);
     if (ok) {
-      return BoundaryOk<Bag>(Bag(id: id as String, label: label as String?, meta: meta as Map<String, Object?>?));
+      return BoundaryOk<Bag>(Bag(id: id, label: label as String?, meta: meta as Map<String, Object?>?));
     }
     return BoundaryErr<Bag>(
       targetType: 'Bag',
@@ -1307,6 +1328,137 @@ final class _BoomPatch implements ZorphyPatch<Boom> {
 
   @override
   ZorphyPatch<Boom> invert(Boom before) => const _BoomPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+}
+
+/// A fixture whose field is named `id` but whose wire key is `itemId` — the
+/// wireNames remap fixture (issue #669).
+final class Renamed with ZorphyPolymorphicDoubles implements ZorphyEntityBase<String> {
+  const Renamed({required this.id});
+
+  final String id;
+
+  Renamed copyWith({String? id}) => Renamed(id: id ?? this.id);
+
+  @override
+  bool operator ==(Object other) => other is Renamed && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() => 'Renamed($id)';
+}
+
+/// The reflection-free descriptor double for [Renamed]: Field.name is `id` but
+/// the wire key is `itemId`.
+final class RenamedDescriptor
+    with SingleKeyDescriptorDoubles<Renamed>
+    implements ZorphyEntityDescriptor<Renamed> {
+  const RenamedDescriptor();
+
+  static const RenamedDescriptor instance = RenamedDescriptor();
+
+  static final Field<Renamed, Object?> _id = Field<Renamed, Object?>(
+    'id',
+    (entity) => entity.id,
+    (entity, value) => entity.copyWith(id: value as String),
+  );
+
+  @override
+  String get typeName => 'Renamed';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => null;
+
+  @override
+  Field<Renamed, Object?> get principalKeyField => _id;
+
+  @override
+  List<Field<Renamed, Object?>> get fields => <Field<Renamed, Object?>>[_id];
+
+  @override
+  ZorphyPatch<Renamed> diff(Renamed previous, Renamed next) => _RenamedPatch(
+        <String, Object?>{'itemId': next.id},
+      );
+
+  @override
+  Renamed applyPatch(Renamed entity, ZorphyPatch<Renamed> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Renamed entity) => <String, Object?>{'itemId': entity.id};
+
+  @override
+  ZorphyBoundaryResult<Renamed> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    final itemId = raw['itemId'];
+    if (itemId is String) {
+      return BoundaryOk<Renamed>(Renamed(id: itemId));
+    }
+    return BoundaryErr<Renamed>(
+      targetType: 'Renamed',
+      violations: const <FieldViolation>[],
+    );
+  }
+
+  @override
+  Object principalKeyOf(Renamed entity) => entity.id;
+
+  @override
+  Field<Renamed, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.replaceFirst('/', '');
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+
+  @override
+  Set<String> conflictingPaths(ZorphyPatch<Renamed> a, ZorphyPatch<Renamed> b) =>
+      a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Renamed> composePatches(
+    ZorphyPatch<Renamed> base,
+    ZorphyPatch<Renamed> next,
+  ) => base.compose(next);
+}
+
+/// A minimal patch over [Renamed].
+final class _RenamedPatch implements ZorphyPatch<Renamed> {
+  const _RenamedPatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths =>
+      <String>{for (final key in changes.keys) '/$key'};
+
+  @override
+  Renamed apply(Renamed target) =>
+      Renamed(id: changes['itemId'] as String? ?? target.id);
+
+  @override
+  ZorphyPatch<Renamed> compose(covariant ZorphyPatch<Renamed> next) => next;
+
+  @override
+  ZorphyPatch<Renamed> invert(Renamed before) =>
+      const _RenamedPatch(<String, Object?>{});
 
   @override
   Map<String, Object?> toWire() => changes;

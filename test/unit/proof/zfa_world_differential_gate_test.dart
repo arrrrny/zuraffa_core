@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/testing.dart';
-import 'package:zuraffa_core/runtime.dart'
-    show AppFailure, NetworkFailure, Result;
+import 'package:zuraffa_core/runtime.dart' show NetworkFailure, Result;
 
 void main() {
   group('ZfaWorldDifferentialGate', () {
@@ -12,11 +13,13 @@ void main() {
       required Object? Function() world,
       required Object? Function() real,
       bool expectWorldRed = false,
+      bool Function(Object? worldError)? expectWorldError,
     }) => ZfaDifferentialBehavior(
       name: name,
       world: world,
       real: real,
       expectWorldRed: expectWorldRed,
+      expectWorldError: expectWorldError,
     );
 
     test('green in both lanes with equal payloads is parity', () {
@@ -180,6 +183,22 @@ void main() {
           world: () => throw StateError('injected storm'),
           real: () => 'ok',
           expectWorldRed: true,
+        ),
+      ]);
+      expect(report.rows.single.outcome, ZfaDiffClass.drift);
+      expect(report.verdict, ZfaDiffVerdict.drift);
+    });
+
+    test('a world throw that is not the declared storm error is drift, not storm-proof', () {
+      // A declared storm must name its error; a throw that does not satisfy
+      // expectWorldError is an undeclared bug, not the rehearsed storm.
+      final report = gate.run(<ZfaDifferentialBehavior>[
+        behavior(
+          name: 'wrong-error',
+          world: () => throw StateError('not the storm'),
+          real: () => 'ok',
+          expectWorldRed: true,
+          expectWorldError: (e) => e is TimeoutException,
         ),
       ]);
       expect(report.rows.single.outcome, ZfaDiffClass.drift);
