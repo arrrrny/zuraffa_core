@@ -24,37 +24,12 @@ Future<bool> _forceGc() async {
   return probe.target == null;
 }
 
-/// Detects signal-graph leaks: it holds only [WeakReference]s to the reactive
-/// nodes an owner created, drops every strong reference, and asserts the VM
-/// reclaims all of them once the owner is collected.
-class SignalLeakDetector {
-  SignalLeakDetector();
-
-  final List<WeakReference<Object>> _watched = <WeakReference<Object>>[];
-
-  void watch(Object node) => _watched.add(WeakReference<Object>(node));
-
-  Future<void> expectAllCollected() async {
-    if (!await _forceGc()) {
-      markTestSkipped(
-        'GC did not run within the retry budget — inconclusive, not a leak',
-      );
-      return;
-    }
-    for (var i = 0; i < _watched.length; i++) {
-      expect(
-        _watched[i].target,
-        isNull,
-        reason: 'reactive node #$i was retained after its owner was collected',
-      );
-    }
-  }
-}
-
 /// Builds a signal/computed/effect island owned by a fresh owner, registers weak
-/// references to every node with [detector], and returns — so no strong
-/// reference to the owner or the nodes survives this call.
-void _buildSignalAndComputed(SignalLeakDetector detector) {
+/// references to every node with the PRODUCTION [ZfaSignalLeakDetector], and
+/// returns — so no strong reference to the owner or the nodes survives this
+/// call. The local detector this file used to carry is gone: the production
+/// detector is the single implementation under test (issue #696).
+void _buildSignalAndComputed(ZfaSignalLeakDetector detector) {
   final Object owner = Object();
   final signal = ZfaSignal<int>(owner, 1);
   final computed = ZfaComputed<int>(owner, () => signal.value * 2);
@@ -67,7 +42,7 @@ void _buildSignalAndComputed(SignalLeakDetector detector) {
 }
 
 /// Builds a two-signal island with a computed and an effect over them.
-void _buildWholeIsland(SignalLeakDetector detector) {
+void _buildWholeIsland(ZfaSignalLeakDetector detector) {
   final Object owner = Object();
   final a = ZfaSignal<int>(owner, 0);
   final b = ZfaSignal<int>(owner, 0);
@@ -82,11 +57,25 @@ void _buildWholeIsland(SignalLeakDetector detector) {
 }
 
 void main() {
-  group('SignalLeakDetector', () {
+  group('ZfaSignalLeakDetector (production)', () {
     test('zero retained references after the owner is collected', () async {
-      final detector = SignalLeakDetector();
+      final detector = ZfaSignalLeakDetector();
       _buildSignalAndComputed(detector);
-      await detector.expectAllCollected();
+      var collected = false;
+      final report = await detector.verify(() async {
+        collected = await _forceGc();
+      });
+      // A GC hiccup is inconclusive, not a leak: check it before asserting, or
+      // the retained assertion would turn the skip into a red test.
+      if (!collected) {
+        markTestSkipped(
+          'GC did not run within the retry budget — inconclusive, not a leak',
+        );
+        return;
+      }
+      expect(report.watchedCount, 2);
+      expect(report.retained, isEmpty);
+      expect(report.passed, isTrue);
     });
 
     test('a node kept alive by the caller reports a dead owner', () async {
@@ -106,9 +95,21 @@ void main() {
     });
 
     test('a collected owner releases its whole reactive island', () async {
-      final detector = SignalLeakDetector();
+      final detector = ZfaSignalLeakDetector();
       _buildWholeIsland(detector);
-      await detector.expectAllCollected();
+      var collected = false;
+      final report = await detector.verify(() async {
+        collected = await _forceGc();
+      });
+      if (!collected) {
+        markTestSkipped(
+          'GC did not run within the retry budget — inconclusive, not a leak',
+        );
+        return;
+      }
+      expect(report.watchedCount, 4);
+      expect(report.retained, isEmpty);
+      expect(report.passed, isTrue);
     });
   });
 }

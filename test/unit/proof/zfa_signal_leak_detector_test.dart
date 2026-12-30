@@ -61,18 +61,29 @@ void main() {
       final report = await detector.verify(() async {
         collected = await _forceGc();
       });
+      // A GC hiccup is inconclusive, not a leak: check it before asserting, or
+      // the retained assertions would turn the skip into a red test.
+      if (!collected) {
+        markTestSkipped('GC did not run — inconclusive, not a leak');
+        return;
+      }
       expect(detector.watchedCount, 3);
       expect(report.watchedCount, 3);
       expect(report.retained, isEmpty);
       expect(report.retainedCount, 0);
       expect(report.passed, isTrue);
       expect(report.certified, isTrue);
-      // The verdict is what the detector claims; a GC hiccup is reported as a
-      // skip rather than a hard red it did not prove (see the existing
-      // test/unit/signals/signal_leak_detector_test.dart for the pattern).
-      if (!collected) {
-        markTestSkipped('GC did not run — inconclusive, not a leak');
-      }
+    });
+
+    test('watching the same node twice counts it once', () async {
+      final detector = ZfaSignalLeakDetector();
+      final pinned = _Pinned();
+      detector.watch(pinned);
+      detector.watch(pinned); // a duplicate watch must not double-count
+      expect(detector.watchedCount, 1);
+      final report = await detector.verify(() async {});
+      expect(report.watchedCount, 1);
+      expect(report.retained, <int>[0]); // the caller still holds `pinned`
     });
 
     test('a node the caller still holds is reported retained', () async {
