@@ -134,4 +134,45 @@ void main() {
       expect(doc.value, const Product(id: 'p1', name: 'C', price: 4));
     });
   });
+
+  group('principal-key immutability on update', () {
+    test('update with an entity keyed elsewhere throws store.patch.key and '
+        'writes nothing', () {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      final doc = store.document<Product>(ProductDescriptor.instance, 'p1');
+
+      expect(
+        () => doc.update(const Product(id: 'p2', name: 'B', price: 2)),
+        throwsA(
+          isA<BoundaryViolationFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'store.patch.key',
+          ),
+        ),
+      );
+
+      // The document still reads p1 and no p2 row was created: the old
+      // behaviour upserted the foreign entity under its own key, leaving a
+      // second entity behind.
+      expect(doc.value, const Product(id: 'p1', name: 'A', price: 1));
+      expect(store.read<Product>(ProductDescriptor.instance, 'p2'), isNull);
+    });
+
+    test('update with the same key still replaces the entity (negative '
+        'control)', () {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      final doc = store.document<Product>(ProductDescriptor.instance, 'p1');
+
+      doc.update(const Product(id: 'p1', name: 'C', price: 3));
+
+      expect(doc.value, const Product(id: 'p1', name: 'C', price: 3));
+    });
+  });
 }

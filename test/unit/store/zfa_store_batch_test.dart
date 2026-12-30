@@ -590,6 +590,54 @@ void main() {
       expect(store.revision, revision);
     });
   });
+
+  group('principal-key immutability on patch', () {
+    test('a batch patch that moves the principal key is rejected and applies '
+        'nothing', () {
+      final store = newStore();
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+
+      final result = store.batchResult((batch) {
+        batch.patch<Product>(
+          ProductDescriptor.instance,
+          'p1',
+          const ProductPatch(<String, Object?>{'id': 'p2'}),
+        );
+      });
+
+      expect(result.isErr, isTrue);
+      final failure = result.errorOrNull! as BoundaryViolationFailure;
+      // The batch contract keeps its own code and nests the violation, as the
+      // upsert path does (/operations/<index>/<key field>).
+      expect(failure.code, 'store.batch.invalid');
+      expect(failure.violations.single.path, '/operations/0/id');
+      expect(failure.violations.single.code, 'store.patch.key');
+      // Atomic: the rejected batch applied nothing — p1 intact, no p2 row.
+      expect(store.read<Product>(ProductDescriptor.instance, 'p1'),
+          product('p1'));
+      expect(store.read<Product>(ProductDescriptor.instance, 'p2'), isNull);
+    });
+
+    test('a batch patch that keeps the principal key still commits (negative '
+        'control)', () {
+      final store = newStore();
+      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+
+      final mutation = store.batchResult((batch) {
+        batch.patch<Product>(
+          ProductDescriptor.instance,
+          'p1',
+          const ProductPatch(<String, Object?>{'name': 'B'}),
+        );
+      });
+
+      expect(mutation.isOk, isTrue);
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        const Product(id: 'p1', name: 'B', price: 1),
+      );
+    });
+  });
 }
 
 /// A patch over [Product] that succeeds while the batch stages and validates
