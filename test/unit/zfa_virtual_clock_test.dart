@@ -194,38 +194,41 @@ void main() {
         expect(
           stopwatch.elapsedMilliseconds,
           lessThan(2000),
-          reason: 'a linear per-fire scan would need O(T^2) work: '
+          reason:
+              'a linear per-fire scan would need O(T^2) work: '
               'T=$count measured ~8s on the unfixed code, the heap must not',
         );
       },
       timeout: Timeout(Duration(seconds: 30)),
     );
 
-    test('a cancelled timer is skipped lazily when it surfaces in the heap', () {
-      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
-      final order = <String>[];
-      clock.createTimer(
-        const Duration(milliseconds: 5),
-        () => order.add('early'),
-      );
-      final middle = clock.createTimer(
-        const Duration(milliseconds: 10),
-        () => order.add('middle'),
-      );
-      clock.createTimer(
-        const Duration(milliseconds: 15),
-        () => order.add('late'),
-      );
+    test(
+      'a cancelled timer is skipped lazily when it surfaces in the heap',
+      () {
+        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+        final order = <String>[];
+        clock.createTimer(
+          const Duration(milliseconds: 5),
+          () => order.add('early'),
+        );
+        final middle = clock.createTimer(
+          const Duration(milliseconds: 10),
+          () => order.add('middle'),
+        );
+        clock.createTimer(
+          const Duration(milliseconds: 15),
+          () => order.add('late'),
+        );
 
-      middle.cancel();
-      clock.advance(const Duration(milliseconds: 20));
+        middle.cancel();
+        clock.advance(const Duration(milliseconds: 20));
 
-      expect(
-        order,
-        <String>['early', 'late'],
-        reason: 'the cancelled timer must never fire, in any heap position',
-      );
-    });
+        expect(order, <String>[
+          'early',
+          'late',
+        ], reason: 'the cancelled timer must never fire, in any heap position');
+      },
+    );
 
     test('cancelling a pending timer from a callback stops it', () {
       final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
@@ -234,34 +237,28 @@ void main() {
         const Duration(milliseconds: 10),
         () => victimFired = true,
       );
-      clock.createTimer(
-        const Duration(milliseconds: 5),
-        () => victim.cancel(),
-      );
+      clock.createTimer(const Duration(milliseconds: 5), () => victim.cancel());
 
       clock.advance(const Duration(milliseconds: 20));
 
       expect(victimFired, isFalse);
     });
 
-    test(
-      'a callback that advances the clock fires newly due timers before returning',
-      () {
-        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
-        final order = <String>[];
-        clock.createTimer(const Duration(milliseconds: 10), () {
-          order.add('outer');
-          clock.advance(const Duration(milliseconds: 20));
-        });
-        clock.createTimer(
-          const Duration(milliseconds: 20),
-          () => order.add('inner'),
-        );
+    test('a callback that advances the clock fires newly due timers before returning', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      final order = <String>[];
+      clock.createTimer(const Duration(milliseconds: 10), () {
+        order.add('outer');
+        clock.advance(const Duration(milliseconds: 20));
+      });
+      clock.createTimer(
+        const Duration(milliseconds: 20),
+        () => order.add('inner'),
+      );
 
-        clock.advance(const Duration(milliseconds: 10));
+      clock.advance(const Duration(milliseconds: 10));
 
-        expect(order, <String>['outer', 'inner']);
-      },
-    );
+      expect(order, <String>['outer', 'inner']);
+    });
   });
 }
