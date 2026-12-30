@@ -214,7 +214,7 @@ Three owner-keyed primitives form a small synchronous reactive graph:
 Every node is keyed to an owner object through a global weak-keyed `Expando`
 plus a `WeakReference` back to the owner. The owner is the single GC root of its
 reactive island: when it is collected the whole island becomes unreachable, and
-`SignalLeakDetector` asserts exactly that.
+`ZfaSignalLeakDetector` asserts exactly that.
 
 ```dart
 import 'package:zuraffa_core/zuraffa_core.dart';

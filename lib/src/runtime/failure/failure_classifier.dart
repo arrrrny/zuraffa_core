@@ -141,9 +141,10 @@ final class ZfaTransportFailureClassifier<F extends Object>
 /// recognize it (zuraffa_core#291, zuraffa_core#292).
 ///
 /// A classifier is host/boundary configuration: [AppFailure.from] consults an
-/// ordered list of them, and the first non-null answer wins before the built-in
-/// classification runs. It is deliberately NOT carried on `ZfaContext` — a
-/// context is per-request value state, while how a host decodes its
+/// optional single classifier, and a non-null answer wins over the built-in
+/// classification; an ordered list of classifiers is composed by
+/// [ZfaChainedFailureClassifier]. It is deliberately NOT carried on `ZfaContext`
+/// — a context is per-request value state, while how a host decodes its
 /// dependencies' errors is a composition-root decision.
 ///
 /// A classifier must answer a TYPED failure or nothing: it never returns a raw
