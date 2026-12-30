@@ -286,12 +286,17 @@ void main() {
       () async {
         final segment = InMemoryJournalSegment();
         final storage = JsonlJournalStorage(segment);
-        final first = _record(1);
-        final second = _record(2, digest: 'e');
-        final third = _record(3, digest: 'f');
+        final first = _record(1, status: ZfaWalStatus.committed);
+        final second = _record(2, digest: 'e', status: ZfaWalStatus.committed);
+        final third = _record(3, digest: 'f', status: ZfaWalStatus.committed);
         await storage.append(first);
         await storage.append(second);
         await storage.append(third);
+        // The records compaction drops are committed; a pending one is retained
+        // by design (#626), so the dropped set must be committed.
+        await storage.markCommitted(first.recordId);
+        await storage.markCommitted(second.recordId);
+        await storage.markCommitted(third.recordId);
         await storage.compactThrough(2);
         expect(await storage.readAll(), <ZfaWalRecord>[third]);
         expect(await storage.maxSequence(), 3);
@@ -894,6 +899,77 @@ void main() {
         reason: 'a sequence is never reused',
       );
     });
+  });
+
+  group('pending retention across compaction (#626)', () {
+    test(
+      'compactThrough(3) retains a pending record below the high-water mark '
+      'and drops committed records, across reopen',
+      () async {
+        final segment = InMemoryJournalSegment();
+        final storage = JsonlJournalStorage(segment);
+        final committed1 = _record(1, digest: 'c1', status: ZfaWalStatus.committed);
+        final pending2 = _record(2, digest: 'p2'); // pending by default
+        final committed3 = _record(3, digest: 'c3', status: ZfaWalStatus.committed);
+        await storage.append(committed1);
+        await storage.append(pending2);
+        await storage.append(committed3);
+        expect(await storage.readUncommitted(), <ZfaWalRecord>[pending2]);
+
+        await storage.compactThrough(3);
+
+        // Committed records at or below 3 are gone; the pending record is
+        // retained even though its sequence sits below the high-water mark.
+        expect(await storage.readAll(), <ZfaWalRecord>[pending2]);
+        expect(await storage.readUncommitted(), <ZfaWalRecord>[pending2]);
+        expect(
+          await storage.maxSequence(),
+          greaterThanOrEqualTo(3),
+          reason: 'a compacted sequence is never reused',
+        );
+
+        // A reopened handle over the same segment still sees the pending record.
+        final reopened = JsonlJournalStorage(segment);
+        expect(await reopened.readAll(), <ZfaWalRecord>[pending2]);
+        expect(await reopened.readUncommitted(), <ZfaWalRecord>[pending2]);
+      },
+    );
+
+    test(
+      'a retained pending record can be committed and then compacted away',
+      () async {
+        final segment = InMemoryJournalSegment();
+        final storage = JsonlJournalStorage(segment);
+        final committed1 = _record(1, digest: 'c1', status: ZfaWalStatus.committed);
+        final pending2 = _record(2, digest: 'p2');
+        final committed3 = _record(3, digest: 'c3', status: ZfaWalStatus.committed);
+        await storage.append(committed1);
+        await storage.append(pending2);
+        await storage.append(committed3);
+        await storage.compactThrough(3);
+        expect((await storage.readAll()).single.recordId, pending2.recordId);
+
+        // The retained pending id is still known: it can be committed.
+        await storage.markCommitted(pending2.recordId);
+        expect((await storage.readAll()).single.status, ZfaWalStatus.committed);
+        expect(await storage.readUncommitted(), isEmpty);
+
+        // It survives a reopen as committed...
+        final reopened = JsonlJournalStorage(segment);
+        expect(await reopened.readAll(), <ZfaWalRecord>[
+          pending2.copyWith(status: ZfaWalStatus.committed),
+        ]);
+
+        // ...and is then compacted away on a subsequent compaction.
+        await storage.compactThrough(3);
+        expect(await storage.readAll(), isEmpty);
+        expect(
+          await storage.maxSequence(),
+          greaterThanOrEqualTo(3),
+          reason: 'the high-water mark survives the second compaction',
+        );
+      },
+    );
   });
 }
 
