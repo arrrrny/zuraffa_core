@@ -254,5 +254,75 @@ void main() {
         ),
       );
     });
+
+    test('assertRedacted honours a caller-supplied redactedFields', () {
+      // A field the caller declared redacted but did not redact is a
+      // violation, exactly like a sensitive key.
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{'customSecret': 'x'},
+          redactedFields: <String>{'customSecret'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/customSecret'),
+          ),
+        ),
+      );
+      // An undeclared, non-sensitive key still passes.
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{'amount': 1},
+          redactedFields: <String>{'customSecret'},
+        ),
+        returnsNormally,
+      );
+    });
+
+    test('assertRedacted escapes RFC 6901 pointer tokens in keys', () {
+      // A declared field whose key carries `~`/`/` formats as `/a~1b~0c`.
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{'a/b~c': 'x'},
+          redactedFields: <String>{'a/b~c'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/a~1b~0c'),
+          ),
+        ),
+      );
+      // A sensitive key with `~`/`/` escapes even without redactedFields.
+      expect(
+        () => policy.assertRedacted(<String, Object?>{'x/y~token': 'x'}),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/x~1y~0token'),
+          ),
+        ),
+      );
+      // Nested keys escape too.
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{
+            'nested': <String, Object?>{'a/b~c': 'x'},
+          },
+          redactedFields: <String>{'a/b~c'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/nested/a~1b~0c'),
+          ),
+        ),
+      );
+    });
   });
 }
