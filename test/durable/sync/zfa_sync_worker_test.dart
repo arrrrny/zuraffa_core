@@ -302,6 +302,20 @@ ZorphyPatch<Doc> okPatch(Result<ZorphyPatch<Doc>, AppFailure> outcome) =>
 AppFailure errFailure<T>(Result<T, AppFailure> outcome) =>
     outcome.fold((_) => fail('expected Err'), (f) => f);
 
+// The outbox entry id encodes (entityType, requestId, key) as canonical JSON
+// (issue #677); the key component is the key wire's own canonical JSON. This
+// is the id mined for [keyWire] under [requestId] on [entityType] — the
+// delivered id a flush of that entry must carry.
+String expectedOutboxEntryId({
+  required String entityType,
+  required String requestId,
+  required Map<String, Object?> keyWire,
+}) => zfaPrincipalKeyWireDigest(<String, Object?>{
+  'entityType': entityType,
+  'requestId': requestId,
+  'key': zfaPrincipalKeyWireDigest(keyWire),
+});
+
 void main() {
   group('ZfaSyncDrainPolicy', () {
     test('manual drains only on an explicit tick', () {
@@ -458,7 +472,14 @@ void main() {
       // recorded delivery is the proof that lib's `.flush(` ran — an
       // assertion, not a grep over `lib/`.
       expect(storage.deliveredEntryIds, hasLength(1));
-      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
+      expect(
+        storage.deliveredEntryIds.single,
+        expectedOutboxEntryId(
+          entityType: 'Doc',
+          requestId: 'r1',
+          keyWire: const <String, Object?>{'id': 'd1'},
+        ),
+      );
     });
 
     test('a conflicting drain answers Ok with the conflict and keeps the '
@@ -1133,7 +1154,14 @@ void main() {
       await pumpEventQueue();
 
       expect(await outbox.pendingCount, 0);
-      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
+      expect(
+        storage.deliveredEntryIds.single,
+        expectedOutboxEntryId(
+          entityType: 'Doc',
+          requestId: 'r1',
+          keyWire: const <String, Object?>{'id': 'd1'},
+        ),
+      );
 
       // The subscription dies with the worker, so an outbox that outlives it is
       // no longer drained behind the caller's back.
@@ -1268,7 +1296,14 @@ void main() {
       expect(pushed, <String, Object?>{'title': 'A', 'body': 'remote'});
       // Retiring happens after the push: the queue holds the entry until the
       // transport accepted it.
-      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
+      expect(
+        storage.deliveredEntryIds.single,
+        expectedOutboxEntryId(
+          entityType: 'Doc',
+          requestId: 'r1',
+          keyWire: const <String, Object?>{'id': 'd1'},
+        ),
+      );
       expect(await outbox.pendingCount, 0);
     });
 
@@ -1727,7 +1762,7 @@ void main() {
         const DocPatch(<String, Object?>{'title': 'A'}),
         requestId: 'r1',
       );
-      await storage.saveCursor('base-1');
+      await outbox.saveCursor('base-1');
       final transport = RecordingTransport(
         remote: () async => <String, ZorphyPatch<Doc>>{
           'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1749,7 +1784,7 @@ void main() {
       // ... and the answer is the delta's two keys, not the whole remote state.
       expect(transport.pulls.single.patches, hasLength(2));
       // The new base is committed once the batch it covers was retired.
-      expect(await storage.loadCursor(), 'base-2');
+      expect(await outbox.loadCursor(), 'base-2');
     });
 
     test(
@@ -1763,7 +1798,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('base-1');
+        await outbox.saveCursor('base-1');
         final transport = RecordingTransport(
           remote: () async => <String, ZorphyPatch<Doc>>{
             'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1781,7 +1816,7 @@ void main() {
         expect(crashed.isErr, isTrue);
         expect(transport.idempotencyKeys, hasLength(1));
         expect(await outbox.pendingCount, 1);
-        expect(await storage.loadCursor(), 'base-1');
+        expect(await outbox.loadCursor(), 'base-1');
 
         // The replay pushes the same batch under the SAME key (the server
         // answers its stored result) and only then retires and advances.
@@ -1790,7 +1825,7 @@ void main() {
         expect(transport.idempotencyKeys, hasLength(2));
         expect(transport.idempotencyKeys[1], transport.idempotencyKeys[0]);
         expect(await outbox.pendingCount, 0);
-        expect(await storage.loadCursor(), 'base-2');
+        expect(await outbox.loadCursor(), 'base-2');
       },
     );
 
@@ -1804,7 +1839,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('stale-base');
+        await outbox.saveCursor('stale-base');
         final transport = RecordingTransport(
           remote: () async => <String, ZorphyPatch<Doc>>{
             'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1828,7 +1863,7 @@ void main() {
         expect(result.isOk, isTrue);
         // Exactly one rejected delta, then exactly one full pull.
         expect(transport.requestedCursors, <String?>['stale-base', null]);
-        expect(await storage.loadCursor(), 'fresh-base');
+        expect(await outbox.loadCursor(), 'fresh-base');
         expect(await outbox.pendingCount, 0);
       },
     );
@@ -1841,7 +1876,7 @@ void main() {
         const DocPatch(<String, Object?>{'title': 'A'}),
         requestId: 'r1',
       );
-      await storage.saveCursor('stale-base');
+      await outbox.saveCursor('stale-base');
       final transport = RecordingTransport(
         remoteFailures: <AppFailure>[
           const SyncCursorRejectedFailure.fromTrusted(
@@ -1866,7 +1901,7 @@ void main() {
       expect(transport.requestedCursors, <String?>['stale-base', null]);
       // The stale base stays committed as the batch's key base until the batch
       // retires: a replay after a crash must re-send the same idempotency key.
-      expect(await storage.loadCursor(), 'stale-base');
+      expect(await outbox.loadCursor(), 'stale-base');
       // A non-retryable rejection is not stamped into a backoff.
       final entry = (await storage.readPending()).single;
       expect(entry.attemptCount, 0);
@@ -1942,7 +1977,7 @@ void main() {
         const DocPatch(<String, Object?>{'title': 'A'}),
         requestId: 'r1',
       );
-      await storage.saveCursor('base-1');
+      await outbox.saveCursor('base-1');
       final transport = RecordingTransport(
         remote: () async => <String, ZorphyPatch<Doc>>{
           'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1958,7 +1993,7 @@ void main() {
       final result = await worker.tick();
 
       expect(result.isOk, isTrue);
-      expect(await storage.loadCursor(), isNull);
+      expect(await outbox.loadCursor(), isNull);
     });
 
     test(
@@ -1972,7 +2007,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('base-1');
+        await outbox.saveCursor('base-1');
         final firstTransport = RecordingTransport(
           remote: () async => <String, ZorphyPatch<Doc>>{
             'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1988,7 +2023,7 @@ void main() {
         // The process dies after the push was accepted but before the retire.
         final crashed = await firstWorker.tick();
         expect(crashed.isErr, isTrue);
-        expect(await storage.loadCursor(), 'base-1');
+        expect(await outbox.loadCursor(), 'base-1');
 
         // The replay's delta is rejected, so it does one full pull: the batch
         // is pushed under the SAME key as the crashed attempt, so the server
@@ -2020,7 +2055,7 @@ void main() {
           firstTransport.idempotencyKeys.single,
         );
         expect(await outbox.pendingCount, 0);
-        expect(await storage.loadCursor(), 'base-2');
+        expect(await outbox.loadCursor(), 'base-2');
       },
     );
 
@@ -2034,7 +2069,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('base-1');
+        await outbox.saveCursor('base-1');
         final gate = Completer<void>();
         var remoteCalls = 0;
         final transport = RecordingTransport(
@@ -2072,7 +2107,7 @@ void main() {
         final result = await ticking;
 
         expect(result.isErr, isTrue);
-        expect(await storage.loadCursor(), 'base-1');
+        expect(await outbox.loadCursor(), 'base-1');
         expect(await outbox.pendingCount, 1);
       },
     );

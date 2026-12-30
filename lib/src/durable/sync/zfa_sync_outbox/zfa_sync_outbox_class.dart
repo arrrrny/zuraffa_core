@@ -281,19 +281,44 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     });
   }
 
-  /// The base the next pull advances from, or `null` for a full pull.
+  /// The base the next pull advances from for this outbox's entity type, or
+  /// `null` for a full pull.
   ///
-  /// Delegates to [ZfaOutboxStorage.loadCursor]: the cursor lives beside the
-  /// queue it describes, so "what I pushed" and "the base I pushed from"
-  /// survive a restart together.
-  Future<String?> loadCursor() => _storage.loadCursor();
+  /// Scoped to [_entityType] when the storage keeps one cursor per entity type
+  /// ([ZfaOutboxPerEntityTypeCursors]); otherwise the legacy root cursor. The
+  /// cursor lives beside the queue it describes, so "what I pushed" and "the
+  /// base I pushed from" survive a restart together.
+  Future<String?> loadCursor() {
+    final scoped = _cursorScoping;
+    return scoped != null
+        ? scoped.loadCursorFor(_entityType)
+        : _storage.loadCursor();
+  }
 
-  /// Commits [cursor] as the base the next pull advances from.
-  Future<void> saveCursor(String cursor) => _storage.saveCursor(cursor);
+  /// Commits [cursor] as the base the next pull advances from for this
+  /// outbox's entity type (see [loadCursor] for the scoping).
+  Future<void> saveCursor(String cursor) {
+    final scoped = _cursorScoping;
+    return scoped != null
+        ? scoped.saveCursorFor(_entityType, cursor)
+        : _storage.saveCursor(cursor);
+  }
 
-  /// Clears the committed cursor, so the next pull asks for the whole remote
-  /// state.
-  Future<void> clearCursor() => _storage.clearCursor();
+  /// Clears this outbox's committed cursor, so the next pull asks for the
+  /// whole remote state (see [loadCursor] for the scoping).
+  Future<void> clearCursor() {
+    final scoped = _cursorScoping;
+    return scoped != null
+        ? scoped.clearCursorFor(_entityType)
+        : _storage.clearCursor();
+  }
+
+  /// This outbox's storage as a per-entityType cursor-scoped store, or `null`
+  /// when the storage does not scope (it then keeps the legacy root cursor).
+  ZfaOutboxPerEntityTypeCursors? get _cursorScoping =>
+      _storage is ZfaOutboxPerEntityTypeCursors
+      ? _storage as ZfaOutboxPerEntityTypeCursors
+      : null;
 
   /// Three-way merges the queued patches against [remotePatches] and returns
   /// the merged patch per key, marking the flushed entries delivered.
@@ -534,12 +559,26 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
 
   /// The id an enqueue under [requestId] mints for [keyWire].
   ///
-  /// The key half is [zfaPrincipalKeyWireDigest], the same canonicalisation the
-  /// storage's key index uses, never the key values stringified:
-  /// `'${keyWire[k]}'` made an `int` key and the same-looking `String` key one
-  /// id, so an edit of the row `1` replaced the queued edit of the row `'1'`.
-  /// The digest is injective on the wire, so distinct keys keep distinct ids
-  /// and equal keys keep one.
-  static String _entryIdFor(String requestId, Map<String, Object?> keyWire) =>
-      '$requestId:${zfaPrincipalKeyWireDigest(keyWire)}';
+  /// The id is the canonical-JSON digest of `(entityType, requestId,
+  /// zfaPrincipalKeyWireDigest(keyWire))`, injective on all three: the entity
+  /// type is part of it, and the key half is
+  /// [zfaPrincipalKeyWireDigest], the same canonicalisation the storage's key
+  /// index uses, never the key values stringified
+  /// (`'${keyWire[k]}'` made an `int` key and the same-looking `String` key one
+  /// id, so an edit of the row `1` replaced the queued edit of the row `'1'`).
+  /// Without [entityType] in the id, two outboxes of different entity types
+  /// sharing one storage and enqueueing under the same request id and key would
+  /// mint one id and the second enqueue would replace the first entry
+  /// (issue #677).
+  ///
+  /// `zfaCanonicalJson` is not in scope in this part library (its library is
+  /// not imported and a part file cannot import), so the triple is digested
+  /// with the in-scope canonical-JSON digest [zfaPrincipalKeyWireDigest], which
+  /// canonicalizes through `zfaCanonicalJson`.
+  String _entryIdFor(String requestId, Map<String, Object?> keyWire) =>
+      zfaPrincipalKeyWireDigest(<String, Object?>{
+        'entityType': _entityType,
+        'requestId': requestId,
+        'key': zfaPrincipalKeyWireDigest(keyWire),
+      });
 }

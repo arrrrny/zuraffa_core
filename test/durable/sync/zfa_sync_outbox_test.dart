@@ -1941,10 +1941,12 @@ void main() {
         expect(await docs.pendingKeys, <String>['1']);
         expect(await memos.pendingKeys, <String>['1']);
 
-        final docEntry = (await storage.readPending())
-            .singleWhere((entry) => entry.entityType == 'Doc');
-        final memoEntry = (await storage.readPending())
-            .singleWhere((entry) => entry.entityType == 'Memo');
+        final docEntry = (await storage.readPending()).singleWhere(
+          (entry) => entry.entityType == 'Doc',
+        );
+        final memoEntry = (await storage.readPending()).singleWhere(
+          (entry) => entry.entityType == 'Memo',
+        );
         expect(docEntry.entryId, isNot(memoEntry.entryId));
         expect(docEntry.requestId, 'req-shared');
         expect(memoEntry.requestId, 'req-shared');
