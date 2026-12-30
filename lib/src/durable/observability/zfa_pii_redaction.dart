@@ -86,6 +86,16 @@ final RegExp _emailPattern = RegExp(
 String _normalizeKey(String key) =>
     key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
+/// Escapes one RFC 6901 reference token for use in a JSON pointer: `~` → `~0`,
+/// then `/` → `~1`.
+///
+/// The `~` replacement must come first: reversing the order would rewrite the
+/// `~` inside the inserted `~1` into `~01`. Every map key on an
+/// [ZfaPiiRedactionPolicy.assertRedacted] path is escaped this way, so the
+/// pointer names the same field `redact` addressed.
+String _escapePointerToken(String token) =>
+    token.replaceAll('~', '~0').replaceAll('/', '~1');
+
 /// Rewrites every credential-shaped substring of [value] with
 /// [zfaRedactedMarker].
 String _scrubValue(String value) => value
@@ -193,15 +203,36 @@ final class ZfaPiiRedactionPolicy {
   /// Throws a [StateError] naming the first entry that survived redaction.
   ///
   /// [path] is the RFC 6901 pointer prefix of [payload] (e.g. `/bundle`), so a
-  /// failure names the exact field: `/bundle/records/0/data/token`.
-  void assertRedacted(Map<String, Object?> payload, {String path = ''}) {
+  /// failure names the exact field: `/bundle/records/0/data/token`. Every map
+  /// key in the path is escaped as an RFC 6901 reference token (`~` → `~0`,
+  /// `/` → `~1`). [redactedFields] names fields the caller redacted by hand
+  /// (e.g. from a type's `@ZorphyRedacted()` declaration) that
+  /// [isSensitiveKey] would not flag on their own; they are held to the same
+  /// standard as sensitive keys.
+  void assertRedacted(
+    Map<String, Object?> payload, {
+    String path = '',
+    Set<String> redactedFields = const <String>{},
+  }) {
     for (final entry in payload.entries) {
-      _assertValue(entry.value, '$path/${entry.key}', key: entry.key);
+      _assertValue(
+        entry.value,
+        '$path/${_escapePointerToken(entry.key)}',
+        key: entry.key,
+        redactedFields: redactedFields,
+      );
     }
   }
 
-  void _assertValue(Object? value, String path, {String? key}) {
-    if (key != null && isSensitiveKey(key) && value != zfaRedactedMarker) {
+  void _assertValue(
+    Object? value,
+    String path, {
+    String? key,
+    Set<String> redactedFields = const <String>{},
+  }) {
+    if (key != null &&
+        (redactedFields.contains(key) || isSensitiveKey(key)) &&
+        value != zfaRedactedMarker) {
       throw StateError(
         'unredacted sensitive field at $path: '
         '${value.runtimeType} is not $zfaRedactedMarker',
@@ -214,13 +245,18 @@ final class ZfaPiiRedactionPolicy {
       for (final entry in value.entries) {
         _assertValue(
           entry.value,
-          '$path/${entry.key}',
+          '$path/${_escapePointerToken(entry.key.toString())}',
           key: entry.key.toString(),
+          redactedFields: redactedFields,
         );
       }
     } else if (value is List) {
       for (var index = 0; index < value.length; index++) {
-        _assertValue(value[index], '$path/$index');
+        _assertValue(
+          value[index],
+          '$path/$index',
+          redactedFields: redactedFields,
+        );
       }
     }
   }
