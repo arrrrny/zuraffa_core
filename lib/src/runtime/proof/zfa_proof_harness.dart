@@ -121,7 +121,9 @@ extension ZfaProofReportDerived on ZfaProofReport {
 /// The seeded-mutant proof harness (ZFC-016 AC1).
 ///
 /// The harness runs a table of [ZfaSeededMutant]s, each twice — original and
-/// mutant — and kills a mutant exactly when the two observed payloads differ.
+/// mutant — and kills a mutant exactly when the original holds its
+/// [ZfaBaselineMutant] baseline (when it has one) and the two observed
+/// payloads differ.
 /// A survivor is a proven gap in the probe suite: the suite ran, the defect
 /// was live, and nothing noticed.
 ///

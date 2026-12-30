@@ -97,6 +97,27 @@ void main() {
       expect(report.passed, isFalse);
     });
 
+    test('a corpus seed whose boundary throws is rejected, not fatal', () {
+      // The boundary throws instead of answering a typed rejection; the runner
+      // must reject the seed and keep going without crashing (review finding 3,
+      // zfa_boundary_fuzz_runner.dart:194-201).
+      final report = ZfaBoundaryFuzzRunner<Product>(
+        descriptor: const ThrowingDescriptor<Product>(
+          ProductDescriptor.instance,
+        ),
+        corpus: <Map<String, Object?>>[
+          <String, Object?>{'id': 'p1', 'name': 'Widget', 'price': 1.5},
+        ],
+      ).run();
+      expect(report.rejected, hasLength(1));
+      expect(report.rejected.single.index, 0);
+      expect(report.rejected.single.reason, contains('corpus entry 0'));
+      expect(report.rows, isEmpty);
+      expect(report.cleanCases, 0);
+      expect(report.leakedCases, 0);
+      expect(report.passed, isFalse);
+    });
+
     test('a mixed corpus keeps the good seeds and flags the bad one', () {
       final report = runner(
         corpus: <Map<String, Object?>>[
