@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -358,7 +359,7 @@ sealed class StreamBackpressurePolicy {
   /// Failures ([onError]) are never buffered or dropped — a failure is not a
   /// data point to shed — they are forwarded as they arrive.
   Stream<T> pipe<T>(Stream<T> source) {
-    final buffer = <T>[];
+    final buffer = ListQueue<T>();
     var sourceDone = false;
     AppFailure? pendingFailure;
     Completer<void>? resumeGate;
@@ -368,7 +369,7 @@ sealed class StreamBackpressurePolicy {
     void drain() {
       if (out!.isClosed) return;
       while (buffer.isNotEmpty && resumeGate == null) {
-        out.add(buffer.removeAt(0));
+        out.add(buffer.removeFirst());
       }
       if (resumeGate != null) return;
       if (pendingFailure != null) {
@@ -413,7 +414,7 @@ sealed class StreamBackpressurePolicy {
               switch (this) {
                 case _DropOldestBackpressure():
                   buffer
-                    ..removeAt(0)
+                    ..removeFirst()
                     ..add(value);
                 case _DropLatestBackpressure():
                   break;
