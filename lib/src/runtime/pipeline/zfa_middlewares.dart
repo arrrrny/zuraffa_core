@@ -256,16 +256,21 @@ final class TelemetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
 /// A dedupe layer that collapses concurrent identical intents (ZFC-007).
 ///
-/// The layer keys each pass on [intentDigest] of the intent (or on [digest]
-/// when one is supplied). While a call for a key is in flight, a second pass
-/// with the same key **coalesces onto that in-flight future** instead of
-/// running `next` again — the duplicate is collapsed. The key is dropped once
-/// the call settles, so a later, sequential identical intent runs afresh: the
-/// guarantee is *in-flight* deduplication, not a permanent result cache.
+/// The layer keys each pass on the principal, the market and
+/// [intentDigest] of the intent (or on [digest] when one is supplied). While
+/// a call for a key is in flight, a second pass with the same key **coalesces
+/// onto that in-flight future** instead of running `next` again — the duplicate
+/// is collapsed. The key is dropped once the call settles, so a later,
+/// sequential identical intent runs afresh: the guarantee is *in-flight*
+/// deduplication, not a permanent result cache.
 ///
-/// The layer is stateful (the in-flight map) but single-keyed per digest, and
-/// the map is mutated only on the synchronous path before the future settles,
-/// so two pipelines built from the same instance still coalesce by key.
+/// Carrying the principal and the market in the key keeps concurrent callers
+/// with different principals or markets from coalescing onto each other's
+/// in-flight future (zuraffa_core#629): their results can never cross. The
+/// layer is stateful (the in-flight map) but single-keyed per
+/// (principal, market, digest), and the map is mutated only on the synchronous
+/// path before the future settles, so two pipelines built from the same
+/// instance still coalesce by key.
 final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a dedupe layer keyed on [digest], defaulting to [intentDigest].
   DedupeMiddleware({String Function(I intent)? digest})
@@ -273,8 +278,15 @@ final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
   final String Function(I intent) _digest;
 
-  final Map<String, Future<Result<O, AppFailure>>> _inFlight =
-      <String, Future<Result<O, AppFailure>>>{};
+  final Map<
+    (ZfaPrincipal, ZfaMarketContext?, String),
+    Future<Result<O, AppFailure>>
+  >
+  _inFlight =
+      <
+        (ZfaPrincipal, ZfaMarketContext?, String),
+        Future<Result<O, AppFailure>>
+      >{};
 
   @override
   Future<Result<O, AppFailure>> intercept(
@@ -282,7 +294,7 @@ final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaContext context,
     ZfaNext<I, O> next,
   ) {
-    final key = _digest(input);
+    final key = (context.principal, context.market, _digest(input));
     final existing = _inFlight[key];
     if (existing != null) return existing;
     final future = next(input, context);

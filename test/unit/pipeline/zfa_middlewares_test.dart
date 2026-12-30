@@ -611,9 +611,8 @@ void main() {
         ) {
           calls++;
           return gate.future.then(
-            (_) => Result<String, AppFailure>.ok(
-              '${context.principal.id}:$input',
-            ),
+            (_) =>
+                Result<String, AppFailure>.ok('${context.principal.id}:$input'),
           );
         }
 
@@ -629,8 +628,10 @@ void main() {
         );
         gate.complete();
 
-        final results =
-            await Future.wait<Result<String, AppFailure>>([first, second]);
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
 
         expect(
           calls,
@@ -699,8 +700,10 @@ void main() {
         );
         gate.complete();
 
-        final results =
-            await Future.wait<Result<String, AppFailure>>([first, second]);
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
 
         expect(
           calls,
@@ -763,8 +766,10 @@ void main() {
         );
         gate.complete();
 
-        final results =
-            await Future.wait<Result<String, AppFailure>>([first, second]);
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
 
         expect(
           calls,
@@ -782,7 +787,8 @@ void main() {
         expect(
           calls,
           2,
-          reason: 'the key was dropped once settled, so a later call runs afresh',
+          reason:
+              'the key was dropped once settled, so a later call runs afresh',
         );
         expect(third, Ok<String, AppFailure>('shared:tr:same'));
       },
