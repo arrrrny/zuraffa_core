@@ -49,7 +49,8 @@ final class ZfaIncidentReplayResult {
   /// Every way the replay diverged from the bundle, human-readable.
   final List<String> mismatches;
 
-  /// How many intent records were decoded and dispatched.
+  /// How many intent records were dispatched and executed (Ok runs); a
+  /// bus-level Err is not counted.
   final int replayedIntents;
 
   /// The simulated time from the bundle's clock epoch to the last record.
