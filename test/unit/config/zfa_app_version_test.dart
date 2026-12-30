@@ -96,4 +96,35 @@ void main() {
       expect(compareAppVersions('-beta', '0.0.0-beta'), 0);
     });
   });
+
+  group('tryCompareAppVersions', () {
+    test('returns null on a malformed non-numeric core segment', () {
+      expect(tryCompareAppVersions('1.2a.0', '1.0.0'), isNull);
+      expect(tryCompareAppVersions('1.0.0', '1.2a.0'), isNull);
+    });
+
+    test('returns null on an empty version', () {
+      expect(tryCompareAppVersions('', '1.0.0'), isNull);
+      expect(tryCompareAppVersions('1.0.0', ''), isNull);
+    });
+
+    test('returns null when the v prefix is not followed by a digit', () {
+      expect(tryCompareAppVersions('version', '1.0.0'), isNull);
+    });
+
+    test('returns null on a leading dash (empty core segment)', () {
+      expect(tryCompareAppVersions('-1.2.3', '0.0.0'), isNull);
+    });
+
+    test('strips a leading v/V prefix and compares', () {
+      expect(tryCompareAppVersions('v1.2.3', '1.2.2'), 1);
+      expect(tryCompareAppVersions('V1.2.3', '1.2.3'), 0);
+    });
+
+    test('still applies SemVer precedence on valid versions', () {
+      expect(tryCompareAppVersions('1.10.0', '1.9.0'), 1);
+      expect(tryCompareAppVersions('1.0.0-beta', '1.0.0'), -1);
+      expect(tryCompareAppVersions('1.0.0+7', '1.0.0'), 0);
+    });
+  });
 }
