@@ -41,14 +41,14 @@ final class _StoreWatches {
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) {
-    return _store._indexes
-        .storedKeyFor(descriptor, key)
-        .flatMap<T?>((storedKey) {
-          _store._revisions
-              .keyRevisionFor(_bucketKeyFor(descriptor), storedKey)
-              .value;
-          return _store._indexes.rawReadResult<T>(descriptor, key);
-        });
+    return _store._indexes.storedKeyFor(descriptor, key).flatMap<T?>((
+      storedKey,
+    ) {
+      _store._revisions
+          .keyRevisionFor(_bucketKeyFor(descriptor), storedKey)
+          .value;
+      return _store._indexes.rawReadResult<T>(descriptor, key);
+    });
   }
 
   /// Reads every entity of [descriptor]'s type, subscribing the reading node to
@@ -98,20 +98,20 @@ final class _StoreWatches {
   Result<ZfaWatch<T?>, AppFailure> watchDocumentResult<
     T extends ZorphyEntityBase<Object?>
   >(ZorphyEntityDescriptor<T> descriptor, Object key) {
-    return _store._indexes
-        .storedKeyFor(descriptor, key)
-        .flatMap<ZfaWatch<T?>>((_) {
-          _store._ensureOpen();
-          final owner = _store._revisions.owner;
-          final signal = ZfaSignal<T?>(
-            owner,
-            _store._indexes.rawRead<T>(descriptor, key),
-          );
-          final effect = ZfaEffect(owner, () {
-            signal.value = readScoped<T>(descriptor, key);
-          });
-          return Ok(ZfaWatch<T?>._(signal, effect));
-        });
+    return _store._indexes.storedKeyFor(descriptor, key).flatMap<ZfaWatch<T?>>((
+      _,
+    ) {
+      _store._ensureOpen();
+      final owner = _store._revisions.owner;
+      final signal = ZfaSignal<T?>(
+        owner,
+        _store._indexes.rawRead<T>(descriptor, key),
+      );
+      final effect = ZfaEffect(owner, () {
+        signal.value = readScoped<T>(descriptor, key);
+      });
+      return Ok(ZfaWatch<T?>._(signal, effect));
+    });
   }
 
   /// A cancellable watch over every entity of [descriptor]'s type, recomputed
