@@ -1913,6 +1913,67 @@ void main() {
     });
   });
 
+  group('issue 677: per-entityType isolation on a shared outbox storage', () {
+    test(
+      'two entity types sharing a storage do not collide on the entry id',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+        // The SAME request id and the SAME key wire (both codecs encode a key
+        // as {'id': key}, so key '1' digests identically for Doc and Memo).
+        // Without the entity type in the entry id both outboxes would mint one
+        // id and the second enqueue would replace the first entry.
+        await docs.enqueue(
+          '1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-shared',
+        );
+        await memos.enqueue(
+          '1',
+          const MemoPatch(<String, Object?>{'text': 'B'}),
+          requestId: 'req-shared',
+        );
+
+        // Both entries survive, each carrying its own entity type's patch.
+        expect(await docs.pendingCount, 1);
+        expect(await memos.pendingCount, 1);
+        expect(await docs.pendingKeys, <String>['1']);
+        expect(await memos.pendingKeys, <String>['1']);
+
+        final docEntry = (await storage.readPending())
+            .singleWhere((entry) => entry.entityType == 'Doc');
+        final memoEntry = (await storage.readPending())
+            .singleWhere((entry) => entry.entityType == 'Memo');
+        expect(docEntry.entryId, isNot(memoEntry.entryId));
+        expect(docEntry.requestId, 'req-shared');
+        expect(memoEntry.requestId, 'req-shared');
+      },
+    );
+
+    test(
+      'two entity types sharing a storage keep independent pull cursors',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+
+        await docs.saveCursor('doc-base');
+        await memos.saveCursor('memo-base');
+
+        // Each outbox reads back its own cursor: a shared storage must not
+        // let one entity type's pull base overwrite the other's.
+        expect(await docs.loadCursor(), 'doc-base');
+        expect(await memos.loadCursor(), 'memo-base');
+
+        // Advancing one does not move the other.
+        await docs.saveCursor('doc-base-2');
+        expect(await docs.loadCursor(), 'doc-base-2');
+        expect(await memos.loadCursor(), 'memo-base');
+      },
+    );
+  });
+
   group('serialized mutations over an async storage', () {
     test('two concurrent enqueues for one key compose both patches', () async {
       // A read-modify-write over an async backend: both enqueues read the same
