@@ -24,14 +24,17 @@ typedef ZfaPatchDecoder<T> = ZorphyPatch<T> Function(Map<String, Object?> wire);
 ///
 /// - **In order.** [send] calls on one link are delivered on [patches] in the
 ///   same order.
-/// - **Backpressure.** [send] completes only when the transport has accepted
-///   the frame; while the consumer has paused [patches], a pending [send] does
-///   not complete, so a fast producer is held back rather than buffering
-///   without bound. A transport built with a [StreamBackpressurePolicy] is the
-///   exception: [patches] is piped through the policy's own bounded buffer, the
-///   base pause gate never fires, and [send] completes immediately — the policy
-///   bounds (and, per its kind, drops or fails on) the buffered patches instead
-///   of holding the producer back.
+/// - **Backpressure.** How a paused consumer propagates backpressure is
+///   transport-specific: wire links ([SocketZfaLink]/[IsolateZfaLink]) pause
+///   their transport subscription and never arm a send gate, so [send]
+///   completes immediately while the consumer is paused; [InMemoryZfaLink]
+///   arms a send gate, so a paused consumer does block [send] and a fast
+///   producer is held back rather than buffering without bound. A transport
+///   built with a [StreamBackpressurePolicy] is the exception: [patches] is
+///   piped through the policy's own bounded buffer, the base pause gate never
+///   fires, and [send] completes immediately — the policy bounds (and, per
+///   its kind, drops or fails on) the buffered patches instead of holding the
+///   producer back.
 /// - **Close.** [close] completes [patches] and tears the transport down;
 ///   sending after close is a no-op and closing twice is a no-op.
 ///
@@ -59,7 +62,9 @@ abstract interface class ZfaLink<T> {
 ///
 /// [backpressure], when given, bounds the patches held for a consumer that
 /// cannot keep up ([StreamBackpressurePolicy]); without one the incoming
-/// stream buffers without bound while the consumer is paused.
+/// stream buffers without bound while the consumer is paused for the loopback
+/// link (which arms a send gate), while wire links pause their transport
+/// subscription instead and never block [send].
 abstract class ZfaLinkBase<T> implements ZfaLink<T> {
   ZfaLinkBase(this._decoder, {this._backpressure}) {
     _controller = StreamController<ZorphyPatch<T>>(
