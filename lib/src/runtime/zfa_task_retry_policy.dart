@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 
 /// The zero wait of a policy that schedules no backoff.
@@ -74,6 +76,54 @@ final class ZfaTaskRetryPolicy {
         final micros = base * BigInt.from(attempt);
         if (micros > cap) return Duration(microseconds: capMicros);
         return Duration(microseconds: micros.toInt());
+      },
+      maxDelay: maxRetryDelay,
+      jitter: jitter,
+    );
+  }
+
+  /// Exponential backoff: attempt `n` waits `initialDelay * factor^(n-1)`,
+  /// capped at [maxRetryDelay] when one is given and spread by [jitter] like
+  /// [linear].
+  ///
+  /// [factor] must be finite and `>= 1.0` (a factor below 1 would shrink the
+  /// wait) and [initialDelay] must not be negative. The product saturates at
+  /// [maxRetryDelay] or `2^53-1` microseconds instead of overflowing, and a
+  /// non-positive attempt or a zero [initialDelay] waits nothing, so a huge
+  /// attempt still answers a finite, sane wait on VM and web.
+  factory ZfaTaskRetryPolicy.exponential({
+    int maxAttempts = 3,
+    Duration initialDelay = const Duration(seconds: 1),
+    double factor = 2.0,
+    Duration? maxRetryDelay,
+    double jitter = 0,
+  }) {
+    _validatePolicy(maxAttempts, jitter);
+    if (initialDelay < Duration.zero) {
+      throw ArgumentError.value(
+        initialDelay,
+        'initialDelay',
+        'must not be negative',
+      );
+    }
+    if (!factor.isFinite || factor < 1.0) {
+      throw ArgumentError.value(
+        factor,
+        'factor',
+        'must be finite and >= 1.0',
+      );
+    }
+    final baseMicros = initialDelay.inMicroseconds;
+    final capMicros = maxRetryDelay?.inMicroseconds ?? _maxSafeMicros;
+    final cap = capMicros.toDouble();
+    return ZfaTaskRetryPolicy(
+      maxAttempts: maxAttempts,
+      backoff: (attempt) {
+        if (attempt <= 0) return Duration.zero;
+        if (baseMicros == 0) return Duration.zero;
+        final scaled = baseMicros * math.pow(factor, attempt - 1);
+        if (scaled < cap) return Duration(microseconds: scaled.round());
+        return Duration(microseconds: capMicros);
       },
       maxDelay: maxRetryDelay,
       jitter: jitter,
