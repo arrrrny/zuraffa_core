@@ -92,168 +92,173 @@ void main() {
   });
 
   group('ZfaTaskStorage.tryAcquire lease gates (issue #680)', () {
-    test(
-      'refuses a non-due waiting task and never downgrades '
-      'aborting/compensationFailed back to running',
-      () async {
-        final storage = InMemoryTaskStorage();
+    test('refuses a non-due waiting task and never downgrades '
+        'aborting/compensationFailed back to running', () async {
+      final storage = InMemoryTaskStorage();
 
-        // (1) A non-due waiting task owned by another owner with an EXPIRED
-        // lease: the lease alone would allow the steal, the due gate must
-        // refuse it and leave the record untouched.
-        const nonDueId = 'race-nondue@v1#{"orderId":"o1"}';
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: nonDueId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.waiting,
-            initialWireInput: const <String, Object?>{},
-            ownerId: 'other-owner',
-            leaseExpiresAtMillis: 0, // expired: the lease alone allows it
-            nextAttemptAtMillis: 5000, // not due until 5000
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-        );
-        final stolen = await storage.tryAcquire(
-          ZfaTaskRecord.fromTrusted(
-            taskId: nonDueId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.running,
-            initialWireInput: const <String, Object?>{},
-            ownerId: _owner,
-            leaseExpiresAtMillis: 999999,
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-          nowMillis: 1000,
-        );
-        expect(stolen, isFalse, reason: 'a non-due waiting task must not be stolen');
-        final afterNonDue = await storage.loadTask(nonDueId);
-        expect(afterNonDue!.status, ZfaTaskStatus.waiting);
-        expect(afterNonDue.ownerId, 'other-owner');
-        expect(afterNonDue.nextAttemptAtMillis, 5000);
+      // (1) A non-due waiting task owned by another owner with an EXPIRED
+      // lease: the lease alone would allow the steal, the due gate must
+      // refuse it and leave the record untouched.
+      const nonDueId = 'race-nondue@v1#{"orderId":"o1"}';
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: nonDueId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.waiting,
+          initialWireInput: const <String, Object?>{},
+          ownerId: 'other-owner',
+          leaseExpiresAtMillis: 0, // expired: the lease alone allows it
+          nextAttemptAtMillis: 5000, // not due until 5000
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+      );
+      final stolen = await storage.tryAcquire(
+        ZfaTaskRecord.fromTrusted(
+          taskId: nonDueId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: const <String, Object?>{},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 999999,
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+        nowMillis: 1000,
+      );
+      expect(
+        stolen,
+        isFalse,
+        reason: 'a non-due waiting task must not be stolen',
+      );
+      final afterNonDue = await storage.loadTask(nonDueId);
+      expect(afterNonDue!.status, ZfaTaskStatus.waiting);
+      expect(afterNonDue.ownerId, 'other-owner');
+      expect(afterNonDue.nextAttemptAtMillis, 5000);
 
-        // (2) Negative control: a DUE waiting task with an expired lease IS
-        // acquired, and the acquisition clears the wait stamp.
-        const dueId = 'race-due@v1#{"orderId":"o2"}';
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: dueId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.waiting,
-            initialWireInput: const <String, Object?>{},
-            ownerId: 'other-owner',
-            leaseExpiresAtMillis: 0,
-            nextAttemptAtMillis: 1000, // due at nowMillis 2000
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-        );
-        final acquired = await storage.tryAcquire(
-          ZfaTaskRecord.fromTrusted(
-            taskId: dueId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.running,
-            initialWireInput: const <String, Object?>{},
-            ownerId: _owner,
-            leaseExpiresAtMillis: 999999,
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-          nowMillis: 2000,
-        );
-        expect(acquired, isTrue);
-        final afterDue = await storage.loadTask(dueId);
-        expect(afterDue!.status, ZfaTaskStatus.running);
-        expect(afterDue.ownerId, _owner);
-        expect(afterDue.nextAttemptAtMillis, isNull);
+      // (2) Negative control: a DUE waiting task with an expired lease IS
+      // acquired, and the acquisition clears the wait stamp.
+      const dueId = 'race-due@v1#{"orderId":"o2"}';
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: dueId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.waiting,
+          initialWireInput: const <String, Object?>{},
+          ownerId: 'other-owner',
+          leaseExpiresAtMillis: 0,
+          nextAttemptAtMillis: 1000, // due at nowMillis 2000
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+      );
+      final acquired = await storage.tryAcquire(
+        ZfaTaskRecord.fromTrusted(
+          taskId: dueId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: const <String, Object?>{},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 999999,
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+        nowMillis: 2000,
+      );
+      expect(acquired, isTrue);
+      final afterDue = await storage.loadTask(dueId);
+      expect(afterDue!.status, ZfaTaskStatus.running);
+      expect(afterDue.ownerId, _owner);
+      expect(afterDue.nextAttemptAtMillis, isNull);
 
-        // (3) An aborting record owned by another owner with an expired lease
-        // is never overwritten back to running by a running candidate — the
-        // stale-candidate shape that clobbered the abort.
-        const abortId = 'race-aborting@v1#{"orderId":"o3"}';
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: abortId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.aborting,
-            initialWireInput: const <String, Object?>{},
-            ownerId: 'other-owner',
-            leaseExpiresAtMillis: 0,
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-        );
-        final refused = await storage.tryAcquire(
-          ZfaTaskRecord.fromTrusted(
-            taskId: abortId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.running, // the stale-candidate shape
-            initialWireInput: const <String, Object?>{},
-            ownerId: _owner,
-            leaseExpiresAtMillis: 999999,
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-          nowMillis: 3000,
-        );
-        expect(refused, isFalse, reason: 'aborting must not be overwritten to running');
-        final afterAbort = await storage.loadTask(abortId);
-        expect(afterAbort!.status, ZfaTaskStatus.aborting);
-        expect(afterAbort.ownerId, 'other-owner');
+      // (3) An aborting record owned by another owner with an expired lease
+      // is never overwritten back to running by a running candidate — the
+      // stale-candidate shape that clobbered the abort.
+      const abortId = 'race-aborting@v1#{"orderId":"o3"}';
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: abortId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.aborting,
+          initialWireInput: const <String, Object?>{},
+          ownerId: 'other-owner',
+          leaseExpiresAtMillis: 0,
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+      );
+      final refused = await storage.tryAcquire(
+        ZfaTaskRecord.fromTrusted(
+          taskId: abortId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running, // the stale-candidate shape
+          initialWireInput: const <String, Object?>{},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 999999,
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+        nowMillis: 3000,
+      );
+      expect(
+        refused,
+        isFalse,
+        reason: 'aborting must not be overwritten to running',
+      );
+      final afterAbort = await storage.loadTask(abortId);
+      expect(afterAbort!.status, ZfaTaskStatus.aborting);
+      expect(afterAbort.ownerId, 'other-owner');
 
-        // (4) The legitimate park conversion: a compensationFailed park holds
-        // no live owner, and the lease manager's recovery carries an aborting
-        // candidate over it — that conversion stays allowed and installs it.
-        const parkId = 'race-park@v1#{"orderId":"o4"}';
-        await storage.upsertTask(
-          ZfaTaskRecord.fromTrusted(
-            taskId: parkId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.compensationFailed,
-            initialWireInput: const <String, Object?>{},
-            ownerId: 'other-owner',
-            leaseExpiresAtMillis: 0,
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-        );
-        final converted = await storage.tryAcquire(
-          ZfaTaskRecord.fromTrusted(
-            taskId: parkId,
-            taskName: 'race',
-            taskVersion: 1,
-            status: ZfaTaskStatus.aborting, // the lease manager's recovery shape
-            initialWireInput: const <String, Object?>{},
-            ownerId: _owner,
-            leaseExpiresAtMillis: 999999,
-            attemptCount: 0,
-            createdAtMillis: 0,
-            updatedAtMillis: 0,
-          ),
-          nowMillis: 4000,
-        );
-        expect(converted, isTrue);
-        final afterPark = await storage.loadTask(parkId);
-        expect(afterPark!.status, ZfaTaskStatus.aborting);
-        expect(afterPark.ownerId, _owner);
-      },
-    );
+      // (4) The legitimate park conversion: a compensationFailed park holds
+      // no live owner, and the lease manager's recovery carries an aborting
+      // candidate over it — that conversion stays allowed and installs it.
+      const parkId = 'race-park@v1#{"orderId":"o4"}';
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          taskId: parkId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.compensationFailed,
+          initialWireInput: const <String, Object?>{},
+          ownerId: 'other-owner',
+          leaseExpiresAtMillis: 0,
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+      );
+      final converted = await storage.tryAcquire(
+        ZfaTaskRecord.fromTrusted(
+          taskId: parkId,
+          taskName: 'race',
+          taskVersion: 1,
+          status: ZfaTaskStatus.aborting, // the lease manager's recovery shape
+          initialWireInput: const <String, Object?>{},
+          ownerId: _owner,
+          leaseExpiresAtMillis: 999999,
+          attemptCount: 0,
+          createdAtMillis: 0,
+          updatedAtMillis: 0,
+        ),
+        nowMillis: 4000,
+      );
+      expect(converted, isTrue);
+      final afterPark = await storage.loadTask(parkId);
+      expect(afterPark!.status, ZfaTaskStatus.aborting);
+      expect(afterPark.ownerId, _owner);
+    });
   });
 
   group('zfaDecodeTaskRecord', () {
@@ -457,134 +462,136 @@ void main() {
       },
     );
 
-    test(
-      'a re-executed phase re-runs its downstream committed checkpoints '
-      '(issue #680)',
-      () async {
-        final storage = InMemoryTaskStorage();
-        var countA = 0;
-        var countB = 0;
-        var countC = 0;
+    test('a re-executed phase re-runs its downstream committed checkpoints '
+        '(issue #680)', () async {
+      final storage = InMemoryTaskStorage();
+      var countA = 0;
+      var countB = 0;
+      var countC = 0;
 
-        // Each phase echoes the incoming wire and stamps its own counter, so a
-        // stale downstream checkpoint shows up as stale counters in the final
-        // wire instead of being invisible in the counters.
-        ZfaTask<_Intent, int> task() => ZfaTask<_Intent, int>(
-          name: 'resurrect',
-          version: 1,
-          input: const _Intent(orderId: 'o1'),
-          extractIdentity: (i) => <String, Object?>{'orderId': i.orderId},
-          encodeInitialInput: (i) => <String, Object?>{'orderId': i.orderId},
-          decodeFinalOutput: (wire) => wire['c']! as int,
-          phases: <ZfaTaskPhase<Object?, Object?>>[
-            // Phase a: compensated on failure, so its checkpoint is marked
-            // `compensated` and it must re-execute on the resurrection.
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'a',
-              decodeInput: (wire) => Map<String, Object?>.from(wire),
-              encodeInput: (wire) => Map<String, Object?>.from(wire as Map),
-              decodeOutput: (wire) => wire,
-              encodeOutput: (value) => value as Map<String, Object?>,
-              execute: (input, runtime) async {
-                countA++;
-                return Result<Object?, AppFailure>.ok(<String, Object?>{
-                  ...input as Map<String, Object?>,
-                  'a': countA,
-                });
-              },
-              compensate: (out, runtime) async =>
-                  const Result<void, AppFailure>.ok(null),
-            ),
-            // Phase b: NO compensate — its committed checkpoint survives the
-            // compensation sweep and would be stale downstream of a re-executed
-            // phase a. This is the phase the bug skips.
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'b',
-              decodeInput: (wire) => Map<String, Object?>.from(wire),
-              encodeInput: (wire) => Map<String, Object?>.from(wire as Map),
-              decodeOutput: (wire) => wire,
-              encodeOutput: (value) => value as Map<String, Object?>,
-              execute: (input, runtime) async {
-                countB++;
-                return Result<Object?, AppFailure>.ok(<String, Object?>{
-                  ...input as Map<String, Object?>,
-                  'b': countB,
-                });
-              },
-            ),
-            // Phase c: fails on the first run (non-retryable, so the task
-            // compensates and ends `failed`), succeeds on the resurrection.
-            ZfaTaskPhase<Object?, Object?>(
-              name: 'c',
-              decodeInput: (wire) => Map<String, Object?>.from(wire),
-              encodeInput: (wire) => Map<String, Object?>.from(wire as Map),
-              decodeOutput: (wire) => wire,
-              encodeOutput: (value) => value as Map<String, Object?>,
-              execute: (input, runtime) async {
-                countC++;
-                if (countC == 1) {
-                  return Result<Object?, AppFailure>.err(
-                    UnexpectedFailure(
-                      message: 'first-run failure',
-                      isRetryable: false,
-                    ),
-                  );
-                }
-                return Result<Object?, AppFailure>.ok(<String, Object?>{
-                  ...input as Map<String, Object?>,
-                  'c': countC,
-                });
-              },
-              compensatePending: (pending, runtime) async =>
-                  const Result<void, AppFailure>.ok(null),
-            ),
-          ],
-        );
+      // Each phase echoes the incoming wire and stamps its own counter, so a
+      // stale downstream checkpoint shows up as stale counters in the final
+      // wire instead of being invisible in the counters.
+      ZfaTask<_Intent, int> task() => ZfaTask<_Intent, int>(
+        name: 'resurrect',
+        version: 1,
+        input: const _Intent(orderId: 'o1'),
+        extractIdentity: (i) => <String, Object?>{'orderId': i.orderId},
+        encodeInitialInput: (i) => <String, Object?>{'orderId': i.orderId},
+        decodeFinalOutput: (wire) => wire['c']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          // Phase a: compensated on failure, so its checkpoint is marked
+          // `compensated` and it must re-execute on the resurrection.
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'a',
+            decodeInput: (wire) => Map<String, Object?>.from(wire),
+            encodeInput: (wire) => Map<String, Object?>.from(wire as Map),
+            decodeOutput: (wire) => wire,
+            encodeOutput: (value) => value as Map<String, Object?>,
+            execute: (input, runtime) async {
+              countA++;
+              return Result<Object?, AppFailure>.ok(<String, Object?>{
+                ...input as Map<String, Object?>,
+                'a': countA,
+              });
+            },
+            compensate: (out, runtime) async =>
+                const Result<void, AppFailure>.ok(null),
+          ),
+          // Phase b: NO compensate — its committed checkpoint survives the
+          // compensation sweep and would be stale downstream of a re-executed
+          // phase a. This is the phase the bug skips.
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'b',
+            decodeInput: (wire) => Map<String, Object?>.from(wire),
+            encodeInput: (wire) => Map<String, Object?>.from(wire as Map),
+            decodeOutput: (wire) => wire,
+            encodeOutput: (value) => value as Map<String, Object?>,
+            execute: (input, runtime) async {
+              countB++;
+              return Result<Object?, AppFailure>.ok(<String, Object?>{
+                ...input as Map<String, Object?>,
+                'b': countB,
+              });
+            },
+          ),
+          // Phase c: fails on the first run (non-retryable, so the task
+          // compensates and ends `failed`), succeeds on the resurrection.
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'c',
+            decodeInput: (wire) => Map<String, Object?>.from(wire),
+            encodeInput: (wire) => Map<String, Object?>.from(wire as Map),
+            decodeOutput: (wire) => wire,
+            encodeOutput: (value) => value as Map<String, Object?>,
+            execute: (input, runtime) async {
+              countC++;
+              if (countC == 1) {
+                return Result<Object?, AppFailure>.err(
+                  UnexpectedFailure(
+                    message: 'first-run failure',
+                    isRetryable: false,
+                  ),
+                );
+              }
+              return Result<Object?, AppFailure>.ok(<String, Object?>{
+                ...input as Map<String, Object?>,
+                'c': countC,
+              });
+            },
+            compensatePending: (pending, runtime) async =>
+                const Result<void, AppFailure>.ok(null),
+          ),
+        ],
+      );
 
-        final context = ZfaContext.root();
-        final first = await ZfaTaskRunner(storage: storage, ownerId: _owner)
-            .runOrResume(task(), context);
-        expect(first.isErr, isTrue, reason: 'phase c must fail on the first run');
-        expect(countA, 1);
-        expect(countB, 1);
-        expect(countC, 1);
-        // Precondition: phase a was compensated but phase b, which declares no
-        // compensate, kept its committed checkpoint — the stale checkpoint the
-        // resurrection must not replay.
-        final checkpoints = await storage.loadCheckpoints(task().taskId);
-        expect(
-          checkpoints.firstWhere((c) => c.phaseName == 'a').status,
-          ZfaCheckpointStatus.compensated,
-        );
-        expect(
-          checkpoints.firstWhere((c) => c.phaseName == 'b').status,
-          ZfaCheckpointStatus.committed,
-        );
+      final context = ZfaContext.root();
+      final first = await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+      ).runOrResume(task(), context);
+      expect(first.isErr, isTrue, reason: 'phase c must fail on the first run');
+      expect(countA, 1);
+      expect(countB, 1);
+      expect(countC, 1);
+      // Precondition: phase a was compensated but phase b, which declares no
+      // compensate, kept its committed checkpoint — the stale checkpoint the
+      // resurrection must not replay.
+      final checkpoints = await storage.loadCheckpoints(task().taskId);
+      expect(
+        checkpoints.firstWhere((c) => c.phaseName == 'a').status,
+        ZfaCheckpointStatus.compensated,
+      );
+      expect(
+        checkpoints.firstWhere((c) => c.phaseName == 'b').status,
+        ZfaCheckpointStatus.committed,
+      );
 
-        // Resurrection: phase a re-executes (compensated), so phase b must
-        // re-run too. The bug skipped b on its stale checkpoint and completed
-        // with b's (and a's) stale output.
-        final second = await ZfaTaskRunner(storage: storage, ownerId: _owner)
-            .runOrResume(task(), context);
-        expect(second.isOk, isTrue);
-        expect(countA, 2, reason: 'phase a re-executes after compensation');
-        expect(
-          countB,
-          2,
-          reason: 'phase b must re-run downstream of re-executed phase a '
-              'instead of replaying its stale committed checkpoint',
-        );
-        expect(countC, 2);
-        final finalCheckpoint =
-            (await storage.loadCheckpoints(task().taskId))
-                .firstWhere((c) => c.phaseIndex == 2);
-        expect(
-          finalCheckpoint.wireOutput,
-          <String, Object?>{'orderId': 'o1', 'a': 2, 'b': 2, 'c': 2},
-          reason: 'the final wire must carry the fresh phases, not stale ones',
-        );
-      },
-    );
+      // Resurrection: phase a re-executes (compensated), so phase b must
+      // re-run too. The bug skipped b on its stale checkpoint and completed
+      // with b's (and a's) stale output.
+      final second = await ZfaTaskRunner(
+        storage: storage,
+        ownerId: _owner,
+      ).runOrResume(task(), context);
+      expect(second.isOk, isTrue);
+      expect(countA, 2, reason: 'phase a re-executes after compensation');
+      expect(
+        countB,
+        2,
+        reason:
+            'phase b must re-run downstream of re-executed phase a '
+            'instead of replaying its stale committed checkpoint',
+      );
+      expect(countC, 2);
+      final finalCheckpoint = (await storage.loadCheckpoints(task().taskId))
+          .firstWhere((c) => c.phaseIndex == 2);
+      expect(finalCheckpoint.wireOutput, <String, Object?>{
+        'orderId': 'o1',
+        'a': 2,
+        'b': 2,
+        'c': 2,
+      }, reason: 'the final wire must carry the fresh phases, not stale ones');
+    });
 
     test('failing phase compensates pending, then committed reverse', () async {
       final storage = InMemoryTaskStorage();
