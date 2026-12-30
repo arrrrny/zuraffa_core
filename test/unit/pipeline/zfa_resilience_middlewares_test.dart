@@ -350,6 +350,34 @@ void main() {
       },
     );
 
+    test(
+      'a returned cancelled failure in a closed breaker stays closed',
+      () async {
+        final circuit = breaker();
+        await circuit.intercept('a', context, _fail(_retryable()));
+        expect(circuit.consecutiveFailures, 1);
+        expect(circuit.state, ZfaCircuitState.closed);
+
+        final rejected = await circuit.intercept(
+          'a',
+          context,
+          _fail(AppFailure.cancelled(message: 'user left')),
+        );
+
+        expect(rejected.isErr, isTrue);
+        expect(
+          circuit.state,
+          ZfaCircuitState.closed,
+          reason: 'a caller verdict is not an outage',
+        );
+        expect(
+          circuit.consecutiveFailures,
+          1,
+          reason: 'and is not counted as an endpoint failure',
+        );
+      },
+    );
+
     test('a thrown failure is counted like a returned Err', () async {
       final circuit = breaker();
       Future<Result<String, AppFailure>> throwing(
