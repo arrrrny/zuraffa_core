@@ -382,6 +382,128 @@ void main() {
       expect(() => journal.forProfile(_work()), throwsUnsupportedError);
     });
   });
+
+  group('segment matrix: path, URL and control characters', () {
+    // Ground truth (issue #675): a scope id must not be readable as a path
+    // element by any parser, so the kernel refuses the characters one would.
+    final refused = <String, String>{
+      r'..\escape': 'a backslash',
+      r'C:\Windows': 'a backslash and a drive colon',
+      r'a\b': 'a backslash',
+      'a:b': 'a colon',
+      'work\x00../etc': 'a NUL',
+      '\u0000': 'a NUL',
+      'a\u0001b': 'an ASCII control character',
+      'a\u001fb': 'an ASCII control character',
+      '\u007f': 'the DEL control character',
+      '   ': 'whitespace only',
+      '\t': 'whitespace only (and a control character)',
+    };
+
+    for (final entry in refused.entries) {
+      test('refuses ${entry.key} as a scope id (${entry.value})', () {
+        expect(() => ZfaProfileScope.named(entry.key), throwsArgumentError);
+      });
+    }
+
+    test('refuses the same characters in a child segment', () {
+      expect(() => ZfaProfileScope.root.child(r'a\b'), throwsArgumentError);
+      expect(() => ZfaProfileScope.root.child('a:b'), throwsArgumentError);
+      expect(() => ZfaProfileScope.root.child('   '), throwsArgumentError);
+      expect(() => ZfaProfileScope.root.child('a\u0000b'), throwsArgumentError);
+    });
+
+    test('allows ordinary characters, interior spaces and the control window edges',
+        () {
+      // Interior whitespace and the printable range around the boundaries are
+      // legal; only a whitespace-only segment and the refused characters are
+      // not. 0x1f/0x20/0x7e/0x7f pin the control window exactly.
+      expect(ZfaProfileScope.named('a b').id, 'a b');
+      expect(ZfaProfileScope.named('a~b').id, 'a~b');
+      expect(ZfaProfileScope.named('ümlaut').id, 'ümlaut');
+      expect(ZfaProfileScope.named('a\u0020b').id, 'a\u0020b');
+      expect(ZfaProfileScope.named('!').id, '!');
+      expect(() => ZfaProfileScope.named('a\u001fb'), throwsArgumentError);
+      expect(() => ZfaProfileScope.named('a\u007fb'), throwsArgumentError);
+      expect(() => ZfaProfileScope.named(' '), throwsArgumentError);
+    });
+  });
+
+  group('forProfile handle identity', () {
+    // One scope is one handle whichever handle resolves it (the ZfaStore
+    // convention): the cache is shared, not per handle.
+    test('the journal returns one handle per profile, shared by every handle',
+        () {
+      final journal = ZfaWalJournal();
+      final work = journal.forProfile(_work());
+      final home = journal.forProfile(_home());
+      expect(identical(work, journal.forProfile(_work())), isTrue);
+      expect(identical(work, work.forProfile(_work())), isTrue);
+      expect(identical(work.forProfile(_home()), home), isTrue);
+      expect(identical(work.forProfile(ZfaProfileScope.root), journal), isTrue);
+      expect(identical(work, home), isFalse);
+    });
+
+    test('InMemoryJournalStorage returns one handle per profile', () {
+      final root = InMemoryJournalStorage();
+      final work = root.forProfile(_work());
+      expect(identical(work, root.forProfile(_work())), isTrue);
+      expect(identical(work, work.forProfile(_work())), isTrue);
+      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
+    });
+
+    test('InMemoryTaskStorage returns one handle per profile', () {
+      final root = InMemoryTaskStorage();
+      final work = root.forProfile(_work());
+      expect(identical(work, root.forProfile(_work())), isTrue);
+      expect(identical(work, work.forProfile(_work())), isTrue);
+      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
+    });
+
+    test('InMemoryOutboxStorage returns one handle per profile', () {
+      final root = InMemoryOutboxStorage();
+      final work = root.forProfile(_work());
+      expect(identical(work, root.forProfile(_work())), isTrue);
+      expect(identical(work, work.forProfile(_work())), isTrue);
+      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
+    });
+
+    test('InMemoryIdempotencyStorage returns one handle per profile', () {
+      final root = InMemoryIdempotencyStorage();
+      final work = root.forProfile(_work());
+      expect(identical(work, root.forProfile(_work())), isTrue);
+      expect(identical(work, work.forProfile(_work())), isTrue);
+      expect(identical(work.forProfile(_home()), root.forProfile(_home())), isTrue);
+      expect(identical(work.forProfile(ZfaProfileScope.root), root), isTrue);
+    });
+  });
+
+  group('concurrent forProfile appends allocate unique sequences', () {
+    test('64 concurrent appends through the cached work journal never repeat a '
+        'sequence', () async {
+      final journal = ZfaWalJournal();
+      // Each call re-resolves the handle the way a supervisor does; the cache
+      // must make every one of them the same journal, so the append tail is
+      // shared and the sequences stay unique (issue #675, re-opening #433).
+      final records = await Future.wait(
+        List<Future<ZfaWalRecord>>.generate(64, (i) {
+          final work = journal.forProfile(_work());
+          return work.appendWire(
+            intentName: 'Concurrent',
+            wirePayload: <String, Object?>{'i': i},
+          );
+        }),
+      );
+      final sequences = records.map((record) => record.sequence).toList();
+      expect(sequences.toSet().length, 64, reason: 'duplicate sequence');
+      expect(sequences.toSet(), {for (var i = 1; i <= 64; i++) i});
+      expect(await journal.forProfile(_work()).readAll(), hasLength(64));
+      expect(await journal.readAll(), isEmpty);
+    });
+  });
 }
 
 // Non-opting storage seams: they implement the interface but not
