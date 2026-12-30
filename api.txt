@@ -2495,7 +2495,7 @@ package:zuraffa_core/zuraffa_core.dart:
     maybeSingle (static method: ZfaDiBootstrapDescriptor? Function({int depth = 0, int seed = 0}))
     single (static method: ZfaDiBootstrapDescriptor Function({int depth = 0, int seed = 0}))
   ZfaDocument (class<T extends ZorphyEntityBase<Object?>> extends Object, final):
-    new (constructor: ZfaDocument<T> Function(ZfaStore, ZorphyEntityDescriptor<T>, Object, Object))
+    new (constructor: ZfaDocument<T> Function(ZfaStoreAccess, ZorphyEntityDescriptor<T>, Object, Object))
     exists (getter: bool)
     key (getter: Object)
     signal (getter: ZfaWatch<T?>)
@@ -3389,7 +3389,7 @@ package:zuraffa_core/zuraffa_core.dart:
     profileScope (getter: ZfaProfileScope)
     forProfile (method: S Function(ZfaProfileScope))
   ZfaQuery (class<T extends ZorphyEntityBase<Object?>> extends Object, final):
-    new (constructor: ZfaQuery<T> Function(ZfaStore, ZorphyEntityDescriptor<T>, {T? after, ZorphyFilter<T>? filter, int? limit, int offset = 0, List<ZorphySort<T>> sorts = []}))
+    new (constructor: ZfaQuery<T> Function(ZfaStoreAccess, ZorphyEntityDescriptor<T>, {T? after, ZorphyFilter<T>? filter, int? limit, int offset = 0, List<ZorphySort<T>> sorts = []}))
     plan (getter: ZfaQueryPlan<T>)
     sortKeys (getter: List<String>)
     after (method: ZfaQuery<T> Function(T))
@@ -3666,7 +3666,7 @@ package:zuraffa_core/zuraffa_core.dart:
     recoveredTasks (getter: int)
     syncOutboxPending (getter: int)
     waitingTasks (getter: int)
-  ZfaStore (class extends Object implements ZfaProfileScoped<ZfaStore>, final):
+  ZfaStore (class extends Object implements ZfaProfileScoped<ZfaStore>, ZfaStoreAccess, final):
     new (constructor: ZfaStore Function({ZfaClock clock = ZfaSystemClock(), Object? owner, ZfaProfileScope profileScope, required ZfaTypeRegistry registry, TelemetryInstrumentation? telemetry}))
     profileScope (getter: ZfaProfileScope)
     registry (getter: ZfaTypeRegistry)
@@ -4209,6 +4209,7 @@ package:zuraffa_core/zuraffa_core.dart:
     pending (enum constant: ZfaWalStatus)
     values (static const getter: List<ZfaWalStatus>)
   ZfaWatch (class<T> extends Object, final):
+    new (constructor: ZfaWatch<T> Function(ZfaSignal<T>, ZfaEffect))
     isDisposed (getter: bool)
     value (getter: T)
     dispose (method: void Function())
@@ -6112,6 +6113,8 @@ package:zuraffa_core/testing.dart:
   ZfaConformanceTearDownFn (type alias for void Function(FutureOr<void> Function()))
   ZfaConformanceTestFn (type alias for void Function(String, FutureOr<void> Function()))
   ZfaIncidentReplayHandler (type alias for Future<Result<Object?, AppFailure>> Function(Object?, ZfaContext))
+package:zuraffa_core/src/durable/store/zfa_store_access.dart:
+  ZfaStoreAccess (non-public)
 package:zuraffa_core/src/persistence/persistent_store_adapter.dart:
   _PersistentStoreState (non-public)
 dart:async:
