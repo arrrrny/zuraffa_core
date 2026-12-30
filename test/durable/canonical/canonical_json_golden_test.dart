@@ -170,6 +170,46 @@ void main() {
       },
     );
   });
+
+  group('cycle and max-depth guards (zuraffa_core#642)', () {
+    test('a cyclic map throws FormatException, not StackOverflowError', () {
+      final cyclic = <String, Object?>{};
+      cyclic['self'] = cyclic;
+      expect(() => zfaCanonicalJson(cyclic), throwsFormatException);
+    });
+
+    test('a cyclic list throws FormatException, not StackOverflowError', () {
+      final cyclic = <Object?>[];
+      cyclic.add(cyclic);
+      expect(() => zfaCanonicalJson(cyclic), throwsFormatException);
+    });
+
+    test('nesting deeper than maxDepth throws FormatException', () {
+      Object? nest(int levels) {
+        Object? value = 'leaf';
+        for (var i = 0; i < levels; i++) {
+          value = [value];
+        }
+        return value;
+      }
+
+      // Root sits at depth 0; a container at depth > maxDepth is refused, so
+      // nest(levels) has its deepest container at depth levels-1.
+      expect(() => zfaCanonicalJson(nest(66)), throwsFormatException); // 65 > 64
+      expect(() => zfaCanonicalJson(nest(65)), returnsNormally); // 64 allowed
+    });
+
+    test('a shared non-cyclic DAG reference still encodes and digests', () {
+      final shared = <String, Object?>{'x': 1};
+      final dag = <String, Object?>{'a': shared, 'b': shared};
+      final expanded = <String, Object?>{
+        'a': <String, Object?>{'x': 1},
+        'b': <String, Object?>{'x': 1},
+      };
+      expect(zfaCanonicalJson(dag), zfaCanonicalJson(expanded));
+      expect(zfaCanonicalDigest(dag), zfaCanonicalDigest(expanded));
+    });
+  });
 }
 
 /// A `ZorphyWireEncodable` double: what a Zorphy archetype's `toWire()` map is.
