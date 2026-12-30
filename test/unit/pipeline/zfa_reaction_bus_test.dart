@@ -539,6 +539,59 @@ void main() {
       final result = await resultFuture;
       expect(result.valueOrNull!.hasFailure, isTrue);
     });
+
+    test('cancelling during retry backoff breaks at one attempt', () async {
+      final clock = _HangingClock(DateTime.utc(2026));
+      final cancellation = CancellationToken();
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: const ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: _fiveMinutes,
+        ),
+      );
+      var handlerCalls = 0;
+      var failingCalls = 0;
+
+      final resultFuture = bus.run(
+        0,
+        ZfaContext.root(clock: clock, cancellation: cancellation),
+        handler: (input, _) async {
+          handlerCalls++;
+          if (input != 0) failingCalls++;
+          if (input == 0) return _ok(0);
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+
+      await clock.sleepStarted;
+      cancellation.cancel('user left');
+
+      final result = await resultFuture;
+      final hop = result.valueOrNull!.failedHop;
+      expect(
+        failingCalls,
+        1,
+        reason: 'no re-dispatch of the failing hop may run after the backoff was aborted',
+      );
+      expect(
+        handlerCalls,
+        2,
+        reason: 'only the successful hop and the single failed attempt ran',
+      );
+      expect(hop, isNotNull, reason: 'the chain must end in a failed hop');
+      expect(
+        hop!.attempts,
+        1,
+        reason: 'the aborted backoff must not count a second attempt',
+      );
+      expect(
+        hop.failure,
+        isA<CancelledFailure>(),
+        reason: 'the hop reports the cancellation, not a retryable storage failure',
+      );
+    });
   });
 
   group('ZfaReactionBus dead letter', () {
