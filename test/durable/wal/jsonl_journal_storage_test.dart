@@ -74,13 +74,21 @@ void main() {
     test('compaction resets the cached offset', () async {
       final segment = _CountingSegment();
       final storage = JsonlJournalStorage(segment);
-      await storage.append(_record(1));
-      await storage.append(_record(2));
+      final first = _record(1);
+      final second = _record(2, digest: 'e');
+      await storage.append(first);
+      await storage.append(second);
+      // The records compaction drops are committed (#626): a pending one is
+      // retained, so the dropped set must be committed.
+      await storage.markCommitted(first.recordId);
+      await storage.markCommitted(second.recordId);
+      // The commits hydrate the index (one read); from here the baseline is
+      // settled. Compaction costs one read and the append after it trusts the
+      // offset compaction installed (no further read).
+      final baseline = segment.reads;
       await storage.compactThrough(1);
       await storage.append(_record(3));
-      // One read to discover the offset, one for the compaction's read; the
-      // append after it trusts the offset compaction installed.
-      expect(segment.reads, 2);
+      expect(segment.reads, baseline + 1);
       final records = await storage.readAll();
       expect(records.map((record) => record.sequence), <int>[2, 3]);
     });
@@ -219,6 +227,10 @@ void main() {
       await storage.append(first);
       await storage.append(second);
       await storage.append(third);
+      // The records compaction drops are committed (#626): a pending one is
+      // retained, so the dropped set must be committed.
+      await storage.markCommitted(first.recordId);
+      await storage.markCommitted(second.recordId);
       expect(await storage.maxSequence(), 3);
       await storage.compactThrough(2);
       final reads = segment.reads;
@@ -357,16 +369,20 @@ void main() {
         await storage.append(first);
         await storage.append(second);
         await storage.append(third);
+        await storage.markCommitted(first.recordId);
+        await storage.markCommitted(second.recordId);
         await storage.markCommitted(third.recordId);
         await storage.compactThrough(1);
-        // A reopen must still see r3 committed: compaction rewrites retained
-        // records, so their status has to survive the rewrite.
+        // A reopen must still see the retained records committed: compaction
+        // rewrites retained records, so their status has to survive the
+        // rewrite. r1 is committed and at/below the high-water mark, so it is
+        // dropped; r2/r3 are retained and stay committed (#626).
         final reader = JsonlJournalStorage(segment);
         expect(await reader.readAll(), <ZfaWalRecord>[
-          second,
+          second.copyWith(status: ZfaWalStatus.committed),
           third.copyWith(status: ZfaWalStatus.committed),
         ]);
-        expect(await reader.readUncommitted(), <ZfaWalRecord>[second]);
+        expect(await reader.readUncommitted(), isEmpty);
       },
     );
 
@@ -902,47 +918,60 @@ void main() {
   });
 
   group('pending retention across compaction (#626)', () {
-    test(
-      'compactThrough(3) retains a pending record below the high-water mark '
-      'and drops committed records, across reopen',
-      () async {
-        final segment = InMemoryJournalSegment();
-        final storage = JsonlJournalStorage(segment);
-        final committed1 = _record(1, digest: 'c1', status: ZfaWalStatus.committed);
-        final pending2 = _record(2, digest: 'p2'); // pending by default
-        final committed3 = _record(3, digest: 'c3', status: ZfaWalStatus.committed);
-        await storage.append(committed1);
-        await storage.append(pending2);
-        await storage.append(committed3);
-        expect(await storage.readUncommitted(), <ZfaWalRecord>[pending2]);
+    test('compactThrough(3) retains a pending record below the high-water mark '
+        'and drops committed records, across reopen', () async {
+      final segment = InMemoryJournalSegment();
+      final storage = JsonlJournalStorage(segment);
+      final committed1 = _record(
+        1,
+        digest: 'c1',
+        status: ZfaWalStatus.committed,
+      );
+      final pending2 = _record(2, digest: 'p2'); // pending by default
+      final committed3 = _record(
+        3,
+        digest: 'c3',
+        status: ZfaWalStatus.committed,
+      );
+      await storage.append(committed1);
+      await storage.append(pending2);
+      await storage.append(committed3);
+      expect(await storage.readUncommitted(), <ZfaWalRecord>[pending2]);
 
-        await storage.compactThrough(3);
+      await storage.compactThrough(3);
 
-        // Committed records at or below 3 are gone; the pending record is
-        // retained even though its sequence sits below the high-water mark.
-        expect(await storage.readAll(), <ZfaWalRecord>[pending2]);
-        expect(await storage.readUncommitted(), <ZfaWalRecord>[pending2]);
-        expect(
-          await storage.maxSequence(),
-          greaterThanOrEqualTo(3),
-          reason: 'a compacted sequence is never reused',
-        );
+      // Committed records at or below 3 are gone; the pending record is
+      // retained even though its sequence sits below the high-water mark.
+      expect(await storage.readAll(), <ZfaWalRecord>[pending2]);
+      expect(await storage.readUncommitted(), <ZfaWalRecord>[pending2]);
+      expect(
+        await storage.maxSequence(),
+        greaterThanOrEqualTo(3),
+        reason: 'a compacted sequence is never reused',
+      );
 
-        // A reopened handle over the same segment still sees the pending record.
-        final reopened = JsonlJournalStorage(segment);
-        expect(await reopened.readAll(), <ZfaWalRecord>[pending2]);
-        expect(await reopened.readUncommitted(), <ZfaWalRecord>[pending2]);
-      },
-    );
+      // A reopened handle over the same segment still sees the pending record.
+      final reopened = JsonlJournalStorage(segment);
+      expect(await reopened.readAll(), <ZfaWalRecord>[pending2]);
+      expect(await reopened.readUncommitted(), <ZfaWalRecord>[pending2]);
+    });
 
     test(
       'a retained pending record can be committed and then compacted away',
       () async {
         final segment = InMemoryJournalSegment();
         final storage = JsonlJournalStorage(segment);
-        final committed1 = _record(1, digest: 'c1', status: ZfaWalStatus.committed);
+        final committed1 = _record(
+          1,
+          digest: 'c1',
+          status: ZfaWalStatus.committed,
+        );
         final pending2 = _record(2, digest: 'p2');
-        final committed3 = _record(3, digest: 'c3', status: ZfaWalStatus.committed);
+        final committed3 = _record(
+          3,
+          digest: 'c3',
+          status: ZfaWalStatus.committed,
+        );
         await storage.append(committed1);
         await storage.append(pending2);
         await storage.append(committed3);
