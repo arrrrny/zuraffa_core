@@ -79,19 +79,35 @@ abstract interface class ZfaJournalStorage {
 final class InMemoryJournalStorage
     implements ZfaJournalStorage, ZfaProfileScoped<ZfaJournalStorage> {
   InMemoryJournalStorage({this._profileScope = ZfaProfileScope.root})
-    : _states = <ZfaProfileScope, _JournalState>{};
+    : _states = <ZfaProfileScope, _JournalState>{},
+      _handles = <ZfaProfileScope, InMemoryJournalStorage>{} {
+    _handles[_profileScope] = this;
+  }
 
-  InMemoryJournalStorage._(this._states, this._profileScope);
+  InMemoryJournalStorage._(this._states, this._profileScope, this._handles) {
+    _handles[_profileScope] = this;
+  }
 
   final Map<ZfaProfileScope, _JournalState> _states;
+
+  /// Every handle of this storage family, root included: one scope is one
+  /// storage instance whichever handle resolves it, so `forProfile(s)` and
+  /// `forProfile(other).forProfile(s)` answer the same instance over the same
+  /// data (issue #675).
+  final Map<ZfaProfileScope, InMemoryJournalStorage> _handles;
+
   final ZfaProfileScope _profileScope;
 
   @override
   ZfaProfileScope get profileScope => _profileScope;
 
   @override
-  ZfaJournalStorage forProfile(ZfaProfileScope scope) =>
-      scope == _profileScope ? this : InMemoryJournalStorage._(_states, scope);
+  ZfaJournalStorage forProfile(ZfaProfileScope scope) {
+    if (scope == _profileScope) return this;
+    final cached = _handles[scope];
+    if (cached != null) return cached;
+    return InMemoryJournalStorage._(_states, scope, _handles);
+  }
 
   _JournalState get _state =>
       _states.putIfAbsent(_profileScope, _JournalState.new);
@@ -220,11 +236,28 @@ final class ZfaIntentRegistry {
 final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
   /// Creates a journal over [storage]; [registry] is optional so a writer
   /// that never recovers needs no decoders.
-  ZfaWalJournal([ZfaJournalStorage? storage, this.registry])
-    : storage = storage ?? InMemoryJournalStorage();
+  ZfaWalJournal([ZfaJournalStorage? storage, ZfaIntentRegistry? registry])
+    : this._(
+        storage ?? InMemoryJournalStorage(),
+        registry,
+        <ZfaProfileScope, ZfaWalJournal>{},
+      );
+
+  ZfaWalJournal._(this.storage, this.registry, this._handles) {
+    // Every handle registers itself in the shared cache, root included: one
+    // scope is one journal whichever handle resolves it, so `forProfile(s)`
+    // and `forProfile(other).forProfile(s)` answer the same instance — which
+    // is what serializes concurrent appends behind one tail (issue #675,
+    // re-opening #433).
+    _handles[profileScope] = this;
+  }
 
   final ZfaJournalStorage storage;
   final ZfaIntentRegistry? registry;
+
+  /// The journals handed out by [forProfile], one per namespace, shared by
+  /// every handle of this family (issue #675).
+  final Map<ZfaProfileScope, ZfaWalJournal> _handles;
 
   /// The namespace this journal's storage is bound to (issue #345).
   ///
@@ -252,6 +285,8 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
     // non-partitionable storage is still already in root, and asking for the
     // namespace it is in must not fail.
     if (scope == profileScope) return this;
+    final cached = _handles[scope];
+    if (cached != null) return cached;
     final current = _profiledStorage(storage);
     if (current == null) {
       throw UnsupportedError(
@@ -259,7 +294,7 @@ final class ZfaWalJournal implements ZfaProfileScoped<ZfaWalJournal> {
         '${storage.runtimeType} does not implement ZfaProfileScoped',
       );
     }
-    return ZfaWalJournal(current.forProfile(scope), registry);
+    return ZfaWalJournal._(current.forProfile(scope), registry, _handles);
   }
 
   /// Monotonic sequence allocation: the storage's max + 1, so numbering
