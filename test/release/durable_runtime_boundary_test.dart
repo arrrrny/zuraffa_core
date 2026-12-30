@@ -16,12 +16,43 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+/// The runtime tier: sources that must not depend on the durable domain.
+///
+/// `lib/src/runtime/` is the ephemeral execution kernel. `lib/src/di/`,
+/// `lib/src/infrastructure/` and `lib/src/persistence/` are the composition,
+/// storage-side and infrastructure libraries that reach the kernel through the
+/// runtime surface rather than through durable internals. `lib/durable.dart`
+/// and `lib/zuraffa_core.dart` are the public entrypoints: they re-export the
+/// domain, so they must not IMPORT durable internals directly (that would
+/// bypass the sub-barrel), while their re-exports are the barrel contract.
+const _runtimeSourcePrefixes = <String>[
+  'lib/src/runtime/',
+  'lib/src/di/',
+  'lib/src/infrastructure/',
+  'lib/src/persistence/',
+];
+const _runtimeEntrypointPaths = <String>[
+  'lib/durable.dart',
+  'lib/zuraffa_core.dart',
+];
+
+/// Whether [path] is runtime-tier and therefore forbidden from depending on
+/// the durable domain.
+bool _isRuntimeSide(String path) =>
+    _runtimeSourcePrefixes.any(path.startsWith) ||
+    _runtimeEntrypointPaths.contains(path);
+
 /// A runtime source importing a durable source, as `path:line: target`.
+///
+/// The boundary is about dependencies: an `import`. A barrel re-exporting the
+/// domain it lives in (`lib/durable.dart` re-exporting `src/durable/`, or the
+/// umbrella re-exporting the sub-barrels) is the barrel contract, not a bypass,
+/// so only import lines are examined.
 List<String> runtimeToDurableViolations(Map<String, String> sources) {
   final violations = <String>[];
   for (final entry in sources.entries) {
     final path = entry.key;
-    if (!path.startsWith('lib/src/runtime/')) continue;
+    if (!_isRuntimeSide(path)) continue;
     final lines = entry.value.split('\n');
     for (var i = 0; i < lines.length; i++) {
       final target = _resolvedImportTarget(lines[i], path);
@@ -33,13 +64,14 @@ List<String> runtimeToDurableViolations(Map<String, String> sources) {
   return violations;
 }
 
-/// The `lib/`-rooted path an `import`/`export` line resolves to, or `null`.
+/// The `lib/`-rooted path an `import` line resolves to, or `null`.
 ///
-/// Handles both relative URIs (`../../durable/store/x.dart`) and the package
-/// self-reference (`package:zuraffa_core/src/durable/...`).
+/// Imports only: the boundary is about dependencies, and a barrel re-exporting
+/// the domain it lives in is the barrel contract, not a bypass. Handles both
+/// relative URIs (`../../durable/store/x.dart`) and the package self-reference
+/// (`package:zuraffa_core/src/durable/...`).
 String? _resolvedImportTarget(String line, String fromPath) {
-  final match = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''')
-      .firstMatch(line);
+  final match = RegExp(r'''^\s*import\s+['"]([^'"]+)['"]''').firstMatch(line);
   if (match == null) return null;
   final uri = match.group(1)!;
   if (uri.startsWith('package:zuraffa_core/')) {
