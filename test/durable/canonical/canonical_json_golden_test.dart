@@ -208,6 +208,49 @@ void main() {
       expect(() => zfaCanonicalJson(nest(3), maxDepth: 2), returnsNormally);
     });
 
+    test('a map nested deeper than maxDepth throws FormatException', () {
+      // Mirror of the list nest(): a Map at each level, so the Map-branch
+      // depth throw (107/108) is reached, not just the List-branch one.
+      Object? nestMap(int levels) {
+        Object? value = 'leaf';
+        for (var i = 0; i < levels; i++) {
+          value = {'k': value};
+        }
+        return value;
+      }
+
+      // nestMap(levels) has its deepest Map at depth levels-1, so 66 refuses
+      // (65 > 64) and 65 is allowed (64 == 64).
+      expect(() => zfaCanonicalJson(nestMap(66)), throwsFormatException);
+      expect(() => zfaCanonicalJson(nestMap(65)), returnsNormally);
+    });
+
+    test('a ZorphyWireEncodable nested deeper than maxDepth throws FormatException', () {
+      // The probe itself sits at depth 65 inside 65 Maps, so the
+      // ZorphyWireEncodable depth throw (163/164) fires — a cyclic probe
+      // alone would only kill the cycle throw (166/167).
+      Object? nestProbe(int levels) {
+        Object? value = _WireProbe();
+        for (var i = 0; i < levels; i++) {
+          value = {'k': value};
+        }
+        return value;
+      }
+
+      expect(
+        () => zfaCanonicalJson(nestProbe(65)),
+        throwsFormatException,
+      ); // probe at depth 65 > 64
+    });
+
+    test('a cyclic ZorphyWireEncodable throws FormatException, not StackOverflowError', () {
+      // A non-const probe whose toWire() returns a map containing itself: the
+      // probe is active on the path again, so the Zorphy cycle throw (166/167)
+      // fires instead of overflowing the isolate.
+      final cyclic = _CyclicWireProbe();
+      expect(() => zfaCanonicalJson(cyclic), throwsFormatException);
+    });
+
     test('a shared non-cyclic DAG reference still encodes and digests', () {
       final shared = <String, Object?>{'x': 1};
       final dag = <String, Object?>{'a': shared, 'b': shared};
@@ -236,6 +279,14 @@ final class _WireProbe implements ZorphyWireEncodable {
       'a': 2,
     },
   };
+}
+
+/// A cyclic `ZorphyWireEncodable`: its `toWire()` map contains the probe
+/// itself, so re-entering the probe while it is still active trips the cycle
+/// guard (166/167) with a [FormatException], not a `StackOverflowError`.
+final class _CyclicWireProbe implements ZorphyWireEncodable {
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{'self': this};
 }
 
 /// A plain Dart enum: its persisted identity is its [Enum.name].
