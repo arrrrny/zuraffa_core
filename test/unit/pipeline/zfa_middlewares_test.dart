@@ -170,12 +170,12 @@ void main() {
       var hash = 0x811c9dc5;
       int step(int value) =>
           (value +
-                  (value << 1) +
-                  (value << 4) +
-                  (value << 7) +
-                  (value << 8) +
-                  (value << 24)) &
-              0x7fffffff;
+              (value << 1) +
+              (value << 4) +
+              (value << 7) +
+              (value << 8) +
+              (value << 24)) &
+          0x7fffffff;
       for (final unit in digest.codeUnits) {
         hash = step(hash ^ unit);
       }
@@ -349,23 +349,27 @@ void main() {
     });
 
     test('cancelling during the retry sleep wakes at once and runs no further attempt', () async {
-      final clock = ZfaVirtualClock(1);
+      // A real clock is required here: a [ZfaVirtualClock] fast-forwards a sleep
+      // to completion instantly, so a real-time cancel could never land mid-sleep.
+      // The 2s backoff is cancelled at 300ms, squarely inside the wait, and the
+      // 1.5s bound proves the run did not wait out the sleep (the abandoned
+      // wall-clock timer is the same bounded pending timer the reaction bus's
+      // `_sleepUnlessCancelled` documents).
       final cancellation = CancellationToken();
       var calls = 0;
       final pipeline = ZfaPipeline<String, String>(
         middlewares: <ZfaMiddleware<String, String>>[
           RetryMiddleware<String, String>(
             maxAttempts: 3,
-            backoff: (_) => const Duration(seconds: 30),
+            backoff: (_) => const Duration(seconds: 2),
             jitter: 0,
-            clock: clock,
           ),
         ],
       );
 
       final run = pipeline.run(
         'a',
-        ZfaContext.root(clock: clock, cancellation: cancellation),
+        ZfaContext.root(cancellation: cancellation),
         handler: (_, _) async {
           calls++;
           return Result<String, AppFailure>.err(
@@ -375,52 +379,54 @@ void main() {
       );
 
       // Let the first attempt fail and the backoff sleep begin, then abort it.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
       cancellation.cancel();
 
       final result = await run.timeout(
-        const Duration(seconds: 2),
+        const Duration(milliseconds: 1500),
         onTimeout: () => fail('the retry sleep did not wake on cancellation'),
       );
 
       expect(_failureOf(result), isA<CancelledFailure>());
-      expect(calls, 1, reason: 'no second attempt after the sleep was cancelled');
       expect(
-        clock.elapsed,
-        Duration.zero,
-        reason: 'the 30s backoff never elapsed',
+        calls,
+        1,
+        reason: 'no second attempt after the sleep was cancelled',
       );
     });
 
-    test('a NetworkFailure retryAfter overrides the backoff like a rate limit', () async {
-      final clock = ZfaVirtualClock(1);
-      final pipeline = ZfaPipeline<String, String>(
-        middlewares: <ZfaMiddleware<String, String>>[
-          RetryMiddleware<String, String>(
-            maxAttempts: 2,
-            backoff: (_) => const Duration(seconds: 100),
-            clock: clock,
-          ),
-        ],
-      );
+    test(
+      'a NetworkFailure retryAfter overrides the backoff like a rate limit',
+      () async {
+        final clock = ZfaVirtualClock(1);
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            RetryMiddleware<String, String>(
+              maxAttempts: 2,
+              backoff: (_) => const Duration(seconds: 100),
+              clock: clock,
+            ),
+          ],
+        );
 
-      await pipeline.run(
-        'a',
-        ZfaContext.root(clock: clock),
-        handler: (_, _) async => Result<String, AppFailure>.err(
-          NetworkFailure(
-            message: 'slow',
-            retryAfter: const Duration(seconds: 7),
+        await pipeline.run(
+          'a',
+          ZfaContext.root(clock: clock),
+          handler: (_, _) async => Result<String, AppFailure>.err(
+            NetworkFailure(
+              message: 'slow',
+              retryAfter: const Duration(seconds: 7),
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(
-        clock.elapsed,
-        const Duration(seconds: 7),
-        reason: 'the server-asked retryAfter wins over the 100s backoff',
-      );
-    });
+        expect(
+          clock.elapsed,
+          const Duration(seconds: 7),
+          reason: 'the server-asked retryAfter wins over the 100s backoff',
+        );
+      },
+    );
 
     test('jitter spreads by (input, attempt): distinct inputs differ, the same input repeats identically', () async {
       Future<Duration> runJittered(String input) async {
