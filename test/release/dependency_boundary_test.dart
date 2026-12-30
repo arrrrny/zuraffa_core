@@ -290,8 +290,9 @@ Set<String> _declaredDependencies(String pubspec, String section) {
       continue;
     }
     if (!inside) continue;
-    if (indent != 2)
+    if (indent != 2) {
       continue; // direct children only; nested values are not deps
+    }
     if (content.startsWith('{')) {
       _addFlowEntries(names, content);
       continue;
