@@ -210,7 +210,7 @@ void main() {
 
     test('the worker skips the remote pull when the queue is empty', () async {
       // No entries at all: nothing to merge, nothing to push, so the
-      // remote pull is skipped (the hasDue/empty short-circuit).
+      // remote pull is skipped (the empty-queue short-circuit).
       final transport = CountingTransport();
       final worker = ZfaSyncWorker<Doc, String>(
         outbox: outbox,

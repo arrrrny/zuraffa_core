@@ -356,10 +356,9 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
       // regress "an entry that falls due during the fetch is still drained":
       // the fetch itself is what can make a not-yet-due entry due (the clock
       // advances, or a delta pull reveals it), so a non-empty queue must
-      // still be fetched. The hasDue helper is implemented and used for the
-      // empty-queue short-circuit; the non-empty decision stays with the
-      // fetch because the existing authoritative test proves a non-empty
-      // non-due queue may still need it (issue #691 reconciliation).
+      // still be fetched. The empty short-circuit above is the only skip;
+      // no hasDue gate is wired because it cannot tell a non-empty non-due
+      // queue from an empty one without regressing the test above.
       // The base a previous pull committed, if any: a delta pull when it is
       // set, a full pull when it is not.
       final cursor = await _outbox.loadCursor();
