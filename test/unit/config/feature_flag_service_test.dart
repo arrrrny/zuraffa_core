@@ -742,34 +742,37 @@ void main() {
   });
 
   group('FeatureFlagService refresh hardening (#693)', () {
-    test('a superseded in-flight refresh does not apply an older snapshot', () async {
-      final source = _GatedFlagSource();
-      final service = FeatureFlagService(market: _market(), source: source);
-      final first = service.refresh(); // older: started first
-      final second = service.refresh(); // newer: started second
-      await Future<void>.delayed(Duration.zero);
-      // The newer fetch completes first and must win; the older one lands
-      // after it and must be dropped as superseded.
-      source.completeFetch(
-        1,
-        Result.ok(<ZfaFeatureFlag>[_flag('newer', boolValue: true)]),
-      );
-      expect((await second).isOk, isTrue);
-      expect(service.boolFlag('newer'), isTrue);
-      source.completeFetch(
-        0,
-        Result.ok(<ZfaFeatureFlag>[_flag('older', boolValue: true)]),
-      );
-      final stale = await first;
-      expect(stale.isErr, isTrue);
-      expect(stale.errorOrNull?.code, 'feature_flag.refresh.superseded');
-      expect(
-        service.boolFlag('older'),
-        isFalse,
-        reason: 'the stale snapshot must not overwrite the newer one',
-      );
-      expect(service.boolFlag('newer'), isTrue);
-    });
+    test(
+      'a superseded in-flight refresh does not apply an older snapshot',
+      () async {
+        final source = _GatedFlagSource();
+        final service = FeatureFlagService(market: _market(), source: source);
+        final first = service.refresh(); // older: started first
+        final second = service.refresh(); // newer: started second
+        await Future<void>.delayed(Duration.zero);
+        // The newer fetch completes first and must win; the older one lands
+        // after it and must be dropped as superseded.
+        source.completeFetch(
+          1,
+          Result.ok(<ZfaFeatureFlag>[_flag('newer', boolValue: true)]),
+        );
+        expect((await second).isOk, isTrue);
+        expect(service.boolFlag('newer'), isTrue);
+        source.completeFetch(
+          0,
+          Result.ok(<ZfaFeatureFlag>[_flag('older', boolValue: true)]),
+        );
+        final stale = await first;
+        expect(stale.isErr, isTrue);
+        expect(stale.errorOrNull?.code, 'feature_flag.refresh.superseded');
+        expect(
+          service.boolFlag('older'),
+          isFalse,
+          reason: 'the stale snapshot must not overwrite the newer one',
+        );
+        expect(service.boolFlag('newer'), isTrue);
+      },
+    );
 
     test('refresh answers a typed failure when the source throws instead of returning Err', () async {
       final service = FeatureFlagService(
@@ -782,11 +785,8 @@ void main() {
     });
 
     test('consecutive setter changes land together in the watchers (one batched refresh)', () {
-      final service = FeatureFlagService(
-        market: _market(country: 'US'),
-      )..applySnapshot([
-          _flag('bounded', minAppVersion: '2.0.0'),
-        ]);
+      final service = FeatureFlagService(market: _market(country: 'US'))
+        ..applySnapshot([_flag('bounded', minAppVersion: '2.0.0')]);
       final watch = service.watchFlag('bounded');
       expect(watch.value, isNull); // not applicable: no app version yet
       service.market = _market(country: 'US');

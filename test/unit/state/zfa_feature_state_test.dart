@@ -375,7 +375,10 @@ void main() {
         _ObjectKeyed(<String>{'a', 'b'}),
         AsyncSlice<_ObjectKeyed>.loading(),
       );
-      expect(state.get(_ObjectKeyed(<String>{'b', 'a'})), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(
+        state.get(<String>{'b', 'a'}),
+        isA<AsyncSliceLoading<_ObjectKeyed>>(),
+      );
       expect(state.length, 1);
     });
 
@@ -386,7 +389,7 @@ void main() {
       final utc = DateTime.utc(2020, 1, 1, 0, 0);
       state.put(_ObjectKeyed(utc), AsyncSlice<_ObjectKeyed>.loading());
       expect(
-        state.get(_ObjectKeyed(utc.toLocal())),
+        state.get(utc.toLocal()),
         isA<AsyncSliceLoading<_ObjectKeyed>>(),
         reason: 'an equal instant in another zone is the same key',
       );
@@ -398,24 +401,24 @@ void main() {
         descriptor: const _ObjectKeyedDescriptor(),
       );
       state.put(_ObjectKeyed(-0.0), AsyncSlice<_ObjectKeyed>.loading());
-      expect(state.get(_ObjectKeyed(0.0)), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      expect(state.get(0.0), isA<AsyncSliceLoading<_ObjectKeyed>>());
       expect(state.length, 1);
     });
 
-    test('a moderately deep nested key still resolves (under the depth guard)', () {
-      final state = ZfaFeatureState<_ObjectKeyed>(
-        descriptor: const _ObjectKeyedDescriptor(),
-      );
-      var deep = <Object?>[];
-      for (var i = 0; i < 20; i++) {
-        deep = <Object?>[deep];
-      }
-      state.put(_ObjectKeyed(deep), AsyncSlice<_ObjectKeyed>.loading());
-      expect(
-        state.get(_ObjectKeyed(deep)),
-        isA<AsyncSliceLoading<_ObjectKeyed>>(),
-      );
-    });
+    test(
+      'a moderately deep nested key still resolves (under the depth guard)',
+      () {
+        final state = ZfaFeatureState<_ObjectKeyed>(
+          descriptor: const _ObjectKeyedDescriptor(),
+        );
+        var deep = <Object?>[];
+        for (var i = 0; i < 20; i++) {
+          deep = <Object?>[deep];
+        }
+        state.put(_ObjectKeyed(deep), AsyncSlice<_ObjectKeyed>.loading());
+        expect(state.get(deep), isA<AsyncSliceLoading<_ObjectKeyed>>());
+      },
+    );
 
     test('a cyclic key fails closed instead of recursing forever', () {
       final state = ZfaFeatureState<_ObjectKeyed>(
@@ -424,7 +427,8 @@ void main() {
       final cyclic = <String, Object?>{};
       cyclic['self'] = cyclic;
       expect(
-        () => state.put(_ObjectKeyed(cyclic), AsyncSlice<_ObjectKeyed>.loading()),
+        () =>
+            state.put(_ObjectKeyed(cyclic), AsyncSlice<_ObjectKeyed>.loading()),
         throwsStateError,
       );
     });

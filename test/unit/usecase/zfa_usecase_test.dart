@@ -1136,31 +1136,35 @@ void main() {
             .call(
               const _AddIntent(1, 2),
               ctx,
-              backpressure:
-                  StreamBackpressurePolicy.failOnOverflow(capacity: 1),
+              backpressure: StreamBackpressurePolicy.failOnOverflow(
+                capacity: 1,
+              ),
             )
             .listen(values.add, onError: errors.add, onDone: closed.complete);
         subscription.pause();
         source.add(10);
         await Future<void>.delayed(Duration.zero);
-        source.add(20); // overflow: cancels the source (throwing) and queues the failure
+        source.add(
+          20,
+        ); // overflow: cancels the source (throwing) and queues the failure
         await Future<void>.delayed(Duration.zero);
         subscription.resume();
         await closed.future.timeout(const Duration(seconds: 5));
         expect(errors, hasLength(1));
         expect(errors.single, isA<AppFailure>());
         expect(values, isNotEmpty);
+        await subscription.cancel();
+        await source.close();
       }
 
-      runZonedGuarded<void>(
-        () {
+      runZonedGuarded<void>(() {
+        unawaited(
           scenario().then(
             (_) => scenarioDone.complete(),
             onError: scenarioDone.completeError,
-          );
-        },
-        (error, stackTrace) => uncaught.add(error),
-      );
+          ),
+        );
+      }, (error, stackTrace) => uncaught.add(error));
       await scenarioDone.future;
       // Let an unawaited cancel error surface before asserting.
       for (var i = 0; i < 5; i++) {
@@ -1190,10 +1194,13 @@ void main() {
       source.add(1);
       source.add(2);
       await Future<void>.delayed(Duration.zero);
-      await subscription.cancel(); // cancels the pipe while it holds 2 buffered emissions
+      await subscription
+          .cancel(); // cancels the pipe while it holds 2 buffered emissions
       expect(errors, isEmpty);
       expect(values, isEmpty); // buffered emissions are dropped on cancel
-      source.add(3); // a late source emission after cancel must not throw into the zone
+      source.add(
+        3,
+      ); // a late source emission after cancel must not throw into the zone
       await Future<void>.delayed(Duration.zero);
       expect(errors, isEmpty);
       await source.close();

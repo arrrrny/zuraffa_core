@@ -499,17 +499,20 @@ void main() {
   });
 
   group('AppVersionGateService refresh hardening (#693)', () {
-    test('a whitespace-only currentVersion is unknown, not an ancient version', () {
-      final service = AppVersionGateService(
-        market: _market(),
-        currentVersion: '   ',
-        policy: const ZfaAppVersionPolicy(
-          minimumSupportedVersion: '0.1.0',
-          latestVersion: '9.9.9',
-        ),
-      );
-      expect(service.status, AppVersionStatus.supported);
-    });
+    test(
+      'a whitespace-only currentVersion is unknown, not an ancient version',
+      () {
+        final service = AppVersionGateService(
+          market: _market(),
+          currentVersion: '   ',
+          policy: const ZfaAppVersionPolicy(
+            minimumSupportedVersion: '0.1.0',
+            latestVersion: '9.9.9',
+          ),
+        );
+        expect(service.status, AppVersionStatus.supported);
+      },
+    );
 
     test('a superseded in-flight refresh does not apply an older policy', () async {
       final source = _GatedPolicySource();
@@ -538,7 +541,8 @@ void main() {
       expect(
         service.policy.latestVersion,
         '2.0.0',
-        reason: 'the newer snapshot must win; the stale one must not overwrite it',
+        reason:
+            'the newer snapshot must win; the stale one must not overwrite it',
       );
     });
   });
@@ -552,8 +556,7 @@ final class _GatedPolicySource implements AppVersionPolicySource {
 
   @override
   Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() {
-    final completer =
-        Completer<Result<ZfaAppVersionPolicy?, AppFailure>>();
+    final completer = Completer<Result<ZfaAppVersionPolicy?, AppFailure>>();
     _pending.add(completer);
     return completer.future;
   }

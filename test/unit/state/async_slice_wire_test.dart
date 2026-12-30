@@ -238,42 +238,79 @@ void main() {
     );
 
     test('a malformed failure map prefixes its violations with /failure', () {
-      final back = asyncSliceFromWire<int>(
-        {'kind': 'async_slice_failed', 'failure': {'kind': 'nope'}},
-        codec: failingCodec,
-      );
+      final back = asyncSliceFromWire<int>({
+        'kind': 'async_slice_failed',
+        'failure': {'kind': 'nope'},
+      }, codec: failingCodec);
       expect(back, isA<BoundaryErr<AsyncSlice<int>>>());
-      final paths = (back as BoundaryErr<AsyncSlice<int>>)
-          .violations
+      final paths = (back as BoundaryErr<AsyncSlice<int>>).violations
           .map((v) => v.path)
           .toList();
       expect(paths, contains('/failure/kind'));
     });
 
     test('bad staleData prefixes its violation with /staleData', () {
-      final back = asyncSliceFromWire<int>(
-        {
-          'kind': 'async_slice_failed',
-          'failure': AppFailure.network(message: 'x').toWire(),
-          'staleData': 'wrong',
-        },
-        codec: failingCodec,
-      );
+      final back = asyncSliceFromWire<int>({
+        'kind': 'async_slice_failed',
+        'failure': AppFailure.network(message: 'x').toWire(),
+        'staleData': 'wrong',
+      }, codec: failingCodec);
       expect(back, isA<BoundaryErr<AsyncSlice<int>>>());
-      final paths =
-          (back as BoundaryErr<AsyncSlice<int>>).violations.map((v) => v.path).toList();
+      final paths = (back as BoundaryErr<AsyncSlice<int>>).violations
+          .map((v) => v.path)
+          .toList();
       expect(paths, contains('/staleData/value'));
     });
 
     test('bad ready data prefixes its violation with /data', () {
-      final back = asyncSliceFromWire<int>(
-        {'kind': 'async_slice_ready', 'data': 'wrong', 'isRefreshing': false},
-        codec: failingCodec,
-      );
+      final back = asyncSliceFromWire<int>({
+        'kind': 'async_slice_ready',
+        'data': 'wrong',
+        'isRefreshing': false,
+      }, codec: failingCodec);
       expect(back, isA<BoundaryErr<AsyncSlice<int>>>());
-      final paths =
-          (back as BoundaryErr<AsyncSlice<int>>).violations.map((v) => v.path).toList();
+      final paths = (back as BoundaryErr<AsyncSlice<int>>).violations
+          .map((v) => v.path)
+          .toList();
       expect(paths, contains('/data/value'));
     });
+
+    test(
+      'a codec violation with an empty or relative path is rooted under /data',
+      () {
+        BoundaryErr<int> errWith(String path) => BoundaryErr<int>(
+          targetType: 'int',
+          violations: [
+            FieldViolation(path: path, expected: 'int', actual: 'x'),
+          ],
+        );
+        final emptyPathCodec = ZfaCodec<int>(
+          encode: (v) => v,
+          decode: (raw) => raw is int ? BoundaryOk<int>(raw) : errWith(''),
+        );
+        final relPathCodec = ZfaCodec<int>(
+          encode: (v) => v,
+          decode: (raw) => raw is int ? BoundaryOk<int>(raw) : errWith('value'),
+        );
+        final empty = asyncSliceFromWire<int>({
+          'kind': 'async_slice_ready',
+          'data': 'wrong',
+          'isRefreshing': false,
+        }, codec: emptyPathCodec);
+        expect(
+          (empty as BoundaryErr<AsyncSlice<int>>).violations.map((v) => v.path),
+          ['/data'],
+        );
+        final rel = asyncSliceFromWire<int>({
+          'kind': 'async_slice_ready',
+          'data': 'wrong',
+          'isRefreshing': false,
+        }, codec: relPathCodec);
+        expect(
+          (rel as BoundaryErr<AsyncSlice<int>>).violations.map((v) => v.path),
+          ['/data/value'],
+        );
+      },
+    );
   });
 }

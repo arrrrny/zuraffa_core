@@ -36,24 +36,56 @@ void main() {
   group('EntityQuery value equality (#693)', () {
     test('deep-equal params with different insertion orders are equal and share a hashCode', () {
       const a = EntityQuery(
-        params: {'x': 1, 'nested': {'p': [1, 2]}, 'list': [1, 2]},
+        params: {
+          'x': 1,
+          'nested': {
+            'p': [1, 2],
+          },
+          'list': [1, 2],
+        },
       );
       const b = EntityQuery(
-        params: {'nested': {'p': [1, 2]}, 'list': [1, 2], 'x': 1},
+        params: {
+          'nested': {
+            'p': [1, 2],
+          },
+          'list': [1, 2],
+          'x': 1,
+        },
       );
       expect(a, b);
       expect(a.hashCode, b.hashCode);
     });
 
     test('params differing in a nested value are not equal', () {
-      const a = EntityQuery(params: {'nested': {'p': [1, 2]}});
-      const b = EntityQuery(params: {'nested': {'p': [1, 3]}});
+      const a = EntityQuery(
+        params: {
+          'nested': {
+            'p': [1, 2],
+          },
+        },
+      );
+      const b = EntityQuery(
+        params: {
+          'nested': {
+            'p': [1, 3],
+          },
+        },
+      );
       expect(a, isNot(b));
     });
 
     test('params differing in list order are not equal', () {
-      const a = EntityQuery(params: {'list': [1, 2]});
-      const b = EntityQuery(params: {'list': [2, 1]});
+      const a = EntityQuery(
+        params: {
+          'list': [1, 2],
+        },
+      );
+      const b = EntityQuery(
+        params: {
+          'list': [2, 1],
+        },
+      );
       expect(a, isNot(b));
     });
 
@@ -64,21 +96,45 @@ void main() {
     });
 
     test('a list with a different length is not equal', () {
-      const a = EntityQuery(params: {'l': [1, 2]});
-      const b = EntityQuery(params: {'l': [1]});
+      const a = EntityQuery(
+        params: {
+          'l': [1, 2],
+        },
+      );
+      const b = EntityQuery(
+        params: {
+          'l': [1],
+        },
+      );
       expect(a, isNot(b));
     });
 
     test('a set-valued param compares as an unordered collection', () {
-      const a = EntityQuery(params: {'s': <String>{'a', 'b'}});
-      const b = EntityQuery(params: {'s': <String>{'b', 'a'}});
+      const a = EntityQuery(
+        params: {
+          's': <String>{'a', 'b'},
+        },
+      );
+      const b = EntityQuery(
+        params: {
+          's': <String>{'b', 'a'},
+        },
+      );
       expect(a, b);
       expect(a.hashCode, b.hashCode);
     });
 
     test('a set missing an element is not equal', () {
-      const a = EntityQuery(params: {'s': <String>{'a', 'b'}});
-      const b = EntityQuery(params: {'s': <String>{'a', 'c'}});
+      const a = EntityQuery(
+        params: {
+          's': <String>{'a', 'b'},
+        },
+      );
+      const b = EntityQuery(
+        params: {
+          's': <String>{'a', 'c'},
+        },
+      );
       expect(a, isNot(b));
     });
 
@@ -97,8 +153,9 @@ void main() {
     });
 
     test('equal queries dedupe in a Set', () {
-      const a = EntityQuery(params: {'k': 'v'});
-      const b = EntityQuery(params: {'k': 'v'});
+      final a = EntityQuery(params: {'k': 'v'});
+      final b = EntityQuery(params: {'k': 'v'});
+      expect(a, b);
       expect({a, b}.length, 1);
     });
 
@@ -108,6 +165,26 @@ void main() {
       expect(q.toString(), contains('r-1'));
       expect(q.toString(), contains('limit: 10'));
       expect(q.toString(), contains('offset: 20'));
+    });
+
+    test('a map with the same count but a different key is not equal', () {
+      const a = EntityQuery(params: {'x': 1, 'y': 2});
+      const b = EntityQuery(params: {'x': 1, 'z': 2});
+      expect(a, isNot(b));
+    });
+
+    test('a set with a different cardinality is not equal', () {
+      const a = EntityQuery(
+        params: {
+          's': <String>{'a', 'b'},
+        },
+      );
+      const b = EntityQuery(
+        params: {
+          's': <String>{'a'},
+        },
+      );
+      expect(a, isNot(b));
     });
   });
 }
