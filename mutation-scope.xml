@@ -18,8 +18,9 @@
   supplements for the two shapes that degrade by construction:
     - `test/failure/app_failure_contract_supplement_test.dart`
       (`CompositeAbortFailure.failures`, a `List<AppFailure>` value payload);
-    - `test/async/async_slice_contract_supplement_test.dart` (the generic
-      `$AsyncSlice<T>` archetype, which the emitter skips).
+    - the generic `$AsyncSlice<T>` archetype is covered by its existing
+      contract and boundary suites (`test/unit/state/async_slice_*_test.dart`)
+      rather than by a supplement file.
   `test/release/mutation_scope_inventory_test.dart` enforces the pairing: no
   part in this scope, one non-empty suite per part, no orphaned suite.
 

@@ -76,6 +76,24 @@ Set<String> ghostTargets({
   required bool Function(String path) exists,
 }) => scoped.where((path) => path.startsWith('lib/') && !exists(path)).toSet();
 
+/// Manifest entries listed more than once. A duplicate sweeps the same file
+/// twice and can hide rot behind the first listing, so the inventory flags it.
+Set<String> duplicateTargets(Iterable<String> scoped) {
+  final counts = <String, int>{};
+  for (final path in scoped) {
+    counts[path] = (counts[path] ?? 0) + 1;
+  }
+  return counts.entries
+      .where((entry) => entry.value > 1)
+      .map((entry) => entry.key)
+      .toSet();
+}
+
+/// Manifest entries that are empty or whitespace-only — a blank `<file>`
+/// element is a phantom that parses as an empty target.
+Set<String> blankTargets(Iterable<String> scoped) =>
+    scoped.where((path) => path.trim().isEmpty).toSet();
+
 /// The builtin rules `mutation_test` 1.8.1 applies to every scoped file.
 ///
 /// Only the patterns matter here: an exclude is live when it strictly covers
@@ -316,6 +334,36 @@ void main() {
             'A target that no longer exists makes the gate pass over nothing. '
             'Delete the entry, do not leave it to rot in the manifest.',
       );
+    });
+
+    test('no manifest entry is duplicated or blank', () {
+      final scoped = scopedTargets(
+        File('mutation-scope.xml').readAsStringSync(),
+      );
+      expect(
+        duplicateTargets(scoped),
+        isEmpty,
+        reason: 'a duplicated <file> entry sweeps the same file twice and can '
+            'hide rot behind the first listing',
+      );
+      expect(
+        blankTargets(scoped),
+        isEmpty,
+        reason: 'a blank or whitespace-only <file> element is a phantom target',
+      );
+    });
+
+    group('the duplicate/blank guard is not vacuous', () {
+      test('a duplicated manifest entry is flagged', () {
+        expect(
+          duplicateTargets(['lib/a.dart', 'lib/a.dart', 'lib/b.dart']),
+          {'lib/a.dart'},
+        );
+      });
+
+      test('a blank manifest entry is flagged', () {
+        expect(blankTargets(['lib/a.dart', '   ', 'lib/b.dart']), {'   '});
+      });
     });
 
     test('no <exclude><regex> is inert', () {

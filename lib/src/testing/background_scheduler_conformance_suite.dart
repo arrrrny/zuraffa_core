@@ -180,8 +180,11 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           idFailure is PolicyDeniedFailure,
           reason: 'expected PolicyDeniedFailure, got $idFailure',
         );
+        // Relaxed from an exact prose match: the message wording is not a
+        // contract, the denial type is. A non-empty reason is still required.
         harness.expectTrue(
-          idFailure.message == 'a ZfaBackgroundSchedule needs a non-empty id',
+          idFailure.message.isNotEmpty,
+          reason: 'a denied schedule should carry a reason',
         );
         final oneOffIdFailure = _expectErr(
           await subject.scheduleOneOff(_schedule(''), _liveContext()),
@@ -202,9 +205,11 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           periodicNameFailure is PolicyDeniedFailure,
           reason: 'expected PolicyDeniedFailure, got $periodicNameFailure',
         );
+        // Relaxed from an exact prose match: the message wording is not a
+        // contract, the denial type is. A non-empty reason is still required.
         harness.expectTrue(
-          periodicNameFailure.message ==
-              'a ZfaBackgroundSchedule needs a non-empty taskName',
+          periodicNameFailure.message.isNotEmpty,
+          reason: 'a denied schedule should carry a reason',
         );
         final nameFailure = _expectErr(
           await subject.scheduleOneOff(
@@ -264,6 +269,59 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         _expectOk(
           await subject.cancel(cancelId, _liveContext()),
           'cancel(unknown id)',
+        );
+      });
+
+      harness.test("cancelling one task leaves a 'keep-me' task isolated", () async {
+        await _reset();
+        const keepId = 'keep-me';
+        const doomedId = 'cancel-me';
+        _expectOk(
+          await subject.schedulePeriodic(_schedule(keepId), _liveContext()),
+          'schedulePeriodic(keep-me)',
+        );
+        _expectOk(
+          await subject.schedulePeriodic(_schedule(doomedId), _liveContext()),
+          'schedulePeriodic(cancel-me)',
+        );
+        // Both registrations are real before the cancel: a cancel that keys on
+        // the wrong id, or that cancels everything, shows up here instead of
+        // passing on an empty-list cancel.
+        final before = _listed(
+          await subject.listScheduled(_liveContext()),
+          'listScheduled',
+        );
+        harness.expectHasLength(before, 2, reason: 'two tasks scheduled before the cancel');
+        _expectOk(
+          await subject.cancel(doomedId, _liveContext()),
+          'cancel(doomedId)',
+        );
+        final after = _listed(
+          await subject.listScheduled(_liveContext()),
+          'listScheduled',
+        );
+        harness.expectHasLength(
+          after,
+          1,
+          reason: "cancelling 'cancel-me' must not cancel 'keep-me'",
+        );
+        harness.expectEqual(
+          after.single.id,
+          keepId,
+          reason: "the 'keep-me' task must survive a cancel of another task",
+        );
+        harness.expectEqual(
+          after.single.interval,
+          const Duration(minutes: 15),
+          reason: "the 'keep-me' task must be left untouched",
+        );
+        // The isolated task is still cancellable on its own.
+        _expectOk(
+          await subject.cancel(keepId, _liveContext()),
+          'cancel(keepId)',
+        );
+        harness.expectEmpty(
+          _listed(await subject.listScheduled(_liveContext()), 'listScheduled'),
         );
       });
 

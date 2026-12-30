@@ -135,6 +135,13 @@ final class ZfaPlatformConformanceSuite {
       );
 
       harness.test('every platform error maps to a typed failure', () {
+        // An empty table would make the mapping below vacuous: zero entries,
+        // zero assertions, green. Require at least one declared shape first.
+        harness.expectTrue(
+          subject.platformErrors.isNotEmpty,
+          reason: 'subject.platformErrors must declare at least one error '
+              'shape; an empty map would make this check vacuous',
+        );
         const mapper = ZfaPlatformFailureMapper();
         for (final entry in subject.platformErrors.entries) {
           final result = mapper.map<Object?>(entry.key);
@@ -151,26 +158,36 @@ final class ZfaPlatformConformanceSuite {
         () async {
           final ledger = _TimerLedger();
           await runZoned(() async {
+            final context = subject.liveContext();
             try {
-              final started = await subject.module.start(subject.liveContext());
+              final started = await subject.module.start(context);
               harness.expectTrue(
                 started.isOk,
                 reason: 'the module must start for its teardown to be proven',
               );
+              // The port must answer on a live context BEFORE teardown, so the
+              // leak proof cannot pass on a module that never bound its port.
+              final live = await subject.invoke(context);
+              harness.expectTrue(
+                live.isOk,
+                reason: 'invoke() on a live context must answer Ok before teardown',
+              );
             } finally {
               await subject.module.stop();
               await subject.module.stop();
-              harness.expectEqual(
-                ledger.activeCount,
-                0,
-                reason: 'stop() must leave no active timer',
-              );
-              harness.expectEqual(
-                subject.liveResourceCount,
-                0,
-                reason: 'stop() must release every live resource',
-              );
             }
+            // Assertions outside the finally: a start/invoke failure must not
+            // be masked by passing teardown assertions.
+            harness.expectEqual(
+              ledger.activeCount,
+              0,
+              reason: 'stop() must leave no active timer',
+            );
+            harness.expectEqual(
+              subject.liveResourceCount,
+              0,
+              reason: 'stop() must release every live resource',
+            );
           }, zoneSpecification: ledger.specification);
         },
       );
