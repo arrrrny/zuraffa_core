@@ -47,7 +47,7 @@ lib/src/durable/sync/zfa_sync_drain_policy.dart 24
 lib/src/durable/sync/zfa_sync_outbox.dart 3
 lib/src/durable/sync/zfa_sync_outbox/zfa_sync_outbox_class.dart 41
 lib/src/durable/sync/zfa_sync_transport.dart 0
-lib/src/durable/sync/zfa_sync_worker.dart 35
+lib/src/durable/sync/zfa_sync_worker.dart 37
 lib/src/durable/task/zfa_durable_use_case.dart 2
 lib/src/durable/task/zfa_memo.dart 13
 lib/src/durable/task/zfa_task_checkpoint.dart 0
