@@ -2,6 +2,25 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'fixtures.dart';
+import 'indexed_fixtures.dart';
+
+/// A `name` index over [Product], mirroring the seed test's `byName` so the
+/// planner resolves `name` filters to an index plan (zuraffa_core#636 test
+/// seam): an equality plan mints a tuple revision, a prefix plan mints an
+/// index revision, and [pruneIdleScopes] must evict both when idle.
+final ZorphyField<Product, Object?> _pruneNameField =
+    ZorphyField<Product, Object?>(
+      name: 'name',
+      jsonKey: 'name',
+      pointer: '/name',
+      get: (entity) => entity.name,
+      set: (entity, value) => entity.copyWith(name: value as String),
+    );
+
+final ZorphyIndex<Product> _pruneByName = ZorphyIndex<Product>.define(
+  name: 'byName',
+  fields: <ZorphyField<Product, Object?>>[_pruneNameField],
+);
 
 void main() {
   final owner = Object();
@@ -97,6 +116,83 @@ void main() {
       expect(store.keyRevisionCount, 1); // live p1 survives
       expect(store.read<Product>(ProductDescriptor.instance, 'p1'), isNotNull);
       live.dispose();
+    });
+  });
+
+  group('pruneIdleScopes — releases idle index and tuple scopes', () {
+    test('releases idle index and tuple scopes while a live tuple survives', () {
+      final descriptor = IndexedProductDescriptor(<ZorphyIndex<Product>>[
+        _pruneByName,
+      ]);
+      final indexedStore = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyTypeDescriptor>[descriptor]),
+        owner: owner,
+      );
+      indexedStore.upsert<Product>(descriptor, product('p1', name: 'Apple'));
+      indexedStore.upsert<Product>(descriptor, product('p2', name: 'Apricot'));
+      indexedStore.upsert<Product>(descriptor, product('p3', name: 'Banana'));
+
+      // Mint an idle TUPLE scope: an equality watch released by dispose keeps
+      // its tuple signal in the map, unsubscribed (zuraffa_core#636).
+      final idleTuple = ZfaEffect(
+        owner,
+        () => indexedStore
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('Apple'))
+            .watched(),
+      );
+      idleTuple.dispose();
+
+      // Mint an idle INDEX scope: a range watch (a non-equality plan on the
+      // byName index) is released the same way and leaves its index signal in
+      // the map. (`startsWith` plans as a scan here; a range plan is the
+      // sargable non-equality that mints the index revision.)
+      final idleIndex = ZfaEffect(
+        owner,
+        () => indexedStore
+            .query<Product>(descriptor)
+            .where(ProductFields.name.greaterThan('A'))
+            .watched(),
+      );
+      idleIndex.dispose();
+
+      expect(indexedStore.tupleRevisionCount, 1, reason: 'idle tuple Apple');
+      expect(indexedStore.indexRevisionCount, 1, reason: 'idle index byName');
+
+      // A LIVE tuple scope must survive the sweep, and keep firing afterwards.
+      var liveRuns = 0;
+      final liveTuple = ZfaEffect(owner, () {
+        liveRuns++;
+        indexedStore
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('Banana'))
+            .watched();
+      });
+      expect(liveRuns, 1);
+      expect(indexedStore.tupleRevisionCount, 2); // idle Apple + live Banana
+
+      final keysBefore = indexedStore.keyRevisionCount;
+      final removed = indexedStore.pruneIdleScopes();
+
+      // The idle tuple and idle index are evicted; the live tuple is not; every
+      // idle key is evicted while the live key is kept.
+      expect(indexedStore.indexRevisionCount, 0, reason: 'idle index evicted');
+      expect(indexedStore.tupleRevisionCount, 1, reason: 'live tuple kept');
+      expect(indexedStore.keyRevisionCount, lessThan(keysBefore));
+      expect(
+        removed,
+        2 + (keysBefore - indexedStore.keyRevisionCount),
+        reason: 'idle tuple + idle index + idle keys',
+      );
+
+      // The live tuple still fires after the sweep.
+      indexedStore.patch<Product>(
+        descriptor,
+        'p3',
+        const ProductPatch(<String, Object?>{'price': 4.0}),
+      );
+      expect(liveRuns, 2, reason: 'live tuple still subscribed after prune');
+      liveTuple.dispose();
     });
   });
 }
