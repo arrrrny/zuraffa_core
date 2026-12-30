@@ -107,11 +107,7 @@ final class ZfaTaskRetryPolicy {
       );
     }
     if (!factor.isFinite || factor < 1.0) {
-      throw ArgumentError.value(
-        factor,
-        'factor',
-        'must be finite and >= 1.0',
-      );
+      throw ArgumentError.value(factor, 'factor', 'must be finite and >= 1.0');
     }
     final baseMicros = initialDelay.inMicroseconds;
     final capMicros = maxRetryDelay?.inMicroseconds ?? _maxSafeMicros;

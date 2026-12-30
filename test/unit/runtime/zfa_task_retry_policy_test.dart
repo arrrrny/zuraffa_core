@@ -352,10 +352,14 @@ void main() {
           factor: 2.0,
           maxRetryDelay: const Duration(seconds: 3),
         );
-        expect(policy.delayFor(attempt: 1, taskId: 't'),
-            const Duration(seconds: 1));
-        expect(policy.delayFor(attempt: 2, taskId: 't'),
-            const Duration(seconds: 2));
+        expect(
+          policy.delayFor(attempt: 1, taskId: 't'),
+          const Duration(seconds: 1),
+        );
+        expect(
+          policy.delayFor(attempt: 2, taskId: 't'),
+          const Duration(seconds: 2),
+        );
         // The backoff itself clamps 1s * 2^2 = 4s down to the cap, not just
         // delayFor re-capping it: a mutant dropping the backoff clamp would
         // still pass a delayFor-only assertion, so the field is pinned too.
@@ -374,33 +378,32 @@ void main() {
         expect(policy.backoff(4), const Duration(seconds: 8));
       });
 
-      test('rejects a negative initialDelay and a factor below 1 or non-finite',
-          () {
-        expect(
-          () => ZfaTaskRetryPolicy.exponential(
-            initialDelay: const Duration(seconds: -1),
-          ),
-          throwsA(isA<ArgumentError>()),
-        );
-        expect(
-          () => ZfaTaskRetryPolicy.exponential(factor: 0.5),
-          throwsA(isA<ArgumentError>()),
-        );
-        expect(
-          () => ZfaTaskRetryPolicy.exponential(factor: double.nan),
-          throwsA(isA<ArgumentError>()),
-        );
-        expect(
-          () => ZfaTaskRetryPolicy.exponential(factor: double.infinity),
-          throwsA(isA<ArgumentError>()),
-        );
-      });
+      test(
+        'rejects a negative initialDelay and a factor below 1 or non-finite',
+        () {
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(
+              initialDelay: const Duration(seconds: -1),
+            ),
+            throwsA(isA<ArgumentError>()),
+          );
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(factor: 0.5),
+            throwsA(isA<ArgumentError>()),
+          );
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(factor: double.nan),
+            throwsA(isA<ArgumentError>()),
+          );
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(factor: double.infinity),
+            throwsA(isA<ArgumentError>()),
+          );
+        },
+      );
 
       test('accepts factor 1 (constant delay) and the bounds', () {
-        final policy = ZfaTaskRetryPolicy.exponential(
-          factor: 1.0,
-          jitter: 1,
-        );
+        final policy = ZfaTaskRetryPolicy.exponential(factor: 1.0, jitter: 1);
         expect(policy.backoff(5), const Duration(seconds: 1));
         expect(policy.maxAttempts, 3);
       });
