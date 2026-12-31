@@ -937,4 +937,104 @@ void main() {
       expect(recorder2.records.last.data['vendorCode'], 'vendor_secret_123');
     });
   });
+
+  group('ZfaFlightRecorder restart reconstruction and export redaction (#689)',
+      () {
+    test('restart reconstructs connectivity/market/storeRevisions from the archive',
+        () {
+      final clock = ZfaVirtualClock(11);
+      final archive = InMemoryFlightRecorderArchive();
+      final first = _recorder(clock: clock, archive: archive);
+      first.recordMarketContext(_market);
+      first.recordConnectivity(ZfaConnectivityState.cellular);
+      first.recordStoreRevision('orders', 'rev-7');
+      first.recordStoreRevision('payments', 'pay-rev-3');
+      first.export(appVersion: '1.0.0'); // flush the archive mirror
+
+      final second = _recorder(clock: clock, archive: archive);
+      expect(second.connectivity, ZfaConnectivityState.cellular);
+      expect(second.marketContext, _market);
+      expect(second.storeRevisions, <String, String>{
+        'orders': 'rev-7',
+        'payments': 'pay-rev-3',
+      });
+
+      // The restored ring continues its sequence and live appends work.
+      second.recordBootMilestone('after-restart');
+      expect(second.records.last.sequence, 4);
+      expect(second.records.last.name, 'after-restart');
+      expect(second.storeRevisions, containsPair('orders', 'rev-7'));
+    });
+
+    test('export redacts the market context through its declared fields', () {
+      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+        'ZfaMarketContext',
+        <String>{'currencyCode'},
+      );
+      final recorder = _recorder(redaction: redaction);
+      recorder.recordMarketContext(_market);
+
+      final bundle = recorder.export(appVersion: '1.0.0');
+
+      expect(bundle.marketContext, isNotNull);
+      expect(bundle.marketContext!.currencyCode, zfaRedactedMarker);
+      expect(bundle.marketContext!.languageTag, 'tr');
+      expect(bundle.marketContext!.countryCode, 'TR');
+      // The ring record and the bundle agree: both redacted under the same key.
+      final marketRecord = recorder.records.firstWhere(
+        (record) => record.kind == ZfaFlightRecordKind.market,
+      );
+      expect(marketRecord.data['currencyCode'], zfaRedactedMarker);
+    });
+
+    test('scrubs a store revision credential into the record and the bundle',
+        () {
+      final recorder = _recorder();
+      recorder.recordStoreRevision('orders', 'rev Bearer tok_live123');
+      recorder.recordStoreRevision('payments', 'pay person@example.com');
+
+      final payments = recorder.records.firstWhere(
+        (record) => record.name == 'store.payments',
+      );
+      expect(payments.data['revision'], 'pay $zfaRedactedMarker');
+      expect(recorder.storeRevisions, <String, String>{
+        'orders': 'rev Bearer $zfaRedactedMarker',
+        'payments': 'pay $zfaRedactedMarker',
+      });
+
+      final bundle = recorder.export(appVersion: '1.0.0');
+      expect(bundle.storeRevisions, recorder.storeRevisions);
+      expect(bundle.toWire().toString(), isNot(contains('tok_live123')));
+      expect(bundle.toWire().toString(), isNot(contains('person@example.com')));
+    });
+
+    test('a corrupt market record on restart does not throw and keeps the ring',
+        () {
+      final clock = ZfaVirtualClock(12);
+      final archive = InMemoryFlightRecorderArchive();
+      archive.write(<ZfaFlightRecord>[
+        ZfaFlightRecord.fromTrusted(
+          sequence: 0,
+          kind: ZfaFlightRecordKind.market,
+          timestamp: clock.now,
+          traceId: '',
+          name: 'market.TR',
+          // A market record whose currencyCode is not a string: the boundary
+          // rejects the reconstruction, not the recorder startup.
+          data: <String, Object?>{
+            'languageTag': 'tr',
+            'countryCode': 'TR',
+            'currencyCode': 42,
+            'timeZoneId': 'Europe/Istanbul',
+            'isRtl': false,
+          },
+        ),
+      ]);
+
+      final recorder = _recorder(clock: clock, archive: archive);
+      expect(recorder.marketContext, isNull);
+      expect(recorder.entryCount, 1); // the corrupt record stays in the ring
+      expect(recorder.nextSequence, 1);
+    });
+  });
 }
