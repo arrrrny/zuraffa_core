@@ -40,13 +40,3 @@ lib/src/infrastructure/durable/sqlite_durable_storage.dart:216 FileSystemExcepti
 lib/src/persistence/persistent_rows.dart:275 FileSystemException # generated _writeLatest scratch-delete catch: needs the scratch write to succeed (writable dir) AND its delete to throw FileSystemException after a failed rename, with no hook between the two — contradictory black-box requirements (issue #616)
 lib/src/persistence/persistent_rows.dart:426 ArgumentError.value( # generated _segment escape guard is dead: the :412 validation rejects empty/./../slash/backslash/NUL and Uri.encodeComponent never emits '/' — 42-name probe produced 0 escapes (issue #616)
 lib/src/persistence/persistent_store_adapter.dart:359 controller.addError(error, # generated watch() listener addError: needs a store read throw during a synchronous broadcast notify, but every notify follows a successful write and the broadcast is sync:true with no dispose window, and ZorphyFilter is sealed (issue #616)
-# Unreachable defensive catches in the generated persistence adapter facade
-# (same category as the existing :359 entry): PersistentStoreAdapter.batch wraps
-# _store.batchResult, but _store is a concrete ZfaStore whose batchResult is
-# total — it folds every throw (disposed store, mid-commit, callback) into an
-# Err (issue #671) — so the on-Object catch cannot fire from any public path.
-# The catch bodies are dead; exempted here rather than removed from the
-# generated facade.
-lib/src/persistence/persistent_store_adapter.dart:302 Result<ZfaStoreMutation # unreachable defensive catch: _store is a concrete ZfaStore whose batchResult is total (folds every throw into Err, #671), so the catch cannot fire
-lib/src/persistence/persistent_store_adapter.dart:303 AppFailure.storage # same unreachable catch body
-lib/src/persistence/persistent_store_adapter.dart:305 AppFailure.from # same unreachable catch body
