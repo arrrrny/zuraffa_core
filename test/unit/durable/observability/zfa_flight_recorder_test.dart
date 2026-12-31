@@ -34,6 +34,20 @@ final class _NoDiscriminatorIntent
   Map<String, Object?> toWire() => <String, Object?>{'amount': amount};
 }
 
+/// An intent whose wire discriminator is present but empty — not an identifying
+/// stable name, so it must also fail closed rather than be keyed as ''.
+final class _EmptyKindIntent implements ZorphyIntentBase, ZorphyWireEncodable {
+  const _EmptyKindIntent({required this.amount});
+
+  final int amount;
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{
+    'kind': '',
+    'amount': amount,
+  };
+}
+
 final class _FixedClock implements ZfaClock {
   _FixedClock(this._now);
 
@@ -270,29 +284,32 @@ void main() {
       expect(explicit.data['amount'], zfaRedactedMarker);
     });
 
-    test('recordIntent defaults to the stable discriminator, not the runtime type', () {
-      // The default record name must be the intent's stable archetype
-      // discriminator, never `runtimeType.toString()` (renamed by --obfuscate
-      // and embedding generic arguments). The redaction policy is keyed by
-      // that stable name, so a runtimeType default would miss it in a release
-      // build and export the fields raw.
-      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
-        'ChargeIntent',
-        <String>{'amount'},
-      );
-      final recorder = _recorder(redaction: redaction);
+    test(
+      'recordIntent defaults to the stable discriminator, not the runtime type',
+      () {
+        // The default record name must be the intent's stable archetype
+        // discriminator, never `runtimeType.toString()` (renamed by --obfuscate
+        // and embedding generic arguments). The redaction policy is keyed by
+        // that stable name, so a runtimeType default would miss it in a release
+        // build and export the fields raw.
+        final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+          'ChargeIntent',
+          <String>{'amount'},
+        );
+        final recorder = _recorder(redaction: redaction);
 
-      final record = recorder.recordIntent(
-        const _ChargeIntent(amount: 42, cardToken: 'tok_live'),
-        traceId: 'trace-1',
-      );
+        final record = recorder.recordIntent(
+          const _ChargeIntent(amount: 42, cardToken: 'tok_live'),
+          traceId: 'trace-1',
+        );
 
-      // Stable discriminator — not the runtime type ('_ChargeIntent').
-      expect(record.name, 'ChargeIntent');
-      expect(record.name, isNot('_ChargeIntent'));
-      expect(record.data['amount'], zfaRedactedMarker);
-      expect(record.data['cardToken'], zfaRedactedMarker);
-    });
+        // Stable discriminator — not the runtime type ('_ChargeIntent').
+        expect(record.name, 'ChargeIntent');
+        expect(record.name, isNot('_ChargeIntent'));
+        expect(record.data['amount'], zfaRedactedMarker);
+        expect(record.data['cardToken'], zfaRedactedMarker);
+      },
+    );
 
     test('recordIntent fails closed (no runtimeType fallback) with no discriminator and no name', () {
       // A discriminator-less intent with no explicit name has no stable
@@ -307,6 +324,22 @@ void main() {
         throwsA(isA<StateError>()),
       );
     });
+
+    test(
+      'recordIntent fails closed on an empty (non-identifying) discriminator',
+      () {
+        // An empty string is not a stable archetype name either; the recorder
+        // must fail closed rather than key the policy on ''.
+        final recorder = _recorder();
+        expect(
+          () => recorder.recordIntent(
+            const _EmptyKindIntent(amount: 1),
+            traceId: 'trace-1',
+          ),
+          throwsA(isA<StateError>()),
+        );
+      },
+    );
 
     test('redacts the failure it exports into the bundle', () {
       final recorder = _recorder();
