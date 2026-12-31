@@ -7,6 +7,7 @@ import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/pipeline/zfa_middleware.dart';
 import '../../runtime/pipeline/zfa_middlewares.dart' show intentDigest;
+import '../canonical_json.dart';
 import 'cache_policy.dart';
 
 /// Decodes untrusted wire data into the intent type [I] under a [ZorphyWireMode].
@@ -33,9 +34,12 @@ typedef ZfaCacheDecoder<I> = ZorphyBoundaryResult<I> Function(
 ///   [ZorphyWireMode.tolerant] decode ignores the additive unknown key.
 ///
 /// Only successful (`Ok`) results are cached; a failed load is never stored, so
-/// a later call retries the source. The cache is keyed by [intentDigest] of the
-/// intent, the same value-based digest the dedupe layer uses, so value-equal
-/// intents share an entry while identity-distinct ones never collide.
+/// a later call retries the source. The cache key is the canonical
+/// `(principal, market, intentDigest)` triple — the same value-based intent
+/// digest the dedupe layer uses, scoped by the acting principal and market —
+/// so value-equal intents from the same principal and market share an entry
+/// while a different principal or market never does (no cross-tenant bleed
+/// through a shared middleware instance, issue #628).
 ///
 /// The layer is stateful (the cache map) but, like [DedupeMiddleware], mutates
 /// it only on the synchronous path before a future settles, so two pipelines
@@ -123,13 +127,24 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     );
   }
 
+  /// The cache key for [input] under [context]: the canonical
+  /// `(principal, market, intentDigest)` triple, so two principals or two
+  /// markets never share a cache slot or an in-flight refresh (issue #628).
+  /// Canonical JSON keeps the key unambiguous — no delimiter in a principal or
+  /// market id can forge a collision.
+  String _cacheKey(I input, ZfaContext context) => zfaCanonicalJson(<Object?>[
+    context.principal.toWire(),
+    context.market?.toWire(),
+    _digest(input),
+  ]);
+
   @override
   Future<Result<O, AppFailure>> intercept(
     I input,
     ZfaContext context,
     ZfaNext<I, O> next,
   ) async {
-    final key = _digest(input);
+    final key = _cacheKey(input, context);
     // The instant comes from the context's clock unless one was injected, so a
     // ZfaVirtualClock drives expiry instead of the wall clock.
     DateTime now() => clock?.call() ?? context.clock.now;
@@ -145,12 +160,17 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
         return result;
       case NetworkFirstPolicy(:final ttl):
         final result = await next(input, context);
-        if (result is Ok<O, AppFailure>) {
-          _remember(key, result, now());
-          return result;
+        switch (result) {
+          case Ok<O, AppFailure>():
+            _remember(key, result, now());
+            return result;
+          case Err<O, AppFailure>(:final failure):
+            // Only a retryable failure may fall back to stale data; an auth
+            // revocation, cancellation, policy denial or boundary violation
+            // must surface instead of being masked.
+            if (!failure.isRetryable) return result;
+            return _fresh(key, ttl, now()) ?? result;
         }
-        final hit = _fresh(key, ttl, now());
-        return hit ?? result;
       case StaleWhileRevalidatePolicy(:final maxAge):
         final cached = _cache[key];
         if (cached == null || !_within(cached.storedAt, maxAge, now())) {

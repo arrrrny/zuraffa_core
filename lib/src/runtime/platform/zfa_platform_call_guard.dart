@@ -53,9 +53,11 @@ final class ZfaPlatformCallGuard {
   ///
   /// 1. PRE-FLIGHT: a context that is already done answers its abort failure
   ///    without invoking [invoke] at all.
-  /// 2. IN-FLIGHT: when the context carries a deadline, the await is bounded
-  ///    by the time remaining on the context's clock; a call that outlives it
-  ///    answers a timeout failure.
+  /// 2. IN-FLIGHT: the await races the context's cancellation and, when the
+  ///    context carries a deadline, a timer on the context's own clock; a
+  ///    cancelled call answers `CancelledFailure` and one that outlives its
+  ///    deadline answers a timeout failure, both promptly and without waiting
+  ///    on the platform call.
   /// 3. POST-FLIGHT: a call that completed after the context became done
   ///    answers the abort failure instead of its value or mapped error.
   ///
@@ -70,24 +72,70 @@ final class ZfaPlatformCallGuard {
     if (preflight != null) {
       return Result.err(preflight);
     }
+    Future<T> pending;
     try {
-      final pending = invoke();
-      final remaining = _remaining(context);
-      final value = remaining == null
-          ? await pending
-          : await pending.timeout(remaining);
-      final postflight = context.abortFailure;
-      if (postflight != null) {
-        return Result.err(postflight);
-      }
-      return Result.ok(value);
+      pending = invoke();
     } on Object catch (error) {
-      final abort = context.abortFailure;
-      if (abort != null) {
-        return Result.err(abort);
+      final abortFailure = context.abortFailure;
+      if (abortFailure != null) {
+        return Result.err(abortFailure);
       }
       return mapper.map(error);
     }
+    // From here the invocation is in flight: a cancellation listener and a
+    // clock timer settle the race, and `pending.ignore()` keeps a late
+    // rejection from surfacing as an unhandled error.
+    final abort = Completer<AppFailure>();
+    final detach = context.cancellation.addCancelListener(() {
+      _completeAbort(abort, context);
+    });
+    Timer? deadlineTimer;
+    try {
+      final remaining = _remaining(context);
+      if (remaining != null) {
+        deadlineTimer = context.clock.createTimer(remaining, () {
+          _completeAbort(abort, context);
+        });
+      }
+      final value = await Future.any<Result<T, AppFailure>>(
+        <Future<Result<T, AppFailure>>>[
+          pending.then(
+            (value) => Result.ok(value),
+            onError: (Object error, StackTrace stackTrace) =>
+                mapper.map<T>(error),
+          ),
+          abort.future.then((failure) => Result.err(failure)),
+        ],
+      );
+      final postflight = context.abortFailure;
+      if (postflight != null) {
+        // The context became done after the value arrived: the abort
+        // supersedes the late value OR mapped error (post-flight contract).
+        return Result.err(postflight);
+      }
+      return value;
+    } on Object catch (error) {
+      final abortFailure = context.abortFailure;
+      if (abortFailure != null) {
+        return Result.err(abortFailure);
+      }
+      return mapper.map(error);
+    } finally {
+      pending.ignore();
+      detach();
+      deadlineTimer?.cancel();
+    }
+  }
+
+  /// Completes [abort] once, with the context's current abort failure — a
+  /// `CancelledFailure` on cancellation or a `TimeoutFailure` on an expired
+  /// deadline — never twice.
+  static void _completeAbort(Completer<AppFailure> abort, ZfaContext context) {
+    if (abort.isCompleted) return;
+    abort.complete(
+      context.abortFailure ??
+          const CancelledFailure(message: 'Operation cancelled'),
+    );
   }
 
   /// The time left before [context]'s deadline on its own clock, or `null`

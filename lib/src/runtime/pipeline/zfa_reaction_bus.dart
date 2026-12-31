@@ -1,25 +1,17 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:zuraffa_core/runtime.dart'
-    show
-        AppFailure,
-        Err,
-        Ok,
-        PolicyDeniedFailure,
-        Result,
-        TelemetryInstrumentation,
-        TelemetryStatus,
-        ZfaContext,
-        ZfaContextAbortedException,
-        zfaContextSpanRecord;
-
 import '../lifecycle/zfa_drain.dart';
 import 'zfa_reaction_dead_letter.dart';
 
 import 'zfa_reaction.dart';
 import 'zfa_reaction_buffer.dart';
 import 'zfa_reaction_retry_policy.dart';
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import '../service/telemetry_instrumentation.dart';
+import '../service/telemetry_record.dart';
 
 export 'zfa_reaction.dart';
 export 'zfa_reaction_retry_policy.dart';
