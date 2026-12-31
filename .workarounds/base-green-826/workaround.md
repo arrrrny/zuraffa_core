@@ -28,6 +28,7 @@ markers: []
 - `test/di/di_bootstrap_coverage_deep_test.dart`: `_seedTask` now builds the task id with `zfaCanonicalJson(<String, Object?>{'id': wire['id']})`, matching the registered task builder's canonical identity.
 - `lib/src/runtime/service/zfa_services.dart:275`: replaced the JavaScript-unsafe `BigInt.from(9223372036854775807)` literal with `BigInt.parse('9223372036854775807')`, preserving the exact int64 boundary while compiling for web.
 - `lib/src/runtime/pipeline/zfa_middlewares.dart`: removed the pre-existing unnecessary `package:meta/meta.dart` import flagged by the repository's `dart analyze --fatal-infos` CI gate.
+- `mutation-weights.txt`: regenerated with `scripts/mutation_gate.sh --measure-weights` — `zfa_services.dart` mass 370→369 and per-line/span rows realigned for the edited files and the DI files already shifted by #620.
 - No temporary shim, skipped test, or allowlist weakening is needed; these are proper root-cause repairs.
 
 ## Upstream / Tracking Issue
