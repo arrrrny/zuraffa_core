@@ -312,6 +312,9 @@ abstract final class _OnStore {
   static const watchQueryDisposed =
       'ZfaStoreAdapter conformance suite watchQuery after dispose completes at '
       'once';
+  static const batchAfterDispose =
+      'ZfaStoreAdapter conformance suite dispose is idempotent and a later '
+      'batch answers without hanging';
 }
 
 void main() {
@@ -2032,6 +2035,17 @@ void main() {
       );
     });
 
+    test('throws a raw error on batch after dispose', () async {
+      _expectRejected(
+        await run(_StoreBreak.batchAfterDisposeThrowsRaw),
+        'throws a raw error on batch after dispose',
+        expected: [
+          'ZfaStoreAdapter conformance suite dispose is idempotent and a '
+              'later batch answers without hanging',
+        ],
+      );
+    });
+
     test('returns an empty load', () async {
       _expectRejected(
         await run(_StoreBreak.loadEmpty),
@@ -2096,19 +2110,10 @@ void main() {
       );
     });
 
-    test(
-      'a backend that throws raw on a post-dispose batch is rejected',
-      () async {
-        _expectRejected(
-          await run(_StoreBreak.batchThrowsRawOnDisposed),
-          'throws a raw exception on a post-dispose batch',
-          expected: [
-            'ZfaStoreAdapter conformance suite dispose is idempotent and a '
-                'later batch answers without hanging',
-          ],
-        );
-      },
-    );
+    test('throws an Exception from batch after dispose', () async {
+      final rejections = await run(_StoreBreak.batchThrowsAfterDispose);
+      expect(rejections, contains(_OnStore.batchAfterDispose));
+    });
   });
 }
 
@@ -9078,12 +9083,13 @@ enum _StoreBreak {
   deleteKeeps,
   batchKeepsWrites,
   batchRewritesFailure,
-  batchThrowsRawOnDisposed,
+batchAfterDisposeThrowsRaw,
   loadEmpty,
   queryIgnoresFilter,
   watchInitialMissing,
   watchIgnoresFilter,
   watchQueryNeverCompletesOnDisposed,
+  batchThrowsAfterDispose,
 }
 
 /// A [ZfaStoreAdapter] that delegates to a correct in-memory adapter and breaks
@@ -9219,11 +9225,11 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
-    if (_breakage == _StoreBreak.batchThrowsRawOnDisposed && _disposed) {
-      // A backend that throws a raw exception on a post-dispose batch: the
-      // suite's dispose test must reject it (it answers a Result, never a
-      // raw throw) rather than hang or leak an async error.
-      throw Exception('batch after dispose (broken backend)');
+    if (_breakage == _StoreBreak.batchAfterDisposeThrowsRaw && _disposed) {
+      throw Exception('batch after dispose threw raw by the broken backend');
+    }
+    if (_breakage == _StoreBreak.batchThrowsAfterDispose && _disposed) {
+      throw const FormatException('batch after dispose');
     }
     if (_breakage == _StoreBreak.batchRewritesFailure) {
       final result = await _inner.batch(mutations);

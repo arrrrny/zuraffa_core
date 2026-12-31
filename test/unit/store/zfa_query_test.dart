@@ -125,6 +125,16 @@ void main() {
       expect(query.all().map((p) => p.id), <String>['p3']);
     });
 
+    test('where filters by a lessThanOrEqual bound', () {
+      // The inclusive upper bound (ZorphyLessThanOrEqual) builds a different
+      // index constraint than the exclusive lessThan; an executed query with
+      // it must include the equal price.
+      final query = store
+          .query<Product>(ProductDescriptor.instance)
+          .where(ProductFields.price.lessThanOrEqual(2));
+      expect(query.all().map((p) => p.id).toList(), <String>['p2', 'p3']);
+    });
+
     test('where with a predicate that matches nothing is empty', () {
       final query = store
           .query<Product>(ProductDescriptor.instance)

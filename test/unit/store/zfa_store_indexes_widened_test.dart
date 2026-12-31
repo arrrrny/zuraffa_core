@@ -56,6 +56,24 @@ final class _IndexedProductDescriptor
     fields: <ZorphyField<Product, Object?>>[_nameField],
   );
 
+  /// A getter whose runtime signature accepts any [Object?], so the field stays
+  /// readable when the descriptor is viewed at the widened base type.
+  static Object? _readId(Object? entity) => (entity as Product).id;
+
+  static final ZorphyField<Product, Object?> _idField =
+      ZorphyField<Product, Object?>(
+        name: 'id',
+        jsonKey: 'id',
+        pointer: '/id',
+        get: _readId,
+        set: (entity, value) => entity.copyWith(id: value as String),
+      );
+
+  static final ZorphyIndex<Product> byId = ZorphyIndex<Product>.define(
+    name: 'byId',
+    fields: <ZorphyField<Product, Object?>>[_idField],
+  );
+
   ProductDescriptor get _base => ProductDescriptor.instance;
 
   @override
@@ -177,6 +195,19 @@ final _mismatched = _IndexedProductDescriptor(<ZorphyIndex<Product>>[
     _concrete,
     _mismatched, // last: find('Product') resolves to the mismatched view
   ]);
+  return (store: ZfaStore(registry: registry), registry: registry);
+}
+
+/// A descriptor declaring two indexes: `byName` is unreadable at the widened
+/// type while `byId` stays readable (its getter accepts `Object?`). A widened
+/// read plans on `byId` and reaches the read-only mixed-readability branch.
+final _mixed = _IndexedProductDescriptor(<ZorphyIndex<Product>>[
+  _IndexedProductDescriptor.byName,
+  _IndexedProductDescriptor.byId,
+]);
+
+({ZfaStore store, ZfaTypeRegistry registry}) _newMixedStore() {
+  final registry = ZfaTypeRegistry(<ZorphyTypeDescriptor>[_mixed]);
   return (store: ZfaStore(registry: registry), registry: registry);
 }
 
@@ -320,26 +351,34 @@ void main() {
       );
     });
 
-    test(
-      'a widened indexed query after warming keeps the readable subset (103)',
-      () {
-        final (:store, :registry) = _newStore();
-        // Warm the concrete index so the bucket holds maintained handles.
-        store.query(_concrete).where(ProductFields.name.equals('warm')).all();
-        store.upsert(
-          _concrete,
-          const Product(id: 'p1', name: 'keep', price: 3.0),
-        );
-        store.query(_concrete).where(ProductFields.name.equals('keep')).all();
-        // A widened (base-typed) indexed read through the read-only resolver
-        // must answer with the populated readable subset without evicting the
-        // maintained concrete handles (issue #634).
-        final widened = registry.find('Product')!;
-        expect(
-          store.query(widened).where(ProductFields.name.equals('keep')).all(),
-          hasLength(1),
-        );
-      },
-    );
+test('widened read over a mixed-readable declaration answers from the '
+        'readable index without evicting the concrete handles', () {
+      final (:store, :registry) = _newMixedStore();
+      const stored = Product(id: 'p1', name: 'keep', price: 3.0);
+      // Warm the concrete handles: both indexes are readable at Product.
+      store.upsert(_mixed, stored);
+      expect(
+        store.query(_mixed).where(ProductFields.name.equals('keep')).all(),
+        <Product>[stored],
+      );
+
+      // Widened read: at the widened type `byName` is unreadable while
+      // `byId` stays readable, so the query plans on `byId` and the
+      // read-only resolver builds a populated readable subset in memory.
+      final widened = registry.find('Product')!;
+      expect(
+        store
+            .query(widened)
+            .where(_IndexedProductDescriptor._idField.equals('p1'))
+            .all(),
+        hasLength(1),
+      );
+
+      // The concrete handles survive for the next concrete access.
+      expect(
+        store.query(_mixed).where(ProductFields.name.equals('keep')).all(),
+        <Product>[stored],
+      );
+    });
   });
 }

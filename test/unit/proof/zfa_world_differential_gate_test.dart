@@ -175,20 +175,19 @@ void main() {
       expect(report.verdict, ZfaDiffVerdict.drift);
     });
 
-    test('a lane returning an Ok Result is parity by its value', () {
-      // The Ok Result branch: a lane answering Result.ok(value) must compare
-      // the unwrapped value, not the Result wrapper (issue #669 family).
+    test('a lane returning an Ok Result yields its value for parity', () {
       final report = gate.run(<ZfaDifferentialBehavior>[
         behavior(
           name: 'both-ok',
-          world: () => Result<int, NetworkFailure>.ok(7),
-          real: () => Result<int, NetworkFailure>.ok(7),
+          world: () => Result<int, NetworkFailure>.ok(42),
+          real: () => Result<int, NetworkFailure>.ok(42),
         ),
       ]);
       final row = report.rows.single;
       expect(row.worldPassed, isTrue);
       expect(row.realPassed, isTrue);
       expect(row.outcome, ZfaDiffClass.parity);
+      expect(row.payloadsEqual, isTrue);
       expect(report.verdict, ZfaDiffVerdict.pass);
     });
 
@@ -225,6 +224,26 @@ void main() {
       expect(report.rows.single.outcome, ZfaDiffClass.drift);
       expect(report.verdict, ZfaDiffVerdict.drift);
     });
+
+    test(
+      'a binding that returns an Ok Result is parity and unwraps to the value',
+      () {
+        // ZfaDiffOutcome.of unwraps a kernel Result: an Ok yields its value
+        // (issue #669) so a binding that already answers a Result compares as a
+        // plain value instead of reading as a throwable payload.
+        final report = gate.run(<ZfaDifferentialBehavior>[
+          behavior(
+            name: 'ok-result',
+            world: () => Result.ok(<String, Object?>{'a': 1}),
+            real: () => Result.ok(<String, Object?>{'a': 1}),
+          ),
+        ]);
+        expect(report.rows.single.outcome, ZfaDiffClass.parity);
+        expect(report.rows.single.realPassed, isTrue);
+        expect(report.rows.single.payloadsEqual, isTrue);
+        expect(report.verdict, ZfaDiffVerdict.pass);
+      },
+    );
 
     test('an empty program is a vacuous pass, reported as such', () {
       final report = gate.run(const <ZfaDifferentialBehavior>[]);

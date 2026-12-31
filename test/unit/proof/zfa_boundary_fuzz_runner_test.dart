@@ -225,6 +225,7 @@ void main() {
       );
       expect(wrongType.refused, isTrue);
       expect(wrongType.probe.wire['body'], isNot(isA<Map<Object?, Object?>>()));
+      expect(wrongType.probe.toString(), contains('<non-json>'));
     });
 
     test('a declared nullable field is not probed as missing or null', () {

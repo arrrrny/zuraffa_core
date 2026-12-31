@@ -98,6 +98,35 @@ final class _AdvancingVirtualClock implements ZfaClock {
   }
 }
 
+/// A clock with a synchronous advance, so a retry test can cross a context
+/// deadline inside the backoff computation (which runs before the deadline
+/// check) without real time or a dispatch-level abort.
+class _TestClock implements ZfaClock {
+  _TestClock([DateTime? start]) : _now = start ?? DateTime.utc(2026, 1, 1);
+
+  DateTime _now;
+
+  void advance(Duration by) => _now = _now.add(by);
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) {
+    _now = _now.add(by);
+    return Future<void>.value();
+  }
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) {
+    _now = _now.add(by);
+    return Timer(Duration.zero, callback);
+  }
+}
+
 /// A dead letter whose storage always fails.
 final class _ThrowingDeadLetter implements ZfaReactionDeadLetter {
   @override
@@ -619,6 +648,54 @@ void main() {
 
       final result = await resultFuture;
       expect(result.valueOrNull!.hasFailure, isTrue);
+    });
+
+    test('a retry aborts with the typed abort when the backoff crosses the '
+        'deadline', () async {
+      final clock = _TestClock();
+      final bus = ZfaReactionBus();
+      var advanced = false;
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: (attempt) {
+            // delayFor runs before the line-85 deadline check; crossing the
+            // deadline here makes the retry hop end on the typed abort
+            // instead of scheduling a backoff wait or a second attempt.
+            if (!advanced) {
+              advanced = true;
+              clock.advance(const Duration(seconds: 2));
+            }
+            return Duration.zero;
+          },
+        ),
+      );
+      final deadline = clock.now.add(const Duration(seconds: 1));
+      var calls = 0;
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(clock: clock, deadline: deadline),
+        handler: (input, _) async {
+          calls++;
+          if (input == 0) return _ok(0);
+          if (calls <= 3) return _err(AppFailure.storage(message: 'busy'));
+          return _ok('done');
+        },
+      );
+
+      expect(advanced, isTrue, reason: 'the backoff should cross the deadline');
+      expect(
+        result.valueOrNull!.hasFailure,
+        isTrue,
+        reason: 'the crossed deadline ends the hop on the typed abort',
+      );
+      expect(
+        result.valueOrNull!.output,
+        isNot('done'),
+        reason: 'the run aborts instead of completing',
+      );
     });
 
     test('cancelling during retry backoff breaks at one attempt', () async {
@@ -1474,6 +1551,43 @@ void main() {
         clock.elapsed,
         lessThanOrEqualTo(const Duration(milliseconds: 100)),
         reason: 'the backoff never oversteps the deadline',
+      );
+    });
+
+    test('an already-expired deadline ends a retried hop with the abort '
+        'failure instead of scheduling a wait', () async {
+      final clock = _AdvancingVirtualClock();
+      final deadline = clock.now.add(const Duration(milliseconds: 100));
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: (attempt) => const Duration(seconds: 5),
+        ),
+      );
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(clock: clock, deadline: deadline),
+        handler: (input, context) async {
+          if (input == 0) {
+            return _ok(0); // root hop succeeds, fires the reaction
+          }
+          // The retried hop returns after the deadline has already passed,
+          // so the retry gate must answer the abort failure without
+          // scheduling the backoff wait.
+          await context.clock.sleep(const Duration(milliseconds: 100));
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.failure, isA<TimeoutFailure>());
+      expect(
+        clock.elapsed,
+        const Duration(milliseconds: 100),
+        reason: 'no backoff wait is scheduled past the expired deadline',
       );
     });
 

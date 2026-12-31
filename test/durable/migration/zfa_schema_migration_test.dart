@@ -334,14 +334,10 @@ void main() {
     test(
       'a step returning a cyclic list fails typed instead of overflowing',
       () {
-        final cyclicList = <Object?>[];
-        cyclicList.add(cyclicList);
+        final cyclic = <Object?>[];
+        cyclic.add(cyclic);
         final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
-          _step(
-            1,
-            2,
-            (record) => <String, Object?>{...record, 'payload': cyclicList},
-          ),
+          _step(1, 2, (record) => <String, Object?>{'list': cyclic}),
         ]);
         final result = plan.migrate(<String, Object?>{'a': 1}, fromVersion: 1);
         expect(result.isErr, isTrue);

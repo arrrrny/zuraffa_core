@@ -60,6 +60,32 @@ void main() {
       expect((await adapter.readAll()).valueOrNull, hasLength(2));
     });
 
+    test('batch passes a validation failure through untouched and persists nothing', () async {
+      final batched = await adapter.batch((batch) {
+        batch.upsert(ProductDescriptor.instance, _product(1));
+        batch.upsert(const ProductDescriptor(invalidKey: true), _product(2));
+      });
+      final failure = batched.fold(
+        (value) => fail('a validation failure must not succeed: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<BoundaryViolationFailure>());
+      expect(failure.code, 'store.batch.invalid');
+      expect((await adapter.readAll()).valueOrNull, isEmpty);
+    });
+
+    test('batch normalizes an unprintable callback error into a typed StorageFailure', () async {
+      final batched = await adapter.batch((batch) {
+        throw const _UnprintableError();
+      });
+      final failure = batched.fold(
+        (value) => fail('an unprintable error must not succeed: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'store.batch.failed');
+    });
+
     test('watch emits the current snapshot then updates', () async {
       await adapter.upsert(_product(1));
       final emissions = <List<Product>>[];
@@ -92,7 +118,80 @@ void main() {
       expect((await reader.readAll()).valueOrNull, hasLength(1));
       await reader.dispose();
     });
+
+    test('a batch patch that moves the principal key fails validation as a '
+        'boundary violation and passes it through (#847)', () async {
+      // The batch stages a patch only when its target exists (batch.patch
+      // returns null for a miss and stages nothing), so the reachable
+      // boundary violation is a patch whose result would move the principal
+      // key: it stages against the live entity, then commit rejects it with
+      // `store.patch.key` as a BoundaryViolationFailure, which the adapter
+      // must pass through untouched (persistent_store_adapter.dart:316).
+      await adapter.upsert(_product(1));
+      final batched = await adapter.batch((batch) {
+        batch.patch(
+          ProductDescriptor.instance,
+          'p-1',
+          ProductPatch(<String, Object?>{'id': 'p-2', 'name': 'moved'}),
+        );
+      });
+      expect(batched.isErr, isTrue);
+      expect(
+        batched.errorOrNull,
+        isA<BoundaryViolationFailure>(),
+        reason: 'the adapter passes the store boundary violation through',
+      );
+    });
+
+    test('a batch flush failure whose best-effort reconcile re-read throws '
+        'still answers a storage failure (reconcile catch #847)', () async {
+      // The batch commits in memory, then _flush persists via rows.put and
+      // throws; the adapter reconciles via _reconcileMirrorToDurable, whose
+      // first step is _rows.rows() and throws too, taking its best-effort
+      // catch (store_internals.dart:171) before answering the storage failure.
+      final adapter = FileWalStoreDataSource<Product>(
+        ZfaStore(registry: ZfaTypeRegistry([ProductDescriptor.instance])),
+        ProductDescriptor.instance,
+        rows: _ThrowingRows(),
+      );
+      final batched = await adapter.batch((batch) {
+        batch.upsert(ProductDescriptor.instance, _product(1));
+      });
+      expect(batched.isErr, isTrue);
+      expect(
+        batched.errorOrNull?.code,
+        'store.batch.failed',
+        reason: 'the flush/reconcile failure surfaces as a storage failure',
+      );
+    });
   });
+}
+
+/// A [PersistentStoreRows] whose every IO throws, so a flush (put) and a
+/// reconcile re-read (rows) both fail and drive the adapter's best-effort
+/// reconcile catch.
+final class _ThrowingRows implements PersistentStoreRows {
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) async =>
+      throw StateError('reconcile rows boom');
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async => throw StateError('flush put boom');
+
+  @override
+  Future<bool> erase(String collection, Object key) async =>
+      throw StateError('erase boom');
+}
+
+final class _UnprintableError {
+  const _UnprintableError();
+
+  @override
+  String toString() => throw StateError('unprintable');
 }
 
 Product _product(int seed) =>

@@ -286,6 +286,52 @@ Future<void> _seedParkedChild(
   );
 }
 
+/// A one-phase parent that parks a pre-seeded child `k1` and then answers a
+/// FRESH retryable `child_task_waiting` failure (a new instance, not the one
+/// the runtime recorded for the park).
+ZfaTask<_Intent, int> _parentReturningFreshWaitingFailure() =>
+    ZfaTask<_Intent, int>(
+      name: 'parenting',
+      version: 1,
+      input: const _Intent('i'),
+      extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+      encodeInitialInput: (intent) => <String, Object?>{
+        'n': 0,
+        'id': intent.id,
+      },
+      decodeFinalOutput: (wire) => wire['n']! as int,
+      retryPolicy: ZfaTaskRetryPolicy.noRetry(),
+      phases: <ZfaTaskPhase<Object?, Object?>>[
+        ZfaTaskPhase<Object?, Object?>(
+          name: 'fan',
+          decodeInput: (wire) => wire['n'],
+          encodeInput: (input) => <String, Object?>{'n': input},
+          decodeOutput: (wire) => wire['n'],
+          encodeOutput: (output) => <String, Object?>{'n': output},
+          execute: (input, runtime) async {
+            await runtime.childTask<_Intent, int>(
+              childKey: 'k1',
+              build: (parentId, childKey) => _childTask(
+                parentId: parentId,
+                childKey: childKey,
+                succeed: true,
+              ),
+            );
+            return Err<Object?, AppFailure>(
+              ConflictFailure.fromTrusted(
+                code: 'child_task_waiting',
+                isRetryable: true,
+                message: 'child parked again',
+              ),
+            );
+          },
+          compensate: (output, _) async => const Ok<void, AppFailure>(null),
+          compensatePending: (input, _) async =>
+              const Ok<void, AppFailure>(null),
+        ),
+      ],
+    );
+
 final class _ChildHarness {
   _ChildHarness() {
     storage = InMemoryTaskStorage();
@@ -633,6 +679,21 @@ void main() {
       expect(outcome.isErr, isTrue);
     });
 
+    test('a fresh retryable child_task_waiting failure parks at the child due '
+        'instant', () async {
+      final harness = _ChildHarness();
+      final due = harness.clock.nowMillis + 60000;
+      final parent = _parentReturningFreshWaitingFailure();
+      await _seedParkedChild(harness.storage, parent.taskId, 'k1', due);
+
+      final outcome = await harness.run(parent);
+
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull?.code, 'child_task_waiting');
+      final record = await harness.record(parent.taskId);
+      expect(record.status, ZfaTaskStatus.waiting);
+      expect(record.nextAttemptAtMillis, due);
+    });
     test('a retryable later failure retries instead of parking', () async {
       final harness = _ChildHarness();
       final parent = _parentWithSecondChild(

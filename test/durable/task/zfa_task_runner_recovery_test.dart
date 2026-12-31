@@ -283,6 +283,36 @@ void main() {
       );
     });
 
+    test('a task whose initial-input encoder throws a raw error converts to AppFailure', () async {
+      // The run-level boundary throw (input encoder/storage/hydrator) is
+      // converted to AppFailure rather than escaping as a raw error.
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final task = ZfaTask<_Intent, int>(
+        name: 'bad-encoder',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => throw StateError('encoder boom'),
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'only',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (input) => <String, Object?>{'n': input},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (output) => <String, Object?>{'n': output},
+            execute: (_, _) async => const Ok<Object?, AppFailure>(1),
+          ),
+        ],
+      );
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<AppFailure>());
+    });
+
     test(
       'a phase that throws a raw error is wrapped as UnexpectedFailure',
       () async {
@@ -319,6 +349,40 @@ void main() {
         );
         final outcome = await runner.runOrResume(task, ZfaContext.root());
         expect(outcome.errorOrNull, isA<PolicyDeniedFailure>());
+      },
+    );
+
+    test(
+      'an encodeInitialInput throw answers a typed Err instead of escaping',
+      () async {
+        final runner = ZfaTaskRunner(
+          storage: InMemoryTaskStorage(),
+          ownerId: _owner,
+        );
+        final task = ZfaTask<_Intent, int>(
+          name: 'encode-throws',
+          version: 1,
+          input: const _Intent('i'),
+          extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+          encodeInitialInput: (_) => throw StateError('encode exploded'),
+          decodeFinalOutput: (wire) => wire['n']! as int,
+          phases: <ZfaTaskPhase<Object?, Object?>>[
+            ZfaTaskPhase<Object?, Object?>(
+              name: 'only',
+              decodeInput: (wire) => wire['n'],
+              encodeInput: (input) => <String, Object?>{'n': input},
+              decodeOutput: (wire) => wire['n'],
+              encodeOutput: (output) => <String, Object?>{'n': output},
+              execute: (_, _) async => const Ok<Object?, AppFailure>(1),
+            ),
+          ],
+        );
+
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<UnexpectedFailure>());
+        expect(failure.message, contains('encode exploded'));
       },
     );
 
@@ -375,6 +439,108 @@ void main() {
         (await runner.storage.loadTask(task.taskId))!.status,
         ZfaTaskStatus.compensationFailed,
       );
+    });
+
+    test('a phase aborted mid-execute with an Err compensation reports the compensation failure', () async {
+      // The execute-path compensation fold: the phase throws
+      // ZfaContextAbortedException from inside execute (past the pre-phase
+      // guard), the reverse compensation runs, and a committed phase whose
+      // compensation returns Err surfaces that compensation failure.
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final token = CancellationToken();
+      final context = ZfaContext.root(cancellation: token);
+      final task = ZfaTask<_Intent, int>(
+        name: 'abort-mid-execute',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => <String, Object?>{
+          'n': 0,
+          'id': intent.id,
+        },
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'A',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, _) async => const Ok<Object?, AppFailure>(1),
+            compensate: (output, _) async => const Err<void, AppFailure>(
+              NetworkFailure.fromTrusted(message: 'refund failed'),
+            ),
+          ),
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'B',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, runtime) async {
+              runtime.context.cancellation.cancel('mid');
+              runtime.context.throwIfCancelled();
+              return const Err<Object?, AppFailure>(
+                NetworkFailure.fromTrusted(message: 'unreachable'),
+              );
+            },
+          ),
+        ],
+      );
+      final outcome = await runner.runOrResume(task, context);
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<AppFailure>());
+    });
+
+    test('a phase aborted mid-encodeOutput with an Err compensation reports the compensation failure', () async {
+      // The encodeOutput-path compensation fold: the phase's execute succeeds
+      // but encodeOutput throws ZfaContextAbortedException (the context was
+      // cancelled mid-encode), and a committed phase whose compensation
+      // returns Err surfaces that compensation failure.
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final token = CancellationToken();
+      final context = ZfaContext.root(cancellation: token);
+      final task = ZfaTask<_Intent, int>(
+        name: 'abort-mid-encode',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => <String, Object?>{
+          'n': 0,
+          'id': intent.id,
+        },
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'A',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, _) async => const Ok<Object?, AppFailure>(1),
+            compensate: (output, _) async => const Err<void, AppFailure>(
+              NetworkFailure.fromTrusted(message: 'refund failed'),
+            ),
+          ),
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'B',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) {
+              token.cancel('mid-encode');
+              context.throwIfCancelled();
+              return <String, Object?>{'n': o};
+            },
+            execute: (_, _) async => const Ok<Object?, AppFailure>(2),
+          ),
+        ],
+      );
+      final outcome = await runner.runOrResume(task, context);
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<AppFailure>());
     });
 
     test(
@@ -1174,6 +1340,80 @@ void main() {
       expect(outcome.isErr, isTrue);
       expect(outcome.errorOrNull, isA<CompositeAbortFailure>());
     });
+    test(
+      'an in-phase abort during execute surfaces the failed compensation',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+        final task = _task(
+          'abort-execute-compensation-fails',
+          compensatePending: (_, _) async => Err<void, AppFailure>(
+            StorageFailure.fromTrusted(
+              message: 'pending refund failed',
+              isRetryable: false,
+            ),
+          ),
+          body: (_) async => throw ZfaContextAbortedException(
+            CancelledFailure.fromTrusted(
+              message: 'aborted mid-flight',
+              isRetryable: false,
+            ),
+          ),
+        );
+
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<CompositeAbortFailure>());
+        expect(failure.message, 'aborted mid-flight');
+        expect(
+          (failure as CompositeAbortFailure).failures.single,
+          isA<StorageFailure>(),
+        );
+        expect(
+          (await storage.loadTask(task.taskId))!.status,
+          ZfaTaskStatus.compensationFailed,
+        );
+      },
+    );
+
+    test(
+      'an in-phase abort during encodeOutput surfaces the failed compensation',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+        final task = _task(
+          'abort-encode-compensation-fails',
+          compensatePending: (_, _) async => Err<void, AppFailure>(
+            CancelledFailure.fromTrusted(
+              message: 'pending refund failed',
+              isRetryable: false,
+            ),
+          ),
+          body: (_) async => const Ok<Object?, AppFailure>(2),
+          encodeOutput: (output) => throw ZfaContextAbortedException(
+            CancelledFailure.fromTrusted(
+              message: 'codec aborted mid-flight',
+              isRetryable: false,
+            ),
+          ),
+        );
+
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<CompositeAbortFailure>());
+        expect(failure.message, 'codec aborted mid-flight');
+        expect(
+          (failure as CompositeAbortFailure).failures.single,
+          isA<CancelledFailure>(),
+        );
+        expect(
+          (await storage.loadTask(task.taskId))!.status,
+          ZfaTaskStatus.compensationFailed,
+        );
+      },
+    );
   });
 
   group('ZfaPhaseRuntime', () {

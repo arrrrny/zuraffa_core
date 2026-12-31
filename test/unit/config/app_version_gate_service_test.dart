@@ -28,6 +28,12 @@ final class _FakePolicySource implements AppVersionPolicySource {
   }
 }
 
+final class _ThrowingSource implements AppVersionPolicySource {
+  @override
+  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
+      throw StateError('transport exploded');
+}
+
 void main() {
   group('AppVersionGateService status', () {
     test('a device at the minimum supported version is supported', () {
@@ -444,6 +450,23 @@ void main() {
       expect(service.status, AppVersionStatus.supported);
     });
 
+    test('a source that throws a raw error answers a typed failure and keeps the policy', () async {
+      // The refresh catch (zuraffa_core#693): a transport that throws a raw
+      // error instead of answering Err must not escape refresh() as a throw.
+      final service = AppVersionGateService(
+        market: _market(),
+        currentVersion: '1.0.0',
+        policy: const ZfaAppVersionPolicy(latestVersion: '3.0.0'),
+        source: _ThrowingSource(),
+      );
+
+      final result = await service.refresh();
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+      expect(service.status, AppVersionStatus.softUpgradeAvailable);
+    });
+
     test('refresh without a source answers a typed failure', () async {
       final service = AppVersionGateService(market: _market());
 
@@ -451,6 +474,21 @@ void main() {
 
       expect(result.isErr, isTrue);
       expect(result.errorOrNull, isNotNull);
+    });
+
+    test('a source that throws a raw error answers a typed failure', () async {
+      // The `on Object` guard in refresh (app_version_gate_service.dart:184): a
+      // transport that throws instead of answering `Err` must not escape.
+      final service = AppVersionGateService(
+        market: _market(),
+        currentVersion: '1.0.0',
+        source: _ThrowingPolicySource(),
+      );
+
+      final result = await service.refresh();
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
     });
   });
 
@@ -516,6 +554,30 @@ void main() {
       },
     );
 
+    test(
+      'a transport that throws a raw error answers a typed failure and keeps '
+      'the policy it had (#693)',
+      () async {
+        final policy = const ZfaAppVersionPolicy(latestVersion: '2.0.0');
+        final service = AppVersionGateService(
+          market: _market(),
+          currentVersion: '1.0.0',
+          policy: policy,
+          source: _ThrowingPolicySource(),
+        );
+
+        final result = await service.refresh();
+
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<AppFailure>());
+        expect(
+          service.policy,
+          policy,
+          reason: 'a throwing transport must not replace the held policy',
+        );
+      },
+    );
+
     test('a superseded in-flight refresh does not apply an older policy', () async {
       final source = _GatedPolicySource();
       final service = AppVersionGateService(
@@ -551,30 +613,33 @@ void main() {
     });
 
     test(
-      'a policy source that throws raw is converted to a typed failure (#693)',
+      'a source that throws a raw error answers a typed failure and keeps the '
+      'policy',
       () async {
-        // A transport that throws instead of answering Err must not escape
-        // refresh() as a throw; the gate answers a typed failure and keeps the
-        // policy it had (zuraffa_core#693).
         final service = AppVersionGateService(
           market: _market(),
           currentVersion: '1.0.0',
-          source: _ThrowingPolicySource(),
+          policy: const ZfaAppVersionPolicy(latestVersion: '2.0.0'),
+          source: const _ThrowingPolicySource(),
         );
+
         final result = await service.refresh();
+
         expect(result.isErr, isTrue);
-        expect(result.errorOrNull, isA<AppFailure>());
+        expect(result.errorOrNull, isA<UnexpectedFailure>());
+        expect(result.errorOrNull!.message, contains('transport exploded'));
+        expect(service.policy.latestVersion, '2.0.0');
       },
     );
   });
 }
 
-/// A policy source whose fetch throws a raw error instead of answering a
-/// Result, to exercise refresh()'s conversion of a throwing transport (#693).
 final class _ThrowingPolicySource implements AppVersionPolicySource {
+  const _ThrowingPolicySource();
+
   @override
   Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
-      throw StateError('transport boom');
+      throw StateError('transport exploded');
 }
 
 /// A policy source whose fetches complete in an order the test chooses, so an

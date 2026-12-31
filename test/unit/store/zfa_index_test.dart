@@ -156,6 +156,16 @@ final class DocDescriptor
         entity.copyWith(tags: List<Object?>.from(value as List)),
   );
 
+  static final ZorphyField<Doc, Object?> currentZ = ZorphyField<Doc, Object?>(
+    name: 'current',
+    jsonKey: 'current',
+    pointer: '/current',
+    get: (entity) => entity.current,
+    set: (entity, value) => entity.copyWith(
+      current: Map<String, Object?>.from(value as Map<String, Object?>),
+    ),
+  );
+
   @override
   String get typeName => 'Doc';
 
@@ -409,6 +419,15 @@ void main() {
       final query = store
           .query<Product>(IndexedProductDescriptor([priceIndex()]))
           .where(ProductFields.price.greaterThan(2));
+      expect(query.plan.kind, ZfaIndexPlanKind.range);
+      expect(query.plan.values, isEmpty);
+      expect(query.plan.describe(), 'index price (range)');
+    });
+
+    test('a lessThanOrEqual range plans an inclusive range index', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([priceIndex()]))
+          .where(ProductFields.price.lessThanOrEqual(2));
       expect(query.plan.kind, ZfaIndexPlanKind.range);
       expect(query.plan.values, isEmpty);
       expect(query.plan.describe(), 'index price (range)');
@@ -1544,6 +1563,40 @@ void main() {
             .query<Product>(IndexedProductDescriptor([priceIndex()]))
             .where(ProductFields.price.equals(2.5));
         expect(query.all(), [product('p2', price: 2.5)]);
+      },
+    );
+
+    test(
+      'a map-valued equality on an indexed field plans and answers the row',
+      () {
+        final mapIndex = zfaStoreIndex<Doc>(
+          fields: <ZorphyField<Doc, Object?>>[DocDescriptor.currentZ],
+        );
+        final descriptor = DocDescriptor(<ZfaStoreIndex<Doc>>[mapIndex]);
+        final docStore = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+          owner: owner,
+        );
+        final matchCurrent = <String, Object?>{'a': 1};
+        final match = Doc(
+          id: 'd1',
+          current: matchCurrent,
+          tags: <Object?>['x'],
+        );
+        docStore.upsert<Doc>(descriptor, match);
+        docStore.upsert<Doc>(
+          descriptor,
+          Doc(
+            id: 'd2',
+            current: <String, Object?>{'b': 2},
+            tags: <Object?>['y'],
+          ),
+        );
+        final result = docStore
+            .query<Doc>(descriptor)
+            .where(DocDescriptor.currentZ.equals(matchCurrent))
+            .all();
+        expect(result, <Doc>[match]);
       },
     );
   });
