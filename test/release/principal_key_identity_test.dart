@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -29,20 +31,43 @@ const _identitySources = <String>[
   'lib/src/durable/task/zfa_task_checkpoint.dart',
 ];
 
-/// The lines of [source] that reach for `.hashCode` outside a comment.
+/// Every node in [root]'s subtree, [root] included.
+Iterable<AstNode> walk(AstNode root) sync* {
+  yield root;
+  for (final child in root.childEntities) {
+    if (child is AstNode) yield* walk(child);
+  }
+}
+
+/// The 1-based line of [offset] in [source].
+int lineOf(String source, int offset) {
+  var line = 1;
+  for (var i = 0; i < offset && i < source.length; i++) {
+    if (source.codeUnitAt(i) == 0x0A) line++;
+  }
+  return line;
+}
+
+/// The lines of [source] that read `.hashCode` — a [PropertyAccess] or
+/// [MethodInvocation] whose member is `hashCode` — as `path:line`.
 ///
-/// Comment lines are dropped on purpose: [identityHashCodeOffenders]' own
-/// subject is documented in prose — `zfa_wal_journal.dart` explains *why* it
-/// never uses `String.hashCode` — and flagging the file that documents the rule
-/// would make the scan scan itself instead of the code.
+/// AST-level through `package:analyzer` (a dev dependency, so the runtime
+/// dependency floor is untouched): comments and string literals are not AST
+/// nodes, so a comment naming `String.hashCode` or a string containing
+/// `.hashCode` is prose, not a call, and is not flagged. The scan is fail-closed
+/// on real accesses and silent on prose.
 List<String> identityHashCodeOffenders(String path, String source) {
   final offenders = <String>[];
-  var lineNumber = 0;
-  for (final line in source.split('\n')) {
-    lineNumber++;
-    final code = line.trimLeft();
-    if (code.startsWith('//')) continue;
-    if (code.contains('.hashCode')) offenders.add('$path:$lineNumber');
+  for (final node in walk(parseString(content: source).unit)) {
+    final isHashCodeAccess =
+        (node is PropertyAccess && node.propertyName.name == 'hashCode') ||
+        (node is MethodInvocation && node.methodName.name == 'hashCode') ||
+        // analyzer 14 represents a bare getter read `x.hashCode` as a
+        // PrefixedIdentifier, not a PropertyAccess.
+        (node is PrefixedIdentifier && node.identifier.name == 'hashCode');
+    if (isHashCodeAccess) {
+      offenders.add('$path:${lineOf(source, node.offset)}');
+    }
   }
   return offenders;
 }
@@ -118,6 +143,27 @@ String digest(Object key) {
           'String digest(Object k) => "i\$k";',
         ),
         isEmpty,
+      );
+      // A string literal containing `.hashCode` is not a call — not flagged;
+      // the real getter access on the next line is.
+      expect(
+        identityHashCodeOffenders(
+          'string.dart',
+          'void f(Object obj) {\n'
+              '  String s = "a.hashCode b";\n'
+              '  int x = obj.hashCode;\n'
+              '}\n',
+        ),
+        <String>['string.dart:3'],
+        reason: 'the string is skipped, the real getter access is flagged',
+      );
+      // A method invocation .hashCode() is a real access — flagged.
+      expect(
+        identityHashCodeOffenders(
+          'invoke.dart',
+          'void f(Object obj) {\n  obj.hashCode();\n}\n',
+        ),
+        <String>['invoke.dart:2'],
       );
     });
   });
