@@ -591,5 +591,207 @@ void main() {
         reason: 'distinct toString-less intents are not wrongly coalesced',
       );
     });
+
+    test(
+      'distinct principals do not coalesce: each principal gets its own run',
+      () async {
+        final gate = Completer<void>();
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            DedupeMiddleware<String, String>(),
+          ],
+        );
+        final principalA = const ZfaPrincipal(id: 'principal-a');
+        final principalB = const ZfaPrincipal(id: 'principal-b');
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext context,
+        ) {
+          calls++;
+          return gate.future.then(
+            (_) =>
+                Result<String, AppFailure>.ok('${context.principal.id}:$input'),
+          );
+        }
+
+        final first = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principalA),
+          handler: handler,
+        );
+        final second = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principalB),
+          handler: handler,
+        );
+        gate.complete();
+
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
+
+        expect(
+          calls,
+          2,
+          reason: 'two principals issuing the same intent must not coalesce',
+        );
+        expect(
+          results.first,
+          Ok<String, AppFailure>('principal-a:same'),
+          reason: 'the first caller keeps its own principal result',
+        );
+        expect(
+          results.last,
+          Ok<String, AppFailure>('principal-b:same'),
+          reason: 'the second caller gets its own principal result',
+        );
+      },
+    );
+
+    test(
+      'distinct markets do not coalesce: each market gets its own run',
+      () async {
+        final gate = Completer<void>();
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            DedupeMiddleware<String, String>(),
+          ],
+        );
+        final marketA = const ZfaMarketContext(
+          languageTag: 'tr',
+          countryCode: 'TR',
+          currencyCode: 'TRY',
+          timeZoneId: 'Europe/Istanbul',
+          isRtl: true,
+        );
+        final marketB = const ZfaMarketContext(
+          languageTag: 'en-US',
+          countryCode: 'US',
+          currencyCode: 'USD',
+          timeZoneId: 'America/New_York',
+          isRtl: false,
+        );
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext context,
+        ) {
+          calls++;
+          return gate.future.then(
+            (_) => Result<String, AppFailure>.ok(
+              '${context.market?.languageTag}:$input',
+            ),
+          );
+        }
+
+        final first = pipeline.run(
+          'same',
+          ZfaContext.root(market: marketA),
+          handler: handler,
+        );
+        final second = pipeline.run(
+          'same',
+          ZfaContext.root(market: marketB),
+          handler: handler,
+        );
+        gate.complete();
+
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
+
+        expect(
+          calls,
+          2,
+          reason: 'two markets issuing the same intent must not coalesce',
+        );
+        expect(
+          results.first,
+          Ok<String, AppFailure>('tr:same'),
+          reason: 'the first caller keeps its own market result',
+        );
+        expect(
+          results.last,
+          Ok<String, AppFailure>('en-US:same'),
+          reason: 'the second caller gets its own market result',
+        );
+      },
+    );
+
+    test(
+      'equal principal and market still coalesce and re-run after settling',
+      () async {
+        final gate = Completer<void>();
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            DedupeMiddleware<String, String>(),
+          ],
+        );
+        final market = const ZfaMarketContext(
+          languageTag: 'tr',
+          countryCode: 'TR',
+          currencyCode: 'TRY',
+          timeZoneId: 'Europe/Istanbul',
+          isRtl: true,
+        );
+        final principal = const ZfaPrincipal(id: 'shared');
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext context,
+        ) {
+          calls++;
+          return gate.future.then(
+            (_) => Result<String, AppFailure>.ok(
+              '${context.principal.id}:${context.market?.languageTag}:$input',
+            ),
+          );
+        }
+
+        final first = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principal, market: market),
+          handler: handler,
+        );
+        final second = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principal, market: market),
+          handler: handler,
+        );
+        gate.complete();
+
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
+
+        expect(
+          calls,
+          1,
+          reason: 'an identical scope still coalesces in-flight',
+        );
+        expect(results.first, results.last);
+
+        final third = await pipeline.run(
+          'same',
+          ZfaContext.root(principal: principal, market: market),
+          handler: handler,
+        );
+
+        expect(
+          calls,
+          2,
+          reason:
+              'the key was dropped once settled, so a later call runs afresh',
+        );
+        expect(third, Ok<String, AppFailure>('shared:tr:same'));
+      },
+    );
   });
 }
