@@ -41,7 +41,7 @@ package:zuraffa_core/zuraffa_core.dart:
   zfaAwaitDrain (function: Future<ZfaDrainOutcome> Function(Future<void>?, Duration))
   zfaBatch (function: void Function(void Function()))
   zfaCanonicalDigest (function: String Function(Object?))
-  zfaCanonicalJson (function: String Function(Object?))
+  zfaCanonicalJson (function: String Function(Object?, {int maxDepth = 64}))
   zfaCanonicalKeyText (function: String Function(Object?))
   zfaContextSpanRecord (function: TelemetryRecord Function({Map<String, Object?> attributes = {}, required ZfaContext context, required Duration elapsed, required String name, String? parentSpanId, TelemetryStatus status = TelemetryStatus.unset}))
   zfaDecodeOutboxEntry (function: ZorphyBoundaryResult<ZfaOutboxEntry> Function(Map<String, Object?>))
