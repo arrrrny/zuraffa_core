@@ -454,7 +454,29 @@ final class ZfaStoreBatch {
       // and the writes it applied cannot be rolled back here.
       batch._discard();
       return Result<ZfaStoreMutation, AppFailure>.err(
-        error is AppFailure ? error : AppFailure.from(error, stackTrace),
+        _normalizeFailure(error, stackTrace),
+      );
+    }
+  }
+
+  /// Normalizes a thrown error into a typed [AppFailure] for the batch
+  /// boundary without ever letting the normalization itself escape.
+  ///
+  /// [AppFailure.from] renders the error to build its message; an error whose
+  /// `toString()` throws (an unprintable error) would make that normalization
+  /// throw and reintroduce a raw throw across the batch boundary, breaking the
+  /// contract that a callback throw answers a typed `Err`, never a throw
+  /// (issue #857).
+  static AppFailure _normalizeFailure(Object error, StackTrace stackTrace) {
+    if (error is AppFailure) return error;
+    try {
+      return AppFailure.from(error, stackTrace);
+    } on Object catch (_) {
+      // Unprintable: it cannot be normalized either, so answer a typed,
+      // non-retryable failure naming its runtime type instead of rethrowing.
+      return UnexpectedFailure.fromTrusted(
+        message: '<unprintable ${error.runtimeType}>',
+        isRetryable: false,
       );
     }
   }
