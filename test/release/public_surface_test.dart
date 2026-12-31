@@ -1758,6 +1758,41 @@ void main() {
       expect(runtime.ZfaCostLedger, isNotNull);
     });
 
+    test('lib/io.dart native entrypoint carries the full surface (== umbrella on VM)', () {
+      // Issue #684: the platform-bound half (generated bootstrap with real
+      // FileWal/Sqlite storage, the file_wal persistence tier, and the link
+      // tier whose SocketZfaLink needs dart:io) lives behind the native
+      // entrypoint lib/io.dart. On VM the umbrella conditionally resolves
+      // io.dart, so the entrypoint must carry exactly the umbrella surface and
+      // must include every native/IO symbol.
+      final ioSymbols = _resolveExportedPublicSymbols('lib/io.dart');
+      final coreSymbols = _resolveExportedPublicSymbols('lib/zuraffa_core.dart');
+      expect(
+        ioSymbols,
+        coreSymbols,
+        reason: 'on VM the umbrella resolves io.dart, so the native entrypoint '
+            'must carry exactly the umbrella surface (issue #684)',
+      );
+      for (final native in [
+        'ZuraffaBootstrap',
+        'FileWalRows',
+        'FileWalStoreDataSource',
+        'PersistentStoreRows',
+        'PersistentStoreDataSource',
+        'WalCorruption',
+        'SocketZfaLink',
+        'IsolateZfaLink',
+        'InMemoryZfaLink',
+        'ProcessIdempotencyOwnerProvider',
+      ]) {
+        expect(
+          ioSymbols,
+          contains(native),
+          reason: '$native must be reachable on the native entrypoint',
+        );
+      }
+    });
+
     test('umbrella barrel does not leak zorphy_annotation.Field unqualified (#2618)', () {
       // The umbrella must not expose `Field` unqualified: either the zorro
       // export hides it, or the barrel stops re-exporting the zorro barrel at
