@@ -24,6 +24,16 @@ final class _ChargeIntent implements ZorphyIntentBase, ZorphyWireEncodable {
   };
 }
 
+final class _NoDiscriminatorIntent
+    implements ZorphyIntentBase, ZorphyWireEncodable {
+  const _NoDiscriminatorIntent({required this.amount});
+
+  final int amount;
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{'amount': amount};
+}
+
 final class _FixedClock implements ZfaClock {
   _FixedClock(this._now);
 
@@ -286,6 +296,20 @@ void main() {
         expect(record.data['cardToken'], zfaRedactedMarker);
       },
     );
+
+    test('recordIntent fails closed (no runtimeType fallback) with no discriminator and no name', () {
+      // A discriminator-less intent with no explicit name has no stable
+      // identity; the recorder must fail closed rather than silently fall back
+      // to the runtime type, which --obfuscate renames.
+      final recorder = _recorder();
+      expect(
+        () => recorder.recordIntent(
+          const _NoDiscriminatorIntent(amount: 1),
+          traceId: 'trace-1',
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
 
     test('redacts the failure it exports into the bundle', () {
       final recorder = _recorder();
