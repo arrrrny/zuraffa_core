@@ -829,6 +829,121 @@ void main() {
       expect(otherSource, isNot(root));
     });
   });
+
+  // Issue #658 — ZfaContext integrity defects: an unstable hashCode on
+  // non-empty metadata (hashAllUnordered over fresh MapEntry identity), an
+  // aliased caller metadata map, and a null stack trace on the abort. The
+  // default id source also derives ids in 53-bit arithmetic on f64-backed
+  // platforms; the derivation pin below guards that formula across the f64
+  // boundary (the red-first facets — hashCode, immutability, stack trace —
+  // fail on the unfixed VM tree; the derivation pin is green-before by
+  // construction on the VM because the f64 bug is web-only).
+  group('issue #658 — context integrity', () {
+    test('hashCode is stable across reads on non-empty metadata (#658)', () {
+      final ctx = ZfaContext.root(metadata: <String, Object>{'k': 'v', 'n': 2});
+      expect(
+        ctx.hashCode,
+        ctx.hashCode,
+        reason:
+            'hashCode must derive from key/value pairs, not MapEntry identity',
+      );
+    });
+
+    test('equal contexts with non-empty non-const metadata match in a HashSet (#658)', () {
+      final base = ZfaContext.root();
+      ZfaContext withMeta(Map<String, Object> metadata) => ZfaContext(
+        traceId: base.traceId,
+        spanId: base.spanId,
+        deadline: base.deadline,
+        cancellation: base.cancellation,
+        budget: base.budget,
+        ids: base.ids,
+        metadata: metadata,
+      );
+      final left = withMeta(<String, Object>{'k': 'v', 'n': 2});
+      final right = withMeta(<String, Object>{'k': 'v', 'n': 2});
+      expect(left, right, reason: 'equal identity and metadata');
+      expect(left.hashCode, right.hashCode);
+      final set = <ZfaContext>{left, right};
+      expect(
+        set.length,
+        1,
+        reason: 'equal contexts must collapse in a HashSet',
+      );
+    });
+
+    test('root snapshots metadata: caller mutations and writes have no effect (#658)', () {
+      final caller = <String, Object>{'k': 'v1'};
+      final ctx = ZfaContext.root(metadata: caller);
+      caller['k'] = 'MUTATED'; // caller mutates its map after construction
+      caller['added'] = true;
+      expect(ctx.metadata['k'], 'v1', reason: 'root must snapshot metadata');
+      expect(ctx.metadata.containsKey('added'), isFalse);
+      expect(
+        () {
+          ctx.metadata['x'] = 1;
+        },
+        throwsUnsupportedError,
+        reason: 'root metadata must be an unmodifiable snapshot',
+      );
+    });
+
+    test('child snapshots merged metadata and rejects later writes (#658)', () {
+      final parent = ZfaContext.root(metadata: <String, Object>{'p': 1});
+      final childMap = <String, Object>{'c': 2};
+      final child = parent.child(metadata: childMap);
+      childMap['c'] = 999; // caller mutates its map after child()
+      expect(
+        child.metadata['c'],
+        2,
+        reason: 'child must snapshot merged metadata',
+      );
+      expect(
+        () {
+          child.metadata['x'] = 1;
+        },
+        throwsUnsupportedError,
+        reason: 'child metadata must be an unmodifiable snapshot',
+      );
+    });
+
+    test('throwIfCancelled captures a StackTrace on the abort (#658)', () {
+      final ctx = ZfaContext.root();
+      ctx.cancellation.cancel('boom');
+      try {
+        ctx.throwIfCancelled();
+        fail('expected ZfaContextAbortedException');
+      } on ZfaContextAbortedException catch (e) {
+        expect(
+          e.stackTrace,
+          isNotNull,
+          reason: 'the abort must carry its trace',
+        );
+      }
+    });
+
+    test('the default id source derives ids exactly past the 53-bit boundary (#658)', () {
+      // Past 2^53/8 microseconds the f64-backed web int loses precision; the
+      // derivation must equal the exact BigInt value on every platform.
+      final epoch = DateTime.utc(2100, 1, 1);
+      final micros = epoch.microsecondsSinceEpoch;
+      expect(
+        micros * 8,
+        greaterThan(9007199254740991),
+        reason: 'past the f64 exact-int boundary',
+      );
+      final ctx = ZfaContext.root(clock: ZfaVirtualClock.atEpoch(epoch));
+      final expectedTrace = (BigInt.from(micros) * BigInt.from(8))
+          .toRadixString(16)
+          .padLeft(16, '0');
+      final expectedSpan =
+          (BigInt.from(micros) * BigInt.from(8) + BigInt.from(1))
+              .toRadixString(16)
+              .padLeft(16, '0');
+      expect(ctx.traceId, expectedTrace);
+      expect(ctx.spanId, expectedSpan);
+    });
+  });
 }
 
 /// A deterministic id source: `seq-0`, `seq-1`, … per instance, so two roots

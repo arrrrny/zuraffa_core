@@ -130,11 +130,27 @@ final class InMemoryOutboxStorage
         ZfaOutboxPerEntityTypeCursors {
   InMemoryOutboxStorage({this._profileScope = ZfaProfileScope.root})
     : _states = <ZfaProfileScope, _OutboxState>{},
-      _cursorByType = <ZfaProfileScope, Map<String, String>>{};
+      _cursorByType = <ZfaProfileScope, Map<String, String>>{},
+      _handles = <ZfaProfileScope, InMemoryOutboxStorage>{} {
+    _handles[_profileScope] = this;
+  }
 
-  InMemoryOutboxStorage._(this._states, this._profileScope, this._cursorByType);
+  InMemoryOutboxStorage._(
+    this._states,
+    this._profileScope,
+    this._handles,
+    this._cursorByType,
+  ) {
+    _handles[_profileScope] = this;
+  }
 
   final Map<ZfaProfileScope, _OutboxState> _states;
+
+  /// Every handle of this storage family, root included: one scope is one
+  /// storage instance whichever handle resolves it, so `forProfile(s)` and
+  /// `forProfile(other).forProfile(s)` answer the same instance over the same
+  /// data (issue #675).
+  final Map<ZfaProfileScope, InMemoryOutboxStorage> _handles;
 
   /// Per-profile, per-entityType pull cursors, on top of the single root
   /// cursor each [_OutboxState] already carries. Shared with the handles
@@ -146,9 +162,12 @@ final class InMemoryOutboxStorage
   ZfaProfileScope get profileScope => _profileScope;
 
   @override
-  ZfaOutboxStorage forProfile(ZfaProfileScope scope) => scope == _profileScope
-      ? this
-      : InMemoryOutboxStorage._(_states, scope, _cursorByType);
+  ZfaOutboxStorage forProfile(ZfaProfileScope scope) {
+    if (scope == _profileScope) return this;
+    final cached = _handles[scope];
+    if (cached != null) return cached;
+    return InMemoryOutboxStorage._(_states, scope, _handles, _cursorByType);
+  }
 
   _OutboxState get _state =>
       _states.putIfAbsent(_profileScope, _OutboxState.new);
