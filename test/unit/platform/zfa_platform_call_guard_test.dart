@@ -67,6 +67,23 @@ void main() {
       },
     );
 
+    test('answers the abort failure when the platform error wins the race but '
+        'the context is cancelled by post-flight', () async {
+      final context = ZfaContext.root();
+      final completer = Completer<int>();
+      final pending = guard.run(() => completer.future, context: context);
+      // The error lands before the cancel in the same turn: the error
+      // handler is registered before the abort handler, so the mapped error
+      // wins the race. Post-flight must still discard it for the abort
+      // failure — the contract promises the abort for a value OR a mapped
+      // error that arrived after the context became done.
+      completer.completeError(StateError('native teardown'));
+      context.cancellation.cancel();
+      final result = await pending;
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(result.valueOrNull, isNull);
+    });
+
     test('bounds the call by the context deadline', () async {
       final context = ZfaContext.root(
         deadline: DateTime.now().add(const Duration(milliseconds: 20)),
@@ -94,5 +111,66 @@ void main() {
       expect(result.errorOrNull, isA<UnexpectedFailure>());
       expect(result.errorOrNull!.code, zfaPlatformNativeErrorCode);
     });
+
+    // #664: the in-flight race. The old code awaited `pending` with no
+    // cancellation listener and bounded the deadline with a wall-clock
+    // `Future.timeout`, so a stalled call never returned on cancel and the
+    // deadline did not follow the context clock.
+    test(
+      'cancelling a stalled call returns CancelledFailure promptly',
+      () async {
+        final context = ZfaContext.root();
+        final stalled = Completer<int>(); // never completed: truly stalled
+        final pending = guard.run(() => stalled.future, context: context);
+        context.cancellation.cancel();
+        final result = await pending.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => fail('guard did not return promptly after cancel'),
+        );
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(result.valueOrNull, isNull);
+      },
+    );
+
+    test(
+      'fires the deadline under a virtual clock without wall-time waiting',
+      () async {
+        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 1));
+        final context = ZfaContext.root(
+          clock: clock,
+          deadline: clock.now.add(const Duration(seconds: 30)),
+        );
+        final pending = guard.run(
+          () => Completer<int>().future,
+          context: context,
+        );
+        final stopwatch = Stopwatch()..start();
+        clock.advance(const Duration(seconds: 31));
+        final result = await pending.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () => fail(
+            'deadline did not fire when virtual time crossed it; '
+            'the await used a wall-clock timeout instead',
+          ),
+        );
+        stopwatch.stop();
+        expect(result.errorOrNull, isA<TimeoutFailure>());
+        expect(stopwatch.elapsed, lessThan(const Duration(seconds: 1)));
+      },
+    );
+
+    test(
+      'a call that completes before the virtual deadline still answers Ok',
+      () async {
+        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 1));
+        final context = ZfaContext.root(
+          clock: clock,
+          deadline: clock.now.add(const Duration(seconds: 30)),
+        );
+        final result = await guard.run(() async => 5, context: context);
+        expect(result.valueOrNull, 5);
+        expect(result.errorOrNull, isNull);
+      },
+    );
   });
 }
