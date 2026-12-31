@@ -204,13 +204,32 @@ void main() {
             Result<String, AppFailure>.err(AppFailure.network(message: 'n')),
       );
 
-      // attempt 1 seed = ((0x811c9dc5 ^ 1) * 0x01000193) & 0xffffffff =
-      // 67918732, fraction = 67918732 / 0xffffffff. With jitter 1 the delay
-      // is 1000us * (1 + 1 * (fraction * 2 - 1)) = 1000us * 2 * fraction, so
-      // 31.627us rounds to 32us. The sign and the `fraction * 2` are pinned
-      // by the exact number: `1 - ...` would wait 1968us and `fraction / 2`
-      // would wait 16us.
-      expect(clock.elapsed, const Duration(microseconds: 32));
+      // The seed is now FNV-1a over the intent digest folded with the attempt,
+      // masked to 31 bits — the (input, attempt) seed, not the attempt alone.
+      // Recomputed here independently so the test pins the formula rather than
+      // the implementation: with jitter 1 the delay is 1000us * (1 + (fraction*2-1))
+      // = 1000us * 2 * fraction, and both the sign and the divisor are pinned
+      // by the value it produces.
+      final digest = intentDigest('a');
+      var hash = 0x811c9dc5;
+      int step(int value) =>
+          (value +
+              (value << 1) +
+              (value << 4) +
+              (value << 7) +
+              (value << 8) +
+              (value << 24)) &
+          0x7fffffff;
+      for (final unit in digest.codeUnits) {
+        hash = step(hash ^ unit);
+      }
+      hash = step(hash ^ 1);
+      final fraction = hash / 0x7fffffff;
+      expect(
+        clock.elapsed,
+        Duration(microseconds: (1000 * 2 * fraction).round()),
+        reason: 'the (intent, attempt) seed spreads the pinned backoff',
+      );
     });
 
     test('zero jitter waits exactly the backoff', () async {
@@ -370,6 +389,153 @@ void main() {
         clock.elapsed,
         const Duration(seconds: 3),
         reason: 'the server-asked backoff is capped by the remaining deadline',
+      );
+    });
+
+    test('cancelling during the retry sleep wakes at once and runs no further attempt', () async {
+      // A real clock is required here: a [ZfaVirtualClock] fast-forwards a sleep
+      // to completion instantly, so a real-time cancel could never land mid-sleep.
+      // The 2s backoff is cancelled at 300ms, squarely inside the wait, and the
+      // 1.5s bound proves the run did not wait out the sleep (the abandoned
+      // wall-clock timer is the same bounded pending timer the reaction bus's
+      // `_sleepUnlessCancelled` documents).
+      final cancellation = CancellationToken();
+      var calls = 0;
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          RetryMiddleware<String, String>(
+            maxAttempts: 3,
+            backoff: (_) => const Duration(seconds: 2),
+            jitter: 0,
+          ),
+        ],
+      );
+
+      final run = pipeline.run(
+        'a',
+        ZfaContext.root(cancellation: cancellation),
+        handler: (_, _) async {
+          calls++;
+          return Result<String, AppFailure>.err(
+            AppFailure.network(message: 'n'),
+          );
+        },
+      );
+
+      // Let the first attempt fail and the backoff sleep begin, then abort it.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      cancellation.cancel();
+
+      final result = await run.timeout(
+        const Duration(milliseconds: 1500),
+        onTimeout: () => fail('the retry sleep did not wake on cancellation'),
+      );
+
+      expect(_failureOf(result), isA<CancelledFailure>());
+      expect(
+        calls,
+        1,
+        reason: 'no second attempt after the sleep was cancelled',
+      );
+    });
+
+    test(
+      'a NetworkFailure retryAfter overrides the backoff like a rate limit',
+      () async {
+        final clock = ZfaVirtualClock(1);
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            RetryMiddleware<String, String>(
+              maxAttempts: 2,
+              backoff: (_) => const Duration(seconds: 100),
+              clock: clock,
+            ),
+          ],
+        );
+
+        await pipeline.run(
+          'a',
+          ZfaContext.root(clock: clock),
+          handler: (_, _) async => Result<String, AppFailure>.err(
+            NetworkFailure(
+              message: 'slow',
+              retryAfter: const Duration(seconds: 7),
+            ),
+          ),
+        );
+
+        expect(
+          clock.elapsed,
+          const Duration(seconds: 7),
+          reason: 'the server-asked retryAfter wins over the 100s backoff',
+        );
+      },
+    );
+
+    test(
+      'a RateLimitFailure retryAfter still overrides the backoff (parity)',
+      () async {
+        final clock = ZfaVirtualClock(1);
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            RetryMiddleware<String, String>(
+              maxAttempts: 2,
+              backoff: (_) => const Duration(seconds: 100),
+              clock: clock,
+            ),
+          ],
+        );
+
+        await pipeline.run(
+          'a',
+          ZfaContext.root(clock: clock),
+          handler: (_, _) async => Result<String, AppFailure>.err(
+            RateLimitFailure(
+              message: 'slow',
+              retryAfter: const Duration(seconds: 7),
+            ),
+          ),
+        );
+
+        expect(
+          clock.elapsed,
+          const Duration(seconds: 7),
+          reason: 'the rate-limit retryAfter still wins over the 100s backoff',
+        );
+      },
+    );
+
+    test('jitter spreads by (input, attempt): distinct inputs differ, the same input repeats identically', () async {
+      Future<Duration> runJittered(String input) async {
+        final clock = ZfaVirtualClock(1);
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            RetryMiddleware<String, String>(
+              maxAttempts: 2,
+              backoff: (_) => const Duration(milliseconds: 1000),
+              jitter: 1,
+              clock: clock,
+            ),
+          ],
+        );
+        await pipeline.run(
+          input,
+          ZfaContext.root(clock: clock),
+          handler: (_, _) async =>
+              Result<String, AppFailure>.err(AppFailure.network(message: 'n')),
+        );
+        return clock.elapsed;
+      }
+
+      final a1 = await runJittered('a');
+      final a2 = await runJittered('a');
+      final b1 = await runJittered('b');
+
+      expect(a1, a2, reason: 'repeating the same input is deterministic');
+      expect(
+        a1,
+        isNot(b1),
+        reason: 'distinct inputs spread to distinct backoff delays',
       );
     });
   });
@@ -635,5 +801,207 @@ void main() {
         reason: 'distinct toString-less intents are not wrongly coalesced',
       );
     });
+
+    test(
+      'distinct principals do not coalesce: each principal gets its own run',
+      () async {
+        final gate = Completer<void>();
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            DedupeMiddleware<String, String>(),
+          ],
+        );
+        final principalA = const ZfaPrincipal(id: 'principal-a');
+        final principalB = const ZfaPrincipal(id: 'principal-b');
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext context,
+        ) {
+          calls++;
+          return gate.future.then(
+            (_) =>
+                Result<String, AppFailure>.ok('${context.principal.id}:$input'),
+          );
+        }
+
+        final first = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principalA),
+          handler: handler,
+        );
+        final second = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principalB),
+          handler: handler,
+        );
+        gate.complete();
+
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
+
+        expect(
+          calls,
+          2,
+          reason: 'two principals issuing the same intent must not coalesce',
+        );
+        expect(
+          results.first,
+          Ok<String, AppFailure>('principal-a:same'),
+          reason: 'the first caller keeps its own principal result',
+        );
+        expect(
+          results.last,
+          Ok<String, AppFailure>('principal-b:same'),
+          reason: 'the second caller gets its own principal result',
+        );
+      },
+    );
+
+    test(
+      'distinct markets do not coalesce: each market gets its own run',
+      () async {
+        final gate = Completer<void>();
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            DedupeMiddleware<String, String>(),
+          ],
+        );
+        final marketA = const ZfaMarketContext(
+          languageTag: 'tr',
+          countryCode: 'TR',
+          currencyCode: 'TRY',
+          timeZoneId: 'Europe/Istanbul',
+          isRtl: true,
+        );
+        final marketB = const ZfaMarketContext(
+          languageTag: 'en-US',
+          countryCode: 'US',
+          currencyCode: 'USD',
+          timeZoneId: 'America/New_York',
+          isRtl: false,
+        );
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext context,
+        ) {
+          calls++;
+          return gate.future.then(
+            (_) => Result<String, AppFailure>.ok(
+              '${context.market?.languageTag}:$input',
+            ),
+          );
+        }
+
+        final first = pipeline.run(
+          'same',
+          ZfaContext.root(market: marketA),
+          handler: handler,
+        );
+        final second = pipeline.run(
+          'same',
+          ZfaContext.root(market: marketB),
+          handler: handler,
+        );
+        gate.complete();
+
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
+
+        expect(
+          calls,
+          2,
+          reason: 'two markets issuing the same intent must not coalesce',
+        );
+        expect(
+          results.first,
+          Ok<String, AppFailure>('tr:same'),
+          reason: 'the first caller keeps its own market result',
+        );
+        expect(
+          results.last,
+          Ok<String, AppFailure>('en-US:same'),
+          reason: 'the second caller gets its own market result',
+        );
+      },
+    );
+
+    test(
+      'equal principal and market still coalesce and re-run after settling',
+      () async {
+        final gate = Completer<void>();
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            DedupeMiddleware<String, String>(),
+          ],
+        );
+        final market = const ZfaMarketContext(
+          languageTag: 'tr',
+          countryCode: 'TR',
+          currencyCode: 'TRY',
+          timeZoneId: 'Europe/Istanbul',
+          isRtl: true,
+        );
+        final principal = const ZfaPrincipal(id: 'shared');
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext context,
+        ) {
+          calls++;
+          return gate.future.then(
+            (_) => Result<String, AppFailure>.ok(
+              '${context.principal.id}:${context.market?.languageTag}:$input',
+            ),
+          );
+        }
+
+        final first = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principal, market: market),
+          handler: handler,
+        );
+        final second = pipeline.run(
+          'same',
+          ZfaContext.root(principal: principal, market: market),
+          handler: handler,
+        );
+        gate.complete();
+
+        final results = await Future.wait<Result<String, AppFailure>>([
+          first,
+          second,
+        ]);
+
+        expect(
+          calls,
+          1,
+          reason: 'an identical scope still coalesces in-flight',
+        );
+        expect(results.first, results.last);
+
+        final third = await pipeline.run(
+          'same',
+          ZfaContext.root(principal: principal, market: market),
+          handler: handler,
+        );
+
+        expect(
+          calls,
+          2,
+          reason:
+              'the key was dropped once settled, so a later call runs afresh',
+        );
+        expect(third, Ok<String, AppFailure>('shared:tr:same'));
+      },
+    );
   });
 }
