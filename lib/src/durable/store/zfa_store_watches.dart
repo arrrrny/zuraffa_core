@@ -30,6 +30,27 @@ final class _StoreWatches {
     return _store._indexes.rawRead<T>(descriptor, key);
   }
 
+  /// Reads the entity stored under [key], subscribing the reading node to that
+  /// key's revision only, as a [Result].
+  ///
+  /// The non-throwing twin of [readScoped]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` before subscribing anything,
+  /// so the reading node is never left half-subscribed. A good key behaves
+  /// exactly as [readScoped].
+  Result<T?, AppFailure> readScopedResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    return _store._indexes.storedKeyFor(descriptor, key).flatMap<T?>((
+      storedKey,
+    ) {
+      _store._revisions
+          .keyRevisionFor(_bucketKeyFor(descriptor), storedKey)
+          .value;
+      return _store._indexes.rawReadResult<T>(descriptor, key);
+    });
+  }
+
   /// Reads every entity of [descriptor]'s type, subscribing the reading node to
   /// that type's revision only.
   ///
@@ -65,6 +86,32 @@ final class _StoreWatches {
       signal.value = readScoped<T>(descriptor, key);
     });
     return ZfaWatch<T?>._(signal, effect);
+  }
+
+  /// A cancellable watch over the single entity stored under [key], answered as
+  /// a [Result] before any subscription is made.
+  ///
+  /// The non-throwing twin of [watchDocument]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` and mints no watch and no
+  /// effect, so nothing can emit from a refused scope. A good key behaves
+  /// exactly as [watchDocument].
+  Result<ZfaWatch<T?>, AppFailure> watchDocumentResult<
+    T extends ZorphyEntityBase<Object?>
+  >(ZorphyEntityDescriptor<T> descriptor, Object key) {
+    return _store._indexes.storedKeyFor(descriptor, key).flatMap<ZfaWatch<T?>>((
+      _,
+    ) {
+      _store._ensureOpen();
+      final owner = _store._revisions.owner;
+      final signal = ZfaSignal<T?>(
+        owner,
+        _store._indexes.rawRead<T>(descriptor, key),
+      );
+      final effect = ZfaEffect(owner, () {
+        signal.value = readScoped<T>(descriptor, key);
+      });
+      return Ok(ZfaWatch<T?>._(signal, effect));
+    });
   }
 
   /// A cancellable watch over every entity of [descriptor]'s type, recomputed
