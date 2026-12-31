@@ -615,7 +615,11 @@ void main() {
         await store.write('theme', 'dark');
 
         final deleted = await store.delete('theme');
-        expect(deleted.valueOrNull, unit);
+        // Result<void, ...> has no payload to unwrap: assert the Ok and the
+        // absence of an error (the #719 lesson: valueOrNull on a void result
+        // is void, not a value).
+        expect(deleted.isOk, isTrue);
+        expect(deleted.errorOrNull, isNull);
         expect((await store.read('theme')).valueOrNull, isNull);
 
         final again = await store.delete('theme');
@@ -655,7 +659,9 @@ void main() {
       expect(asKeyValueStore.watch('theme').value, 'dark');
       // delete via the removable sub-interface, then read through the base.
       final deleted = await store.delete('theme');
-      expect(deleted.valueOrNull, unit);
+      // Result<void, ...> has no payload: assert Ok and no error (#719).
+      expect(deleted.isOk, isTrue);
+      expect(deleted.errorOrNull, isNull);
       expect((await asKeyValueStore.read('theme')).valueOrNull, isNull);
     });
   });
@@ -666,7 +672,9 @@ void main() {
       () async {
         final store = _KeyValueStoreOnlyFake();
         final written = await store.write('k', 'v');
-        expect(written.valueOrNull, unit);
+        // Result<void, ...> has no payload: assert Ok and no error (#719).
+        expect(written.isOk, isTrue);
+        expect(written.errorOrNull, isNull);
         expect((await store.read('k')).valueOrNull, 'v');
 
         // The new interface is opt-in: an existing KeyValueStore implementer
