@@ -370,15 +370,22 @@ final class ZfaIdempotencyStore {
       );
       return Result<T, AppFailure>.err(failure);
     } on Object catch (error) {
+      final failure = StorageFailure.fromTrusted(
+        message: 'Idempotent operation "$requestId" threw while $stage: $error',
+        isRetryable: false,
+        code: 'idempotency_${stage}_failed',
+      );
+      if (stage == 'release') {
+        // The release boundary itself threw: `_abandonAcquired` would release
+        // the lease a second time for a lease whose release already failed.
+        // The lease expires on its own, so answer the failure directly and let
+        // the record expire rather than re-issuing a release that may throw.
+        return Result<T, AppFailure>.err(failure);
+      }
       return _abandonAcquired<T>(
         requestId: requestId,
         replayPolicy: replayPolicy,
-        failure: StorageFailure.fromTrusted(
-          message:
-              'Idempotent operation "$requestId" threw while $stage: $error',
-          isRetryable: false,
-          code: 'idempotency_${stage}_failed',
-        ),
+        failure: failure,
       );
     }
   }

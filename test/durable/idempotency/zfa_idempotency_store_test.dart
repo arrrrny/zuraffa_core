@@ -968,6 +968,63 @@ void main() {
       expect(failure.message, contains('while release'));
     });
 
+    test('a throwing release on the retryable path is not attempted twice under safe', () async {
+      final storage = _ThrowingReleaseStorage(InMemoryIdempotencyStorage());
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'retryable-release-throws-once',
+        context: context(),
+        replayPolicy: ZfaReplayPolicy.safe,
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.err(
+          NetworkFailure.fromTrusted(
+            message: 'carrier gateway 503',
+            isRetryable: true,
+            code: 'carrier_503',
+          ),
+        ),
+      );
+
+      // The release boundary was the failing stage: `_abandonAcquired` must
+      // not release the lease a second time. On the unfixed tree this is 2.
+      expect(storage.releaseCalls, 1);
+      expect(outcome.isErr, isTrue);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'idempotency_release_failed');
+      expect(failure.message, contains('while release'));
+    });
+
+    test('a throwing release on the retryable path under unsafe releases once and keeps the fence', () async {
+      final storage = _ThrowingReleaseStorage(InMemoryIdempotencyStorage());
+      final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
+
+      final outcome = await store.executeOnce<int>(
+        requestId: 'retryable-release-throws-unsafe',
+        context: context(),
+        replayPolicy: ZfaReplayPolicy.unsafe,
+        encode: (v) => <String, Object?>{'v': v},
+        decode: (w) => w['v']! as int,
+        action: (_) async => const Result<int, AppFailure>.err(
+          NetworkFailure.fromTrusted(
+            message: 'carrier gateway 503',
+            isRetryable: true,
+            code: 'carrier_503',
+          ),
+        ),
+      );
+
+      // Unsafe never releases in `_abandonAcquired`, so the single direct
+      // release attempt is the only one; the fix must not change that path.
+      expect(storage.releaseCalls, 1);
+      expect(outcome.isErr, isTrue);
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'idempotency_release_failed');
+      expect(failure.message, contains('while release'));
+    });
     test('rejects a zero leaseDuration in executeOnce before touching the action or storage', () async {
       final store = ZfaIdempotencyStore(storage: storage, ownerId: 'worker-1');
 
@@ -1716,10 +1773,14 @@ final class _ThrowingCommitStorage implements ZfaIdempotencyStorage {
 
 /// Delegates to [inner] but fails every release: the release boundary of
 /// `executeOnce`.
+///
+/// Counts release attempts so a regression that releases a second time is
+/// visible: the count must stay 1 when the first attempt is the failing stage.
 final class _ThrowingReleaseStorage implements ZfaIdempotencyStorage {
   _ThrowingReleaseStorage(this.inner);
 
   final ZfaIdempotencyStorage inner;
+  int releaseCalls = 0;
 
   @override
   Future<ZfaIdempotencyRecord?> load(String requestId) => inner.load(requestId);
@@ -1745,8 +1806,10 @@ final class _ThrowingReleaseStorage implements ZfaIdempotencyStorage {
   Future<void> commit(ZfaIdempotencyRecord record) => inner.commit(record);
 
   @override
-  Future<void> release(String requestId, {required String ownerId}) async =>
-      throw StateError('release exploded');
+  Future<void> release(String requestId, {required String ownerId}) async {
+    releaseCalls++;
+    throw StateError('release exploded');
+  }
 
   @override
   Future<int> compactExpired({required int beforeMillis}) =>
