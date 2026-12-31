@@ -79,6 +79,27 @@ String zfaStableFailureName(AppFailure failure) => switch (failure) {
   CompositeAbortFailure() => 'CompositeAbortFailure',
 };
 
+/// The stable identity of [intent] for redaction-policy lookups.
+///
+/// The runtime type name is renamed by `--obfuscate` and embeds generic
+/// arguments, so a policy keyed by it would match nothing in a release build
+/// and export every declared field raw. [ZorphyIntentBase] carries no members
+/// (hard rule #1041) and intents are open, so the generated descriptor's
+/// `typeName` is not reachable from the base type; the intent's stable wire
+/// discriminator is the runtimeType-free identity available on the base. Fails
+/// closed rather than fall back to the runtime type.
+String _zfaStableIntentName(ZorphyIntentBase intent) {
+  final discriminator = intent.toWire()['kind'];
+  if (discriminator is String && discriminator.isNotEmpty) {
+    return discriminator;
+  }
+  throw StateError(
+    'ZfaFlightRecorder.recordIntent: intent has no stable wire discriminator '
+    'and no explicit `name`; the runtime type is not stable under obfuscation '
+    'and must not be used as a redaction key.',
+  );
+}
+
 /// A bounded, PII-redacted flight recorder for production incidents
 /// (issue #351).
 ///
@@ -205,14 +226,16 @@ final class ZfaFlightRecorder {
   /// The intent's wire form is redacted by [redaction]: fields declared for
   /// the record's name, plus [redactedFields] when the caller knows the
   /// archetype's `@ZorphyRedacted()` set. The record name is [name] when
-  /// given, else the runtime type.
+  /// given, else the intent's stable archetype discriminator (see the private
+  /// `_zfaStableIntentName` helper).
   ///
   /// The runtime type name is not a stable identity: obfuscation renames
   /// types and a generic intent embeds its type arguments, so a bundle
   /// exported from a release build may register no decoder when it is
-  /// replayed later. A production caller passes [name] from the archetype's
-  /// stable descriptor (for a `ZorphyIntent`, its intent name); the runtime
-  /// type stays the convenient default for tests and proofs.
+  /// replayed later and a redaction policy keyed by it would match nothing.
+  /// The default is therefore the stable discriminator, never the runtime
+  /// type; a caller that needs a specific key passes [name] explicitly, and
+  /// an intent with neither a discriminator nor [name] fails closed.
   ZfaFlightRecord recordIntent(
     ZorphyIntentBase intent, {
     required String traceId,
@@ -220,7 +243,7 @@ final class ZfaFlightRecorder {
     Set<String>? redactedFields,
     String? name,
   }) {
-    final effectiveName = name ?? intent.runtimeType.toString();
+    final effectiveName = name ?? _zfaStableIntentName(intent);
     return _append(
       kind: ZfaFlightRecordKind.intent,
       name: effectiveName,
