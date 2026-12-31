@@ -1044,7 +1044,7 @@ void main() {
       () async {
         final segment = _GatedSegment();
         final journal = ZfaWalJournal(JsonlJournalStorage(segment));
-        await journal.appendWire(
+        final first = await journal.appendWire(
           intentName: _intentName,
           wirePayload: _encode(const _Intent('a')),
         );
@@ -1069,7 +1069,12 @@ void main() {
         final appended = await append;
         await compact;
         final all = await journal.readAll();
+        // r1 is pending and retained by compactThrough(1) (#626): a compaction
+        // drops committed records at/below the sequence and keeps pending ones.
+        // The point of this test is that the concurrent append (r2, `appended`)
+        // is not lost by the interleaving.
         expect(all.map((record) => record.recordId), <String>[
+          first.recordId,
           appended.recordId,
         ]);
       },
