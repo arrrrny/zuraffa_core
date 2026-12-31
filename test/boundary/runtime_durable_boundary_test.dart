@@ -124,10 +124,30 @@ void main() {
         }),
       );
 
+      // Issue #684: the umbrella is the web-safe entrypoint. On VM it exports
+      // io.dart (which re-exports runtime.dart plus the platform-bound tier);
+      // on web it exports runtime.dart directly. The runtime tree is reachable
+      // through the umbrella in both configurations, so assert the export graph
+      // rather than a single direct runtime.dart directive.
+      final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart'));
+      expect(umbrellaUris, contains('durable.dart'));
       expect(
-        _directiveUris(File('lib/zuraffa_core.dart')),
-        containsAll(<String>['runtime.dart', 'durable.dart']),
+        umbrellaUris.contains('runtime.dart') ||
+            umbrellaUris.contains('io.dart'),
+        isTrue,
+        reason:
+            'the umbrella must expose the runtime tree directly or via the '
+            'platform entrypoint (issue #684)',
       );
+      if (umbrellaUris.contains('io.dart')) {
+        expect(
+          _directiveUris(File('lib/io.dart')),
+          contains('runtime.dart'),
+          reason:
+              'issue #684: the VM entrypoint io.dart must re-export the '
+              'runtime tree',
+        );
+      }
     });
 
     test('no legacy split directories linger and lib stays pure Dart', () {

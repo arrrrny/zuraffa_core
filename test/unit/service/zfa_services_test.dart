@@ -616,6 +616,9 @@ void main() {
 
         final deleted = await store.delete('theme');
         expect(deleted.isOk, isTrue);
+        // Void result: the payload is the absence of error, so assert it
+        // alongside the Ok check (issue #719).
+        expect(deleted.errorOrNull, isNull);
         expect((await store.read('theme')).valueOrNull, isNull);
 
         final again = await store.delete('theme');
@@ -656,24 +659,25 @@ void main() {
       // delete via the removable sub-interface, then read through the base.
       final deleted = await store.delete('theme');
       expect(deleted.isOk, isTrue);
+      // Void result: assert the absence of error alongside the Ok check (#719).
+      expect(deleted.errorOrNull, isNull);
       expect((await asKeyValueStore.read('theme')).valueOrNull, isNull);
     });
   });
 
   group('KeyValueStore negative control', () {
-    test(
-      'a KeyValueStore-only implementer compiles and passes unchanged',
-      () async {
-        final store = _KeyValueStoreOnlyFake();
-        final written = await store.write('k', 'v');
-        expect(written.isOk, isTrue);
-        expect((await store.read('k')).valueOrNull, 'v');
+    test('a KeyValueStore-only implementer compiles and passes unchanged', () async {
+      final store = _KeyValueStoreOnlyFake();
+      final written = await store.write('k', 'v');
+      expect(written.isOk, isTrue);
+      // Void result: assert the absence of error alongside the Ok check (#719).
+      expect(written.errorOrNull, isNull);
+      expect((await store.read('k')).valueOrNull, 'v');
 
-        // The new interface is opt-in: an existing KeyValueStore implementer
-        // stays a KeyValueStore and is not forced to implement delete/keys.
-        expect(store is RemovableKeyValueStore, isFalse);
-      },
-    );
+      // The new interface is opt-in: an existing KeyValueStore implementer
+      // stays a KeyValueStore and is not forced to implement delete/keys.
+      expect(store is RemovableKeyValueStore, isFalse);
+    });
   });
 }
 

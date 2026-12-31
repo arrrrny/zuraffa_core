@@ -92,9 +92,20 @@ void main() {
         clock: _clock,
         deadline: _clock.now.add(const Duration(milliseconds: 20)),
       );
-      final result = await guard.run(
+      // The guard fires the deadline through the context clock (#664), so the
+      // virtual clock must be advanced for the pending call to complete;
+      // advancing it makes the bound deterministic without wall-clock waiting.
+      final pending = guard.run(
         () => Completer<int>().future,
         context: context,
+      );
+      _clock.advance(const Duration(milliseconds: 20));
+      final result = await pending.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => fail(
+          'deadline did not fire when the virtual clock crossed it; '
+          'the await used a wall-clock timeout instead',
+        ),
       );
       expect(result.errorOrNull, isA<TimeoutFailure>());
     });
