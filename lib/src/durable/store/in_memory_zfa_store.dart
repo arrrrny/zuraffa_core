@@ -346,19 +346,34 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
-    final result = _store.batchResult(mutations);
-    // The store folds dispose/mid-commit/callback failures into an `Err`
-    // instead of throwing (issue #671); map a non-validation failure to the
-    // adapter's `StorageFailure` and pass a validation failure through.
-    if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
+    try {
+      final result = _store.batchResult(mutations);
+      // The store folds dispose/mid-commit/callback failures into an `Err`
+      // instead of throwing (issue #671); map a non-validation failure to the
+      // adapter's `StorageFailure` and pass a validation failure through.
+      if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
+        return Result<ZfaStoreMutation, AppFailure>.err(
+          AppFailure.storage(
+            message: 'batch failed: ${result.errorOrNull!.message}',
+            code: 'store.batch.failed',
+          ),
+        );
+      }
+      return result;
+    } on Object catch (error, stackTrace) {
+      // Live, not dead: `batchResult` can throw while mapping an unprintable
+      // callback error (AppFailure.from -> toString), and that must still
+      // yield a StorageFailure, never a raw throw (the master-merge regression
+      // test). Restored after 335e8eb wrongly removed it as "provably dead".
       return Result<ZfaStoreMutation, AppFailure>.err(
-        AppFailure.storage(
-          message: 'batch failed: ${result.errorOrNull!.message}',
+        _storageFailure(
+          'batch failed',
+          error,
+          stackTrace,
           code: 'store.batch.failed',
         ),
       );
     }
-    return result;
   }
 
   @override
