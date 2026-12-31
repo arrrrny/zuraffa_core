@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:zuraffa_core/runtime.dart' show AppFailure, Result;
-
 import 'zfa_reaction.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
 
 /// One [ZfaReactionBus.run] held while the bus is paused.
 ///

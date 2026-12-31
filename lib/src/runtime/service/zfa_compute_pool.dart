@@ -55,7 +55,14 @@ final class InlineComputePool implements ZfaComputePool {
       return Err<O, AppFailure>(failure);
     }
     try {
-      return Ok<O, AppFailure>(work(input));
+      final value = work(input);
+      final abort = context?.abortFailure;
+      if (abort != null) {
+        return Err<O, AppFailure>(abort);
+      }
+      return Ok<O, AppFailure>(value);
+    } on ZfaContextAbortedException catch (aborted) {
+      return Err<O, AppFailure>(aborted.failure);
     } on Object catch (error, stackTrace) {
       return Err<O, AppFailure>(AppFailure.from(error, stackTrace));
     }

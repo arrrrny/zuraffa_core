@@ -272,6 +272,125 @@ void main() {
     });
   });
 
+  group('positional record keys (issue 656)', () {
+    test('a positional 2-field record matches the Map wire and digest', () {
+      final mapWire = zfaEncodePrincipalKey(SellerProductDescriptor.instance, {
+        'sellerId': 'acme',
+        'sku': 'A1',
+      });
+      final recordWire = zfaEncodePrincipalKey(
+        SellerProductDescriptor.instance,
+        ('acme', 'A1'),
+      );
+      // The record and the equivalent components map are the SAME key: identical
+      // wire and identical digest, so a persisted row addressed either way is
+      // the same row (acceptance 1 + the no-drift negative control).
+      expect(recordWire, mapWire);
+      expect(recordWire, <String, Object?>{
+        '@key': <String, Object?>{'sellerId': 'acme', 'sku': 'A1'},
+      });
+      expect(
+        zfaPrincipalKeyDigest(SellerProductDescriptor.instance, ('acme', 'A1')),
+        zfaPrincipalKeyDigest(SellerProductDescriptor.instance, {
+          'sellerId': 'acme',
+          'sku': 'A1',
+        }),
+      );
+    });
+
+    test('a positional 3-field record maps declaration order and matches the Map wire', () {
+      final mapWire = zfaEncodePrincipalKey(TripleKeyedDescriptor.instance, {
+        'sellerId': 'acme',
+        'sku': 'A1',
+        'zone': 'eu',
+      });
+      final recordWire = zfaEncodePrincipalKey(TripleKeyedDescriptor.instance, (
+        'acme',
+        'A1',
+        'eu',
+      ));
+      // Acceptance 2: each positional component maps to its declaration-order
+      // field name (sellerId, sku, zone), and the wire/digest equal the Map form.
+      expect(recordWire, mapWire);
+      expect(recordWire, <String, Object?>{
+        '@key': <String, Object?>{
+          'sellerId': 'acme',
+          'sku': 'A1',
+          'zone': 'eu',
+        },
+      });
+      expect(
+        zfaPrincipalKeyDigest(TripleKeyedDescriptor.instance, (
+          'acme',
+          'A1',
+          'eu',
+        )),
+        zfaPrincipalKeyDigest(TripleKeyedDescriptor.instance, {
+          'sellerId': 'acme',
+          'sku': 'A1',
+          'zone': 'eu',
+        }),
+      );
+    });
+
+    test(
+      'refuses a 3-positional record on a 2-field descriptor (wrong arity)',
+      () {
+        expect(
+          _caughtFailure(
+            () => zfaEncodePrincipalKey(SellerProductDescriptor.instance, (
+              'a',
+              'b',
+              'c',
+            )),
+          ).code,
+          'key.unsupported',
+        );
+      },
+    );
+
+    test(
+      'refuses a 2-positional record on a 3-field descriptor (wrong arity)',
+      () {
+        expect(
+          _caughtFailure(
+            () => zfaEncodePrincipalKey(TripleKeyedDescriptor.instance, (
+              'a',
+              'b',
+            )),
+          ).code,
+          'key.unsupported',
+        );
+      },
+    );
+
+    test('refuses a named record on a composite descriptor', () {
+      // A named record has no reflection-free field extraction, so it stays a
+      // typed refusal even on a descriptor whose fields happen to match by name.
+      expect(
+        _caughtFailure(
+          () => zfaEncodePrincipalKey(SellerProductDescriptor.instance, (
+            sellerId: 'acme',
+            sku: 'A1',
+          )),
+        ).code,
+        'key.unsupported',
+      );
+    });
+
+    test('refuses a record used as a component value', () {
+      // A record nested as ONE component is not a JSON key value; the wire
+      // encoder must still refuse it (fail closed, acceptance 3).
+      final key = <String, Object?>{'sellerId': ('acme', 'A1'), 'sku': 'A1'};
+      expect(
+        _caughtFailure(
+          () => zfaEncodePrincipalKey(SellerProductDescriptor.instance, key),
+        ).code,
+        'key.unsupported',
+      );
+    });
+  });
+
   group('zfaPrincipalKeyDigest', () {
     test('is the canonical text of the encoded key, never a hashCode', () {
       final digest = zfaPrincipalKeyDigest(KeyedDescriptor.instance, 'p1');

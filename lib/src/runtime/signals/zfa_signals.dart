@@ -68,6 +68,14 @@ abstract class ZfaOwned {
 /// preserved, so notification order is unchanged.
 mixin ZfaDependency {
   final Set<ZfaNode> _subscribers = <ZfaNode>{};
+
+  /// Whether any node is currently subscribed to this dependency.
+  ///
+  /// Read-only, used by the store to decide whether a revision signal still
+  /// has live subscribers before it is disposed and dropped from a revision
+  /// map (zuraffa_core#636). A signal with no subscribers is idle and safe to
+  /// dispose; a signal with subscribers must never be pruned.
+  bool get hasSubscribers => _subscribers.isNotEmpty;
 }
 
 /// A node that tracks the dependencies it reads and is scheduled when one of
@@ -104,6 +112,16 @@ mixin ZfaNode {
   /// silently missing it.
   bool _rerunRequested = false;
 
+  /// The writer whose change scheduled this node, propagated through computed
+  /// edges.
+  ///
+  /// A node scheduled by a write carries that write's owner; when a computed
+  /// re-announces its dependents it passes the same writer down, so a
+  /// self-write stays suppressed across a computed edge (#271 routed through a
+  /// [ZfaComputed], #661) instead of being re-armed by the intermediate
+  /// computed's notification.
+  ZfaNode? _propagatedWriter;
+
   /// Whether this node has been released by [dispose].
   ///
   /// A released node is inert: it never subscribes to another dependency and
@@ -126,22 +144,43 @@ mixin ZfaNode {
     _dependencies.clear();
   }
 
-  /// Queues this node, unless it is already queued, or it is running.
+  /// Queues this node unless it is already queued, running, or a self-write.
   ///
-  /// [writer] is the node whose run performed the write that raised this
-  /// schedule (`null` when no node was running, e.g. a plain mutation or a
-  /// change listener). A schedule raised during this node's own run is
-  /// dropped when [writer] is this node — that is the #271 self-write loop —
-  /// and recorded as a rerun request otherwise.
-  void _schedule([ZfaNode? writer]) {
+  /// Unlike [ZfaNode._schedule] this does NOT drain: the signal setter queues
+  /// every subscriber first and drains once, so a write is atomic and a
+  /// throwing subscriber cannot strand a sibling that has not been queued yet
+  /// (#661). Callers that want the immediate drain call [_schedule].
+  void _enqueue([ZfaNode? writer]) {
     if (_disposed) return;
     if (_queued) return;
+    if (writer == this) {
+      // Self-write: never re-enter this node from its own write, directly or
+      // through a computed edge (#271, #661).
+      return;
+    }
     if (_processing) {
-      if (writer != this) _rerunRequested = true;
+      // A different node wrote while this node ran; re-run it after so it
+      // observes that nested writer's change.
+      _rerunRequested = true;
       return;
     }
     _queued = true;
+    _propagatedWriter = writer;
     _queue.add(this);
+  }
+
+  /// Queues this node (see [_enqueue]) and, outside a batch, drains once.
+  ///
+  /// [writer] is the node whose run performed the write that raised this
+  /// schedule (`null` when no node was running, e.g. a plain mutation or a
+  /// change listener). A schedule raised by this node's own write is dropped
+  /// whether the node is running now or the re-arm arrives later through a
+  /// computed edge — that is the #271 self-write loop, and the reason a
+  /// computed edge used to re-arm an effect that had already finished
+  /// (#661). A schedule raised by a *different* node while this node runs is
+  /// recorded as a rerun request instead.
+  void _schedule([ZfaNode? writer]) {
+    _enqueue(writer);
     if (_batchDepth == 0) _drain();
   }
 
@@ -167,29 +206,83 @@ void _drain() {
   if (_draining) return;
   _draining = true;
   try {
-    while (_queue.isNotEmpty) {
-      final node = _queue.removeFirst();
-      node._queued = false;
-      node._processing = true;
-      try {
-        node._process();
-      } finally {
-        node._processing = false;
-      }
-      // A nested writer scheduled this node while it ran; run it again now
-      // that its turn is over so it reads what the writer changed. A `while`
-      // the flag bounds, not an `if`: the negated-condition mutant of an `if`
-      // here re-queues the node on every pass and the gate grades the hang as
-      // a timeout, never as a kill (the same shape #233 reshaped in the sync
-      // worker).
-      while (node._rerunRequested) {
-        node._rerunRequested = false;
-        node._schedule();
-      }
-    }
+    final Object? firstError = _drainLoop();
+    if (firstError != null) throw firstError;
   } finally {
     _draining = false;
   }
+}
+
+/// The drain loop: runs queued nodes until the queue is empty, collecting the
+/// first error instead of aborting (a throwing node must not strand the
+/// remaining siblings — #661) and running queued [ZfaComputed]s before any
+/// [ZfaEffect], so an effect never reads a computed that is invalidated but
+/// not yet processed and still holding a stale cache (the diamond glitch,
+/// #661).
+Object? _drainLoop() {
+  Object? firstError;
+  while (_queue.isNotEmpty) {
+    final head = _queue.first;
+    if (head is ZfaEffect) {
+      // Run the queued computeds first; when none are queued the effect is
+      // runnable with every computed in the graph clean.
+      final computed = _takeFirstComputed();
+      if (computed != null) {
+        final error = _runNode(computed);
+        firstError ??= error;
+        continue;
+      }
+    }
+    final node = _queue.removeFirst();
+    final error = _runNode(node);
+    firstError ??= error;
+  }
+  return firstError;
+}
+
+/// Processes one node: clears its queued flag, runs it under the processing
+/// guard, and re-runs it if a nested writer asked for a rerun. Returns the
+/// error it threw, or `null`; a throwing node does not stop the drain.
+Object? _runNode(ZfaNode node) {
+  node._queued = false;
+  node._processing = true;
+  Object? error;
+  try {
+    node._process();
+  } on Object catch (e) {
+    // Isolate this node: a throwing node must not strand the remaining
+    // siblings (#661). The error is collected and the first one is rethrown by
+    // the drain, so nothing is swallowed silently.
+    error = e;
+  } finally {
+    node._processing = false;
+  }
+  if (error == null) {
+    // A nested writer scheduled this node while it ran; run it again now
+    // that its turn is over so it reads what the writer changed. A `while`
+    // the flag bounds, not an `if`: the negated-condition mutant of an `if`
+    // here re-queues the node on every pass and the gate grades the hang as
+    // a timeout, never as a kill (the same shape #233 reshaped in the sync
+    // worker).
+    while (node._rerunRequested) {
+      node._rerunRequested = false;
+      node._schedule();
+    }
+  }
+  return error;
+}
+
+/// Removes and returns the first queued [ZfaComputed] (as a node), or `null`
+/// when no computed is queued. Computeds are drained before effects so a stale
+/// cache is never read (#661).
+ZfaNode? _takeFirstComputed() {
+  for (final node in _queue) {
+    if (node is ZfaComputed) {
+      _queue.remove(node);
+      return node;
+    }
+  }
+  return null;
 }
 
 /// Groups [body]'s writes into a single transaction: subscribers are notified
@@ -264,9 +357,12 @@ final class ZfaSignal<T> extends ZfaOwned with ZfaDependency {
     // write from anywhere else (a change listener, an external caller) is a
     // change it must still observe.
     final writer = _currentObserver;
+    // Queue every subscriber first, then drain once: the write is atomic, so a
+    // throwing subscriber cannot strand one queued after it (#661).
     for (final subscriber in List<ZfaNode>.of(_subscribers)) {
-      subscriber._schedule(writer);
+      subscriber._enqueue(writer);
     }
+    if (_batchDepth == 0) _drain();
   }
 
   /// Releases the signal: it drops every subscriber and detaches from its
@@ -307,6 +403,13 @@ final class ZfaComputed<T> extends ZfaOwned with ZfaNode, ZfaDependency {
   final T Function() _compute;
   late T _cached;
   bool _dirty = true;
+
+  /// Whether this computed is inside its current `_compute()` run.
+  ///
+  /// A re-entry while computing is a cycle in the compute graph (#661): the
+  /// getter throws [StateError] instead of recursing to a stack overflow. A
+  /// DAG never re-enters a computing computed, so this only fires on a cycle.
+  bool _computing = false;
   @override
   bool _disposed = false;
 
@@ -317,6 +420,13 @@ final class ZfaComputed<T> extends ZfaOwned with ZfaNode, ZfaDependency {
     }
     _currentObserver?._addDependency(this);
     if (_dirty) {
+      // Re-entering a compute that is already running is a cycle in the compute
+      // graph: throw the dedicated StateError instead of recursing to a stack
+      // overflow (#661). A DAG never re-enters a computing computed.
+      if (_computing) {
+        throw StateError('Cyclic ZfaComputed evaluation');
+      }
+      _computing = true;
       final previous = _currentObserver;
       _currentObserver = this;
       _clearDependencies();
@@ -324,6 +434,7 @@ final class ZfaComputed<T> extends ZfaOwned with ZfaNode, ZfaDependency {
         _cached = _compute();
         _dirty = false;
       } finally {
+        _computing = false;
         _currentObserver = previous;
       }
     }
@@ -360,8 +471,11 @@ final class ZfaComputed<T> extends ZfaOwned with ZfaNode, ZfaDependency {
     // earlier schedule, so re-announcing adds nothing.
     if (_dirty) return;
     _dirty = true;
+    // Announce the dependents with the writer that reached THIS computed, so a
+    // self-write stays suppressed across the computed edge instead of being
+    // re-armed by this notification (#661).
     for (final subscriber in List<ZfaNode>.of(_subscribers)) {
-      subscriber._schedule();
+      subscriber._schedule(_propagatedWriter);
     }
   }
 }

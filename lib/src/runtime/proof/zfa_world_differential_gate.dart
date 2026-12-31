@@ -1,5 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../failure/result.dart';
 import 'zfa_deep_equals.dart';
 
 part 'zfa_world_differential_gate.zorphy.dart';
@@ -38,13 +39,16 @@ final class ZfaDifferentialBehavior {
   ///
   /// [expectWorldRed] declares that the world binding is *supposed* to land an
   /// honest red — a failure-storm behavior. Such a behavior is storm-proof only
-  /// when the world red actually fires and the real lane is green; a declared
-  /// storm that never fires is reported as unrehearsed, never silently passed.
+  /// when the world red actually fires and the real lane is green and the
+  /// thrown error satisfies [expectWorldError]; a declared storm that never
+  /// fires, or throws something other than the declared error, is drift (issue
+  /// #669).
   const ZfaDifferentialBehavior({
     required this.name,
     required this.world,
     required this.real,
     this.expectWorldRed = false,
+    this.expectWorldError,
   });
 
   /// The behavior's causal name.
@@ -58,6 +62,11 @@ final class ZfaDifferentialBehavior {
 
   /// Whether the world lane is declared to land an honest red.
   final bool expectWorldRed;
+
+  /// Optional predicate the world lane's thrown error must satisfy for a
+  /// declared storm to count as storm-proof. When absent, a declared storm is
+  /// under-specified and classified drift, never storm-proof (issue #669).
+  final bool Function(Object? worldError)? expectWorldError;
 }
 
 /// One behavior's differential comparison row (ZFC-016).
@@ -164,10 +173,19 @@ extension ZfaDiffReportDerived on ZfaDiffReport {
 final class ZfaDiffOutcome {
   const ZfaDiffOutcome._(this.passed, this.payload);
 
-  /// Runs [run], capturing either its value or the object it threw.
+  /// Runs [run], capturing either its value or the object it threw, and
+  /// unwrapping a kernel [Result]: an `Err` is a red lane (never a green payload
+  /// that could score parity), an `Ok` yields its value (issue #669).
   factory ZfaDiffOutcome.of(Object? Function() run) {
     try {
-      return ZfaDiffOutcome._(true, run());
+      final value = run();
+      if (value is Result) {
+        if (value.isErr) {
+          return ZfaDiffOutcome._(false, value.errorOrNull);
+        }
+        return ZfaDiffOutcome._(true, value.valueOrNull);
+      }
+      return ZfaDiffOutcome._(true, value);
     } on Object catch (error) {
       return ZfaDiffOutcome._(false, error);
     }
@@ -213,11 +231,20 @@ final class ZfaWorldDifferentialGate {
       final world = ZfaDiffOutcome.of(behavior.world);
       final real = ZfaDiffOutcome.of(behavior.real);
       final ZfaDiffClass outcome;
-      if (world.passed && real.passed) {
+      if (behavior.expectWorldRed && world.passed) {
+        // A declared storm that never fired is drift, not parity (issue #669).
+        outcome = ZfaDiffClass.drift;
+      } else if (world.passed && real.passed) {
         outcome = zfaDeepEquals(world.payload, real.payload)
             ? ZfaDiffClass.parity
             : ZfaDiffClass.drift;
-      } else if (!world.passed && real.passed && behavior.expectWorldRed) {
+      } else if (!world.passed &&
+          real.passed &&
+          behavior.expectWorldRed &&
+          behavior.expectWorldError != null &&
+          behavior.expectWorldError!(world.payload)) {
+        // Storm-proof only when the thrown error satisfies the declared
+        // predicate; any other throw is drift, never storm-proof (issue #669).
         outcome = ZfaDiffClass.stormProof;
       } else {
         outcome = ZfaDiffClass.drift;

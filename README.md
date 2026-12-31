@@ -80,7 +80,7 @@ that ships as part of the mono-versioned Zuraffa fleet:
 
 ```yaml
 dependencies:
-  zuraffa_core: ^8.0.0-dev.40
+  zuraffa_core: ^8.0.0-dev.72
 ```
 
 For an unreleased commit, depend on it by path or git instead:
@@ -99,8 +99,10 @@ dependencies:
       ref: master
 ```
 
-The package requires Dart `^3.14.0` and nothing else at runtime beyond
-`zorphy_annotation`, `meta` and `logging`.
+The package requires Dart `^3.14.0`. At runtime it depends on
+`zorphy_annotation`, `meta` and `logging`, plus the recorded platform-bound
+`sqlite3` exception for the core DI/durable tier (zuraffa_core#591) — the
+regenerated bootstrap wires real Sqlite storage (zuraffa_codegen#1958/#1970).
 
 ## The kernel at a glance
 
@@ -214,7 +216,7 @@ Three owner-keyed primitives form a small synchronous reactive graph:
 Every node is keyed to an owner object through a global weak-keyed `Expando`
 plus a `WeakReference` back to the owner. The owner is the single GC root of its
 reactive island: when it is collected the whole island becomes unreachable, and
-`SignalLeakDetector` asserts exactly that.
+`ZfaSignalLeakDetector` asserts exactly that.
 
 ```dart
 import 'package:zuraffa_core/zuraffa_core.dart';

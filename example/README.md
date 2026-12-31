@@ -64,8 +64,8 @@ the v3 generator's `*.zorphy.dart` part files.
 
 ## Known Gaps & Workarounds
 
-None. All 20 requirements (`REQ-01`–`REQ-20`) passed directly against `zuraffa_core@8.0.0-dev.68` with zero package misfires or workarounds.
+None. All 20 requirements (`REQ-01`–`REQ-20`) passed directly against `zuraffa_core@8.0.0-dev.72` with zero package misfires or workarounds.
 
 ## Version pin
 
-The example tracks the kernel's `zorphy_annotation: ^3.11.6` line.
+The example tracks the kernel's `zorphy_annotation: ^3.11.8` line.

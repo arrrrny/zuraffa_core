@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/testing.dart';
 
@@ -259,6 +261,68 @@ void main() {
       clock.advance(const Duration(milliseconds: 10));
 
       expect(order, <String>['outer', 'inner']);
+      expect(
+        clock.now,
+        DateTime.utc(2026, 1, 1, 0, 0, 0, 30),
+        reason: 'a nested advance must not be rewound to the outer target',
+      );
+    });
+
+    test(
+      'a throwing timer callback does not strand later timers or the clock',
+      () {
+        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+        final order = <String>[];
+        final errors = <Object>[];
+        runZonedGuarded(() {
+          clock.createTimer(
+            const Duration(seconds: 1),
+            () => order.add('first'),
+          );
+          clock.createTimer(
+            const Duration(seconds: 2),
+            () => throw StateError('boom'),
+          );
+          clock.createTimer(
+            const Duration(seconds: 3),
+            () => order.add('third'),
+          );
+          clock.advance(const Duration(seconds: 3));
+        }, (error, _) => errors.add(error));
+
+        expect(order, <String>[
+          'first',
+          'third',
+        ], reason: 'the timer after the throw still fires');
+        expect(errors.single, isA<StateError>());
+        expect(
+          clock.now,
+          DateTime.utc(2026, 1, 1, 0, 0, 3),
+          reason: 'the clock finalizes to the target, not the throwing timer',
+        );
+        expect(clock.elapsed, const Duration(seconds: 3));
+      },
+    );
+
+    test('a throwing first timer still fires the timers behind it', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      final order = <String>[];
+      final errors = <Object>[];
+      runZonedGuarded(() {
+        clock.createTimer(
+          const Duration(seconds: 1),
+          () => throw StateError('boom'),
+        );
+        clock.createTimer(
+          const Duration(seconds: 2),
+          () => order.add('behind'),
+        );
+        clock.advance(const Duration(seconds: 2));
+      }, (error, _) => errors.add(error));
+
+      expect(order, <String>['behind']);
+      expect(errors.single, isA<StateError>());
+      expect(clock.now, DateTime.utc(2026, 1, 1, 0, 0, 2));
     });
   });
 }

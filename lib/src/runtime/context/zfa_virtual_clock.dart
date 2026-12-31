@@ -95,35 +95,31 @@ final class ZfaVirtualClock implements ZfaClock {
   /// Every timer whose due instant has been reached fires, in due order,
   /// before this returns. A non-positive [by] is clamped to zero movement:
   /// virtual time never runs backward, so a mis-signed advance can never
-  /// rewind a proof.
+  /// rewind a proof. A timer callback that throws is reported to the current
+  /// zone and does not strand the timers behind it or leave virtual time
+  /// short of the target — [now] still ends at the requested instant.
   DateTime advance(Duration by) {
-    if (by > Duration.zero) {
-      _now = _now.add(by);
-      _fireDueTimers();
-    }
-    return _now;
-  }
-
-  /// Fires every due timer, earliest (due, sequence) first.
-  ///
-  /// The pending timers sit in a binary min-heap, so each fire pops the minimum
-  /// in O(log T) rather than rescanning all of them in O(T) — the old linear
-  /// scan made every advance O(T^2). A firing callback may schedule or cancel
-  /// timers (even advance the clock again), so the heap is re-read after every
-  /// fire: a cancelled entry is skipped lazily when it reaches the top, and a
-  /// timer fires at most once because [_VirtualTimer._fire] marks it inactive
-  /// before invoking its callback.
-  void _fireDueTimers() {
+    if (by <= Duration.zero) return _now; // virtual time never runs backward
+    final target = _now.add(by);
     while (_heap.isNotEmpty) {
       final next = _heap.first;
-      if (next._due.isAfter(_now)) return;
-      if (!next._active) {
-        _heapPopMin();
-        continue;
-      }
+      if (next._due.isAfter(target)) break;
       _heapPopMin();
-      next._fire();
+      if (!next._active) continue;
+      // Step to the timer's due instant before firing, so a callback observes
+      // the correct instant and a throw cannot leave `_now` ahead of the work
+      // or strand the timers behind it.
+      _now = next._due;
+      try {
+        next._fire();
+      } on Object catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
     }
+    // Finalize at the requested instant, past any throw, without rewinding a
+    // nested advance a callback may have made past it.
+    if (_now.isBefore(target)) _now = target;
+    return _now;
   }
 
   /// Inserts [timer] at the heap's end and sifts it up to its (due, sequence)

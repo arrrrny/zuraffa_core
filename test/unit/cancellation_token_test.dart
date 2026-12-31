@@ -265,4 +265,28 @@ void main() {
     expect(child.isCancelled, isTrue);
     expect(parent.isCancelled, isTrue);
   });
+
+  test('a double detach cannot steal a second duplicate registration', () {
+    // The detach is idempotent per registration: calling it twice must not
+    // remove a duplicate registration of the same listener that belongs to
+    // someone else (issue #685). With a remove-by-identity detach, the
+    // second call steals the duplicate.
+    final token = CancellationToken();
+    var fired = 0;
+    void listener() => fired++;
+    final detach = token.addCancelListener(listener);
+    token.addCancelListener(
+      listener,
+    ); // duplicate registration of the same closure
+    expect(token.cancelListenerCount, 2);
+
+    detach(); // detaches its own registration only
+    expect(token.cancelListenerCount, 1, reason: 'the duplicate survives');
+
+    detach(); // a second detach of the same closure is a no-op
+    expect(token.cancelListenerCount, 1);
+
+    token.cancel();
+    expect(fired, 1, reason: 'the surviving registration fires exactly once');
+  });
 }

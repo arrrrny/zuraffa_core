@@ -4,7 +4,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_index.dart';
 import 'zfa_principal_key.dart';
-import 'zfa_store.dart';
+import 'zfa_store_access.dart';
+import 'zfa_watch.dart';
 
 /// A typed, chainable query over a [ZfaStore] (ZFC-008, ZFC-A2 #236).
 ///
@@ -47,7 +48,7 @@ final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
   /// [_filter], ordered by [sorts] (applied in order) and windowed by
   /// [_limit] / [_offset] / [_after].
   ZfaQuery(
-    ZfaStore store,
+    ZfaStoreAccess store,
     ZorphyEntityDescriptor<T> descriptor, {
     this._filter,
     List<ZorphySort<T>> sorts = const [],
@@ -66,7 +67,7 @@ final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
     }
   }
 
-  final ZfaStore _store;
+  final ZfaStoreAccess _store;
   final ZorphyEntityDescriptor<T> _descriptor;
   final ZorphyFilter<T>? _filter;
   final List<ZorphySort<T>> _sorts;
@@ -229,21 +230,37 @@ final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
   String _principalOrder(T entity) =>
       zfaCanonicalKeyText(_descriptor.zfaPrincipalKeyOf(entity));
 
-  /// The effective order: the caller's sorts (last `orderBy` first), then the
-  /// principal key.
-  int _compare(T a, T b) {
+  /// The effective order of two sort entries: the caller's sorts (last
+  /// `orderBy` first), then the principal key. Returns 0 when the rows tie on
+  /// all of them; the top-k set breaks that residual tie by insertion sequence.
+  int _compareEntries(_SortEntry<T> a, _SortEntry<T> b) {
     for (final sort in _sorts.reversed) {
-      final order = sort.compare(a, b);
+      final order = sort.compare(a.entity, b.entity);
       if (order != 0) return order;
     }
-    return _principalOrder(a).compareTo(_principalOrder(b));
+    return a.principal.compareTo(b.principal);
+  }
+
+  /// The effective order of two raw entities, for the aggregate/stream paths
+  /// that hold no entries: each principal is computed on the spot. Those paths
+  /// do not sort, so caching would buy nothing; the ordering is identical to
+  /// the old inline comparison.
+  int _compare(T a, T b) => _compareEntries(
+    _SortEntry<T>(a, _principalOrder, 0),
+    _SortEntry<T>(b, _principalOrder, 0),
+  );
+
+  /// Whether [entity] passes the filter. The cursor is decided separately by
+  /// [_matches] / the entry path, where the principal is already cached.
+  bool _passesFilter(T entity) {
+    final filter = _filter;
+    return filter == null || filter.matches(entity);
   }
 
   /// Whether [entity] is in the window before ordering: it passes the filter
   /// and lies strictly after the cursor.
   bool _matches(T entity) {
-    final filter = _filter;
-    if (filter != null && !filter.matches(entity)) return false;
+    if (!_passesFilter(entity)) return false;
     final after = _after;
     if (after != null && _compare(entity, after) <= 0) return false;
     return true;
@@ -288,29 +305,41 @@ final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
   /// more than [capacity] entities, so the work is O(n log capacity) rather
   /// than the O(n log n) of sorting the candidate set.
   ///
-  /// The buffer is keyed by `(entity, insertion sequence)`: [_compare] can
-  /// tie two distinct rows (see [_principalOrder]), and a bare set would
-  /// silently drop the second one.
+  /// Candidates are held as [_SortEntry]s, so the principal-key tiebreaker
+  /// runs at most once per entity (issue #714) instead of once per comparison.
+  /// The buffer is keyed by `(entry, insertion sequence)`: [_compareEntries]
+  /// can tie two distinct rows that render the same principal text, and a bare
+  /// set would silently drop the second one.
   List<T> _topK(Iterable<T> candidates, int? capacity) {
+    final after = _after;
+    final cursor = after == null
+        ? null
+        : _SortEntry<T>(after, _principalOrder, -1);
     if (capacity == null) {
-      final matches = <T>[
-        for (final entity in candidates)
-          if (_matches(entity)) entity,
-      ];
-      matches.sort(_compare);
-      return matches;
+      final entries = <_SortEntry<T>>[];
+      var sequence = 0;
+      for (final entity in candidates) {
+        if (!_passesFilter(entity)) continue;
+        final entry = _SortEntry<T>(entity, _principalOrder, sequence++);
+        if (cursor != null && _compareEntries(entry, cursor) <= 0) continue;
+        entries.add(entry);
+      }
+      entries.sort(_compareEntries);
+      return <T>[for (final entry in entries) entry.entity];
     }
-    final top = SplayTreeSet<(T, int)>((a, b) {
-      final order = _compare(a.$1, b.$1);
-      return order != 0 ? order : a.$2.compareTo(b.$2);
+    final top = SplayTreeSet<_SortEntry<T>>((a, b) {
+      final order = _compareEntries(a, b);
+      return order != 0 ? order : a.sequence.compareTo(b.sequence);
     });
     var sequence = 0;
     for (final entity in candidates) {
-      if (!_matches(entity)) continue;
-      top.add((entity, sequence++));
+      if (!_passesFilter(entity)) continue;
+      final entry = _SortEntry<T>(entity, _principalOrder, sequence++);
+      if (cursor != null && _compareEntries(entry, cursor) <= 0) continue;
+      top.add(entry);
       if (top.length > capacity) top.remove(top.last);
     }
-    return <T>[for (final entry in top) entry.$1];
+    return <T>[for (final entry in top) entry.entity];
   }
 
   T? _firstOf(Iterable<T> candidates) {
@@ -337,4 +366,29 @@ final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
     if (_limit == 0) return false;
     return _window(candidates).isNotEmpty;
   }
+}
+
+/// A candidate entity paired with its canonical principal key, computed
+/// lazily on the first tie-break and cached per entry (issue #714).
+///
+/// The cache is per entry, not per `==` identity: two distinct rows that
+/// render the same principal text are two entries with two caches, and the
+/// insertion sequence keeps them distinct in the top-k set instead of a bare
+/// set dropping the second one.
+class _SortEntry<T> {
+  _SortEntry(this._entity, this._principalOf, this._sequence);
+
+  final T _entity;
+  final int _sequence;
+  final String Function(T) _principalOf;
+  String? _cachedPrincipal;
+
+  T get entity => _entity;
+
+  /// The insertion order among the entries of one pass; the top-k set's final
+  /// tiebreak when two rows render the same principal text.
+  int get sequence => _sequence;
+
+  /// The canonical principal key, computed at most once per entry.
+  String get principal => _cachedPrincipal ??= _principalOf(_entity);
 }

@@ -4,6 +4,10 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+/// Arbitrary caller app version for the fixture bundle — not the package
+/// version, so the fixture cannot pin a release value that goes stale.
+const fixtureAppVersion = '1.0.0-test';
+
 ZfaFlightRecord _record({
   int sequence = 0,
   Map<String, Object?> data = const <String, Object?>{'amount': 42},
@@ -25,7 +29,7 @@ ZfaIncidentBundle _bundle({
 }) => ZfaIncidentBundle.fromTrusted(
   schemaVersion: zfaIncidentBundleSchemaVersion,
   createdAt: DateTime.utc(2026, 1, 1, 12, 30),
-  appVersion: '8.0.0-dev.40',
+  appVersion: fixtureAppVersion,
   bootId: 'boot-1',
   clockEpoch: DateTime.utc(2026, 1, 1),
   connectivity: ZfaConnectivityState.cellular.name,
@@ -46,6 +50,7 @@ void main() {
   group('ZfaIncidentBundle', () {
     test('exports a canonical JSON artifact that round-trips', () {
       final bundle = _bundle();
+      expect(bundle.appVersion, fixtureAppVersion);
       final json = bundle.toTraceJson();
 
       expect(jsonDecode(json), isA<Map<String, Object?>>());
