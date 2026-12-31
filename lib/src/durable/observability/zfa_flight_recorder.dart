@@ -102,9 +102,11 @@ final class ZfaFlightRecorder {
   /// Creates a recorder bounding its ring by [maxEntries] and [maxBytes].
   ///
   /// Both caps must be positive. A [archive] that already holds a ring
-  /// restores it (oldest first), continues its sequence numbering, and is
-  /// re-bounded by the caps like any live append; [connectivity] is the state
-  /// reported until a transition is recorded.
+  /// restores it (oldest first), continues its sequence numbering, replays the
+  /// captured verdict state — [connectivity], [marketContext] and
+  /// [storeRevisions] — from the surviving ring (#689), and is re-bounded by
+  /// the caps like any live append. [connectivity] is the state reported until
+  /// a transition is recorded.
   ZfaFlightRecorder({
     required this.clock,
     required this.maxEntries,
@@ -136,6 +138,7 @@ final class ZfaFlightRecorder {
       }
     }
     _trim();
+    _restoreCapturedState();
     _persist();
   }
 
@@ -312,13 +315,18 @@ final class ZfaFlightRecorder {
   }
 
   /// Captures a store revision hash and keeps it for [export].
+  ///
+  /// The revision is scrubbed by [redaction] before it is stored — a revision
+  /// string can carry a credential-shaped substring — and the scrubbed value
+  /// is what [export] reports, so the bundle never carries a raw revision.
   ZfaFlightRecord recordStoreRevision(String store, String revision) {
-    _storeRevisions[store] = revision;
+    final data = _redactedStoreRevision(store, revision);
+    _storeRevisions[store] = data['revision']! as String;
     return _append(
       kind: ZfaFlightRecordKind.storeRevision,
       name: 'store.$store',
       traceId: '',
-      data: <String, Object?>{'store': store, 'revision': revision},
+      data: data,
     );
   }
 
@@ -326,7 +334,10 @@ final class ZfaFlightRecorder {
   ///
   /// [failure] is the failure that triggered the export, when there is one;
   /// it is redacted like every other captured payload before it enters the
-  /// bundle, so the artifact never carries a raw token or PII value. [appVersion]
+  /// bundle, so the artifact never carries a raw token or PII value. The
+  /// [marketContext] is redacted the same way and round-tripped through
+  /// `ZfaMarketContext.fromWire`; a wire that will not decode after
+  /// redaction is dropped rather than exported raw (safe fallback). [appVersion]
   /// and [bootId] identify the build and the process boot.
   ///
   /// Flushes the archive mirror first: an export is the one moment the ring is
@@ -344,7 +355,7 @@ final class ZfaFlightRecorder {
       bootId: bootId,
       clockEpoch: _clockEpoch,
       connectivity: _connectivity.name,
-      marketContext: _marketContext,
+      marketContext: _redactedMarketContext(),
       storeRevisions: Map<String, String>.unmodifiable(_storeRevisions),
       failure: _redactedFailure(failure),
       droppedRecords: _dropped,
@@ -467,4 +478,89 @@ final class ZfaFlightRecorder {
 
   int _sizeOf(ZfaFlightRecord record) =>
       utf8.encode(zfaCanonicalJson(record.toWire())).length;
+
+  /// Rebuilds the captured verdict state from the surviving ring (#689).
+  ///
+  /// A restart must not lose the state the ring already records: the last
+  /// connectivity record, the last market context and the store revisions are
+  /// replayed here, after [_trim], so only records the ring still holds can
+  /// restore a value. Each record is redacted the same way the record path
+  /// redacts, so an archive written before the redaction fix still restores a
+  /// redacted view and a redaction is idempotent on an already-redacted one.
+  /// A record that will not decode is skipped — a corrupt entry must not fail
+  /// startup or evict a good record — and the ring itself is left intact.
+  void _restoreCapturedState() {
+    for (final (record, _) in _records) {
+      switch (record.kind) {
+        case ZfaFlightRecordKind.connectivity:
+          final state = _connectivityFromWire(record.data);
+          if (state != null) _connectivity = state;
+        case ZfaFlightRecordKind.market:
+          final market = _marketFromWire(record.data);
+          if (market != null) _marketContext = market;
+        case ZfaFlightRecordKind.storeRevision:
+          final store = record.data['store'];
+          final revision = record.data['revision'];
+          if (store is String && revision is String) {
+            _storeRevisions[store] =
+                _redactedStoreRevision(store, revision)['revision']! as String;
+          }
+        case ZfaFlightRecordKind.boot:
+        case ZfaFlightRecordKind.telemetry:
+        case ZfaFlightRecordKind.intent:
+        case ZfaFlightRecordKind.failure:
+          break;
+      }
+    }
+  }
+
+  /// The connectivity state named by [data], or `null` when the wire names no
+  /// known state — the recorder keeps its [initialConnectivity] then, the same
+  /// safe answer the bundle's [ZfaIncidentBundleConnectivity.connectivityState]
+  /// gives for an unknown name.
+  ZfaConnectivityState? _connectivityFromWire(Map<String, Object?> data) {
+    final state = data['state'];
+    if (state is! String) return null;
+    for (final candidate in ZfaConnectivityState.values) {
+      if (candidate.name == state) return candidate;
+    }
+    return null;
+  }
+
+  /// The market context encoded by the redacted [data] wire, or `null` when it
+  /// will not decode: the redaction is applied first so an archive written by
+  /// an older recorder restores a redacted view, and the round-trip's safe
+  /// fallback is `null` (the caller keeps its previous value) rather than a
+  /// context that fails the boundary.
+  ZfaMarketContext? _marketFromWire(Map<String, Object?> data) {
+    final redacted = redaction.redact(
+      data,
+      redactedFields: redaction.redactedFieldsFor('ZfaMarketContext'),
+    );
+    return ZfaMarketContext.fromWire(redacted)
+        .fold((market) => market, (_) => null);
+  }
+
+  /// [revision] scrubbed by [redaction], in the record's `{'store', 'revision'}`
+  /// wire shape. The single redaction path for a store revision: the recorder
+  /// stores this value and [export] reports it, so the bundle and the ring
+  /// always agree.
+  Map<String, Object?> _redactedStoreRevision(String store, String revision) =>
+      redaction.redact(<String, Object?>{'store': store, 'revision': revision});
+
+  /// [_marketContext] redacted by [redaction] and round-tripped through
+  /// `ZfaMarketContext.fromWire`, or `null` when there is no context or the
+  /// redacted wire will not decode (dropped rather than exported raw — the
+  /// safe fallback; the fields are redacted under the same key the record path
+  /// uses, so a live export matches the ring record).
+  ZfaMarketContext? _redactedMarketContext() {
+    final market = _marketContext;
+    if (market == null) return null;
+    final redacted = redaction.redact(
+      market.toWire(),
+      redactedFields: redaction.redactedFieldsFor('ZfaMarketContext'),
+    );
+    return ZfaMarketContext.fromWire(redacted)
+        .fold((value) => value, (_) => null);
+  }
 }
