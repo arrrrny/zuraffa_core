@@ -114,7 +114,7 @@ final class ZfaVirtualClock implements ZfaClock {
       _now = next._due;
       try {
         next._fire();
-      } catch (error, stackTrace) {
+      } on Object catch (error, stackTrace) {
         Zone.current.handleUncaughtError(error, stackTrace);
       }
     }
