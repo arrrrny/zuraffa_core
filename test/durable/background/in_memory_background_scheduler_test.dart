@@ -81,6 +81,17 @@ void main() {
       },
     );
 
+    test('a cyclic list checkpoint payload throws ArgumentError instead of '
+        'overflowing', () {
+      final scheduler = InMemoryBackgroundScheduler();
+      final cyclic = <Object?>[null];
+      cyclic[0] = cyclic;
+      expect(
+        () => scheduler.saveCheckpoint('cyclic-list', {'payload': cyclic}),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
     test('a payload nested 65 levels deep throws ArgumentError', () {
       final scheduler = InMemoryBackgroundScheduler();
       expect(

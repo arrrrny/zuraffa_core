@@ -516,6 +516,30 @@ void main() {
       },
     );
 
+    test(
+      'a transport that throws a raw error answers a typed failure and keeps '
+      'the policy it had (#693)',
+      () async {
+        final policy = const ZfaAppVersionPolicy(latestVersion: '2.0.0');
+        final service = AppVersionGateService(
+          market: _market(),
+          currentVersion: '1.0.0',
+          policy: policy,
+          source: _ThrowingPolicySource(),
+        );
+
+        final result = await service.refresh();
+
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<AppFailure>());
+        expect(
+          service.policy,
+          policy,
+          reason: 'a throwing transport must not replace the held policy',
+        );
+      },
+    );
+
     test('a superseded in-flight refresh does not apply an older policy', () async {
       final source = _GatedPolicySource();
       final service = AppVersionGateService(
@@ -574,4 +598,12 @@ final class _GatedPolicySource implements AppVersionPolicySource {
     int index,
     Result<ZfaAppVersionPolicy?, AppFailure> result,
   ) => _pending[index].complete(result);
+}
+
+/// A policy source whose transport throws a raw error instead of answering
+/// `Err`, exercising the refresh() guard that converts it to a typed failure.
+final class _ThrowingPolicySource implements AppVersionPolicySource {
+  @override
+  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
+      throw StateError('transport exploded');
 }
