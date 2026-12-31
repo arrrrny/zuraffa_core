@@ -172,5 +172,37 @@ void main() {
         expect(stored['tags'], <String>['v1']);
       },
     );
+
+    test(
+      'a nested map is snapshotted with its ancestors folded into the copy',
+      () {
+        final scheduler = InMemoryBackgroundScheduler();
+        scheduler.saveCheckpoint('nested-map', <String, Object?>{
+          'outer': <String, Object?>{
+            'inner': <String, Object?>{'leaf': 'v'},
+          },
+        });
+        expect(scheduler.checkpointOf('nested-map'), <String, Object?>{
+          'outer': <String, Object?>{
+            'inner': <String, Object?>{'leaf': 'v'},
+          },
+        });
+      },
+    );
+
+    test(
+      'a cyclic list payload throws ArgumentError instead of overflowing',
+      () {
+        final scheduler = InMemoryBackgroundScheduler();
+        final cyclicList = <Object?>[];
+        cyclicList.add(cyclicList);
+        expect(
+          () => scheduler.saveCheckpoint('cyclic-list', <String, Object?>{
+            'payload': cyclicList,
+          }),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
   });
 }

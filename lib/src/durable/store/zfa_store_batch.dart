@@ -453,20 +453,32 @@ final class ZfaStoreBatch {
       // A commit is final: once the callback committed, discarding is a no-op
       // and the writes it applied cannot be rolled back here.
       batch._discard();
-      AppFailure failure;
-      try {
-        failure = error is AppFailure
-            ? error
-            : AppFailure.from(error, stackTrace);
-      } on Object catch (_) {
-        // The error's string form threw: a raw throw that cannot be printed
-        // still yields a typed failure, never a throw out of the fold.
-        failure = AppFailure.storage(
-          message: 'batch failed: ${error.runtimeType}',
-          code: 'store.batch.failed',
-        );
-      }
-      return Result<ZfaStoreMutation, AppFailure>.err(failure);
+      return Result<ZfaStoreMutation, AppFailure>.err(
+        error is AppFailure ? error : _normalizeFailure(error, stackTrace),
+      );
+    }
+  }
+
+  /// Normalizes a raw error into a typed [AppFailure] for the batch boundary,
+  /// surviving an error whose string form throws (issue #868): [AppFailure.from]
+  /// builds the message from `error.toString()`, so an unprintable error would
+  /// otherwise escape the boundary as a raw throw instead of a typed failure.
+  /// Answers a generic [UnexpectedFailure] in that case; the adapter still maps
+  /// it to its own `store.batch.failed` [StorageFailure].
+  static AppFailure _normalizeFailure(Object error, StackTrace stackTrace) {
+    try {
+      return AppFailure.from(error, stackTrace);
+    } on Object catch (_) {
+      // The error's `toString()` threw while building the message. The batch
+      // boundary answers a typed failure, never a throw, so fall back to a
+      // generic typed failure carrying no text from the unprintable error.
+      // WORKAROUND(appfailure-unprintable-tostring):
+      // https://github.com/arrrrny/zuraffa_core/issues/868 —
+      // .workarounds/appfailure-unprintable-tostring/workaround.md
+      return UnexpectedFailure.fromTrusted(
+        message: 'unprintable error',
+        isRetryable: false,
+      );
     }
   }
 
