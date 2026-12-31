@@ -1,7 +1,6 @@
 import 'package:test/test.dart';
 
 import 'package:zuraffa_core/durable.dart';
-import 'package:zuraffa_core/runtime.dart';
 
 const String _owner = 'memo-throw-owner';
 

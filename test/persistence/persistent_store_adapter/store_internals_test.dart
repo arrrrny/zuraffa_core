@@ -81,33 +81,33 @@ void main() {
       await reloaded.dispose();
     });
 
-    test(
-      'batch passes a BoundaryViolationFailure through instead of rewrapping it',
-      () async {
-        // A batch op whose descriptor is not in the store's registry fails
-        // validation with a BoundaryViolationFailure (code
-        // type_unregistered, naming /operations/<i>); the adapter must pass
-        // that failure through untouched rather than rewrap it as a
-        // StorageFailure (issue #671).
-        final store = ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[]));
-        final adapter = FileWalStoreDataSource<Product>(
-          store,
-          ProductDescriptor.instance,
-          rows: FileWalRows(directoryPath: dir.path),
-        );
-        final result = await adapter.batch((batch) {
-          batch.upsert(ProductDescriptor.instance, _product(1));
-        });
-        final failure = result.fold(
-          (value) => fail('expected a boundary-violation Err: $value'),
-          (f) => f,
-        );
-        expect(failure, isA<BoundaryViolationFailure>());
-        await adapter.dispose();
-      },
-    );
+    test('batch passes a BoundaryViolationFailure through instead of rewrapping it', () async {
+      // A batch op whose descriptor is not in the store's registry fails
+      // validation with a BoundaryViolationFailure (code
+      // type_unregistered, naming /operations/<i>); the adapter must pass
+      // that failure through untouched rather than rewrap it as a
+      // StorageFailure (issue #671).
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[]),
+      );
+      final adapter = FileWalStoreDataSource<Product>(
+        store,
+        ProductDescriptor.instance,
+        rows: FileWalRows(directoryPath: dir.path),
+      );
+      final result = await adapter.batch((batch) {
+        batch.upsert(ProductDescriptor.instance, _product(1));
+      });
+      final failure = result.fold(
+        (value) => fail('expected a boundary-violation Err: $value'),
+        (f) => f,
+      );
+      expect(failure, isA<BoundaryViolationFailure>());
+      await adapter.dispose();
+    });
 
-    test('batch on a disposed store answers a typed failure, not a throw',
+    test(
+      'batch on a disposed store answers a typed failure, not a throw',
       () async {
         final store = ZfaStore(
           registry: ZfaTypeRegistry([ProductDescriptor.instance]),

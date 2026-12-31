@@ -606,56 +606,53 @@ void main() {
       expect(result.valueOrNull!.hasFailure, isTrue);
     });
 
-    test(
-      'a retry aborts with the typed abort when the backoff crosses the '
-      'deadline',
-      () async {
-        final clock = _TestClock();
-        final bus = ZfaReactionBus();
-        var advanced = false;
-        bus.onSuccess<int, int>(
-          (n, _) => n + 1,
-          retryPolicy: ZfaReactionRetryPolicy(
-            maxAttempts: 3,
-            backoff: (attempt) {
-              // delayFor runs before the line-85 deadline check; crossing the
-              // deadline here makes the retry hop end on the typed abort
-              // instead of scheduling a backoff wait or a second attempt.
-              if (!advanced) {
-                advanced = true;
-                clock.advance(const Duration(seconds: 2));
-              }
-              return Duration.zero;
-            },
-          ),
-        );
-        final deadline = clock.now.add(const Duration(seconds: 1));
-        var calls = 0;
-
-        final result = await bus.run(
-          0,
-          ZfaContext.root(clock: clock, deadline: deadline),
-          handler: (input, _) async {
-            calls++;
-            if (input == 0) return _ok(0);
-            if (calls <= 3) return _err(AppFailure.storage(message: 'busy'));
-            return _ok('done');
+    test('a retry aborts with the typed abort when the backoff crosses the '
+        'deadline', () async {
+      final clock = _TestClock();
+      final bus = ZfaReactionBus();
+      var advanced = false;
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: (attempt) {
+            // delayFor runs before the line-85 deadline check; crossing the
+            // deadline here makes the retry hop end on the typed abort
+            // instead of scheduling a backoff wait or a second attempt.
+            if (!advanced) {
+              advanced = true;
+              clock.advance(const Duration(seconds: 2));
+            }
+            return Duration.zero;
           },
-        );
+        ),
+      );
+      final deadline = clock.now.add(const Duration(seconds: 1));
+      var calls = 0;
 
-        expect(advanced, isTrue, reason: 'the backoff should cross the deadline');
-        expect(
-          result.valueOrNull!.hasFailure,
-          isTrue,
-          reason: 'the crossed deadline ends the hop on the typed abort',
-        );
-        expect(
-          result.valueOrNull!.output,
-          isNot('done'),
-          reason: 'the run aborts instead of completing',
-        );
-      },
-    );
+      final result = await bus.run(
+        0,
+        ZfaContext.root(clock: clock, deadline: deadline),
+        handler: (input, _) async {
+          calls++;
+          if (input == 0) return _ok(0);
+          if (calls <= 3) return _err(AppFailure.storage(message: 'busy'));
+          return _ok('done');
+        },
+      );
+
+      expect(advanced, isTrue, reason: 'the backoff should cross the deadline');
+      expect(
+        result.valueOrNull!.hasFailure,
+        isTrue,
+        reason: 'the crossed deadline ends the hop on the typed abort',
+      );
+      expect(
+        result.valueOrNull!.output,
+        isNot('done'),
+        reason: 'the run aborts instead of completing',
+      );
+    });
 
     test('cancelling during retry backoff breaks at one attempt', () async {
       final clock = _HangingClock(DateTime.utc(2026));
