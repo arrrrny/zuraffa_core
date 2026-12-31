@@ -731,6 +731,42 @@ void main() {
     });
 
     test(
+      'a pointer into an op container missing the token resolves unresolvable',
+      () {
+        // Resolution reads a delta op container as ops; a pointer naming a
+        // token the container does not carry is [_unresolvable] and fails
+        // closed rather than silently converging.
+        final merged = zfaMergeThreeWay<Doc>(
+          local: const NestedPatch(
+            paths: <String>{'/items/0/b'},
+            wire: <String, Object?>{
+              'items': <Object?>[
+                <String, Object?>{
+                  'ops': <Object?>[
+                    <String, Object?>{'op': 'put', 'key': 'a', 'value': 1},
+                  ],
+                },
+              ],
+            },
+          ),
+          remote: const NestedPatch(
+            paths: <String>{'/items/0/b'},
+            wire: <String, Object?>{
+              'items': <Object?>[
+                <String, Object?>{
+                  'ops': <Object?>[
+                    <String, Object?>{'op': 'put', 'key': 'a', 'value': 2},
+                  ],
+                },
+              ],
+            },
+          ),
+        );
+        expect(errFailure(merged), isNotNull);
+      },
+    );
+
+    test(
       'an index equal to the list length reads as null, not out of bounds',
       () {
         // The boundary is `index >= length`: index 2 in a two-element list has

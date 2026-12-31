@@ -426,6 +426,41 @@ void main() {
       expect(second.records.last.name, 'four');
     });
 
+    test('restores a ring holding telemetry, intent and failure records (the heal switch)', () {
+      // Restoring replays every ring record through the captured-state heal
+      // switch; the boot/market/connectivity/storeRevision labels are covered
+      // elsewhere, the telemetry/intent/failure no-op labels are not, so a
+      // restored ring holding all three exercises them.
+      final clock = ZfaVirtualClock(9);
+      final archive = InMemoryFlightRecorderArchive();
+      final first = _recorder(clock: clock, archive: archive);
+      first.recordStoreRevision('orders', 'rev-r1');
+      first.recordTelemetry(
+        TelemetryRecord.fromTrusted(
+          name: 'http.request',
+          timestamp: clock.now,
+          severity: TelemetrySeverity.info,
+          traceId: 'trace-r',
+        ),
+      );
+      first.recordIntent(
+        const _ChargeIntent(amount: 7, cardToken: 'tok_restore'),
+        traceId: 'trace-r',
+      );
+      first.recordFailure(
+        AppFailure.network(message: 'boom', traceId: 'trace-r'),
+        traceId: 'trace-r',
+      );
+      first.export(appVersion: '1.0.0');
+      expect(archive.read(), hasLength(4));
+
+      final second = _recorder(clock: clock, archive: archive);
+      expect(second.entryCount, 4);
+      // The captured store revision was restored by the heal loop, which also
+      // walked the telemetry/intent/failure records.
+      expect(second.storeRevisions, containsPair('orders', 'rev-r1'));
+    });
+
     test('clear empties memory, archive and captured context', () {
       final clock = ZfaVirtualClock(5);
       final archive = InMemoryFlightRecorderArchive();
