@@ -745,6 +745,21 @@ void main() {
       );
     });
 
+    test('InterruptedFailure key equals its descriptor typeName (the one '
+        'variant with a reflection-free descriptor)', () {
+      // zorphy emits a static descriptor const with typeName for
+      // InterruptedFailure only (arrrrny/zuraffa#1167, partial); the other 13
+      // variants expose field-level descriptors, so the helper↔descriptor
+      // identity is pinned here for this variant until the generator carries
+      // it for every variant.
+      expect(
+        zfaStableFailureName(
+          AppFailure.interrupted(message: 'm', traceId: 't'),
+        ),
+        InterruptedFailure.descriptor.typeName,
+      );
+    });
+
     test('redacts a declared field under the stable archetype name when name is '
         'omitted', () {
       // The policy is keyed by the archetype typeName ('NetworkFailure'), not
