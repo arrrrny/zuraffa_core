@@ -92,6 +92,30 @@ void main() {
       expect((await reader.readAll()).valueOrNull, hasLength(1));
       await reader.dispose();
     });
+
+    test('a batch patch that moves the principal key fails validation as a '
+        'boundary violation and passes it through (#847)', () async {
+      // The batch stages a patch only when its target exists (batch.patch
+      // returns null for a miss and stages nothing), so the reachable
+      // boundary violation is a patch whose result would move the principal
+      // key: it stages against the live entity, then commit rejects it with
+      // `store.patch.key` as a BoundaryViolationFailure, which the adapter
+      // must pass through untouched (persistent_store_adapter.dart:316).
+      await adapter.upsert(_product(1));
+      final batched = await adapter.batch((batch) {
+        batch.patch(
+          ProductDescriptor.instance,
+          'p-1',
+          ProductPatch(<String, Object?>{'id': 'p-2', 'name': 'moved'}),
+        );
+      });
+      expect(batched.isErr, isTrue);
+      expect(
+        batched.errorOrNull,
+        isA<BoundaryViolationFailure>(),
+        reason: 'the adapter passes the store boundary violation through',
+      );
+    });
   });
 }
 
