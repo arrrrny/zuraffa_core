@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+final _clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 15, 12, 0, 0));
+
 void main() {
   group('ZfaContext', () {
     test('root builds a live context with identity and unlimited budget', () {
@@ -58,7 +60,8 @@ void main() {
 
     test('an expired deadline makes the context done and throws a timeout', () {
       final ctx = ZfaContext.root(
-        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+        clock: _clock,
+        deadline: _clock.now.subtract(const Duration(seconds: 1)),
       );
       expect(ctx.isExpired(), isTrue);
       expect(ctx.isDone, isTrue);
@@ -78,7 +81,8 @@ void main() {
 
     test('a future deadline is not expired', () {
       final ctx = ZfaContext.root(
-        deadline: DateTime.now().add(const Duration(hours: 1)),
+        clock: _clock,
+        deadline: _clock.now.add(const Duration(hours: 1)),
       );
       expect(ctx.isExpired(), isFalse);
       expect(ctx.throwIfCancelled, returnsNormally);
@@ -110,8 +114,9 @@ void main() {
     });
 
     test('child inherits the parent deadline and budget', () {
-      final deadline = DateTime.now().add(const Duration(hours: 1));
+      final deadline = _clock.now.add(const Duration(hours: 1));
       final root = ZfaContext.root(
+        clock: _clock,
         deadline: deadline,
         budget: const CostBudget(maxTokens: 9, maxUsd: 1.0, maxRequests: 1),
       );
@@ -306,7 +311,8 @@ void main() {
 
     test('throws a wrapped TimeoutFailure when the deadline has passed', () {
       final ctx = ZfaContext.root(
-        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+        clock: _clock,
+        deadline: _clock.now.subtract(const Duration(seconds: 1)),
       );
       expect(
         ctx.throwIfCancelled,
@@ -343,7 +349,8 @@ void main() {
       () {
         // Done in two dimensions at once: the cancellation must win.
         final ctx = ZfaContext.root(
-          deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+          clock: _clock,
+          deadline: _clock.now.subtract(const Duration(seconds: 1)),
         );
         ctx.cancellation.cancel('wins');
         expect(ctx.throwIfCancelled, aborts(isA<CancelledFailure>()));
@@ -358,7 +365,8 @@ void main() {
         maxRequests: 0,
       ).add(tokens: 10);
       final ctx = ZfaContext.root(
-        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+        clock: _clock,
+        deadline: _clock.now.subtract(const Duration(seconds: 1)),
         budget: exhausted,
       );
       expect(ctx.throwIfCancelled, aborts(isA<TimeoutFailure>()));

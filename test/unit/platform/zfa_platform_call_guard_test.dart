@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+final _clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 15, 12, 0, 0));
+
 void main() {
   const guard = ZfaPlatformCallGuard();
 
@@ -29,7 +31,8 @@ void main() {
 
     test('refuses before invoking when the deadline has passed', () async {
       final context = ZfaContext.root(
-        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+        clock: _clock,
+        deadline: _clock.now.subtract(const Duration(seconds: 1)),
       );
       var invoked = false;
       final result = await guard.run(() async {
@@ -69,7 +72,8 @@ void main() {
 
     test('bounds the call by the context deadline', () async {
       final context = ZfaContext.root(
-        deadline: DateTime.now().add(const Duration(milliseconds: 20)),
+        clock: _clock,
+        deadline: _clock.now.add(const Duration(milliseconds: 20)),
       );
       final result = await guard.run(
         () => Completer<int>().future,
