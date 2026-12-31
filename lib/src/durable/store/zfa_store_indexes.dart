@@ -76,8 +76,9 @@ final class _StoreIndexes {
   /// set rebuilds the handles and repopulates from [data], because a stale
   /// handle list would leave [indexHandle] with no matching entry.
   List<_MaintainedIndex> indexesFor<T extends ZorphyEntityBase<Object?>>(
-    ZorphyEntityDescriptor<T> descriptor,
-  ) {
+    ZorphyEntityDescriptor<T> descriptor, {
+    bool invalidateIfUnreadable = true,
+  }) {
     final bucketKey = _bucketKeyFor(descriptor);
     final declaredIndexes = descriptor.indexes;
     final existing = _maintained[bucketKey];
@@ -92,8 +93,17 @@ final class _StoreIndexes {
     // collapse or reach for a dynamic call, leave the bucket without handles:
     // a later concrete-typed access rebuilds them and repopulates from [data],
     // so no index tuple is lost.
+    //
+    // The read-only resolver ([indexHandle]) passes `invalidateIfUnreadable:
+    // false`: a widened read must not destroy the maintained concrete handles
+    // of the same bucket, or the next concrete access pays a full O(N) rebuild
+    // for nothing (issue #634). The mutating call sites keep the default and
+    // still invalidate, because a widened write bypasses index maintenance and
+    // would otherwise leave stale tuples (see [prepareUpdates]).
     if (!declaredIndexes.every(zfaStoreIndexReadable)) {
-      _maintained.remove(bucketKey);
+      if (invalidateIfUnreadable) {
+        _maintained.remove(bucketKey);
+      }
       return const <_MaintainedIndex>[];
     }
     final declared = <_MaintainedIndex>[
@@ -252,11 +262,17 @@ final class _StoreIndexes {
   }
 
   /// The index handle [plan] names, resolved against the maintained indexes.
+  ///
+  /// Read-only: a widened descriptor here must not evict the maintained
+  /// concrete handles of the bucket, or the next concrete access would pay a
+  /// full O(N) rebuild for a read that needed none (issue #634). Mutating
+  /// writes keep the default and invalidate instead.
   _MaintainedIndex indexHandle<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
-  ) =>
-      indexesFor<T>(plan.descriptor)
-          .firstWhere((index) => index.name == plan.index!.name);
+  ) => indexesFor<T>(
+    plan.descriptor,
+    invalidateIfUnreadable: false,
+  ).firstWhere((index) => index.name == plan.index!.name);
 
   /// The stored keys [plan]'s index constraint selects.
   Set<String> candidateKeys<T extends ZorphyEntityBase<Object?>>(
@@ -282,6 +298,41 @@ final class _StoreIndexes {
     final bucket = data[_bucketKeyFor(descriptor)];
     if (bucket == null) return null;
     return bucket[_storedKeyFor(descriptor, key)] as T?;
+  }
+
+  /// The stored key [key] resolves to under [descriptor], as a [Result].
+  ///
+  /// The non-throwing form of [rawRead]'s row-address preflight: a key the
+  /// descriptor cannot encode to a principal key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` instead of throwing, so a
+  /// consumer built on the `Result` convention never sees the raw exception.
+  /// Same digest and same failure shape as [_storedKeyFor].
+  Result<String, AppFailure> storedKeyFor(
+    ZorphyEntityDescriptor descriptor,
+    Object key,
+  ) {
+    try {
+      return Ok(_storedKeyFor(descriptor, key));
+    } on AppFailure catch (failure) {
+      return Err(failure);
+    }
+  }
+
+  /// The non-throwing form of [rawRead].
+  ///
+  /// Validates [key] through [storedKeyFor] first, so an unaddressable key
+  /// answers `Err(AppFailure(code: 'key.unsupported'))` instead of throwing;
+  /// a good key behaves exactly as [rawRead] — the row, or `null` when the
+  /// bucket holds none.
+  Result<T?, AppFailure> rawReadResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    return storedKeyFor(descriptor, key).flatMap<T?>((storedKey) {
+      final bucket = data[_bucketKeyFor(descriptor)];
+      if (bucket == null) return Ok<T?, AppFailure>(null);
+      return Ok(bucket[storedKey] as T?);
+    });
   }
 
   /// Reads every entity of [descriptor]'s type without subscribing.
@@ -333,6 +384,21 @@ final class _StoreIndexes {
     if (patch.isEmpty) return current;
     final handles = indexes ?? indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
+    // Principal-key immutability: a patch may not move the entity to another
+    // key. Accepting it would leave the row under the old storedKey holding an
+    // entity keyed elsewhere — the duplicate the next upsert creates — which
+    // InMemoryZfaStore.compareAndSet already rejects with store.cas.key.
+    if (_storedKeyFor(descriptor, descriptor.zfaPrincipalKeyOf(next)) !=
+        storedKey) {
+      throw AppFailure.boundaryViolation(
+        message:
+            'patching "${descriptor.typeName}" under "$key" produced an '
+            'entity keyed "${descriptor.zfaPrincipalKeyOf(next)}"; the '
+            'principal key is immutable',
+        violations: const <FieldViolation>[],
+        code: 'store.patch.key',
+      );
+    }
     final updates = prepareUpdates(
       handles,
       current,

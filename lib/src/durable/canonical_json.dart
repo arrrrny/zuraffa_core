@@ -80,31 +80,73 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 ///   its index or `toString()`: an index renumbers when a constant is inserted,
 ///   and `toString()` prefixes the type.
 /// - **Everything else** (`String`, `bool`, `null`) is `jsonEncode`.
-String zfaCanonicalJson(Object? value) {
+/// - A container (`Map`, `List`, or a `ZorphyWireEncodable` wire map) reached
+///   at a depth greater than `maxDepth` (default 64) throws a
+///   [FormatException], and a container already being encoded on the current
+///   path (a cycle) throws a [FormatException] instead of overflowing the
+///   isolate. Shared non-cyclic references (a diamond) encode normally: the
+///   active set is path-scoped and released in a `finally`.
+String zfaCanonicalJson(Object? value, {int maxDepth = 64}) {
+  return _encodeCanonical(value, 0, maxDepth, Set<Object>.identity());
+}
+
+/// The recursive core of [zfaCanonicalJson]: the same encoding rules with the
+/// cycle and depth guards applied per container.
+///
+/// `depth` is the container's own depth (the root is 0); `active` holds the
+/// containers on the current path, identity-compared and released in a
+/// `finally`, so a shared non-cyclic reference encodes identically and a
+/// cycle is refused while it is still active.
+String _encodeCanonical(
+  Object? value,
+  int depth,
+  int maxDepth,
+  Set<Object> active,
+) {
   if (value is Map) {
-    final entries =
-        value.entries
-            .map(
-              (entry) => MapEntry<String, String>(
-                jsonEncode(entry.key.toString()),
-                zfaCanonicalJson(entry.value),
-              ),
-            )
-            .toList()
-          ..sort((a, b) => a.key.compareTo(b.key));
-    for (var i = 1; i < entries.length; i++) {
-      if (entries[i - 1].key == entries[i].key) {
-        throw FormatException(
-          'zfaCanonicalJson cannot encode two map keys that stringify to the '
-          'same JSON key (${entries[i].key}): the identity would not decode '
-          'back.',
-        );
-      }
+    if (depth > maxDepth) {
+      throw FormatException('zfaCanonicalJson exceeded maxDepth ($maxDepth).');
     }
-    return '{${entries.map((entry) => '${entry.key}:${entry.value}').join(',')}}';
+    if (!active.add(value)) {
+      throw FormatException('zfaCanonicalJson cannot encode a cyclic value.');
+    }
+    try {
+      final entries =
+          value.entries
+              .map(
+                (entry) => MapEntry<String, String>(
+                  jsonEncode(entry.key.toString()),
+                  _encodeCanonical(entry.value, depth + 1, maxDepth, active),
+                ),
+              )
+              .toList()
+            ..sort((a, b) => a.key.compareTo(b.key));
+      for (var i = 1; i < entries.length; i++) {
+        if (entries[i - 1].key == entries[i].key) {
+          throw FormatException(
+            'zfaCanonicalJson cannot encode two map keys that stringify to the '
+            'same JSON key (${entries[i].key}): the identity would not decode '
+            'back.',
+          );
+        }
+      }
+      return '{${entries.map((entry) => '${entry.key}:${entry.value}').join(',')}}';
+    } finally {
+      active.remove(value);
+    }
   }
   if (value is List) {
-    return '[${value.map(zfaCanonicalJson).join(',')}]';
+    if (depth > maxDepth) {
+      throw FormatException('zfaCanonicalJson exceeded maxDepth ($maxDepth).');
+    }
+    if (!active.add(value)) {
+      throw FormatException('zfaCanonicalJson cannot encode a cyclic value.');
+    }
+    try {
+      return '[${value.map((e) => _encodeCanonical(e, depth + 1, maxDepth, active)).join(',')}]';
+    } finally {
+      active.remove(value);
+    }
   }
   if (value is num) {
     if (value is double && !value.isFinite) {
@@ -118,7 +160,17 @@ String zfaCanonicalJson(Object? value) {
     return jsonEncode(value);
   }
   if (value is ZorphyWireEncodable) {
-    return zfaCanonicalJson(value.toWire());
+    if (depth > maxDepth) {
+      throw FormatException('zfaCanonicalJson exceeded maxDepth ($maxDepth).');
+    }
+    if (!active.add(value)) {
+      throw FormatException('zfaCanonicalJson cannot encode a cyclic value.');
+    }
+    try {
+      return _encodeCanonical(value.toWire(), depth + 1, maxDepth, active);
+    } finally {
+      active.remove(value);
+    }
   }
   if (value is Enum) {
     return jsonEncode(value.name);

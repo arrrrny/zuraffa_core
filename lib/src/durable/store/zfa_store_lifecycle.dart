@@ -34,7 +34,19 @@ final class _StoreLifecycle {
   }
 
   /// Releases the store cached for [scope] (issue #345).
+  ///
+  /// The root must be open, and [ZfaProfileScope.root] is released by
+  /// [dispose], never here — closing it would tear the shared cache down
+  /// behind every handle. Closing an unknown named scope is a no-op.
   void closeProfile(ZfaProfileScope scope) {
+    _store._ensureOpen();
+    if (scope == ZfaProfileScope.root) {
+      throw ArgumentError.value(
+        scope,
+        'scope',
+        'ZfaProfileScope.root is the root store; release it with dispose()',
+      );
+    }
     _store._profiles.remove(scope)?.dispose();
   }
 
@@ -48,6 +60,13 @@ final class _StoreLifecycle {
         profile.dispose();
       }
       _store._profiles.clear();
+    } else if (identical(_store._profiles[_store._profileScope], _store)) {
+      // A profile disposing itself must not leave a dead handle in the shared
+      // cache: the next forProfile(scope) would answer the disposed handle and
+      // every mutation on it would throw. Only the root owns the cache, so a
+      // profile removes its own registration; the identity check keeps a stale
+      // handle from evicting a newer one.
+      _store._profiles.remove(_store._profileScope);
     }
     _store._indexes.data.clear();
     _store._indexes.clearMaintained();
