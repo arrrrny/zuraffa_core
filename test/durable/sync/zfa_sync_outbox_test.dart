@@ -451,6 +451,37 @@ void main() {
       );
     });
 
+    test('resolving a path through an ops container with a non-matching token '
+        'is unresolvable', () {
+      // The patch path /meta/zzz traverses the ops container at /meta, but
+      // 'zzz' matches neither an op key ('k') nor a positional index, so the
+      // pointer cannot be resolved and the merge reports it unresolvable
+      // instead of silently converging (the _resolveToken ops-miss branch).
+      final local = DeltaWirePatch(
+        paths: <String>{'/meta/zzz'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'L'),
+          ]).toWireSteps(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/meta/zzz'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'R'),
+          ]).toWireSteps(),
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+        isNotNull,
+        reason:
+            'an ops-container token that matches no key/index is '
+            'unresolvable, not a silent convergence',
+      );
+    });
+
     test(
       'divergent MapPatchDelta map-wrapper form on a shared key conflicts',
       () {
@@ -752,6 +783,42 @@ void main() {
       );
       expect(errFailure(merged).message, contains('/a~1b'));
     });
+
+    test(
+      'a pointer into an op container missing the token resolves unresolvable',
+      () {
+        // Resolution reads a delta op container as ops; a pointer naming a
+        // token the container does not carry is [_unresolvable] and fails
+        // closed rather than silently converging.
+        final merged = zfaMergeThreeWay<Doc>(
+          local: const NestedPatch(
+            paths: <String>{'/items/0/b'},
+            wire: <String, Object?>{
+              'items': <Object?>[
+                <String, Object?>{
+                  'ops': <Object?>[
+                    <String, Object?>{'op': 'put', 'key': 'a', 'value': 1},
+                  ],
+                },
+              ],
+            },
+          ),
+          remote: const NestedPatch(
+            paths: <String>{'/items/0/b'},
+            wire: <String, Object?>{
+              'items': <Object?>[
+                <String, Object?>{
+                  'ops': <Object?>[
+                    <String, Object?>{'op': 'put', 'key': 'a', 'value': 2},
+                  ],
+                },
+              ],
+            },
+          ),
+        );
+        expect(errFailure(merged), isNotNull);
+      },
+    );
 
     test(
       'an index equal to the list length reads as null, not out of bounds',
