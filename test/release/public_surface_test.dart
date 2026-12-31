@@ -1703,6 +1703,7 @@ void main() {
         r'compareAppVersions',
         r'intentDigest',
         r'kZfaPluginApiVersion',
+        r'tryCompareAppVersions',
         r'tryDecodePluginContract',
         r'zfaAwaitDrain',
         r'zfaBatch',
