@@ -9083,7 +9083,7 @@ enum _StoreBreak {
   deleteKeeps,
   batchKeepsWrites,
   batchRewritesFailure,
-batchAfterDisposeThrowsRaw,
+  batchAfterDisposeThrowsRaw,
   loadEmpty,
   queryIgnoresFilter,
   watchInitialMissing,

@@ -351,7 +351,7 @@ void main() {
       );
     });
 
-test('widened read over a mixed-readable declaration answers from the '
+    test('widened read over a mixed-readable declaration answers from the '
         'readable index without evicting the concrete handles', () {
       final (:store, :registry) = _newMixedStore();
       const stored = Product(id: 'p1', name: 'keep', price: 3.0);
