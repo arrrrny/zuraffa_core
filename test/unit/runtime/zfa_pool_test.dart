@@ -612,5 +612,31 @@ void main() {
         await pool.close();
       },
     );
+
+    test('a callback throwing ctx.throwIfCancelled() answers the exact abort '
+        'failure, not UnexpectedFailure', () async {
+      final pool = ZfaPool(1);
+      final cancellation = CancellationToken();
+      final context = ZfaContext.root(cancellation: cancellation);
+
+      final result = await pool.withResource<int>(() {
+        cancellation.cancel('stop');
+        context.throwIfCancelled(); // throws ZfaContextAbortedException
+        return 1;
+      });
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(result.errorOrNull!.message, 'stop');
+      expect(
+        result.errorOrNull,
+        isNot(isA<UnexpectedFailure>()),
+        reason:
+            'an abort must not be misclassified as a non-retryable '
+            'UnexpectedFailure (issue #660)',
+      );
+      expect(pool.stats.allocated, 0, reason: 'the slot is still released');
+      await pool.close();
+    });
   });
 }
