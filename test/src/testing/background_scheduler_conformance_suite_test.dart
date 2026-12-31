@@ -78,7 +78,8 @@ const String _cancelAll =
     'registration and its bookkeeping';
 
 /// The number of cases the scheduler suite registers. Pinned on the control run
-/// so the recorder cannot pass vacuously by registering nothing.
+/// so the recorder cannot pass vacuously by registering nothing. Tracks the
+/// suite: it currently registers 17 cases.
 const int _schedulerCaseCount = 17;
 
 /// The scheduler adapter that ignores cancellation.
