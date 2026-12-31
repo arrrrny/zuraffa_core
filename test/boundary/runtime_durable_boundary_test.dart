@@ -18,9 +18,22 @@ List<String> _directiveUris(File file) {
   final unit = parseString(content: file.readAsStringSync()).unit;
   final uris = <String>[];
   for (final directive in unit.directives) {
-    if (directive is UriBasedDirective) {
-      final value = directive.uri.stringValue;
-      if (value != null) uris.add(value);
+    if (directive is! UriBasedDirective) continue;
+    final value = directive.uri.stringValue;
+    if (value != null) uris.add(value);
+    // A conditional export/import (`export 'a' if (c) 'b';`) carries the
+    // alternative URI on its configuration; the umbrella swaps io.dart for
+    // runtime.dart on web, so the boundary check must see the alternative.
+    if (directive is ExportDirective) {
+      for (final config in directive.configurations) {
+        final alt = config.uri.stringValue;
+        if (alt != null && alt != value) uris.add(alt);
+      }
+    } else if (directive is ImportDirective) {
+      for (final config in directive.configurations) {
+        final alt = config.uri.stringValue;
+        if (alt != null && alt != value) uris.add(alt);
+      }
     }
   }
   return uris;
