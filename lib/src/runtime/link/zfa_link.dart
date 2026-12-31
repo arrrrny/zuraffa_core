@@ -24,14 +24,17 @@ typedef ZfaPatchDecoder<T> = ZorphyPatch<T> Function(Map<String, Object?> wire);
 ///
 /// - **In order.** [send] calls on one link are delivered on [patches] in the
 ///   same order.
-/// - **Backpressure.** [send] completes only when the transport has accepted
-///   the frame; while the consumer has paused [patches], a pending [send] does
-///   not complete, so a fast producer is held back rather than buffering
-///   without bound. A transport built with a [StreamBackpressurePolicy] is the
-///   exception: [patches] is piped through the policy's own bounded buffer, the
-///   base pause gate never fires, and [send] completes immediately — the policy
-///   bounds (and, per its kind, drops or fails on) the buffered patches instead
-///   of holding the producer back.
+/// - **Backpressure.** How a paused consumer propagates backpressure is
+///   transport-specific: wire links ([SocketZfaLink]/[IsolateZfaLink]) pause
+///   their transport subscription and never arm a send gate, so [send]
+///   completes immediately while the consumer is paused; [InMemoryZfaLink]
+///   arms a send gate, so a paused consumer does block [send] and a fast
+///   producer is held back rather than buffering without bound. A transport
+///   built with a [StreamBackpressurePolicy] is the exception: [patches] is
+///   piped through the policy's own bounded buffer, the base pause gate never
+///   fires, and [send] completes immediately — the policy bounds (and, per
+///   its kind, drops or fails on) the buffered patches instead of holding the
+///   producer back.
 /// - **Close.** [close] completes [patches] and tears the transport down;
 ///   sending after close is a no-op and closing twice is a no-op.
 ///
@@ -59,26 +62,22 @@ abstract interface class ZfaLink<T> {
 ///
 /// [backpressure], when given, bounds the patches held for a consumer that
 /// cannot keep up ([StreamBackpressurePolicy]); without one the incoming
-/// stream buffers without bound while the consumer is paused.
+/// stream buffers without bound while the consumer is paused for the loopback
+/// link (which arms a send gate), while wire links pause their transport
+/// subscription instead and never block [send].
 abstract class ZfaLinkBase<T> implements ZfaLink<T> {
   ZfaLinkBase(this._decoder, {this._backpressure}) {
     _controller = StreamController<ZorphyPatch<T>>(
-      // Reuse a gate that is still pending: replacing it orphans a send
-      // parked on the old completer, because only the current one is
-      // completed by `onResume`.
-      onPause: () => _paused ??= Completer<void>(),
-      onResume: () {
-        _paused?.complete();
-        _paused = null;
-      },
+      // Pausing the consumer runs the transport hooks: the loopback link arms
+      // the send gate (InMemoryZfaLink), a wire link pauses its transport
+      // subscription instead (SocketZfaLink/IsolateZfaLink), so a paused
+      // consumer never blocks the sender.
+      onPause: _onPauseInput,
+      onResume: _onResumeInput,
       // A cancelled consumer abandons the incoming stream. Release a send
       // parked on the pause gate, or it would wait forever for a resume that
       // can never arrive on a cancelled subscription.
-      onCancel: () {
-        final gate = _paused;
-        _paused = null;
-        gate?.complete();
-      },
+      onCancel: _onCancelInput,
     );
   }
 
@@ -87,6 +86,25 @@ abstract class ZfaLinkBase<T> implements ZfaLink<T> {
   late final StreamController<ZorphyPatch<T>> _controller;
   Completer<void>? _paused;
   bool _closed = false;
+  Future<void>? _closing;
+
+  /// Pauses the incoming transport when the consumer pauses [patches].
+  ///
+  /// Implemented per transport: the loopback link arms the send gate, a wire
+  /// link pauses its subscription so the source stops buffering without bound.
+  void _onPauseInput();
+
+  /// Resumes the incoming transport after the consumer resumed [patches].
+  /// Implemented per transport.
+  void _onResumeInput();
+
+  /// Releases a send parked on the send gate when the consumer cancels
+  /// [patches]: the gate can never be resumed on a cancelled subscription.
+  void _onCancelInput() {
+    final gate = _paused;
+    _paused = null;
+    gate?.complete();
+  }
 
   @override
   Stream<ZorphyPatch<T>> get patches {
@@ -110,9 +128,12 @@ abstract class ZfaLinkBase<T> implements ZfaLink<T> {
     await _writeFrame(patch.toWire());
   }
 
+  /// Closes the link once: concurrent callers await the same teardown future
+  /// instead of returning before [_dispose] completes.
   @override
-  Future<void> close() async {
-    if (_closed) return;
+  Future<void> close() => _closing ??= _closeOnce();
+
+  Future<void> _closeOnce() async {
     _closed = true;
     // Release any send parked on the backpressure gate: its `onResume` may
     // never fire once the stream is closed, so completing the gate here lets
@@ -187,6 +208,15 @@ final class InMemoryZfaLink<T> extends ZfaLinkBase<T> {
   InMemoryZfaLink(super.decoder, {super.backpressure});
 
   @override
+  void _onPauseInput() => _paused ??= Completer<void>();
+
+  @override
+  void _onResumeInput() {
+    _paused?.complete();
+    _paused = null;
+  }
+
+  @override
   Future<void> _writeFrame(Map<String, Object?> frame) async => receive(frame);
 
   @override
@@ -213,6 +243,16 @@ final class IsolateZfaLink<T> extends ZfaLinkBase<T> {
   @override
   Future<void> _writeFrame(Map<String, Object?> frame) async =>
       _outgoing.send(frame);
+
+  @override
+  void _onPauseInput() {
+    _subscription.pause();
+  }
+
+  @override
+  void _onResumeInput() {
+    _subscription.resume();
+  }
 
   @override
   Future<void> _dispose() async => _subscription.cancel();
@@ -311,9 +351,22 @@ final class SocketZfaLink<T> extends ZfaLinkBase<T> {
     return write;
   }
 
+  @override
+  void _onPauseInput() {
+    _subscription.pause();
+  }
+
+  @override
+  void _onResumeInput() {
+    _subscription.resume();
+  }
+
   /// Drops the oversized bytes and tears the link down with the typed
   /// failure on `patches`.
   void _failFrameTooLarge(List<int> buffer) {
+    // A frame still arriving after teardown must not write to the closed
+    // controller (that would throw `StateError`); the link is already down.
+    if (_closed) return;
     buffer.clear();
     _controller.addError(
       AppFailure.from(
