@@ -21,6 +21,19 @@ List<String> _directiveUris(File file) {
     if (directive is UriBasedDirective) {
       final value = directive.uri.stringValue;
       if (value != null) uris.add(value);
+      // A conditional export/import (e.g.
+      // `export 'io.dart' if (dart.library.js_interop) 'runtime.dart';`)
+      // carries an alternate URI the primary uri alone misses; collect it so
+      // the umbrella's platform-swapped barrels are visible.
+      final source = directive.toSource();
+      if (source.contains(' if ')) {
+        uris.addAll(
+          RegExp(r"'([^']*\.dart)'")
+              .allMatches(source)
+              .map((m) => m.group(1)!)
+              .where((u) => u != value),
+        );
+      }
     }
   }
   return uris;
