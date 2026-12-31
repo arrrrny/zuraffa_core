@@ -1,6 +1,5 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import '../../runtime/failure/app_failure.dart';
 import 'zfa_principal_key.dart';
 
 /// Whether [index]'s component getters are readable at the static entity type
@@ -298,7 +297,7 @@ final class _Constraints<T extends ZorphyEntityBase<Object?>> {
       equalityValues.add(equals[field.pointer]);
     }
     if (equalityValues.length == index.fields.length) {
-      if (!_isCanonicalTuple(equalityValues)) return null;
+      if (_hasNonFiniteEquality(equalityValues)) return null;
       return ZfaQueryPlan<T>._index(
         descriptor,
         index,
@@ -311,7 +310,7 @@ final class _Constraints<T extends ZorphyEntityBase<Object?>> {
       // text and would refuse the lookup with `key.unsupported`) must not pin
       // the plan to this index; fall back to a scan, which compares with `==`
       // and matches nothing for NaN (issue #687).
-      if (!_isCanonicalTuple(equalityValues)) return null;
+      if (_hasNonFiniteEquality(equalityValues)) return null;
       return ZfaQueryPlan<T>._index(
         descriptor,
         index,
@@ -326,17 +325,17 @@ final class _Constraints<T extends ZorphyEntityBase<Object?>> {
     return ZfaQueryPlan<T>._range(descriptor, index, low, high);
   }
 
-  /// Whether [values] encodes as an index tuple key — every component has a
-  /// canonical text. A non-finite double (NaN/Infinity) has none and refuses
-  /// with `key.unsupported`, so a filter pinning them must not plan an index
-  /// (issue #687: it must fall back to a scan).
-  bool _isCanonicalTuple(List<Object?> values) {
-    try {
-      zfaIndexTupleKey(values);
-      return true;
-    } on AppFailure {
-      return false;
+  /// Whether [values] pins a non-finite double (NaN/±Infinity) in an equality
+  /// or prefix value. Such a value has no canonical index key and refuses the
+  /// lookup with `key.unsupported`, so a filter pinning one must not plan the
+  /// index and falls back to a scan (issue #687). Direct value test — not a
+  /// canonical encoding call, which the canonical encoder is single-sourced for
+  /// (zuraffa_core#152).
+  bool _hasNonFiniteEquality(List<Object?> values) {
+    for (final v in values) {
+      if (v is double && !v.isFinite) return true;
     }
+    return false;
   }
 }
 
