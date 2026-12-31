@@ -26,6 +26,20 @@ void main() {
     expect(scheduler.checkpointOf('t-nested'), isNotNull);
   });
 
+  test('saveCheckpoint rejects a cyclic list payload (the list-cycle branch '
+      'of _snapshotValue), distinct from the covered cyclic-map branch', () {
+    final scheduler = InMemoryBackgroundScheduler();
+    final cyclicList = <Object?>[];
+    cyclicList.add(cyclicList); // a list containing itself
+    expect(
+      () => scheduler.saveCheckpoint(
+        't-cyclic-list',
+        <String, Object?>{'p': cyclicList},
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
   // The in-memory scheduler is the reference implementation every OS-tier
   // adapter (WorkManager, BGAppRefreshTask, NSBackgroundActivityScheduler) is
   // held to. Each suite test starts from a cleared adapter, so the one shared
