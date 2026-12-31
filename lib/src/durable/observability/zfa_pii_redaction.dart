@@ -95,6 +95,13 @@ final RegExp _emailPattern = RegExp(
   r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
 );
 
+/// The non-alphanumeric separator set used when normalizing a key.
+///
+/// Hoisted out of `_normalizeKey` so a key lookup compiles it once instead of
+/// once per fragment: `isSensitiveKey` normalizes the key plus every default
+/// fragment (17 constructions per call).
+final RegExp _nonAlnumPattern = RegExp(r'[^a-z0-9]');
+
 /// A URL query secret (`?api_key=…`, `&access_token=…`, …).
 ///
 /// The value stops at the next parameter (`&`), the fragment (`#`) or whitespace
@@ -109,7 +116,7 @@ final RegExp _urlQuerySecretPattern = RegExp(
 
 /// Normalizes a key for fragment matching: lowercase, alphanumerics only.
 String _normalizeKey(String key) =>
-    key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    key.toLowerCase().replaceAll(_nonAlnumPattern, '');
 
 /// Escapes one map key as an RFC 6901 reference token: `~` → `~0` first,
 /// then `/` → `~1`. The `~` replacement must come first — reversing the order
