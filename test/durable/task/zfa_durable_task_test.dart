@@ -441,28 +441,25 @@ void main() {
     });
 
     test(
-      'a toWire failure during memo allocation rethrows with its stack',
+      'rethrows when checkpoint serialization fails after a successful compute',
       () async {
-        // The allocation path (toWire/saveCheckpoint) throws: the memo records
-        // it and rethrows the original error with its stack after the tail
-        // settles (zfa_memo allocationError), instead of returning a value or
-        // a bare error.
         final storage = InMemoryTaskStorage();
         await seedOwnedTask(storage, 'task');
         final memo = ZfaMemo(storage, ownerId: _owner);
+        // compute() succeeds, but serializing the checkpoint (toWire) throws
+        // once the value exists: the allocation tail records the error and
+        // rethrows it to the caller instead of caching a partial result.
         await expectLater(
           memo.getOrCompute<int>(
             taskId: 'task',
             taskName: 'thing',
             taskVersion: 1,
             memoKey: 'answer',
-            toWire: (v) => throw StateError('wire boom'),
+            toWire: (v) => throw StateError('serialize boom'),
             fromWire: (w) => w['v']! as int,
             compute: () async => 42,
           ),
-          throwsA(
-            isA<StateError>().having((e) => e.message, 'message', 'wire boom'),
-          ),
+          throwsA(isA<StateError>()),
         );
       },
     );

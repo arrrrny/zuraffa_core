@@ -184,6 +184,51 @@ void main() {
       expect(result.errorOrNull, isA<TimeoutFailure>());
     });
 
+    test('answers the abort failure when the invoke throws after cancelling '
+        'the context', () async {
+      // The preflight saw a live context; the invoke cancelled it and then
+      // threw, so the throw must surface as the abort failure, not the
+      // mapped platform error (guard lines 78-83).
+      final context = ZfaContext.root();
+      final result = await guard.run<int>(() {
+        context.cancellation.cancel();
+        throw StateError('late native failure');
+      }, context: context);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(result.valueOrNull, isNull);
+    });
+
+    test(
+      'answers the abort failure when the clock cannot schedule the deadline '
+      'on a live context',
+      () async {
+        // A clock that fails to schedule the deadline hop must not escape as a
+        // throw: the guard maps it (guard lines 117-122).
+        final result = await guard.run(
+          () => Completer<int>().future,
+          context: ZfaContext.root(
+            clock: _ThrowingClock(),
+            deadline: _clock.now.add(const Duration(seconds: 30)),
+          ),
+        );
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<UnexpectedFailure>());
+      },
+    );
+
+    test('answers the abort failure when the clock cannot schedule the '
+        'deadline after the context was cancelled', () async {
+      final context = ZfaContext.root(
+        clock: _ThrowingClock(),
+        deadline: _clock.now.add(const Duration(seconds: 30)),
+      );
+      final result = await guard.run(() {
+        context.cancellation.cancel();
+        return Completer<int>().future;
+      }, context: context);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+    });
+
     test('maps a thrown platform error instead of rethrowing it', () async {
       final result = await guard.run(
         () async => throw StateError('native'),
@@ -339,6 +384,23 @@ void main() {
       },
     );
   });
+}
+
+/// A clock whose deadline scheduling fails, exercising the guard's catch for a
+/// timer seam that cannot honor the deadline.
+final class _ThrowingClock implements ZfaClock {
+  @override
+  DateTime get now => _clock.now;
+
+  @override
+  int get nowMillis => _clock.now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) => Future<void>.delayed(by);
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) =>
+      throw StateError('clock unavailable');
 }
 
 /// A clock whose deadline timer setup throws, so the guard's in-flight catch

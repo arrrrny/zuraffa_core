@@ -6,7 +6,9 @@
 // imports `dart:io` + `package:sqlite3` — zuraffa_codegen#1958/#1970,
 // zuraffa_core#591) may import `dart:io`. That core tier is platform-bound by
 // an explicit recorded decision, matching the umbrella — not a silent widening;
-// the process-owner provider stays platform-free. A blanket ban would be red on
+// the process-owner provider is VM-only by that same decision, deriving
+// `<host>-<pid>-<bootId>` (zuraffa_core#827, which needs `dart:io`) inside
+// the allowed DI tier. A blanket ban would be red on
 // arrival, so this gate fails closed on any `dart:io` import OUTSIDE the allowed
 // tiers only.
 //

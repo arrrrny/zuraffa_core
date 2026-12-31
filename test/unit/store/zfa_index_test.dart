@@ -424,12 +424,12 @@ void main() {
       expect(query.plan.describe(), 'index price (range)');
     });
 
-    test('an inclusive upper bound on an index plans a range index', () {
-      // The ZorphyLessThanOrEqual branch of _Constraints.of (zfa_index.dart:277).
+    test('a lessThanOrEqual range plans an inclusive range index', () {
       final query = store
           .query<Product>(IndexedProductDescriptor([priceIndex()]))
-          .where(ProductFields.price.lessThanOrEqual(5));
+          .where(ProductFields.price.lessThanOrEqual(2));
       expect(query.plan.kind, ZfaIndexPlanKind.range);
+      expect(query.plan.values, isEmpty);
       expect(query.plan.describe(), 'index price (range)');
     });
 

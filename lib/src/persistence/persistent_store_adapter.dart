@@ -295,18 +295,7 @@ abstract base class PersistentStoreDataSource<
   ) async {
     try {
       return await _serializedAll(() async {
-        final Result<ZfaStoreMutation, AppFailure> applied;
-        try {
-          applied = _store.batchResult(mutations);
-        } on Object catch (error, stackTrace) {
-          return Result<ZfaStoreMutation, AppFailure>.err(
-            AppFailure.storage(
-              message:
-                  'batch failed: ${AppFailure.from(error, stackTrace).message}',
-              code: 'store.batch.failed',
-            ),
-          );
-        }
+        final applied = _store.batchResult(mutations);
         switch (applied) {
           case Err(:final failure):
             // The store folds dispose/mid-commit/callback failures into an

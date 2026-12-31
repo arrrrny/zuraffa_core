@@ -1652,6 +1652,9 @@ package:zuraffa_core/zuraffa_core.dart:
     decide (getter: AppFailure? Function(I, ZfaContext))
     intercept (method: Future<Result<O, AppFailure>> Function(I, ZfaContext, Future<Result<O, AppFailure>> Function(I, ZfaContext)))
   ProcessIdempotencyOwnerProvider (class extends Object implements IdempotencyOwnerService, final):
+    readBootIdFile (static method: String? Function(String, {String Function()? read}))
+    resolveBootId (static method: String Function({required bool isLinux, required bool isMacOS, String? procBootId, String? Function(String, List<String>)? sysctl}))
+    runProcess (static method: String? Function(String, List<String>))
     new (constructor: ProcessIdempotencyOwnerProvider Function([String?]))
     ownerId (getter: String)
   RandomIdService (class extends Object, abstract):
