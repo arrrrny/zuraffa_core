@@ -331,6 +331,23 @@ void main() {
       },
     );
 
+    test(
+      'a step returning a cyclic list fails typed instead of overflowing',
+      () {
+        // The LIST cycle branch of _deepCopyValue (line 71): a step hands back a
+        // map holding a list that contains itself, so re-copying it must reject
+        // the cycle on the list path, not only the map path.
+        final cyclicList = <Object?>[null];
+        cyclicList.add(cyclicList);
+        final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+          _step(1, 2, (record) => <String, Object?>{...record, 'loop': cyclicList}),
+        ]);
+        final result = plan.migrate(<String, Object?>{'a': 1}, fromVersion: 1);
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull!.code, 'schema_migration_failed');
+      },
+    );
+
     test('a structure nested deeper than the guard fails typed instead of overflowing', () {
       Object? nested = <Object?>['leaf'];
       for (var i = 0; i < 70; i++) {

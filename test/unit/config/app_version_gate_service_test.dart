@@ -452,6 +452,21 @@ void main() {
       expect(result.isErr, isTrue);
       expect(result.errorOrNull, isNotNull);
     });
+
+    test('a source that throws a raw error answers a typed failure', () async {
+      // The `on Object` guard in refresh (app_version_gate_service.dart:184): a
+      // transport that throws instead of answering `Err` must not escape.
+      final service = AppVersionGateService(
+        market: _market(),
+        currentVersion: '1.0.0',
+        source: _ThrowingPolicySource(),
+      );
+
+      final result = await service.refresh();
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+    });
   });
 
   group('AppVersionGateService inputs', () {
@@ -574,4 +589,12 @@ final class _GatedPolicySource implements AppVersionPolicySource {
     int index,
     Result<ZfaAppVersionPolicy?, AppFailure> result,
   ) => _pending[index].complete(result);
+}
+
+/// A policy source whose [fetch] throws a raw object (not an `Err`), exercising
+/// the `on Object` guard in [AppVersionGateService.refresh] (line 184).
+final class _ThrowingPolicySource implements AppVersionPolicySource {
+  @override
+  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
+      throw StateError('transport boom');
 }
