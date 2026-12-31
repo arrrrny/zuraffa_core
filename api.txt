@@ -3850,6 +3850,7 @@ package:zuraffa_core/zuraffa_core.dart:
   ZfaSyncWorker (class<T extends ZorphyEntityBase<K>, K> extends Object, final):
     new (constructor: ZfaSyncWorker<T, K> Function({required ClockService clock, ZfaConnectivityService? connectivity, required ZfaSyncOutbox<T, K> outbox, int? pageSize, ZfaSyncDrainPolicy policy = ZfaSyncDrainPolicy.manual(), TelemetryInstrumentation? telemetry, required ZfaSyncTransport<T, K> transport}))
     lastConflicts (getter: List<ZfaSyncConflict<T, K>>)
+    outbox (getter: ZfaSyncOutbox<T, K>)
     pageSize (getter: int?)
     policy (getter: ZfaSyncDrainPolicy)
     telemetry (getter: TelemetryInstrumentation?)
