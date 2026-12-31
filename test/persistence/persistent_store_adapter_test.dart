@@ -116,7 +116,49 @@ void main() {
         reason: 'the adapter passes the store boundary violation through',
       );
     });
+
+    test('a batch flush failure whose best-effort reconcile re-read throws '
+        'still answers a storage failure (reconcile catch #847)', () async {
+      // The batch commits in memory, then _flush persists via rows.put and
+      // throws; the adapter reconciles via _reconcileMirrorToDurable, whose
+      // first step is _rows.rows() and throws too, taking its best-effort
+      // catch (store_internals.dart:171) before answering the storage failure.
+      final adapter = FileWalStoreDataSource<Product>(
+        ZfaStore(registry: ZfaTypeRegistry([ProductDescriptor.instance])),
+        ProductDescriptor.instance,
+        rows: _ThrowingRows(),
+      );
+      final batched = await adapter.batch((batch) {
+        batch.upsert(ProductDescriptor.instance, _product(1));
+      });
+      expect(batched.isErr, isTrue);
+      expect(
+        batched.errorOrNull?.code,
+        'store.batch.failed',
+        reason: 'the flush/reconcile failure surfaces as a storage failure',
+      );
+    });
   });
+}
+
+/// A [PersistentStoreRows] whose every IO throws, so a flush (put) and a
+/// reconcile re-read (rows) both fail and drive the adapter's best-effort
+/// reconcile catch.
+final class _ThrowingRows implements PersistentStoreRows {
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) async =>
+      throw StateError('reconcile rows boom');
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async => throw StateError('flush put boom');
+
+  @override
+  Future<bool> erase(String collection, Object key) async =>
+      throw StateError('erase boom');
 }
 
 Product _product(int seed) =>
