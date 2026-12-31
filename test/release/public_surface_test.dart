@@ -371,6 +371,7 @@ void main() {
         'AppVersionGateService',
         'AppVersionPolicySource',
         'AppVersionStatus',
+        'tryCompareAppVersions',
         'AsyncSlice',
         'AsyncSliceFailed',
         'AsyncSliceFailedCopyWith',
