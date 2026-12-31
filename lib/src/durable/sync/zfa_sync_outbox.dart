@@ -5,6 +5,7 @@ import 'package:zuraffa_core/runtime.dart';
 
 import '../profile/zfa_profile_scope.dart';
 import '../store/zfa_principal_key.dart';
+import '../../runtime/proof/zfa_deep_equals.dart';
 
 part 'zfa_sync_outbox.zorphy.dart';
 
