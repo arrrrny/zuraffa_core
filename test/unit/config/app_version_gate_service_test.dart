@@ -406,6 +406,7 @@ void main() {
       final result = await service.refresh();
 
       expect(result.isOk, isTrue);
+      expect(result.errorOrNull, isNull);
       expect(source.calls, 1);
       expect(service.status, AppVersionStatus.forceUpgradeRequired);
     });
@@ -422,6 +423,7 @@ void main() {
       final result = await service.refresh();
 
       expect(result.isOk, isTrue);
+      expect(result.errorOrNull, isNull);
       expect(service.status, AppVersionStatus.softUpgradeAvailable);
     });
 
@@ -530,7 +532,9 @@ void main() {
         1,
         Result.ok(const ZfaAppVersionPolicy(latestVersion: '2.0.0')),
       );
-      expect((await second).isOk, isTrue);
+      final newer = await second;
+      expect(newer.isOk, isTrue);
+      expect(newer.errorOrNull, isNull);
       source.completeFetch(
         0,
         Result.ok(const ZfaAppVersionPolicy(latestVersion: '1.0.0')),

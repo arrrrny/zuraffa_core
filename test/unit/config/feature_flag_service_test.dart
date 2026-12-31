@@ -510,6 +510,7 @@ void main() {
       final service = FeatureFlagService(market: _market(), source: source);
       final first = await service.refresh();
       expect(first.isOk, isTrue);
+      expect(first.errorOrNull, isNull);
 
       source.failure = AppFailure.network(message: 'offline');
       final second = await service.refresh();
@@ -532,6 +533,7 @@ void main() {
       final result = await service.refresh();
 
       expect(result.isOk, isTrue);
+      expect(result.errorOrNull, isNull);
       expect(source.calls, 1);
       expect(service.isOnline, isTrue);
       expect(service.boolFlag('a'), isTrue);
@@ -756,7 +758,9 @@ void main() {
           1,
           Result.ok(<ZfaFeatureFlag>[_flag('newer', boolValue: true)]),
         );
-        expect((await second).isOk, isTrue);
+        final newer = await second;
+        expect(newer.isOk, isTrue);
+        expect(newer.errorOrNull, isNull);
         expect(service.boolFlag('newer'), isTrue);
         source.completeFetch(
           0,

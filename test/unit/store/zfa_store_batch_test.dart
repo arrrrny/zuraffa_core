@@ -337,6 +337,7 @@ void main() {
       });
 
       expect(first?.isOk, isTrue);
+      expect(first?.valueOrNull, isNotNull);
       expect(mutation.applied, 1);
       expect(
         store.read<Product>(ProductDescriptor.instance, 'p1'),
@@ -635,6 +636,7 @@ void main() {
       });
 
       expect(mutation.isOk, isTrue);
+      expect(mutation.valueOrNull, isNotNull);
       expect(
         store.read<Product>(ProductDescriptor.instance, 'p1'),
         const Product(id: 'p1', name: 'B', price: 1),
