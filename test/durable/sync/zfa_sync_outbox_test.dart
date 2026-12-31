@@ -452,6 +452,39 @@ void main() {
     });
 
     test(
+      'resolving a path through an ops container with a non-matching token '
+      'is unresolvable',
+      () {
+        // The patch path /meta/zzz traverses the ops container at /meta, but
+        // 'zzz' matches neither an op key ('k') nor a positional index, so the
+        // pointer cannot be resolved and the merge reports it unresolvable
+        // instead of silently converging (the _resolveToken ops-miss branch).
+        final local = DeltaWirePatch(
+          paths: <String>{'/meta/zzz'},
+          wire: <String, Object?>{
+            'meta': MapPatchDelta<String, Object?>([
+              MapPatchOp<String, Object?>.put('k', 'L'),
+            ]).toWireSteps(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/meta/zzz'},
+          wire: <String, Object?>{
+            'meta': MapPatchDelta<String, Object?>([
+              MapPatchOp<String, Object?>.put('k', 'R'),
+            ]).toWireSteps(),
+          },
+        );
+        expect(
+          errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+          isNotNull,
+          reason: 'an ops-container token that matches no key/index is '
+              'unresolvable, not a silent convergence',
+        );
+      },
+    );
+
+    test(
       'divergent MapPatchDelta map-wrapper form on a shared key conflicts',
       () {
         // 3.11.8's MapPatchDelta.toWire is the `{'ops': [...]}` wrapper; the
