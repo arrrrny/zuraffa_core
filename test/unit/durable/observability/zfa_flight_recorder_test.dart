@@ -208,7 +208,7 @@ void main() {
       expect(recorder.records.last.timestamp, clock.now);
 
       final bundle = recorder.export(
-        appVersion: '8.0.0-dev.40',
+        appVersion: _packageVersion(),
         bootId: 'boot-1',
         failure: failure,
       );

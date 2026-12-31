@@ -29,7 +29,7 @@ ZfaIncidentBundle _bundle({
 }) => ZfaIncidentBundle.fromTrusted(
   schemaVersion: zfaIncidentBundleSchemaVersion,
   createdAt: DateTime.utc(2026, 1, 1, 12, 30),
-  appVersion: '8.0.0-dev.40',
+  appVersion: fixtureAppVersion,
   bootId: 'boot-1',
   clockEpoch: DateTime.utc(2026, 1, 1),
   connectivity: ZfaConnectivityState.cellular.name,
