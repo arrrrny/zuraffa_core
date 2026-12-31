@@ -36,6 +36,15 @@ abstract interface class ZfaTaskStorage {
   /// A completed record is never acquirable: its answer is replayed from its
   /// committed final checkpoint.
   ///
+  /// It also refuses, even when the lease would otherwise allow it:
+  /// - a **non-due** `waiting` record (`nextAttemptAtMillis > nowMillis`) —
+  ///   stealing it early would defeat the retry backoff; this atomic re-read
+  ///   closes the loadTask-to-tryAcquire TOCTOU (issue #680);
+  /// - a record that is `aborting` or `compensationFailed` when [candidate]
+  ///   would be written as `running` — a parked record is never downgraded by
+  ///   a stale candidate (issue #680). The recovery path's `aborting` candidate
+  ///   over a `compensationFailed` park stays allowed.
+  ///
   /// On success the stored record takes the candidate's `ownerId`,
   /// `leaseExpiresAtMillis` and `status`, and keeps its own `taskName`,
   /// `taskVersion` and `initialWireInput` when it already exists.
@@ -175,6 +184,27 @@ final class InMemoryTaskStorage
     // A completed task is final: its answer is replayed from its committed
     // final checkpoint, never re-owned and never re-run.
     if (existing.status == ZfaTaskStatus.completed) return false;
+
+    // A non-due waiting task is not acquireable: stealing it early would run
+    // the task before its retry schedule allows and defeat the backoff. This
+    // is the atomic re-read that closes the loadTask-to-tryAcquire TOCTOU —
+    // the caller may have loaded the task as due, but this fresh record
+    // decides (issue #680).
+    if (existing.status == ZfaTaskStatus.waiting &&
+        (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+      return false;
+    }
+
+    // A parked/aborting record is never downgraded by a stale candidate that
+    // loaded before the cancellation: `aborting` is never overwritten back to
+    // `running`, and neither is a `compensationFailed` park run forward from.
+    // The lease manager's own recovery path carries an `aborting` candidate
+    // over a compensationFailed park — the intended forward conversion — and
+    // stays allowed because its candidate is not `running` (issue #680).
+    final freshParked =
+        existing.status == ZfaTaskStatus.aborting ||
+        existing.status == ZfaTaskStatus.compensationFailed;
+    if (freshParked && candidate.status == ZfaTaskStatus.running) return false;
 
     // Re-entrant for the owner that already holds the lease, so one runner can
     // resume its own task — a retry after a failed phase — without waiting out

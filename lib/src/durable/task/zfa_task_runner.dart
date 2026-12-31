@@ -316,15 +316,27 @@ final class ZfaTaskRunner {
 
     var currentWire = initialWire;
 
+    // Set once any phase re-executes: its output changes the wire for every
+    // later phase, so a committed checkpoint downstream is stale and must not
+    // be replayed. Without this a resurrected phase 0 skips phase 1 on its
+    // stale checkpoint and completes with the old output (issue #680).
+    var phaseReran = false;
+
     for (var index = 0; index < task.phases.length; index++) {
       final phase = task.phases[index];
       final prior = byIndex[index];
-      if (prior != null &&
+      final replayableCommitted =
+          !phaseReran &&
+          prior != null &&
           prior.status == ZfaCheckpointStatus.committed &&
-          prior.wireOutput != null) {
+          prior.wireOutput != null;
+      if (replayableCommitted) {
         currentWire = prior.wireOutput!;
         continue;
       }
+      // This phase re-executes: every downstream committed checkpoint is now
+      // stale and must be re-run, not replayed.
+      phaseReran = true;
 
       try {
         context.throwIfCancelled();
