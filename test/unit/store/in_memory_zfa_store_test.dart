@@ -814,6 +814,17 @@ void main() {
       ]);
     });
 
+    test('query with a filter matching nothing returns an empty result (coverage guard)', () {
+      // Guards the InMemoryZfaStore.query ternary (the lines the coverage gate
+      // reported): the non-null branch applies the filter (empty result here)
+      // and the null branch returns the base query.
+      expect(
+        adapter.query(where: ProductFields.id.equals('no-such-id')).all(),
+        isEmpty,
+      );
+      expect(adapter.query().all(), hasLength(2));
+    });
+
     test('watch emits the current entities on listen', () async {
       final iterator = StreamIterator<List<Product>>(adapter.watch());
       await iterator.moveNext();
