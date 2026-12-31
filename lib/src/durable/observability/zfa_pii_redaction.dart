@@ -11,9 +11,10 @@
 ///   of [ZfaPiiRedactionPolicy.sensitiveKeyFragments] (`authorization`,
 ///   `token`, `cookie`, `email`, …) or when the producing archetype declared
 ///   it redacted.
-/// - **Value scrubbing** rewrites bearer tokens, JWTs and email addresses
-///   embedded inside otherwise innocent strings, so `message: 'sent Bearer
-///   abc'` does not leak the token just because the key is called `message`.
+/// - **Value scrubbing** rewrites bearer tokens, Basic credentials, JWTs,
+///   email addresses and URL query secrets embedded inside otherwise innocent
+///   strings, so `message: 'sent Bearer abc'` or `url: '…?api_key=…'` does
+///   not leak the credential just because the key is called `message`.
 ///
 /// `@ZorphyRedacted()` is what the generator turns into a `<redacted>` marker
 /// in an archetype's `toString()`; the generated wire codec deliberately keeps
@@ -25,7 +26,9 @@
 ///
 /// [ZfaPiiRedactionPolicy.assertRedacted] is the guardrail a host runs on a
 /// bundle before it leaves the device: it walks the payload and throws on any
-/// sensitive key or sensitive value shape that survived redaction.
+/// sensitive key (or declared redacted field) or sensitive value shape that
+/// survived redaction, and fails closed on cyclic or over-`maxDepth` payloads
+/// instead of overflowing the stack.
 library;
 
 import 'package:meta/meta.dart';
@@ -72,6 +75,16 @@ final RegExp _bearerPattern = RegExp(
   caseSensitive: false,
 );
 
+/// A `Basic` auth credential inside a free-form string.
+///
+/// The class is lowercase-only on purpose, for the same reason as
+/// [_bearerPattern]. It excludes `<`/`>`, so the redaction marker
+/// `<redacted>` does not re-match itself (see the negative control).
+final RegExp _basicAuthPattern = RegExp(
+  r'Basic\s+[a-z0-9+/=_-]+',
+  caseSensitive: false,
+);
+
 /// A compact JWT (`header.payload.signature`).
 final RegExp _jwtPattern = RegExp(
   r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',
@@ -82,16 +95,26 @@ final RegExp _emailPattern = RegExp(
   r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
 );
 
+/// A URL query secret (`?api_key=…`, `&access_token=…`, …).
+///
+/// The value stops at the next parameter (`&`), the fragment (`#`) or whitespace
+/// so sibling parameters such as `&ok=1` are preserved, and it excludes `<`/`>`
+/// so the redaction marker `<redacted>` is not re-matched as a live secret; the
+/// negative control pins that an already-redacted `?token=<redacted>` passes
+/// [ZfaPiiRedactionPolicy.assertRedacted].
+final RegExp _urlQuerySecretPattern = RegExp(
+  r'([?&](?:api_?key|access_?token|token|secret|password|passwd)=)[^&#\s<>]+',
+  caseSensitive: false,
+);
+
 /// Normalizes a key for fragment matching: lowercase, alphanumerics only.
 String _normalizeKey(String key) =>
     key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
-/// Escapes one RFC 6901 reference token for use in a JSON pointer: `~` → `~0`,
-/// then `/` → `~1`.
-///
-/// The `~` replacement must come first: reversing the order would rewrite the
-/// `~` inside the inserted `~1` into `~01`. Every map key on an
-/// [ZfaPiiRedactionPolicy.assertRedacted] path is escaped this way, so the
+/// Escapes one map key as an RFC 6901 reference token: `~` → `~0` first,
+/// then `/` → `~1`. The `~` replacement must come first — reversing the order
+/// would rewrite the `~` inside the inserted `~1` into `~01`. Every map key on
+/// an [ZfaPiiRedactionPolicy.assertRedacted] path is escaped this way, so the
 /// pointer names the same field `redact` addressed.
 String _escapePointerToken(String token) =>
     token.replaceAll('~', '~0').replaceAll('/', '~1');
@@ -101,13 +124,20 @@ String _escapePointerToken(String token) =>
 String _scrubValue(String value) => value
     .replaceAll(_bearerPattern, 'Bearer $zfaRedactedMarker')
     .replaceAll(_jwtPattern, zfaRedactedMarker)
-    .replaceAll(_emailPattern, zfaRedactedMarker);
+    .replaceAll(_emailPattern, zfaRedactedMarker)
+    .replaceAll(_basicAuthPattern, 'Basic $zfaRedactedMarker')
+    .replaceAllMapped(
+      _urlQuerySecretPattern,
+      (Match match) => '${match[1]!}$zfaRedactedMarker',
+    );
 
 /// Whether [value] still carries a credential-shaped substring.
 bool _hasSensitiveValue(String value) =>
     _bearerPattern.hasMatch(value) ||
     _jwtPattern.hasMatch(value) ||
-    _emailPattern.hasMatch(value);
+    _emailPattern.hasMatch(value) ||
+    _basicAuthPattern.hasMatch(value) ||
+    _urlQuerySecretPattern.hasMatch(value);
 
 /// The redaction rules a flight recorder applies to every captured payload.
 ///
@@ -116,6 +146,15 @@ bool _hasSensitiveValue(String value) =>
 /// process while a single archetype's declaration stays local.
 @immutable
 final class ZfaPiiRedactionPolicy {
+  /// The default recursion depth for [redact] and [assertRedacted].
+  ///
+  /// A payload nested deeper than this, or containing a cycle, fails closed
+  /// ([redact] returns [zfaRedactedMarker], [assertRedacted] throws
+  /// [StateError]) instead of recursing to a [StackOverflowError]. Private, so
+  /// this change adds no public API beyond the mandated [assertRedacted]
+  /// parameter.
+  static const int _defaultMaxDepth = 64;
+
   /// Creates a policy matching [sensitiveKeyFragments] and honoring
   /// [redactedFieldsByType].
   const ZfaPiiRedactionPolicy({
@@ -165,36 +204,82 @@ final class ZfaPiiRedactionPolicy {
   /// Keys in [redactedFields] and sensitive keys are replaced wholesale by
   /// [zfaRedactedMarker]; every other value is walked recursively (maps and
   /// lists) and scrubbed (strings) so a token cannot hide one level down or
-  /// inside a message.
+  /// inside a message. A cyclic or over-deep subtree fails closed
+  /// to [zfaRedactedMarker] instead of overflowing the stack.
   Map<String, Object?> redact(
     Map<String, Object?> payload, {
     Set<String> redactedFields = const <String>{},
-  }) => _redactMap(payload, redactedFields);
+  }) => _redactMap(payload, redactedFields, depth: 0, active: <Object>{});
 
   Map<String, Object?> _redactMap(
     Map<String, Object?> value,
-    Set<String> redactedFields,
-  ) {
+    Set<String> redactedFields, {
+    int depth = 0,
+    int maxDepth = _defaultMaxDepth,
+    Set<Object>? active,
+  }) {
+    final activeSet = active ?? <Object>{};
     final redacted = <String, Object?>{};
     for (final entry in value.entries) {
       redacted[entry.key] =
           redactedFields.contains(entry.key) || isSensitiveKey(entry.key)
           ? zfaRedactedMarker
-          : _redactValue(entry.value, redactedFields);
+          : _redactValue(
+              entry.value,
+              redactedFields,
+              depth: depth + 1,
+              maxDepth: maxDepth,
+              active: activeSet,
+            );
     }
     return redacted;
   }
 
-  Object? _redactValue(Object? value, Set<String> redactedFields) {
+  Object? _redactValue(
+    Object? value,
+    Set<String> redactedFields, {
+    int depth = 0,
+    int maxDepth = _defaultMaxDepth,
+    Set<Object>? active,
+  }) {
+    final activeSet = active ?? <Object>{};
     if (value is Map) {
-      return _redactMap(<String, Object?>{
-        for (final entry in value.entries) entry.key.toString(): entry.value,
-      }, redactedFields);
+      if (depth >= maxDepth || !activeSet.add(value)) {
+        return zfaRedactedMarker;
+      }
+      try {
+        return _redactMap(
+          <String, Object?>{
+            for (final entry in value.entries)
+              entry.key.toString(): entry.value,
+          },
+          redactedFields,
+          depth: depth + 1,
+          maxDepth: maxDepth,
+          active: activeSet,
+        );
+      } finally {
+        activeSet.remove(value);
+      }
     }
     if (value is List) {
-      return <Object?>[
-        for (final element in value) _redactValue(element, redactedFields),
-      ];
+      if (depth >= maxDepth || !activeSet.add(value)) {
+        return zfaRedactedMarker;
+      }
+      try {
+        return <Object?>[
+          for (final element in value)
+            _redactValue(
+              element,
+              redactedFields,
+              depth: depth + 1,
+              maxDepth: maxDepth,
+              active: activeSet,
+            ),
+        ];
+      } finally {
+        activeSet.remove(value);
+      }
     }
     if (value is String) return _scrubValue(value);
     return value;
@@ -203,23 +288,26 @@ final class ZfaPiiRedactionPolicy {
   /// Throws a [StateError] naming the first entry that survived redaction.
   ///
   /// [path] is the RFC 6901 pointer prefix of [payload] (e.g. `/bundle`), so a
-  /// failure names the exact field: `/bundle/records/0/data/token`. Every map
-  /// key in the path is escaped as an RFC 6901 reference token (`~` → `~0`,
-  /// `/` → `~1`). [redactedFields] names fields the caller redacted by hand
-  /// (e.g. from a type's `@ZorphyRedacted()` declaration) that
-  /// [isSensitiveKey] would not flag on their own; they are held to the same
-  /// standard as sensitive keys.
+  /// failure names the exact field: `/bundle/records/0/data/token`.
+  /// [redactedFields] names additional fields (e.g. a type's
+  /// `@ZorphyRedacted()` fields) that must hold the marker and are checked
+  /// alongside the sensitive-key fragments. Cyclic and over-deep
+  /// payloads throw [StateError] instead of overflowing the stack.
   void assertRedacted(
     Map<String, Object?> payload, {
     String path = '',
     Set<String> redactedFields = const <String>{},
   }) {
+    final active = <Object>{};
     for (final entry in payload.entries) {
       _assertValue(
         entry.value,
         '$path/${_escapePointerToken(entry.key)}',
         key: entry.key,
         redactedFields: redactedFields,
+        depth: 0,
+        maxDepth: _defaultMaxDepth,
+        active: active,
       );
     }
   }
@@ -229,7 +317,11 @@ final class ZfaPiiRedactionPolicy {
     String path, {
     String? key,
     Set<String> redactedFields = const <String>{},
+    int depth = 0,
+    int maxDepth = _defaultMaxDepth,
+    Set<Object>? active,
   }) {
+    final activeSet = active ?? <Object>{};
     if (key != null &&
         (redactedFields.contains(key) || isSensitiveKey(key)) &&
         value != zfaRedactedMarker) {
@@ -242,21 +334,49 @@ final class ZfaPiiRedactionPolicy {
       throw StateError('unredacted credential-shaped value at $path');
     }
     if (value is Map) {
-      for (final entry in value.entries) {
-        _assertValue(
-          entry.value,
-          '$path/${_escapePointerToken(entry.key.toString())}',
-          key: entry.key.toString(),
-          redactedFields: redactedFields,
+      if (depth >= maxDepth || !activeSet.add(value)) {
+        throw StateError(
+          'unredacted payload exceeds maxDepth ($maxDepth) '
+          'or contains a cycle at $path',
         );
       }
-    } else if (value is List) {
-      for (var index = 0; index < value.length; index++) {
-        _assertValue(
-          value[index],
-          '$path/$index',
-          redactedFields: redactedFields,
+      try {
+        for (final entry in value.entries) {
+          _assertValue(
+            entry.value,
+            '$path/${_escapePointerToken(entry.key.toString())}',
+            key: entry.key.toString(),
+            redactedFields: redactedFields,
+            depth: depth + 1,
+            maxDepth: maxDepth,
+            active: activeSet,
+          );
+        }
+      } finally {
+        activeSet.remove(value);
+      }
+      return;
+    }
+    if (value is List) {
+      if (depth >= maxDepth || !activeSet.add(value)) {
+        throw StateError(
+          'unredacted payload exceeds maxDepth ($maxDepth) '
+          'or contains a cycle at $path',
         );
+      }
+      try {
+        for (var index = 0; index < value.length; index++) {
+          _assertValue(
+            value[index],
+            '$path/$index',
+            redactedFields: redactedFields,
+            depth: depth + 1,
+            maxDepth: maxDepth,
+            active: activeSet,
+          );
+        }
+      } finally {
+        activeSet.remove(value);
       }
     }
   }
