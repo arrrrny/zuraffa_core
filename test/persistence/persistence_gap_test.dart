@@ -253,7 +253,14 @@ void main() {
         final stale = File('${dir.path}/products.wal.999999.0.tmp');
         await stale.writeAsString('dead');
         await stale.setLastModified(
-          DateTime.now().subtract(const Duration(hours: 2)),
+          DateTime.utc(
+            2026,
+            1,
+            15,
+            12,
+            0,
+            0,
+          ).subtract(const Duration(hours: 2)),
         );
 
         await rows.compact('products');
@@ -372,7 +379,14 @@ void main() {
         final stale = File('${dir.path}/products.wal.424242.0.tmp');
         await stale.writeAsString('dead');
         await stale.setLastModified(
-          DateTime.now().subtract(const Duration(hours: 2)),
+          DateTime.utc(
+            2026,
+            1,
+            15,
+            12,
+            0,
+            0,
+          ).subtract(const Duration(hours: 2)),
         );
 
         await Process.run('chmod', ['-w', dir.path]);

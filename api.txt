@@ -1731,6 +1731,9 @@ package:zuraffa_core/zuraffa_core.dart:
     list (static method: List<RecoverOnStartupPolicy> Function({int count = 10}))
     maybeSingle (static method: RecoverOnStartupPolicy? Function({int depth = 0, int seed = 0}))
     single (static method: RecoverOnStartupPolicy Function({int depth = 0, int seed = 0}))
+  RemovableKeyValueStore (class extends Object implements KeyValueStore, abstract, interface):
+    delete (method: Future<Result<void, AppFailure>> Function(String))
+    keys (method: Future<Result<List<String>, AppFailure>> Function())
   Result (class<T, F extends AppFailure> extends Object, sealed (immediate subtypes: Err, Ok), immutable):
     err (const constructor: Result<T, F> Function(F))
     ok (const constructor: Result<T, F> Function(T))
@@ -6057,6 +6060,7 @@ package:zuraffa_core/runtime.dart:
   RecoverOnStartupPolicy (see above)
   RecoverOnStartupPolicyCopyWith (see above)
   RecoverOnStartupPolicyMockData (see above)
+  RemovableKeyValueStore (see above)
   Result (see above)
   RetryMiddleware (see above)
   SchedulerService (see above)
