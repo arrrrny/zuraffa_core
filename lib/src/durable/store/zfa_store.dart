@@ -154,6 +154,27 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// happened without diffing the whole store.
   int get revision => _revisions.revision;
 
+  /// Number of live per-key revision signals (zuraffa_core#636 test seam).
+  ///
+  /// A deleted idle key must drop this to zero; a key with a live watcher must
+  /// not. The pruning logic itself lives in `_StoreRevisions`.
+  @visibleForTesting
+  int get keyRevisionCount => _revisions.keyRevisionCount;
+
+  /// Number of live per-index revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get indexRevisionCount => _revisions.indexRevisionCount;
+
+  /// Number of live per-tuple revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get tupleRevisionCount => _revisions.tupleRevisionCount;
+
+  /// Prunes every idle revision signal across all scopes and returns how many
+  /// were released (zuraffa_core#636 test seam). A live watcher is never
+  /// pruned; the delete path prunes the deleted key on its own.
+  @visibleForTesting
+  int pruneIdleScopes() => _revisions.pruneIdleScopes();
+
   /// Registers [listener] to run after every mutation that bumps [revision],
   /// returning a function that removes it again.
   ///
@@ -453,9 +474,27 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   }) {
     final current = descriptor.schemaVersion;
     final rawVersion = raw['schemaVersion'];
-    // A non-int `schemaVersion` is treated as v1 here; the generated fromWire
-    // still raises a field violation for it, so decode surfaces a typed
-    // AppFailure rather than passing garbage silently.
+    // A non-int non-null `schemaVersion` is corrupt, not an older version:
+    // fail closed here instead of coercing it to v1 and letting `migrateWire`
+    // rewrite the record with `current` (issue #703).
+    if (rawVersion != null && rawVersion is! int) {
+      return Result<T, AppFailure>.err(
+        AppFailure.boundaryViolation(
+          message:
+              'decode failed for ${descriptor.typeName}: /schemaVersion must '
+              'be an int, got ${rawVersion.runtimeType}',
+          violations: <FieldViolation>[
+            FieldViolation(
+              path: '/schemaVersion',
+              expected: 'an int',
+              actual: '${rawVersion.runtimeType}',
+              code: 'invalid_schema_version',
+            ),
+          ],
+        ),
+      );
+    }
+    // `rawVersion` is null (omitted, means v1) or an int here.
     final fromVersion = rawVersion is int ? rawVersion : 1;
     final migrate = descriptor.migrateWire;
     var effective = raw;

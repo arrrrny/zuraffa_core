@@ -68,6 +68,14 @@ abstract class ZfaOwned {
 /// preserved, so notification order is unchanged.
 mixin ZfaDependency {
   final Set<ZfaNode> _subscribers = <ZfaNode>{};
+
+  /// Whether any node is currently subscribed to this dependency.
+  ///
+  /// Read-only, used by the store to decide whether a revision signal still
+  /// has live subscribers before it is disposed and dropped from a revision
+  /// map (zuraffa_core#636). A signal with no subscribers is idle and safe to
+  /// dispose; a signal with subscribers must never be pruned.
+  bool get hasSubscribers => _subscribers.isNotEmpty;
 }
 
 /// A node that tracks the dependencies it reads and is scheduled when one of
