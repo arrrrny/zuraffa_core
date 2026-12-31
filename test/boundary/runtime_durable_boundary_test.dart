@@ -124,9 +124,18 @@ void main() {
         }),
       );
 
+      // #684 platform split: the umbrella exports the runtime barrel either as a
+      // plain directive or via the conditional web-target export
+      // (`io.dart` if dart.library.js_interop -> runtime.dart); both expose
+      // the runtime domain, so accept either form.
+      final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart'));
+      final umbrellaSource = File('lib/zuraffa_core.dart').readAsStringSync();
+      expect(umbrellaUris, contains('durable.dart'));
       expect(
-        _directiveUris(File('lib/zuraffa_core.dart')),
-        containsAll(<String>['runtime.dart', 'durable.dart']),
+        umbrellaUris.contains('runtime.dart') ||
+            umbrellaSource.contains("'runtime.dart'"),
+        isTrue,
+        reason: 'umbrella must expose the runtime barrel (plain or #684 conditional)',
       );
     });
 
