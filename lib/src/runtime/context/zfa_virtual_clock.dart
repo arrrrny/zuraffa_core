@@ -89,12 +89,6 @@ final class ZfaVirtualClock implements ZfaClock {
   /// Every timer whose due instant has been reached fires, in due order,
   /// before this returns. A non-positive [by] is clamped to zero movement:
   /// virtual time never runs backward, so a mis-signed advance can never
-  /// rewind a proof.
-  /// Moves simulated time forward by [by] and returns the new instant.
-  ///
-  /// Every timer whose due instant has been reached fires, in due order,
-  /// before this returns. A non-positive [by] is clamped to zero movement:
-  /// virtual time never runs backward, so a mis-signed advance can never
   /// rewind a proof. A timer callback that throws is reported to the current
   /// zone and does not strand the timers behind it or leave virtual time
   /// short of the target — [now] still ends at the requested instant.
