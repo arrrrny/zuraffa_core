@@ -7,6 +7,7 @@ import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 import '../../runtime/pipeline/zfa_middleware.dart';
 import '../../runtime/pipeline/zfa_middlewares.dart' show intentDigest;
+import '../canonical_json.dart';
 import 'cache_policy.dart';
 
 /// Decodes untrusted wire data into the intent type [I] under a [ZorphyWireMode].
@@ -33,9 +34,12 @@ typedef ZfaCacheDecoder<I> = ZorphyBoundaryResult<I> Function(
 ///   [ZorphyWireMode.tolerant] decode ignores the additive unknown key.
 ///
 /// Only successful (`Ok`) results are cached; a failed load is never stored, so
-/// a later call retries the source. The cache is keyed by [intentDigest] of the
-/// intent, the same value-based digest the dedupe layer uses, so value-equal
-/// intents share an entry while identity-distinct ones never collide.
+/// a later call retries the source. The cache key is the canonical
+/// `(principal, market, intentDigest)` triple — the same value-based intent
+/// digest the dedupe layer uses, scoped by the acting principal and market —
+/// so value-equal intents from the same principal and market share an entry
+/// while a different principal or market never does (no cross-tenant bleed
+/// through a shared middleware instance, issue #628).
 ///
 /// The layer is stateful (the cache map) but, like [DedupeMiddleware], mutates
 /// it only on the synchronous path before a future settles, so two pipelines
@@ -123,13 +127,24 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     );
   }
 
+  /// The cache key for [input] under [context]: the canonical
+  /// `(principal, market, intentDigest)` triple, so two principals or two
+  /// markets never share a cache slot or an in-flight refresh (issue #628).
+  /// Canonical JSON keeps the key unambiguous — no delimiter in a principal or
+  /// market id can forge a collision.
+  String _cacheKey(I input, ZfaContext context) => zfaCanonicalJson(<Object?>[
+    context.principal.toWire(),
+    context.market?.toWire(),
+    _digest(input),
+  ]);
+
   @override
   Future<Result<O, AppFailure>> intercept(
     I input,
     ZfaContext context,
     ZfaNext<I, O> next,
   ) async {
-    final key = _digest(input);
+    final key = _cacheKey(input, context);
     // The instant comes from the context's clock unless one was injected, so a
     // ZfaVirtualClock drives expiry instead of the wall clock.
     DateTime now() => clock?.call() ?? context.clock.now;
@@ -145,12 +160,17 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
         return result;
       case NetworkFirstPolicy(:final ttl):
         final result = await next(input, context);
-        if (result is Ok<O, AppFailure>) {
-          _remember(key, result, now());
-          return result;
+        switch (result) {
+          case Ok<O, AppFailure>():
+            _remember(key, result, now());
+            return result;
+          case Err<O, AppFailure>(:final failure):
+            // Only a retryable failure may fall back to stale data; an auth
+            // revocation, cancellation, policy denial or boundary violation
+            // must surface instead of being masked.
+            if (!failure.isRetryable) return result;
+            return _fresh(key, ttl, now()) ?? result;
         }
-        final hit = _fresh(key, ttl, now());
-        return hit ?? result;
       case StaleWhileRevalidatePolicy(:final maxAge):
         final cached = _cache[key];
         if (cached == null || !_within(cached.storedAt, maxAge, now())) {
@@ -158,13 +178,27 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
           _remember(key, result, now());
           return result;
         }
+        // An aborted context must not be served a stale value as success and
+        // must not start a refresh on a dead token (issue #688).
+        final abort = context.abortFailure;
+        if (abort != null) return Result<O, AppFailure>.err(abort);
+        // A stale hit is a use: move the entry to the young end so eviction is
+        // LRU, not FIFO by store time. The stored instant is kept, so maxAge
+        // is not refreshed by a read.
+        _cache
+          ..remove(key)
+          ..[key] = cached;
         // Serve the cached value at once, then revalidate in the background.
         // One refresh per key is in flight at a time, so N concurrent stale
-        // reads fan out one refresh, not N. A failure is routed to
-        // [onRefreshError] instead of escaping as an unhandled error, and an
-        // Err is not cached, so the stale entry survives.
+        // reads fan out one refresh, not N. The refresh runs on a context
+        // decoupled from this request's cancellation token, so a caller that
+        // dies mid-refresh cannot kill a shared revalidation; a failure is
+        // routed to [onRefreshError] instead of escaping as an unhandled
+        // error, and an Err is not cached, so the stale entry survives.
         if (_refreshing.add(key)) {
-          unawaited(_refresh(key, input, context, next, now));
+          unawaited(
+            _refresh(key, input, context.withoutCancellation(), next, now),
+          );
         }
         return Ok<O, AppFailure>(cached.value);
     }
@@ -174,6 +208,11 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   ///
   /// The whole call sits inside the `try`, so a synchronous throw from [next]
   /// is reported like an asynchronous one instead of escaping the stale serve.
+  ///
+  /// The slot is released only when this refresh still owns the current
+  /// generation: a refresh started before a [clear] must not release the slot
+  /// of the newer refresh for the same key, or the next stale read would fan
+  /// out a third refresh instead of coalescing (issue #688).
   Future<void> _refresh(
     String key,
     I input,
@@ -188,7 +227,7 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     } on Object catch (error, stack) {
       onRefreshError?.call(error, stack);
     } finally {
-      _refreshing.remove(key);
+      if (generation == _generation.value) _refreshing.remove(key);
     }
   }
 
@@ -232,9 +271,13 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   }
 
   /// Whether [storedAt] is no older than [window] at [now].
+  ///
+  /// A backward clock ([now] before [storedAt], a negative age) is not within
+  /// the window: the old `age <= window` treated a negative age as fresh and
+  /// kept serving the entry forever (issue #688).
   bool _within(DateTime storedAt, Duration window, DateTime now) {
     final age = now.difference(storedAt);
-    return age <= window;
+    return !age.isNegative && age <= window;
   }
 }
 

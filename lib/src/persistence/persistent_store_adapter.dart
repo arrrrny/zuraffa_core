@@ -309,7 +309,19 @@ abstract base class PersistentStoreDataSource<
         }
         switch (applied) {
           case Err(:final failure):
-            return Result<ZfaStoreMutation, AppFailure>.err(failure);
+            // The store folds dispose/mid-commit/callback failures into an
+            // `Err` instead of throwing (issue #671); map a non-validation
+            // failure to the adapter's `StorageFailure` and pass a validation
+            // failure through untouched.
+            if (failure is BoundaryViolationFailure) {
+              return Result<ZfaStoreMutation, AppFailure>.err(failure);
+            }
+            return Result<ZfaStoreMutation, AppFailure>.err(
+              AppFailure.storage(
+                message: 'batch failed: ${failure.message}',
+                code: 'store.batch.failed',
+              ),
+            );
           case Ok(:final value):
             try {
               await _flush(value);

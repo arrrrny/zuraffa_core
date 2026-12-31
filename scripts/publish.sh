@@ -194,11 +194,20 @@ run safe_sed "s/^version: .*/version: $VERSION/" pubspec.yaml
 
 # The changelog entry belongs to the release, but a generic "### Change" line is
 # worthless: write the real entry first and this only fills a missing heading.
+# The version is regex-escaped before it reaches grep -E (the dots in
+# `8.0.0-dev.4` would otherwise match any character) and the pattern uses a POSIX
+# class instead of GNU-only \b, so it is portable to BSD grep. The entry is
+# written with printf/argv — never interpolated into a bash -c string — so a
+# description containing quotes or $ expands nothing.
 echo -e "📝 Ensuring the $VERSION changelog entry..."
-if grep -q "^## \[\{0,1\}${VERSION}\b" CHANGELOG.md; then
+VERSION_PATTERN="$(printf '%s' "$VERSION" | sed 's/[.[\*^$()+?{}|]/\\&/g')"
+if grep -Eq "^## \[?${VERSION_PATTERN}\]?([[:space:]]|$)" CHANGELOG.md; then
     echo "  ✓ CHANGELOG.md already has a $VERSION section"
+elif $DRY_RUN; then
+    echo "  [dry-run] prepend the $VERSION changelog entry"
 else
-    run bash -c "printf '## %s\n\n### Change\n- %s\n\n' '$VERSION' '$DESCRIPTION' | cat - CHANGELOG.md > CHANGELOG.md.tmp && mv CHANGELOG.md.tmp CHANGELOG.md"
+    { printf '## %s\n\n### Change\n- %s\n\n' "$VERSION" "$DESCRIPTION"; cat CHANGELOG.md; } \
+        > CHANGELOG.md.tmp && mv CHANGELOG.md.tmp CHANGELOG.md
 fi
 
 # ── 2. Release gates ────────────────────────────────────────────────────────
@@ -264,14 +273,15 @@ for layer in "${SIBLING_LAYERS[@]}"; do
     fi
 done
 
-# ── 4. Commit the release ───────────────────────────────────────────────────
+# ── 4. Release gates (before the commit: a failed gate must not ship a commit) ──
+pre_publish_gate
+
+# ── 5. Commit the release ───────────────────────────────────────────────────
 echo -e "🔨 Committing the release..."
 run git add .
 run git commit -m "chore: release $VERSION" || echo "  ⚠️ No changes to commit"
 
-pre_publish_gate
-
-# ── 5. Publish ──────────────────────────────────────────────────────────────
+# ── 6. Publish ──────────────────────────────────────────────────────────────
 echo -e "📦 Publishing $PACKAGE_NAME $VERSION to pub.dev..."
 if $DRY_RUN; then
     run dart pub publish --force
@@ -286,7 +296,7 @@ else
     fi
 fi
 
-# ── 6. Tag, push, GitHub release ────────────────────────────────────────────
+# ── 7. Tag, push, GitHub release ────────────────────────────────────────────
 echo -e "🏷️ Creating and pushing git tag $RELEASE_TAG..."
 run git tag -a "$RELEASE_TAG" -m "Release $PACKAGE_NAME $VERSION" || echo "  ⚠️ Tag $RELEASE_TAG already exists"
 

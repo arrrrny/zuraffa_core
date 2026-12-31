@@ -94,5 +94,49 @@ void main() {
         expect(result.errorOrNull, same(failure));
       },
     );
+
+    test('a callback throwing ctx.throwIfCancelled() answers the exact abort '
+        'failure, not UnexpectedFailure', () async {
+      final cancellation = CancellationToken();
+      final context = ZfaContext.root(cancellation: cancellation);
+
+      final result = await pool.run<int, int>(1, (input) {
+        cancellation.cancel('stop');
+        context.throwIfCancelled(); // throws ZfaContextAbortedException
+        return input + 1;
+      }, context: context);
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(result.errorOrNull!.message, 'stop');
+      expect(
+        result.errorOrNull,
+        isNot(isA<UnexpectedFailure>()),
+        reason:
+            'an abort must not be misclassified as a non-retryable '
+            'UnexpectedFailure (issue #660)',
+      );
+    });
+
+    test(
+      'a context aborted after the work completed answers Err(abort), not Ok',
+      () async {
+        final cancellation = CancellationToken();
+        final context = ZfaContext.root(cancellation: cancellation);
+
+        final result = await pool.run<int, int>(1, (input) {
+          cancellation.cancel('stop'); // aborted DURING work
+          return input + 1; // the work itself completes normally
+        }, context: context);
+
+        expect(
+          result.isErr,
+          isTrue,
+          reason: 'a post-work abort must answer Err(abort), not Ok',
+        );
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(result.errorOrNull!.message, 'stop');
+      },
+    );
   });
 }

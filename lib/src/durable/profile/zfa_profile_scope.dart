@@ -51,6 +51,25 @@ final class ZfaProfileScope {
         'must be an opaque name, not a relative path element',
       );
     }
+    // A segment is an opaque name, never a path element a host might map onto
+    // a filesystem or a URL: refuse the separator escape `\`, the drive/URL
+    // colon `:`, NUL, every ASCII control character (< 0x20 or 0x7f) and a
+    // whitespace-only name, so no scope id can be read differently by one
+    // parser than another (issue #675).
+    // 0x5C `\`, 0x3A `:`, 0x00-0x1F and 0x7F: the separator escape, the
+    // drive/URL colon, the control characters (NUL included) and DEL.
+    for (final code in segment.codeUnits) {
+      if (code == 0x5C || code == 0x3A || code < 0x20 || code == 0x7F) {
+        throw ArgumentError.value(
+          segment,
+          name,
+          'must not contain a backslash, colon, NUL or control character',
+        );
+      }
+    }
+    if (segment.trim().isEmpty) {
+      throw ArgumentError.value(segment, name, 'must not be whitespace-only');
+    }
   }
 
   /// The scope's path, `''` for [root].
