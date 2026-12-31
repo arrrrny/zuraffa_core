@@ -591,6 +591,38 @@ void main() {
       expect(store.readAll<Product>(throwingDescriptor), before);
       expect(store.revision, revision);
     });
+
+    test('batchResult answers Err(AppFailure) and rolls back when the commit '
+        'throws mid-apply', () {
+      final store = indexedStore();
+      final before = store.revision;
+
+      final result = store.batchResult((batch) {
+        batch.upsert<Product>(throwingDescriptor, product('p1'));
+        batch.upsert<Product>(
+          throwingDescriptor,
+          const Product(id: 'p2', name: 'boom', price: 1),
+        );
+      });
+
+      expect(result.isErr, isTrue);
+      expect(
+        result.errorOrNull,
+        isA<AppFailure>(),
+        reason: 'a mid-apply throw is folded, not rethrown raw',
+      );
+      expect(
+        result.errorOrNull,
+        isNot(isA<BoundaryViolationFailure>()),
+        reason: 'the failure is an unexpected error, not a validation one',
+      );
+      expect(
+        store.readAll<Product>(throwingDescriptor),
+        isEmpty,
+        reason: 'the aborted batch rolled back',
+      );
+      expect(store.revision, before);
+    });
   });
 
   group('principal-key immutability on patch', () {
@@ -688,6 +720,37 @@ void main() {
         expect(() => batch.commit(), returnsNormally);
       },
     );
+
+    test('batchResult on a disposed store answers Err(AppFailure), not a '
+        'raw StateError', () {
+      final store = newStore();
+      store.dispose();
+
+      final result = store.batchResult((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      });
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+    });
+
+    test('batchResult answers Err(AppFailure) when the store is disposed '
+        'before the commit', () {
+      final store = newStore();
+
+      final result = store.batchResult((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        store.dispose();
+      });
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+      expect(
+        store.readAll<Product>(ProductDescriptor.instance),
+        isEmpty,
+        reason: 'the refused commit wrote nothing',
+      );
+    });
   });
 
   group('batch telemetry', () {
@@ -733,6 +796,104 @@ void main() {
         sink.records,
         isEmpty,
         reason: 'an empty batch emits no telemetry',
+      );
+    });
+  });
+
+  group('batchResult index rebuild across staging and commit', () {
+    test('an index rebuild between staging and commit keeps the live indexes '
+        'consistent', () {
+      final nameIdx = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+      );
+      final priceIdx = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.price.asObject],
+      );
+      // `wide` carries a FRESH name index so the rebuild is observable through
+      // the price dimension; sharing the narrow name index hides it.
+      final freshNameIdx = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+      );
+      final narrow = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIdx,
+      ]);
+      final wide = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        freshNameIdx,
+        priceIdx,
+      ]);
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[narrow]),
+      );
+
+      // A row committed before the batch, so the bucket has live handles.
+      store.upsert<Product>(narrow, product('old', price: 1.0));
+
+      final result = store.batchResult((batch) {
+        // Staged while the bucket still holds the pre-batch narrow handles.
+        batch.upsert<Product>(narrow, product('new', price: 2.0));
+        // Interleave a rebuild: a write through the wider descriptor replaces
+        // the bucket's handles and repopulates them from the stored rows.
+        store.upsert<Product>(wide, product('mid', price: 3.0));
+      });
+
+      expect(result.isOk, isTrue);
+      // The interleaved write survives the rebuild...
+      expect(
+        store.query<Product>(wide).where(ProductFields.price.equals(3.0)).all(),
+        hasLength(1),
+        reason: 'the interleaved write must survive the rebuild',
+      );
+      // ...and the batch's own row lands in the live (wide) index, not in
+      // handles orphaned by the rebuild.
+      expect(
+        store.query<Product>(wide).where(ProductFields.price.equals(2.0)).all(),
+        hasLength(1),
+        reason:
+            'the commit must resolve the handles after the rebuild, so the '
+            'batch row lands in the live index',
+      );
+    });
+
+    test('the same writes without a batch keep the index consistent '
+        '(negative control)', () {
+      final nameIdx = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+      );
+      final priceIdx = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.price.asObject],
+      );
+      final freshNameIdx = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+      );
+      final narrow = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIdx,
+      ]);
+      final wide = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        freshNameIdx,
+        priceIdx,
+      ]);
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[narrow]),
+      );
+
+      store.upsert<Product>(narrow, product('old', price: 1.0));
+      store.upsert<Product>(wide, product('mid', price: 3.0));
+      store.upsert<Product>(wide, product('new', price: 2.0));
+
+      expect(
+        store.query<Product>(wide).where(ProductFields.price.equals(1.0)).all(),
+        hasLength(1),
+        reason: 'old',
+      );
+      expect(
+        store.query<Product>(wide).where(ProductFields.price.equals(3.0)).all(),
+        hasLength(1),
+        reason: 'mid',
+      );
+      expect(
+        store.query<Product>(wide).where(ProductFields.price.equals(2.0)).all(),
+        hasLength(1),
+        reason: 'new',
       );
     });
   });
