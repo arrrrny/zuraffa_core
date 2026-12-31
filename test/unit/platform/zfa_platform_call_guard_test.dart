@@ -386,7 +386,6 @@ void main() {
   });
 }
 
-
 /// A clock whose deadline timer setup throws, so the guard's in-flight catch
 /// path is exercised.
 final class _ThrowingTimerClock implements ZfaClock {
