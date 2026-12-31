@@ -145,6 +145,129 @@ void main() {
       },
     );
 
+    test('5000 timers fire in exact ascending (due, sequence) order', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      final order = <int>[];
+      const count = 5000;
+      // 100 due buckets of 50 timers, created in scrambled order: due gaps
+      // must dominate the order and ties must resolve by creation sequence.
+      // Dues are strictly positive (+1) so every timer takes the heap path —
+      // a zero-duration timer is a microtask, not an advance-fired timer.
+      for (var i = 0; i < count; i++) {
+        clock.createTimer(
+          Duration(milliseconds: (i % 100) + 1),
+          () => order.add(i),
+        );
+      }
+
+      clock.advance(const Duration(milliseconds: 101));
+
+      final expected = List<int>.generate(count, (i) => i)
+        ..sort((a, b) {
+          final da = a % 100;
+          final db = b % 100;
+          return da != db ? da.compareTo(db) : a.compareTo(b);
+        });
+      expect(
+        order,
+        expected,
+        reason: 'firing order must be (due, creation sequence) ascending',
+      );
+    });
+
+    test(
+      'a 30000-timer burst fires well inside the heap budget (O(T log T))',
+      () {
+        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+        const count = 30000;
+        var fired = 0;
+        for (var i = 0; i < count; i++) {
+          clock.createTimer(
+            Duration(milliseconds: (i % 10000) + 1),
+            () => fired++,
+          );
+        }
+
+        final stopwatch = Stopwatch()..start();
+        clock.advance(const Duration(milliseconds: 10002));
+        stopwatch.stop();
+
+        expect(fired, count, reason: 'every timer in the burst fires once');
+        expect(
+          stopwatch.elapsedMilliseconds,
+          lessThan(2000),
+          reason:
+              'a linear per-fire scan would need O(T^2) work: '
+              'T=$count measured ~8s on the unfixed code, the heap must not',
+        );
+      },
+      timeout: Timeout(Duration(seconds: 30)),
+    );
+
+    test(
+      'a cancelled timer is skipped lazily when it surfaces in the heap',
+      () {
+        final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+        final order = <String>[];
+        clock.createTimer(
+          const Duration(milliseconds: 5),
+          () => order.add('early'),
+        );
+        final middle = clock.createTimer(
+          const Duration(milliseconds: 10),
+          () => order.add('middle'),
+        );
+        clock.createTimer(
+          const Duration(milliseconds: 15),
+          () => order.add('late'),
+        );
+
+        middle.cancel();
+        clock.advance(const Duration(milliseconds: 20));
+
+        expect(order, <String>[
+          'early',
+          'late',
+        ], reason: 'the cancelled timer must never fire, in any heap position');
+      },
+    );
+
+    test('cancelling a pending timer from a callback stops it', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      var victimFired = false;
+      final victim = clock.createTimer(
+        const Duration(milliseconds: 10),
+        () => victimFired = true,
+      );
+      clock.createTimer(const Duration(milliseconds: 5), () => victim.cancel());
+
+      clock.advance(const Duration(milliseconds: 20));
+
+      expect(victimFired, isFalse);
+    });
+
+    test('a callback that advances the clock fires newly due timers before returning', () {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026));
+      final order = <String>[];
+      clock.createTimer(const Duration(milliseconds: 10), () {
+        order.add('outer');
+        clock.advance(const Duration(milliseconds: 20));
+      });
+      clock.createTimer(
+        const Duration(milliseconds: 20),
+        () => order.add('inner'),
+      );
+
+      clock.advance(const Duration(milliseconds: 10));
+
+      expect(order, <String>['outer', 'inner']);
+      expect(
+        clock.now,
+        DateTime.utc(2026, 1, 1, 0, 0, 0, 30),
+        reason: 'a nested advance must not be rewound to the outer target',
+      );
+    });
+
     test(
       'a throwing timer callback does not strand later timers or the clock',
       () {
