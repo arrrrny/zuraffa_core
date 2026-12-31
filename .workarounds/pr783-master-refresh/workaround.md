@@ -47,4 +47,4 @@ markers: []
 - [x] `test/di test/release/mutation_weights_inventory_test.dart test/release/mutation_scope_inventory_test.dart -j 2` passes.
 - [x] The mutation-weight table contains the `zuraffa_bootstrap/facade.dart` row and no stale split rows.
 - [x] No temporary diagnostic prints remain.
-- [ ] Issue #575 is closed after verification.
+- [x] Issue #575 is closed after verification.
