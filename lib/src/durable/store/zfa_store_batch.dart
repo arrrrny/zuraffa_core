@@ -453,9 +453,20 @@ final class ZfaStoreBatch {
       // A commit is final: once the callback committed, discarding is a no-op
       // and the writes it applied cannot be rolled back here.
       batch._discard();
-      return Result<ZfaStoreMutation, AppFailure>.err(
-        error is AppFailure ? error : AppFailure.from(error, stackTrace),
-      );
+      AppFailure failure;
+      try {
+        failure = error is AppFailure
+            ? error
+            : AppFailure.from(error, stackTrace);
+      } on Object catch (_) {
+        // The error's string form threw: a raw throw that cannot be printed
+        // still yields a typed failure, never a throw out of the fold.
+        failure = AppFailure.storage(
+          message: 'batch failed: ${error.runtimeType}',
+          code: 'store.batch.failed',
+        );
+      }
+      return Result<ZfaStoreMutation, AppFailure>.err(failure);
     }
   }
 
