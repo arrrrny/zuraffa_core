@@ -30,6 +30,27 @@ final class _StoreWatches {
     return _store._indexes.rawRead<T>(descriptor, key);
   }
 
+  /// Reads the entity stored under [key], subscribing the reading node to that
+  /// key's revision only, as a [Result].
+  ///
+  /// The non-throwing twin of [readScoped]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` before subscribing anything,
+  /// so the reading node is never left half-subscribed. A good key behaves
+  /// exactly as [readScoped].
+  Result<T?, AppFailure> readScopedResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    return _store._indexes.storedKeyFor(descriptor, key).flatMap<T?>((
+      storedKey,
+    ) {
+      _store._revisions
+          .keyRevisionFor(_bucketKeyFor(descriptor), storedKey)
+          .value;
+      return _store._indexes.rawReadResult<T>(descriptor, key);
+    });
+  }
+
   /// Reads every entity of [descriptor]'s type, subscribing the reading node to
   /// that type's revision only.
   ///
@@ -64,7 +85,33 @@ final class _StoreWatches {
     final effect = ZfaEffect(owner, () {
       signal.value = readScoped<T>(descriptor, key);
     });
-    return ZfaWatch<T?>._(signal, effect);
+    return ZfaWatch<T?>(signal, effect);
+  }
+
+  /// A cancellable watch over the single entity stored under [key], answered as
+  /// a [Result] before any subscription is made.
+  ///
+  /// The non-throwing twin of [watchDocument]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` and mints no watch and no
+  /// effect, so nothing can emit from a refused scope. A good key behaves
+  /// exactly as [watchDocument].
+  Result<ZfaWatch<T?>, AppFailure> watchDocumentResult<
+    T extends ZorphyEntityBase<Object?>
+  >(ZorphyEntityDescriptor<T> descriptor, Object key) {
+    return _store._indexes.storedKeyFor(descriptor, key).flatMap<ZfaWatch<T?>>((
+      _,
+    ) {
+      _store._ensureOpen();
+      final owner = _store._revisions.owner;
+      final signal = ZfaSignal<T?>(
+        owner,
+        _store._indexes.rawRead<T>(descriptor, key),
+      );
+      final effect = ZfaEffect(owner, () {
+        signal.value = readScoped<T>(descriptor, key);
+      });
+      return Ok(ZfaWatch<T?>(signal, effect));
+    });
   }
 
   /// A cancellable watch over every entity of [descriptor]'s type, recomputed
@@ -81,7 +128,7 @@ final class _StoreWatches {
     final effect = ZfaEffect(owner, () {
       signal.value = readAllScoped<T>(descriptor);
     });
-    return ZfaWatch<List<T>>._(signal, effect);
+    return ZfaWatch<List<T>>(signal, effect);
   }
 
   /// A cancellable watch over [query]'s result, recomputed only when a change
@@ -101,7 +148,7 @@ final class _StoreWatches {
     final effect = ZfaEffect(owner, () {
       signal.value = query.watched();
     });
-    return ZfaWatch<List<T>>._(signal, effect);
+    return ZfaWatch<List<T>>(signal, effect);
   }
 
   /// A cancellable watch over a value derived from this store.
@@ -119,7 +166,7 @@ final class _StoreWatches {
     final effect = ZfaEffect(owner, () {
       signal.value = tracked();
     });
-    return ZfaWatch<R>._(signal, effect);
+    return ZfaWatch<R>(signal, effect);
   }
 
   /// Subscribes the current reactive node to [descriptor]'s type revision.
@@ -194,35 +241,4 @@ final class _StoreWatches {
   List<T> watchPlan<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) => watchCandidates<T>(plan).toList(growable: true);
-}
-
-/// A cancellable push-style view over one scope of a [ZfaStore] (ZFC-008).
-///
-/// [value] is the scope's current reading, republished whenever that scope
-/// changes — a key for [ZfaStore.watchDocument], a `typeName` for
-/// [ZfaStore.watchAll] / [ZfaStore.watchQuery]. Unlike a raw [ZfaSignal] the
-/// watch can be released: [dispose] detaches the effect behind it, so a caller
-/// that mints watches per resource (one per list row) keeps the store's reactive
-/// graph from growing one live effect per resource for the owner's lifetime.
-///
-/// A released watch holds its last value and never changes again; a store
-/// [ZfaStore.dispose] publishes the emptied store to every live watch, so a
-/// watch that outlives its store sees `null` / an empty list rather than the
-/// entities the store dropped.
-final class ZfaWatch<T> {
-  ZfaWatch._(this._signal, this._effect);
-
-  final ZfaSignal<T> _signal;
-  final ZfaEffect _effect;
-
-  /// The scope's current value. Reading it inside a [ZfaComputed] /
-  /// [ZfaEffect] subscribes that node to this watch's signal.
-  T get value => _signal.value;
-
-  /// Whether [dispose] has released this watch.
-  bool get isDisposed => _effect.isDisposed;
-
-  /// Releases the watch: no later mutation of its scope re-runs it, and the last
-  /// value it published is held unchanged. Idempotent.
-  void dispose() => _effect.dispose();
 }
