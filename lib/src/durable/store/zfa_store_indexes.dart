@@ -272,6 +272,41 @@ final class _StoreIndexes {
     return bucket[_storedKeyFor(descriptor, key)] as T?;
   }
 
+  /// The stored key [key] resolves to under [descriptor], as a [Result].
+  ///
+  /// The non-throwing form of [rawRead]'s row-address preflight: a key the
+  /// descriptor cannot encode to a principal key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` instead of throwing, so a
+  /// consumer built on the `Result` convention never sees the raw exception.
+  /// Same digest and same failure shape as [_storedKeyFor].
+  Result<String, AppFailure> storedKeyFor(
+    ZorphyEntityDescriptor descriptor,
+    Object key,
+  ) {
+    try {
+      return Ok(_storedKeyFor(descriptor, key));
+    } on AppFailure catch (failure) {
+      return Err(failure);
+    }
+  }
+
+  /// The non-throwing form of [rawRead].
+  ///
+  /// Validates [key] through [storedKeyFor] first, so an unaddressable key
+  /// answers `Err(AppFailure(code: 'key.unsupported'))` instead of throwing;
+  /// a good key behaves exactly as [rawRead] — the row, or `null` when the
+  /// bucket holds none.
+  Result<T?, AppFailure> rawReadResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    return storedKeyFor(descriptor, key).flatMap<T?>((storedKey) {
+      final bucket = data[_bucketKeyFor(descriptor)];
+      if (bucket == null) return Ok<T?, AppFailure>(null);
+      return Ok(bucket[storedKey] as T?);
+    });
+  }
+
   /// Reads every entity of [descriptor]'s type without subscribing.
   List<T> rawReadAll<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,

@@ -265,6 +265,10 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Inside a [ZfaComputed] / [ZfaEffect] the read subscribes the node to the
   /// store-wide revision, so the node recomputes on the next mutation — of any
   /// type. Use [readScoped] to subscribe to this key alone.
+  ///
+  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
+  /// cannot address; use [readResult] to receive that failure as an `Err`
+  /// instead.
   T? read<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
@@ -273,15 +277,48 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     return _indexes.rawRead<T>(descriptor, key);
   }
 
+  /// Reads the entity stored under [key] for [descriptor]'s type as a
+  /// [Result], without throwing.
+  ///
+  /// The non-throwing twin of [read]: it takes the same store-wide revision
+  /// subscription, and an unaddressable key — one the descriptor cannot encode
+  /// to a principal key, such as a non-finite double or, on a composite
+  /// descriptor, a non-map — answers `Err(AppFailure(code:
+  /// 'key.unsupported'))` instead of throwing. A missing row answers
+  /// `Ok(null)`, exactly as [read] answers `null`.
+  Result<T?, AppFailure> readResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    _revisions.revision;
+    return _indexes.rawReadResult<T>(descriptor, key);
+  }
+
   /// Reads the entity stored under [key], subscribing the reading node to that
   /// key's revision only.
   ///
   /// This is the opt-in narrow read: a node that reads through it recomputes
   /// when *this* key changes and never for a sibling key or another type.
+  ///
+  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
+  /// cannot address; use [readScopedResult] to receive that failure as an
+  /// `Err` instead.
   T? readScoped<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) => _watches.readScoped<T>(descriptor, key);
+
+  /// Reads the entity stored under [key], subscribing the reading node to that
+  /// key's revision only, as a [Result].
+  ///
+  /// The non-throwing twin of [readScoped]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` before subscribing anything,
+  /// so the reading node is never left half-subscribed. A good key behaves
+  /// exactly as [readScoped].
+  Result<T?, AppFailure> readScopedResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) => _watches.readScopedResult<T>(descriptor, key);
 
   /// Reads every entity of [descriptor]'s type as a growable list.
   ///
@@ -312,10 +349,27 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// releases the effect behind it, so a screen that mints one watch per row can
   /// let each go when its row does instead of accumulating one live subscription
   /// per row for the owner's lifetime.
+  ///
+  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
+  /// cannot address; use [watchDocumentResult] to receive that failure as an
+  /// `Err` instead.
   ZfaWatch<T?> watchDocument<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) => _watches.watchDocument<T>(descriptor, key);
+
+  /// A cancellable watch over the single entity stored under [key], answered as
+  /// a [Result] before any subscription is made.
+  ///
+  /// The non-throwing twin of [watchDocument]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` and mints no watch and no
+  /// effect, so nothing can emit from a refused scope. A good key behaves
+  /// exactly as [watchDocument].
+  Result<ZfaWatch<T?>, AppFailure>
+  watchDocumentResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) => _watches.watchDocumentResult<T>(descriptor, key);
 
   /// A cancellable watch over every entity of [descriptor]'s type, recomputed
   /// only when that type changes.
