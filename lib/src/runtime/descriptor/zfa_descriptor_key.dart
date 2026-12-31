@@ -39,15 +39,26 @@ extension ZfaDescriptorPrincipalKey<T extends ZorphyEntityBase<Object?>>
   /// descriptor declares one key field, the components map when it declares
   /// several.
   ///
-  /// Throws a typed [AppFailure] (code `key.absent`) rather than returning
-  /// `null` for an entity whose identity is missing — a row with no key must
-  /// fail at the boundary, never address the empty bucket.
+  /// Throws a typed [AppFailure] (code `key.absent`) rather than returning a
+  /// key for an entity whose identity is missing — a null scalar, a null
+  /// composite component, or an empty composite — so a row with no complete key
+  /// must fail at the boundary, never address a partial or empty bucket.
   Object zfaPrincipalKeyOf(T entity) {
     final Map<String, Object?> encoded = encodeKey(entity);
+    if (encoded.isEmpty) {
+      throw _absentCompositePrincipalKey(typeName);
+    }
     if (encoded.length == 1) {
       final Object? value = encoded.values.single;
       if (value != null) return value;
       throw _absentPrincipalKey(typeName, encoded.keys.single);
+    }
+    // A composite identity with a null component is refused like the scalar
+    // case: the missing component must not be addressable as a partial key.
+    for (final MapEntry<String, Object?> entry in encoded.entries) {
+      if (entry.value == null) {
+        throw _absentPrincipalKey(typeName, entry.key);
+      }
     }
     return Map<String, Object?>.unmodifiable(encoded);
   }
@@ -62,6 +73,22 @@ AppFailure _absentPrincipalKey(String typeName, String field) =>
           path: '/$field',
           expected: 'a non-null principal key component',
           actual: 'null',
+          code: 'key.absent',
+        ),
+      ],
+      code: 'key.absent',
+    );
+
+/// The typed failure for a composite identity that has no components at all.
+AppFailure _absentCompositePrincipalKey(String typeName) =>
+    AppFailure.boundaryViolation(
+      message:
+          '$typeName has no principal key: the composite identity is empty',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/',
+          expected: 'a non-empty composite principal key',
+          actual: '{}',
           code: 'key.absent',
         ),
       ],
