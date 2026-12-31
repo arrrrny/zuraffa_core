@@ -220,5 +220,128 @@ void main() {
       expect(bad.valueOrNull, isNull);
       expect(bad.errorOrNull!.code, 'schema_migration_failed');
     });
+
+    test(
+      'a step mutating nested maps/lists leaves the caller record untouched',
+      () {
+        final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+          _step(1, 2, (record) {
+            final meta = record['meta']! as Map<String, Object?>;
+            // A migration copy rebuilds nested containers; the step mutates
+            // that copy, never the caller's original nested structures.
+            (meta['tags']! as List<Object?>).add('v2');
+            meta['flag'] = true;
+            return record;
+          }),
+        ]);
+        final input = <String, Object?>{
+          'id': 'x',
+          'meta': <String, Object?>{
+            'tags': <String>['v1'],
+            'flag': false,
+          },
+        };
+        final result = plan.migrate(input, fromVersion: 1);
+        expect(result.isOk, isTrue);
+        final migratedMeta =
+            result.valueOrNull!['meta']! as Map<String, Object?>;
+        expect(migratedMeta['tags'], contains('v2'));
+        expect(migratedMeta['flag'], isTrue);
+        // The caller's original nested structures are untouched.
+        expect(input['meta'], <String, Object?>{
+          'tags': <String>['v1'],
+          'flag': false,
+        });
+      },
+    );
+
+    test('a step mutating a nested list then throwing leaves the caller record untouched', () {
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 2, (record) {
+          final meta = record['meta']! as Map<String, Object?>;
+          (meta['tags']! as List<Object?>).add('v2');
+          return record;
+        }),
+        _step(2, 3, (record) => throw StateError('boom')),
+      ]);
+      final input = <String, Object?>{
+        'id': 'x',
+        'meta': <String, Object?>{
+          'tags': <String>['v1'],
+          'flag': false,
+        },
+      };
+      final result = plan.migrate(input, fromVersion: 1);
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull!.code, 'schema_migration_failed');
+      expect(input['meta'], <String, Object?>{
+        'tags': <String>['v1'],
+        'flag': false,
+      });
+    });
+
+    test('flat records and an empty plan behave exactly as before', () {
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 2, (record) => <String, Object?>{...record, 'b': 2}),
+      ]);
+      final flat = <String, Object?>{'a': 1};
+      expect(plan.migrate(flat, fromVersion: 1).valueOrNull, <String, Object?>{
+        'a': 1,
+        'b': 2,
+        'schemaVersion': 2,
+      });
+      expect(flat, <String, Object?>{'a': 1});
+
+      final empty = ZfaSchemaMigrationPlan(const <ZfaSchemaMigration>[]);
+      expect(
+        empty.migrate(<String, Object?>{'a': 1}, fromVersion: 0).valueOrNull,
+        <String, Object?>{'a': 1, 'schemaVersion': 0},
+      );
+    });
+
+    test('a nested non-String-keyed map is deep-copied too', () {
+      final inner = <int, String>{1: 'one'};
+      final input = <String, Object?>{'id': 'x', 'lookup': inner};
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 2, (record) {
+          (record['lookup']! as Map<Object?, Object?>)[2] = 'two';
+          return record;
+        }),
+      ]);
+      final result = plan.migrate(input, fromVersion: 1);
+      expect(result.isOk, isTrue);
+      expect(
+        (result.valueOrNull!['lookup']! as Map<Object?, Object?>)[2],
+        'two',
+      );
+      expect(inner, <int, String>{1: 'one'});
+    });
+
+    test(
+      'a step returning a cyclic structure fails typed instead of overflowing',
+      () {
+        final cyclic = <String, Object?>{'self': null};
+        cyclic['self'] = cyclic;
+        final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+          _step(1, 2, (record) => cyclic),
+        ]);
+        final result = plan.migrate(<String, Object?>{'a': 1}, fromVersion: 1);
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull!.code, 'schema_migration_failed');
+      },
+    );
+
+    test('a structure nested deeper than the guard fails typed instead of overflowing', () {
+      Object? nested = <Object?>['leaf'];
+      for (var i = 0; i < 70; i++) {
+        nested = <Object?>[nested];
+      }
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 2, (record) => <String, Object?>{...record, 'deep': nested}),
+      ]);
+      final result = plan.migrate(<String, Object?>{'a': 1}, fromVersion: 1);
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull!.code, 'schema_migration_failed');
+    });
   });
 }

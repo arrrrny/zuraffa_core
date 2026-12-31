@@ -1155,14 +1155,14 @@ final class NetworkFailure extends AppFailure
 abstract interface class NetworkFailureCopyWith {
   NetworkFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
-    int? statusCode,
-    Duration? retryAfter,
-    Uri? requestUri,
-    NetworkFailureReason? reason,
-    String? vendorCode,
+    Object? code = _sentinel,
+    Object? statusCode = _sentinel,
+    Object? retryAfter = _sentinel,
+    Object? requestUri = _sentinel,
+    Object? reason = _sentinel,
+    Object? vendorCode = _sentinel,
   });
 }
 
@@ -1506,11 +1506,11 @@ final class RateLimitFailure extends AppFailure
 abstract interface class RateLimitFailureCopyWith {
   RateLimitFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
-    Duration? retryAfter,
-    String? scope,
+    Object? code = _sentinel,
+    Object? retryAfter = _sentinel,
+    Object? scope = _sentinel,
   });
 }
 
@@ -1791,9 +1791,9 @@ final class TimeoutFailure extends AppFailure
 abstract interface class TimeoutFailureCopyWith {
   TimeoutFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -2114,9 +2114,9 @@ final class BoundaryViolationFailure extends AppFailure
 abstract interface class BoundaryViolationFailureCopyWith {
   BoundaryViolationFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
     List<FieldViolation>? violations,
   });
 }
@@ -2395,9 +2395,9 @@ final class CancelledFailure extends AppFailure
 abstract interface class CancelledFailureCopyWith {
   CancelledFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -2754,9 +2754,9 @@ final class CompositeAbortFailure extends AppFailure
 abstract interface class CompositeAbortFailureCopyWith {
   CompositeAbortFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
     List<AppFailure>? failures,
     int? attemptedCompensations,
   });
@@ -3040,9 +3040,9 @@ final class ConflictFailure extends AppFailure
 abstract interface class ConflictFailureCopyWith {
   ConflictFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -3315,9 +3315,9 @@ final class NotFoundFailure extends AppFailure
 abstract interface class NotFoundFailureCopyWith {
   NotFoundFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -3591,9 +3591,9 @@ final class PolicyDeniedFailure extends AppFailure
 abstract interface class PolicyDeniedFailureCopyWith {
   PolicyDeniedFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -3932,11 +3932,11 @@ final class UnauthenticatedFailure extends AppFailure
 abstract interface class UnauthenticatedFailureCopyWith {
   UnauthenticatedFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
-    String? provider,
-    String? renewalHint,
+    Object? code = _sentinel,
+    Object? provider = _sentinel,
+    Object? renewalHint = _sentinel,
   });
 }
 
@@ -4218,9 +4218,9 @@ final class StorageFailure extends AppFailure
 abstract interface class StorageFailureCopyWith {
   StorageFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -4493,9 +4493,9 @@ final class UnexpectedFailure extends AppFailure
 abstract interface class UnexpectedFailureCopyWith {
   UnexpectedFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -4772,9 +4772,9 @@ final class SyncCursorRejectedFailure extends AppFailure
 abstract interface class SyncCursorRejectedFailureCopyWith {
   SyncCursorRejectedFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
+    Object? code = _sentinel,
   });
 }
 
@@ -5137,11 +5137,11 @@ final class InterruptedFailure extends AppFailure
 abstract interface class InterruptedFailureCopyWith {
   InterruptedFailure call({
     String? message,
-    String? traceId,
+    Object? traceId = _sentinel,
     bool? isRetryable,
-    String? code,
-    String? requestId,
-    Map<String, Object?>? partialOutput,
+    Object? code = _sentinel,
+    Object? requestId = _sentinel,
+    Object? partialOutput = _sentinel,
   });
 }
 
