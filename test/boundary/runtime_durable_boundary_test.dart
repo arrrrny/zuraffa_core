@@ -124,10 +124,21 @@ void main() {
         }),
       );
 
-      expect(
-        _directiveUris(File('lib/zuraffa_core.dart')),
-        containsAll(<String>['runtime.dart', 'durable.dart']),
-      );
+      // #684 made the umbrella a conditional entrypoint: on VM it exports io.dart
+      // (which re-exports runtime.dart, durable.dart and the platform-bound
+      // persistence/DI tier) and on web runtime.dart. Accept the direct pre-#684
+      // form and the #684 conditional form; the disjointness and non-leakage
+      // assertions above still pin the real invariants.
+      final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart')).toSet();
+      final umbrellaExposesRuntimeAndDurable = umbrellaUris.containsAll(<String>[
+            'runtime.dart',
+            'durable.dart',
+          ]) ||
+              (umbrellaUris.contains('io.dart') &&
+                  _directiveUris(File('lib/io.dart'))
+                      .toSet()
+                      .containsAll(<String>['runtime.dart', 'durable.dart']));
+      expect(umbrellaExposesRuntimeAndDurable, isTrue);
     });
 
     test('no legacy split directories linger and lib stays pure Dart', () {
