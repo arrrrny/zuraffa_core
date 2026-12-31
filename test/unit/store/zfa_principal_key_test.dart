@@ -21,6 +21,16 @@ AppFailure _caughtFailure(void Function() body) {
   fail('expected a typed AppFailure');
 }
 
+/// Builds a List nested [depth] deep around a leaf, for the key depth-bound
+/// tests: the root List sits at depth 0, so the leaf lands at depth [depth].
+Object? _nestedKeyList(int depth) {
+  Object? node = 'leaf';
+  for (var index = 0; index < depth; index++) {
+    node = <Object?>[node];
+  }
+  return node;
+}
+
 void main() {
   group('zfaCanonicalKeyText', () {
     test('tags every scalar kind so a printed value cannot collide', () {
@@ -68,6 +78,69 @@ void main() {
         ).code,
         'key.unsupported',
       );
+    });
+
+    test('refuses Int8List and Float64List as binary keys, not int/double lists',
+        () {
+      // `Int8List`/`Float64List` are TypedData but not Uint8List; without an
+      // `is TypedData` check they fall into the List branch and get keyed as a
+      // plain int/double list — the bug this pins.
+      for (final binary in <Object?>[
+        Int8List.fromList(<int>[1, 2]),
+        Float64List.fromList(<double>[1.5, 2.5]),
+      ]) {
+        expect(
+          _caughtFailure(() => zfaCanonicalKeyText(binary)).code,
+          'key.unsupported',
+        );
+        expect(
+          _caughtFailure(() => zfaPrincipalKeyWireValue(binary)).code,
+          'key.unsupported',
+        );
+      }
+    });
+
+    test('refuses a cyclic list with a typed failure instead of recursing forever',
+        () {
+      final cyclic = <Object?>[];
+      cyclic.add(cyclic);
+      expect(
+        _caughtFailure(() => zfaCanonicalKeyText(cyclic)).code,
+        'key.unsupported',
+      );
+    });
+
+    test('refuses a cyclic map with a typed failure, on both transports', () {
+      final cyclic = <String, Object?>{};
+      cyclic['self'] = cyclic;
+      expect(
+        _caughtFailure(() => zfaCanonicalKeyText(cyclic)).code,
+        'key.unsupported',
+      );
+      expect(
+        _caughtFailure(() => zfaPrincipalKeyWireValue(cyclic)).code,
+        'key.unsupported',
+      );
+    });
+
+    test('refuses a structure nested deeper than the key depth bound, on both '
+        'transports', () {
+      // 65 nested lists: the depth-65 leaf exceeds the maxDepth-64 bound.
+      expect(
+        _caughtFailure(() => zfaCanonicalKeyText(_nestedKeyList(65))).code,
+        'key.unsupported',
+      );
+      expect(
+        _caughtFailure(() => zfaPrincipalKeyWireValue(_nestedKeyList(65))).code,
+        'key.unsupported',
+      );
+    });
+
+    test('accepts a structure exactly at the key depth bound (no false refusal)',
+        () {
+      // Negative control: 64 nested lists must still canonicalize on both paths.
+      expect(zfaCanonicalKeyText(_nestedKeyList(64)), isNotEmpty);
+      expect(zfaPrincipalKeyWireValue(_nestedKeyList(64)), isNotEmpty);
     });
 
     test('tags DateTime by its UTC instant', () {
