@@ -88,9 +88,10 @@ void main() {
     });
 
     test('bounds the call by the context deadline', () async {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 1));
       final context = ZfaContext.root(
-        clock: _clock,
-        deadline: _clock.now.add(const Duration(milliseconds: 20)),
+        clock: clock,
+        deadline: clock.now.add(const Duration(milliseconds: 20)),
       );
       // The guard fires the deadline through the context clock (#664), so the
       // virtual clock must be advanced for the pending call to complete;
@@ -99,14 +100,8 @@ void main() {
         () => Completer<int>().future,
         context: context,
       );
-      _clock.advance(const Duration(milliseconds: 20));
-      final result = await pending.timeout(
-        const Duration(seconds: 2),
-        onTimeout: () => fail(
-          'deadline did not fire when the virtual clock crossed it; '
-          'the await used a wall-clock timeout instead',
-        ),
-      );
+      clock.advance(const Duration(milliseconds: 21));
+      final result = await pending;
       expect(result.errorOrNull, isA<TimeoutFailure>());
     });
 

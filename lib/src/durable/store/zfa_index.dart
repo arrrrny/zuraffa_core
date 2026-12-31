@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_principal_key.dart';
@@ -253,6 +255,31 @@ ZfaQueryPlan<T> zfaPlanQuery<T extends ZorphyEntityBase<Object?>>(
   return best ?? ZfaQueryPlan<T>.scan(descriptor);
 }
 
+/// Whether [value] can be encoded in an index tuple — the type set
+/// [zfaIndexTupleKey] accepts (null, String, bool, int, finite double,
+/// DateTime, Enum, and well-typed List/Map of the same). A non-finite double,
+/// a [Uint8List], or any opaque value has no canonical tuple form, so an
+/// equality/prefix plan on it is skipped and the query scans, answering
+/// through the filter ([] for NaN) instead of throwing key.unsupported
+/// (zuraffa_core#687).
+///
+/// A pure type predicate: it does not encode, so it does not compete with the
+/// single canonical encoder (issue #152) in [canonical_json.dart].
+bool _zfaHasIndexTupleForm(Object? value) {
+  if (value is Uint8List) return false;
+  if (value == null) return true;
+  if (value is String || value is bool || value is int || value is DateTime) {
+    return true;
+  }
+  if (value is double) return value.isFinite;
+  if (value is Enum) return true;
+  if (value is List) return value.every(_zfaHasIndexTupleForm);
+  if (value is Map<String, Object?>) {
+    return value.values.every(_zfaHasIndexTupleForm);
+  }
+  return false; // opaque objects and any other non-canonical kind
+}
+
 /// The equality and range constraints a filter states.
 final class _Constraints<T extends ZorphyEntityBase<Object?>> {
   _Constraints(this.equals, this.lower, this.upper);
@@ -296,15 +323,20 @@ final class _Constraints<T extends ZorphyEntityBase<Object?>> {
       if (!equals.containsKey(field.pointer)) break;
       equalityValues.add(equals[field.pointer]);
     }
-    if (equalityValues.length == index.fields.length) {
-      return ZfaQueryPlan<T>._index(
-        descriptor,
-        index,
-        ZfaIndexPlanKind.equality,
-        List<Object?>.unmodifiable(equalityValues),
-      );
-    }
     if (equalityValues.isNotEmpty) {
+      // A non-canonical filter value (NaN/Infinity, or any value with no
+      // index tuple form) has no exact tuple to probe; skip this index's
+      // equality/prefix plan so the query scans and the filter answers
+      // ([] for NaN) instead of throwing key.unsupported (zuraffa_core#687).
+      if (equalityValues.any((v) => !_zfaHasIndexTupleForm(v))) return null;
+      if (equalityValues.length == index.fields.length) {
+        return ZfaQueryPlan<T>._index(
+          descriptor,
+          index,
+          ZfaIndexPlanKind.equality,
+          List<Object?>.unmodifiable(equalityValues),
+        );
+      }
       return ZfaQueryPlan<T>._index(
         descriptor,
         index,

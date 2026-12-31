@@ -1469,4 +1469,110 @@ void main() {
       },
     );
   });
+
+  group('#687 non-canonical index values (#687)', () {
+    test('a NaN equality on an indexed field returns [] instead of throwing key.unsupported', () {
+      final indexed = newStore([priceIndex()]);
+      indexed.upsert<Product>(
+        IndexedProductDescriptor([priceIndex()]),
+        product('p1', price: 1.5),
+      );
+      indexed.upsert<Product>(
+        IndexedProductDescriptor([priceIndex()]),
+        product('p2', price: 2.5),
+      );
+      final query = indexed
+          .query<Product>(IndexedProductDescriptor([priceIndex()]))
+          .where(ProductFields.price.equals(double.nan));
+      // Before the fix this planned an equality index on NaN and the tuple
+      // lookup threw key.unsupported; the scan must answer [] instead.
+      expect(
+        query.all(),
+        isEmpty,
+        reason:
+            'a NaN equality matches nothing and must not throw key.unsupported',
+      );
+      expect(query.count(), 0);
+    });
+
+    test('an Infinity equality likewise returns []', () {
+      final indexed = newStore([priceIndex()]);
+      indexed.upsert<Product>(
+        IndexedProductDescriptor([priceIndex()]),
+        product('p1', price: 1.5),
+      );
+      final query = indexed
+          .query<Product>(IndexedProductDescriptor([priceIndex()]))
+          .where(ProductFields.price.equals(double.infinity));
+      expect(query.all(), isEmpty);
+      expect(query.count(), 0);
+    });
+
+    test(
+      'a normal equality on the index still resolves (negative control)',
+      () {
+        final indexed = newStore([priceIndex()]);
+        indexed.upsert<Product>(
+          IndexedProductDescriptor([priceIndex()]),
+          product('p1', price: 1.5),
+        );
+        indexed.upsert<Product>(
+          IndexedProductDescriptor([priceIndex()]),
+          product('p2', price: 2.5),
+        );
+        final query = indexed
+            .query<Product>(IndexedProductDescriptor([priceIndex()]))
+            .where(ProductFields.price.equals(2.5));
+        expect(query.all(), [product('p2', price: 2.5)]);
+      },
+    );
+  });
+
+  group('index identity by field pointers, not name (#687)', () {
+    test('a hot-swap keeping the index name but changing the field rebuilds the handle', () {
+      // Both indexes are named 'x' but read different fields (/name vs
+      // /price) in the same bucket. A name-only _sameIndexes would keep the
+      // stale /name handle and mis-answer a /price query.
+      final descByNameX = IndexedProductDescriptor(<ZorphyIndex<Product>>[
+        ZorphyIndex<Product>.define(
+          name: 'x',
+          fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+        ),
+      ]);
+      final descByPriceX = IndexedProductDescriptor(<ZorphyIndex<Product>>[
+        ZorphyIndex<Product>.define(
+          name: 'x',
+          fields: <ZorphyField<Product, Object?>>[ProductFields.price.asObject],
+        ),
+      ]);
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          descByNameX,
+          descByPriceX,
+        ]),
+        owner: owner,
+      );
+      store.upsert<Product>(descByNameX, product('p1', name: 'a', price: 1.0));
+      // warm the 'x' handle through the /name index
+      expect(
+        store
+            .query<Product>(descByNameX)
+            .where(ProductFields.name.equals('a'))
+            .all(),
+        hasLength(1),
+      );
+      // now query through the descriptor whose 'x' is the /price index:
+      // the /price handle must be rebuilt, not the stale /name handle.
+      expect(
+        store
+            .query<Product>(descByPriceX)
+            .where(ProductFields.price.equals(1.0))
+            .all(),
+        [product('p1', name: 'a', price: 1.0)],
+        reason:
+            'the price-index handle must be rebuilt, not the stale '
+            'name-index one',
+      );
+    });
+  });
 }
