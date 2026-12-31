@@ -636,6 +636,7 @@ package:zuraffa_core/zuraffa_core.dart:
     reason (getter: Object?)
     addCancelListener (method: void Function() Function(void Function()))
     cancel (method: void Function([Object?]))
+    detach (method: void Function())
     newChild (method: CancellationToken Function())
     throwIfCancelled (method: void Function())
   CancelledFailure (class extends AppFailure implements ZorphyUnionBase, ZorphyBoundedWireEncodable, final):
