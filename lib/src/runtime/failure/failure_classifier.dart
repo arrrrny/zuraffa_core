@@ -18,29 +18,7 @@ library;
 
 import 'app_failure.dart';
 
-/// The exact runtime type names the kernel recognizes as transport errors.
-///
-/// `SocketException` lives in `dart:io` (allowed only in the link tier) and
-/// `package:http`'s `ClientException` is not a kernel dependency, so neither
-/// can be named with an `is` check. The runtime type name is the one identity
-/// both expose without an import, and this set is its single definition.
-const Set<String> zfaTransportErrorTypeNames = <String>{
-  'SocketException',
-  'ClientException',
-};
-
-/// A composable classifier that maps a raw [error] to a typed failure.
-///
-/// [F] is the failure vocabulary the classifier builds: [AppFailure] at a host
-/// boundary, or the `$`-prefixed spec type inside the generator-input
-/// declaration. A classifier answers `null` for "not mine" so a
-/// [ZfaChainedFailureClassifier] can try the next one; it never throws for an
-/// error it does not recognize.
-abstract interface class ZfaFailureClassifier<F extends Object> {
-  /// The failure [error] maps to, or `null` when this classifier does not
-  /// recognize it.
-  F? classify(Object error, StackTrace? stackTrace);
-}
+export 'app_failure.dart' show ZfaFailureClassifier, zfaTransportErrorTypeNames;
 
 /// A [ZfaFailureClassifier] backed by a callback.
 ///
@@ -141,9 +119,10 @@ final class ZfaTransportFailureClassifier<F extends Object>
 /// recognize it (zuraffa_core#291, zuraffa_core#292).
 ///
 /// A classifier is host/boundary configuration: [AppFailure.from] consults an
-/// ordered list of them, and the first non-null answer wins before the built-in
-/// classification runs. It is deliberately NOT carried on `ZfaContext` — a
-/// context is per-request value state, while how a host decodes its
+/// optional single classifier, and a non-null answer wins over the built-in
+/// classification; an ordered list of classifiers is composed by
+/// [ZfaChainedFailureClassifier]. It is deliberately NOT carried on `ZfaContext`
+/// — a context is per-request value state, while how a host decodes its
 /// dependencies' errors is a composition-root decision.
 ///
 /// A classifier must answer a TYPED failure or nothing: it never returns a raw

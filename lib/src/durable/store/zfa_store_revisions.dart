@@ -99,6 +99,71 @@ final class _StoreRevisions {
   /// ONE change, so it owns the single bump.
   ZfaSignal<int> get revisionSignal => _revision;
 
+  /// Number of live per-key revision signals held by this store.
+  ///
+  /// Test seam for zuraffa_core#636: a key whose entry is pruned on delete
+  /// must drop this count; a key with a live watcher must not.
+  int get keyRevisionCount => _keyRevisions.length;
+
+  /// Number of live per-(bucket, index) revision signals held by this store.
+  ///
+  /// Test seam for zuraffa_core#636 (the `pruneIdleScopes` sweep).
+  int get indexRevisionCount => _indexRevisions.length;
+
+  /// Number of live per-(bucket, index, tuple) revision signals held by this
+  /// store.
+  ///
+  /// Test seam for zuraffa_core#636 (the `pruneIdleScopes` sweep).
+  int get tupleRevisionCount => _tupleRevisions.length;
+
+  /// Disposes and drops the per-key revision [key] when it has no
+  /// subscribers.
+  ///
+  /// Called after a delete's notification batch has drained its subscribers,
+  /// so a live watcher still on [key] keeps its entry (and still receives the
+  /// delete notification) while an idle entry — one whose only subscriber went
+  /// away — is released instead of leaking for the store's whole life
+  /// (zuraffa_core#636). Never prunes a signal with a subscriber: the guard
+  /// is the whole safety of the eviction.
+  void _pruneKeyIfIdle((String, String, Object) key) {
+    final signal = _keyRevisions[key];
+    if (signal != null && !signal.hasSubscribers) {
+      signal.dispose();
+      _keyRevisions.remove(key);
+    }
+  }
+
+  /// Disposes and drops every revision signal across [_keyRevisions],
+  /// [_indexRevisions] and [_tupleRevisions] that has no subscribers.
+  ///
+  /// Returns how many entries were released. A live watcher keeps its entry:
+  /// every subscribed signal reports `hasSubscribers == true` through
+  /// [ZfaDependency.hasSubscribers], so the guard never evicts a live watcher
+  /// (zuraffa_core#636). The delete path prunes the single deleted key via
+  /// [_pruneKeyIfIdle]; this is the explicit sweep for idle entries created
+  /// by other means (e.g. a disposed query watch). Keys are collected before
+  /// any removal so iterating the maps is not mutated mid-iteration.
+  int pruneIdleScopes() {
+    var removed = 0;
+    removed += _pruneIdleScopes(_keyRevisions);
+    removed += _pruneIdleScopes(_indexRevisions);
+    removed += _pruneIdleScopes(_tupleRevisions);
+    return removed;
+  }
+
+  /// Disposes and drops every idle entry of [map], returning how many.
+  int _pruneIdleScopes<K>(Map<K, ZfaSignal<int>> map) {
+    final idle = <K>[
+      for (final entry in map.entries)
+        if (!entry.value.hasSubscribers) entry.key,
+    ];
+    for (final key in idle) {
+      map[key]!.dispose();
+      map.remove(key);
+    }
+    return idle.length;
+  }
+
   /// Registers [listener] to run after every mutation that bumps [revision],
   /// returning a function that removes it again.
   ///
@@ -296,6 +361,14 @@ final class _StoreRevisions {
       flushIndexTouches(next);
       _revision.value = next;
     });
+    // A delete must not leave the deleted key's revision signal behind: once
+    // the batch drained its subscribers, dispose and drop it when idle (the
+    // entry was minted earlier and is otherwise never removed). A live
+    // watcher still holds the signal and keeps receiving notifications, so it
+    // is not pruned (zuraffa_core#636).
+    if (kind == ZfaStoreMutationKind.delete) {
+      _pruneKeyIfIdle((bucket.$1, bucket.$2, _storedKeyFor(descriptor, key)));
+    }
     // After the batch: every scoped tick has landed before a feed listener or
     // a change listener runs (S8), and the feed precedes the generic change
     // feed so a reaction sees its event before any listener-triggered nested

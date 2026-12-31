@@ -148,6 +148,10 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// The cadence this worker drains on.
   ZfaSyncDrainPolicy get policy => _policy;
 
+  /// The outbox this worker drains, exposed so coordinators can verify
+  /// worker/outbox pairing without duplicating a private reference.
+  ZfaSyncOutbox<T, K> get outbox => _outbox;
+
   /// The conflicts the latest drain reported, as an unmodifiable snapshot.
   ///
   /// A `failOnConflict` key that diverged is left queued and reported here
@@ -351,6 +355,11 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
           ZfaSyncTick<T, K>(pushed: <K, ZorphyPatch<T>>{}),
         );
       }
+      // NOTE: the fetch is intentionally NOT skipped for a non-empty queue
+      // whose entries are all in backoff. The fetch is needed because an entry
+      // can fall due during the fetch (the clock advances or remote state
+      // changes), so a non-empty queue must still be fetched. The empty
+      // short-circuit above is the only skip.
       // The base a previous pull committed, if any: a delta pull when it is
       // set, a full pull when it is not.
       final cursor = await _outbox.loadCursor();
@@ -440,12 +449,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
               // retry and silent data loss.
               final retired = await _outbox.retire(value);
               // Commit the new base in the same step as the retire, AFTER it,
-              // and only when every drained entry retired: an entry an enqueue
-              // changed mid-push is still pending, and its remote delta must be
-              // offered again for the next three-way merge. A crash in between
-              // leaves the old cursor beside the pending entries, so the replay
-              // re-pushes the same key.
-              if (retired) {
+              // and only when every drained entry retired AND nothing is left
+              // queued: an entry an enqueue changed mid-push, a conflicting
+              // entry left queued by `failOnConflict`, and entries the page or
+              // the due filter left behind are all still pending, and each
+              // one's remote delta must be offered again for the next three-way
+              // merge — advancing past them would drop those patches silently.
+              // A crash in between leaves the old cursor beside the pending
+              // entries, so the replay re-pushes the same key.
+              if (retired && value.conflicts.isEmpty && await _outbox.isEmpty) {
                 final next = pull.cursor;
                 if (next != null) {
                   await _outbox.saveCursor(next);

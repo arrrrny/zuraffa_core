@@ -231,4 +231,87 @@ void main() {
       expect(runs, 2, reason: 'self-suppression is not a general mute');
     });
   });
+
+  group('_drain recovery (#661)', () {
+    test('sibling effects keep firing after another effect throws', () {
+      final owner = Object();
+      final source = ZfaSignal<int>(owner, 0);
+      var threw = 0;
+      var siblingRuns = 0;
+      ZfaEffect(owner, () {
+        source.value;
+        threw++;
+        if (source.value == 2) throw StateError('boom');
+      });
+      ZfaEffect(owner, () {
+        source.value;
+        siblingRuns++;
+      });
+      expect(threw, 1);
+      expect(siblingRuns, 1);
+
+      // The throwing effect's error surfaces to the writer, but the sibling
+      // must still run: a throw in one node must not strand the queue.
+      expect(() => source.value = 2, throwsStateError);
+      expect(threw, 2);
+      expect(
+        siblingRuns,
+        2,
+        reason: 'the sibling effect ran after the first one threw',
+      );
+    });
+
+    test('a throwing computed does not strand the queued effects', () {
+      final owner = Object();
+      final source = ZfaSignal<int>(owner, 0);
+      final bad = ZfaComputed<int>(owner, () {
+        if (source.value == 2) throw StateError('computed boom');
+        return source.value;
+      });
+      var dependentRuns = 0;
+      var siblingRuns = 0;
+      // The dependent reads the computed that throws at source==2 ...
+      ZfaEffect(owner, () {
+        source.value;
+        bad.value;
+        dependentRuns++;
+      });
+      // ... the sibling reads only the raw signal and is independent.
+      ZfaEffect(owner, () {
+        source.value;
+        siblingRuns++;
+      });
+      expect(dependentRuns, 1);
+      expect(siblingRuns, 1);
+
+      expect(() => source.value = 2, throwsStateError);
+      expect(
+        siblingRuns,
+        2,
+        reason: 'the independent sibling ran after the computed threw',
+      );
+    });
+  });
+
+  group('self-write through ZfaComputed (#661)', () {
+    test('an effect writing a signal it reads, via a computed, terminates', () {
+      final owner = Object();
+      final source = ZfaSignal<int>(owner, 0);
+      final mirrored = ZfaComputed<int>(owner, () => source.value);
+      final observed = <int>[];
+      var runs = 0;
+      ZfaEffect(owner, () {
+        final sv = source.value;
+        final cv = mirrored.value; // the write is routed through this edge
+        observed.add(sv * 1000 + cv);
+        runs++;
+        if (runs < 100000) source.value = sv + 1; // self-write via mirrored
+      });
+      // The #271 self-write must not re-enter the effect through the computed
+      // edge: it terminates instead of looping, in one consistent run.
+      expect(runs, 1, reason: 'the self-write must not re-run the effect');
+      expect(observed, [0], reason: 'one consistent run at (0, 0)');
+      expect(source.value, 1);
+    });
+  });
 }

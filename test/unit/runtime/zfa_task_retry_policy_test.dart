@@ -269,5 +269,161 @@ void main() {
       expect(withJitter(0).jitter, 0);
       expect(withJitter(1).jitter, 1);
     });
+
+    group('bounds are validated at runtime, not just by assert', () {
+      test('linear rejects maxAttempts below 1 with ArgumentError', () {
+        expect(
+          () => ZfaTaskRetryPolicy.linear(maxAttempts: 0),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(
+          () => ZfaTaskRetryPolicy.linear(maxAttempts: -2),
+          throwsA(isA<ArgumentError>()),
+        );
+      });
+
+      test(
+        'linear rejects a jitter outside 0..1, NaN and infinity included',
+        () {
+          for (final jitter in <double>[
+            -0.1,
+            1.5,
+            double.nan,
+            double.infinity,
+            double.negativeInfinity,
+          ]) {
+            expect(
+              () => ZfaTaskRetryPolicy.linear(jitter: jitter),
+              throwsA(isA<ArgumentError>()),
+              reason: 'jitter $jitter',
+            );
+          }
+        },
+      );
+
+      test('linear accepts the bound values 1 and 1.0 jitter', () {
+        expect(ZfaTaskRetryPolicy.linear(maxAttempts: 1).maxAttempts, 1);
+        expect(ZfaTaskRetryPolicy.linear(jitter: 1).jitter, 1);
+        expect(ZfaTaskRetryPolicy.linear().maxAttempts, 3);
+      });
+
+      test('the const constructor rejects maxAttempts below 1', () {
+        expect(
+          () =>
+              ZfaTaskRetryPolicy(maxAttempts: 0, backoff: (_) => Duration.zero),
+          throwsA(isA<AssertionError>()),
+        );
+      });
+    });
+
+    group('overflow is clamped, never wrapped', () {
+      test('linear saturates a huge attempt at maxRetryDelay', () {
+        final policy = ZfaTaskRetryPolicy.linear(
+          retryBackoff: const Duration(days: 1),
+          maxRetryDelay: const Duration(hours: 1),
+        );
+        // 1 << 40 days overflows the microsecond counter: the clamp must
+        // answer the cap, not a wrapped negative or a rounded web double.
+        expect(policy.backoff(1 << 40), const Duration(hours: 1));
+        expect(
+          policy.delayFor(attempt: 1 << 40, taskId: 't'),
+          const Duration(hours: 1),
+        );
+      });
+
+      test(
+        'linear saturates a huge attempt at 2^53-1 microseconds uncapped',
+        () {
+          final policy = ZfaTaskRetryPolicy.linear(
+            retryBackoff: const Duration(days: 1),
+          );
+          expect(
+            policy.backoff(1 << 40),
+            const Duration(microseconds: 9007199254740991),
+          );
+        },
+      );
+    });
+
+    group('exponential', () {
+      test('yields geometric delays capped at maxRetryDelay', () {
+        final policy = ZfaTaskRetryPolicy.exponential(
+          initialDelay: const Duration(seconds: 1),
+          factor: 2.0,
+          maxRetryDelay: const Duration(seconds: 3),
+        );
+        expect(
+          policy.delayFor(attempt: 1, taskId: 't'),
+          const Duration(seconds: 1),
+        );
+        expect(
+          policy.delayFor(attempt: 2, taskId: 't'),
+          const Duration(seconds: 2),
+        );
+        // The backoff itself clamps 1s * 2^2 = 4s down to the cap, not just
+        // delayFor re-capping it: a mutant dropping the backoff clamp would
+        // still pass a delayFor-only assertion, so the field is pinned too.
+        expect(policy.backoff(3), const Duration(seconds: 3));
+        expect(policy.backoff(10), const Duration(seconds: 3));
+      });
+
+      test('without a cap it keeps growing geometrically', () {
+        final policy = ZfaTaskRetryPolicy.exponential(
+          initialDelay: const Duration(seconds: 1),
+          factor: 2.0,
+        );
+        expect(policy.backoff(1), const Duration(seconds: 1));
+        expect(policy.backoff(2), const Duration(seconds: 2));
+        expect(policy.backoff(3), const Duration(seconds: 4));
+        expect(policy.backoff(4), const Duration(seconds: 8));
+      });
+
+      test(
+        'rejects a negative initialDelay and a factor below 1 or non-finite',
+        () {
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(
+              initialDelay: const Duration(seconds: -1),
+            ),
+            throwsA(isA<ArgumentError>()),
+          );
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(factor: 0.5),
+            throwsA(isA<ArgumentError>()),
+          );
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(factor: double.nan),
+            throwsA(isA<ArgumentError>()),
+          );
+          expect(
+            () => ZfaTaskRetryPolicy.exponential(factor: double.infinity),
+            throwsA(isA<ArgumentError>()),
+          );
+        },
+      );
+
+      test('accepts factor 1 (constant delay) and the bounds', () {
+        final policy = ZfaTaskRetryPolicy.exponential(factor: 1.0, jitter: 1);
+        expect(policy.backoff(5), const Duration(seconds: 1));
+        expect(policy.maxAttempts, 3);
+      });
+
+      test('a non-positive attempt and a zero initial delay wait nothing', () {
+        final policy = ZfaTaskRetryPolicy.exponential(
+          initialDelay: const Duration(seconds: 1),
+          factor: 2.0,
+        );
+        expect(policy.backoff(0), Duration.zero);
+        expect(policy.backoff(-3), Duration.zero);
+        // A zero initial delay is zero waits even for an attempt whose
+        // factor^exponent would overflow: the zero base short-circuits before
+        // the power, so no NaN ever reaches the schedule.
+        final zero = ZfaTaskRetryPolicy.exponential(
+          initialDelay: Duration.zero,
+          factor: 2.0,
+        );
+        expect(zero.backoff(1 << 40), Duration.zero);
+      });
+    });
   });
 }

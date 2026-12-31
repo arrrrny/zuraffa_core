@@ -333,58 +333,120 @@ void main() {
     });
   });
 
-  group('CI zero-mutant HTML synthesis (ci.yaml fallback)', () {
+  group('CI zero-mutant HTML synthesis (the real ci.yaml block)', () {
     // The synthesis step in `.github/workflows/ci.yaml` is the one piece of the
     // zero-mutant path the fixtures above never exercised — which is exactly how
     // a `printf` format split across five single-quoted args (only the first is
     // the format; the `<a>`, the `0 / 0` cells and `</tr>` are dropped) slipped
-    // past 18/18 green. This drives the SAME snippet against the REAL gate: a
-    // shard whose scope owns only zero-mutant files must pass via its synthesized
-    // `0 / 0` rows, never fail with `does not include every scoped source file`.
-    String synthesizeZeroMutantHtml(Directory repo) {
-      final shardConfig = File(path('shard-config.xml'));
-      shardConfig.writeAsStringSync(
-        '<?xml version="1.0"?>\n<mutations version="1.2">\n  <files>\n'
-        '    <file>lib/a.dart</file>\n    <file>lib/b.dart</file>\n'
-        '  </files>\n</mutations>\n',
+    // past 18/18 green. This drives the SHIPPED block itself against the REAL
+    // gate: a shard whose scope owns only zero-mutant files must pass via its
+    // synthesized `0 / 0` rows, never fail with `does not include every scoped
+    // source file`. The block is extracted from `.github/workflows/ci.yaml`, so
+    // the test passes only when the workflow's own synthesis is fixed — a
+    // hardcoded copy would have masked the bug, which is why it is gone.
+    String indentOf(String line) =>
+        line.substring(0, line.length - line.trimLeft().length);
+
+    /// Extracts the `if [ ! -f shard-out/mutation-test-report.html ]; then …
+    /// fi` compound from [ciYaml] by its guard line and its closer. The block
+    /// has no nested `if`/`fi`, so the first `fi` at the guard's indentation
+    /// closes it; a missing anchor or an unterminated block is a hard failure,
+    /// never a silent fallback to a stale copy.
+    String extractHtmlSynthesisBlock(String ciYaml) {
+      final lines = ciYaml.split('\n');
+      const guard = 'if [ ! -f shard-out/mutation-test-report.html ]; then';
+      var start = -1;
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].trim() == guard) {
+          start = i;
+          break;
+        }
+      }
+      expect(
+        start,
+        isNot(-1),
+        reason: 'ci.yaml lost the zero-mutant HTML synthesis guard',
       );
-      final out = File(path('mutation-out/mutation-test-report.html'));
-      out.parent.createSync(recursive: true);
-      // EXACT synthesis body from ci.yaml (the fixed single-string printf).
-      final script = '''
-{
-  echo '<html><body><table><tbody>'
-  grep -o '<file>[^<]*</file>' shard-config.xml \\
-    | sed 's:^<file>\\(.*\\)</file>:\\1:' \\
-    | while IFS= read -r f; do
-        printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\\n' "\$f" "\$f"
-      done
-  echo '</tbody></table></body></html>'
-} > mutation-out/mutation-test-report.html
-''';
+      final indent = indentOf(lines[start]);
+      var end = -1;
+      for (var i = start + 1; i < lines.length; i++) {
+        if (lines[i].trim() == 'fi' && indentOf(lines[i]) == indent) {
+          end = i;
+          break;
+        }
+      }
+      expect(
+        end,
+        isNot(-1),
+        reason: 'ci.yaml HTML synthesis block is unterminated',
+      );
+      return lines.sublist(start, end + 1).join('\n');
+    }
+
+    /// Runs the REAL synthesis block (extracted from `.github/workflows/ci.yaml`)
+    /// against [repo] and returns the HTML it wrote. The block reads
+    /// `shard-config.xml` and writes `shard-out/mutation-test-report.html` — the
+    /// same paths the workflow's shard step uses, so the gate below consumes the
+    /// shipped output, not a copy.
+    String synthesizeZeroMutantHtml(Directory repo) {
+      final ciYaml = File('.github/workflows/ci.yaml').readAsStringSync();
       final scriptFile = File(path('synth.sh'));
-      scriptFile.writeAsStringSync(script);
+      scriptFile.writeAsStringSync(extractHtmlSynthesisBlock(ciYaml));
       final r = Process.runSync('bash', [
         scriptFile.path,
       ], workingDirectory: repo.path);
       expect(r.exitCode, 0, reason: r.stderr.toString());
-      return out.readAsStringSync();
+      final html = File(path('shard-out/mutation-test-report.html'));
+      expect(
+        html.existsSync(),
+        isTrue,
+        reason: 'the real synthesis block did not write the HTML report',
+      );
+      return html.readAsStringSync();
     }
 
     test('synthesized 0 / 0 rows let a zero-mutant shard pass the gate', () {
       setUpRepo(mode: 'shard-b', writeHtml: false);
+      // Mirror the real shard layout: the sweep wrote the xunit and the head
+      // marker into shard-out/; the zero-mutant HTML is the piece the synthesis
+      // step produces. shard-config.xml is the shard scope the workflow grades.
+      Directory(path('shard-out')).createSync();
+      File(path('shard-out/mutation-test.xunit.xml')).writeAsStringSync(
+        File(path('mutation-out/mutation-test.xunit.xml')).readAsStringSync(),
+      );
+      File(path('shard-out/mutation-run.head'))
+          .writeAsStringSync(gitRun(['rev-parse', 'HEAD']));
+      File(path('shard-config.xml')).writeAsStringSync(
+        '<?xml version="1.0"?>\n<mutations version="1.2">\n  <files>\n'
+        '    <file>lib/a.dart</file>\n    <file>lib/b.dart</file>\n'
+        '  </files>\n</mutations>\n',
+      );
+
       final html = synthesizeZeroMutantHtml(repo);
-      // Both scoped files appear as 0 / 0 rows — the bug collapsed each row to
-      // the first cell, dropping the `0 / 0` and the path anchor.
-      expect(html, contains('lib/a.dart'));
-      expect(html, contains('lib/b.dart'));
+
+      // Each scoped file gets ONE complete row on a single line — the anchor,
+      // both `0 / 0` cells and the closing `</tr>`. The unfixed 5-arg printf
+      // printed only the first fragment and dropped all of it, so these exact
+      // rows are what fail on the unfixed workflow.
+      String rowFor(String f) =>
+          '<tr><td width="60%" class="FileLink"><a href="$f.html">$f</a></td>'
+          '<td class="ItemReportHigh" width="10%">0 / 0</td>'
+          '<td class="ItemReportHigh" width="10%">0 / 0</td></tr>\n';
+      expect(html, contains(rowFor('lib/a.dart')), reason: 'lib/a.dart row');
+      expect(html, contains(rowFor('lib/b.dart')), reason: 'lib/b.dart row');
+
+      // Drive the REAL gate with the REAL invocation from ci.yaml (the shard
+      // step), fed the synthesized HTML as its zero-mutant evidence.
       final (code, out) = gate([
         '--base',
         'HEAD~1',
         '--head',
         'HEAD',
         '--report',
-        'mutation-out/mutation-test.xunit.xml',
+        'shard-out/mutation-test.xunit.xml',
+        '--require-report',
+        '--scope',
+        'shard-config.xml',
       ]);
       expect(code, 0, reason: out);
       expect(out, contains('pass — 100% of 1 mutants killed'));

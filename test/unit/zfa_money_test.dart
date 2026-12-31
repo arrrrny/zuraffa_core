@@ -580,6 +580,57 @@ void main() {
       );
     });
 
+    test(
+      'exact divisions return the quotient unchanged in every rounding mode',
+      () {
+        // The ceiling bug: the ceiling branch added one even when the remainder
+        // was zero, so `100 * 1/1` returned 101, `0 * 1/1` returned 1 and
+        // `maxSafe * 1/1` overflowed. An exact division rounds to its quotient
+        // in every mode.
+        const int maxSafe = 9007199254740991; // 2^53 - 1
+        final List<(int amount, int numerator, int denominator, int expected)>
+        exactCases = [
+          (0, 1, 1, 0),
+          (100, 1, 1, 100),
+          (-4, 1, 2, -2),
+          (maxSafe, 1, 1, maxSafe),
+        ];
+        for (final ZfaMoneyRounding mode in ZfaMoneyRounding.values) {
+          for (final (int amount, int numerator, int denominator, int expected)
+              in exactCases) {
+            final ZfaMoney money = ZfaMoney(
+              amountMinor: amount,
+              currencyCode: 'USD',
+            );
+            expect(
+              money
+                  .multiply(numerator, denominator: denominator, rounding: mode)
+                  .getOrThrow(),
+              ZfaMoney(amountMinor: expected, currencyCode: 'USD'),
+              reason: '$amount × $numerator/$denominator under $mode',
+            );
+          }
+        }
+      },
+    );
+
+    test('ceiling rounds non-exact divisions toward +infinity', () {
+      expect(
+        ZfaMoney(amountMinor: 5, currencyCode: 'USD')
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.ceiling)
+            .getOrThrow()
+            .amountMinor,
+        3,
+      );
+      expect(
+        ZfaMoney(amountMinor: -5, currencyCode: 'USD')
+            .multiply(1, denominator: 2, rounding: ZfaMoneyRounding.ceiling)
+            .getOrThrow()
+            .amountMinor,
+        -2,
+      );
+    });
+
     test('allocate preserves the total and distributes the remainder', () {
       final hundred = ZfaMoney(amountMinor: 100, currencyCode: 'USD');
 
