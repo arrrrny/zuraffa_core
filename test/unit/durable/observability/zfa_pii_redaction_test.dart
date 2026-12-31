@@ -292,6 +292,8 @@ void main() {
       expect(policy.isSensitiveKey('tok3n'), isFalse);
       expect(policy.isSensitiveKey('X-API_KEY2'), isTrue);
       expect(policy.isSensitiveKey('pass.word'), isTrue);
+    });
+
     test('scrubs Basic auth credentials in plain strings', () {
       final redacted = policy.redact(<String, Object?>{
         'note': 'Authorization: Basic dXNlcjpwYXNz',
