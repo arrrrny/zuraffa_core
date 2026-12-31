@@ -159,6 +159,12 @@ abstract class I18nService {
   static String normalizeLocaleTag(String tag) {
     final List<String> subtags = tag.split(RegExp(r'[-_]'));
     final List<String> normalized = <String>[];
+    // A one-letter subtag after the language is a singleton extension key
+    // (`-u-`, `-t-`) or the private-use marker (`-x-`). Once one is seen every
+    // following subtag is extension/private-use content and is lower-cased, so
+    // a two-letter key like `ca` is not read as a region and a four-letter
+    // type like `test` is not read as a script.
+    var inSingleton = false;
     for (var index = 0; index < subtags.length; index++) {
       final String subtag = subtags[index];
       if (subtag.isEmpty) {
@@ -168,6 +174,11 @@ abstract class I18nService {
         continue;
       }
       if (index == 0) {
+        normalized.add(subtag.toLowerCase());
+        continue;
+      }
+      if (subtag.length == 1) inSingleton = true;
+      if (inSingleton) {
         normalized.add(subtag.toLowerCase());
       } else if (_isScriptSubtag(subtag)) {
         normalized.add(
@@ -240,29 +251,47 @@ bool _isScriptSubtag(String subtag) => _scriptSubtag.hasMatch(subtag);
 
 bool _isRegionSubtag(String subtag) => _regionSubtag.hasMatch(subtag);
 
-/// The CLDR plural operands of a count: the absolute number [n], its integer
-/// part [i], the visible fraction digits [v] and the fraction [f].
+/// The CLDR plural operands of a count: the absolute number [n], its exact
+/// integer part [i] (a BigInt), the visible fraction digits [v] and the
+/// fraction [f].
 ///
 /// A count with no fractional part (`2` and `2.0` alike) carries `v = 0`, so a
 /// caller passing a `double` for a whole number is classified like the `int`.
+/// The integer part is a BigInt because `int.truncate` saturates past 2^63 and
+/// `int.abs` overflows on minInt64, so a whole double at or past 2^53 (every
+/// representable double there is an integer) or minInt64 must not be truncated
+/// through int.
 final class _PluralOperands {
   const _PluralOperands._(this.n, this.i, this.v, this.f);
 
   factory _PluralOperands.of(num count) {
+    final bool isWhole = count is int || count == count.truncateToDouble();
+    if (isWhole) {
+      final BigInt magnitude = BigInt.from(count).abs();
+      // [n] mirrors the magnitude for the `== 0/1/2` and `> 10` checks; when
+      // it exceeds int64 (minInt64, or a double past 2^63) it widens to
+      // double rather than letting `int.abs` overflow or `truncate` saturate,
+      // since 2^63 and up are exactly representable as doubles.
+      final num n = magnitude <= BigInt.from(9223372036854775807)
+          ? magnitude.toInt()
+          : magnitude.toDouble();
+      return _PluralOperands._(n, magnitude, 0, 0);
+    }
+    // A fraction: the integer part as a BigInt and the visible digits read
+    // from the plain decimal. The caller only passes a fractional double,
+    // which is below 2^53, so its exponential form (if any) has its point
+    // left of every significant digit and the integer part fits int64.
     final num n = count.abs();
-    final int i = n.truncate();
-    if (n == i) return _PluralOperands._(n, i, 0, 0);
     final String text = _plainDecimal(n);
     final int dot = text.indexOf('.');
     final String digits = dot < 0 ? '' : text.substring(dot + 1);
     final int v = digits.length;
-    // Leading zeros only pad the exponent-expanded fraction; `int.parse`
-    // reads the same integer value from them as from the significant digits.
+    final BigInt i = BigInt.from(n.truncateToDouble()).abs();
     return _PluralOperands._(n, i, v, int.parse(digits));
   }
 
   final num n;
-  final int i;
+  final BigInt i;
   final int v;
   final int f;
 }
@@ -294,7 +323,7 @@ String _pluralArabic(_PluralOperands o) {
   if (o.n == 2) return 'two';
   // The 3-10 / 11-99 rules are integer ranges; a fraction is `other`.
   if (o.v != 0) return 'other';
-  final int mod100 = o.i % 100;
+  final int mod100 = (o.i % BigInt.from(100)).toInt();
   if (mod100 >= 3 && mod100 <= 10) return 'few';
   if (mod100 >= 11 && mod100 <= 99) return 'many';
   return 'other';
@@ -302,9 +331,11 @@ String _pluralArabic(_PluralOperands o) {
 
 /// Hebrew: one (1) / two (2) / many (multiples of ten above ten).
 String _pluralHebrew(_PluralOperands o) {
-  if (o.v == 0 && o.i == 1) return 'one';
-  if (o.v == 0 && o.i == 2) return 'two';
-  if (o.v == 0 && o.n > 10 && o.i % 10 == 0) return 'many';
+  if (o.v == 0 && o.i == BigInt.one) return 'one';
+  if (o.v == 0 && o.i == BigInt.from(2)) return 'two';
+  if (o.v == 0 && o.n > 10 && o.i % BigInt.from(10) == BigInt.zero) {
+    return 'many';
+  }
   return 'other';
 }
 
@@ -312,8 +343,8 @@ String _pluralHebrew(_PluralOperands o) {
 /// few (2-4 but not 12-14) / many / other (fractions).
 String _pluralEastSlavic(_PluralOperands o) {
   if (o.v != 0) return 'other';
-  final int mod10 = o.i % 10;
-  final int mod100 = o.i % 100;
+  final int mod10 = (o.i % BigInt.from(10)).toInt();
+  final int mod100 = (o.i % BigInt.from(100)).toInt();
   if (mod10 == 1 && mod100 != 11) return 'one';
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'few';
   return 'many';
@@ -323,8 +354,8 @@ String _pluralEastSlavic(_PluralOperands o) {
 /// (2-4 mod 10, not 12-14 mod 100) / other. Unlike Russian there is no `many`
 /// category, and a fraction is classified by its fraction digits.
 String _pluralSerbianCroatian(_PluralOperands o) {
-  final int mod10 = o.v == 0 ? o.i % 10 : o.f % 10;
-  final int mod100 = o.v == 0 ? o.i % 100 : o.f % 100;
+  final int mod10 = (o.v == 0 ? (o.i % BigInt.from(10)).toInt() : o.f % 10);
+  final int mod100 = (o.v == 0 ? (o.i % BigInt.from(100)).toInt() : o.f % 100);
   if (mod10 == 1 && mod100 != 11) return 'one';
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'few';
   return 'other';
@@ -334,9 +365,9 @@ String _pluralSerbianCroatian(_PluralOperands o) {
 /// (fractions).
 String _pluralPolish(_PluralOperands o) {
   if (o.v != 0) return 'other';
-  if (o.i == 1) return 'one';
-  final int mod10 = o.i % 10;
-  final int mod100 = o.i % 100;
+  if (o.i == BigInt.one) return 'one';
+  final int mod10 = (o.i % BigInt.from(10)).toInt();
+  final int mod100 = (o.i % BigInt.from(100)).toInt();
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'few';
   return 'many';
 }
@@ -344,8 +375,8 @@ String _pluralPolish(_PluralOperands o) {
 /// Czech and Slovak: one (1) / few (2-4) / many (fractions) / other.
 String _pluralCzechSlovak(_PluralOperands o) {
   if (o.v != 0) return 'many';
-  if (o.i == 1) return 'one';
-  if (o.i >= 2 && o.i <= 4) return 'few';
+  if (o.i == BigInt.one) return 'one';
+  if (o.i >= BigInt.from(2) && o.i <= BigInt.from(4)) return 'few';
   return 'other';
 }
 
@@ -353,7 +384,7 @@ String _pluralCzechSlovak(_PluralOperands o) {
 /// fraction) / other.
 String _pluralSlovenian(_PluralOperands o) {
   if (o.v != 0) return 'few';
-  final int mod100 = o.i % 100;
+  final int mod100 = (o.i % BigInt.from(100)).toInt();
   if (mod100 == 1) return 'one';
   if (mod100 == 2) return 'two';
   if (mod100 >= 3 && mod100 <= 4) return 'few';
@@ -365,8 +396,8 @@ String _pluralSlovenian(_PluralOperands o) {
 String _pluralLithuanian(_PluralOperands o) {
   // `one`/`few` are integer ranges; a visible fraction is `many`.
   if (o.v == 0) {
-    final int mod10 = o.i % 10;
-    final int mod100 = o.i % 100;
+    final int mod10 = (o.i % BigInt.from(10)).toInt();
+    final int mod100 = (o.i % BigInt.from(100)).toInt();
     if (mod10 == 1 && (mod100 < 11 || mod100 > 19)) return 'one';
     if (mod10 >= 2 && mod10 <= 9 && (mod100 < 11 || mod100 > 19)) return 'few';
   }
@@ -379,8 +410,8 @@ String _pluralLithuanian(_PluralOperands o) {
 String _pluralLatvian(_PluralOperands o) {
   // `zero`/`one` are integer ranges; a fraction is `other`.
   if (o.v == 0) {
-    final int mod10 = o.i % 10;
-    final int mod100 = o.i % 100;
+    final int mod10 = (o.i % BigInt.from(10)).toInt();
+    final int mod100 = (o.i % BigInt.from(100)).toInt();
     if (mod10 == 0 || (mod100 >= 11 && mod100 <= 19)) return 'zero';
     // 11-19 mod 100 already answered zero above, so ending in 1 here is
     // enough.
@@ -393,10 +424,10 @@ String _pluralLatvian(_PluralOperands o) {
 String _pluralIrish(_PluralOperands o) {
   // The CLDR ranges are integer-only; a fraction is `other`.
   if (o.v != 0) return 'other';
-  if (o.i == 1) return 'one';
-  if (o.i == 2) return 'two';
-  if (o.i >= 3 && o.i <= 6) return 'few';
-  if (o.i >= 7 && o.i <= 10) return 'many';
+  if (o.i == BigInt.one) return 'one';
+  if (o.i == BigInt.from(2)) return 'two';
+  if (o.i >= BigInt.from(3) && o.i <= BigInt.from(6)) return 'few';
+  if (o.i >= BigInt.from(7) && o.i <= BigInt.from(10)) return 'many';
   return 'other';
 }
 
@@ -404,27 +435,27 @@ String _pluralIrish(_PluralOperands o) {
 String _pluralWelsh(_PluralOperands o) {
   // The CLDR equalities are integer-only; a fraction is `other`.
   if (o.v != 0) return 'other';
-  if (o.i == 0) return 'zero';
-  if (o.i == 1) return 'one';
-  if (o.i == 2) return 'two';
-  if (o.i == 3) return 'few';
-  if (o.i == 6) return 'many';
+  if (o.i == BigInt.zero) return 'zero';
+  if (o.i == BigInt.one) return 'one';
+  if (o.i == BigInt.from(2)) return 'two';
+  if (o.i == BigInt.from(3)) return 'few';
+  if (o.i == BigInt.from(6)) return 'many';
   return 'other';
 }
 
 /// French: one (integer part 0 or 1) / many (whole millions) / other.
 String _pluralFrench(_PluralOperands o) {
-  if (o.i == 0 || o.i == 1) return 'one';
-  if (o.v == 0 && o.i % 1000000 == 0) return 'many';
+  if (o.i == BigInt.zero || o.i == BigInt.one) return 'one';
+  if (o.v == 0 && o.i % BigInt.from(1000000) == BigInt.zero) return 'many';
   return 'other';
 }
 
 /// Romanian: one (exactly 1) / few (fractions, zero, 2-19 mod 100) / other.
 String _pluralRomanian(_PluralOperands o) {
-  if (o.i == 1 && o.v == 0) return 'one';
+  if (o.i == BigInt.one && o.v == 0) return 'one';
   // Every fraction is `few`; the 2-19 range is integer-only.
   if (o.v != 0) return 'few';
-  final int mod100 = o.i % 100;
+  final int mod100 = (o.i % BigInt.from(100)).toInt();
   if (o.n == 0 || (mod100 >= 2 && mod100 <= 19)) return 'few';
   return 'other';
 }
@@ -432,7 +463,11 @@ String _pluralRomanian(_PluralOperands o) {
 /// Spanish: one (exactly 1) / many (whole millions) / other.
 String _pluralSpanish(_PluralOperands o) {
   if (o.n == 1) return 'one';
-  if (o.v == 0 && o.i != 0 && o.i % 1000000 == 0) return 'many';
+  if (o.v == 0 &&
+      o.i != BigInt.zero &&
+      o.i % BigInt.from(1000000) == BigInt.zero) {
+    return 'many';
+  }
   return 'other';
 }
 
@@ -440,23 +475,27 @@ String _pluralSpanish(_PluralOperands o) {
 /// many (whole millions) / other.
 String _pluralPortuguese(_PluralOperands o, {required bool european}) {
   if (european) {
-    if (o.v == 0 && o.i == 1) return 'one';
-  } else if (o.i == 0 || o.i == 1) {
+    if (o.v == 0 && o.i == BigInt.one) return 'one';
+  } else if (o.i == BigInt.zero || o.i == BigInt.one) {
     return 'one';
   }
-  if (o.v == 0 && o.i != 0 && o.i % 1000000 == 0) return 'many';
+  if (o.v == 0 &&
+      o.i != BigInt.zero &&
+      o.i % BigInt.from(1000000) == BigInt.zero) {
+    return 'many';
+  }
   return 'other';
 }
 
 /// Hindi-Urdu: one (integer part 0, or exactly 1) / other.
 String _pluralHindi(_PluralOperands o) {
-  if (o.i == 0 || o.n == 1) return 'one';
+  if (o.i == BigInt.zero || o.n == 1) return 'one';
   return 'other';
 }
 
 /// The English-shaped default: one for exactly one, other otherwise.
 String _pluralOneOther(_PluralOperands o) =>
-    o.i == 1 && o.v == 0 ? 'one' : 'other';
+    o.i == BigInt.one && o.v == 0 ? 'one' : 'other';
 
 /// A key/value session store (ZFC-020).
 ///

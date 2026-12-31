@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -265,13 +266,12 @@ abstract base class ZfaStreamUseCase<I extends ZorphyIntentBase, O> {
       onPause: () => upstreamSub?.pause(),
       onResume: () => upstreamSub?.resume(),
       onCancel: () {
+        // The consumer took the stream: every later termination path is a
+        // no-op, and the upstream cancel is guarded so a failing source
+        // cancel cannot surface as an unhandled async error (zuraffa_core#693).
+        terminated = true;
         detachCancelListener?.call();
-        // Initiate the upstream cancel but never await it here: the
-        // subscription's onCancel future gates the delivery of this stream's
-        // done event, so a source slow to cancel would otherwise keep the
-        // consumer waiting for a done that never comes (the same wedge
-        // terminateWithError avoids on the failure path).
-        unawaited(upstreamSub?.cancel());
+        unawaited(_cancelQuietly(upstreamSub));
       },
     );
     return controller.stream;
@@ -359,55 +359,65 @@ sealed class StreamBackpressurePolicy {
   ///
   /// Failures ([onError]) are never buffered or dropped — a failure is not a
   /// data point to shed — they are forwarded as they arrive.
+  ///
+  /// A consumer cancel terminates the pipe: buffered emissions and a queued
+  /// overflow failure are dropped, and the upstream is cancelled through
+  /// [_cancelQuietly], so a failing upstream cancel cannot surface as an
+  /// unhandled async error (zuraffa_core#693). Every emission, error and done
+  /// is guarded by `terminated`/`isClosed` so a late delivery after the cancel
+  /// cannot reach the closed controller.
   Stream<T> pipe<T>(Stream<T> source) {
-    final buffer = <T>[];
+    final buffer = Queue<T>();
     var sourceDone = false;
     AppFailure? pendingFailure;
-    Completer<void>? resumeGate;
+    var paused = false;
+    var terminated = false;
     StreamController<T>? out;
     StreamSubscription<T>? sub;
 
     void drain() {
-      if (out!.isClosed) return;
-      while (buffer.isNotEmpty && resumeGate == null) {
-        out.add(buffer.removeAt(0));
+      if (out == null || out.isClosed || terminated) return;
+      while (buffer.isNotEmpty && !paused && !terminated) {
+        out.add(buffer.removeFirst());
       }
-      if (resumeGate != null) return;
+      if (paused || terminated) return;
       if (pendingFailure != null) {
-        out.addError(pendingFailure!);
+        final failure = pendingFailure!;
         pendingFailure = null;
+        if (out.isClosed || terminated) return;
+        out.addError(failure);
         unawaited(out.close());
         return;
       }
-      if (sourceDone) unawaited(out.close());
+      if (sourceDone && !out.isClosed && !terminated) {
+        unawaited(out.close());
+      }
     }
 
     out = StreamController<T>(
-      onPause: () {
-        resumeGate ??= Completer<void>();
-      },
+      onPause: () => paused = true,
       onResume: () {
-        final gate = resumeGate;
-        resumeGate = null;
-        gate?.complete();
+        paused = false;
         drain();
       },
       // A cancelled consumer abandons the pipe: cancel the upstream
       // subscription (Dart's paused-subscription buffering would otherwise
       // keep the source alive and its emissions buffered forever) and drop
-      // everything held for it.
+      // everything held for it. `terminated` short-circuits any racing
+      // onDone/drain so the closing controller never receives another add or
+      // a second close (zuraffa_core#693).
       onCancel: () {
+        terminated = true;
         buffer.clear();
         pendingFailure = null;
-        final gate = resumeGate;
-        resumeGate = null;
-        gate?.complete();
-        return sub?.cancel();
+        return _cancelQuietly(sub);
       },
       onListen: () {
         sub = source.listen(
           (T value) {
-            if (resumeGate != null) {
+            if (terminated) return;
+            if (out == null || out.isClosed) return;
+            if (paused) {
               if (buffer.length < capacity) {
                 buffer.add(value);
                 return;
@@ -415,12 +425,12 @@ sealed class StreamBackpressurePolicy {
               switch (this) {
                 case _DropOldestBackpressure():
                   buffer
-                    ..removeAt(0)
+                    ..removeFirst()
                     ..add(value);
                 case _DropLatestBackpressure():
                   break;
                 case _FailOnOverflowBackpressure():
-                  unawaited(sub!.cancel());
+                  unawaited(_cancelQuietly(sub));
                   pendingFailure = AppFailure.interrupted(
                     message:
                         'the stream overflowed its backpressure capacity '
@@ -430,10 +440,13 @@ sealed class StreamBackpressurePolicy {
               }
               return;
             }
-            out!.add(value);
+            out.add(value);
           },
-          onError: (Object error, StackTrace stackTrace) =>
-              out!.addError(error, stackTrace),
+          onError: (Object error, StackTrace stackTrace) {
+            if (terminated) return;
+            if (out == null || out.isClosed) return;
+            out.addError(error, stackTrace);
+          },
           onDone: () {
             sourceDone = true;
             drain();
@@ -487,4 +500,17 @@ final class _DropLatestBackpressure extends StreamBackpressurePolicy {
 
 final class _FailOnOverflowBackpressure extends StreamBackpressurePolicy {
   const _FailOnOverflowBackpressure(super.capacity);
+}
+
+/// Cancels [subscription] without letting a failing cancel surface as an
+/// unhandled async error. Used on every cancellation path that does not await
+/// the upstream (zuraffa_core#693): the stream is terminating either way, and
+/// a failing cancel must not wedge it or crash the zone.
+Future<void> _cancelQuietly<T>(StreamSubscription<T>? subscription) async {
+  try {
+    await subscription?.cancel();
+  } on Object {
+    // Swallowed on purpose: the stream is terminating either way, and a
+    // failing cancel must not propagate into the zone (zuraffa_core#693).
+  }
 }

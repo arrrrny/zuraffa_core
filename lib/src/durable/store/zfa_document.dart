@@ -1,6 +1,8 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../runtime/failure/app_failure.dart';
 import '../../runtime/signals/zfa_signals.dart';
+import 'zfa_principal_key.dart';
 import 'zfa_store_access.dart';
 import 'zfa_watch.dart';
 
@@ -63,8 +65,29 @@ final class ZfaDocument<T extends ZorphyEntityBase<Object?>> {
   ZfaWatch<T?> get signal =>
       _signal ??= _store.watchDocument<T>(_descriptor, _key);
 
-  /// Inserts or replaces the entity under [key] with [next].
-  void update(T next) => _store.upsert<T>(_descriptor, next);
+  /// Inserts or replaces the entity under [key] with [next], which must keep
+  /// [key] as its principal key. An [next] keyed elsewhere throws a typed
+  /// [AppFailure] (code 'store.patch.key') instead of silently writing a
+  /// second entity under its own key.
+  void update(T next) {
+    // Principal-key immutability, keyed through the descriptor's canonical
+    // digest so two equal composite keys still address the same document.
+    if (zfaPrincipalKeyDigest(_descriptor, _key) !=
+        zfaPrincipalKeyDigest(
+          _descriptor,
+          _descriptor.zfaPrincipalKeyOf(next),
+        )) {
+      throw AppFailure.boundaryViolation(
+        message:
+            'updating the document for "$_key" with an entity keyed '
+            '"${_descriptor.zfaPrincipalKeyOf(next)}"; the principal key '
+            'is immutable',
+        violations: const <FieldViolation>[],
+        code: 'store.patch.key',
+      );
+    }
+    _store.upsert<T>(_descriptor, next);
+  }
 
   /// Applies [patch] to the stored entity, when one exists.
   void patch(ZorphyPatch<T> patch) => _store.patch<T>(_descriptor, _key, patch);
