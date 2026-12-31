@@ -56,21 +56,47 @@ final class ZfaTokenRefresher {
     _inFlight = null;
   }
 
+  /// Clears the held token (for example, on logout) and invalidates any
+  /// mint already in flight so it cannot resurrect the cleared session.
+  ///
+  /// After [clear], [currentToken] is `null`, and a mint that was already
+  /// running settles with an `UnauthenticatedFailure` reporting the cleared
+  /// session instead of writing a stale token back.
+  void clear() {
+    _token = null;
+    _generation++;
+    _inFlight = null;
+  }
+
   /// Mints a fresh token, or joins the mint already in flight.
   ///
   /// A successful mint becomes [currentToken]; a failed one leaves the held
-  /// token as it was and is returned to every joined caller.
+  /// token as it was and is returned to every joined caller. A [mint] that
+  /// throws — synchronously or asynchronously — is normalized to an [Err]
+  /// instead of escaping [refresh] as a raw exception (AGENTS.md rule 4).
+  /// When the session was cleared while the mint ran, the stale result is
+  /// discarded and every joined caller gets the cleared-session failure; the
+  /// mint never overwrites the cleared token.
   Future<Result<String, AppFailure>> refresh() {
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
     final generation = _generation;
     late final Future<Result<String, AppFailure>> started;
-    started = mint(_token)
+    started = _invokeMint()
         .then((result) {
           if (generation != _generation) {
-            // A token was adopted while this mint ran: it wins, so joined
-            // callers retry with it and the stale mint result is discarded.
-            return Ok<String, AppFailure>(_token as String);
+            // The token was replaced while this mint ran: by [adopt] it wins, by
+            // [clear] the session is gone — a surviving token wins, a cleared
+            // session reports itself so the stale mint never overwrites it.
+            final current = _token;
+            if (current != null) return Ok<String, AppFailure>(current);
+            return Err<String, AppFailure>(
+              AppFailure.unauthenticated(
+                message:
+                    'Token refresh discarded because the session was cleared',
+                code: 'token_refresh.cleared',
+              ),
+            );
           }
           if (result case Ok<String, AppFailure>(:final value)) {
             _token = value;
@@ -82,6 +108,16 @@ final class ZfaTokenRefresher {
         });
     _inFlight = started;
     return started;
+  }
+
+  /// Invokes [mint], normalizing a synchronous or asynchronous throw into an
+  /// [Err] so no raw exception crosses the refresh boundary (AGENTS.md rule 4).
+  Future<Result<String, AppFailure>> _invokeMint() async {
+    try {
+      return await mint(_token);
+    } on Object catch (error, stackTrace) {
+      return Err<String, AppFailure>(AppFailure.from(error, stackTrace));
+    }
   }
 }
 

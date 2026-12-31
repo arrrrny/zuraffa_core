@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
 
@@ -738,4 +740,94 @@ void main() {
       expect(service.deviceId, 'd');
     });
   });
+
+  group('FeatureFlagService refresh hardening (#693)', () {
+    test(
+      'a superseded in-flight refresh does not apply an older snapshot',
+      () async {
+        final source = _GatedFlagSource();
+        final service = FeatureFlagService(market: _market(), source: source);
+        final first = service.refresh(); // older: started first
+        final second = service.refresh(); // newer: started second
+        await Future<void>.delayed(Duration.zero);
+        // The newer fetch completes first and must win; the older one lands
+        // after it and must be dropped as superseded.
+        source.completeFetch(
+          1,
+          Result.ok(<ZfaFeatureFlag>[_flag('newer', boolValue: true)]),
+        );
+        expect((await second).isOk, isTrue);
+        expect(service.boolFlag('newer'), isTrue);
+        source.completeFetch(
+          0,
+          Result.ok(<ZfaFeatureFlag>[_flag('older', boolValue: true)]),
+        );
+        final stale = await first;
+        expect(stale.isErr, isTrue);
+        expect(stale.errorOrNull?.code, 'feature_flag.refresh.superseded');
+        expect(
+          service.boolFlag('older'),
+          isFalse,
+          reason: 'the stale snapshot must not overwrite the newer one',
+        );
+        expect(service.boolFlag('newer'), isTrue);
+      },
+    );
+
+    test('refresh answers a typed failure when the source throws instead of returning Err', () async {
+      final service = FeatureFlagService(
+        market: _market(),
+        source: _ThrowingFlagSource(),
+      );
+      final result = await service.refresh();
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+    });
+
+    test('consecutive setter changes land together in the watchers (one batched refresh)', () {
+      final service = FeatureFlagService(market: _market(country: 'US'))
+        ..applySnapshot([_flag('bounded', minAppVersion: '2.0.0')]);
+      final watch = service.watchFlag('bounded');
+      expect(watch.value, isNull); // not applicable: no app version yet
+      service.market = _market(country: 'US');
+      service.appVersion = '2.0.0';
+      service.accountId = 'acct';
+      expect(
+        watch.value,
+        isTrue,
+        reason: 'the batched refresh must land the combined evaluation',
+      );
+    });
+  });
+}
+
+/// A flag source whose fetches complete in an order the test chooses, so an
+/// older refresh can still be in flight when a newer one lands.
+final class _GatedFlagSource implements FeatureFlagSource {
+  final List<Completer<Result<List<ZfaFeatureFlag>, AppFailure>>> _pending =
+      <Completer<Result<List<ZfaFeatureFlag>, AppFailure>>>[];
+
+  @override
+  Future<Result<List<ZfaFeatureFlag>, AppFailure>> fetch() {
+    final completer = Completer<Result<List<ZfaFeatureFlag>, AppFailure>>();
+    _pending.add(completer);
+    return completer.future;
+  }
+
+  void completeNext(Result<List<ZfaFeatureFlag>, AppFailure> result) =>
+      _pending.removeAt(0).complete(result);
+
+  /// Completes the [index]th in-flight fetch (0 = the first `refresh()`),
+  /// so the newer fetch can complete before the older one.
+  void completeFetch(
+    int index,
+    Result<List<ZfaFeatureFlag>, AppFailure> result,
+  ) => _pending[index].complete(result);
+}
+
+/// A source whose transport throws a raw error instead of answering `Err`.
+final class _ThrowingFlagSource implements FeatureFlagSource {
+  @override
+  Future<Result<List<ZfaFeatureFlag>, AppFailure>> fetch() async =>
+      throw StateError('transport boom');
 }
