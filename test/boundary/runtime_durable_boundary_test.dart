@@ -15,12 +15,21 @@ List<File> _dartFilesIn(Directory dir) {
 }
 
 List<String> _directiveUris(File file) {
-  final unit = parseString(content: file.readAsStringSync()).unit;
+  final content = file.readAsStringSync();
+  final unit = parseString(content: content).unit;
   final uris = <String>[];
   for (final directive in unit.directives) {
     if (directive is UriBasedDirective) {
       final value = directive.uri.stringValue;
-      if (value != null) uris.add(value);
+      if (value != null && !uris.contains(value)) uris.add(value);
+      // A conditional export (`export 'io.dart' if (c) 'runtime.dart';`)
+      // declares a second URI in the same directive; collect it so the
+      // platform-selected runtime.dart is not missed.
+      final src = content.substring(directive.offset, directive.end);
+      for (final match in RegExp(r'''['"]([^'"]+)['"]''').allMatches(src)) {
+        final uri = match.group(1);
+        if (uri != null && !uris.contains(uri)) uris.add(uri);
+      }
     }
   }
   return uris;
