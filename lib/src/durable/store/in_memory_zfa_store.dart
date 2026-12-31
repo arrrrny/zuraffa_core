@@ -336,7 +336,10 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   ///
   /// The store's own [ZfaStore.batchResult] is the unit: a failed validation
   /// answers its `Err` with nothing applied, and a callback that throws is
-  /// folded into an `Err` here. A durable adapter persists
+  /// folded into an `Err` here. The store also folds a disposed-store or
+  /// mid-commit failure into an `Err` (issue #671) instead of throwing, so a
+  /// non-validation failure is mapped to this adapter's `StorageFailure` and a
+  /// validation failure passes through untouched. A durable adapter persists
   /// [ZfaStoreMutation.entries] after the commit; this in-memory one has
   /// nothing to flush.
   @override
@@ -344,7 +347,19 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
     try {
-      return _store.batchResult(mutations);
+      final result = _store.batchResult(mutations);
+      // The store folds dispose/mid-commit/callback failures into an `Err`
+      // instead of throwing (issue #671); map a non-validation failure to the
+      // adapter's `StorageFailure` and pass a validation failure through.
+      if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
+        return Result<ZfaStoreMutation, AppFailure>.err(
+          AppFailure.storage(
+            message: 'batch failed: ${result.errorOrNull!.message}',
+            code: 'store.batch.failed',
+          ),
+        );
+      }
+      return result;
     } on Object catch (error, stackTrace) {
       return Result<ZfaStoreMutation, AppFailure>.err(
         _storageFailure(
@@ -402,11 +417,16 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   ///
   /// * a paused subscription sets a single pending flag instead of buffering
   ///   one list per change; the flag is flushed once on resume;
-  /// * [debounce] restarts a timer per change, so a burst emits once;
+  /// * [debounce] restarts a timer per window change, so a burst emits once;
   /// * a re-evaluation deep-equal to the last emission is dropped.
   ///
-  /// The watch's effect is disposed when the subscription is cancelled (or the
-  /// adapter is), so a cancelled stream leaves nothing subscribed.
+  /// The debounce is driven by a [ZfaEffect] observing the query's own watch,
+  /// not by a store-wide listener: only a change of the watched window re-arms
+  /// the timer, so a mutation outside the window cannot reset it. The effect
+  /// and the watch are disposed when the subscription is cancelled (or the
+  /// adapter is), and the controller is closed on cancel, so a cancelled
+  /// stream leaves nothing subscribed and emits nothing — not from a late
+  /// dispatcher snapshot and not from a zombie timer.
   @override
   Stream<List<T>> watchQuery(
     ZfaQuery<T> query, {
@@ -414,10 +434,12 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   }) {
     late final StreamController<List<T>> controller;
     ZfaWatch<List<T>>? watch;
-    void Function()? stop;
+    ZfaEffect? debounceEffect;
     Timer? timer;
     List<T>? last;
     var pending = false;
+    var cancelled = false;
+    var initialWindow = true;
 
     bool sameAsLast(List<T> next) {
       final previous = last;
@@ -428,35 +450,43 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
       return true;
     }
 
-    void emit() {
+    void emitValue(List<T> window) {
       timer?.cancel();
       timer = null;
-      if (controller.isClosed) return;
+      // A cancelled watch must not emit: the effect and the timer are disposed
+      // in [detach], and a dispatcher snapshot that still reaches here has to
+      // be refused rather than reading the detached watch (`watch!.value` on
+      // null) or adding to a controller that was closed on cancel.
+      if (cancelled || watch == null || controller.isClosed) return;
       if (controller.isPaused) {
         pending = true;
         return;
       }
       pending = false;
-      final next = watch!.value;
-      if (sameAsLast(next)) return;
-      last = next;
-      controller.add(next);
+      if (sameAsLast(window)) return;
+      last = window;
+      controller.add(window);
     }
 
-    void schedule() {
+    void scheduleValue(List<T> window) {
+      if (cancelled || watch == null || controller.isClosed) return;
       if (debounce == Duration.zero) {
-        emit();
+        emitValue(window);
         return;
       }
       timer?.cancel();
-      timer = Timer(debounce, emit);
+      timer = Timer(debounce, () => emitValue(window));
     }
 
     void detach() {
+      cancelled = true;
       timer?.cancel();
       timer = null;
-      stop?.call();
-      stop = null;
+      // Releasing the effect stops the debounce source and disposing the watch
+      // stops the query recompute; both before the controller is closed by
+      // [onCancel], so nothing can fire after this point.
+      debounceEffect?.dispose();
+      debounceEffect = null;
       watch?.dispose();
       watch = null;
     }
@@ -468,19 +498,38 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
         // every controller it registered. A late listener gets that done
         // stream; there is nothing to register and nothing to close again.
         if (_disposed) return;
-        watch = _store.watchQuery(query);
-        stop = _store.onChange(schedule);
+        final liveWatch = _store.watchQuery(query);
+        watch = liveWatch;
         _watches[controller] = detach;
-        emit();
+        // The effect's first run emits the initial window immediately; every
+        // later run reads the watch (subscribing the effect to it) and
+        // debounces a change of the window. Reading [liveWatch] here — a
+        // non-null local the effect owns — is what subscribes it, including
+        // the debounced path where the emission itself is deferred.
+        debounceEffect = ZfaEffect(liveWatch, () {
+          final List<T> window = liveWatch.value;
+          if (initialWindow) {
+            initialWindow = false;
+            emitValue(window);
+          } else {
+            scheduleValue(window);
+          }
+        });
       },
       onResume: () {
-        if (pending) emit();
+        if (!pending) return;
+        final live = watch;
+        if (live == null || cancelled || controller.isClosed) return;
+        emitValue(live.value);
       },
-      // Releasing the registration is what stops the store listener and
-      // disposes the query watch: a cancelled subscription must leave nothing
-      // subscribed.
+      // Releasing the registration disposes the effect and the watch, and
+      // closing the controller means a late emit from a dispatcher snapshot
+      // after this cancel is refused instead of buffered on a stream nobody
+      // listens to — and a pending debounce timer cannot become a zombie that
+      // fires on the detached watch.
       onCancel: () {
         _watches.remove(controller)?.call();
+        unawaited(controller.close());
       },
     );
     if (_disposed) {

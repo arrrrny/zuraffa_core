@@ -606,6 +606,75 @@ void main() {
       );
     });
   });
+
+  group('RemovableKeyValueStore', () {
+    test(
+      'delete removes a present key and is a no-op Ok when absent',
+      () async {
+        final store = _FakeRemovableKeyValueStore();
+        await store.write('theme', 'dark');
+
+        final deleted = await store.delete('theme');
+        expect(deleted.valueOrNull, unit);
+        expect((await store.read('theme')).valueOrNull, isNull);
+
+        final again = await store.delete('theme');
+        expect(
+          again.isOk,
+          isTrue,
+          reason: 'deleting an absent key is a no-op Ok',
+        );
+        expect((await store.read('theme')).valueOrNull, isNull);
+      },
+    );
+
+    test('keys() returns every stored key as an unmodifiable snapshot', () async {
+      final store = _FakeRemovableKeyValueStore();
+      await store.write('theme', 'dark');
+      await store.write('locale', 'en');
+
+      final keys = (await store.keys()).valueOrNull!;
+      expect(keys, containsAll(<String>['theme', 'locale']));
+      // Unmodifiable: the snapshot cannot be mutated through the returned list.
+      expect(() => keys.add('injected'), throwsUnsupportedError);
+      expect(() => keys.clear(), throwsUnsupportedError);
+
+      // Snapshot: a later write does not leak into the previously returned
+      // list, and a fresh keys() observes it.
+      await store.write('later', 1);
+      expect(keys, isNot(contains('later')));
+      expect((await store.keys()).valueOrNull, contains('later'));
+    });
+
+    test('it extends KeyValueStore: read/write/watch stay available through the base', () async {
+      final store = _FakeRemovableKeyValueStore();
+      await store.write('theme', 'dark');
+
+      final asKeyValueStore = store as KeyValueStore;
+      expect((await asKeyValueStore.read('theme')).valueOrNull, 'dark');
+      expect(asKeyValueStore.watch('theme').value, 'dark');
+      // delete via the removable sub-interface, then read through the base.
+      final deleted = await store.delete('theme');
+      expect(deleted.valueOrNull, unit);
+      expect((await asKeyValueStore.read('theme')).valueOrNull, isNull);
+    });
+  });
+
+  group('KeyValueStore negative control', () {
+    test(
+      'a KeyValueStore-only implementer compiles and passes unchanged',
+      () async {
+        final store = _KeyValueStoreOnlyFake();
+        final written = await store.write('k', 'v');
+        expect(written.valueOrNull, unit);
+        expect((await store.read('k')).valueOrNull, 'v');
+
+        // The new interface is opt-in: an existing KeyValueStore implementer
+        // stays a KeyValueStore and is not forced to implement delete/keys.
+        expect(store is RemovableKeyValueStore, isFalse);
+      },
+    );
+  });
 }
 
 final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
@@ -768,6 +837,67 @@ final class _FakeTelemetrySink implements TelemetrySinkService {
 }
 
 final class _FakeKeyValueStore implements KeyValueStore {
+  final Map<String, Object?> _data = <String, Object?>{};
+  final Map<String, ZfaSignal<Object?>> _watched =
+      <String, ZfaSignal<Object?>>{};
+
+  @override
+  Future<Result<Object?, AppFailure>> read(String key) async =>
+      Result<Object?, AppFailure>.ok(_data[key]);
+
+  @override
+  Future<Result<void, AppFailure>> write(String key, Object? value) async {
+    _data[key] = value;
+    _watched.putIfAbsent(key, () => ZfaSignal<Object?>(this, value)).value =
+        value;
+    return Result<void, AppFailure>.ok(null);
+  }
+
+  @override
+  ZfaSignal<Object?> watch(String key) =>
+      _watched.putIfAbsent(key, () => ZfaSignal<Object?>(this, _data[key]));
+}
+
+/// A test double implementing the optional [RemovableKeyValueStore] extension:
+/// delete removes a key (a no-op Ok when absent) and keys() returns an
+/// unmodifiable snapshot of the currently stored keys.
+final class _FakeRemovableKeyValueStore implements RemovableKeyValueStore {
+  final Map<String, Object?> _data = <String, Object?>{};
+  final Map<String, ZfaSignal<Object?>> _watched =
+      <String, ZfaSignal<Object?>>{};
+
+  @override
+  Future<Result<Object?, AppFailure>> read(String key) async =>
+      Result<Object?, AppFailure>.ok(_data[key]);
+
+  @override
+  Future<Result<void, AppFailure>> write(String key, Object? value) async {
+    _data[key] = value;
+    _watched.putIfAbsent(key, () => ZfaSignal<Object?>(this, value)).value =
+        value;
+    return Result<void, AppFailure>.ok(null);
+  }
+
+  @override
+  ZfaSignal<Object?> watch(String key) =>
+      _watched.putIfAbsent(key, () => ZfaSignal<Object?>(this, _data[key]));
+
+  @override
+  Future<Result<void, AppFailure>> delete(String key) async {
+    _data.remove(key);
+    return Result<void, AppFailure>.ok(null);
+  }
+
+  @override
+  Future<Result<List<String>, AppFailure>> keys() async =>
+      Result<List<String>, AppFailure>.ok(
+        List<String>.unmodifiable(_data.keys.toList(growable: false)),
+      );
+}
+
+/// The negative control: implements [KeyValueStore] only — the pre-existing
+/// shape must keep compiling and passing without the new methods.
+final class _KeyValueStoreOnlyFake implements KeyValueStore {
   final Map<String, Object?> _data = <String, Object?>{};
   final Map<String, ZfaSignal<Object?>> _watched =
       <String, ZfaSignal<Object?>>{};

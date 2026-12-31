@@ -54,6 +54,31 @@ final class InMemoryFlightRecorderArchive implements ZfaFlightRecorderArchive {
   }
 }
 
+/// The stable identity of [failure] for redaction-policy lookups.
+///
+/// The runtime type name is renamed by `--obfuscate`, so a policy keyed by
+/// the archetype name would match nothing in a release build and export every
+/// declared field raw. The sealed union's variants map to their stable
+/// archetype names here; the exhaustive switch fails to compile if a variant
+/// is added, so the tag cannot silently drift from the union.
+@visibleForTesting
+String zfaStableFailureName(AppFailure failure) => switch (failure) {
+  NetworkFailure() => 'NetworkFailure',
+  RateLimitFailure() => 'RateLimitFailure',
+  TimeoutFailure() => 'TimeoutFailure',
+  BoundaryViolationFailure() => 'BoundaryViolationFailure',
+  CancelledFailure() => 'CancelledFailure',
+  InterruptedFailure() => 'InterruptedFailure',
+  ConflictFailure() => 'ConflictFailure',
+  NotFoundFailure() => 'NotFoundFailure',
+  PolicyDeniedFailure() => 'PolicyDeniedFailure',
+  UnauthenticatedFailure() => 'UnauthenticatedFailure',
+  StorageFailure() => 'StorageFailure',
+  UnexpectedFailure() => 'UnexpectedFailure',
+  SyncCursorRejectedFailure() => 'SyncCursorRejectedFailure',
+  CompositeAbortFailure() => 'CompositeAbortFailure',
+};
+
 /// A bounded, PII-redacted flight recorder for production incidents
 /// (issue #351).
 ///
@@ -103,8 +128,9 @@ final class ZfaFlightRecorder {
       );
     }
     for (final record in archive?.read() ?? const <ZfaFlightRecord>[]) {
-      _records.addLast(record);
-      _byteSize += _sizeOf(record);
+      final size = _sizeOf(record);
+      _records.add((record, size));
+      _byteSize += size;
       if (record.sequence >= _sequence) {
         _sequence = record.sequence + 1;
       }
@@ -135,7 +161,8 @@ final class ZfaFlightRecorder {
   /// [export] and [clear] always flush; in between, the mirror is at most this
   /// many records behind, which a restore tolerates.
   static const int _archiveFlushThreshold = 16;
-  final Queue<ZfaFlightRecord> _records = Queue<ZfaFlightRecord>();
+  final Queue<(ZfaFlightRecord, int)> _records =
+      Queue<(ZfaFlightRecord, int)>();
   final Map<String, String> _storeRevisions = <String, String>{};
   int _byteSize = 0;
   int _sequence = 0;
@@ -168,7 +195,7 @@ final class ZfaFlightRecorder {
 
   /// The ring's records, oldest first.
   List<ZfaFlightRecord> get records =>
-      List<ZfaFlightRecord>.unmodifiable(_records);
+      List<ZfaFlightRecord>.unmodifiable(_records.map((entry) => entry.$1));
 
   /// Captures a redacted intent envelope.
   ///
@@ -177,7 +204,7 @@ final class ZfaFlightRecorder {
   /// archetype's `@ZorphyRedacted()` set. The record name is [name] when
   /// given, else the runtime type.
   ///
-  /// `runtimeType.toString()` is not a stable identity: obfuscation renames
+  /// The runtime type name is not a stable identity: obfuscation renames
   /// types and a generic intent embeds its type arguments, so a bundle
   /// exported from a release build may register no decoder when it is
   /// replayed later. A production caller passes [name] from the archetype's
@@ -208,15 +235,16 @@ final class ZfaFlightRecorder {
 
   /// Captures a failure's redacted wire form.
   ///
-  /// The record name is [name] when given, else the runtime type; the
-  /// obfuscation caveat of [recordIntent] applies here too.
+  /// The record name is [name] when given, else the failure's stable archetype
+  /// name ([zfaStableFailureName]); the runtime type is never used because
+  /// obfuscation renames it and a policy keyed by it would match nothing.
   ZfaFlightRecord recordFailure(
     AppFailure failure, {
     required String traceId,
     String? spanId,
     String? name,
   }) {
-    final effectiveName = name ?? failure.runtimeType.toString();
+    final effectiveName = name ?? zfaStableFailureName(failure);
     return _append(
       kind: ZfaFlightRecordKind.failure,
       name: effectiveName,
@@ -320,7 +348,9 @@ final class ZfaFlightRecorder {
       storeRevisions: Map<String, String>.unmodifiable(_storeRevisions),
       failure: _redactedFailure(failure),
       droppedRecords: _dropped,
-      records: List<ZfaFlightRecord>.unmodifiable(_records),
+      records: List<ZfaFlightRecord>.unmodifiable(
+        _records.map((entry) => entry.$1),
+      ),
     );
   }
 
@@ -347,7 +377,7 @@ final class ZfaFlightRecorder {
   DateTime get _clockEpoch {
     final clock = this.clock;
     if (clock is ZfaVirtualClock) return clock.epoch;
-    return _records.isEmpty ? clock.now : _records.first.timestamp;
+    return _records.isEmpty ? clock.now : _records.first.$1.timestamp;
   }
 
   /// [failure] with [redaction] applied to its wire form, or `null` when
@@ -363,7 +393,7 @@ final class ZfaFlightRecorder {
   /// `null`.
   AppFailure? _redactedFailure(AppFailure? failure) {
     if (failure == null) return null;
-    final name = failure.runtimeType.toString();
+    final name = zfaStableFailureName(failure);
     final redacted = redaction.redact(
       failure.toWire(),
       redactedFields: redaction.redactedFieldsFor(name),
@@ -403,8 +433,9 @@ final class ZfaFlightRecorder {
       data: data,
     );
     _sequence++;
-    _records.addLast(record);
-    _byteSize += _sizeOf(record);
+    final size = _sizeOf(record);
+    _records.add((record, size));
+    _byteSize += size;
     _trim();
     _markArchiveDirty();
     return record;
@@ -413,8 +444,8 @@ final class ZfaFlightRecorder {
   void _trim() {
     while (_records.length > maxEntries ||
         (_byteSize > maxBytes && _records.length > 1)) {
-      final removed = _records.removeFirst();
-      _byteSize -= _sizeOf(removed);
+      final (removed, removedSize) = _records.removeFirst();
+      _byteSize -= removedSize;
       _dropped++;
     }
   }
@@ -430,7 +461,7 @@ final class ZfaFlightRecorder {
     // Reset the window only once the mirror accepted the write: a throwing
     // archive leaves the pending appends counted, so the next append retries
     // the flush instead of waiting another full window.
-    archive?.write(List<ZfaFlightRecord>.of(_records));
+    archive?.write(List<ZfaFlightRecord>.of(_records.map((entry) => entry.$1)));
     _pendingArchiveWrites = 0;
   }
 

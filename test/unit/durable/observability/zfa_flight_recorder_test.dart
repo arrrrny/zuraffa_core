@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -113,6 +114,16 @@ ZfaFlightRecorder _recorder({
   initialConnectivity: initialConnectivity,
 );
 
+/// The package's own version, read from the root `pubspec.yaml` so the
+/// asserted bundle version can never drift from the release line.
+String _packageVersion() {
+  for (final line in File('pubspec.yaml').readAsLinesSync()) {
+    final match = RegExp(r'^version:\s*(\S+)').firstMatch(line);
+    if (match != null) return match.group(1)!;
+  }
+  throw StateError('pubspec.yaml declares no version');
+}
+
 void main() {
   group('ZfaFlightRecorder', () {
     test('rejects a non-positive entry or byte cap', () {
@@ -197,14 +208,14 @@ void main() {
       expect(recorder.records.last.timestamp, clock.now);
 
       final bundle = recorder.export(
-        appVersion: '8.0.0-dev.40',
+        appVersion: _packageVersion(),
         bootId: 'boot-1',
         failure: failure,
       );
       expect(bundle.schemaVersion, zfaIncidentBundleSchemaVersion);
       expect(bundle.createdAt, clock.now);
       expect(bundle.clockEpoch, clock.epoch);
-      expect(bundle.appVersion, '8.0.0-dev.40');
+      expect(bundle.appVersion, _packageVersion());
       expect(bundle.bootId, 'boot-1');
       expect(bundle.connectivity, ZfaConnectivityState.cellular.name);
       expect(bundle.connectivityState, ZfaConnectivityState.cellular);
@@ -562,6 +573,96 @@ void main() {
       expect(bundle.records, isEmpty);
     });
 
+    test(
+      'computes each record byte size once and never re-encodes on eviction',
+      () {
+        // AC1: eviction subtracts a stored size; the old implementation re-encoded
+        // every evicted record with _sizeOf inside _trim(). No behavioural
+        // difference exposes that, so the property is structural.
+        final source = File(
+          'lib/src/durable/observability/zfa_flight_recorder.dart',
+        ).readAsStringSync();
+
+        final trimStart = source.indexOf('void _trim()');
+        expect(trimStart, greaterThan(-1));
+        final trimEnd = source.indexOf('void _markArchiveDirty()', trimStart);
+        expect(trimEnd, greaterThan(trimStart));
+        final trimBody = source.substring(trimStart, trimEnd);
+        expect(
+          trimBody.split('_sizeOf(').length - 1,
+          0,
+          reason:
+              '_trim() must not re-encode evicted records; '
+              'it should subtract a stored size',
+        );
+
+        // The append path computes exactly one size per record.
+        final appendStart = source.indexOf('ZfaFlightRecord _append(');
+        expect(appendStart, greaterThan(-1));
+        final appendEnd = source.indexOf('void _trim()', appendStart);
+        final appendBody = source.substring(appendStart, appendEnd);
+        expect(appendBody.split('_sizeOf(').length - 1, 1);
+      },
+    );
+
+    test('keeps byte accounting exact across mixed-size multibyte evictions', () {
+      final clock = ZfaVirtualClock(9);
+      // Entry-cap eviction with payloads of varying multi-byte sizes: the ring
+      // total must equal the sum of the surviving records' canonical UTF-8
+      // sizes, proving the stored sizes are subtracted correctly.
+      final byEntries = _recorder(clock: clock, maxEntries: 5);
+      for (var index = 0; index < 60; index++) {
+        byEntries.recordBootMilestone(
+          'm$index',
+          data: <String, Object?>{
+            'note': 'ü' * (1 + index % 7), // 2 UTF-8 bytes per 'ü'
+            'pad': 'x' * (index % 11),
+          },
+        );
+      }
+      var expectedEntries = 0;
+      for (final record in byEntries.records) {
+        expectedEntries += utf8
+            .encode(zfaCanonicalJson(record.toWire()))
+            .length;
+      }
+      expect(byEntries.byteSize, expectedEntries);
+      expect(byEntries.entryCount, 5);
+      expect(byEntries.droppedRecords, 55);
+      expect(byEntries.records.last.name, 'm59');
+
+      // Byte-cap eviction with mixed sizes: a cap just above one small record
+      // forces byte-driven evictions while sizes keep varying.
+      final probe = _recorder(clock: clock);
+      probe.recordBootMilestone(
+        'probe',
+        data: <String, Object?>{'note': 'ü' * 3},
+      );
+      final oneByte = probe.byteSize;
+      final byBytes = _recorder(
+        clock: clock,
+        maxEntries: 1000,
+        maxBytes: oneByte + 50,
+      );
+      for (var index = 0; index < 40; index++) {
+        byBytes.recordBootMilestone(
+          'b$index',
+          data: <String, Object?>{
+            'note': 'ü' * (1 + index % 5),
+            'pad': 'y' * (index % 9),
+          },
+        );
+      }
+      var expectedBytes = 0;
+      for (final record in byBytes.records) {
+        expectedBytes += utf8.encode(zfaCanonicalJson(record.toWire())).length;
+      }
+      expect(byBytes.byteSize, expectedBytes);
+      expect(byBytes.entryCount, lessThan(40));
+      expect(byBytes.droppedRecords, greaterThan(0));
+      expect(byBytes.records.last.name, 'b39');
+    });
+
     group('_redactedFailure redacted-decoding fallback', () {
       test(
         'a non-string redacted field yields an UnexpectedFailure, not null',
@@ -656,6 +757,184 @@ void main() {
           expect(bundle.failure!.code, 'upstream.rejected');
         },
       );
+    });
+  });
+
+  group('ZfaFlightRecorder stable failure name (#651)', () {
+    test('zfaStableFailureName keys on the stable archetype name, not runtimeType', () {
+      // Negative control: the key is the archetype's stable name, the value the
+      // redaction policy is keyed by — never `runtimeType.toString()`, which
+      // `--obfuscate` renames in a release build.
+      expect(
+        zfaStableFailureName(AppFailure.network(message: 'm', traceId: 't')),
+        'NetworkFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.rateLimit(message: 'm', traceId: 't')),
+        'RateLimitFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.timeout(message: 'm', traceId: 't')),
+        'TimeoutFailure',
+      );
+      expect(
+        zfaStableFailureName(
+          AppFailure.boundaryViolation(
+            message: 'm',
+            violations: const <FieldViolation>[
+              FieldViolation(path: '/x', expected: 'string', actual: 'int'),
+            ],
+            traceId: 't',
+          ),
+        ),
+        'BoundaryViolationFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.cancelled(message: 'm', traceId: 't')),
+        'CancelledFailure',
+      );
+      expect(
+        zfaStableFailureName(
+          AppFailure.interrupted(message: 'm', traceId: 't'),
+        ),
+        'InterruptedFailure',
+      );
+      expect(
+        zfaStableFailureName(
+          AppFailure.compositeAbort(
+            message: 'm',
+            failures: <AppFailure>[AppFailure.timeout(message: 'c')],
+            attemptedCompensations: 1,
+            traceId: 't',
+          ),
+        ),
+        'CompositeAbortFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.conflict(message: 'm', traceId: 't')),
+        'ConflictFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.notFound(message: 'm', traceId: 't')),
+        'NotFoundFailure',
+      );
+      expect(
+        zfaStableFailureName(
+          AppFailure.policyDenied(message: 'm', traceId: 't'),
+        ),
+        'PolicyDeniedFailure',
+      );
+      expect(
+        zfaStableFailureName(
+          AppFailure.unauthenticated(message: 'm', traceId: 't'),
+        ),
+        'UnauthenticatedFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.storage(message: 'm', traceId: 't')),
+        'StorageFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.unexpected(message: 'm', traceId: 't')),
+        'UnexpectedFailure',
+      );
+      expect(
+        zfaStableFailureName(
+          AppFailure.syncCursorRejected(message: 'm', traceId: 't'),
+        ),
+        'SyncCursorRejectedFailure',
+      );
+    });
+
+    test('InterruptedFailure key equals its descriptor typeName (the one '
+        'variant with a reflection-free descriptor)', () {
+      // zorphy emits a static descriptor const with typeName for
+      // InterruptedFailure only (arrrrny/zuraffa#1167, partial); the other 13
+      // variants expose field-level descriptors, so the helper↔descriptor
+      // identity is pinned here for this variant until the generator carries
+      // it for every variant.
+      expect(
+        zfaStableFailureName(
+          AppFailure.interrupted(message: 'm', traceId: 't'),
+        ),
+        InterruptedFailure.descriptor.typeName,
+      );
+    });
+
+    test('redacts a declared field under the stable archetype name when name is '
+        'omitted', () {
+      // The policy is keyed by the archetype typeName ('NetworkFailure'), not
+      // by anything `runtimeType.toString()` would need to be tricked into.
+      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+        'NetworkFailure',
+        <String>{'vendorCode'},
+      );
+      final recorder = _recorder(
+        clock: ZfaVirtualClock(0),
+        redaction: redaction,
+      );
+      final failure = AppFailure.network(
+        message: 'boom',
+        traceId: 'trace-1',
+        vendorCode: 'vendor_secret_123',
+      );
+
+      recorder.recordFailure(failure, traceId: 'trace-1'); // name omitted
+
+      // The recorded failure's wire is redacted under the stable archetype key.
+      expect(recorder.records.last.data['vendorCode'], zfaRedactedMarker);
+      expect(
+        recorder.records.last.data.values,
+        isNot(contains('vendor_secret_123')),
+      );
+      expect(
+        () => redaction.assertRedacted(recorder.records.last.data),
+        returnsNormally,
+      );
+
+      // The export path (_redactedFailure) redacts the same way.
+      final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
+      expect(bundle.failure, isA<NetworkFailure>());
+      expect((bundle.failure! as NetworkFailure).vendorCode, zfaRedactedMarker);
+      expect(bundle.toWire(), isNot(contains('vendor_secret_123')));
+
+      // Isolation: a default policy (no stable-key entry) does not redact
+      // 'vendorCode', so the redaction above is the stable-key policy, not a
+      // default sensitive-key fragment.
+      final plain = _recorder(clock: ZfaVirtualClock(0));
+      plain.recordFailure(failure, traceId: 'trace-1');
+      expect(plain.records.last.data['vendorCode'], 'vendor_secret_123');
+    });
+
+    test('an explicit name still wins for the policy lookup (record path)', () {
+      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+        'custom-name',
+        <String>{'vendorCode'},
+      );
+      final recorder = _recorder(
+        clock: ZfaVirtualClock(0),
+        redaction: redaction,
+      );
+      final failure = AppFailure.network(
+        message: 'boom',
+        traceId: 'trace-1',
+        vendorCode: 'vendor_secret_123',
+      );
+
+      // Explicit `name` drives the record's policy lookup, not the stable
+      // archetype name.
+      recorder.recordFailure(failure, traceId: 'trace-1', name: 'custom-name');
+      expect(recorder.records.last.data['vendorCode'], zfaRedactedMarker);
+
+      // Without the override the same policy (keyed 'custom-name') must not
+      // match the stable 'NetworkFailure' key, so the field survives in the
+      // record — proving the explicit name, not a default, did the redaction.
+      final recorder2 = _recorder(
+        clock: ZfaVirtualClock(0),
+        redaction: redaction,
+      );
+      recorder2.recordFailure(failure, traceId: 'trace-1'); // no name
+      expect(recorder2.records.last.data['vendorCode'], 'vendor_secret_123');
     });
   });
 }

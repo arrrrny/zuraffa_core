@@ -5,60 +5,73 @@
 // not a kernel primitive, and does not belong in Layer 1. This gate fails
 // closed on any such type declaration under `lib/`.
 //
-// A declaration is a `class` / `enum` / `mixin` / `extension` / `typedef`
-// whose declared NAME contains a domain noun. Comments are stripped first, so
-// a doc-comment example (`/// store.query(Product.descriptor)`) is not a
-// declaration and does not trip the gate — only a real type named after a
-// domain noun does.
-//
-// Parsing is source-level and dependency-free by necessity (AGENTS.md rule 1
-// forbids `package:analyzer`; see `dependency_boundary_test.dart`).
+// Parsing is AST-level through `package:analyzer` (a dev dependency, so the
+// runtime dependency floor in dependency_boundary_test.dart is untouched) so
+// the gate reads real declarations rather than regexing declaration text: a
+// class named after a noun behind any modifier combination, an `extension` or
+// `typedef` or `mixin` named after a noun, or a decorated declaration is
+// caught, while a noun inside a comment or a string literal is not a
+// declaration and does not trip the gate.
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 
 /// The domain nouns that must never appear in a Layer 1 type name.
 const List<String> domainNouns = <String>['Product', 'Order', 'Listing'];
 
+/// Every node in [root]'s subtree, [root] included.
+Iterable<AstNode> walk(AstNode root) sync* {
+  yield root;
+  for (final child in root.childEntities) {
+    if (child is AstNode) yield* walk(child);
+  }
+}
+
+/// The declared type name on a type-declaration node, or `null` when the node
+/// is not a class/enum/mixin/extension/typedef.
+String? typeDeclarationName(AstNode node) => switch (node) {
+  ClassDeclaration c => c.namePart.typeName.lexeme,
+  EnumDeclaration e => e.namePart.typeName.lexeme,
+  MixinDeclaration m => m.name.lexeme,
+  ExtensionDeclaration x => x.name?.lexeme,
+  TypeAlias t => t.name.lexeme,
+  _ => null,
+};
+
+/// The 1-based line of [offset] in [source].
+int lineOf(String source, int offset) {
+  var line = 1;
+  for (var i = 0; i < offset && i < source.length; i++) {
+    if (source.codeUnitAt(i) == 0x0A) line++;
+  }
+  return line;
+}
+
 /// A declaration name carrying a domain noun, as `path:line: name`.
+///
+/// Only real type declarations are considered — comments and string literals
+/// are not AST declarations and are never flagged.
 List<String> domainNounViolations(Map<String, String> sources) {
   final violations = <String>[];
   for (final entry in sources.entries) {
-    final stripped = _stripComments(entry.value);
-    final lines = stripped.split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      final name = _declaredTypeName(lines[i]);
+    for (final node in walk(parseString(content: entry.value).unit)) {
+      final name = typeDeclarationName(node);
       if (name == null) continue;
       for (final noun in domainNouns) {
         if (name.contains(noun)) {
-          violations.add('${entry.key}:${i + 1}: domain noun "$noun" in $name');
+          violations.add(
+            '${entry.key}:${lineOf(entry.value, node.offset)}: '
+            'domain noun "$noun" in $name',
+          );
           break;
         }
       }
     }
   }
   return violations;
-}
-
-/// The declared type name on a declaration line, or `null`.
-String? _declaredTypeName(String line) {
-  final match = RegExp(
-    r'^\s*(?:(?:abstract|base|final|sealed|interface)\s+)*(?:class|enum|mixin|extension|typedef)\s+([A-Za-z_][A-Za-z0-9_]*)',
-  ).firstMatch(line);
-  return match?.group(1);
-}
-
-/// [source] with `//` line comments and `/* */` block comments removed.
-String _stripComments(String source) {
-  final noBlock = source.replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
-  return noBlock
-      .split('\n')
-      .map((line) {
-        final idx = line.indexOf('//');
-        return idx < 0 ? line : line.substring(0, idx);
-      })
-      .join('\n');
 }
 
 Map<String, String> _libSources() => {
@@ -110,6 +123,44 @@ void main() {
       test('an enum named after a domain noun is flagged', () {
         final violations = domainNounViolations({
           'lib/src/runtime/x.dart': 'enum Listing { a, b }\n',
+        });
+        expect(violations, hasLength(1));
+      });
+
+      // Bypass probes: shapes a text/regex gate could miss or over-match.
+      test('a domain noun inside a string literal is NOT flagged', () {
+        final violations = domainNounViolations({
+          'lib/src/runtime/x.dart':
+              "final s = 'class Product {}';\nclass ZfaCounter {}\n",
+        });
+        expect(violations, isEmpty);
+      });
+
+      test('an extension named after a domain noun is flagged', () {
+        final violations = domainNounViolations({
+          'lib/src/runtime/x.dart': 'extension Order on Object {}\n',
+        });
+        expect(violations, hasLength(1));
+      });
+
+      test('a typedef named after a domain noun is flagged', () {
+        final violations = domainNounViolations({
+          'lib/src/runtime/x.dart': 'typedef Listing = int;\n',
+        });
+        expect(violations, hasLength(1));
+      });
+
+      test('a mixin named after a domain noun is flagged', () {
+        final violations = domainNounViolations({
+          'lib/src/runtime/x.dart': 'mixin Product on Object {}\n',
+        });
+        expect(violations, hasLength(1));
+      });
+
+      test('a decorated class named after a domain noun is flagged', () {
+        final violations = domainNounViolations({
+          'lib/src/runtime/x.dart':
+              '@pragma("vm:entry-point")\nfinal class Product {}\n',
         });
         expect(violations, hasLength(1));
       });

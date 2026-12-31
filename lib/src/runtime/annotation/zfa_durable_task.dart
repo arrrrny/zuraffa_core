@@ -14,10 +14,9 @@ import '../zfa_task_retry_policy.dart';
 /// not read the wall clock, randomness or the context) holds **by
 /// construction** instead of by audit.
 ///
-/// Like [ZfaRoute] this is hand-written rather than a `@ZorphyValue`: a Dart
-/// annotation must be a const-constructible invocation, and a zorphy-generated
-/// concrete class ships a non-const constructor because it normalizes its
-/// collection fields.
+/// This is hand-written rather than a `@ZorphyValue`: a Dart annotation must
+/// be a const-constructible invocation, and a zorphy-generated concrete class
+/// ships a non-const constructor because it normalizes its collection fields.
 @immutable
 final class ZfaDurableTask {
   /// The task's stable name; it is persisted as `ZfaTaskRecord.taskName`.

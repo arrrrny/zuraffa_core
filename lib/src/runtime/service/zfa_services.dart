@@ -272,7 +272,7 @@ final class _PluralOperands {
       // it exceeds int64 (minInt64, or a double past 2^63) it widens to
       // double rather than letting `int.abs` overflow or `truncate` saturate,
       // since 2^63 and up are exactly representable as doubles.
-      final num n = magnitude <= BigInt.from(9223372036854775807)
+      final num n = magnitude <= BigInt.parse('9223372036854775807')
           ? magnitude.toInt()
           : magnitude.toDouble();
       return _PluralOperands._(n, magnitude, 0, 0);
@@ -582,6 +582,16 @@ abstract class KeyValueStore {
 
   /// Observes the value stored under [key].
   ZfaSignal<Object?> watch(String key);
+}
+
+/// Optional extension of [KeyValueStore] for backends that support key
+/// deletion and key enumeration without tombstone emulation.
+abstract interface class RemovableKeyValueStore implements KeyValueStore {
+  /// Removes [key] from the store; deleting an absent key is a no-op `Ok`.
+  Future<Result<void, AppFailure>> delete(String key);
+
+  /// Returns every currently stored key (unmodifiable snapshot).
+  Future<Result<List<String>, AppFailure>> keys();
 }
 
 /// A typed telemetry event sink (ZFC-020).

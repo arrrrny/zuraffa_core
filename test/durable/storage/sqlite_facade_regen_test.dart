@@ -55,13 +55,13 @@ void main() {
     test('manifest retains every valid non-#2119 entry (not emptied)', () {
       final manifest = read(manifestPath);
       // JSONL facade is not regenerated — its entries stay valid.
-      expect(manifest, contains('jsonl_durable_storage/task_records.dart:28'));
-      expect(manifest, contains('jsonl_durable_storage.dart:154'));
-      // SQLite sync_outbox is byte-identical after regeneration — entries stable.
-      expect(manifest, contains('sqlite_durable_storage/sync_outbox.dart:178'));
+      expect(manifest, contains('jsonl_durable_storage/task_records.dart:10'));
+      expect(manifest, contains('jsonl_durable_storage.dart:147'));
+      // Shared durable primitives retain their defensive branches.
+      expect(manifest, contains('durable_shared.dart:109'));
       // SQLite root dead branches remain (re-anchored to the regenerated lines).
-      expect(manifest, contains('sqlite_durable_storage.dart:164'));
-      expect(manifest, contains('sqlite_durable_storage.dart:223'));
+      expect(manifest, contains('sqlite_durable_storage.dart:157'));
+      expect(manifest, contains('sqlite_durable_storage.dart:216'));
     });
   });
 }

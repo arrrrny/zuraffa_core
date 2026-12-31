@@ -179,10 +179,13 @@ Object? zfaPrincipalKeyWireValue(Object? value) {
 ///   [ZorphyEntityDescriptor.encodeKey] emits (what
 ///   `ZfaDescriptorPrincipalKey.zfaPrincipalKeyOf` answers): the typed `K` a
 ///   generated [ZorphyEntityDescriptor.decodeKey] returns for a composite
-///   identity is a RECORD (zorphy#997), and a record is refused here because
-///   Dart has no reflection to read its components back into that map. A caller
-///   holding one keeps the wire it decoded from, or re-derives the map from the
-///   entity.
+///   identity is a RECORD (zorphy#997). A POSITIONAL record is accepted here:
+///   its components bind in declaration order and map onto the principal-key
+///   field names without reflection. A NAMED record, a record whose arity
+///   differs from the descriptor, and any other non-map key are refused
+///   (`key.unsupported`) — named fields need literal patterns Dart cannot
+///   synthesize, so they stay a typed refusal (issue 656; the named-record
+///   consumer conversion is codegen's, `zuraffa_codegen#2146`).
 /// - a **scalar** descriptor wraps [key] under its key field's name, so every
 ///   key wire is a map and the boundary validation stays strict and
 ///   dynamic-free. A Map-valued key field stays one component under its own
@@ -192,16 +195,49 @@ Map<String, Object?> zfaEncodePrincipalKey(
   Object? key,
 ) {
   if (descriptor.principalKeyFields.length > 1) {
-    if (key is! Map<String, Object?>) throw _unsupportedPrincipalKey(key);
-    return <String, Object?>{
-      _compositeEnvelope: <String, Object?>{
-        for (final entry in key.entries)
-          entry.key: zfaPrincipalKeyWireValue(entry.value),
-      },
+    if (key is Map<String, Object?>) {
+      return <String, Object?>{
+        _compositeEnvelope: <String, Object?>{
+          for (final entry in key.entries)
+            entry.key: zfaPrincipalKeyWireValue(entry.value),
+        },
+      };
+    }
+    // Mirror-free positional-record path (issue 656): a Dart positional record
+    // matches fixed-arity record patterns and binds in declaration order, so it
+    // maps onto the descriptor's principal-key field names with no reflection.
+    // A named record, a record whose arity differs from the descriptor, and any
+    // other non-map key are refused below (fail closed).
+    final List<Object?>? positional = switch (key) {
+      (Object? f0, Object? f1) => <Object?>[f0, f1],
+      (Object? f0, Object? f1, Object? f2) => <Object?>[f0, f1, f2],
+      _ => null,
     };
+    if (positional == null ||
+        positional.length != descriptor.principalKeyFields.length) {
+      throw _unsupportedPrincipalKey(key);
+    }
+    return _compositeKeyWire(descriptor, positional);
   }
   return <String, Object?>{
     descriptor.zfaPrincipalKeyField.name: zfaPrincipalKeyWireValue(key),
+  };
+}
+
+/// The composite envelope for [components], each component under its descriptor
+/// field name in declaration order — the wire a positional record maps onto.
+/// The caller guarantees [components].length == descriptor.principalKeyFields.length.
+Map<String, Object?> _compositeKeyWire(
+  ZorphyEntityDescriptor descriptor,
+  List<Object?> components,
+) {
+  return <String, Object?>{
+    _compositeEnvelope: <String, Object?>{
+      for (var i = 0; i < components.length; i++)
+        descriptor.principalKeyFields[i].name: zfaPrincipalKeyWireValue(
+          components[i],
+        ),
+    },
   };
 }
 
@@ -227,10 +263,12 @@ Map<String, Object?> zfaEncodePrincipalKey(
 /// marker only for a descriptor that declares a composite identity.
 ///
 /// `K` is the descriptor's own key type, so a generated composite descriptor
-/// answers its key RECORD here (zorphy#997) — which is deliberately NOT the
-/// shape [zfaEncodePrincipalKey] takes back: a record carries no components
-/// map the kernel could read without reflection. A caller that must re-encode a
-/// decoded key uses the wire it decoded from, or the entity.
+/// answers its key RECORD here (zorphy#997). A POSITIONAL record is the one
+/// record shape [zfaEncodePrincipalKey] takes back (its components bind in
+/// declaration order); a NAMED record, or a record whose arity differs from the
+/// descriptor, is still refused (`key.unsupported`), as is a record used as a
+/// component value. A caller holding a decoded NAMED key keeps the wire it
+/// decoded from, or re-derives the map from the entity.
 ///
 /// `K` may be nullable: an erased caller holding [ZorphyEntityBase]`<Object?>`
 /// names `Object?`, and the descriptor still decides whether the decoded value

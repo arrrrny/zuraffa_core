@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../failure/app_failure.dart';
 
 /// A monotonic resource budget for an operation (ZFC-003).
 ///
@@ -88,7 +88,16 @@ class CostBudget {
   /// The single encoding of "this dimension is spent": [isExhausted] applies it
   /// to this budget's totals, and a meter holding the same ceilings separately
   /// ([ZfaCostLedger]) applies it to its own, so the two cannot drift.
-  static bool exceeds(num spent, num max) => max > 0 && spent >= max;
+  static bool exceeds(num spent, num max) {
+    // A non-positive ceiling leaves the dimension unbounded (documented contract).
+    if (max <= 0) return false;
+    // Fail closed on an invalid side: a non-finite spend (NaN/Infinity) or
+    // ceiling, or a negative spend, never compares safely (NaN >= max is
+    // false), so they read as spent past the ceiling instead of silently
+    // leaving a budget open.
+    if (!spent.isFinite || !max.isFinite || spent < 0) return true;
+    return spent >= max;
+  }
 
   /// The typed failure that reports this budget as exhausted.
   ///

@@ -101,6 +101,63 @@ final class NestedPatch implements ZorphyPatch<Doc> {
   Map<String, Object?> toWire() => wire;
 }
 
+/// A test patch whose wire carries collection deltas under field keys and
+/// whose compose merges two wires with the right operand winning a leaf — the
+/// side-selection [ZfaConflictStrategy] makes, so a test can assert that
+/// `localWins`/`remoteWins` carried the winning side's delta for a conflicted
+/// path. A plain [NestedPatch] cannot show that: its compose returns the
+/// operand, which would make the assertion true for either side.
+class DeltaWirePatch implements ZorphyPatch<Doc> {
+  const DeltaWirePatch({required this.paths, required this.wire});
+
+  final Set<String> paths;
+  final Map<String, Object?> wire;
+
+  @override
+  bool get isEmpty => wire.isEmpty;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => paths;
+
+  @override
+  Doc apply(Doc target) => target;
+
+  @override
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) {
+    final other = next as DeltaWirePatch;
+    return DeltaWirePatch(paths: paths, wire: _mergeWire(wire, other.wire));
+  }
+
+  @override
+  ZorphyPatch<Doc> invert(Doc before) => const DocPatch(<String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => wire;
+}
+
+/// Merges [a] and [b] with [b] winning a leaf: maps recurse, lists and scalars
+/// take [b]. Enough to show which side the strategy composed for a conflicted
+/// path without reimplementing the delta algebra — a broken strategy that
+/// swapped the operands would surface the loser's wire here.
+Map<String, Object?> _mergeWire(
+  Map<String, Object?> a,
+  Map<String, Object?> b,
+) {
+  final merged = <String, Object?>{...a};
+  for (final entry in b.entries) {
+    final existing = merged[entry.key];
+    final next = entry.value;
+    merged[entry.key] =
+        (existing is Map<String, Object?> && next is Map<String, Object?>)
+        ? _mergeWire(existing, next)
+        : next;
+  }
+  return merged;
+}
+
 /// The codec bridging typed keys/patches and [ZfaOutboxEntry]'s wire maps —
 /// the shape a generated `<Entity>OutboxCodec` provides.
 final class DocOutboxCodec implements ZfaOutboxCodec<Doc, String> {
@@ -368,29 +425,269 @@ void main() {
       },
     );
 
-    test('an unresolvable list token reads as null on both sides', () {
-      for (final pointer in <String>['/items/x', '/items/-1', '/items/9']) {
-        final merged = zfaMergeThreeWay<Doc>(
-          local: NestedPatch(
-            paths: <String>{pointer},
-            wire: const <String, Object?>{
-              'items': <Object?>['a'],
-            },
-          ),
-          remote: NestedPatch(
-            paths: <String>{pointer},
-            wire: const <String, Object?>{
-              'items': <Object?>['a'],
-            },
-          ),
+    test('divergent MapPatchDelta puts on a shared key conflict', () {
+      // MapPatchDelta as a bare op list (`[{'op':'put','key':...}]`): resolving
+      // the keyed pointer through the ops must see 'L' against 'R'. Resolving
+      // it as a plain map/list found null on both sides and silently converged.
+      final local = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'L'),
+          ]).toWireSteps(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'R'),
+          ]).toWireSteps(),
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/meta/k'),
+      );
+    });
+
+    test(
+      'divergent MapPatchDelta map-wrapper form on a shared key conflicts',
+      () {
+        // 3.11.8's MapPatchDelta.toWire is the `{'ops': [...]}` wrapper; the
+        // resolver must read that spelling too, not only the bare step list.
+        final local = DeltaWirePatch(
+          paths: <String>{'/meta/k'},
+          wire: <String, Object?>{
+            'meta': MapPatchDelta<String, Object?>([
+              MapPatchOp<String, Object?>.put('k', 'L'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/meta/k'},
+          wire: <String, Object?>{
+            'meta': MapPatchDelta<String, Object?>([
+              MapPatchOp<String, Object?>.put('k', 'R'),
+            ]).toWire(),
+          },
         );
         expect(
-          okPatch(merged),
-          isA<ZorphyPatch<Doc>>(),
-          reason: '$pointer cannot resolve on either side, so both are null',
+          errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote))
+              .message,
+          contains('/meta/k'),
         );
-      }
+      },
+    );
+
+    test('convergent MapPatchDelta puts on a shared key stay convergent', () {
+      final local = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'same'),
+          ]).toWireSteps(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'same'),
+          ]).toWireSteps(),
+        },
+      );
+      expect(
+        okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+        isA<ZorphyPatch<Doc>>(),
+      );
     });
+
+    test('remove vs put on a shared key through a MapPatchDelta conflicts', () {
+      // A delete resolves to a sentinel, not a value: removing 'k' the other
+      // side still set must diverge, not read as null == null.
+      final local = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.remove('k'),
+          ]).toWireSteps(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'R'),
+          ]).toWireSteps(),
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/meta/k'),
+      );
+    });
+
+    test('remove vs remove through a MapPatchDelta converges', () {
+      final local = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.remove('k'),
+          ]).toWireSteps(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.remove('k'),
+          ]).toWireSteps(),
+        },
+      );
+      expect(
+        okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+        isA<ZorphyPatch<Doc>>(),
+      );
+    });
+
+    test('divergent ListPatchDelta updateAt on a shared index conflicts', () {
+      // ListPatchDelta as the `{'ops': [...]}` wrapper: a positional
+      // updateAt must resolve through the op's index, not as a list index into
+      // the container.
+      final local = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': ListPatchDelta<String>([
+            ListPatchOp<String>.updateAt(0, 'L'),
+          ]).toWire(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': ListPatchDelta<String>([
+            ListPatchOp<String>.updateAt(0, 'R'),
+          ]).toWire(),
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/items/0'),
+      );
+    });
+
+    test(
+      'convergent ListPatchDelta updateAt on a shared index stays convergent',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'same'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'same'),
+            ]).toWire(),
+          },
+        );
+        expect(
+          okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+          isA<ZorphyPatch<Doc>>(),
+        );
+      },
+    );
+
+    test('divergent keyed ListPatchDelta upsert on a shared key conflicts', () {
+      // A keyed upsert names its element by key (`/items/x`), surviving a
+      // shift that a positional index would not; resolving it must see 'L'
+      // against 'R'.
+      final local = DeltaWirePatch(
+        paths: <String>{'/items/x'},
+        wire: <String, Object?>{
+          'items': ListPatchDelta<String>([
+            ListPatchOp<String>.upsert(0, 'L', key: 'x'),
+          ]).toWire(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/items/x'},
+        wire: <String, Object?>{
+          'items': ListPatchDelta<String>([
+            ListPatchOp<String>.upsert(0, 'R', key: 'x'),
+          ]).toWire(),
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/items/x'),
+      );
+    });
+
+    test(
+      'divergent ListPatchDelta under localWins carries the local delta',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'L'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'R'),
+            ]).toWire(),
+          },
+        );
+        final merged = okPatch(
+          zfaMergeThreeWay<Doc>(
+            local: local,
+            remote: remote,
+            strategy: ZfaConflictStrategy.localWins,
+          ),
+        );
+        expect(merged.toWire()['items'], local.wire['items']);
+      },
+    );
+
+    test(
+      'divergent ListPatchDelta under remoteWins carries the remote delta',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'L'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'R'),
+            ]).toWire(),
+          },
+        );
+        final merged = okPatch(
+          zfaMergeThreeWay<Doc>(
+            local: local,
+            remote: remote,
+            strategy: ZfaConflictStrategy.remoteWins,
+          ),
+        );
+        expect(merged.toWire()['items'], remote.wire['items']);
+      },
+    );
 
     test('compares the resolved pointer, not the whole wire node', () {
       // Both patches name `/items/0` and set it to the same element; the wires
@@ -581,6 +878,128 @@ void main() {
       );
       expect(okPatch(merged), isA<ZorphyPatch<Doc>>());
     });
+
+    test('divergent ListPatchDelta append on a shared position conflicts', () {
+      // An append op carries its target position so the resolver addresses it
+      // and reads its payload through _opValue's append arm (lines 240-241);
+      // two sides appending different elements to that position must conflict,
+      // not read as null == null.
+      final local = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{'op': 'append', 'item': 'L', 'index': 0},
+          ],
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{'op': 'append', 'item': 'R', 'index': 0},
+          ],
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/items/0'),
+      );
+    });
+
+    test(
+      'convergent ListPatchDelta append on a shared position stays convergent',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{'op': 'append', 'item': 'same', 'index': 0},
+            ],
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{'op': 'append', 'item': 'same', 'index': 0},
+            ],
+          },
+        );
+        expect(
+          okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+          isA<ZorphyPatch<Doc>>(),
+        );
+      },
+    );
+
+    test(
+      'divergent ListPatchDelta replaceAll on a shared position conflicts',
+      () {
+        // A replaceAll op carries its target position so the resolver addresses
+        // it and reads its replacement through _opValue's replaceAll arm
+        // (lines 242-243); two sides replacing with different entries conflict.
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{
+                'op': 'replaceAll',
+                'items': ['L'],
+                'index': 0,
+              },
+            ],
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{
+                'op': 'replaceAll',
+                'items': ['R'],
+                'index': 0,
+              },
+            ],
+          },
+        );
+        expect(
+          errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote))
+              .message,
+          contains('/items/0'),
+        );
+      },
+    );
+
+    test('convergent ListPatchDelta replaceAll on a shared position stays convergent', () {
+      final local = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{
+              'op': 'replaceAll',
+              'items': ['same'],
+              'index': 0,
+            },
+          ],
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{
+              'op': 'replaceAll',
+              'items': ['same'],
+              'index': 0,
+            },
+          ],
+        },
+      );
+      expect(
+        okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+        isA<ZorphyPatch<Doc>>(),
+      );
+    });
   });
 
   group('the outbox key digest (zfaPrincipalKeyWireDigest)', () {
@@ -661,24 +1080,30 @@ void main() {
 
     test('flush refuses a cancelled context', () async {
       final outbox = newOutbox();
-      await expectLater(
-        outbox.flush(
-          const <String, ZorphyPatch<Doc>>{},
-          context: cancelledContext(),
-        ),
-        throwsA(isA<ZfaContextAbortedException>()),
+      // A cancelled context is the context's typed failure on the Result
+      // channel (issue #691): flush answers Err, it does not throw.
+      final outcome = await outbox.flush(
+        const <String, ZorphyPatch<Doc>>{},
+        context: cancelledContext(),
       );
+      expect(
+        outcome.isErr,
+        isTrue,
+        reason:
+            'a cancelled context must surface as a typed Err, not a '
+            'thrown ZfaContextAbortedException',
+      );
+      expect(outcome.errorOrNull?.code, cancelledContext().abortFailure?.code);
     });
 
     test('resolve refuses a cancelled context', () async {
       final outbox = newOutbox();
-      await expectLater(
-        outbox.resolve(
-          const <String, ZorphyPatch<Doc>>{},
-          context: cancelledContext(),
-        ),
-        throwsA(isA<ZfaContextAbortedException>()),
+      final outcome = await outbox.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        context: cancelledContext(),
       );
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull?.code, cancelledContext().abortFailure?.code);
     });
 
     test('enqueues and flushes a local-only key', () async {
@@ -1911,6 +2336,69 @@ void main() {
       expect(await memos.pendingCount, 1);
       expect(await memos.pendingKeys, <String>['m1']);
     });
+  });
+
+  group('issue 677: per-entityType isolation on a shared outbox storage', () {
+    test(
+      'two entity types sharing a storage do not collide on the entry id',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+        // The SAME request id and the SAME key wire (both codecs encode a key
+        // as {'id': key}, so key '1' digests identically for Doc and Memo).
+        // Without the entity type in the entry id both outboxes would mint one
+        // id and the second enqueue would replace the first entry.
+        await docs.enqueue(
+          '1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-shared',
+        );
+        await memos.enqueue(
+          '1',
+          const MemoPatch(<String, Object?>{'text': 'B'}),
+          requestId: 'req-shared',
+        );
+
+        // Both entries survive, each carrying its own entity type's patch.
+        expect(await docs.pendingCount, 1);
+        expect(await memos.pendingCount, 1);
+        expect(await docs.pendingKeys, <String>['1']);
+        expect(await memos.pendingKeys, <String>['1']);
+
+        final docEntry = (await storage.readPending()).singleWhere(
+          (entry) => entry.entityType == 'Doc',
+        );
+        final memoEntry = (await storage.readPending()).singleWhere(
+          (entry) => entry.entityType == 'Memo',
+        );
+        expect(docEntry.entryId, isNot(memoEntry.entryId));
+        expect(docEntry.requestId, 'req-shared');
+        expect(memoEntry.requestId, 'req-shared');
+      },
+    );
+
+    test(
+      'two entity types sharing a storage keep independent pull cursors',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+
+        await docs.saveCursor('doc-base');
+        await memos.saveCursor('memo-base');
+
+        // Each outbox reads back its own cursor: a shared storage must not
+        // let one entity type's pull base overwrite the other's.
+        expect(await docs.loadCursor(), 'doc-base');
+        expect(await memos.loadCursor(), 'memo-base');
+
+        // Advancing one does not move the other.
+        await docs.saveCursor('doc-base-2');
+        expect(await docs.loadCursor(), 'doc-base-2');
+        expect(await memos.loadCursor(), 'memo-base');
+      },
+    );
   });
 
   group('serialized mutations over an async storage', () {

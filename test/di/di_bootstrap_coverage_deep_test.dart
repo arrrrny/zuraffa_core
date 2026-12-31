@@ -524,7 +524,8 @@ void _seedTask(
         attemptCount: 0,
         createdAtMillis: 0,
         updatedAtMillis: 0,
-        taskId: '$name@v1#${wire['id']}',
+        taskId:
+            '$name@v1#${zfaCanonicalJson(<String, Object?>{'id': wire['id']})}',
         taskName: name,
         taskVersion: 1,
         status: status,

@@ -9,12 +9,14 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import 'durable_shared.dart';
+
 part 'sqlite_durable_storage/sync_outbox.dart';
 part 'sqlite_durable_storage/task_records.dart';
 part 'sqlite_durable_storage/wal_and_idempotency.dart';
 
-/// The shared state of [SqliteDurableStorage], hoisted out of the facade so the emission splits into a root plus part files (#1864/#1868). The mixins constrain on this base.
-class _SqliteDurableStorageBase {
+/// The shared state of [SqliteDurableStorage], hoisted out of the facade so the emission splits into a root plus part files (#1864/#1868). The projection state and primitives come from the shared `DurableProjectionCore` (durable_shared.dart, #2282); this base carries only the backend-specific fields and mixes the core in. The mixins constrain on this base.
+class _SqliteDurableStorageBase with DurableProjectionCore {
   late final File _lockFile;
 
   late final RandomAccessFile _lockHandle;
@@ -22,10 +24,6 @@ class _SqliteDurableStorageBase {
   late final Database _db;
 
   late final bool _ownsDatabase;
-
-  bool _closed = false;
-
-  Future<void> _writeTail = Future<void>.value();
 
   late final ServerSocket _ownerSocket;
 
@@ -43,14 +41,9 @@ class _SqliteDurableStorageBase {
 
   final Set<String> _delivered = <String>{};
 
-  final Map<String, Map<String, String>> _entryIdByKey =
-      <String, Map<String, String>>{};
-
   String? _cursor;
 
   int _walMaxSequence = 0;
-
-  final List<String> _terminalOrder = <String>[];
 
   final int _schemaVersion = 1;
 
@@ -101,12 +94,12 @@ final class SqliteDurableStorage extends _SqliteDurableStorageBase
     // closing ANY handle to the file drops it for the whole process. The
     // process-wide arbiter is acquired first, and it is the only thing that may
     // open a lock handle:
-    final ownerSocket = await _acquireOwner(file);
+    final ownerSocket = await acquireOwner(file, 'SqliteDurableStorage');
     final RandomAccessFile lockHandle;
     try {
       lockHandle = await lockFile.open(mode: FileMode.writeOnly);
     } on Object {
-      await _releaseOwner(lockFile, ownerSocket);
+      await releaseOwner(lockFile, ownerSocket);
       rethrow;
     }
     try {
@@ -120,7 +113,7 @@ final class SqliteDurableStorage extends _SqliteDurableStorageBase
       try {
         await lockHandle.close();
       } finally {
-        await _releaseOwner(lockFile, ownerSocket);
+        await releaseOwner(lockFile, ownerSocket);
       }
       throw AppFailure.storage(
         message:
@@ -195,7 +188,7 @@ final class SqliteDurableStorage extends _SqliteDurableStorageBase
         try {
           await lockHandle.close();
         } finally {
-          await _releaseOwner(lockFile, ownerSocket);
+          await releaseOwner(lockFile, ownerSocket);
         }
       }
       rethrow;
@@ -203,12 +196,12 @@ final class SqliteDurableStorage extends _SqliteDurableStorageBase
   }
 
   Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
+    if (closed) return;
+    closed = true;
     // A mutation queued just before close still writes under this owner's lock:
-    // setting `_closed` first stops new work joining the tail, and the queue then
+    // setting `closed` first stops new work joining the tail, and the queue then
     // drains to completion (#824).
-    await _writeTail;
+    await writeTail;
     try {
       // A connection the host injected outlives this storage: the host
       // opened it for its rows store too (zuraffa_codegen#782).
@@ -226,7 +219,7 @@ final class SqliteDurableStorage extends _SqliteDurableStorageBase
         try {
           await _lockHandle.close();
         } finally {
-          await _releaseOwner(_lockFile, _ownerSocket);
+          await releaseOwner(_lockFile, _ownerSocket);
         }
       }
     }

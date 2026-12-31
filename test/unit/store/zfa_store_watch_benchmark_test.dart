@@ -26,14 +26,14 @@ void main() {
       owner: owner,
     );
 
-    final seedStarted = DateTime.now();
+    final seedStarted = Stopwatch()..start();
     for (var i = 0; i < _entityCount; i++) {
       store.upsert<Product>(
         ProductDescriptor.instance,
         Product(id: 'k-$i', name: 'n$i', price: 1),
       );
     }
-    final seedElapsed = DateTime.now().difference(seedStarted);
+    final seedElapsed = seedStarted.elapsed;
 
     final document = store.document<Product>(
       ProductDescriptor.instance,
@@ -48,7 +48,7 @@ void main() {
 
     // A refresh pipeline touching OTHER sellers' keys: 10³ patches, no
     // recompute of the bound screen.
-    final foreignStarted = DateTime.now();
+    final foreignStarted = Stopwatch()..start();
     for (var i = 0; i < _patchCount; i++) {
       store.patch<Product>(
         ProductDescriptor.instance,
@@ -56,7 +56,7 @@ void main() {
         ProductPatch(<String, Object?>{'price': (i + 2).toDouble()}),
       );
     }
-    final foreignElapsed = DateTime.now().difference(foreignStarted);
+    final foreignElapsed = foreignStarted.elapsed;
     expect(
       recomputes,
       1,
@@ -65,7 +65,7 @@ void main() {
 
     // The same pipeline patching the key the screen is bound to: exactly one
     // recompute per patch.
-    final ownStarted = DateTime.now();
+    final ownStarted = Stopwatch()..start();
     for (var i = 0; i < _patchCount; i++) {
       store.patch<Product>(
         ProductDescriptor.instance,
@@ -73,7 +73,7 @@ void main() {
         ProductPatch(<String, Object?>{'price': (i + 2).toDouble()}),
       );
     }
-    final ownElapsed = DateTime.now().difference(ownStarted);
+    final ownElapsed = ownStarted.elapsed;
     expect(recomputes, 1 + _patchCount);
     expect(document.value?.price, _patchCount + 1);
 

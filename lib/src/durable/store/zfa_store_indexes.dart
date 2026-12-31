@@ -158,8 +158,20 @@ final class _StoreIndexes {
   }) {
     final updates = <_IndexUpdate>[];
     for (final index in indexes) {
+      // A patch moves an index when any of its paths overlaps a changed path
+      // at a JSON-pointer token boundary: a wholesale parent replacement
+      // (`/current`) discards the nested edit beneath it
+      // (`/current/observedAtMillis`), and a nested delta (`/tags/0`) lives
+      // under the parent (`/tags`). An exact intersection misses both, which
+      // leaves stale tuples, so the overlap is decided with the contract's
+      // `zorphyConflictPath` rather than set equality.
       if (changedPaths != null &&
-          index.paths.intersection(changedPaths).isEmpty) {
+          !index.paths.any(
+            (indexPath) => changedPaths.any(
+              (changedPath) =>
+                  zorphyConflictPath(indexPath, changedPath) != null,
+            ),
+          )) {
         continue;
       }
       final nextValues = index.valuesOf(next);

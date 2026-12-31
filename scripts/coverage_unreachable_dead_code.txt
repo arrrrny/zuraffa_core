@@ -26,21 +26,17 @@
 # fails the 100% floor.
 #
 # format: path:line anchor  # reason   (one line per exempt dead line; empty = none)
-lib/src/infrastructure/durable/jsonl_durable_storage.dart:154 _drained # close()'s in-flight drain is dead: every _append/_rewrite runs inside the awaited _writeTail and clears _inFlight in finally before that tail completes
-lib/src/infrastructure/durable/jsonl_durable_storage.dart:155 _drained # same dead in-flight drain branch in close() (see line 154)
-lib/src/infrastructure/durable/jsonl_durable_storage.dart:159 FileSystemException # defensive unlock catch: _lockHandle is private and never closed before close() unlocks it
-lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart:28 AppFailure.storage( # _requireOpen guard is dead: _append/_rewrite run only inside _serialized, which rejects _closed before close() can set _lockReleased
-lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart:137 drained.complete() # _drained is only ever set by the unreachable close() drain branch (jsonl_durable_storage.dart:154)
-lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart:192 onError: # ServerSocket stream error callback; needs an accept error (e.g. fd exhaustion), no deterministic public-API trigger
-lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart:229 FileSystemException # TOCTOU catch: rival token stat failing with a non-ENOENT error (a vanished path stats as notFound, handled on the next line)
-lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart:241 FileSystemException # TOCTOU catch: our own claim token stat failing with a non-ENOENT error (a vanished claim is handled by the notFound branch)
-lib/src/infrastructure/durable/jsonl_durable_storage/sync_outbox.dart:282 FileSystemException # TOCTOU catch: another actor already removed our claim token before the finally block deletes it
-lib/src/infrastructure/durable/sqlite_durable_storage.dart:164 file.absolute.path; # dead fallback: open() creates the store file before the injected-connection identity check, so the existsSync() branch is always taken
-lib/src/infrastructure/durable/sqlite_durable_storage.dart:223 FileSystemException # defensive unlock catch: _lockHandle is private and never closed before close() unlocks it
-lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:178 onError: # ServerSocket stream error callback; needs an accept error (e.g. fd exhaustion), no deterministic public-API trigger
-lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:215 FileSystemException # TOCTOU catch: rival token stat failing with a non-ENOENT error (a vanished path stats as notFound, handled on the next line)
-lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:227 FileSystemException # TOCTOU catch: our own claim token stat failing with a non-ENOENT error (a vanished claim is handled by the notFound branch)
-lib/src/infrastructure/durable/sqlite_durable_storage/sync_outbox.dart:268 FileSystemException # TOCTOU catch: another actor already removed our claim token before the finally block deletes it
+lib/src/infrastructure/durable/jsonl_durable_storage.dart:147 _drained # close()'s in-flight drain is dead: every _append/_rewrite runs inside the awaited _writeTail and clears _inFlight in finally before that tail completes
+lib/src/infrastructure/durable/jsonl_durable_storage.dart:148 _drained # same dead in-flight drain branch in close() (see line 147)
+lib/src/infrastructure/durable/jsonl_durable_storage.dart:152 FileSystemException # defensive unlock catch: _lockHandle is private and never closed before close() unlocks it
+lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart:10 AppFailure.storage( # _requireOpen guard is dead: _append/_rewrite run only inside _serialized, which rejects _closed before close() can set _lockReleased
+lib/src/infrastructure/durable/jsonl_durable_storage/task_records.dart:88 drained.complete() # _drained is only ever set by the unreachable close() drain branch (jsonl_durable_storage.dart:147)
+lib/src/infrastructure/durable/durable_shared.dart:109 onError: # ServerSocket stream error callback; needs an accept error (e.g. fd exhaustion), no deterministic public-API trigger
+lib/src/infrastructure/durable/durable_shared.dart:146 FileSystemException # TOCTOU catch: rival token stat failing with a non-ENOENT error (a vanished path stats as notFound, handled on the next line)
+lib/src/infrastructure/durable/durable_shared.dart:158 FileSystemException # TOCTOU catch: our own claim token stat failing with a non-ENOENT error (a vanished claim is handled by the notFound branch)
+lib/src/infrastructure/durable/durable_shared.dart:199 FileSystemException # TOCTOU catch: another actor already removed our claim token before the finally block deletes it
+lib/src/infrastructure/durable/sqlite_durable_storage.dart:157 file.absolute.path; # dead fallback: open() creates the store file before the injected-connection identity check, so the existsSync() branch is always taken
+lib/src/infrastructure/durable/sqlite_durable_storage.dart:216 FileSystemException # defensive unlock catch: _lockHandle is private and never closed before close() unlocks it
 lib/src/persistence/persistent_rows.dart:275 FileSystemException # generated _writeLatest scratch-delete catch: needs the scratch write to succeed (writable dir) AND its delete to throw FileSystemException after a failed rename, with no hook between the two — contradictory black-box requirements (issue #616)
 lib/src/persistence/persistent_rows.dart:426 ArgumentError.value( # generated _segment escape guard is dead: the :412 validation rejects empty/./../slash/backslash/NUL and Uri.encodeComponent never emits '/' — 42-name probe produced 0 escapes (issue #616)
 lib/src/persistence/persistent_store_adapter.dart:358 controller.addError(error, # generated watch() listener addError: needs a store read throw during a synchronous broadcast notify, but every notify follows a successful write and the broadcast is sync:true with no dispose window, and ZorphyFilter is sealed (issue #616)

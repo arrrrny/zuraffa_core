@@ -1000,6 +1000,34 @@ void main() {
       },
     );
   });
+
+  group('a failed append that tears the tail re-checks it (#690)', () {
+    test(
+      'the next append truncates the partial line instead of fusing with it',
+      () async {
+        final segment = _PartialTailThrowSegment();
+        final storage = JsonlJournalStorage(segment);
+        await storage.append(_record(1));
+
+        // The next append fails AFTER the segment persisted a prefix of its
+        // line: a torn write the host reported as an error.
+        segment.armPartialThrow();
+        await expectLater(
+          storage.append(_record(2)),
+          throwsA(isA<StateError>()),
+        );
+
+        // The next append must re-check the tail, drop the partial line and
+        // complete the journal. Without the `_tailChecked` reset the partial
+        // line fuses with the new record and the journal reads back corrupt.
+        await storage.append(_record(3));
+        expect(
+          (await storage.readAll()).map((record) => record.sequence),
+          <int>[1, 3],
+        );
+      },
+    );
+  });
 }
 
 /// An [InMemoryJournalSegment] whose whole-segment read or write can be held
@@ -1106,4 +1134,40 @@ final class _CountingSegment implements ZfaJournalSegment {
     closes += 1;
     return _inner.close();
   }
+}
+
+/// An [InMemoryJournalSegment] whose next [appendBytes] persists a prefix of
+/// the line (no trailing newline) and then fails — a torn write reported as
+/// an error, the crash window the journal's tail check exists for.
+final class _PartialTailThrowSegment implements ZfaJournalSegment {
+  final _inner = InMemoryJournalSegment();
+  bool _armPartialThrow = false;
+
+  /// The next [appendBytes] tears the line and fails; later appends succeed.
+  void armPartialThrow() => _armPartialThrow = true;
+
+  @override
+  Future<List<int>> readBytes() => _inner.readBytes();
+
+  @override
+  Future<void> writeBytes(List<int> bytes) => _inner.writeBytes(bytes);
+
+  @override
+  Future<void> appendBytes(List<int> bytes) async {
+    if (!_armPartialThrow) {
+      await _inner.appendBytes(bytes);
+      return;
+    }
+    _armPartialThrow = false;
+    // A prefix without the trailing newline: not a complete line, so a correct
+    // journal truncates it on the next tail check instead of fusing with it.
+    await _inner.appendBytes(bytes.sublist(0, bytes.length - 1));
+    throw StateError('simulated torn append');
+  }
+
+  @override
+  Future<void> fsync() async => _inner.fsync();
+
+  @override
+  Future<void> close() async => _inner.close();
 }
