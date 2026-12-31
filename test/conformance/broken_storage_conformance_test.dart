@@ -2095,6 +2095,20 @@ void main() {
         expected: [_OnStore.watchQueryDisposed],
       );
     });
+
+    test(
+      'a backend that throws raw on a post-dispose batch is rejected',
+      () async {
+        _expectRejected(
+          await run(_StoreBreak.batchThrowsRawOnDisposed),
+          'throws a raw exception on a post-dispose batch',
+          expected: [
+            'ZfaStoreAdapter conformance suite dispose is idempotent and a '
+                'later batch answers without hanging',
+          ],
+        );
+      },
+    );
   });
 }
 
@@ -9064,6 +9078,7 @@ enum _StoreBreak {
   deleteKeeps,
   batchKeepsWrites,
   batchRewritesFailure,
+  batchThrowsRawOnDisposed,
   loadEmpty,
   queryIgnoresFilter,
   watchInitialMissing,
@@ -9204,6 +9219,12 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
+    if (_breakage == _StoreBreak.batchThrowsRawOnDisposed && _disposed) {
+      // A backend that throws a raw exception on a post-dispose batch: the
+      // suite's dispose test must reject it (it answers a Result, never a
+      // raw throw) rather than hang or leak an async error.
+      throw Exception('batch after dispose (broken backend)');
+    }
     if (_breakage == _StoreBreak.batchRewritesFailure) {
       final result = await _inner.batch(mutations);
       return result.isErr

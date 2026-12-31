@@ -175,6 +175,23 @@ void main() {
       expect(report.verdict, ZfaDiffVerdict.drift);
     });
 
+    test('a lane returning an Ok Result is parity by its value', () {
+      // The Ok Result branch: a lane answering Result.ok(value) must compare
+      // the unwrapped value, not the Result wrapper (issue #669 family).
+      final report = gate.run(<ZfaDifferentialBehavior>[
+        behavior(
+          name: 'both-ok',
+          world: () => Result<int, NetworkFailure>.ok(7),
+          real: () => Result<int, NetworkFailure>.ok(7),
+        ),
+      ]);
+      final row = report.rows.single;
+      expect(row.worldPassed, isTrue);
+      expect(row.realPassed, isTrue);
+      expect(row.outcome, ZfaDiffClass.parity);
+      expect(report.verdict, ZfaDiffVerdict.pass);
+    });
+
     test(
       'a declared storm with no declared error is drift, not storm-proof',
       () {

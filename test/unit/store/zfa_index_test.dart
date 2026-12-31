@@ -1384,6 +1384,26 @@ void main() {
           tags: tags ?? <Object?>['a'],
         );
 
+    test('a List-valued equality holding a Map takes the map tuple-form branch '
+        '(277/278)', () {
+      final descriptor = DocDescriptor(<ZfaStoreIndex<Doc>>[tagsIndex()]);
+      final store = newDocStore(descriptor);
+      store.upsert<Doc>(descriptor, doc('d1', tags: <Object?>['a']));
+      // Planning an indexed equality whose value is a List containing a Map
+      // runs the List branch (zfa_index.dart:276), which recurses into the
+      // element and hits the Map branch (277-278) of _zfaHasIndexTupleForm
+      // before deciding the tuple is canonical for the index probe.
+      final result = store
+          .query<Doc>(descriptor)
+          .where(
+            DocDescriptor.tagsZ.equals(<Object?>[
+              <String, Object?>{'a': 1},
+            ]),
+          )
+          .all();
+      expect(result, isA<List<Doc>>());
+    });
+
     test('a wholesale parent replacement over a nested index path updates the index', () {
       final descriptor = DocDescriptor(<ZfaStoreIndex<Doc>>[
         observedAtMillisIndex(),

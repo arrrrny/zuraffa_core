@@ -331,6 +331,24 @@ void main() {
       },
     );
 
+    test(
+      'a step returning a cyclic list fails typed instead of overflowing',
+      () {
+        final cyclicList = <Object?>[];
+        cyclicList.add(cyclicList);
+        final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+          _step(
+            1,
+            2,
+            (record) => <String, Object?>{...record, 'payload': cyclicList},
+          ),
+        ]);
+        final result = plan.migrate(<String, Object?>{'a': 1}, fromVersion: 1);
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull!.code, 'schema_migration_failed');
+      },
+    );
+
     test('a structure nested deeper than the guard fails typed instead of overflowing', () {
       Object? nested = <Object?>['leaf'];
       for (var i = 0; i < 70; i++) {

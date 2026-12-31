@@ -549,7 +549,32 @@ void main() {
             'the newer snapshot must win; the stale one must not overwrite it',
       );
     });
+
+    test(
+      'a policy source that throws raw is converted to a typed failure (#693)',
+      () async {
+        // A transport that throws instead of answering Err must not escape
+        // refresh() as a throw; the gate answers a typed failure and keeps the
+        // policy it had (zuraffa_core#693).
+        final service = AppVersionGateService(
+          market: _market(),
+          currentVersion: '1.0.0',
+          source: _ThrowingPolicySource(),
+        );
+        final result = await service.refresh();
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<AppFailure>());
+      },
+    );
   });
+}
+
+/// A policy source whose fetch throws a raw error instead of answering a
+/// Result, to exercise refresh()'s conversion of a throwing transport (#693).
+final class _ThrowingPolicySource implements AppVersionPolicySource {
+  @override
+  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
+      throw StateError('transport boom');
 }
 
 /// A policy source whose fetches complete in an order the test chooses, so an

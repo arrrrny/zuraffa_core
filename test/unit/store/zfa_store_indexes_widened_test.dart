@@ -319,5 +319,27 @@ void main() {
         <Product>[const Product(id: 'p1', name: 'a', price: 4.0)],
       );
     });
+
+    test(
+      'a widened indexed query after warming keeps the readable subset (103)',
+      () {
+        final (:store, :registry) = _newStore();
+        // Warm the concrete index so the bucket holds maintained handles.
+        store.query(_concrete).where(ProductFields.name.equals('warm')).all();
+        store.upsert(
+          _concrete,
+          const Product(id: 'p1', name: 'keep', price: 3.0),
+        );
+        store.query(_concrete).where(ProductFields.name.equals('keep')).all();
+        // A widened (base-typed) indexed read through the read-only resolver
+        // must answer with the populated readable subset without evicting the
+        // maintained concrete handles (issue #634).
+        final widened = registry.find('Product')!;
+        expect(
+          store.query(widened).where(ProductFields.name.equals('keep')).all(),
+          hasLength(1),
+        );
+      },
+    );
   });
 }

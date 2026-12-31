@@ -417,6 +417,50 @@ void main() {
       },
     );
 
+    test('a retryable failure with an expired deadline aborts instead of backing off (88)', () async {
+      final clock = _AdvancingVirtualClock();
+      final cancellation = CancellationToken();
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: (attempt) => Duration(seconds: attempt),
+        ),
+      );
+      var calls = 0;
+      final result = await bus.run(
+        0,
+        ZfaContext.root(
+          clock: clock,
+          cancellation: cancellation,
+          deadline: clock.now.add(const Duration(seconds: 1)),
+        ),
+        handler: (input, context) async {
+          calls++;
+          // Advance the CONTEXT clock past the deadline while the hop runs.
+          await context.clock.sleep(const Duration(seconds: 30));
+          // A retryable failure (StorageFailure is retryable).
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+      // The deadline was crossed when the retry backoff would be scheduled,
+      // so the hop ends with the typed abort — no wait, no retry: the
+      // retryable failure is not retried and the backoff is not awaited.
+      expect(calls, 1);
+      final report = result.valueOrNull!;
+      expect(
+        report.failedHop,
+        isNotNull,
+        reason: 'the hop must be reported failed',
+      );
+      expect(
+        report.failedHop!.attempts,
+        1,
+        reason: 'no retry past the deadline',
+      );
+    });
+
     test('a non-retryable failure is not retried', () async {
       final bus = ZfaReactionBus();
       bus.onSuccess<int, int>(

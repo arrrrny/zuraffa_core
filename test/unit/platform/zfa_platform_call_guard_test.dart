@@ -5,6 +5,29 @@ import 'package:zuraffa_core/runtime.dart';
 
 final _clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 15, 12, 0, 0));
 
+/// A clock whose deadline timer misbehaves, to exercise the guard's
+/// post-invoke catch: the throw must be mapped (or answered as the abort)
+/// rather than escaping `run` as an exception.
+final class _ThrowingTimerClock implements ZfaClock {
+  final CancellationToken? cancelBeforeThrow;
+  _ThrowingTimerClock({this.cancelBeforeThrow});
+
+  @override
+  DateTime get now => DateTime.utc(2026, 1, 15, 12, 0, 0);
+
+  @override
+  int get nowMillis => now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) => Future<void>.delayed(by);
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) {
+    cancelBeforeThrow?.cancel();
+    throw StateError('clock timer boom');
+  }
+}
+
 void main() {
   const guard = ZfaPlatformCallGuard();
 
@@ -54,6 +77,49 @@ void main() {
         final result = await pending;
         expect(result.errorOrNull, isA<CancelledFailure>());
         expect(result.valueOrNull, isNull);
+      },
+    );
+
+    test('answers the abort failure when a synchronous invoke throws after cancelling', () async {
+      // The synchronous invoke throw (line ~78) must honour a context that
+      // became aborted DURING the invoke, not only one already aborted at
+      // preflight — otherwise the raw error would be mapped instead.
+      final context = ZfaContext.root();
+      final result = await guard.run<int>(() {
+        context.cancellation.cancel();
+        throw StateError('sync boom');
+      }, context: context);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+    });
+
+    test(
+      'a clock that throws while arming the deadline is mapped, not rethrown',
+      () async {
+        // The post-invoke catch (line ~117) with an abortable-false context
+        // must map the throw instead of letting it escape run().
+        final context = ZfaContext.root(
+          clock: _ThrowingTimerClock(),
+          deadline: DateTime.utc(2026, 1, 15, 12, 0, 30),
+        );
+        final result = await guard.run<int>(() async => 1, context: context);
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<AppFailure>());
+      },
+    );
+
+    test(
+      'a clock that cancels then throws answers the abort failure',
+      () async {
+        // The same catch with the context aborted mid-flight must answer the
+        // abort failure, not the mapped raw error.
+        final cancellation = CancellationToken();
+        final context = ZfaContext.root(
+          clock: _ThrowingTimerClock(cancelBeforeThrow: cancellation),
+          deadline: DateTime.utc(2026, 1, 15, 12, 0, 30),
+          cancellation: cancellation,
+        );
+        final result = await guard.run<int>(() async => 1, context: context);
+        expect(result.errorOrNull, isA<CancelledFailure>());
       },
     );
 

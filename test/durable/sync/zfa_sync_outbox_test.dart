@@ -451,6 +451,32 @@ void main() {
       );
     });
 
+    test('a pointer the ops container does not carry fails closed (unresolvable)', () {
+      // The remote side carries '/meta/missing' only as an ops container that
+      // has no op for 'missing', so resolving the token through the ops yields
+      // the _unresolvable sentinel (zfa_sync_drain.dart:169) while the local
+      // side reads it as a plain value — the two must diverge (fail closed)
+      // instead of converging on a null read.
+      final local = DeltaWirePatch(
+        paths: <String>{'/meta/missing'},
+        wire: <String, Object?>{
+          'meta': <String, Object?>{'missing': 'L'},
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/meta/missing'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'R'),
+          ]).toWireSteps(),
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/meta/missing'),
+      );
+    });
+
     test(
       'divergent MapPatchDelta map-wrapper form on a shared key conflicts',
       () {
