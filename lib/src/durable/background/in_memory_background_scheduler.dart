@@ -93,18 +93,72 @@ final class InMemoryBackgroundScheduler
     _checkpoints[taskId] = _snapshot(payload);
   }
 
+  /// The deepest nesting [_snapshotValue] descends into before rejecting a
+  /// structure. A checkpoint nested past this bound is rejected rather than
+  /// recursed into, so a pathologically deep (but acyclic) payload fails as a
+  /// typed error instead of risking a stack overflow.
+  static const int _maxSnapshotDepth = 64;
+
   /// A read-only deep copy of [payload]: nested string-keyed maps and lists
   /// are copied recursively, so a caller holding the original containers
   /// cannot mutate the stored checkpoint. Opaque values are held by reference.
-  static Map<String, Object?> _snapshot(Map<String, Object?> payload) =>
-      Map<String, Object?>.unmodifiable(
-        payload.map((key, value) => MapEntry(key, _snapshotValue(value))),
-      );
+  ///
+  /// A container that is already being copied (an ancestor cycle) or nested
+  /// deeper than [_maxSnapshotDepth] throws an [ArgumentError] instead of
+  /// recursing until the stack overflows, so a cyclic or pathologically deep
+  /// payload fails as a typed error rather than crashing the caller.
+  static Map<String, Object?> _snapshot(
+    Map<String, Object?> payload, {
+    Set<Object?>? ancestors,
+    int depth = 0,
+  }) => Map<String, Object?>.unmodifiable(
+    payload.map(
+      (key, value) => MapEntry(
+        key,
+        _snapshotValue(value, ancestors: ancestors, depth: depth),
+      ),
+    ),
+  );
 
-  static Object? _snapshotValue(Object? value) {
-    if (value is Map<String, Object?>) return _snapshot(value);
+  static Object? _snapshotValue(
+    Object? value, {
+    Set<Object?>? ancestors,
+    int depth = 0,
+  }) {
+    if (depth > _maxSnapshotDepth) {
+      throw ArgumentError.value(
+        value,
+        'value',
+        'nested deeper than $_maxSnapshotDepth levels',
+      );
+    }
+    if (value is Map<String, Object?>) {
+      if (ancestors?.contains(value) ?? false) {
+        throw ArgumentError.value(
+          value,
+          'value',
+          'cyclic map/list structure cannot be snapshotted',
+        );
+      }
+      final next = <Object?>{value};
+      if (ancestors != null) next.addAll(ancestors);
+      return _snapshot(value, ancestors: next, depth: depth + 1);
+    }
     if (value is List<Object?>) {
-      return List<Object?>.unmodifiable(value.map(_snapshotValue));
+      if (ancestors?.contains(value) ?? false) {
+        throw ArgumentError.value(
+          value,
+          'value',
+          'cyclic map/list structure cannot be snapshotted',
+        );
+      }
+      final next = <Object?>{value};
+      if (ancestors != null) next.addAll(ancestors);
+      return List<Object?>.unmodifiable(
+        value.map(
+          (item) => _snapshotValue(item, ancestors: next, depth: depth + 1),
+        ),
+      );
     }
     return value;
   }
@@ -147,6 +201,15 @@ final class InMemoryBackgroundScheduler
       return Err<void, AppFailure>(
         AppFailure.policyDenied(
           message: 'a ZfaBackgroundSchedule needs a non-empty taskName',
+        ),
+      );
+    }
+    if (schedule.initialDelay.isNegative) {
+      return Err<void, AppFailure>(
+        AppFailure.policyDenied(
+          message:
+              'a ZfaBackgroundSchedule needs a non-negative initialDelay '
+              '(received ${schedule.initialDelay})',
         ),
       );
     }

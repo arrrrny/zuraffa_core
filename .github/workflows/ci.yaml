@@ -429,6 +429,29 @@ jobs:
         run: dart pub get
       - name: Public API summary matches the golden
         run: dart run api_summary --check --allow-non-public-types
+
+  # Issue #684: the umbrella barrel must compile for web. The platform-bound
+  # half (generated bootstrap, file_wal persistence, link tier) lives behind
+  # the io.dart entrypoint and must not leak into the web build; a library
+  # entrypoint has no `main`, so the smoke compiles a tiny main that imports
+  # the umbrella. The pre-change umbrella failed here on `dart:ffi`
+  # (sqlite3) — this job is the regression guard.
+  web-compile:
+    if: github.event.action != 'closed'
+    name: umbrella compiles for web (dart compile js)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: 3.14
+      - name: Install dependencies
+        run: dart pub get
+      - name: Umbrella compiles for web (no dart:io/dart:ffi leak)
+        run: |
+          printf "import 'package:zuraffa_core/zuraffa_core.dart';\nvoid main() => print(ZfaContext.root);\n" > _web_smoke.dart
+          dart compile js _web_smoke.dart -o /tmp/umbrella_web.js
+          rm -f _web_smoke.dart
   golden:
     if: github.event.action != 'closed'
     name: generated parts are exactly what zorphy emits

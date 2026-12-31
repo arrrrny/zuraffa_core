@@ -206,6 +206,7 @@ mixin _JournalWalPart on _Helpers {
   }
 
   Future<void> _replay() async {
+    // _sqliteReplayBody — replay committed rows via _apply with replay ops only.
     final skipped = <String>[];
     for (final row in _db.select(
       'SELECT id, wire FROM durable_tasks ORDER BY rowid',
