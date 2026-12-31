@@ -426,44 +426,51 @@ void main() {
       expect(second.records.last.name, 'four');
     });
 
-    test('restores telemetry/intent/failure records through the healing switch', () {
-      // _restoreCapturedState (zfa_flight_recorder.dart:505-534) switches on the
-      // record kind: connectivity/market/storeRevision are healed+redacted, while
-      // boot/telemetry/intent/failure fall through the break cases (531-534).
-      final clock = ZfaVirtualClock(8);
-      final archive = InMemoryFlightRecorderArchive();
-      final first = _recorder(clock: clock, maxEntries: 10, archive: archive);
-      final telemetry = TelemetryRecord.fromTrusted(
-        name: 'http.request',
-        timestamp: clock.now,
-        severity: TelemetrySeverity.info,
-        attributes: <String, Object?>{'route': '/orders'},
-        traceId: 'trace-1',
-      );
-      final failure = AppFailure.policyDenied(
-        message: 'declined',
-        code: 'card.declined',
-        traceId: 'trace-1',
-      );
-      first.recordTelemetry(telemetry);
-      first.recordIntent(
-        const _ChargeIntent(amount: 1, cardToken: 'tok'),
-        traceId: 'trace-1',
-      );
-      first.recordFailure(failure, traceId: 'trace-1');
-      first.export(appVersion: '1.0.0');
+    test(
+      'restores telemetry/intent/failure records through the healing switch',
+      () {
+        // _restoreCapturedState (zfa_flight_recorder.dart:505-534) switches on the
+        // record kind: connectivity/market/storeRevision are healed+redacted, while
+        // boot/telemetry/intent/failure fall through the break cases (531-534).
+        final clock = ZfaVirtualClock(8);
+        final archive = InMemoryFlightRecorderArchive();
+        final first = _recorder(clock: clock, maxEntries: 10, archive: archive);
+        final telemetry = TelemetryRecord.fromTrusted(
+          name: 'http.request',
+          timestamp: clock.now,
+          severity: TelemetrySeverity.info,
+          attributes: <String, Object?>{'route': '/orders'},
+          traceId: 'trace-1',
+        );
+        final failure = AppFailure.policyDenied(
+          message: 'declined',
+          code: 'card.declined',
+          traceId: 'trace-1',
+        );
+        first.recordTelemetry(telemetry);
+        first.recordIntent(
+          const _ChargeIntent(amount: 1, cardToken: 'tok'),
+          traceId: 'trace-1',
+        );
+        first.recordFailure(failure, traceId: 'trace-1');
+        first.export(appVersion: '1.0.0');
 
-      final second = _recorder(clock: clock, maxEntries: 10, archive: archive);
-      expect(second.entryCount, 3);
-      expect(
-        second.records.map((record) => record.kind),
-        containsAll(<ZfaFlightRecordKind>[
-          ZfaFlightRecordKind.telemetry,
-          ZfaFlightRecordKind.intent,
-          ZfaFlightRecordKind.failure,
-        ]),
-      );
-    });
+        final second = _recorder(
+          clock: clock,
+          maxEntries: 10,
+          archive: archive,
+        );
+        expect(second.entryCount, 3);
+        expect(
+          second.records.map((record) => record.kind),
+          containsAll(<ZfaFlightRecordKind>[
+            ZfaFlightRecordKind.telemetry,
+            ZfaFlightRecordKind.intent,
+            ZfaFlightRecordKind.failure,
+          ]),
+        );
+      },
+    );
 
     test('clear empties memory, archive and captured context', () {
       final clock = ZfaVirtualClock(5);

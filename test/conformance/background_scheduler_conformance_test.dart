@@ -20,7 +20,11 @@ void main() {
     // ancestors set, covering the `ancestors != null` branches (144/149).
     scheduler.saveCheckpoint('t-nested', <String, Object?>{
       'outer': <String, Object?>{
-        'inner': <Object?>[1, 2, <String, Object?>{'deep': 'map'}],
+        'inner': <Object?>[
+          1,
+          2,
+          <String, Object?>{'deep': 'map'},
+        ],
       },
     });
     expect(scheduler.checkpointOf('t-nested'), isNotNull);
@@ -32,10 +36,9 @@ void main() {
     final cyclicList = <Object?>[];
     cyclicList.add(cyclicList); // a list containing itself
     expect(
-      () => scheduler.saveCheckpoint(
-        't-cyclic-list',
-        <String, Object?>{'p': cyclicList},
-      ),
+      () => scheduler.saveCheckpoint('t-cyclic-list', <String, Object?>{
+        'p': cyclicList,
+      }),
       throwsA(isA<ArgumentError>()),
     );
   });

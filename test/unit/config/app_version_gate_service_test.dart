@@ -641,5 +641,3 @@ final class _GatedPolicySource implements AppVersionPolicySource {
     Result<ZfaAppVersionPolicy?, AppFailure> result,
   ) => _pending[index].complete(result);
 }
-
-

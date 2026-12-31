@@ -1082,4 +1082,3 @@ final class _DurableUseCaseForTest extends ZfaDurableUseCase<_Intent, int> {
     phases: const <ZfaTaskPhase<Object?, Object?>>[],
   );
 }
-
