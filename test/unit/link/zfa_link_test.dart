@@ -46,6 +46,23 @@ void _collect(
   );
 }
 
+/// Waits until [condition] holds or [timeout] elapses, failing the test with
+/// [what] on timeout. Keeps positive assertions event-driven instead of
+/// sleeping a fixed window.
+Future<void> _waitUntil(
+  bool Function() condition,
+  String what, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) {
+      fail('timed out waiting for: $what');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 /// A [Socket] whose incoming stream the test drives: only the members
 /// [SocketZfaLink] uses are real, everything else is unsupported.
 final class _FakeSocket extends Stream<Uint8List> implements Socket {
@@ -367,6 +384,63 @@ void main() {
       await link.close();
       incoming.close();
     });
+
+    test('pausing patches pauses the port transport without blocking outgoing send', () async {
+      // Two links cross-wired on one port pair: `link` is the one whose
+      // consumer pauses, `peer` feeds it and receives its outgoing frames.
+      final portA = ReceivePort(); // link receives here, peer sends here
+      final portB = ReceivePort(); // peer receives here, link sends here
+      final link = IsolateZfaLink<Product>(
+        outgoing: portB.sendPort,
+        incoming: portA,
+        decoder: _decodeProduct,
+      );
+      final peer = IsolateZfaLink<Product>(
+        outgoing: portA.sendPort,
+        incoming: portB,
+        decoder: _decodeProduct,
+      );
+      StreamSubscription<ZorphyPatch<Product>>? sub;
+      StreamSubscription<ZorphyPatch<Product>>? peerSub;
+      try {
+        final received = <Map<String, Object?>>[];
+        final peerReceived = <Map<String, Object?>>[];
+        sub = link.patches.listen((p) => received.add(p.toWire()));
+        peerSub = peer.patches.listen((p) => peerReceived.add(p.toWire()));
+        await Future<void>.delayed(Duration.zero);
+
+        sub.pause();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+
+        // Outgoing send on the paused link completes: the pause gates the
+        // transport, not the sender (the old code blocked send() here and
+        // deadlocked a full-duplex peer).
+        await link.send(_patch('r', 2)).timeout(const Duration(seconds: 5));
+        await peer.send(_patch('a', 1));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        // The paused port transport has not delivered peer's frame...
+        expect(
+          received,
+          isEmpty,
+          reason: 'the paused transport does not deliver',
+        );
+        // ...while the paused link's own outgoing frame reached the peer.
+        await _waitUntil(() => peerReceived.length == 1, 'peer received r');
+        expect(peerReceived, [_wire('r', 2)]);
+
+        sub.resume();
+        await _waitUntil(() => received.length == 1, 'link received a');
+        expect(received, [_wire('a', 1)]);
+      } finally {
+        await sub?.cancel();
+        await peerSub?.cancel();
+        await link.close();
+        await peer.close();
+        portA.close();
+        portB.close();
+      }
+    });
   });
 
   group('SocketZfaLink', () {
@@ -405,6 +479,72 @@ void main() {
       await accepted.close();
       await server.close();
     });
+
+    test(
+      'pausing patches pauses the transport without blocking outgoing send',
+      () async {
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final client = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        final accepted = await server.first;
+        final receiver = SocketZfaLink<Product>(
+          socket: accepted,
+          decoder: _decodeProduct,
+        );
+        final sender = SocketZfaLink<Product>(
+          socket: client,
+          decoder: _decodeProduct,
+        );
+        StreamSubscription<ZorphyPatch<Product>>? sub;
+        StreamSubscription<ZorphyPatch<Product>>? senderSub;
+        try {
+          final received = <Map<String, Object?>>[];
+          final senderReceived = <Map<String, Object?>>[];
+          sub = receiver.patches.listen((p) => received.add(p.toWire()));
+          senderSub = sender.patches.listen(
+            (p) => senderReceived.add(p.toWire()),
+          );
+          await Future<void>.delayed(Duration.zero);
+
+          sub.pause();
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+
+          // Outgoing send on the paused link completes: the pause gates the
+          // transport, not the sender (the old code blocked send() here and
+          // deadlocked a full-duplex peer).
+          await receiver
+              .send(_patch('r', 2))
+              .timeout(const Duration(seconds: 5));
+
+          // The paused socket has not read peer's frame yet...
+          await sender.send(_patch('a', 1));
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          expect(
+            received,
+            isEmpty,
+            reason: 'the paused transport does not deliver',
+          );
+
+          // ...while the paused link's own outgoing frame reached the peer.
+          await _waitUntil(() => senderReceived.length == 1, 'peer received r');
+          expect(senderReceived, [_wire('r', 2)]);
+
+          sub.resume();
+          await _waitUntil(() => received.length == 1, 'link received a');
+          expect(received, [_wire('a', 1)]);
+        } finally {
+          await sub?.cancel();
+          await senderSub?.cancel();
+          await sender.close();
+          await receiver.close();
+          await client.close();
+          await accepted.close();
+          await server.close();
+        }
+      },
+    );
 
     test(
       'surfaces a non-object JSON frame as a BoundaryViolationFailure',
@@ -784,6 +924,71 @@ void main() {
         await socket.close();
       },
     );
+
+    test('a post-close oversized chunk does not throw StateError', () async {
+      // The inbound controller is test-owned; the socket retains its stream so a
+      // chunk in flight when the link closed still arrives, and the test closes
+      // the controller at the end. The lint does not track that close across
+      // the test double, so it is suppressed here.
+      final incoming = StreamController<Uint8List>();
+      final socket = _LateSocket(incoming.stream); // ignore: close_sinks
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        final link = SocketZfaLink<Product>(
+          socket: socket,
+          decoder: _decodeProduct,
+        );
+        link.patches.listen((_) {}, onError: errors.add);
+        await link.close(); // teardown completes: the controller is closed
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+
+        // A frame still in flight when the link closed must be a no-op, not
+        // a StateError from writing to the closed controller.
+        incoming.add(
+          Uint8List.fromList(List<int>.filled((1 << 20) + 16, 0x41)),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }, (error, stackTrace) => errors.add(error));
+
+      expect(
+        errors,
+        isEmpty,
+        reason: 'no error may escape a post-close oversized chunk',
+      );
+      await incoming.close();
+    });
+
+    test('concurrent close() calls await the same teardown', () async {
+      final socket = _SlowFlushSocket();
+      final link = SocketZfaLink<Product>(
+        socket: socket,
+        decoder: _decodeProduct,
+      );
+      // Hold a write in flight so _dispose's drain is still running when the
+      // second close() arrives.
+      final send = link.send(_patch('a', 1));
+      await Future<void>.delayed(Duration.zero);
+
+      final first = link.close();
+      var secondDone = false;
+      final second = link.close().then((_) => secondDone = true);
+
+      // While the first teardown is still draining, the second close must
+      // still be pending: it awaits the same teardown instead of returning
+      // early on the _closed flag.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(
+        secondDone,
+        isFalse,
+        reason: 'the second close waits for the teardown',
+      );
+
+      socket.release.complete();
+      await Future.wait<void>([first, second]);
+      await send.timeout(const Duration(seconds: 5));
+      expect(socket.written, hasLength(1));
+      await socket.close();
+    });
   });
 
   group('ZfaLink backpressure policy', () {
@@ -1049,4 +1254,77 @@ final class _SlowFlushSocket implements Socket {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A [Socket] over an externally owned stream that keeps delivering after
+/// teardown: it models a frame that was in flight when the link closed, so an
+/// oversized chunk still reaches the link's reader after the controller
+/// closed. The subscription ignores cancel and [destroy] does not close the
+/// stream; the stream itself is owned and closed by the test that creates it.
+final class _LateSocket implements Socket {
+  _LateSocket(this._incoming);
+
+  final Stream<Uint8List> _incoming;
+
+  @override
+  StreamSubscription<Uint8List> listen(
+    void Function(Uint8List)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _LateSubscription(
+    _incoming.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    ),
+  );
+
+  @override
+  void add(List<int> data) {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  void destroy() {} // the late chunk still arrives after teardown
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
+}
+
+/// A subscription that ignores [cancel]: the in-flight chunk still arrives.
+final class _LateSubscription<T> implements StreamSubscription<T> {
+  _LateSubscription(this._inner);
+
+  final StreamSubscription<T> _inner;
+
+  @override
+  Future<void> cancel() async {}
+
+  @override
+  void onData(void Function(T)? onData) => _inner.onData(onData);
+
+  @override
+  void onError(Function? onError) => _inner.onError(onError);
+
+  @override
+  void onDone(void Function()? onDone) => _inner.onDone(onDone);
+
+  @override
+  void pause([Future<void>? signal]) => _inner.pause(signal);
+
+  @override
+  void resume() => _inner.resume();
+
+  @override
+  bool get isPaused => _inner.isPaused;
+
+  @override
+  Future<E> asFuture<E>([E? futureValue]) => _inner.asFuture(futureValue);
 }

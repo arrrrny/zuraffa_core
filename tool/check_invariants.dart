@@ -460,6 +460,16 @@ enum _LexState {
   tripleDouble,
 }
 
+/// Whether [codeUnit] can continue a Dart identifier (`a-z`, `A-Z`, `0-9`,
+/// `_`, `$`). Used to tell the raw-string prefix `r` apart from an `r` that is
+/// part of a longer identifier (`myR'…'` is not a raw string).
+bool _isIdentifierChar(int codeUnit) =>
+    (codeUnit >= 0x61 && codeUnit <= 0x7A) || // a-z
+    (codeUnit >= 0x41 && codeUnit <= 0x5A) || // A-Z
+    (codeUnit >= 0x30 && codeUnit <= 0x39) || // 0-9
+    codeUnit == 0x5F || // _
+    codeUnit == 0x24; // $
+
 /// Returns [content] with the bodies of strings and comments blanked to spaces
 /// (newlines preserved), one output line per input line. Brace counting and
 /// declaration matching then never trip over a brace, `.toWire()` text or a
@@ -468,6 +478,11 @@ List<String> _codeOnlyLines(String content) {
   final out = StringBuffer();
   var i = 0;
   var state = _LexState.code;
+  // Issue #705: a raw string (`r'…'`, `r"…"`, `r'''…'''`, `r"""…"""`) keeps
+  // backslashes literal, and a block comment can nest. Both change how the
+  // stripper tracks boundaries, so they ride alongside [state].
+  var isRaw = false;
+  var blockDepth = 0;
   while (i < content.length) {
     final c = content[i];
     switch (state) {
@@ -481,10 +496,17 @@ List<String> _codeOnlyLines(String content) {
         if (c == '/' && i + 1 < content.length && content[i + 1] == '*') {
           out.write('  ');
           i += 2;
+          blockDepth = 1;
           state = _LexState.blockComment;
           continue;
         }
         if (c == "'" || c == '"') {
+          // A leading `r` makes this a raw string (issue #705): inside it a
+          // backslash is literal and never escapes the closing quote.
+          final rawPrefix =
+              i > 0 &&
+              content.codeUnitAt(i - 1) == 0x72 && // r
+              (i == 1 || !_isIdentifierChar(content.codeUnitAt(i - 2)));
           final triple =
               i + 2 < content.length &&
               content[i + 1] == c &&
@@ -493,10 +515,12 @@ List<String> _codeOnlyLines(String content) {
             out.write('   ');
             i += 3;
             state = c == "'" ? _LexState.tripleSingle : _LexState.tripleDouble;
+            isRaw = rawPrefix;
           } else {
             out.write(' ');
             i++;
             state = c == "'" ? _LexState.single : _LexState.double;
+            isRaw = rawPrefix;
           }
           continue;
         }
@@ -514,9 +538,24 @@ List<String> _codeOnlyLines(String content) {
         continue;
       case _LexState.blockComment:
         if (c == '*' && i + 1 < content.length && content[i + 1] == '/') {
+          if (blockDepth > 1) {
+            // Nested close: stay inside the comment, one level less deep.
+            blockDepth--;
+            out.write('  ');
+            i += 2;
+            continue;
+          }
           out.write('  ');
           i += 2;
           state = _LexState.code;
+          blockDepth = 0;
+          continue;
+        }
+        if (c == '/' && i + 1 < content.length && content[i + 1] == '*') {
+          // Nested open: track the depth so a later `*/` does not close early.
+          blockDepth++;
+          out.write('  ');
+          i += 2;
           continue;
         }
         out.write(c == '\n' ? '\n' : ' ');
@@ -525,7 +564,7 @@ List<String> _codeOnlyLines(String content) {
       case _LexState.single:
       case _LexState.double:
         final quote = state == _LexState.single ? "'" : '"';
-        if (c == '\\') {
+        if (c == '\\' && !isRaw) {
           out.write(' ');
           if (i + 1 < content.length) {
             out.write(content[i + 1] == '\n' ? '\n' : ' ');
@@ -538,6 +577,7 @@ List<String> _codeOnlyLines(String content) {
           out.write(' ');
           i++;
           state = _LexState.code;
+          isRaw = false;
           continue;
         }
         out.write(c == '\n' ? '\n' : ' ');
@@ -546,6 +586,17 @@ List<String> _codeOnlyLines(String content) {
       case _LexState.tripleSingle:
       case _LexState.tripleDouble:
         final tripleQuote = state == _LexState.tripleSingle ? "'''" : '"""';
+        if (c == '\\' && !isRaw) {
+          // An escaped character in a non-raw triple string is not a closer,
+          // even when it opens a quote run (issue #705).
+          out.write(' ');
+          if (i + 1 < content.length) {
+            out.write(content[i + 1] == '\n' ? '\n' : ' ');
+            i++;
+          }
+          i++;
+          continue;
+        }
         if (c == tripleQuote[0] &&
             i + 2 < content.length &&
             content[i + 1] == tripleQuote[0] &&
@@ -553,6 +604,7 @@ List<String> _codeOnlyLines(String content) {
           out.write('   ');
           i += 3;
           state = _LexState.code;
+          isRaw = false;
           continue;
         }
         out.write(c == '\n' ? '\n' : ' ');

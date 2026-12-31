@@ -160,30 +160,41 @@ final class ZfaDefaultController<
     ZfaContext ctx,
   ) async {
     _status.value = AsyncSlice<D>.loading();
+    // The normalization `try` wraps only the use-case call: a raw
+    // (non-AppFailure) error escaping `execute` is normalized here, and a typed
+    // AppFailure arrives as an Err without throwing (zuraffa_core#73).
+    Result<D, AppFailure> outcome;
     try {
-      // `call` returns the typed abort (cancellation / deadline / budget) and
-      // any typed AppFailure from the body as an Err without throwing
-      // (zuraffa_core#73), so the outcome is folded here rather than caught.
-      final outcome = await _useCase.call(intent, ctx);
-      // `Result.fold` is synchronous (zuraffa_core#125), so it is folded into
-      // a local and returned instead of awaited. The local is load-bearing: a
-      // bare `return outcome.fold(...)` inside this `try` trips
-      // `unawaited_return_in_try_block`, which `dart analyze --fatal-infos`
-      // makes fatal.
-      final dispatched = outcome.fold((data) {
-        final slice = AsyncSlice<D>.ready(data: data, isRefreshing: false);
-        _state.put(data, slice);
-        _lastData = data;
-        _status.value = slice;
-        _stateSignal.value = _state.copy();
-        return Result<D, AppFailure>.ok(data);
-      }, _fail);
-      return dispatched;
+      outcome = await _useCase.call(intent, ctx);
     } on Object catch (error, st) {
       // A raw (non-AppFailure) error escaping execute is normalized here;
       // typed AppFailures never throw — call folds them into the Err branch.
       return _fail(AppFailure.from(error, st));
     }
+
+    // Mid-flight dispose: if dispose() ran while `call` was in flight, refuse
+    // the late completion without mutating _state, resurrecting _lastData, or
+    // notifying signals (issue #662).
+    if (_disposed) {
+      return Result<D?, AppFailure>.err(
+        AppFailure.policyDenied(
+          message: 'The controller has been disposed',
+          code: 'controller.disposed',
+        ),
+      );
+    }
+
+    // The Ready commit and the Err fold run OUTSIDE the normalization `try`, so
+    // a throwing Ready subscriber is not routed into _fail and flip a success to
+    // Failed (issue #662).
+    return outcome.fold((data) {
+      final slice = AsyncSlice<D>.ready(data: data, isRefreshing: false);
+      _state.put(data, slice);
+      _lastData = data;
+      _status.value = slice;
+      _stateSignal.value = _state.copy();
+      return Result<D, AppFailure>.ok(data);
+    }, _fail);
   }
 
   @override

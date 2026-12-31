@@ -398,6 +398,24 @@ final class ZfaTaskRunner {
       try {
         final typedInput = phase.decodeInput(currentWire);
         stepResult = await phase.execute(typedInput, runtime);
+      } on ZfaContextAbortedException catch (aborted) {
+        // The context was cancelled INSIDE the phase execution, past the
+        // phase boundary, so the pre-phase guard has already passed. Compensate
+        // this pending phase and the committed ones before it, and settle the
+        // task aborted with the wrapped failure instead of failing it.
+        final abortOutcome = await _compensateReverse(
+          task: task,
+          checkpointsByIndex: byIndex,
+          startFromIndex: index,
+          context: context,
+          reason: aborted.failure.message,
+          terminalStatus: ZfaTaskStatus.aborted,
+        );
+        return abortOutcome.fold(
+          (_) => Result<O, AppFailure>.err(aborted.failure),
+          (compensationFailure) =>
+              Result<O, AppFailure>.err(compensationFailure),
+        );
       } on AppFailure catch (failure) {
         stepResult = Result<Object?, AppFailure>.err(failure);
       } on Object catch (error) {
@@ -428,6 +446,23 @@ final class ZfaTaskRunner {
       try {
         encoded = Result<Map<String, Object?>, AppFailure>.ok(
           phase.encodeOutput(stepResult.valueOrNull),
+        );
+      } on ZfaContextAbortedException catch (aborted) {
+        // The codec aborted mid-phase: the phase checkpoint is still pending,
+        // so compensate it and the committed phases before it and settle
+        // aborted with the wrapped failure (see the execute path above).
+        final abortOutcome = await _compensateReverse(
+          task: task,
+          checkpointsByIndex: byIndex,
+          startFromIndex: index,
+          context: context,
+          reason: aborted.failure.message,
+          terminalStatus: ZfaTaskStatus.aborted,
+        );
+        return abortOutcome.fold(
+          (_) => Result<O, AppFailure>.err(aborted.failure),
+          (compensationFailure) =>
+              Result<O, AppFailure>.err(compensationFailure),
         );
       } on AppFailure catch (failure) {
         encoded = Result<Map<String, Object?>, AppFailure>.err(failure);
