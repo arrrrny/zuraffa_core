@@ -320,7 +320,6 @@ void main() {
         'ZfaOwned',
         'ZfaNode',
         'ZfaDependency',
-        'ZfaLinkBase',
         r'$AsyncSlice',
         r'$AsyncSliceFailed',
         r'$AsyncSliceIdle',
@@ -445,7 +444,6 @@ void main() {
         'InMemoryPersistenceDescriptorMockData',
         'InMemoryPersistenceDescriptorMorphing',
         'InMemoryReactionDeadLetter',
-        'InMemoryZfaLink',
         'InlineComputePool',
         'InterruptedFailure',
         'InterruptedFailureCopyWith',
@@ -453,7 +451,6 @@ void main() {
         'InterruptedFailureLenses',
         'InterruptedFailureMockData',
         'InterruptedFailureMorphing',
-        'IsolateZfaLink',
         'KeyValueStore',
         'LazySingletonPolicy',
         'LazySingletonPolicyCopyWith',
@@ -493,12 +490,12 @@ void main() {
         'RecoverOnStartupPolicyCopyWith',
         'RecoverOnStartupPolicyMockData',
         'RecoverOnStartupPolicyMorphing',
+        'RemovableKeyValueStore',
         'Result',
         'RetryMiddleware',
         'SchedulerService',
         'SecureCredentialService',
         'SessionService',
-        'SocketZfaLink',
         'SqlitePersistenceDescriptor',
         'SqlitePersistenceDescriptorCopyWith',
         'SqlitePersistenceDescriptorFields',
@@ -582,6 +579,7 @@ void main() {
         'ZfaEffect',
         'ZfaFailureClassifier',
         'ZfaFeatureFlag',
+        'ZfaLinkDescriptor',
         'ZfaFeatureFlagCopyWith',
         'ZfaFeatureFlagFields',
         'ZfaFeatureFlagLenses',
@@ -605,8 +603,6 @@ void main() {
         'ZfaLeakReportFields',
         'ZfaLeakReportLenses',
         'ZfaLeakReportMockData',
-        'ZfaLink',
-        'ZfaLinkDescriptor',
         'ZfaMarketContext',
         'ZfaMarketContextCopyWith',
         'ZfaMarketContextFields',
@@ -623,7 +619,6 @@ void main() {
         'ZfaMoneyRounding',
         'ZfaNavigationPort',
         'ZfaNext',
-        'ZfaPatchDecoder',
         'ZfaPersistenceDescriptor',
         'ZfaPersistenceDescriptorWireCodecs',
         'ZfaPersistenceDescriptorMockData',
@@ -760,9 +755,11 @@ void main() {
         }),
         isEmpty,
       );
-      // The #81 effect-domain split kept the link tier inside runtime:
-      // ZfaLink/SocketZfaLink are runtime surface, deliberately absent from
-      // the exclusion list above.
+      // The #81 effect-domain split put the link tier inside runtime; issue
+      // #684 moved the io-bound link barrel to the native entrypoint
+      // (lib/io.dart), so runtime.dart no longer exports it. It stays absent
+      // from the exclusion list above and from the runtime barrel, reachable
+      // only through the native entrypoint.
     });
 
     test('lib/durable.dart exports crash-recovery, task, idempotency, WAL, and outbox APIs without leaking runtime/link/store types', () {
@@ -943,6 +940,7 @@ void main() {
         'zfaIncidentBundleFromTraceJson',
         'zfaIncidentBundleSchemaVersion',
         'zfaRedactedMarker',
+        'zfaStableFailureName',
       });
 
       // The fault injector is a test-only harness (issue #294): it belongs to
@@ -1362,6 +1360,7 @@ void main() {
         r'RecoverOnStartupPolicyCopyWith',
         r'RecoverOnStartupPolicyMockData',
         r'RecoverOnStartupPolicyMorphing',
+        r'RemovableKeyValueStore',
         r'Result',
         r'RetryMiddleware',
         r'SchedulerService',
@@ -1730,6 +1729,7 @@ void main() {
         r'zfaPrincipalKeyWireDigest',
         r'zfaPrincipalKeyWireValue',
         r'zfaRedactedMarker',
+        r'zfaStableFailureName',
         r'zfaSamePrincipalKey',
         r'zfaSpanRecord',
         r'zfaStoreIndex',
@@ -1756,6 +1756,44 @@ void main() {
       expect(durable.ZfaTaskRunner, isNotNull);
       expect(runtime.ZfaContext.root, isNotNull);
       expect(runtime.ZfaCostLedger, isNotNull);
+    });
+
+    test('lib/io.dart native entrypoint carries the full surface (== umbrella on VM)', () {
+      // Issue #684: the platform-bound half (generated bootstrap with real
+      // FileWal/Sqlite storage, the file_wal persistence tier, and the link
+      // tier whose SocketZfaLink needs dart:io) lives behind the native
+      // entrypoint lib/io.dart. On VM the umbrella conditionally resolves
+      // io.dart, so the entrypoint must carry exactly the umbrella surface and
+      // must include every native/IO symbol.
+      final ioSymbols = _resolveExportedPublicSymbols('lib/io.dart');
+      final coreSymbols = _resolveExportedPublicSymbols(
+        'lib/zuraffa_core.dart',
+      );
+      expect(
+        ioSymbols,
+        coreSymbols,
+        reason:
+            'on VM the umbrella resolves io.dart, so the native entrypoint '
+            'must carry exactly the umbrella surface (issue #684)',
+      );
+      for (final native in [
+        'ZuraffaBootstrap',
+        'FileWalRows',
+        'FileWalStoreDataSource',
+        'PersistentStoreRows',
+        'PersistentStoreDataSource',
+        'WalCorruption',
+        'SocketZfaLink',
+        'IsolateZfaLink',
+        'InMemoryZfaLink',
+        'ProcessIdempotencyOwnerProvider',
+      ]) {
+        expect(
+          ioSymbols,
+          contains(native),
+          reason: '$native must be reachable on the native entrypoint',
+        );
+      }
     });
 
     test('umbrella barrel does not leak zorphy_annotation.Field unqualified (#2618)', () {

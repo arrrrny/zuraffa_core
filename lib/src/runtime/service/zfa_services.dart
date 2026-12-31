@@ -584,6 +584,16 @@ abstract class KeyValueStore {
   ZfaSignal<Object?> watch(String key);
 }
 
+/// Optional extension of [KeyValueStore] for backends that support key
+/// deletion and key enumeration without tombstone emulation.
+abstract interface class RemovableKeyValueStore implements KeyValueStore {
+  /// Removes [key] from the store; deleting an absent key is a no-op `Ok`.
+  Future<Result<void, AppFailure>> delete(String key);
+
+  /// Returns every currently stored key (unmodifiable snapshot).
+  Future<Result<List<String>, AppFailure>> keys();
+}
+
 /// A typed telemetry event sink (ZFC-020).
 ///
 /// Distinct from `TelemetryMiddleware`, which taps one pipeline pass with bare

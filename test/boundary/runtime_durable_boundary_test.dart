@@ -22,6 +22,12 @@ List<String> _directiveUris(File file) {
       final value = directive.uri.stringValue;
       if (value != null) uris.add(value);
     }
+    if (directive is NamespaceDirective) {
+      for (final configuration in directive.configurations) {
+        final value = configuration.uri.stringValue;
+        if (value != null) uris.add(value);
+      }
+    }
   }
   return uris;
 }
@@ -129,15 +135,14 @@ void main() {
       // persistence/DI tier) and on web runtime.dart. Accept the direct pre-#684
       // form and the #684 conditional form; the disjointness and non-leakage
       // assertions above still pin the real invariants.
-      final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart')).toSet();
-      final umbrellaExposesRuntimeAndDurable = umbrellaUris.containsAll(<String>[
-            'runtime.dart',
-            'durable.dart',
-          ]) ||
-              (umbrellaUris.contains('io.dart') &&
-                  _directiveUris(File('lib/io.dart'))
-                      .toSet()
-                      .containsAll(<String>['runtime.dart', 'durable.dart']));
+      final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart'))
+          .toSet();
+      final umbrellaExposesRuntimeAndDurable =
+          umbrellaUris.containsAll(<String>['runtime.dart', 'durable.dart']) ||
+          (umbrellaUris.contains('io.dart') &&
+              _directiveUris(File('lib/io.dart'))
+                  .toSet()
+                  .containsAll(<String>['runtime.dart', 'durable.dart']));
       expect(umbrellaExposesRuntimeAndDurable, isTrue);
     });
 

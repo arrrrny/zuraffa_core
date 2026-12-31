@@ -117,6 +117,10 @@ Object? _identityIntent(int n, int _) => n;
 ZfaHandler<String, String> _handlerFor(String prefix) =>
     (input, _) async => Result<String, AppFailure>.ok('$prefix:$input');
 
+final _fixedClock = ZfaVirtualClock.atEpoch(
+  DateTime.utc(2026, 1, 15, 12, 0, 0),
+);
+
 void main() {
   group('ZfaHandler', () {
     test('is the terminal arrow of the onion', () async {
@@ -439,7 +443,8 @@ void main() {
       final result = await bus.run(
         0,
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (input, _) async {
           calls++;
@@ -479,7 +484,8 @@ void main() {
       final result = await bus.run(
         1,
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (input, _) async {
           calls++;
@@ -594,7 +600,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async {
           calls++;
@@ -631,7 +638,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async {
           calls++;
@@ -661,7 +669,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async {
           calls++;
@@ -696,7 +705,8 @@ void main() {
         final result = await bus.run(
           0,
           ZfaContext.root(
-            deadline: DateTime.now().add(const Duration(seconds: 2)),
+            clock: _fixedClock,
+            deadline: _fixedClock.now.add(const Duration(seconds: 2)),
           ),
           handler: (input, _) async {
             calls++;
@@ -728,7 +738,8 @@ void main() {
         final result = await bus.run(
           0,
           ZfaContext.root(
-            deadline: DateTime.now().add(const Duration(seconds: 2)),
+            clock: _fixedClock,
+            deadline: _fixedClock.now.add(const Duration(seconds: 2)),
           ),
           handler: (input, _) async {
             calls++;
@@ -788,7 +799,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async =>
             Result<Object?, AppFailure>.ok(const _RunOutcome(0)),
@@ -816,7 +828,8 @@ void main() {
       final result = await bus.run(
         0,
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (input, _) async => Result<Object?, AppFailure>.ok(input),
       );

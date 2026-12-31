@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/package_root.dart';
+
 /// Does this diff change WHAT the mutation sweep judges? (issue #423)
 ///
 /// `scripts/mutation_scope_delta.sh` answers that once for every CI job. This
@@ -15,7 +17,7 @@ import 'package:test/test.dart';
 /// re-prove 2,564 mutants both sides judge identically).
 
 /// The repository root, which is also the package root here.
-final String _repoRoot = Directory.current.resolveSymbolicLinksSync();
+final String _repoRoot = Directory(packageRoot()).resolveSymbolicLinksSync();
 
 String _run(Directory root, List<String> command) {
   final result = Process.runSync(
