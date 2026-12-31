@@ -81,6 +81,32 @@ void main() {
       },
     );
 
+    test('a cyclic list checkpoint payload throws ArgumentError', () {
+      final scheduler = InMemoryBackgroundScheduler();
+      final cyclic = <Object?>[];
+      cyclic.add(cyclic);
+      expect(
+        () => scheduler.saveCheckpoint('cyclic-list', <String, Object?>{
+          'list': cyclic,
+        }),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('a map nested two levels deep is snapshotted with its ancestors', () {
+      final scheduler = InMemoryBackgroundScheduler();
+      scheduler.saveCheckpoint('nested-map', <String, Object?>{
+        'outer': <String, Object?>{
+          'inner': <String, Object?>{'x': 1},
+        },
+      });
+      final outer =
+          scheduler.checkpointOf('nested-map')!['outer']
+              as Map<String, Object?>;
+      final inner = outer['inner'] as Map<String, Object?>;
+      expect(inner, <String, Object?>{'x': 1});
+    });
+
     test('a payload nested 65 levels deep throws ArgumentError', () {
       final scheduler = InMemoryBackgroundScheduler();
       expect(

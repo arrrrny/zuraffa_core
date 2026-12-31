@@ -9,6 +9,15 @@ import 'fixtures.dart';
 import 'indexed_fixtures.dart';
 import '../../support/single_key_descriptor_doubles.dart';
 
+/// An error whose string form throws, driving the boundary's normalization
+/// failure path (a raw throw that cannot be printed still yields a Result).
+final class _UnprintableError {
+  const _UnprintableError();
+
+  @override
+  String toString() => throw StateError('unprintable');
+}
+
 /// The `<Entity>MockData` test double — the shape the zorphy generator emits
 /// for a `@ZorphyEntity` (ZFC-012): a static namespace whose `single` builder
 /// takes only an optional `seed`, and whose `list` builder walks it.
@@ -568,6 +577,20 @@ void main() {
         expect(failure.code, 'store.batch.failed');
       },
     );
+
+    test('batch answers a StorageFailure when the callback throws an '
+        'unprintable error', () async {
+      final result = await adapter.batch((batch) {
+        throw const _UnprintableError();
+      });
+
+      final failure = result.fold(
+        (value) => fail('an unprintable error must not succeed: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'store.batch.failed');
+    });
   });
 
   group('InMemoryZfaStore — compareAndSet', () {
