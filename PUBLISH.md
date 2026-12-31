@@ -42,26 +42,39 @@ mono-version this repo. `zuraffa_core` publishes **standalone** via
 
 ## Workflow
 
-`scripts/publish.sh <version>` performs the whole flow below; the steps are
-listed here for reviewers.
+`scripts/publish.sh <version>` automates the mechanical release path: the
+pre-publish gate below (run once, before the commit — a failed gate aborts
+before the release commit), the version bump and `CHANGELOG.md` entry,
+`commit chore: release <version>`, `dart pub publish --force`, then tag
+`v<version>`, push, and create the GitHub release. Steps 1-3 and 6 are manual
+pre/post checks the script does not perform; steps 4, 5 (the publish itself) and
+7 are what the script does. `--dry-run` prints every step and executes none of
+it; `--skip` bypasses the check steps but never the preconditions (dirty tree,
+malformed version, missing changelog entry).
 
-1. Confirm the release is already prepared and committed: `version:` in
-   `pubspec.yaml`, the matching top `CHANGELOG.md` entry, a clean working tree,
-   and `HEAD == origin/master` (0 ahead / 0 behind). The published archive comes
-   from the **working tree**, so a clean tree at a pushed commit is the only way
-   the archive matches a reviewable state.
-2. Confirm the target version is not already on pub.dev:
+1. Manual pre-check — confirm the release is prepared and the tree is clean:
+   `version:` in `pubspec.yaml`, the matching top `CHANGELOG.md` entry, and a
+   clean working tree. The script commits the release itself and never checks
+   `HEAD == origin/master`; it only refuses a dirty tree. The published archive
+   comes from the **working tree**, so a clean tree at a pushed commit is the
+   only way the archive matches a reviewable state.
+2. Manual pre-check — confirm the target version is not already on pub.dev:
    `curl -s https://pub.dev/api/packages/zuraffa_core`. Also confirm
    `zorphy` / `zorphy_annotation` at the required floor are live.
-3. Confirm no `: any` constraints and **no `dependency_overrides`** anywhere —
-   pub does not strip overrides, so they would land in the published archive.
-4. Run the pre-publish gate above.
-5. `dart pub publish --dry-run`, then `dart pub publish --force`.
-6. Verify: the pub.dev API lists the version as `latest`; download
+3. Manual pre-check — confirm no `: any` constraints and **no
+   `dependency_overrides`** anywhere — pub does not strip overrides, so they
+   would land in the published archive.
+4. Script — run the pre-publish gate above, once, before the release commit.
+5. Script — `dart pub publish --force` in real mode; there is no pre-force
+   dry-run in the real path (`--dry-run` is the overall mode flag that prints
+   every step and executes none of it).
+6. Manual post-publish verification (the script does not do this): the pub.dev
+   API lists the version as `latest`; download
    `https://pub.dev/api/archives/zuraffa_core-<version>.tar.gz` and confirm the
    archive's `pubspec.yaml` is clean; then resolve it from a throwaway project
    (`zuraffa_core: <version>` + `dart pub get` + a `dart run` import smoke test).
-7. Tag `v<version>` and push the tag.
+7. Script — tag `v<version>`, push the branch and the tag, and create the
+   GitHub release (marked prerelease for prerelease versions).
 
 ## Notes
 
