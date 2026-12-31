@@ -110,7 +110,7 @@ lib/src/runtime/pipeline/zfa_reaction.dart 9
 lib/src/runtime/pipeline/zfa_reaction_buffer.dart 4
 lib/src/runtime/pipeline/zfa_reaction_bus.dart 59
 lib/src/runtime/pipeline/zfa_reaction_bus_buffer.dart 0
-lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 40
+lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 37
 lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 7
 lib/src/runtime/pipeline/zfa_reaction_retry_policy.dart 0
 lib/src/runtime/pipeline/zfa_resilience_middlewares.dart 84
@@ -1714,30 +1714,28 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_bus.dart 344 1
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_bus.dart 352 1
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 38 8
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 39 3
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 71 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 86 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 92 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 94 2
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 110 2
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 124 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 133 2
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 144 2
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 154 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 75 2
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 94 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 100 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 102 2
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 118 2
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 132 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 141 2
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 152 2
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 162 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 163 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 168 2
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 170 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 176 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 171 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 176 2
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 178 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 179 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 180 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 201 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 216 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 231 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 260 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 322 1
-# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 323 2
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 184 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 186 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 187 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 188 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 209 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 239 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 268 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 330 1
+# mutant-line lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 331 2
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 20 2
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 90 3
 # mutant-line lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 109 1
@@ -4275,30 +4273,28 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus.dart 344 345
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus.dart 352 353
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 38 38
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 39 43
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 71 85
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 86 86
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 92 93
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 75 75
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 94 94
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 110 111
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 124 132
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 133 133
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 144 144
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 154 154
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 100 101
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 102 102
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 118 119
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 132 140
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 141 141
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 152 152
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 162 162
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 163 163
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 168 169
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 170 170
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 171 171
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 176 177
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 178 178
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 179 179
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 180 180
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 201 201
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 216 240
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 231 231
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 260 260
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 322 325
-# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 323 325
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 184 185
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 186 186
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 187 187
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 188 188
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 209 209
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 239 239
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 268 268
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 330 333
+# mutant-span lib/src/runtime/pipeline/zfa_reaction_bus_cascade.dart 331 333
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 20 20
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 90 100
 # mutant-span lib/src/runtime/pipeline/zfa_reaction_dead_letter.dart 109 110
