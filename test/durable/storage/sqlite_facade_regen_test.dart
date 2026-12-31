@@ -60,8 +60,8 @@ void main() {
       // Shared durable primitives retain their defensive branches.
       expect(manifest, contains('durable_shared.dart:109'));
       // SQLite root dead branches remain (re-anchored to the regenerated lines).
-      expect(manifest, contains('sqlite_durable_storage.dart:157'));
-      expect(manifest, contains('sqlite_durable_storage.dart:216'));
+      expect(manifest, contains('sqlite_durable_storage.dart:169'));
+      expect(manifest, contains('sqlite_durable_storage.dart:229'));
     });
   });
 }
