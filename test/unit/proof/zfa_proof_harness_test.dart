@@ -37,6 +37,32 @@ final class _BlindMutant implements ZfaSeededMutant {
       const <String, Object?>{'doublingWhen': 7};
 }
 
+/// A mutant whose original run violates its baseline (red for an unrelated
+/// reason) but whose mutant payload differs: the old harness scored a kill on
+/// this dual-red / wrong-direction pair. The baseline must prevent the kill
+/// (issue #669). On the unfixed logic this mutant scores a kill — RED.
+final class _UnhonestBaselineMutant implements ZfaBaselineMutant {
+  const _UnhonestBaselineMutant();
+
+  @override
+  String get id => 'MT-090';
+
+  @override
+  String get description => 'original red for an unrelated reason';
+
+  /// The original must be green; this one is red, so the baseline fails and
+  /// the mutant must NOT be killed.
+  @override
+  bool Function(Map<String, Object?> original) get baseline =>
+      (original) => original['ok'] == true;
+
+  @override
+  Map<String, Object?> observe(ZfaMutantVariant variant) =>
+      variant == ZfaMutantVariant.original
+      ? <String, Object?>{'ok': false, 'why': 'original unrelated red'}
+      : <String, Object?>{'ok': false, 'why': 'mutant', 'extra': 1};
+}
+
 void main() {
   group('ZfaProofHarness — seeded mutants', () {
     final harness = ZfaProofHarness(
@@ -183,6 +209,43 @@ void main() {
       ).run();
       final killed = report.mutants.map((row) => row.killed).toList();
       expect(killed, <bool>[false, true, true, true, true, true, true, true]);
+    });
+
+    test('a mutant whose original violates its baseline is not killed', () {
+      // The old harness killed this dual-red/wrong-direction pair. With the
+      // baseline, the original's red disqualifies the kill (issue #669).
+      final report = ZfaProofHarness(
+        mutants: const <ZfaSeededMutant>[_UnhonestBaselineMutant()],
+      ).run();
+      expect(report.mutants.single.killed, isFalse);
+      expect(report.survivedCount, 1);
+      expect(report.passed, isFalse);
+      expect(report.certified, isFalse);
+    });
+
+    test('the wire proof feeds JSON primitives, not live Duration/Uri', () {
+      final proof = ZfaWireBoundaryProof();
+      final wires = proof.debugFieldLossWires;
+      expect(wires, isNotEmpty);
+      for (final wire in wires) {
+        for (final v in wire.values) {
+          if (v is Duration || v is Uri) {
+            fail(
+              'wire carries a live ${v.runtimeType} instead of a JSON primitive: $wire',
+            );
+          }
+        }
+      }
+      final netRetry = wires.firstWhere(
+        (w) => w['kind'] == 'network_failure' && w.containsKey('retryAfter'),
+      );
+      expect(netRetry['retryAfter'], 12000000);
+      final netUri = wires.firstWhere(
+        (w) => w['kind'] == 'network_failure' && w.containsKey('requestUri'),
+      );
+      expect(netUri['requestUri'], 'https://api.example.test/items');
+      final report = ZfaProofHarness(mutants: proof.debugMutants).run();
+      expect(report.certified, isTrue);
     });
   });
 }

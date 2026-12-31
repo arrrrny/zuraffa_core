@@ -57,8 +57,45 @@ final class _HangingClock implements ZfaClock {
   }
 
   @override
-  Timer createTimer(Duration by, void Function() callback) =>
-      Timer(by, callback);
+  Timer createTimer(Duration by, void Function() callback) {
+    // The backoff now rides createTimer (not sleep); signal the started point
+    // from either wait so the abort-on-cancel test can proceed.
+    if (!_started.isCompleted) _started.complete();
+    return Timer(by, callback);
+  }
+}
+
+/// A deterministic clock whose [createTimer] advances simulated time and fires,
+/// so a createTimer-based backoff stays provable under virtual time. The
+/// canonical [ZfaVirtualClock] advances only via [ZfaClock.sleep] (its
+/// `createTimer` waits for an external `advance`, which the backoff never
+/// calls), so the backoff paths use this seam instead.
+final class _AdvancingVirtualClock implements ZfaClock {
+  _AdvancingVirtualClock([DateTime? start])
+    : _start = start ?? DateTime.utc(2026, 1, 1),
+      _now = start ?? DateTime.utc(2026, 1, 1);
+
+  final DateTime _start;
+  DateTime _now;
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  Duration get elapsed => _now.difference(_start);
+
+  @override
+  Future<void> sleep(Duration by) async {
+    _now = _now.add(by);
+  }
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) {
+    _now = _now.add(by);
+    return Timer(Duration.zero, callback);
+  }
 }
 
 /// A dead letter whose storage always fails.
@@ -340,7 +377,7 @@ void main() {
     test(
       'a retryable failure is retried and the attempts are reported',
       () async {
-        final clock = ZfaVirtualClock(1);
+        final clock = _AdvancingVirtualClock();
         final cancellation = CancellationToken();
         final bus = ZfaReactionBus();
         bus.onSuccess<int, int>(
@@ -422,7 +459,7 @@ void main() {
     });
 
     test('retries stop at maxAttempts', () async {
-      final clock = ZfaVirtualClock(1);
+      final clock = _AdvancingVirtualClock();
       final bus = ZfaReactionBus();
       bus.onSuccess<int, int>(
         (n, _) => n + 1,
@@ -538,6 +575,60 @@ void main() {
 
       final result = await resultFuture;
       expect(result.valueOrNull!.hasFailure, isTrue);
+    });
+
+    test('cancelling during retry backoff breaks at one attempt', () async {
+      final clock = _HangingClock(DateTime.utc(2026));
+      final cancellation = CancellationToken();
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: const ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: _fiveMinutes,
+        ),
+      );
+      var handlerCalls = 0;
+      var failingCalls = 0;
+
+      final resultFuture = bus.run(
+        0,
+        ZfaContext.root(clock: clock, cancellation: cancellation),
+        handler: (input, _) async {
+          handlerCalls++;
+          if (input != 0) failingCalls++;
+          if (input == 0) return _ok(0);
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+
+      await clock.sleepStarted;
+      cancellation.cancel('user left');
+
+      final result = await resultFuture;
+      final hop = result.valueOrNull!.failedHop;
+      expect(
+        failingCalls,
+        1,
+        reason: 'no re-dispatch of the failing hop may run after the backoff was aborted',
+      );
+      expect(
+        handlerCalls,
+        2,
+        reason: 'only the successful hop and the single failed attempt ran',
+      );
+      expect(hop, isNotNull, reason: 'the chain must end in a failed hop');
+      expect(
+        hop!.attempts,
+        1,
+        reason: 'the aborted backoff must not count a second attempt',
+      );
+      expect(
+        hop.failure,
+        isA<CancelledFailure>(),
+        reason:
+            'the hop reports the cancellation, not a retryable storage failure',
+      );
     });
   });
 
@@ -1267,5 +1358,204 @@ void main() {
       expect((await first).isOk, isTrue);
       expect((await second).isOk, isTrue);
     });
+  });
+
+  group('ZfaReactionBus #692 regressions', () {
+    test('a throwing backoff ends the hop with the backoff failure, not an '
+        'uncaught error', () async {
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: (attempt) =>
+              throw AppFailure.storage(message: 'backoff boom'),
+        ),
+      );
+
+      // Before the guard this threw out of `bus.run`; now the hop reports it.
+      final result = await bus.run(
+        0,
+        ZfaContext.root(),
+        handler: (input, _) async {
+          if (input == 0) {
+            return _ok(0); // root hop succeeds, fires the reaction
+          }
+          // The retried hop sits under the reaction's retryPolicy, so the
+          // backoff is the guarded/clamped one (not the unpolicy'd root hop).
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.hasFailure, isTrue);
+      expect(report.failure?.message, contains('backoff boom'));
+      expect(report.failedHop, isNotNull);
+    });
+
+    test('a backoff is clamped to the remaining deadline and does not '
+        'overshoot it', () async {
+      final clock = _AdvancingVirtualClock();
+      final deadline = clock.now.add(const Duration(milliseconds: 100));
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: (attempt) => const Duration(seconds: 5),
+        ),
+      );
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(clock: clock, deadline: deadline),
+        handler: (input, _) async {
+          if (input == 0) {
+            return _ok(0); // root hop succeeds, fires the reaction
+          }
+          // The retried hop sits under the reaction's retryPolicy and the
+          // context deadline, so the backoff is the clamped one.
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+
+      final report = result.valueOrNull!;
+      expect(
+        report.failure,
+        isA<TimeoutFailure>(),
+        reason:
+            'the clamped wait ends at the deadline, not after the 5s backoff',
+      );
+      expect(
+        clock.elapsed,
+        lessThanOrEqualTo(const Duration(milliseconds: 100)),
+        reason: 'the backoff never oversteps the deadline',
+      );
+    });
+
+    test('a cancelled hop is not dead-lettered', () async {
+      final deadLetter = InMemoryReactionDeadLetter();
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, String>((n, s) => 'next');
+
+      final result = await bus.run(
+        1,
+        ZfaContext.root(),
+        deadLetter: deadLetter,
+        intentCodec: _AnyCodec(),
+        handler: (input, _) async => input is int
+            ? _ok('$input')
+            : _err(AppFailure.cancelled(message: 'stopped')),
+      );
+
+      expect(result.valueOrNull!.failure, isA<CancelledFailure>());
+      expect(
+        await deadLetter.readAll(),
+        isEmpty,
+        reason: 'a cancelled hop is not dead-lettered',
+      );
+    });
+
+    test('a paused bus returns an already-aborted run instead of buffering '
+        'it', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+      final cancellation = CancellationToken();
+      final context = ZfaContext.root(cancellation: cancellation);
+      cancellation.cancel('caller gone');
+      var handled = 0;
+
+      final pending = bus
+          .run(
+            1,
+            context,
+            handler: (input, _) async {
+              handled++;
+              return _ok(input);
+            },
+          )
+          .timeout(const Duration(seconds: 2));
+
+      final result = await pending;
+      expect(
+        result.isErr,
+        isTrue,
+        reason: 'returns immediately with the abort, it does not buffer',
+      );
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(handled, 0, reason: 'an aborted run is never dispatched');
+    });
+
+    test('a buffered run is dropped when its context is cancelled', () async {
+      final bus = ZfaReactionBus();
+      bus.pause();
+      final cancellation = CancellationToken();
+      final context = ZfaContext.root(cancellation: cancellation);
+      var handled = 0;
+
+      final pending = bus.run(
+        1,
+        context,
+        handler: (input, _) async {
+          handled++;
+          return _ok(input);
+        },
+      );
+
+      cancellation.cancel('superseded');
+      final result = await pending.timeout(const Duration(seconds: 2));
+
+      expect(
+        result.isErr,
+        isTrue,
+        reason: 'the buffered run is dropped, not left hanging',
+      );
+      expect(result.errorOrNull!.code, 'reaction.cancelled');
+      expect(
+        handled,
+        0,
+        reason: 'a cancelled buffered run is never dispatched',
+      );
+
+      bus.resume();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(handled, 0, reason: 'the dropped run is not flushed on resume');
+    });
+
+    test(
+      'concurrent drainAndClose calls share one drain and one outcome',
+      () async {
+        final bus = ZfaReactionBus();
+        bus.pause();
+        final ran = <Object?>[];
+        unawaited(
+          bus.run(
+            1,
+            ZfaContext.root(),
+            handler: (input, _) async {
+              ran.add(input);
+              await Future<void>.delayed(const Duration(milliseconds: 400));
+              return _ok(input);
+            },
+          ),
+        );
+
+        // The long call owns the drain (and the memo); the short call must join
+        // it instead of applying its own 100ms budget and clearing a drain it
+        // does not own.
+        final long = bus.drainAndClose(const Duration(seconds: 5));
+        final short = bus.drainAndClose(const Duration(milliseconds: 100));
+
+        expect(await long, ZfaDrainOutcome.drained);
+        expect(
+          await short,
+          ZfaDrainOutcome.drained,
+          reason: 'joins the shared drain, not its own short budget',
+        );
+        expect(ran, <Object?>[
+          1,
+        ], reason: 'the buffered run was dispatched once');
+      },
+    );
   });
 }

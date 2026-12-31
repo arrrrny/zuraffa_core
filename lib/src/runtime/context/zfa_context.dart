@@ -1,6 +1,13 @@
 import 'package:meta/meta.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import 'cancellation_token.dart';
+import 'cost_budget.dart';
+import 'cost_ledger.dart';
+import 'zfa_clock.dart';
+import 'zfa_market_context.dart';
+import 'zfa_principal.dart';
+import '../failure/app_failure.dart';
+import '../service/zfa_services.dart';
 
 /// The exception [ZfaContext.throwIfCancelled] raises when a context is done.
 ///
@@ -118,7 +125,9 @@ class ZfaContext {
       costLedger: costLedger,
       clock: resolvedClock,
       ids: resolvedIds,
-      metadata: metadata ?? const <String, Object>{},
+      metadata: Map<String, Object>.unmodifiable(
+        metadata ?? const <String, Object>{},
+      ),
       market: market,
       principal: principal ?? const ZfaPrincipal(),
     );
@@ -215,7 +224,10 @@ class ZfaContext {
       cancellation: cancellation.newChild(),
       budget: _fixedBudget,
       costLedger: costLedger,
-      metadata: <String, Object>{...this.metadata, ...?metadata},
+      metadata: Map<String, Object>.unmodifiable(<String, Object>{
+        ...this.metadata,
+        ...?metadata,
+      }),
       market: market,
       clock: clock,
       ids: ids,
@@ -256,7 +268,7 @@ class ZfaContext {
   void throwIfCancelled() {
     final failure = _abortFailure();
     if (failure != null) {
-      throw ZfaContextAbortedException(failure);
+      throw ZfaContextAbortedException(failure, stackTrace: StackTrace.current);
     }
   }
 
@@ -347,7 +359,9 @@ class ZfaContext {
     clock,
     idSource,
     principal,
-    Object.hashAllUnordered(metadata.entries),
+    Object.hashAllUnordered(
+      metadata.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    ),
   );
 
   @override
@@ -382,7 +396,9 @@ final class _ClockSequenceIds implements RandomIdService {
   int _issued = 0;
 
   @override
-  String nextId() => (_clock.now.microsecondsSinceEpoch * 8 + _issued++)
-      .toRadixString(16)
-      .padLeft(16, '0');
+  String nextId() =>
+      (BigInt.from(_clock.now.microsecondsSinceEpoch) * BigInt.from(8) +
+              BigInt.from(_issued++))
+          .toRadixString(16)
+          .padLeft(16, '0');
 }

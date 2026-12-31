@@ -187,6 +187,30 @@ void main() {
       expect(I18nService.normalizeLocaleTag(''), '');
     });
 
+    test(
+      'normalizeLocaleTag preserves extension and private-use subtag casing',
+      () {
+        // A one-letter subtag after the language is a singleton extension key
+        // (`-u-`, `-t-`) or the private-use marker (`-x-`). Once seen, every
+        // following subtag is extension/private-use content and is lower-cased:
+        // `ca` is not a region and `test` is not a script.
+        expect(
+          I18nService.normalizeLocaleTag('en-u-ca-gregory'),
+          'en-u-ca-gregory',
+        );
+        expect(I18nService.normalizeLocaleTag('en-x-test'), 'en-x-test');
+        expect(
+          I18nService.normalizeLocaleTag('en-US-u-nu-latn'),
+          'en-US-u-nu-latn',
+        );
+        // A four-digit variant is not a singleton and keeps its region casing.
+        expect(I18nService.normalizeLocaleTag('de-de-1996'), 'de-DE-1996');
+        // Ordinary script/region casing is untouched by the singleton rule.
+        expect(I18nService.normalizeLocaleTag('zh-Hant-TW'), 'zh-Hant-TW');
+        expect(I18nService.normalizeLocaleTag('en-US'), 'en-US');
+      },
+    );
+
     test('pluralCategoryFor resolves the major language families', () {
       const cases = <(String, num, String)>[
         // Arabic: zero / one / two / few / many / other.
@@ -398,6 +422,49 @@ void main() {
         ('ro', 3.5, 'few'),
         ('ro', 11.5, 'few'),
         ('ro', 103.5, 'few'),
+      ];
+      for (final (String locale, num count, String expected) in cases) {
+        expect(
+          I18nService.pluralCategoryFor(locale, count),
+          expected,
+          reason: '$locale $count',
+        );
+      }
+    });
+
+    test('pluralCategoryFor treats huge whole doubles and minInt64 as exact integers', () {
+      // 2^53 is the first whole double past the integer-exact range and
+      // 2^63-1 the largest int64; everything past that only BigInt arithmetic
+      // can classify, and minInt64 overflows .abs(). Each value is a whole
+      // number (v = f = 0), so the category follows its residues.
+      const minInt64 = -9223372036854775807 - 1;
+      final cases = <(String, num, String)>[
+        // int64 boundaries.
+        ('ru', 9007199254740992.0, 'few'), // 2^53: whole, mod100 = 92
+        ('ru', 9223372036854775807, 'many'), // maxInt64: whole, mod100 = 7
+        // Above int64: huge whole doubles.
+        ('ru', 1e19, 'many'), // 10^19, mod100 = 0
+        ('ru', 1e21, 'many'), // 10^21, mod100 = 0
+        ('pl', 1e21, 'many'), // mod10 = 0
+        ('ar', 1e21, 'other'), // mod100 = 0
+        ('fr', 1e21, 'many'), // whole million -> many
+        ('es', 1e21, 'many'),
+        ('he', 1e21, 'many'), // multiple of ten above ten
+        ('lv', 1e21, 'zero'), // ends in 0
+        ('sl', 1e21, 'other'),
+        ('lt', 1e21, 'other'),
+        ('cs', 1e21, 'other'),
+        ('tr', 1e21, 'other'),
+        ('hi', 1e21, 'other'),
+        ('en', 1e19, 'other'),
+        ('en', 1e21, 'other'),
+        // minInt64: 2^63, mod100 = 8.
+        ('ru', minInt64, 'many'), // mod10 = 8, not 2-4
+        ('ar', minInt64, 'few'), // mod100 = 8 -> 3-10
+        ('fr', minInt64, 'other'), // not a whole million, not 0/1
+        ('es', minInt64, 'other'),
+        ('he', minInt64, 'other'), // mod10 = 8, not a multiple of ten
+        ('lv', minInt64, 'other'), // ends in 8
       ];
       for (final (String locale, num count, String expected) in cases) {
         expect(
