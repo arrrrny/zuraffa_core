@@ -3,7 +3,9 @@ import 'dart:collection';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
 
 /// A `@ZorphyIntent` archetype that declares its own replay contract.
 ///
