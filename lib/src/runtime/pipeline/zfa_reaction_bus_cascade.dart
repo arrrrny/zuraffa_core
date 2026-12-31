@@ -68,6 +68,14 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
           break;
         }
         await _sleepUnlessCancelled(currentContext, policy.delayFor(attempts));
+        // A cancellation that lands during the backoff must end the hop now:
+        // wrapping the loop would record a second attempt and dispatch a
+        // spurious retry for work the caller already cancelled (zuraffa_core#638).
+        final abort = currentContext.abortFailure;
+        if (abort != null) {
+          result = Err<Object?, AppFailure>(abort);
+          break;
+        }
       }
       telemetry?.record(
         zfaContextSpanRecord(

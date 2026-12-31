@@ -392,9 +392,9 @@ abstract interface class ZfaIdempotencyRecordCopyWith {
     int? leaseExpiresAtMillis,
     ZfaIdempotencyStatus? status,
     ZfaReplayPolicy? replayPolicy,
-    Map<String, Object?>? wireOutput,
-    Map<String, Object?>? partialOutput,
-    int? completedAtMillis,
+    Object? wireOutput = _sentinel,
+    Object? partialOutput = _sentinel,
+    Object? completedAtMillis = _sentinel,
   });
 }
 
