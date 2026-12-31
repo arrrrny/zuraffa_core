@@ -2,6 +2,19 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+/// The raw `<file>` entries of [manifestXml], in document order, trimmed and
+/// NOT deduplicated.
+///
+/// The duplicate guard must read these, not the scope: `scopedTargets` returns
+/// a `Set`, so a duplicated `<file>` entry collapses before `duplicateTargets`
+/// can count it and the guard stays vacuous on a real manifest — a duplicated
+/// entry would sweep the same file twice, hiding rot behind the first listing.
+List<String> rawFileEntries(String manifestXml) =>
+    RegExp(r'<file>([^<]+)</file>')
+        .allMatches(manifestXml)
+        .map((m) => m.group(1)!.trim())
+        .toList();
+
 /// The targets `mutation-scope.xml` actually lists.
 ///
 /// `mutation_test` 1.8.1 mutates exactly these paths, and a `part` file is NOT
@@ -20,11 +33,11 @@ import 'package:test/test.dart';
 /// (a `part of` file can only be compiled through its library). Both lists end
 /// up excluding `*.zorphy.dart`, and the pairing below is what keeps that from
 /// meaning "untested".
+///
+/// This is the deduped view, for the checks that want a set. The duplicate
+/// guard reads `rawFileEntries` instead — a Set cannot show duplicates.
 Set<String> scopedTargets(String manifestXml) =>
-    RegExp(r'<file>([^<]+)</file>')
-        .allMatches(manifestXml)
-        .map((m) => m.group(1)!.trim())
-        .toSet();
+    rawFileEntries(manifestXml).toSet();
 
 /// A generated Zorphy part, emitted as a `build_to: source` part.
 bool isGeneratedPart(String path) => path.endsWith('.zorphy.dart');
@@ -75,6 +88,24 @@ Set<String> ghostTargets({
   required Set<String> scoped,
   required bool Function(String path) exists,
 }) => scoped.where((path) => path.startsWith('lib/') && !exists(path)).toSet();
+
+/// Manifest entries listed more than once. A duplicate sweeps the same file
+/// twice and can hide rot behind the first listing, so the inventory flags it.
+Set<String> duplicateTargets(Iterable<String> scoped) {
+  final counts = <String, int>{};
+  for (final path in scoped) {
+    counts[path] = (counts[path] ?? 0) + 1;
+  }
+  return counts.entries
+      .where((entry) => entry.value > 1)
+      .map((entry) => entry.key)
+      .toSet();
+}
+
+/// Manifest entries that are empty or whitespace-only — a blank `<file>`
+/// element is a phantom that parses as an empty target.
+Set<String> blankTargets(Iterable<String> scoped) =>
+    scoped.where((path) => path.trim().isEmpty).toSet();
 
 /// The builtin rules `mutation_test` 1.8.1 applies to every scoped file.
 ///
@@ -316,6 +347,56 @@ void main() {
             'A target that no longer exists makes the gate pass over nothing. '
             'Delete the entry, do not leave it to rot in the manifest.',
       );
+    });
+
+    test('no manifest entry is duplicated or blank', () {
+      final manifestXml = File('mutation-scope.xml').readAsStringSync();
+      final scoped = scopedTargets(manifestXml);
+      expect(
+        duplicateTargets(rawFileEntries(manifestXml)),
+        isEmpty,
+        reason:
+            'a duplicated <file> entry sweeps the same file twice and can '
+            'hide rot behind the first listing — read the RAW entries, since '
+            'scopedTargets() dedups them and the guard would be vacuous',
+      );
+      expect(
+        blankTargets(scoped),
+        isEmpty,
+        reason: 'a blank or whitespace-only <file> element is a phantom target',
+      );
+    });
+
+    group('the duplicate/blank guard is not vacuous', () {
+      test('a duplicated manifest entry is flagged', () {
+        expect(duplicateTargets(['lib/a.dart', 'lib/a.dart', 'lib/b.dart']), {
+          'lib/a.dart',
+        });
+      });
+
+      test('a duplicated <file> entry is flagged through the manifest path', () {
+        // The manifest guard must see the raw entries: scopedTargets() returns
+        // a Set, so a duplicate collapses before duplicateTargets can count it.
+        // Through the Set path this fails — that is the vacuity being fixed.
+        const manifestXml = '''
+          <mutations>
+            <file>lib/a.dart</file>
+            <file>lib/a.dart</file>
+          </mutations>
+        ''';
+        expect(
+          duplicateTargets(rawFileEntries(manifestXml)),
+          {'lib/a.dart'},
+          reason:
+              'a duplicated <file> entry must be flagged through the '
+              'manifest path — if it passes only when fed a List, the guard '
+              'is vacuous on a real manifest',
+        );
+      });
+
+      test('a blank manifest entry is flagged', () {
+        expect(blankTargets(['lib/a.dart', '   ', 'lib/b.dart']), {'   '});
+      });
     });
 
     test('no <exclude><regex> is inert', () {

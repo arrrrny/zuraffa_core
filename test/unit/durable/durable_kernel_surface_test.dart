@@ -110,13 +110,13 @@ void main() {
           leaseExpiresAtMillis: 0,
         );
 
-    ZfaTaskCheckpoint checkpoint(String id, String phase, int data) =>
+    ZfaTaskCheckpoint cp(String id, String phase, int index, int data) =>
         ZfaTaskCheckpoint.fromTrusted(
           taskId: id,
           taskName: 'name-$id',
           taskVersion: 1,
           phaseName: phase,
-          phaseIndex: 0,
+          phaseIndex: index,
           status: ZfaCheckpointStatus.committed,
           wireInput: const <String, Object?>{},
           wireOutput: <String, Object?>{'data': data},
@@ -161,20 +161,12 @@ void main() {
       final storage = InMemoryTaskStorage();
       // A checkpoint write is owner-fenced, so the task must be owned first.
       await storage.upsertTask(task('t', ZfaTaskStatus.running));
-      await storage.saveCheckpoint(
-        checkpoint('t', 'phase-0', 0),
-        ownerId: _owner,
-      );
-      await storage.saveCheckpoint(
-        checkpoint('t', 'phase-1', 1),
-        ownerId: _owner,
-      );
-      // `phase-1` sits at index 1: an `index == 0` replace would append a
-      // duplicate instead of overwriting the committed checkpoint.
-      await storage.saveCheckpoint(
-        checkpoint('t', 'phase-1', 2),
-        ownerId: _owner,
-      );
+      // Keyed by phaseIndex: re-saving the SAME index replaces it, and a
+      // different index appends (issue #691; the same-name/different-index
+      // keeps-both case is pinned by zfa_task_storage_invariant_test.dart).
+      await storage.saveCheckpoint(cp('t', 'phase-0', 0, 0), ownerId: _owner);
+      await storage.saveCheckpoint(cp('t', 'phase-1', 1, 1), ownerId: _owner);
+      await storage.saveCheckpoint(cp('t', 'phase-1', 1, 2), ownerId: _owner);
       final saved = await storage.loadCheckpoints('t');
       expect(saved, hasLength(2));
       expect(saved.last.phaseName, 'phase-1');

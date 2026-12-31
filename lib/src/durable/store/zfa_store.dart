@@ -12,7 +12,10 @@ import 'zfa_document.dart';
 import 'zfa_index.dart';
 import 'zfa_principal_key.dart';
 import 'zfa_query.dart';
+import 'zfa_store_access.dart';
 import 'zfa_type_registry.dart';
+import 'zfa_watch.dart';
+export 'zfa_watch.dart';
 
 part 'zfa_store_revisions.dart';
 part 'zfa_store_indexes.dart';
@@ -56,7 +59,7 @@ part 'zfa_store_mutation.dart';
 ///
 /// The implementation is spread across parts of this library (revisions,
 /// indexes, watches, lifecycle and the staged batch); this file is the facade.
-final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
+final class ZfaStore implements ZfaProfileScoped<ZfaStore>, ZfaStoreAccess {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
   ZfaStore({
@@ -152,6 +155,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Reactive nodes subscribe to this counter via [read] / [readAll]; it is
   /// exposed so a host can key derived caches off it or assert a mutation
   /// happened without diffing the whole store.
+
+  @override
   int get revision => _revisions.revision;
 
   /// Number of live per-key revision signals (zuraffa_core#636 test seam).
@@ -205,6 +210,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
 
   /// Inserts or replaces [entity], keyed by its principal key, and notifies
   /// subscribers.
+
+  @override
   void upsert<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     T entity,
@@ -303,6 +310,7 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
   /// cannot address; use [readScopedResult] to receive that failure as an
   /// `Err` instead.
+  @override
   T? readScoped<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
@@ -353,6 +361,7 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
   /// cannot address; use [watchDocumentResult] to receive that failure as an
   /// `Err` instead.
+  @override
   ZfaWatch<T?> watchDocument<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
@@ -397,10 +406,14 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// [revision] unless a store-wide subscription is what it wants. The
   /// aggregate watches of a [ZfaQuery] ([ZfaQuery.watchFirst],
   /// [ZfaQuery.watchCount], [ZfaQuery.watchExists]) are built on it.
+
+  @override
   ZfaWatch<R> watchValue<R>(R Function() read, R Function() tracked) =>
       _watches.watchValue<R>(read, tracked);
 
   /// Subscribes the current reactive node to [descriptor]'s type revision.
+
+  @override
   void subscribeType<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
   ) => _watches.subscribeType<T>(descriptor);
@@ -411,6 +424,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// the plan's `typeName`, an index plan walks that index's candidate keys.
   /// [readCandidates] materializes it; a query's aggregates consume it
   /// without materializing a result list.
+
+  @override
   Iterable<T> candidatesOf<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) => _watches.candidatesOf<T>(plan);
@@ -423,17 +438,23 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// The entities [plan] selects, subscribing the current reactive node to the
   /// scopes a mutation of which can change that set: the plan's index scope and
   /// every candidate key.
+
+  @override
   Iterable<T> watchCandidates<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) => _watches.watchCandidates<T>(plan);
 
   /// The entities [plan] selects, subscribing as [watchCandidates] does.
+
+  @override
   List<T> watchPlan<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) => _watches.watchPlan<T>(plan);
 
   /// Applies [patch] to the entity stored under [key] and returns the result,
   /// or `null` when the type bucket or key is absent.
+
+  @override
   T? patch<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
@@ -451,6 +472,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
 
   /// Removes the entity stored under [key] and reports whether one was
   /// removed.
+
+  @override
   bool delete<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,

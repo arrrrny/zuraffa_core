@@ -120,7 +120,13 @@ final class ZfaSupervisor {
         ),
       );
     }
-    final started = _dispatchNow(intentName, wirePayload, context);
+    // A journal or use-case that throws is a boundary, not an escape: the
+    // dispatch is a Result channel, so a throw normalizes to an AppFailure
+    // (issue #691).
+    final started = _dispatchNow(intentName, wirePayload, context).catchError(
+      (Object error, StackTrace stackTrace) =>
+          Result<Object?, AppFailure>.err(AppFailure.from(error, stackTrace)),
+    );
     _inFlight.add(started);
     return started.whenComplete(() => _inFlight.remove(started));
   }
@@ -163,9 +169,33 @@ final class ZfaSupervisor {
   /// Replays the pending journal records, then the reaction dead letter;
   /// returns the number of records and reaction hops replayed.
   ///
-  /// A journal failure ends the call before any dead letter is touched, so a
-  /// crash-fenced WAL is never replayed past.
-  Future<Result<int, AppFailure>> recover(ZfaContext context) async {
+  /// A closed supervisor refuses with a typed [PolicyDeniedFailure] instead of
+  /// replaying after shutdown, and a throw while replaying normalizes onto
+  /// the Result channel. The replay is tracked in [_inFlight], so
+  /// [drainAndClose] waits for it (issue #691).
+  Future<Result<int, AppFailure>> recover(ZfaContext context) {
+    if (_closed) {
+      return Future<Result<int, AppFailure>>.value(
+        Result<int, AppFailure>.err(
+          PolicyDeniedFailure.fromTrusted(
+            code: 'supervisor.closed',
+            isRetryable: false,
+            message:
+                'ZfaSupervisor is closed by drainAndClose and accepts no '
+                'recover',
+          ),
+        ),
+      );
+    }
+    final started = _recoverNow(context).catchError(
+      (Object error, StackTrace stackTrace) =>
+          Result<int, AppFailure>.err(AppFailure.from(error, stackTrace)),
+    );
+    _inFlight.add(started);
+    return started.whenComplete(() => _inFlight.remove(started));
+  }
+
+  Future<Result<int, AppFailure>> _recoverNow(ZfaContext context) async {
     final swept = await _recoverJournal(context);
     if (swept.isErr) return swept;
     return _recoverReactions(context, swept.valueOrNull!);
@@ -246,7 +276,7 @@ final class ZfaSupervisor {
           ),
         );
       }
-      final intentResult = journal.resolveIntent(record);
+      final intentResult = journal.resolveIntent(record, registry: registry);
       if (intentResult.isErr) {
         return Result<int, AppFailure>.err(intentResult.errorOrNull!);
       }
@@ -285,6 +315,22 @@ final class ZfaSupervisor {
     final entries = await deadLetter.readAll();
     var reactions = 0;
     for (final entry in entries.take(_recoveryBound)) {
+      // A dead-letter entry with no intent is corrupt or its payload no longer
+      // matches its digest; never hand a null intent to a runner (#678).
+      if (entry.intent == null) {
+        return Result<int, AppFailure>.err(
+          StorageFailure.fromTrusted(
+            code: 'corrupt_reaction_dead_letter',
+            isRetryable: false,
+            message:
+                'Dead-letter entry "${entry.entryId}" (${entry.intentName}) '
+                'has a null intent and was not replayed --> the payload is '
+                'corrupt or its digest no longer matches (recorded failure: '
+                '${entry.failure.message})',
+          ),
+        );
+      }
+      final intent = entry.intent!;
       final runner = _reactionReplays[entry.intentName];
       if (runner == null) {
         return Result<int, AppFailure>.err(
@@ -298,7 +344,20 @@ final class ZfaSupervisor {
           ),
         );
       }
-      final outcome = await runner(entry.intent, context);
+      Result<Object?, AppFailure> outcome;
+      try {
+        outcome = await runner(intent, context);
+      } on Object catch (error) {
+        return Result<int, AppFailure>.err(
+          StorageFailure.fromTrusted(
+            code: 'reaction_replay_crashed',
+            isRetryable: false,
+            message:
+                'Reaction replay runner for "${entry.intentName}" crashed: '
+                '$error',
+          ),
+        );
+      }
       if (outcome.isErr) {
         return Result<int, AppFailure>.err(outcome.errorOrNull!);
       }

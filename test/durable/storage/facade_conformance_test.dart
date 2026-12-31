@@ -53,6 +53,24 @@ void main() {
       openHandle: (f) async => await JsonlDurableStorage.open(f),
       closeHandle: (handle) => (handle as JsonlDurableStorage).close(),
     );
+    runIdempotencyStorageConformanceSuite<File>(
+      harness: harness,
+      createBackingStore: () async {
+        final dir = await tempDir();
+        return File('${dir.path}/idempotency.jsonl');
+      },
+      openHandle: (f) async => await JsonlDurableStorage.open(f),
+      closeHandle: (handle) => (handle as JsonlDurableStorage).close(),
+    );
+    runJournalStorageConformanceSuite<File>(
+      harness: harness,
+      createBackingStore: () async {
+        final dir = await tempDir();
+        return File('${dir.path}/journal.jsonl');
+      },
+      openHandle: (f) async => await JsonlDurableStorage.open(f),
+      closeHandle: (handle) => (handle as JsonlDurableStorage).close(),
+    );
   }
 
   void registerSqlite() {
@@ -70,6 +88,24 @@ void main() {
       createBackingStore: () async {
         final dir = await tempDir();
         return File('${dir.path}/store.db');
+      },
+      openHandle: (f) async => await SqliteDurableStorage.open(f),
+      closeHandle: (handle) => (handle as SqliteDurableStorage).close(),
+    );
+    runIdempotencyStorageConformanceSuite<File>(
+      harness: harness,
+      createBackingStore: () async {
+        final dir = await tempDir();
+        return File('${dir.path}/idempotency.db');
+      },
+      openHandle: (f) async => await SqliteDurableStorage.open(f),
+      closeHandle: (handle) => (handle as SqliteDurableStorage).close(),
+    );
+    runJournalStorageConformanceSuite<File>(
+      harness: harness,
+      createBackingStore: () async {
+        final dir = await tempDir();
+        return File('${dir.path}/journal.db');
       },
       openHandle: (f) async => await SqliteDurableStorage.open(f),
       closeHandle: (handle) => (handle as SqliteDurableStorage).close(),

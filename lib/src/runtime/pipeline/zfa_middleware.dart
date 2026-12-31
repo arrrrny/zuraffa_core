@@ -1,6 +1,8 @@
 import 'package:meta/meta.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
 
 /// The terminal, innermost step of a [ZfaPipeline] (ZFC-005).
 ///
@@ -86,7 +88,11 @@ class ZfaPipeline<I, O> {
   /// *throws* the [ZfaContextAbortedException] wrapping the matching typed
   /// failure, and an [AppFailure] a middleware raises by hand is caught too, so
   /// this boundary is what keeps the public API's "typed failures only"
-  /// contract (AGENTS.md rule 4) true for a middleware that follows it.
+  /// contract (AGENTS.md rule 4) true for a middleware that follows it. A raw
+  /// exception from any layer — or from [handler] itself — is caught by the
+  /// final `on Object` and returned as `Err(AppFailure.from(error,
+  /// stackTrace))`, so a middleware that never follows the typed contract still
+  /// cannot leak it across the pipeline's public API.
   Future<Result<O, AppFailure>> run(
     I input,
     ZfaContext context, {
@@ -103,6 +109,8 @@ class ZfaPipeline<I, O> {
       return Err<O, AppFailure>(aborted.failure);
     } on AppFailure catch (failure) {
       return Err<O, AppFailure>(failure);
+    } on Object catch (error, stackTrace) {
+      return Err<O, AppFailure>(AppFailure.from(error, stackTrace));
     }
   }
 }

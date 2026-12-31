@@ -158,8 +158,20 @@ final class _StoreIndexes {
   }) {
     final updates = <_IndexUpdate>[];
     for (final index in indexes) {
+      // A patch moves an index when any of its paths overlaps a changed path
+      // at a JSON-pointer token boundary: a wholesale parent replacement
+      // (`/current`) discards the nested edit beneath it
+      // (`/current/observedAtMillis`), and a nested delta (`/tags/0`) lives
+      // under the parent (`/tags`). An exact intersection misses both, which
+      // leaves stale tuples, so the overlap is decided with the contract's
+      // `zorphyConflictPath` rather than set equality.
       if (changedPaths != null &&
-          index.paths.intersection(changedPaths).isEmpty) {
+          !index.paths.any(
+            (indexPath) => changedPaths.any(
+              (changedPath) =>
+                  zorphyConflictPath(indexPath, changedPath) != null,
+            ),
+          )) {
         continue;
       }
       final nextValues = index.valuesOf(next);
@@ -372,6 +384,21 @@ final class _StoreIndexes {
     if (patch.isEmpty) return current;
     final handles = indexes ?? indexesFor<T>(descriptor);
     final next = descriptor.applyPatch(current, patch);
+    // Principal-key immutability: a patch may not move the entity to another
+    // key. Accepting it would leave the row under the old storedKey holding an
+    // entity keyed elsewhere — the duplicate the next upsert creates — which
+    // InMemoryZfaStore.compareAndSet already rejects with store.cas.key.
+    if (_storedKeyFor(descriptor, descriptor.zfaPrincipalKeyOf(next)) !=
+        storedKey) {
+      throw AppFailure.boundaryViolation(
+        message:
+            'patching "${descriptor.typeName}" under "$key" produced an '
+            'entity keyed "${descriptor.zfaPrincipalKeyOf(next)}"; the '
+            'principal key is immutable',
+        violations: const <FieldViolation>[],
+        code: 'store.patch.key',
+      );
+    }
     final updates = prepareUpdates(
       handles,
       current,
