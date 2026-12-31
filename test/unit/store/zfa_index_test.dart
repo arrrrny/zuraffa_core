@@ -1469,4 +1469,153 @@ void main() {
       },
     );
   });
+
+  group('issue 687 — indexed NaN/Infinity and index-identity regressions', () {
+    test('a NaN/Infinity equality on an indexed field returns [] instead of '
+        'throwing key.unsupported (defect 3: non-canonical values skip the '
+        'index plan)', () {
+      final descriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        priceIndex(),
+      ]);
+      final s = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+        owner: owner,
+      );
+      s.upsert<Product>(descriptor, product('p1', price: 1.5));
+      s.upsert<Product>(descriptor, product('p2', price: 2.5));
+
+      // A non-finite double has no canonical index text, so it must not pin an
+      // index plan (which would refuse with key.unsupported); the scan compares
+      // with `==` and matches nothing for NaN/Infinity.
+      expect(
+        s
+            .query<Product>(descriptor)
+            .where(ProductFields.price.equals(double.nan))
+            .all(),
+        isEmpty,
+        reason: 'NaN equality must answer [], not throw key.unsupported',
+      );
+      expect(
+        s
+            .query<Product>(descriptor)
+            .where(ProductFields.price.equals(double.infinity))
+            .all(),
+        isEmpty,
+        reason: 'Infinity equality must answer [], not throw key.unsupported',
+      );
+      expect(
+        s
+            .query<Product>(descriptor)
+            .where(ProductFields.price.equals(double.negativeInfinity))
+            .all(),
+        isEmpty,
+      );
+      // Negative control: a finite equality still uses the index and answers.
+      expect(
+        s
+            .query<Product>(descriptor)
+            .where(ProductFields.price.equals(1.5))
+            .all()
+            .single
+            .id,
+        'p1',
+      );
+    });
+
+    test('a same-named index re-declared with different field pointers rebuilds '
+        'instead of serving stale tuples (defect 4b: _sameIndexes compares '
+        'ordered pointers, not names)', () {
+      // Warm a maintained handle named 'byName' built on the NAME field.
+      final byName = ZorphyIndex<Product>.define(
+        name: 'byName',
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+      );
+      final d1 = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[byName]);
+      final s = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[d1]),
+        owner: owner,
+      );
+      s.upsert<Product>(d1, product('p1', name: 'keep', price: 1.0));
+      expect(
+        s.query<Product>(d1).where(ProductFields.name.equals('keep')).all(),
+        hasLength(1),
+      );
+
+      // Re-declare an index with the SAME name 'byName' but on PRICE (different
+      // pointers). A name-only comparison would keep the stale name-based
+      // handle and answer the price query from name tuples; the pointer-aware
+      // comparison rebuilds and answers correctly.
+      final byNameOnPrice = ZorphyIndex<Product>.define(
+        name: 'byName',
+        fields: <ZorphyField<Product, Object?>>[ProductFields.price.asObject],
+      );
+      final d2 = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        byNameOnPrice,
+      ]);
+      expect(
+        s.query<Product>(d2).where(ProductFields.price.equals(1.0)).all().map(
+              (p) => p.id,
+            ),
+        contains('p1'),
+        reason: 'a same-named index with different pointers must be rebuilt, '
+            'not served stale name tuples',
+      );
+      expect(
+        s.query<Product>(d2).where(ProductFields.price.equals(2.0)).all(),
+        isEmpty,
+        reason: 'and must not leak the stale name tuples into a miss',
+      );
+    });
+  });
+
+  group('issue 687 — partial readability keeps the readable subset (4a)', () {
+    test('a descriptor with one unreadable index still serves the readable one '
+        'without StateError (defect 4a)', () {
+      // An index whose closure is only valid for another type, read through
+      // Product — the widened-seam unreadable index — paired with a readable
+      // index in the same descriptor. The store must maintain the readable
+      // subset, not collapse the bucket to `[]` (which made indexHandle throw
+      // StateError for the readable sibling).
+      final unreadableField = <dynamic>[
+        ZorphyField<String, Object?>(
+          name: 'str',
+          pointer: '/str',
+          get: (String s) => s,
+          set: (String s, Object? v) => s,
+        ),
+      ].first as ZorphyField<Product, Object?>;
+      final unreadableIndex = ZorphyIndex<Product>.define(
+        name: 'byStr',
+        fields: <ZorphyField<Product, Object?>>[unreadableField],
+      );
+      final readable = zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+      );
+      final descriptor = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        readable,
+        unreadableIndex,
+      ]);
+      expect(
+        zfaStoreIndexReadable<Product>(unreadableIndex),
+        isFalse,
+        reason: 'test setup: the str index must be unreadable at Product',
+      );
+      expect(zfaStoreIndexReadable<Product>(readable), isTrue);
+      final s = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+        owner: owner,
+      );
+      s.upsert<Product>(descriptor, product('p1', name: 'keep'));
+      // A query on the READABLE index must not throw StateError: the unreadable
+      // sibling must not collapse the bucket to an empty handle list.
+      expect(
+        s
+            .query<Product>(descriptor)
+            .where(ProductFields.name.equals('keep'))
+            .all()
+            .map((p) => p.id),
+        contains('p1'),
+      );
+    });
+  });
 }
