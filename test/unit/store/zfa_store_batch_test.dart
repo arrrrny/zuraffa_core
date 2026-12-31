@@ -591,40 +591,37 @@ void main() {
       expect(store.revision, revision);
     });
 
-    test(
-      'batchResult answers Err(AppFailure) and rolls back when the commit '
-      'throws mid-apply',
-      () {
-        final store = indexedStore();
-        final before = store.revision;
+    test('batchResult answers Err(AppFailure) and rolls back when the commit '
+        'throws mid-apply', () {
+      final store = indexedStore();
+      final before = store.revision;
 
-        final result = store.batchResult((batch) {
-          batch.upsert<Product>(throwingDescriptor, product('p1'));
-          batch.upsert<Product>(
-            throwingDescriptor,
-            const Product(id: 'p2', name: 'boom', price: 1),
-          );
-        });
+      final result = store.batchResult((batch) {
+        batch.upsert<Product>(throwingDescriptor, product('p1'));
+        batch.upsert<Product>(
+          throwingDescriptor,
+          const Product(id: 'p2', name: 'boom', price: 1),
+        );
+      });
 
-        expect(result.isErr, isTrue);
-        expect(
-          result.errorOrNull,
-          isA<AppFailure>(),
-          reason: 'a mid-apply throw is folded, not rethrown raw',
-        );
-        expect(
-          result.errorOrNull,
-          isNot(isA<BoundaryViolationFailure>()),
-          reason: 'the failure is an unexpected error, not a validation one',
-        );
-        expect(
-          store.readAll<Product>(throwingDescriptor),
-          isEmpty,
-          reason: 'the aborted batch rolled back',
-        );
-        expect(store.revision, before);
-      },
-    );
+      expect(result.isErr, isTrue);
+      expect(
+        result.errorOrNull,
+        isA<AppFailure>(),
+        reason: 'a mid-apply throw is folded, not rethrown raw',
+      );
+      expect(
+        result.errorOrNull,
+        isNot(isA<BoundaryViolationFailure>()),
+        reason: 'the failure is an unexpected error, not a validation one',
+      );
+      expect(
+        store.readAll<Product>(throwingDescriptor),
+        isEmpty,
+        reason: 'the aborted batch rolled back',
+      );
+      expect(store.revision, before);
+    });
   });
 
   group('principal-key immutability on patch', () {
@@ -722,43 +719,37 @@ void main() {
       },
     );
 
-    test(
-      'batchResult on a disposed store answers Err(AppFailure), not a '
-        'raw StateError',
-        () {
-          final store = newStore();
-          store.dispose();
+    test('batchResult on a disposed store answers Err(AppFailure), not a '
+        'raw StateError', () {
+      final store = newStore();
+      store.dispose();
 
-          final result = store.batchResult((batch) {
-            batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
-          });
+      final result = store.batchResult((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+      });
 
-          expect(result.isErr, isTrue);
-          expect(result.errorOrNull, isA<AppFailure>());
-        },
-      );
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+    });
 
-      test(
-        'batchResult answers Err(AppFailure) when the store is disposed '
-        'before the commit',
-        () {
-          final store = newStore();
+    test('batchResult answers Err(AppFailure) when the store is disposed '
+        'before the commit', () {
+      final store = newStore();
 
-          final result = store.batchResult((batch) {
-            batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
-            store.dispose();
-          });
+      final result = store.batchResult((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        store.dispose();
+      });
 
-          expect(result.isErr, isTrue);
-          expect(result.errorOrNull, isA<AppFailure>());
-          expect(
-            store.readAll<Product>(ProductDescriptor.instance),
-            isEmpty,
-            reason: 'the refused commit wrote nothing',
-          );
-        },
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+      expect(
+        store.readAll<Product>(ProductDescriptor.instance),
+        isEmpty,
+        reason: 'the refused commit wrote nothing',
       );
     });
+  });
 
   group('batch telemetry', () {
     ZfaStore instrumentedStore(TelemetryInstrumentation sink) => ZfaStore(
@@ -821,10 +812,13 @@ void main() {
       final freshNameIdx = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
       );
-      final narrow =
-          IndexedProductDescriptor(<ZfaStoreIndex<Product>>[nameIdx]);
-      final wide =
-          IndexedProductDescriptor(<ZfaStoreIndex<Product>>[freshNameIdx, priceIdx]);
+      final narrow = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIdx,
+      ]);
+      final wide = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        freshNameIdx,
+        priceIdx,
+      ]);
       final store = ZfaStore(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[narrow]),
       );
@@ -869,10 +863,13 @@ void main() {
       final freshNameIdx = zfaStoreIndex<Product>(
         fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
       );
-      final narrow =
-          IndexedProductDescriptor(<ZfaStoreIndex<Product>>[nameIdx]);
-      final wide =
-          IndexedProductDescriptor(<ZfaStoreIndex<Product>>[freshNameIdx, priceIdx]);
+      final narrow = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        nameIdx,
+      ]);
+      final wide = IndexedProductDescriptor(<ZfaStoreIndex<Product>>[
+        freshNameIdx,
+        priceIdx,
+      ]);
       final store = ZfaStore(
         registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[narrow]),
       );
