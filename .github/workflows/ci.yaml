@@ -104,7 +104,7 @@ jobs:
         # place, so the activation exits 66 even though the executables were
         # built (zuraffa_core#499). The helper retries that race with a bounded
         # budget and still fails on a real error.
-        run: bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.69
+        run: bash scripts/install_pub_global.sh zuraffa_codegen 8.0.0-dev.72
       - name: Run the untrimmed proof chain
         run: dart test -j 2 test --tags proof-chain --run-skipped
 
@@ -259,11 +259,7 @@ jobs:
               grep -o '<file>[^<]*</file>' shard-config.xml \
                 | sed 's:^<file>\(.*\)</file>$:\1:' \
                 | while IFS= read -r f; do
-                    printf '<tr><td width="60%%" class="FileLink">' \
-                      '<a href="%s.html">%s</a></td>' \
-                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
-                      '<td class="ItemReportHigh" width="10%%">0 / 0</td>' \
-                      '</tr>\n' "$f" "$f"
+                    printf '<tr><td width="60%%" class="FileLink"><a href="%s.html">%s</a></td><td class="ItemReportHigh" width="10%%">0 / 0</td><td class="ItemReportHigh" width="10%%">0 / 0</td></tr>\n' "$f" "$f"
                   done
               echo '</tbody></table></body></html>'
             } > shard-out/mutation-test-report.html

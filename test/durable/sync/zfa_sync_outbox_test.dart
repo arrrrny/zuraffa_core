@@ -661,24 +661,30 @@ void main() {
 
     test('flush refuses a cancelled context', () async {
       final outbox = newOutbox();
-      await expectLater(
-        outbox.flush(
-          const <String, ZorphyPatch<Doc>>{},
-          context: cancelledContext(),
-        ),
-        throwsA(isA<ZfaContextAbortedException>()),
+      // A cancelled context is the context's typed failure on the Result
+      // channel (issue #691): flush answers Err, it does not throw.
+      final outcome = await outbox.flush(
+        const <String, ZorphyPatch<Doc>>{},
+        context: cancelledContext(),
       );
+      expect(
+        outcome.isErr,
+        isTrue,
+        reason:
+            'a cancelled context must surface as a typed Err, not a '
+            'thrown ZfaContextAbortedException',
+      );
+      expect(outcome.errorOrNull?.code, cancelledContext().abortFailure?.code);
     });
 
     test('resolve refuses a cancelled context', () async {
       final outbox = newOutbox();
-      await expectLater(
-        outbox.resolve(
-          const <String, ZorphyPatch<Doc>>{},
-          context: cancelledContext(),
-        ),
-        throwsA(isA<ZfaContextAbortedException>()),
+      final outcome = await outbox.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        context: cancelledContext(),
       );
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull?.code, cancelledContext().abortFailure?.code);
     });
 
     test('enqueues and flushes a local-only key', () async {
@@ -1911,6 +1917,69 @@ void main() {
       expect(await memos.pendingCount, 1);
       expect(await memos.pendingKeys, <String>['m1']);
     });
+  });
+
+  group('issue 677: per-entityType isolation on a shared outbox storage', () {
+    test(
+      'two entity types sharing a storage do not collide on the entry id',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+        // The SAME request id and the SAME key wire (both codecs encode a key
+        // as {'id': key}, so key '1' digests identically for Doc and Memo).
+        // Without the entity type in the entry id both outboxes would mint one
+        // id and the second enqueue would replace the first entry.
+        await docs.enqueue(
+          '1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'req-shared',
+        );
+        await memos.enqueue(
+          '1',
+          const MemoPatch(<String, Object?>{'text': 'B'}),
+          requestId: 'req-shared',
+        );
+
+        // Both entries survive, each carrying its own entity type's patch.
+        expect(await docs.pendingCount, 1);
+        expect(await memos.pendingCount, 1);
+        expect(await docs.pendingKeys, <String>['1']);
+        expect(await memos.pendingKeys, <String>['1']);
+
+        final docEntry = (await storage.readPending()).singleWhere(
+          (entry) => entry.entityType == 'Doc',
+        );
+        final memoEntry = (await storage.readPending()).singleWhere(
+          (entry) => entry.entityType == 'Memo',
+        );
+        expect(docEntry.entryId, isNot(memoEntry.entryId));
+        expect(docEntry.requestId, 'req-shared');
+        expect(memoEntry.requestId, 'req-shared');
+      },
+    );
+
+    test(
+      'two entity types sharing a storage keep independent pull cursors',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final docs = newOutbox(storage: storage);
+        final memos = newMemoOutbox(storage: storage);
+
+        await docs.saveCursor('doc-base');
+        await memos.saveCursor('memo-base');
+
+        // Each outbox reads back its own cursor: a shared storage must not
+        // let one entity type's pull base overwrite the other's.
+        expect(await docs.loadCursor(), 'doc-base');
+        expect(await memos.loadCursor(), 'memo-base');
+
+        // Advancing one does not move the other.
+        await docs.saveCursor('doc-base-2');
+        expect(await docs.loadCursor(), 'doc-base-2');
+        expect(await memos.loadCursor(), 'memo-base');
+      },
+    );
   });
 
   group('serialized mutations over an async storage', () {

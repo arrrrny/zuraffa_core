@@ -148,6 +148,10 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
   /// The cadence this worker drains on.
   ZfaSyncDrainPolicy get policy => _policy;
 
+  /// The outbox this worker drains, exposed so coordinators can verify
+  /// worker/outbox pairing without duplicating a private reference.
+  ZfaSyncOutbox<T, K> get outbox => _outbox;
+
   /// The conflicts the latest drain reported, as an unmodifiable snapshot.
   ///
   /// A `failOnConflict` key that diverged is left queued and reported here
@@ -351,6 +355,11 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
           ZfaSyncTick<T, K>(pushed: <K, ZorphyPatch<T>>{}),
         );
       }
+      // NOTE: the fetch is intentionally NOT skipped for a non-empty queue
+      // whose entries are all in backoff. The fetch is needed because an entry
+      // can fall due during the fetch (the clock advances or remote state
+      // changes), so a non-empty queue must still be fetched. The empty
+      // short-circuit above is the only skip.
       // The base a previous pull committed, if any: a delta pull when it is
       // set, a full pull when it is not.
       final cursor = await _outbox.loadCursor();
