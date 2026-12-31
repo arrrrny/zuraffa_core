@@ -91,21 +91,39 @@ abstract interface class ZfaIdempotencyStorage {
 final class InMemoryIdempotencyStorage
     implements ZfaIdempotencyStorage, ZfaProfileScoped<ZfaIdempotencyStorage> {
   InMemoryIdempotencyStorage({this._profileScope = ZfaProfileScope.root})
-    : _states = <ZfaProfileScope, Map<String, ZfaIdempotencyRecord>>{};
+    : _states = <ZfaProfileScope, Map<String, ZfaIdempotencyRecord>>{},
+      _handles = <ZfaProfileScope, InMemoryIdempotencyStorage>{} {
+    _handles[_profileScope] = this;
+  }
 
-  InMemoryIdempotencyStorage._(this._states, this._profileScope);
+  InMemoryIdempotencyStorage._(
+    this._states,
+    this._profileScope,
+    this._handles,
+  ) {
+    _handles[_profileScope] = this;
+  }
 
   final Map<ZfaProfileScope, Map<String, ZfaIdempotencyRecord>> _states;
+
+  /// Every handle of this storage family, root included: one scope is one
+  /// storage instance whichever handle resolves it, so `forProfile(s)` and
+  /// `forProfile(other).forProfile(s)` answer the same instance over the same
+  /// data (issue #675).
+  final Map<ZfaProfileScope, InMemoryIdempotencyStorage> _handles;
+
   final ZfaProfileScope _profileScope;
 
   @override
   ZfaProfileScope get profileScope => _profileScope;
 
   @override
-  ZfaIdempotencyStorage forProfile(ZfaProfileScope scope) =>
-      scope == _profileScope
-      ? this
-      : InMemoryIdempotencyStorage._(_states, scope);
+  ZfaIdempotencyStorage forProfile(ZfaProfileScope scope) {
+    if (scope == _profileScope) return this;
+    final cached = _handles[scope];
+    if (cached != null) return cached;
+    return InMemoryIdempotencyStorage._(_states, scope, _handles);
+  }
 
   Map<String, ZfaIdempotencyRecord> get _records => _states.putIfAbsent(
     _profileScope,
@@ -265,9 +283,21 @@ final class ZfaIdempotencyStore {
       partialOutput: initialPartialOutput,
     );
 
-    final acquired = await storage.tryAcquire(candidate, nowMillis: nowMillis);
+    bool acquired;
+    try {
+      acquired = await storage.tryAcquire(candidate, nowMillis: nowMillis);
+    } on Object catch (error, stackTrace) {
+      // The storage is a boundary: a throw from it is a failure of this
+      // request, not an exception across the Result channel (issue #691).
+      return Result<T, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
     if (!acquired) {
-      final existing = await storage.load(requestId);
+      ZfaIdempotencyRecord? existing;
+      try {
+        existing = await storage.load(requestId);
+      } on Object catch (error, stackTrace) {
+        return Result<T, AppFailure>.err(AppFailure.from(error, stackTrace));
+      }
       if (existing == null) {
         return Result<T, AppFailure>.err(
           ConflictFailure.fromTrusted(

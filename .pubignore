@@ -1,3 +1,8 @@
 .zread/
 coverage/
 build/
+test/
+scripts/
+mutation-out/
+mutation-weights.txt
+specs/

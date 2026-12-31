@@ -36,6 +36,7 @@ const Set<String> relocatedTestingSymbols = <String>{
   'ZfaBoundaryFuzzRunner',
   'ZfaWorldDifferentialGate',
   'ZfaSeededMutant',
+  'ZfaBaselineMutant',
   'ZfaWireBoundaryProof',
   'FaultInjectingStoreAdapter',
 };
@@ -1702,6 +1703,7 @@ void main() {
         r'compareAppVersions',
         r'intentDigest',
         r'kZfaPluginApiVersion',
+        r'tryCompareAppVersions',
         r'tryDecodePluginContract',
         r'zfaAwaitDrain',
         r'zfaBatch',

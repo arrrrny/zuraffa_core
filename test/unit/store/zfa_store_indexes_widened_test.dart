@@ -200,6 +200,7 @@ void main() {
         'price': 2.0,
       }, mode: ZorphyWireMode.strict);
       expect(seeded.isOk, isTrue);
+      expect(seeded.valueOrNull, isNotNull);
       store.upsert(widened, seeded.getOrThrow());
 
       // The concrete indexed query must reflect the widened write — zero
@@ -277,6 +278,7 @@ void main() {
         'price': 2.0,
       }, mode: ZorphyWireMode.strict);
       expect(seeded.isOk, isTrue);
+      expect(seeded.valueOrNull, isNotNull);
       store.upsert(widened, seeded.getOrThrow());
 
       // Fresh: the newly widened row is findable and the old row is intact.

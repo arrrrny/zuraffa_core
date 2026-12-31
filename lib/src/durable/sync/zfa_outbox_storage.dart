@@ -89,6 +89,32 @@ abstract interface class ZfaOutboxStorage {
   Future<void> clearCursor();
 }
 
+/// Optional capability: a [ZfaOutboxStorage] that keeps one pull cursor per
+/// entity type instead of a single root cursor, so outboxes of different entity
+/// types sharing one storage do not overwrite each other's pull cursor
+/// (issue #677).
+///
+/// [ZfaSyncOutbox] uses this when the storage implements it and falls back to
+/// the legacy root cursor ([ZfaOutboxStorage.loadCursor] and friends)
+/// otherwise. [InMemoryOutboxStorage] implements it; the generated JSONL/SQLite
+/// backends do not yet (scoping them needs a zuraffa_codegen regeneration, out
+/// of scope and not regenerable in this task) and so keep the legacy root
+/// cursor there — a named limitation, not a silent one: the isolation is
+/// implemented and tested on [InMemoryOutboxStorage], the backend the outbox
+/// suite and conformance use.
+abstract interface class ZfaOutboxPerEntityTypeCursors {
+  /// The pull cursor committed for [entityType], or `null` when no pull has
+  /// committed one for it.
+  Future<String?> loadCursorFor(String entityType);
+
+  /// Commits [cursor] as the base the next pull advances from for [entityType].
+  Future<void> saveCursorFor(String entityType, String cursor);
+
+  /// Clears the committed cursor for [entityType], so the next pull asks for
+  /// the whole remote state.
+  Future<void> clearCursorFor(String entityType);
+}
+
 /// Pure-Dart in-memory [ZfaOutboxStorage] for proofs, tests and the
 /// in-memory persistence descriptor.
 ///
@@ -98,21 +124,50 @@ abstract interface class ZfaOutboxStorage {
 /// instead of a scan. The written record is the same either way — the index is
 /// derived from it, never a second copy of the entry.
 final class InMemoryOutboxStorage
-    implements ZfaOutboxStorage, ZfaProfileScoped<ZfaOutboxStorage> {
+    implements
+        ZfaOutboxStorage,
+        ZfaProfileScoped<ZfaOutboxStorage>,
+        ZfaOutboxPerEntityTypeCursors {
   InMemoryOutboxStorage({this._profileScope = ZfaProfileScope.root})
-    : _states = <ZfaProfileScope, _OutboxState>{};
+    : _states = <ZfaProfileScope, _OutboxState>{},
+      _cursorByType = <ZfaProfileScope, Map<String, String>>{},
+      _handles = <ZfaProfileScope, InMemoryOutboxStorage>{} {
+    _handles[_profileScope] = this;
+  }
 
-  InMemoryOutboxStorage._(this._states, this._profileScope);
+  InMemoryOutboxStorage._(
+    this._states,
+    this._profileScope,
+    this._handles,
+    this._cursorByType,
+  ) {
+    _handles[_profileScope] = this;
+  }
 
   final Map<ZfaProfileScope, _OutboxState> _states;
+
+  /// Every handle of this storage family, root included: one scope is one
+  /// storage instance whichever handle resolves it, so `forProfile(s)` and
+  /// `forProfile(other).forProfile(s)` answer the same instance over the same
+  /// data (issue #675).
+  final Map<ZfaProfileScope, InMemoryOutboxStorage> _handles;
+
+  /// Per-profile, per-entityType pull cursors, on top of the single root
+  /// cursor each [_OutboxState] already carries. Shared with the handles
+  /// [forProfile] returns, keyed by profile, so profile isolation holds.
+  final Map<ZfaProfileScope, Map<String, String>> _cursorByType;
   final ZfaProfileScope _profileScope;
 
   @override
   ZfaProfileScope get profileScope => _profileScope;
 
   @override
-  ZfaOutboxStorage forProfile(ZfaProfileScope scope) =>
-      scope == _profileScope ? this : InMemoryOutboxStorage._(_states, scope);
+  ZfaOutboxStorage forProfile(ZfaProfileScope scope) {
+    if (scope == _profileScope) return this;
+    final cached = _handles[scope];
+    if (cached != null) return cached;
+    return InMemoryOutboxStorage._(_states, scope, _handles, _cursorByType);
+  }
 
   _OutboxState get _state =>
       _states.putIfAbsent(_profileScope, _OutboxState.new);
@@ -142,6 +197,19 @@ final class InMemoryOutboxStorage
   Future<void> clearCursor() async {
     _cursor = null;
   }
+
+  @override
+  Future<String?> loadCursorFor(String entityType) async =>
+      _cursorByType[_profileScope]?[entityType];
+
+  @override
+  Future<void> saveCursorFor(String entityType, String cursor) async =>
+      (_cursorByType[_profileScope] ??= <String, String>{})[entityType] =
+          cursor;
+
+  @override
+  Future<void> clearCursorFor(String entityType) async =>
+      _cursorByType[_profileScope]?.remove(entityType);
 
   @override
   Future<void> enqueue(ZfaOutboxEntry entry) => upsert(entry);

@@ -149,10 +149,16 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   /// is kept. The descriptor cannot answer nullability, so the caller declares
   /// it (issue #372). A name that is not a field of the descriptor is refused
   /// with an [ArgumentError]: a typo would otherwise silently weaken the proof.
+  ///
+  /// [wireNames] optionally remaps a field name to the wire key it is stored
+  /// under, so the derived probes mutate the actual wire key instead of
+  /// assuming `field.name` (issue #669). A `null` (the default) means the wire
+  /// key equals the field name.
   ZfaBoundaryFuzzRunner({
     required this._descriptor,
     required List<Map<String, Object?>> corpus,
     Set<String> nullableFields = const <String>{},
+    this.wireNames,
   }) : _corpus = List<Map<String, Object?>>.of(corpus),
        _nullableFields = <String>{...nullableFields} {
     if (_corpus.isEmpty) {
@@ -176,13 +182,24 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   final List<Map<String, Object?>> _corpus;
   final Set<String> _nullableFields;
 
+  /// Field name → wire key remap (issue #669); `null` when unset.
+  final Map<String, String>? wireNames;
+
   /// Runs every derived case over every usable corpus entry.
   ZfaFuzzReport run() {
     final rows = <ZfaFuzzOutcome>[];
     final rejected = <ZfaFuzzRejection>[];
     for (var index = 0; index < _corpus.length; index++) {
       final seed = _corpus[index];
-      if (!_descriptor.fromWire(seed).isOk) {
+      bool seedOk;
+      try {
+        seedOk = _descriptor.fromWire(seed).isOk;
+      } on Object {
+        // A boundary that throws on a seed did not accept it: reject the seed
+        // rather than crash the run (issue #669).
+        seedOk = false;
+      }
+      if (!seedOk) {
         rejected.add(
           ZfaFuzzRejection.fromTrusted(
             index: index,
@@ -192,12 +209,15 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
         continue;
       }
       for (final probe in _casesFor(seed, index)) {
-        rows.add(
-          ZfaFuzzOutcome.fromTrusted(
-            probe: probe,
-            refused: !_descriptor.fromWire(probe.wire).isOk,
-          ),
-        );
+        bool refused;
+        try {
+          refused = !_descriptor.fromWire(probe.wire).isOk;
+        } on Object {
+          // A boundary that throws instead of returning BoundaryErr on a
+          // malformed value did not accept it: refuse the probe, do not crash.
+          refused = true;
+        }
+        rows.add(ZfaFuzzOutcome.fromTrusted(probe: probe, refused: refused));
       }
     }
     return ZfaFuzzReport.fromTrusted(
@@ -209,26 +229,35 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
 
   /// The cases for one corpus entry, ids keyed by (entry, pointer, category).
   List<ZfaFuzzCase> _casesFor(Map<String, Object?> seed, int corpusIndex) {
+    // When every field is nullable the empty document is VALID wire, so the
+    // document-level probe would be a false leak; skip it (issue #669).
+    final allFieldsNullable = _descriptor.fields.every(
+      (f) => _nullableFields.contains(f.name),
+    );
     final cases = <ZfaFuzzCase>[
-      ZfaFuzzCase.fromTrusted(
-        id: _id(corpusIndex, '/'),
-        pointer: '/',
-        category: 'empty-document',
-        wire: const <String, Object?>{},
-        corpusIndex: corpusIndex,
-      ),
+      if (!allFieldsNullable)
+        ZfaFuzzCase.fromTrusted(
+          id: _id(corpusIndex, '/'),
+          pointer: '/',
+          category: 'empty-document',
+          wire: const <String, Object?>{},
+          corpusIndex: corpusIndex,
+        ),
     ];
     final malformed = <String, Map<String, Object?>>{};
     for (final field in _descriptor.fields) {
-      final name = field.name;
-      if (!_nullableFields.contains(name)) {
-        malformed['$name/missing'] = Map<String, Object?>.of(seed)
-          ..remove(name);
-        malformed['$name/null'] = <String, Object?>{...seed, name: null};
+      final fieldName = field.name;
+      // Probe the actual wire key (field name → wire name), not field.name
+      // (issue #669); a null remap means the wire key equals the field name.
+      final wireKey = wireNames?[fieldName] ?? fieldName;
+      if (!_nullableFields.contains(fieldName)) {
+        malformed['$wireKey/missing'] = Map<String, Object?>.of(seed)
+          ..remove(wireKey);
+        malformed['$wireKey/null'] = <String, Object?>{...seed, wireKey: null};
       }
-      malformed['$name/wrong-type'] = <String, Object?>{
+      malformed['$wireKey/wrong-type'] = <String, Object?>{
         ...seed,
-        name: _wrongTypeFor(seed[name]),
+        wireKey: _wrongTypeFor(seed[wireKey]),
       };
     }
     malformed.forEach((route, wire) {
@@ -260,11 +289,27 @@ final class ZfaBoundaryFuzzRunner<T extends ZorphyEntityBase<Object?>> {
   /// field is not holding — so the probe is malformed for that field no matter
   /// which kind it is.
   static Object? _wrongTypeFor(Object? value) {
+    // A null seed has no runtime type to derive from; probe a value that is
+    // not JSON at all (not a map, so it cannot be a valid map) — issue #669.
+    if (value == null) return const _NonJsonSentinel();
     if (value is String) return 0;
     if (value is num) return 'not-a-number';
     if (value is bool) return 'not-a-boolean';
     if (value is List) return <String, Object?>{};
     if (value is Map) return <Object?>[];
-    return <String, Object?>{};
+    // Unmatched runtime type: a non-map non-JSON sentinel, malformed for every
+    // JSON field type (issue #669).
+    return const _NonJsonSentinel();
   }
+}
+
+/// A wire value that is not a JSON value at all — not a bool, num, String,
+/// List, or Map — so it is malformed for every JSON field type. Used as the
+/// wrong-type probe for a `null` (or unmatched) seed, where a runtime type
+/// cannot be derived; a map would be valid for a map-typed field (issue #669).
+final class _NonJsonSentinel {
+  const _NonJsonSentinel();
+
+  @override
+  String toString() => '<non-json>';
 }

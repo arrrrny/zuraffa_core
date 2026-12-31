@@ -1,9 +1,16 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+
 import 'dart:async';
 
-import 'package:meta/meta.dart';
-
-import 'package:zuraffa_core/runtime.dart';
+import '../context/zfa_clock.dart';
+import '../context/zfa_context.dart';
+import '../context/zfa_market_context.dart';
+import '../context/zfa_principal.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import 'zfa_middleware.dart';
+import '../service/telemetry_instrumentation.dart';
+import '../service/telemetry_record.dart';
 
 /// A deterministic, value-based digest of [intent] (ZFC-007).
 ///

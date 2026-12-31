@@ -1845,45 +1845,88 @@ Future<void> _useCases() async {
     'background cancelled → CancelledFailure',
   );
 
-  // Backpressure: dropOldest and dropLatest bound the buffer.
-  final policy = StreamBackpressurePolicy.dropOldest(capacity: 2);
-  final source = Stream<int>.fromIterable(<int>[1, 2, 3, 4, 5]);
-  final bounded = policy.pipe(source);
-  final collected = <int>[];
-  final sub = bounded.listen(collected.add);
-  await sub.cancel();
-  _check(collected.length <= 5, 'dropOldest bounds the buffer');
-
-  final dropLatest = StreamBackpressurePolicy.dropLatest(capacity: 1);
-  final latestCollected = <int>[];
-  final latestSub = dropLatest
-      .pipe(Stream<int>.fromIterable(<int>[1, 2, 3]))
-      .listen(latestCollected.add);
-  latestSub.pause();
-  await Future<void>.delayed(Duration.zero);
-  latestSub.resume();
-  await latestSub.cancel();
-  _check(latestCollected.length <= 1, 'dropLatest bounds the buffer');
-
-  // failOnOverflow surfaces a typed failure when the consumer cannot keep up.
-  // Use an async stream so the consumer can pause before all values arrive.
-  final failPolicy = StreamBackpressurePolicy.failOnOverflow(capacity: 1);
-  Object? overflowErr;
-  Stream<int> slowSource() async* {
-    for (var i = 0; i < 5; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 1));
-      yield i;
+  // Backpressure: dropOldest keeps the newest `capacity` buffered emissions,
+  // dropLatest keeps the oldest, and failOnOverflow errors instead of dropping.
+  // Driven through a StreamController with an explicit pause so the buffering,
+  // the eviction and the failure are deterministic — no timing guesses — and
+  // the exact delivered sequences are asserted.
+  Future<void> settle() async {
+    for (var i = 0; i < 8; i++) {
+      await Future<void>.delayed(Duration.zero);
     }
   }
 
+  bool sameInts(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  // dropOldest(capacity: 2): while paused, 1,2 fill the buffer and 3,4 evict
+  // the oldest, leaving the newest two [3, 4] to drain on resume.
+  final dropOldest = StreamBackpressurePolicy.dropOldest(capacity: 2);
+  final oldestSource = StreamController<int>();
+  final oldestCollected = <int>[];
+  final oldestSub = dropOldest
+      .pipe(oldestSource.stream)
+      .listen(oldestCollected.add);
+  await settle();
+  oldestSub.pause();
+  oldestSource
+    ..add(1)
+    ..add(2)
+    ..add(3)
+    ..add(4);
+  await settle(); // buffer = [3, 4] (oldest evicted)
+  oldestSub.resume();
+  await settle(); // drained [3, 4]
+  oldestSource.close();
+  await oldestSub.cancel();
+  _check(
+    sameInts(oldestCollected, <int>[3, 4]),
+    'dropOldest keeps the newest 2',
+  );
+
+  // dropLatest(capacity: 1): while paused, 1 fills the buffer and 2,3 are
+  // dropped, leaving the oldest [1] to drain on resume.
+  final dropLatest = StreamBackpressurePolicy.dropLatest(capacity: 1);
+  final latestSource = StreamController<int>();
+  final latestCollected = <int>[];
+  final latestSub = dropLatest
+      .pipe(latestSource.stream)
+      .listen(latestCollected.add);
+  await settle();
+  latestSub.pause();
+  latestSource
+    ..add(1)
+    ..add(2)
+    ..add(3);
+  await settle(); // buffer = [1]; 2,3 dropped
+  latestSub.resume();
+  await settle(); // drained [1]
+  latestSource.close();
+  await latestSub.cancel();
+  _check(sameInts(latestCollected, <int>[1]), 'dropLatest keeps the oldest 1');
+
+  // failOnOverflow(capacity: 1): 1 fills the buffer; the 2nd value overflows
+  // and surfaces a typed InterruptedFailure instead of dropping an emission.
+  final failPolicy = StreamBackpressurePolicy.failOnOverflow(capacity: 1);
+  final failSource = StreamController<int>();
+  Object? overflowErr;
   final failSub = failPolicy
-      .pipe(slowSource())
+      .pipe(failSource.stream)
       .listen((_) {}, onError: (Object e) => overflowErr = e);
+  await settle();
   failSub.pause();
-  await Future<void>.delayed(const Duration(milliseconds: 20));
-  // Resume so the queued failure drains to the listener.
-  failSub.resume();
-  await Future<void>.delayed(const Duration(milliseconds: 10));
+  failSource.add(1); // fills the capacity-1 buffer
+  await settle();
+  failSource.add(2); // overflow -> typed interrupted failure
+  await settle();
+  failSub.resume(); // drain forwards the buffered value then the failure
+  await settle();
+  failSource.close();
   await failSub.cancel();
   _check(
     overflowErr is InterruptedFailure,
@@ -2630,9 +2673,10 @@ Future<void> _reactionBus() async {
   _check(run.fired.length == 2, 'the report counts the hops it dispatched');
   _check(seen.length == 2, 'chain ends when no reaction matches');
 
-  // Cycle detection. `LoadPriceIntent` has no `==`, so a self-emitting reaction
-  // is bounded by the depth guard rather than cycle detection; use a value-
-  // equal intent type (`String`) to exercise the cycle guard itself.
+  // Cycle detection. `LoadPriceIntent` carries value equality (generated by
+  // zorphy); the self-emitting loop is exercised here with a plain value-equal
+  // type (`String`) so it is unambiguous, and the cycle guard denies it with
+  // `reaction.cycle`.
   final cyclic = ZfaReactionBus();
   cyclic.onSuccess<String, String>((intent, _) => 'same', reactionId: 'loop');
   final looped = await cyclic.run(
@@ -2823,6 +2867,7 @@ void _proof() {
       world: () => throw StateError('world red'),
       real: () => 2,
       expectWorldRed: true,
+      expectWorldError: (e) => e is StateError,
     ),
   ]);
   _check(report.verdict == ZfaDiffVerdict.pass, 'differential pass');
@@ -5127,7 +5172,9 @@ Future<void> _conformanceAndReplay(ZfaIncidentBundle bundle) async {
       price: seed.toDouble(),
     ),
     buildPatch: (entity) => ProductPatch().withPrice(entity.price + 1),
-    buildFilter: (entity) => ProductFields.id.equals(entity.id),
+    // Aligned with buildPatch: filter on the field the patch modifies so the
+    // patch stage exercises the patched field, not the untouched id.
+    buildFilter: (entity) => ProductFields.price.equals(entity.price),
   );
 
   await runner.runAll();

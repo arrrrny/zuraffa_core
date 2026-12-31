@@ -73,6 +73,11 @@ final class AppVersionGateService {
   final AppVersionPolicySource? _source;
   late final ZfaSignal<AppVersionStatus> _status;
 
+  /// Incremented per [refresh]; a result whose generation is older than the
+  /// current one is superseded and must not apply over the newer snapshot
+  /// (zuraffa_core#693).
+  int _refreshGeneration = 0;
+
   /// The market the maintenance regions are matched against.
   ZfaMarketContext get market => _market;
 
@@ -97,7 +102,7 @@ final class AppVersionGateService {
   /// The verdict right now.
   AppVersionStatus get status {
     if (_isMaintenanceActive) return AppVersionStatus.regionalMaintenance;
-    if (_currentVersion.isEmpty) return AppVersionStatus.supported;
+    if (_currentVersion.trim().isEmpty) return AppVersionStatus.supported;
     if (_policy.minimumSupportedVersion.isNotEmpty &&
         compareAppVersions(_currentVersion, _policy.minimumSupportedVersion) <
             0) {
@@ -168,7 +173,26 @@ final class AppVersionGateService {
         ),
       );
     }
-    final fetched = await source.fetch();
+    final generation = ++_refreshGeneration;
+    final Result<ZfaAppVersionPolicy?, AppFailure> fetched;
+    try {
+      fetched = await source.fetch();
+    } on Object catch (error, stackTrace) {
+      // A transport that throws a raw error instead of answering `Err` must
+      // not escape `refresh()` as a throw: the gate answers a typed failure
+      // and keeps the policy it had (zuraffa_core#693).
+      return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+    if (generation != _refreshGeneration) {
+      // A newer refresh started after this one: this result is stale and
+      // must not apply the older policy over the newer snapshot.
+      return Result<void, AppFailure>.err(
+        AppFailure.interrupted(
+          message: 'app version refresh superseded by a newer refresh',
+          code: 'app_version.refresh.superseded',
+        ),
+      );
+    }
     return fetched.fold<Result<void, AppFailure>>((policy) {
       if (policy != null) applyPolicy(policy);
       return Result<void, AppFailure>.ok(null);
