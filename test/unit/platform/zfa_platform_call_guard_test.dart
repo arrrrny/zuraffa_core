@@ -386,22 +386,6 @@ void main() {
   });
 }
 
-/// A clock whose deadline scheduling fails, exercising the guard's catch for a
-/// timer seam that cannot honor the deadline.
-final class _ThrowingClock implements ZfaClock {
-  @override
-  DateTime get now => _clock.now;
-
-  @override
-  int get nowMillis => _clock.now.millisecondsSinceEpoch;
-
-  @override
-  Future<void> sleep(Duration by) => Future<void>.delayed(by);
-
-  @override
-  Timer createTimer(Duration by, void Function() callback) =>
-      throw StateError('clock unavailable');
-}
 
 /// A clock whose deadline timer setup throws, so the guard's in-flight catch
 /// path is exercised.
