@@ -615,7 +615,7 @@ void main() {
         await store.write('theme', 'dark');
 
         final deleted = await store.delete('theme');
-        expect(deleted.valueOrNull, unit);
+        expect(deleted.errorOrNull, isNull);
         expect((await store.read('theme')).valueOrNull, isNull);
 
         final again = await store.delete('theme');
@@ -655,7 +655,7 @@ void main() {
       expect(asKeyValueStore.watch('theme').value, 'dark');
       // delete via the removable sub-interface, then read through the base.
       final deleted = await store.delete('theme');
-      expect(deleted.valueOrNull, unit);
+      expect(deleted.errorOrNull, isNull);
       expect((await asKeyValueStore.read('theme')).valueOrNull, isNull);
     });
   });
@@ -666,7 +666,7 @@ void main() {
       () async {
         final store = _KeyValueStoreOnlyFake();
         final written = await store.write('k', 'v');
-        expect(written.valueOrNull, unit);
+        expect(written.errorOrNull, isNull);
         expect((await store.read('k')).valueOrNull, 'v');
 
         // The new interface is opt-in: an existing KeyValueStore implementer
