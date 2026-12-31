@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 
 import 'package:zuraffa_core/testing.dart';
@@ -235,6 +237,118 @@ void main() {
       // slot rather than reusing -1.
       expect(checkpoints.map((cp) => cp.phaseIndex), <int>[-1, -2]);
     });
+
+    test(
+      'concurrent distinct memo keys persist distinct negative phase indices',
+      () async {
+        final storage = InMemoryTaskStorage();
+        await seedOwnedTask(storage, 'task');
+        final memo = ZfaMemo(storage, ownerId: _owner);
+        final gate = Completer<void>();
+        var computes = 0;
+
+        Future<int> call(String key, int value) => memo.getOrCompute<int>(
+          taskId: 'task',
+          taskName: 'thing',
+          taskVersion: 1,
+          memoKey: key,
+          toWire: (v) => <String, Object?>{'v': v},
+          fromWire: (w) => w['v']! as int,
+          compute: () async {
+            computes++;
+            await gate.future;
+            return value;
+          },
+        );
+
+        // Both calls read the empty checkpoint list before either computes, so
+        // both would mint -1 on the unfixed code; the gate keeps the window
+        // open deterministically.
+        final pending = [call('a', 10), call('b', 20)];
+        gate.complete();
+        expect(await Future.wait(pending), <int>[10, 20]);
+
+        final checkpoints = await storage.loadCheckpoints('task');
+        expect(checkpoints, hasLength(2));
+        // The acceptance criterion: distinct slots (-1, -2), never a shared -1.
+        expect(
+          checkpoints.map((cp) => cp.phaseIndex).toList(),
+          containsAll(<int>[-1, -2]),
+        );
+        expect(
+          checkpoints.map((cp) => cp.phaseName).toList(),
+          containsAll(<String>['__memo:v1:a', '__memo:v1:b']),
+        );
+
+        // Both replay from the store without recomputing.
+        expect(await call('a', 10), 10);
+        expect(await call('b', 20), 20);
+        expect(computes, 2);
+      },
+    );
+
+    test(
+      'concurrent same memo key shares one slot without duplicating',
+      () async {
+        final storage = InMemoryTaskStorage();
+        await seedOwnedTask(storage, 'task');
+        final memo = ZfaMemo(storage, ownerId: _owner);
+        final gate = Completer<void>();
+        var computes = 0;
+
+        Future<int> call() => memo.getOrCompute<int>(
+          taskId: 'task',
+          taskName: 'thing',
+          taskVersion: 1,
+          memoKey: 'same',
+          toWire: (v) => <String, Object?>{'v': v},
+          fromWire: (w) => w['v']! as int,
+          compute: () async {
+            computes++;
+            await gate.future;
+            return 42;
+          },
+        );
+
+        final pending = [call(), call()];
+        gate.complete();
+        expect(await Future.wait(pending), <int>[42, 42]);
+
+        final checkpoints = await storage.loadCheckpoints('task');
+        expect(checkpoints, hasLength(1));
+        expect(checkpoints.single.phaseIndex, -1);
+        // compute() is NOT serialized — only the slot allocation is, so both
+        // calls computed; the second reuses the slot the first committed.
+        expect(computes, 2);
+      },
+    );
+
+    test(
+      'sequential distinct memo keys replay cleanly and keep distinct slots',
+      () async {
+        final storage = InMemoryTaskStorage();
+        await seedOwnedTask(storage, 'task');
+        final memo = ZfaMemo(storage, ownerId: _owner);
+
+        Future<int> call(String key, int value) => memo.getOrCompute<int>(
+          taskId: 'task',
+          taskName: 'thing',
+          taskVersion: 1,
+          memoKey: key,
+          toWire: (v) => <String, Object?>{'v': v},
+          fromWire: (w) => w['v']! as int,
+          compute: () async => value,
+        );
+
+        expect(await call('x', 1), 1);
+        expect(await call('y', 2), 2);
+        expect(await call('x', 1), 1);
+        expect(await call('y', 2), 2);
+        final checkpoints = await storage.loadCheckpoints('task');
+        expect(checkpoints, hasLength(2));
+        expect(checkpoints.map((cp) => cp.phaseIndex).toList(), <int>[-1, -2]);
+      },
+    );
   });
 
   group('ZfaTaskRunner', () {

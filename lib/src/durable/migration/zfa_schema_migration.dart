@@ -3,6 +3,87 @@ import 'package:meta/meta.dart';
 import '../../runtime/failure/app_failure.dart';
 import '../../runtime/failure/result.dart';
 
+/// The deepest nesting [_deepCopyValue] descends into before rejecting a
+/// structure. A record nested past this bound is rejected rather than recursed
+/// into, so a pathologically deep (but acyclic) record fails as a typed error
+/// instead of risking a stack overflow.
+const int _maxDeepCopyDepth = 64;
+
+/// Deep-copies [source]'s nested `Map` and `List` values, so a migration step
+/// that edits them in place cannot corrupt the caller's record.
+///
+/// Non-container leaves are shared unchanged (they are immutable by the time a
+/// step observes them); every nested container is rebuilt with
+/// [_deepCopyValue], which also rejects ancestor cycles and excessive depth.
+Map<String, Object?> _deepCopyMap(Map<String, Object?> source) =>
+    _deepCopyValue(source) as Map<String, Object?>;
+
+/// Deep-copies [value], rebuilding every nested `Map` and `List` and returning
+/// every other value unchanged.
+///
+/// A container that is already being copied (an ancestor cycle) or nested
+/// deeper than [_maxDeepCopyDepth] throws an [ArgumentError] instead of
+/// recursing until the stack overflows, so a cyclic or pathologically deep
+/// structure fails the migration as a typed error rather than crashing it.
+Object? _deepCopyValue(
+  Object? value, {
+  Set<Object?>? ancestors,
+  int depth = 0,
+}) {
+  if (depth > _maxDeepCopyDepth) {
+    throw ArgumentError.value(
+      value,
+      'value',
+      'nested deeper than $_maxDeepCopyDepth levels',
+    );
+  }
+  if (value is Map) {
+    if (ancestors?.contains(value) ?? false) {
+      throw ArgumentError.value(
+        value,
+        'value',
+        'cyclic map/list structure cannot be deep-copied',
+      );
+    }
+    final next = <Object?>{value};
+    if (ancestors != null) next.addAll(ancestors);
+    if (value is Map<String, Object?>) {
+      return <String, Object?>{
+        for (final entry in value.entries)
+          entry.key: _deepCopyValue(
+            entry.value,
+            ancestors: next,
+            depth: depth + 1,
+          ),
+      };
+    }
+    return <Object?, Object?>{
+      for (final entry in value.entries)
+        entry.key: _deepCopyValue(
+          entry.value,
+          ancestors: next,
+          depth: depth + 1,
+        ),
+    };
+  }
+  if (value is List) {
+    if (ancestors?.contains(value) ?? false) {
+      throw ArgumentError.value(
+        value,
+        'value',
+        'cyclic map/list structure cannot be deep-copied',
+      );
+    }
+    final next = <Object?>{value};
+    if (ancestors != null) next.addAll(ancestors);
+    return <Object?>[
+      for (final item in value)
+        _deepCopyValue(item, ancestors: next, depth: depth + 1),
+    ];
+  }
+  return value;
+}
+
 /// One ordered step in a durable store's schema-migration chain (issue #345).
 ///
 /// A step reads a record persisted under [fromVersion] and answers the same
@@ -148,7 +229,7 @@ final class ZfaSchemaMigrationPlan {
         ),
       );
     }
-    var current = Map<String, Object?>.of(record);
+    var current = _deepCopyMap(record);
     var version = fromVersion;
     while (version < latest) {
       final step = stepFrom(version);
@@ -164,13 +245,15 @@ final class ZfaSchemaMigrationPlan {
         );
       }
       try {
-        current = Map<String, Object?>.of(step.migrate(current));
-      } on Object catch (error) {
+        current = _deepCopyMap(step.migrate(current));
+      } on Object catch (error, stackTrace) {
+        final logged = AppFailure.from(error, stackTrace);
         return Result<Map<String, Object?>, AppFailure>.err(
           StorageFailure.fromTrusted(
             code: 'schema_migration_failed',
             isRetryable: false,
-            message: 'Migration $version -> ${step.toVersion} failed: $error',
+            message:
+                'Migration $version -> ${step.toVersion} failed: ${logged.message}',
           ),
         );
       }

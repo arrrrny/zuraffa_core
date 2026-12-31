@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:meta/meta.dart';
 
 import 'package:zuraffa_core/runtime.dart';
@@ -65,14 +67,17 @@ final class PolicyMiddleware<I, O> implements ZfaMiddleware<I, O> {
 ///
 /// Between attempts the layer **waits**: [backoff] maps the attempt that just
 /// failed (1-based) to a delay, [jitter] spreads that delay deterministically,
-/// and a [RateLimitFailure] carrying a `retryAfter` overrides both with the
-/// wait the server asked for. The wait runs on [clock] when one is given, and
-/// on [ZfaContext.clock] otherwise, through [ZfaClock.sleep] — so a
-/// [ZfaVirtualClock] drives a proof with no real timer.
+/// and a [RateLimitFailure] or [NetworkFailure] carrying a `retryAfter`
+/// overrides both with the wait the server asked for. The wait runs on
+/// [clock] when one is given, and on [ZfaContext.clock] otherwise, through
+/// [ZfaClock.sleep] — so a [ZfaVirtualClock] drives a proof with no real
+/// timer.
 ///
 /// The cooperative checkpoint [ZfaContext.throwIfCancelled] runs before every
-/// attempt, so a cancelled, past-deadline or out-of-budget context unwinds with
-/// its typed failure instead of firing another attempt (AGENTS.md rule 4).
+/// attempt and the backoff wait itself is raced against the context's
+/// cancellation, so a cancelled context aborts the wait at once instead of
+/// sleeping out the full delay and unwinds with its typed failure instead of
+/// firing another attempt (AGENTS.md rule 4).
 @immutable
 final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a retry layer with the given total attempt [maxAttempts] (default
@@ -110,9 +115,9 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
   /// How much of the [backoff] delay may be jittered, as a fraction in `0..1`.
   ///
-  /// The spread is derived from the attempt number, never from `Random()`, so
-  /// two runs of the same schedule wait at the same instants and a proof can
-  /// pin them.
+  /// The spread is derived from the intent digest and the attempt number,
+  /// never from `Random()`, so two runs of the same schedule wait at the same
+  /// instants and a proof can pin them.
   final double jitter;
 
   /// The clock the wait runs on; [ZfaContext.clock] when `null`.
@@ -142,14 +147,31 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
           if (narrowed != null && !narrowed(failure)) return current;
           if (attempt + 1 < maxAttempts) {
             context.throwIfCancelled();
-            final delay = _delayFor(failure, attempt + 1);
+            final delay = _delayFor(failure, attempt + 1, intentDigest(input));
             final deadline = context.deadline;
             final remaining = deadline == null
                 ? delay
                 : deadline.difference(context.clock.now);
             final wait = remaining < delay ? remaining : delay;
             if (wait > Duration.zero) {
-              await (clock ?? context.clock).sleep(wait);
+              // The backoff is a wait the caller can abort: race the sleep
+              // against a detachable cancellation listener so a cancelled
+              // context does not sit out the full delay, then re-check before
+              // another attempt. Mirrors the reaction bus's
+              // `_sleepUnlessCancelled`.
+              final abort = Completer<void>();
+              final detach = context.cancellation.addCancelListener(
+                abort.complete,
+              );
+              try {
+                await Future.any<void>(<Future<void>>[
+                  (clock ?? context.clock).sleep(wait),
+                  abort.future,
+                ]);
+              } finally {
+                detach();
+              }
+              context.throwIfCancelled();
             }
           }
       }
@@ -157,42 +179,77 @@ final class RetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
     return last!;
   }
 
-  /// The wait before the next attempt, after [attempt] (1-based) failed.
+  /// The wait before the next attempt, after [attempt] (1-based) failed,
+  /// seeded by [seed] (the intent digest) so concurrent callers for distinct
+  /// intents do not retry in lockstep.
   ///
-  /// A rate limit that names a `retryAfter` wins over the schedule: the server's
-  /// answer is the wait. Otherwise [backoff] is asked, then spread by [jitter].
+  /// A rate limit or network failure that names a `retryAfter` wins over the
+  /// schedule: the server's answer is the wait. Otherwise [backoff] is asked,
+  /// then spread by [jitter] from the (`seed`, [attempt]) seed.
   ///
   /// A zero [jitter] needs no early return: the spread below is exactly `1` then,
   /// so the arithmetic already answers [backoff] unchanged. The branch that used
   /// to short-circuit it was removed under zuraffa_core#311 — no test can
   /// distinguish it from the arithmetic, which made it a permanent mutant.
-  Duration _delayFor(AppFailure failure, int attempt) {
-    if (failure is RateLimitFailure) {
-      final asked = failure.retryAfter;
-      if (asked != null) return asked;
-    }
+  Duration _delayFor(AppFailure failure, int attempt, String seed) {
+    final Duration? asked = switch (failure) {
+      RateLimitFailure(:final retryAfter) => retryAfter,
+      NetworkFailure(:final retryAfter) => retryAfter,
+      _ => null,
+    };
+    if (asked != null) return asked;
     final base = backoff?.call(attempt) ?? Duration.zero;
-    final fraction = _jitterFraction(attempt);
+    final fraction = _jitterFraction(attempt, seed);
     final micros = base.inMicroseconds * (1 + jitter * (fraction * 2 - 1));
     return Duration(microseconds: micros.round());
   }
 
-  /// The largest seed [_jitterSeed] can answer.
-  static const int _maxSeed = 0xffffffff;
-
-  /// A stable fraction in `0..1` for [attempt]: 32-bit integer arithmetic, so
-  /// it is identical across processes and runs on a runtime.
+  /// The mask every FNV-1a step is reduced by: also the largest seed
+  /// [_jitterSeed] can answer, so [_jitterFraction]'s fraction reaches `1`.
   ///
-  /// On the web `int` is a JS number and the FNV product below exceeds 2^53,
-  /// so the product rounds: the seed is still stable there, but not guaranteed
-  /// to equal the VM's. The jitter needs stability across runs, which this
-  /// keeps; it does not need one seed shared by every platform.
-  static double _jitterFraction(int attempt) => _jitterSeed(attempt) / _maxSeed;
+  /// 31 bits, not 32, because dart2js evaluates bitwise operators as SIGNED
+  /// 32-bit ints: a 32-bit seed could come back negative there and make the
+  /// fraction negative, while a 31-bit one is non-negative on every platform.
+  static const int _seedMask = 0x7fffffff;
 
-  /// A stable 32-bit seed of [attempt] (FNV-1a), the determinism the jitter
-  /// needs.
-  static int _jitterSeed(int attempt) =>
-      ((0x811c9dc5 ^ attempt) * 0x01000193) & _maxSeed;
+  /// A stable fraction in `0..1` for the (`seed`, [attempt]) pair: 32-bit
+  /// integer arithmetic, so it is identical across processes and runs on a
+  /// runtime.
+  static double _jitterFraction(int attempt, String seed) =>
+      _jitterSeed(attempt, seed) / _seedMask;
+
+  /// A stable 31-bit seed of (`seed`, [attempt]): FNV-1a over the intent
+  /// digest's code units, then the attempt folded in the same way.
+  ///
+  /// Pure integer arithmetic, so it is identical across platforms, processes
+  /// and runs — the determinism the jitter needs, and the per-input spread
+  /// that stops concurrent callers retrying in lockstep.
+  static int _jitterSeed(int attempt, String seed) {
+    var hash = 0x811c9dc5;
+    for (final unit in seed.codeUnits) {
+      hash = _fnv1aStep(hash ^ unit);
+    }
+    return _fnv1aStep(hash ^ attempt);
+  }
+
+  /// One FNV-1a step: `value * 0x01000193`, modulo 2^31.
+  ///
+  /// The prime is written as a sum of shifts because the plain product is not
+  /// platform-identical: a 32-bit value times 16777619 reaches ~2^56, past the
+  /// 2^53 doubles dart2js uses, so the web rounds the product before the mask
+  /// while the VM stays exact. Each shift term is a 32-bit operation on the
+  /// web and the sum of the terms is below 2^53, so every partial result is
+  /// exact on both platforms; the final mask is what makes the residue equal.
+  static int _fnv1aStep(int value) {
+    final product =
+        value +
+        (value << 1) +
+        (value << 4) +
+        (value << 7) +
+        (value << 8) +
+        (value << 24);
+    return product & _seedMask;
+  }
 }
 
 /// A telemetry tap that reports the outcome of every pass (ZFC-007).
@@ -256,16 +313,21 @@ final class TelemetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
 /// A dedupe layer that collapses concurrent identical intents (ZFC-007).
 ///
-/// The layer keys each pass on [intentDigest] of the intent (or on [digest]
-/// when one is supplied). While a call for a key is in flight, a second pass
-/// with the same key **coalesces onto that in-flight future** instead of
-/// running `next` again — the duplicate is collapsed. The key is dropped once
-/// the call settles, so a later, sequential identical intent runs afresh: the
-/// guarantee is *in-flight* deduplication, not a permanent result cache.
+/// The layer keys each pass on the principal, the market and
+/// [intentDigest] of the intent (or on [digest] when one is supplied). While
+/// a call for a key is in flight, a second pass with the same key **coalesces
+/// onto that in-flight future** instead of running `next` again — the duplicate
+/// is collapsed. The key is dropped once the call settles, so a later,
+/// sequential identical intent runs afresh: the guarantee is *in-flight*
+/// deduplication, not a permanent result cache.
 ///
-/// The layer is stateful (the in-flight map) but single-keyed per digest, and
-/// the map is mutated only on the synchronous path before the future settles,
-/// so two pipelines built from the same instance still coalesce by key.
+/// Carrying the principal and the market in the key keeps concurrent callers
+/// with different principals or markets from coalescing onto each other's
+/// in-flight future (zuraffa_core#629): their results can never cross. The
+/// layer is stateful (the in-flight map) but single-keyed per
+/// (principal, market, digest), and the map is mutated only on the synchronous
+/// path before the future settles, so two pipelines built from the same
+/// instance still coalesce by key.
 final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a dedupe layer keyed on [digest], defaulting to [intentDigest].
   DedupeMiddleware({String Function(I intent)? digest})
@@ -273,8 +335,15 @@ final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
 
   final String Function(I intent) _digest;
 
-  final Map<String, Future<Result<O, AppFailure>>> _inFlight =
-      <String, Future<Result<O, AppFailure>>>{};
+  final Map<
+    (ZfaPrincipal, ZfaMarketContext?, String),
+    Future<Result<O, AppFailure>>
+  >
+  _inFlight =
+      <
+        (ZfaPrincipal, ZfaMarketContext?, String),
+        Future<Result<O, AppFailure>>
+      >{};
 
   @override
   Future<Result<O, AppFailure>> intercept(
@@ -282,7 +351,7 @@ final class DedupeMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaContext context,
     ZfaNext<I, O> next,
   ) {
-    final key = _digest(input);
+    final key = (context.principal, context.market, _digest(input));
     final existing = _inFlight[key];
     if (existing != null) return existing;
     final future = next(input, context);
