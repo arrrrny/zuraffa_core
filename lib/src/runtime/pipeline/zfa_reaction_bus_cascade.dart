@@ -67,7 +67,36 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
             attempts >= policy.maxAttempts) {
           break;
         }
-        await _sleepUnlessCancelled(currentContext, policy.delayFor(attempts));
+        // The backoff is guarded and clamped: a throwing `delayFor` ends the hop
+        // with that failure instead of escaping as an uncaught error, and the
+        // wait never oversteps the context deadline (zuraffa_core#692).
+        final guarded = _guard<Duration>(() => policy.delayFor(attempts));
+        if (guarded is Err<Duration, AppFailure>) {
+          result = Err<Object?, AppFailure>(guarded.errorOrNull!);
+          break;
+        }
+        final deadline = currentContext.deadline;
+        final remaining = deadline?.difference(currentContext.clock.now);
+        if (remaining != null && remaining <= Duration.zero) {
+          // The deadline already passed: end the hop with the typed abort
+          // failure rather than scheduling a wait the context cannot honour.
+          result = Err<Object?, AppFailure>(currentContext.abortFailure!);
+          break;
+        }
+        final backoff = (guarded as Ok<Duration, AppFailure>).value;
+        final delay = remaining == null
+            ? backoff
+            : (backoff < remaining ? backoff : remaining);
+        await _sleepUnlessCancelled(currentContext, delay);
+        // A cancellation or a passed deadline that lands during the backoff
+        // must end the hop now: wrapping the loop would record a second attempt
+        // and dispatch a spurious retry for work the caller already cancelled
+        // (zuraffa_core#638).
+        final abort = currentContext.abortFailure;
+        if (abort != null) {
+          result = Err<Object?, AppFailure>(abort);
+          break;
+        }
       }
       telemetry?.record(
         zfaContextSpanRecord(
@@ -91,7 +120,7 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
           attempts: attempts,
         );
         hops.add(hop);
-        if (deadLetter != null) {
+        if (deadLetter != null && failure is! CancelledFailure) {
           try {
             await deadLetter.write(
               ZfaReactionDeadLetterEntry(
@@ -302,28 +331,27 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
       parent.child(metadata: <String, Object>{'reactionId': reactionId});
 
   /// Waits [delay] on the context's clock, ending early when the context is
-  /// cancelled.
+  /// cancelled or its deadline passes.
   ///
-  /// A retry backoff is a wait the caller can abort: the sleep is raced
-  /// against a detachable cancellation listener, so a cancelled context does
-  /// not sit out a long delay before the next hop observes it. The listener is
-  /// detached once the race settles, so a completed backoff retains nothing on
-  /// the token. The sleep itself still cannot be cancelled through
-  /// [ZfaClock.sleep] — its timer elapses on its own, which costs nothing under
-  /// a [ZfaVirtualClock] (the sleep returns at once) and is a bounded pending
-  /// timer under the wall clock.
+  /// The wait is a cancellable [ZfaClock.createTimer] — unlike
+  /// [ZfaClock.sleep], which cannot be withdrawn, the returned timer is
+  /// cancelled in `finally` so a backoff cut short leaves nothing pending. The
+  /// same cancel listener completes the wait early, so a cancelled context does
+  /// not sit out a long backoff before the next hop observes it
+  /// (zuraffa_core#638).
   static Future<void> _sleepUnlessCancelled(
     ZfaContext context,
     Duration delay,
   ) async {
+    if (delay <= Duration.zero) return;
     final abort = Completer<void>();
     final detach = context.cancellation.addCancelListener(abort.complete);
+    Timer? timer;
     try {
-      await Future.any<void>(<Future<void>>[
-        context.clock.sleep(delay),
-        abort.future,
-      ]);
+      timer = context.clock.createTimer(delay, abort.complete);
+      await abort.future;
     } finally {
+      timer?.cancel();
       detach();
     }
   }

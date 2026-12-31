@@ -666,3 +666,71 @@ class NestedOrderDescriptor
     ZorphyPatch<NestedOrder> next,
   ) => base.compose(next);
 }
+
+/// A descriptor that delegates every member to [delegate] and, when
+/// [throwOnFromWire] is set, makes [fromWire] throw instead of answering a
+/// typed rejection — the boundary contract a fuzz run has to survive without
+/// crashing (review finding 3, zfa_boundary_fuzz_runner.dart:194-201).
+final class ThrowingDescriptor<T extends ZorphyEntityBase<Object?>>
+    with SingleKeyDescriptorDoubles<T>
+    implements ZorphyEntityDescriptor<T> {
+  const ThrowingDescriptor(this.delegate, {this.throwOnFromWire = true});
+
+  final ZorphySingleKeyDescriptor<T> delegate;
+
+  /// When false, [fromWire] delegates unchanged and only the other members
+  /// route through the wrapper.
+  final bool throwOnFromWire;
+
+  @override
+  ZorphyBoundaryResult<T> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    if (throwOnFromWire) {
+      throw StateError('intentional fromWire throw on a corpus seed');
+    }
+    return delegate.fromWire(raw, mode: mode);
+  }
+
+  @override
+  String get typeName => delegate.typeName;
+
+  @override
+  int get schemaVersion => delegate.schemaVersion;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => delegate.migrateWire;
+
+  @override
+  Field<T, Object?> get principalKeyField => delegate.principalKeyField;
+
+  @override
+  List<Field<T, Object?>> get fields => delegate.fields;
+
+  @override
+  ZorphyPatch<T> diff(T previous, T next) => delegate.diff(previous, next);
+
+  @override
+  T applyPatch(T entity, ZorphyPatch<T> patch) =>
+      delegate.applyPatch(entity, patch);
+
+  @override
+  Map<String, Object?> toWire(T entity) => delegate.toWire(entity);
+
+  @override
+  Object principalKeyOf(T entity) => delegate.principalKeyOf(entity);
+
+  @override
+  Field<T, Object?>? fieldByPath(String jsonPointer) =>
+      delegate.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(ZorphyPatch<T> a, ZorphyPatch<T> b) =>
+      delegate.conflictingPaths(a, b);
+
+  @override
+  ZorphyPatch<T> composePatches(ZorphyPatch<T> base, ZorphyPatch<T> next) =>
+      delegate.composePatches(base, next);
+}
