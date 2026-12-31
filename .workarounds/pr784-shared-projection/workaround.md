@@ -47,6 +47,7 @@ markers: []
 
 - [x] Both isolated SQLite `tryAcquire refuses` cases pass.
 - [x] The full durable-storage slice passes.
-- [ ] Mutation scope/weights inventory passes for `durable_shared.dart` and the split facades.
-- [ ] Public/wire and coverage gates pass after manifest re-anchoring.
-- [ ] Issue #680 is closed after verification.
+- [x] Mutation scope/weights inventory passes for `durable_shared.dart` and the split facades.
+- [x] Public/wire gates pass after shared-core re-anchoring.
+- [ ] Full coverage floor, blocked by base-red issue #826 (dart2js web compile); the shared-core exception manifest validates against storage LCOV.
+- [x] Issue #680 is closed after storage verification.
