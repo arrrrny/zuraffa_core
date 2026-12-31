@@ -565,6 +565,7 @@ void main() {
         final context = ZfaContext.root();
         final first = await runner.runOrResume(task(), context);
         expect(first.isOk, isTrue);
+        expect(first.valueOrNull, isNotNull);
         expect(calls, 1);
         final resumed = await ZfaTaskRunner(
           storage: storage,
@@ -688,6 +689,7 @@ void main() {
         ownerId: _owner,
       ).runOrResume(task(), context);
       expect(second.isOk, isTrue);
+      expect(second.valueOrNull, isNotNull);
       expect(countA, 2, reason: 'phase a re-executes after compensation');
       expect(
         countB,
@@ -929,6 +931,7 @@ void main() {
           ZfaContext.root(),
         );
         expect(ok.isOk, isTrue);
+        expect(ok.valueOrNull, isNotNull);
         expect(sink.records, hasLength(1));
       },
     );
