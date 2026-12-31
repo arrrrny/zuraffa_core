@@ -346,30 +346,19 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
-    try {
-      final result = _store.batchResult(mutations);
-      // The store folds dispose/mid-commit/callback failures into an `Err`
-      // instead of throwing (issue #671); map a non-validation failure to the
-      // adapter's `StorageFailure` and pass a validation failure through.
-      if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
-        return Result<ZfaStoreMutation, AppFailure>.err(
-          AppFailure.storage(
-            message: 'batch failed: ${result.errorOrNull!.message}',
-            code: 'store.batch.failed',
-          ),
-        );
-      }
-      return result;
-    } on Object catch (error, stackTrace) {
+    final result = _store.batchResult(mutations);
+    // The store folds dispose/mid-commit/callback failures into an `Err`
+    // instead of throwing (issue #671); map a non-validation failure to the
+    // adapter's `StorageFailure` and pass a validation failure through.
+    if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
       return Result<ZfaStoreMutation, AppFailure>.err(
-        _storageFailure(
-          'batch failed',
-          error,
-          stackTrace,
+        AppFailure.storage(
+          message: 'batch failed: ${result.errorOrNull!.message}',
           code: 'store.batch.failed',
         ),
       );
     }
+    return result;
   }
 
   @override

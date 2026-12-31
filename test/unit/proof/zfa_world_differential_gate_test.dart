@@ -225,6 +225,26 @@ void main() {
       expect(report.verdict, ZfaDiffVerdict.drift);
     });
 
+    test(
+      'a binding that returns an Ok Result is parity and unwraps to the value',
+      () {
+        // ZfaDiffOutcome.of unwraps a kernel Result: an Ok yields its value
+        // (issue #669) so a binding that already answers a Result compares as a
+        // plain value instead of reading as a throwable payload.
+        final report = gate.run(<ZfaDifferentialBehavior>[
+          behavior(
+            name: 'ok-result',
+            world: () => Result.ok(<String, Object?>{'a': 1}),
+            real: () => Result.ok(<String, Object?>{'a': 1}),
+          ),
+        ]);
+        expect(report.rows.single.outcome, ZfaDiffClass.parity);
+        expect(report.rows.single.realPassed, isTrue);
+        expect(report.rows.single.payloadsEqual, isTrue);
+        expect(report.verdict, ZfaDiffVerdict.pass);
+      },
+    );
+
     test('an empty program is a vacuous pass, reported as such', () {
       final report = gate.run(const <ZfaDifferentialBehavior>[]);
       expect(report.rows, isEmpty);

@@ -440,6 +440,30 @@ void main() {
       expect(failures, 1);
     });
 
+    test(
+      'rethrows when checkpoint serialization fails after a successful compute',
+      () async {
+        final storage = InMemoryTaskStorage();
+        await seedOwnedTask(storage, 'task');
+        final memo = ZfaMemo(storage, ownerId: _owner);
+        // compute() succeeds, but serializing the checkpoint (toWire) throws
+        // once the value exists: the allocation tail records the error and
+        // rethrows it to the caller instead of caching a partial result.
+        await expectLater(
+          memo.getOrCompute<int>(
+            taskId: 'task',
+            taskName: 'thing',
+            taskVersion: 1,
+            memoKey: 'answer',
+            toWire: (v) => throw StateError('serialize boom'),
+            fromWire: (w) => w['v']! as int,
+            compute: () async => 42,
+          ),
+          throwsA(isA<StateError>()),
+        );
+      },
+    );
+
     test('memo keys are version isolated', () async {
       final storage = InMemoryTaskStorage();
       await seedOwnedTask(storage, 'task');

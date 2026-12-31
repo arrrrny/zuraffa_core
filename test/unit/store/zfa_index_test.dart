@@ -424,6 +424,15 @@ void main() {
       expect(query.plan.describe(), 'index price (range)');
     });
 
+    test('a lessThanOrEqual range plans an inclusive range index', () {
+      final query = store
+          .query<Product>(IndexedProductDescriptor([priceIndex()]))
+          .where(ProductFields.price.lessThanOrEqual(2));
+      expect(query.plan.kind, ZfaIndexPlanKind.range);
+      expect(query.plan.values, isEmpty);
+      expect(query.plan.describe(), 'index price (range)');
+    });
+
     test('a prefix index beats a range index', () {
       final query = store
           .query<Product>(
