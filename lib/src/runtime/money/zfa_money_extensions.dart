@@ -341,7 +341,7 @@ BigInt _divideWithRounding(
     case ZfaMoneyRounding.floor:
       return negative ? quotient - BigInt.one : quotient;
     case ZfaMoneyRounding.ceiling:
-      return negative ? quotient : quotient + BigInt.one;
+      return remainder > BigInt.zero ? quotient + BigInt.one : quotient;
     case ZfaMoneyRounding.halfAwayFromZero:
       return magnitude * BigInt.two >= denominator
           ? (negative ? quotient - BigInt.one : quotient + BigInt.one)
