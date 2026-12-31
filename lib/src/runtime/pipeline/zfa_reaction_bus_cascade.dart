@@ -43,7 +43,12 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
       );
     }
     final hops = <ZfaReactionHop>[];
-    final fired = <_Hop>[];
+    // The seen hops, indexed per reaction: O(1) lookup per hop instead of a
+    // linear rescan (issue #716). Identity-keyed on the reaction — one
+    // registration is one node — and value-keyed on the hop's cycle key, so
+    // `identical(reaction)` + `==` key semantics are preserved exactly.
+    final seen = Map<ZfaReaction<Object, Object>, Set<Object?>>.identity();
+    var firedCount = 0;
     final firedByReaction = <ZfaReaction<Object, Object>, int>{};
     var current = intent;
     var currentContext = context;
@@ -170,7 +175,7 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
       // can never pass the bound, so it is always exactly equal when checked)
       // and unkillable, while every mutant of the arithmetic form changes the
       // verdict a test observes.
-      if (fired.length + 1 > maxCascadeDepth) {
+      if (firedCount + 1 > maxCascadeDepth) {
         return _halt(
           hops,
           'Reaction chain exceeded maxCascadeDepth $maxCascadeDepth',
@@ -196,15 +201,20 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
         reaction: reaction,
         key: (key as Ok<Object?, AppFailure>).value,
       );
-      if (_isCycle(fired, hop)) {
+      if (_isCycle(seen, hop)) {
         return _halt(
           hops,
           'Reaction cycle halted at ${reaction.reactionId}',
           'reaction.cycle',
         );
       }
-      fired.add(hop);
+      seen.update(
+        hop.reaction,
+        (keys) => keys..add(hop.key),
+        ifAbsent: () => <Object?>{hop.key},
+      );
       firedByReaction.update(reaction, (count) => count + 1, ifAbsent: () => 1);
+      firedCount++;
       final next = _guard(() => reaction.resolve(current, output));
       if (next case Err<Object?, AppFailure>(:final failure)) {
         return _failure(hops, current, failure);
@@ -283,14 +293,15 @@ extension _ZfaReactionBusCascade on ZfaReactionBus {
   /// reaction declared a [ZfaReaction.retryKey], in which case that field
   /// decides what "the same attempt" means. The value-equality note on [run]
   /// spells out both consequences.
-  bool _isCycle(List<_Hop> fired, _Hop hop) {
-    for (final previous in fired) {
-      if (!identical(previous.reaction, hop.reaction)) continue;
-      if (previous.key != hop.key) continue;
-      return true;
-    }
-    return false;
-  }
+  ///
+  /// [seen] is the per-cascade index from [run]: identity-keyed on the reaction
+  /// to the set of its keys. The check is one map lookup plus a set membership,
+  /// O(1) amortized per hop, instead of the linear rescan over every prior hop
+  /// that made the cascade O(H^2).
+  bool _isCycle(
+    Map<ZfaReaction<Object, Object>, Set<Object?>> seen,
+    _Hop hop,
+  ) => seen[hop.reaction]?.contains(hop.key) ?? false;
 
   /// The report of a chain that ended with [failure] while resolving [intent].
   Result<ZfaReactionRun, AppFailure> _failure(

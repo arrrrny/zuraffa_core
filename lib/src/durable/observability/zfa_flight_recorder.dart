@@ -103,8 +103,9 @@ final class ZfaFlightRecorder {
       );
     }
     for (final record in archive?.read() ?? const <ZfaFlightRecord>[]) {
-      _records.addLast(record);
-      _byteSize += _sizeOf(record);
+      final size = _sizeOf(record);
+      _records.add((record, size));
+      _byteSize += size;
       if (record.sequence >= _sequence) {
         _sequence = record.sequence + 1;
       }
@@ -135,7 +136,8 @@ final class ZfaFlightRecorder {
   /// [export] and [clear] always flush; in between, the mirror is at most this
   /// many records behind, which a restore tolerates.
   static const int _archiveFlushThreshold = 16;
-  final Queue<ZfaFlightRecord> _records = Queue<ZfaFlightRecord>();
+  final Queue<(ZfaFlightRecord, int)> _records =
+      Queue<(ZfaFlightRecord, int)>();
   final Map<String, String> _storeRevisions = <String, String>{};
   int _byteSize = 0;
   int _sequence = 0;
@@ -168,7 +170,7 @@ final class ZfaFlightRecorder {
 
   /// The ring's records, oldest first.
   List<ZfaFlightRecord> get records =>
-      List<ZfaFlightRecord>.unmodifiable(_records);
+      List<ZfaFlightRecord>.unmodifiable(_records.map((entry) => entry.$1));
 
   /// Captures a redacted intent envelope.
   ///
@@ -320,7 +322,9 @@ final class ZfaFlightRecorder {
       storeRevisions: Map<String, String>.unmodifiable(_storeRevisions),
       failure: _redactedFailure(failure),
       droppedRecords: _dropped,
-      records: List<ZfaFlightRecord>.unmodifiable(_records),
+      records: List<ZfaFlightRecord>.unmodifiable(
+        _records.map((entry) => entry.$1),
+      ),
     );
   }
 
@@ -347,7 +351,7 @@ final class ZfaFlightRecorder {
   DateTime get _clockEpoch {
     final clock = this.clock;
     if (clock is ZfaVirtualClock) return clock.epoch;
-    return _records.isEmpty ? clock.now : _records.first.timestamp;
+    return _records.isEmpty ? clock.now : _records.first.$1.timestamp;
   }
 
   /// [failure] with [redaction] applied to its wire form, or `null` when
@@ -403,8 +407,9 @@ final class ZfaFlightRecorder {
       data: data,
     );
     _sequence++;
-    _records.addLast(record);
-    _byteSize += _sizeOf(record);
+    final size = _sizeOf(record);
+    _records.add((record, size));
+    _byteSize += size;
     _trim();
     _markArchiveDirty();
     return record;
@@ -413,8 +418,8 @@ final class ZfaFlightRecorder {
   void _trim() {
     while (_records.length > maxEntries ||
         (_byteSize > maxBytes && _records.length > 1)) {
-      final removed = _records.removeFirst();
-      _byteSize -= _sizeOf(removed);
+      final (removed, removedSize) = _records.removeFirst();
+      _byteSize -= removedSize;
       _dropped++;
     }
   }
@@ -430,7 +435,7 @@ final class ZfaFlightRecorder {
     // Reset the window only once the mirror accepted the write: a throwing
     // archive leaves the pending appends counted, so the next append retries
     // the flush instead of waiting another full window.
-    archive?.write(List<ZfaFlightRecord>.of(_records));
+    archive?.write(List<ZfaFlightRecord>.of(_records.map((entry) => entry.$1)));
     _pendingArchiveWrites = 0;
   }
 
