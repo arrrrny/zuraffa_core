@@ -124,9 +124,19 @@ void main() {
         }),
       );
 
+      // #684 platform split: the umbrella wires the runtime domain through the
+      // platform-conditional entrypoint — 'io.dart' on VM (which carries runtime)
+      // swapping to the platform-free 'runtime.dart' on web — plus 'durable.dart'
+      // directly. Assert both domains are exposed through that structure.
+      final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart'));
+      expect(umbrellaUris, contains('durable.dart'));
       expect(
-        _directiveUris(File('lib/zuraffa_core.dart')),
-        containsAll(<String>['runtime.dart', 'durable.dart']),
+        umbrellaUris.contains('runtime.dart') ||
+            umbrellaUris.contains('io.dart'),
+        isTrue,
+        reason:
+            'the umbrella must expose the runtime domain via the #684 '
+            'platform-conditional entrypoint (runtime.dart on web, io.dart on VM)',
       );
     });
 
