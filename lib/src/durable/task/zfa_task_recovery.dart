@@ -86,6 +86,7 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
         (record) =>
             () => resumeOne(record, context),
       ),
+      cancellationToken: context.cancellation,
     );
     return pooled.valueOrNull ?? const <ZfaTaskResumeOutcome>[];
   }

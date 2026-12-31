@@ -2178,7 +2178,7 @@ abstract interface class ZfaTaskRecoveryOutcomeCopyWith {
     String? taskId,
     String? taskName,
     int? durationMillis,
-    Map<String, Object?>? failureWire,
+    Object? failureWire = _sentinel,
   });
 }
 

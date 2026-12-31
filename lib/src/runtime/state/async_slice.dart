@@ -123,7 +123,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
       if (decoded is BoundaryErr<T>) {
         return BoundaryErr<AsyncSlice<T>>(
           targetType: 'AsyncSlice',
-          violations: decoded.violations,
+          violations: _rooted(decoded.violations, '/data'),
         );
       }
       final rawIsRefreshing = raw['isRefreshing'];
@@ -168,7 +168,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
       if (failure is BoundaryErr<AppFailure>) {
         return BoundaryErr<AsyncSlice<T>>(
           targetType: 'AsyncSlice',
-          violations: failure.violations,
+          violations: _rooted(failure.violations, '/failure'),
         );
       }
       T? stale;
@@ -178,7 +178,7 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
         if (decodedStale is BoundaryErr<T>) {
           return BoundaryErr<AsyncSlice<T>>(
             targetType: 'AsyncSlice',
-            violations: decodedStale.violations,
+            violations: _rooted(decodedStale.violations, '/staleData'),
           );
         }
         stale = (decodedStale as BoundaryOk<T>).value;
@@ -202,3 +202,24 @@ ZorphyBoundaryResult<AsyncSlice<T>> asyncSliceFromWire<T>(
       );
   }
 }
+
+/// Re-roots [violations] under [parent] in the JSON-pointer namespace. A
+/// nested boundary error carries paths relative to the nested value, so they
+/// must be prefixed with the field that holds it (`/data`, `/failure`,
+/// `/staleData`) to point at the offender inside the enclosing `AsyncSlice`
+/// wire (zuraffa_core#693). The root itself (a top-level violation with an
+/// empty path) stays unprefixed.
+List<FieldViolation> _rooted(List<FieldViolation> violations, String parent) =>
+    [
+      for (final violation in violations)
+        FieldViolation(
+          path: violation.path.isEmpty
+              ? parent
+              : violation.path.startsWith('/')
+              ? '$parent${violation.path}'
+              : '$parent/${violation.path}',
+          expected: violation.expected,
+          actual: violation.actual,
+          code: violation.code,
+        ),
+    ];
