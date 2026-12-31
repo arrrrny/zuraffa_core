@@ -191,8 +191,6 @@ class ZfaReactionBus {
   /// buffered are discarded (each caller completes with
   /// `reaction.bufferCleared`) and the bus answers [ZfaDrainOutcome.timedOut];
   /// a handler already executing is never torn down mid-hop.
-  /// Stops accepting reactions and drains the buffer within [timeout]
-  /// (issue #345).
   ///
   /// Concurrent calls share one drain: the first call owns the drain future and
   /// an overlapping call joins it instead of starting a second drain or
