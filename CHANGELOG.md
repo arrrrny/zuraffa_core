@@ -1,3 +1,8 @@
+## 8.0.0-dev.73
+
+### Change
+- 103 merges since dev.72: WAL compaction retains pending records (#626), web-safe umbrella barrel decouples dart:io/sqlite3 (#684), regenerated DI and durable facades (#612/#2282/#2351), store/sync/cache/pipeline/runtime hardening sweep (#624-#723), example lockfile committed for --enforce-lockfile (#805), publish-flow hardening (#788)
+
 ## 8.0.0-dev.72
 
 ### Change
