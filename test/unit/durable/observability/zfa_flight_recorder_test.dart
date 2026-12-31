@@ -239,7 +239,9 @@ void main() {
 
     test('redacts intent wire fields by policy and explicit declaration', () {
       final declared = const ZfaPiiRedactionPolicy().withRedactedFields(
-        '_ChargeIntent',
+        // Keyed by the stable archetype discriminator — not the runtime type
+        // ('_ChargeIntent'), which --obfuscate renames.
+        'ChargeIntent',
         <String>{'amount'},
       );
       final recorder = _recorder(redaction: declared);
@@ -258,29 +260,32 @@ void main() {
       expect(explicit.data['amount'], zfaRedactedMarker);
     });
 
-    test('recordIntent defaults to the stable discriminator, not the runtime type', () {
-      // The default record name must be the intent's stable archetype
-      // discriminator, never `runtimeType.toString()` (renamed by --obfuscate
-      // and embedding generic arguments). The redaction policy is keyed by
-      // that stable name, so a runtimeType default would miss it in a release
-      // build and export the fields raw.
-      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
-        'ChargeIntent',
-        <String>{'amount'},
-      );
-      final recorder = _recorder(redaction: redaction);
+    test(
+      'recordIntent defaults to the stable discriminator, not the runtime type',
+      () {
+        // The default record name must be the intent's stable archetype
+        // discriminator, never `runtimeType.toString()` (renamed by --obfuscate
+        // and embedding generic arguments). The redaction policy is keyed by
+        // that stable name, so a runtimeType default would miss it in a release
+        // build and export the fields raw.
+        final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+          'ChargeIntent',
+          <String>{'amount'},
+        );
+        final recorder = _recorder(redaction: redaction);
 
-      final record = recorder.recordIntent(
-        const _ChargeIntent(amount: 42, cardToken: 'tok_live'),
-        traceId: 'trace-1',
-      );
+        final record = recorder.recordIntent(
+          const _ChargeIntent(amount: 42, cardToken: 'tok_live'),
+          traceId: 'trace-1',
+        );
 
-      // Stable discriminator — not the runtime type ('_ChargeIntent').
-      expect(record.name, 'ChargeIntent');
-      expect(record.name, isNot('_ChargeIntent'));
-      expect(record.data['amount'], zfaRedactedMarker);
-      expect(record.data['cardToken'], zfaRedactedMarker);
-    });
+        // Stable discriminator — not the runtime type ('_ChargeIntent').
+        expect(record.name, 'ChargeIntent');
+        expect(record.name, isNot('_ChargeIntent'));
+        expect(record.data['amount'], zfaRedactedMarker);
+        expect(record.data['cardToken'], zfaRedactedMarker);
+      },
+    );
 
     test('redacts the failure it exports into the bundle', () {
       final recorder = _recorder();
