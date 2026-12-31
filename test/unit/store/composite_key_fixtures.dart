@@ -628,3 +628,105 @@ final class RecordKeyedDescriptor
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnsupportedError('RecordKeyedDescriptor only decodes a key');
 }
+
+typedef TripleKeyedKey = ({String sellerId, String sku, String zone});
+
+/// A composite-key entity whose key type is [TripleKeyedKey] — the 3-field
+/// sibling of [RecordKeyed], added so the positional-record key path (issue
+/// 656) can be exercised at arity 3.
+final class TripleKeyed
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<TripleKeyedKey> {
+  const TripleKeyed({
+    required this.sellerId,
+    required this.sku,
+    required this.zone,
+  });
+
+  final String sellerId;
+  final String sku;
+  final String zone;
+
+  TripleKeyed copyWith({String? sellerId, String? sku, String? zone}) =>
+      TripleKeyed(
+        sellerId: sellerId ?? this.sellerId,
+        sku: sku ?? this.sku,
+        zone: zone ?? this.zone,
+      );
+}
+
+/// A 3-field composite descriptor shaped like the generated one: its
+/// `decodeKey` answers the key RECORD. It exists so the positional-record path
+/// is covered at arity 3, mapping each component to its declaration-order field
+/// name (issue 656).
+final class TripleKeyedDescriptor
+    implements ZorphyEntityDescriptor<TripleKeyed> {
+  const TripleKeyedDescriptor();
+
+  static const TripleKeyedDescriptor instance = TripleKeyedDescriptor();
+
+  static final Field<TripleKeyed, Object?> _sellerId =
+      Field<TripleKeyed, Object?>(
+        'sellerId',
+        (entity) => entity.sellerId,
+        (entity, value) => entity.copyWith(sellerId: value as String),
+      );
+
+  static final Field<TripleKeyed, Object?> _sku = Field<TripleKeyed, Object?>(
+    'sku',
+    (entity) => entity.sku,
+    (entity, value) => entity.copyWith(sku: value as String),
+  );
+
+  static final Field<TripleKeyed, Object?> _zone = Field<TripleKeyed, Object?>(
+    'zone',
+    (entity) => entity.zone,
+    (entity, value) => entity.copyWith(zone: value as String),
+  );
+
+  @override
+  String get typeName => 'TripleKeyed';
+
+  @override
+  List<Field<TripleKeyed, Object?>> get principalKeyFields =>
+      <Field<TripleKeyed, Object?>>[_sellerId, _sku, _zone];
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final sellerId = key['sellerId'];
+    final sku = key['sku'];
+    final zone = key['zone'];
+    if (sellerId is! String || sku is! String || zone is! String) {
+      return BoundaryErr<Object?>(
+        targetType: typeName,
+        violations: <FieldViolation>[
+          if (sellerId is! String)
+            FieldViolation(
+              path: '/sellerId',
+              expected: 'String',
+              actual: sellerId == null
+                  ? 'null'
+                  : sellerId.runtimeType.toString(),
+            ),
+          if (sku is! String)
+            FieldViolation(
+              path: '/sku',
+              expected: 'String',
+              actual: sku == null ? 'null' : sku.runtimeType.toString(),
+            ),
+          if (zone is! String)
+            FieldViolation(
+              path: '/zone',
+              expected: 'String',
+              actual: zone == null ? 'null' : zone.runtimeType.toString(),
+            ),
+        ],
+      );
+    }
+    return BoundaryOk<Object?>((sellerId: sellerId, sku: sku, zone: zone));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('TripleKeyedDescriptor only decodes a key');
+}
