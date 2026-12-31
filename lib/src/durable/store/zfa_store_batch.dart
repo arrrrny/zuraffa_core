@@ -114,6 +114,11 @@ final class ZfaStoreBatch {
     if (_settled) {
       throw StateError('ZfaStoreBatch has been settled');
     }
+    // A batch staged before a dispose must not mutate or notify the disposed
+    // store. The store guards the commit here — after the settled check, so a
+    // re-read of an already-committed batch still answers its cached result —
+    // making an uncommitted batch refuse against a disposed store.
+    _store._ensureOpen();
     _settled = true;
     final result = _commitOperations();
     _committed = result;
@@ -223,6 +228,23 @@ final class ZfaStoreBatch {
       ),
     );
     _store._revisions.dispatchChangeListeners();
+    // One mutation report for the whole batch, after its single bump drained:
+    // a batch is one committed change, so a feed listener never sees it
+    // mid-batch. An empty batch returned above without touching the store and
+    // without emitting.
+    _store._revisions.telemetry?.record(
+      zfaMetricRecord(
+        name: 'zfa.store.mutation',
+        timestamp: _store._revisions.telemetryClock.now,
+        traceId: 'zfa.store',
+        value: entries.length.toDouble(),
+        attributes: <String, Object?>{
+          'batch': true,
+          'touchedTypes': typeNames.length,
+          'touchedKeys': _keys.length,
+        },
+      ),
+    );
     return Result<ZfaStoreMutation, AppFailure>.ok(
       ZfaStoreMutation(
         revision: next,
@@ -316,6 +338,22 @@ final class ZfaStoreBatch {
             break;
           }
           final next = descriptor.applyPatch(current, operation.patch!);
+          // Principal-key immutability for batch patches: the patched entity
+          // must stay keyed under the operation's key, matching the single
+          // patch and compareAndSet (store.patch.key). Without this a batch
+          // commits the same drift the single path now refuses.
+          if (_storedKeyFor(descriptor, descriptor.zfaPrincipalKeyOf(next)) !=
+              _storedKeyFor(descriptor, operation.key)) {
+            violations.add(
+              FieldViolation(
+                path:
+                    '/operations/$index/${descriptor.zfaPrincipalKeyField.name}',
+                expected: 'an entity under ${operation.key}',
+                actual: 'an entity keyed ${descriptor.zfaPrincipalKeyOf(next)}',
+                code: 'store.patch.key',
+              ),
+            );
+          }
           _collectKeyViolations(index, descriptor, next, violations);
           overlay[identity] = next;
         case ZfaStoreMutationKind.delete:
