@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/package_root.dart';
+
 /// Meta-gate for `scripts/mutation_gate.sh` (ZFC-017).
 ///
 /// The entire "100% mutant free" claim rests on this one script refusing to pass.
@@ -18,7 +20,9 @@ import 'package:test/test.dart';
 /// `0 / 0` row in the HTML report), and binds the report pair to the exact commit
 /// under review through `mutation-out/mutation-run.head`.
 void main() {
-  final gateScript = File('scripts/mutation_gate.sh').absolute.path;
+  final gateScript = File('${packageRoot()}/scripts/mutation_gate.sh')
+      .absolute
+      .path;
 
   late Directory repo;
 
@@ -415,7 +419,7 @@ void main() {
         '--allow-zero-mutants',
         '--zero-mutant-evidence',
         'shard-reports/mutation-shard-0/mutation-test-report.html',
-      ], workingDirectory: Directory.current.path);
+      ], workingDirectory: packageRoot());
       return (result.exitCode, '${result.stdout}\n${result.stderr}'.trim());
     }
 

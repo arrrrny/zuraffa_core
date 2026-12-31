@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/package_root.dart';
+
 /// Every scheduled workflow in this repository must carry a five-field cron.
 ///
 /// GitHub takes `minute hour day month weekday`. A sixth field is rejected, and
@@ -13,14 +15,11 @@ import 'package:test/test.dart';
 /// starved.
 void main() {
   test('every cron in .github/workflows declares five fields', () {
-    var directory = Directory.current;
-    while (!Directory('${directory.path}/.github/workflows').existsSync()) {
-      if (directory.parent.path == directory.path) {
-        fail('no .github/workflows above ${Directory.current.path}');
-      }
-      directory = directory.parent;
+    final workflowsDir = '${packageRoot()}/.github/workflows';
+    if (!Directory(workflowsDir).existsSync()) {
+      fail('no .github/workflows above ${packageRoot()}');
     }
-    final workflows = Directory('${directory.path}/.github/workflows');
+    final workflows = Directory(workflowsDir);
 
     final offenders = <String>[];
     for (final entity in workflows.listSync()) {
