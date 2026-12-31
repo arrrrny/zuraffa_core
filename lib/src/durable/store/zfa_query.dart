@@ -4,7 +4,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'zfa_index.dart';
 import 'zfa_principal_key.dart';
-import 'zfa_store.dart';
+import 'zfa_store_access.dart';
+import 'zfa_watch.dart';
 
 /// A typed, chainable query over a [ZfaStore] (ZFC-008, ZFC-A2 #236).
 ///
@@ -47,7 +48,7 @@ final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
   /// [_filter], ordered by [sorts] (applied in order) and windowed by
   /// [_limit] / [_offset] / [_after].
   ZfaQuery(
-    ZfaStore store,
+    ZfaStoreAccess store,
     ZorphyEntityDescriptor<T> descriptor, {
     this._filter,
     List<ZorphySort<T>> sorts = const [],
@@ -66,7 +67,7 @@ final class ZfaQuery<T extends ZorphyEntityBase<Object?>> {
     }
   }
 
-  final ZfaStore _store;
+  final ZfaStoreAccess _store;
   final ZorphyEntityDescriptor<T> _descriptor;
   final ZorphyFilter<T>? _filter;
   final List<ZorphySort<T>> _sorts;

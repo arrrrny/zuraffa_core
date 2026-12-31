@@ -2867,6 +2867,7 @@ void _proof() {
       world: () => throw StateError('world red'),
       real: () => 2,
       expectWorldRed: true,
+      expectWorldError: (e) => e is StateError,
     ),
   ]);
   _check(report.verdict == ZfaDiffVerdict.pass, 'differential pass');

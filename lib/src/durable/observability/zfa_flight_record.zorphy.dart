@@ -333,7 +333,7 @@ abstract interface class ZfaFlightRecordCopyWith {
     ZfaFlightRecordKind? kind,
     DateTime? timestamp,
     String? traceId,
-    String? spanId,
+    Object? spanId = _sentinel,
     String? name,
     Map<String, Object?>? data,
   });
