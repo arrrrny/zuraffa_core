@@ -760,9 +760,11 @@ void main() {
             () => batch.delete<Product>(ProductDescriptor.instance, 'p1'),
             throwsStateError,
           );
+          // The batch itself refuses to commit on the disposed store.
+          batch.commit();
         }),
-        returnsNormally,
-        reason: 'the refused writes left nothing to notify',
+        throwsStateError,
+        reason: 'the refused writes left nothing and the commit is refused',
       );
       expect(store.read<Product>(ProductDescriptor.instance, 'p1'), isNull);
     });

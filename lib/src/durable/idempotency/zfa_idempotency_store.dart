@@ -242,6 +242,20 @@ final class ZfaIdempotencyStore {
 
     final nowMillis = context.clock.nowMillis;
     final effectiveLease = leaseDuration ?? defaultLeaseDuration;
+    if (effectiveLease <= Duration.zero) {
+      // A zero or negative lease would mint an already-expired inFlight fence
+      // that a safe-policy takeover could claim immediately, so the request is
+      // refused before the lease is written or the action runs. Typed failure
+      // on the Result boundary (AGENTS.md rule 4).
+      return Result<T, AppFailure>.err(
+        AppFailure.policyDenied(
+          code: 'idempotency.invalid_lease',
+          message:
+              'leaseDuration must be greater than Duration.zero; got '
+              '$effectiveLease.',
+        ),
+      );
+    }
     final candidate = ZfaIdempotencyRecord.fromTrusted(
       requestId: requestId,
       ownerId: ownerId,
@@ -356,15 +370,22 @@ final class ZfaIdempotencyStore {
       );
       return Result<T, AppFailure>.err(failure);
     } on Object catch (error) {
+      final failure = StorageFailure.fromTrusted(
+        message: 'Idempotent operation "$requestId" threw while $stage: $error',
+        isRetryable: false,
+        code: 'idempotency_${stage}_failed',
+      );
+      if (stage == 'release') {
+        // The release boundary itself threw: `_abandonAcquired` would release
+        // the lease a second time for a lease whose release already failed.
+        // The lease expires on its own, so answer the failure directly and let
+        // the record expire rather than re-issuing a release that may throw.
+        return Result<T, AppFailure>.err(failure);
+      }
       return _abandonAcquired<T>(
         requestId: requestId,
         replayPolicy: replayPolicy,
-        failure: StorageFailure.fromTrusted(
-          message:
-              'Idempotent operation "$requestId" threw while $stage: $error',
-          isRetryable: false,
-          code: 'idempotency_${stage}_failed',
-        ),
+        failure: failure,
       );
     }
   }
@@ -397,6 +418,7 @@ final class ZfaIdempotencyStore {
     Duration? leaseDuration,
   }) {
     final effectiveLease = leaseDuration ?? defaultLeaseDuration;
+    _validateLease(effectiveLease);
     final newExpiry = context.clock.nowMillis + effectiveLease.inMilliseconds;
     return storage.renew(
       requestId: requestId,
@@ -405,10 +427,65 @@ final class ZfaIdempotencyStore {
     );
   }
 
+  /// Rejects a non-positive [effectiveLease] with an [ArgumentError] naming the
+  /// offending duration: a zero or negative lease cannot mint a forward expiry
+  /// or a valid fence, so it is a caller error, not a storage outcome.
+  void _validateLease(Duration effectiveLease) {
+    if (effectiveLease <= Duration.zero) {
+      throw ArgumentError.value(
+        effectiveLease,
+        'leaseDuration',
+        'must be greater than Duration.zero',
+      );
+    }
+  }
+
   /// Evicts committed records completed strictly before `nowMillis - ttl`.
   Future<int> compactOlderThan(Duration ttl, {required ZfaContext context}) {
     final cutoffMillis = context.clock.nowMillis - ttl.inMilliseconds;
     return storage.compactExpired(beforeMillis: cutoffMillis);
+  }
+
+  /// Explicitly clears an interrupted [ZfaReplayPolicy.unsafe] `inFlight`
+  /// fence after an operator has verified the external side effect out of
+  /// band. Refuses committed or `safe` records.
+  ///
+  /// The record is released under its own `ownerId` (recovered via
+  /// [ZfaIdempotencyStorage.load]), so an operator holding a different
+  /// credential can resolve a crash-fenced record whose original owner is
+  /// gone. Reuses the existing storage contract — [ZfaIdempotencyStorage] is
+  /// not extended, so generated backends are untouched.
+  Future<Result<bool, AppFailure>> clearFencedUnsafe(String requestId) async {
+    final ZfaIdempotencyRecord? existing;
+    try {
+      existing = await storage.load(requestId);
+    } on Object catch (error, stackTrace) {
+      // A backend failure on the load boundary is a failure of the operation,
+      // normalized onto the Result channel like every other Result-returning
+      // path here — never a raw throw escaped to the caller.
+      return Result<bool, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+    if (existing == null) return const Result<bool, AppFailure>.ok(false);
+    if (existing.status != ZfaIdempotencyStatus.inFlight ||
+        existing.replayPolicy != ZfaReplayPolicy.unsafe) {
+      return Result<bool, AppFailure>.err(
+        AppFailure.policyDenied(
+          code: 'idempotency.not_fenced_unsafe',
+          message:
+              'Request "$requestId" is not a crash-fenced unsafe record '
+              '(status=${existing.status.name}, '
+              'policy=${existing.replayPolicy.name}).',
+        ),
+      );
+    }
+    try {
+      await storage.release(requestId, ownerId: existing.ownerId);
+    } on Object catch (error, stackTrace) {
+      // A backend failure on the release boundary is normalized onto the
+      // Result channel; the fence is left intact for a retry.
+      return Result<bool, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+    return const Result<bool, AppFailure>.ok(true);
   }
 
   Result<T, AppFailure> _replayCommitted<T>(
