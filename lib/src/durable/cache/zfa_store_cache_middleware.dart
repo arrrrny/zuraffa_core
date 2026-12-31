@@ -178,13 +178,27 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
           _remember(key, result, now());
           return result;
         }
+        // An aborted context must not be served a stale value as success and
+        // must not start a refresh on a dead token (issue #688).
+        final abort = context.abortFailure;
+        if (abort != null) return Result<O, AppFailure>.err(abort);
+        // A stale hit is a use: move the entry to the young end so eviction is
+        // LRU, not FIFO by store time. The stored instant is kept, so maxAge
+        // is not refreshed by a read.
+        _cache
+          ..remove(key)
+          ..[key] = cached;
         // Serve the cached value at once, then revalidate in the background.
         // One refresh per key is in flight at a time, so N concurrent stale
-        // reads fan out one refresh, not N. A failure is routed to
-        // [onRefreshError] instead of escaping as an unhandled error, and an
-        // Err is not cached, so the stale entry survives.
+        // reads fan out one refresh, not N. The refresh runs on a context
+        // decoupled from this request's cancellation token, so a caller that
+        // dies mid-refresh cannot kill a shared revalidation; a failure is
+        // routed to [onRefreshError] instead of escaping as an unhandled
+        // error, and an Err is not cached, so the stale entry survives.
         if (_refreshing.add(key)) {
-          unawaited(_refresh(key, input, context, next, now));
+          unawaited(
+            _refresh(key, input, context.withoutCancellation(), next, now),
+          );
         }
         return Ok<O, AppFailure>(cached.value);
     }
@@ -194,6 +208,11 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   ///
   /// The whole call sits inside the `try`, so a synchronous throw from [next]
   /// is reported like an asynchronous one instead of escaping the stale serve.
+  ///
+  /// The slot is released only when this refresh still owns the current
+  /// generation: a refresh started before a [clear] must not release the slot
+  /// of the newer refresh for the same key, or the next stale read would fan
+  /// out a third refresh instead of coalescing (issue #688).
   Future<void> _refresh(
     String key,
     I input,
@@ -208,7 +227,7 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
     } on Object catch (error, stack) {
       onRefreshError?.call(error, stack);
     } finally {
-      _refreshing.remove(key);
+      if (generation == _generation.value) _refreshing.remove(key);
     }
   }
 
@@ -252,9 +271,13 @@ final class ZfaStoreCacheMiddleware<I, O> implements ZfaMiddleware<I, O> {
   }
 
   /// Whether [storedAt] is no older than [window] at [now].
+  ///
+  /// A backward clock ([now] before [storedAt], a negative age) is not within
+  /// the window: the old `age <= window` treated a negative age as fresh and
+  /// kept serving the entry forever (issue #688).
   bool _within(DateTime storedAt, Duration window, DateTime now) {
     final age = now.difference(storedAt);
-    return age <= window;
+    return !age.isNegative && age <= window;
   }
 }
 
