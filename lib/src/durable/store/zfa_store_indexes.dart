@@ -81,12 +81,10 @@ final class _StoreIndexes {
   }) {
     final bucketKey = _bucketKeyFor(descriptor);
     final declaredIndexes = descriptor.indexes;
-    // The readable subset, in declaration order: an index whose component
-    // getters cannot be read at [T] (issue #566 widened seam) is not
-    // maintained, and a query on it falls back to a scan. The subset — not
-    // the whole declared set — is what stays warm, so one unreadable index no
-    // longer collapses the bucket to `[]` and throws in [indexHandle] for a
-    // readable sibling (issue #687).
+    // The readable subset at the call's type: indexes whose component getters
+    // can be read at T (issue #566 widened descriptors). A widened descriptor
+    // may read only some of its declared indexes, so the bucket maintains that
+    // subset rather than collapsing to all-or-nothing (zuraffa_core#687).
     final readable = <ZfaStoreIndex<T>>[
       for (final index in declaredIndexes)
         if (zfaStoreIndexReadable<T>(index)) index,
@@ -95,58 +93,69 @@ final class _StoreIndexes {
     if (existing != null && _sameIndexes(existing, readable)) {
       return existing;
     }
-    if (readable.isEmpty && existing != null) {
-      // Every index unreadable at [T] (the widened seam): the read-only
-      // resolver keeps the maintained concrete handles so the next concrete
-      // access does not pay a full rebuild (issue #634); the mutating path
-      // invalidates them so no stale tuple survives a widened write.
-      if (invalidateIfUnreadable) {
-        _maintained.remove(bucketKey);
-        return const <_MaintainedIndex>[];
-      }
-      return existing;
+    final allReadable = readable.length == declaredIndexes.length;
+    if (!invalidateIfUnreadable && existing != null && !allReadable) {
+      // A genuinely widened read (issue #566/#634): some declared indexes are
+      // unreadable at T. Never evict the maintained concrete handles — answer
+      // with a populated readable subset built in memory (empty scan fallback
+      // when none is readable), leaving the stored concrete list intact for
+      // the next concrete access.
+      return _buildPopulated(bucketKey, readable);
     }
-    if (!declaredIndexes.every(zfaStoreIndexReadable) &&
-        invalidateIfUnreadable) {
-      // A widened mutating write: drop the stale handles and rebuild the
-      // readable subset from the rows below.
-      _maintained.remove(bucketKey);
-    }
-    final declared = <_MaintainedIndex>[
-      for (final index in readable) _MaintainedIndex.of<T>(index),
+    // Mutating, or a read-only mismatch on a fully-readable declaration whose
+    // stored handles are stale for it (reconciled by field pointers, #687):
+    // rebuild the readable subset, repopulate from the stored rows, and
+    // maintain it. Indexes unreadable at this type are dropped from the list
+    // and rebuilt by the next concrete-typed access from [data] (#566/#634).
+    final built = _buildPopulated(bucketKey, readable);
+    _maintained[bucketKey] = built;
+    return built;
+  }
+
+  /// Builds [indexes] as handles and repopulates them from the rows already in
+  /// [bucketKey], so a fresh (or rebuilt) list is never returned empty while
+  /// the bucket holds rows.
+  List<_MaintainedIndex> _buildPopulated<T extends ZorphyEntityBase<Object?>>(
+    (String, String) bucketKey,
+    List<ZfaStoreIndex<T>> indexes,
+  ) {
+    final built = <_MaintainedIndex>[
+      for (final index in indexes) _MaintainedIndex.of<T>(index),
     ];
-    if (declared.isEmpty) {
-      _maintained.remove(bucketKey);
-      return const <_MaintainedIndex>[];
-    }
+    if (built.isEmpty) return built;
     final rows = data[bucketKey];
     if (rows != null) {
       for (final row in rows.entries) {
-        for (final handle in declared) {
+        for (final handle in built) {
           handle.record(row.value as ZorphyEntityBase<Object?>, row.key);
         }
       }
     }
-    _maintained[bucketKey] = declared;
-    return declared;
+    return built;
   }
 
-  /// Whether [existing] maintains exactly the readable indexes [declared]
-  /// declares, compared by their ordered component pointers — not their names,
-  /// which a re-declaration can keep while the fields move (issue #687).
+  /// Whether [existing] maintains exactly the indexes [declared] declares, in
+  /// order, compared by each index's ordered field pointers — not by name,
+  /// which two distinct indexes can share (issue #687).
   bool _sameIndexes<T extends ZorphyEntityBase<Object?>>(
     List<_MaintainedIndex> existing,
     List<ZfaStoreIndex<T>> declared,
   ) {
     if (existing.length != declared.length) return false;
     for (var i = 0; i < existing.length; i++) {
-      final expected = <String>[
+      final wanted = <String>[
         for (final field in declared[i].fields) field.pointer,
       ];
-      if (expected.length != existing[i].pointers.length) return false;
-      for (var j = 0; j < expected.length; j++) {
-        if (expected[j] != existing[i].pointers[j]) return false;
+      final got = existing[i].fieldPointers;
+      if (got.length != wanted.length) return false;
+      var same = true;
+      for (var j = 0; j < wanted.length; j++) {
+        if (got[j] != wanted[j]) {
+          same = false;
+          break;
+        }
       }
+      if (!same) return false;
     }
     return true;
   }
@@ -469,8 +478,8 @@ final class _IndexUpdate {
 final class _MaintainedIndex {
   _MaintainedIndex._(
     this.name,
-    this.pointers,
     this.paths,
+    this.fieldPointers,
     this._tupleOf,
     this._valuesOf,
   );
@@ -479,11 +488,16 @@ final class _MaintainedIndex {
     ZfaStoreIndex<T> index,
   ) => _MaintainedIndex._(
     index.name,
-    <String>[for (final field in index.fields) field.pointer],
     index.paths,
+    <String>[for (final field in index.fields) field.pointer],
     (entity) => _indexTuple(index, entity),
     (entity) => _indexValues(index, entity),
   );
+
+  /// The declaration's field pointers in tuple order — the identity a
+  /// maintained handle is reconciled by (issue #687: the name alone is not
+  /// enough; two indexes can share a name and read different fields).
+  final List<String> fieldPointers;
 
   /// The tuple of [entity] under [index], computed from [index]'s own fields.
   ///
@@ -503,11 +517,6 @@ final class _MaintainedIndex {
   ) => zfaIndexTupleKey(_indexValues(index, entity));
 
   final String name;
-
-  /// The ordered component pointers of the declaration — the identity
-  /// [indexesFor] compares (issue #687: not the name, which a re-declaration
-  /// can keep while the fields move).
-  final List<String> pointers;
   final Set<String> paths;
   final String Function(ZorphyEntityBase<Object?> entity) _tupleOf;
   final List<Object?> Function(ZorphyEntityBase<Object?> entity) _valuesOf;

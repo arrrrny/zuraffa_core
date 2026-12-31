@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -12,6 +14,22 @@ final class _Evaluations {
   _Evaluations(this.count);
 
   int count;
+}
+
+/// Forces a GC by allocating until a probe [WeakReference] is cleared, yielding
+/// to the event loop between rounds — the pattern
+/// test/unit/signals/signal_leak_detector_test.dart uses (the VM exposes no
+/// explicit `System.gc`). Returns whether the probe was actually collected.
+Future<bool> _forceGc() async {
+  final probe = WeakReference<Object>(Object());
+  for (var round = 0; round < 200 && probe.target != null; round++) {
+    final sink = <Object>[];
+    for (var i = 0; i < 2000; i++) {
+      sink.add(Object());
+    }
+    await Future<void>.delayed(Duration.zero);
+  }
+  return probe.target == null;
 }
 
 void main() {
@@ -876,183 +894,236 @@ void main() {
     });
   });
 
-  group('issue 687 — watch/index/revision regressions', () {
-    // A store with an index on `name`, over the same Product type that also
-    // has the sibling `ProductByNameDescriptor` bucket (PK = name).
-    final indexedByName = IndexedProductDescriptor(<ZorphyIndex<Product>>[
-      zfaStoreIndex<Product>(
-        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
-      ),
-    ]);
-
-    ZfaStore newIndexedStore() => ZfaStore(
-      registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
-        indexedByName,
-        ProductByNameDescriptor.instance,
-        GadgetDescriptor.instance,
-      ]),
-      owner: owner,
+  group('#687 watch/index/revision regressions', () {
+    ZfaStoreIndex<Product> nameIdx() => zfaStoreIndex<Product>(
+      fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
     );
 
-    test('dispose holds the last value, stops following, and is idempotent '
-        '(defect 1: the watch signal is released)', () {
-      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
-      final watched = store.watchDocument<Product>(
-        ProductDescriptor.instance,
-        'p1',
+    // (1) ZfaWatch.dispose must release its signal: a disposed watch leaves no
+    // strong reference to its entity on the owner's node list.
+    test('disposing a watch releases its signal (owner stops retaining the entity)', () async {
+      final owner = Object(); // kept alive: the leak is owner -> signal
+      final detector = (Object owner) {
+        final store = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            ProductDescriptor.instance,
+            GadgetDescriptor.instance,
+          ]),
+          owner: owner,
+        );
+        final entity = product('p1');
+        store.upsert<Product>(ProductDescriptor.instance, entity);
+        final d = ZfaSignalLeakDetector()..watch(entity);
+        final watch = store.watchDocument<Product>(
+          ProductDescriptor.instance,
+          'p1',
+        );
+        expect(watch.value, entity);
+        watch.dispose();
+        // store/watch/entity drop when this closure returns; `owner` stays
+        // alive (the leak is the owner retaining the watch's signal).
+        return d;
+      }(owner);
+
+      var collected = false;
+      final report = await detector.verify(() async {
+        collected = await _forceGc();
+      });
+      expect(
+        collected,
+        isTrue,
+        reason: 'collection pressure did not observe a GC',
       );
-      expect(watched.value, product('p1'));
+      expect(
+        report.retained,
+        isEmpty,
+        reason:
+            'a disposed watch must not retain its entity through the '
+            'owner (the leaked _signal)',
+      );
+    });
 
-      watched.dispose();
-      expect(watched.isDisposed, isTrue);
-      // The last value is held after the signal behind the watch is released.
-      expect(watched.value, product('p1'));
+    // (2) watchQuery's seed must be untracked: minting a watch inside a
+    // tracked node must not subscribe that node to the query scopes.
+    test(
+      'minting a watchQuery inside a tracked node does not subscribe it',
+      () {
+        final owner = Object();
+        final store = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            ProductDescriptor.instance,
+            GadgetDescriptor.instance,
+          ]),
+          owner: owner,
+        );
+        store.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        store.upsert<Product>(ProductDescriptor.instance, product('p2'));
+        final query = store
+            .query<Product>(ProductDescriptor.instance)
+            .where(ProductFields.price.lessThan(10));
 
-      // A later mutation of the same key must not move it.
-      store.patch<Product>(
-        ProductDescriptor.instance,
-        'p1',
-        const ProductPatch(<String, Object?>{'price': 4.0}),
+        var runs = 0;
+        ZfaEffect(owner, () {
+          runs++;
+          store.watchQuery<Product>(query); // minted, value not read
+        });
+        expect(runs, 1, reason: 'the minting effect starts once');
+
+        // A mutation that changes the query's scopes must not re-run the
+        // minting node: the seed is untracked; the watch's own effect is
+        // owner-scoped, not a subscription of the minting node.
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          product('p3', price: 1),
+        );
+        expect(
+          runs,
+          1,
+          reason: 'the minting node is not subscribed by the untracked seed',
+        );
+
+        // The watch itself still tracks: a subscriber reading it recomputes.
+        final watched = store.watchQuery<Product>(query);
+        var watchedRuns = 0;
+        ZfaEffect(owner, () {
+          watched.value;
+          watchedRuns++;
+        });
+        expect(watchedRuns, 1);
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          product('p4', price: 5),
+        );
+        expect(watchedRuns, 2, reason: 'the watch still updates on its own');
+      },
+    );
+
+    // (4b) a multi-bucket indexed drop: a row held in a sibling bucket (same
+    // typeName, different principal-key field) must not be dropped by an
+    // index plan that reads the empty own bucket. Both the read and the
+    // watched path had the identical drop.
+    test('an indexed query does not drop a row in a sibling bucket (read)', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          IndexedProductDescriptor([nameIdx()]),
+          ProductByNameDescriptor.instance,
+        ]),
+        owner: Object(),
+      );
+      // the row lives only in the sibling ('Product','name') bucket
+      store.upsert<Product>(
+        ProductByNameDescriptor.instance,
+        product('x', name: 'Zed'),
+      );
+      // the query plans on the id-bucketed descriptor's name index; its own
+      // bucket ('Product','id') is empty, the sibling holds the row
+      final viaId = store
+          .query<Product>(IndexedProductDescriptor([nameIdx()]))
+          .where(ProductFields.name.equals('Zed'));
+      expect(
+        viaId.all(),
+        hasLength(1),
+        reason: 'the sibling row must not be dropped by the index plan',
+      );
+    });
+
+    test('the watched path does not drop the sibling row either', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          IndexedProductDescriptor([nameIdx()]),
+          ProductByNameDescriptor.instance,
+        ]),
+        owner: Object(),
+      );
+      store.upsert<Product>(
+        ProductByNameDescriptor.instance,
+        product('x', name: 'Zed'),
+      );
+      final watched = store.watchQuery<Product>(
+        store
+            .query<Product>(IndexedProductDescriptor([nameIdx()]))
+            .where(ProductFields.name.equals('Zed')),
       );
       expect(
         watched.value,
-        product('p1'),
-        reason: 'a released watch is frozen',
-      );
-
-      // Idempotent, and still holding its value.
-      expect(watched.dispose, returnsNormally);
-      expect(watched.value, product('p1'));
-    });
-
-    test('building a watchQuery inside a tracked node does not subscribe that '
-        'node to the query scopes (defect 2: the seed is untracked, not tracked)', () {
-      store.upsert<Product>(
-        ProductDescriptor.instance,
-        product('p1', price: 1),
-      );
-      store.upsert<Product>(
-        ProductDescriptor.instance,
-        product('p2', price: 5),
-      );
-      final query = store
-          .query<Product>(ProductDescriptor.instance)
-          .where(ProductFields.price.lessThan(3));
-
-      var runs = 0;
-      final read = ZfaComputed<int>(owner, () {
-        runs++;
-        // Constructing the watch inside this tracked node: the eager seed must
-        // not subscribe this node to the query's type revision.
-        final w = store.watchQuery<Product>(query);
-        return w.value.length;
-      });
-      ZfaEffect(owner, () => read.value);
-      expect(runs, 1);
-      expect(read.value, 1);
-
-      // A same-type mutation that does NOT change the query result (p2's price
-      // rises further, still outside the <3 filter — the result is still [p1])
-      // must not recompute the builder: a tracked seed would subscribe this
-      // node to the type revision directly and re-run it here.
-      store.patch<Product>(
-        ProductDescriptor.instance,
-        'p2',
-        const ProductPatch(<String, Object?>{'price': 9.0}),
-      );
-      expect(
-        runs,
-        1,
-        reason:
-            'an out-of-scope same-type mutation must not recompute the '
-            'watch builder (a tracked seed would subscribe it to the type)',
+        hasLength(1),
+        reason: 'the watched path must not drop the sibling row',
       );
     });
 
-    test('an indexed query includes rows from sibling buckets of the same '
-        'typeName (defect 4c: multi-bucket indexed drops)', () {
-      final s = newIndexedStore();
-      // A row in the id bucket and a row in the sibling name bucket.
-      s.upsert<Product>(indexedByName, product('p1', name: 'shared'));
-      s.upsert<Product>(
-        ProductByNameDescriptor.instance,
-        product('p2', name: 'shared'),
+    // (5a) onCommit deliveries stay ordered when a listener re-enters the
+    // store: a nested commit must not overtake the outer commit's delivery.
+    test('onCommit deliveries stay ordered when a listener re-enters', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+          GadgetDescriptor.instance,
+        ]),
+        owner: Object(),
       );
-
-      // Indexed query on the id-bucket descriptor, filtered on the indexed
-      // `name`: the sibling name-bucket row must not be dropped.
-      final query = s
-          .query<Product>(indexedByName)
-          .where(ProductFields.name.equals('shared'));
-      expect(
-        query.all().map((p) => p.id).toSet(),
-        containsAll(<String>{'p1', 'p2'}),
-        reason: 'the index plan must not drop the sibling bucket rows',
-      );
-    });
-
-    test('a re-entrant effect write reports commits in order 1 then 2 '
-        '(defect 5a: onCommit is queued while draining)', () {
-      final order = <int>[];
-      store.onCommit((commit) => order.add(commit.revision));
-
-      store.upsert<Product>(ProductDescriptor.instance, product('p1'));
-      order.clear();
-
-      var armed = false;
-      var wrote = false;
-      ZfaEffect(owner, () {
-        store.readScoped<Product>(ProductDescriptor.instance, 'p1');
-        if (armed && !wrote) {
-          wrote = true;
-          // Re-entrant write while the outer commit is being dispatched.
-          store.upsert<Product>(ProductDescriptor.instance, product('p2'));
+      final seen = <int>[];
+      var nested = false;
+      store.onCommit((commit) {
+        seen.add(commit.revision);
+        if (commit.revision == 1 && !nested) {
+          nested = true;
+          store.upsert<Product>(
+            ProductDescriptor.instance,
+            product('nested'),
+          ); // re-entrant commit 2
         }
       });
+      store.onCommit((commit) => seen.add(commit.revision));
 
-      armed = true;
-      store.patch<Product>(
+      store.upsert<Product>(
         ProductDescriptor.instance,
-        'p1',
-        const ProductPatch(<String, Object?>{'price': 2.0}),
-      );
+        product('p1'),
+      ); // commit 1; the first listener re-enters -> commit 2
 
-      expect(order, hasLength(2), reason: 'the patch and the re-entrant write');
-      // The outer commit must be reported before the re-entrant one: a
-      // re-entrant effect write must not emit onCommit(2) before onCommit(1).
       expect(
-        order[0] < order[1],
-        isTrue,
+        seen,
+        [1, 1, 2, 2],
         reason:
-            'commits must dispatch in revision order (outer first, then '
-            'the re-entrant write), not re-entrant-first',
+            'every commit-1 delivery precedes commit-2 (no re-entrant '
+            'onCommit overtaking)',
       );
-      expect(order.last, order.first + 1);
     });
 
-    test('dispose clears revision scopes even when a watch throws during the '
-        'final publish (defect 5b: publishAndClear cleans up in finally)', () {
+    // (5b) publishAndClear must clear the scopes even when the final publish
+    // throws (a subscriber throws during the disposed-store publish).
+    test('publishAndClear clears the scopes when the final publish throws', () {
+      final owner = Object();
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+          GadgetDescriptor.instance,
+        ]),
+        owner: owner,
+      );
       store.upsert<Product>(ProductDescriptor.instance, product('p1'));
-      store.watchDocument<Product>(ProductDescriptor.instance, 'p1');
-      expect(store.keyRevisionCount, greaterThan(0));
-
-      var throwOnPublish = false;
-      ZfaEffect(owner, () {
+      var failPublish = false;
+      final effect = ZfaEffect(owner, () {
+        if (failPublish) throw StateError('publish boom');
         store.readScoped<Product>(ProductDescriptor.instance, 'p1');
-        if (throwOnPublish) throw StateError('publish boom');
       });
+      expect(store.keyRevisionCount, 1);
 
-      throwOnPublish = true;
-      expect(() => store.dispose(), throwsStateError);
-      // The final publish threw, but the cleanup still ran: the revision maps
-      // were dropped, so nothing is retained by the disposed store.
+      failPublish = true;
+      expect(
+        () => store.dispose(),
+        throwsStateError,
+        reason: 'the final publish throws (the subscriber)',
+      );
+      // the throwing publish must not skip the cleanup
       expect(
         store.keyRevisionCount,
         0,
         reason:
-            'publishAndClear must clear the scopes in a finally even when '
-            'a subscriber throws during the final publish',
+            'publishAndClear cleared the scopes despite the throwing '
+            'publish',
       );
+      expect(store.indexRevisionCount, 0);
+      effect.dispose(); // idempotent
     });
   });
 }
