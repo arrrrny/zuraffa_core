@@ -3,6 +3,35 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 
+/// Whether [node] (a finite redacted tree) contains [target] by value, cycling
+/// safely: a cycle collapses to the marker, so the walk terminates.
+bool _containsValue(Object? node, Object? target) =>
+    _walkContains(node, target, <Object>{});
+
+bool _walkContains(Object? node, Object? target, Set<Object> active) {
+  if (node == target) return true;
+  if (node is Map) {
+    if (!active.add(node)) return false;
+    try {
+      for (final v in node.values) {
+        if (_walkContains(v, target, active)) return true;
+      }
+    } finally {
+      active.remove(node);
+    }
+  } else if (node is List) {
+    if (!active.add(node)) return false;
+    try {
+      for (final e in node) {
+        if (_walkContains(e, target, active)) return true;
+      }
+    } finally {
+      active.remove(node);
+    }
+  }
+  return false;
+}
+
 void main() {
   group('ZfaPiiRedactionPolicy', () {
     const policy = ZfaPiiRedactionPolicy();
@@ -292,6 +321,7 @@ void main() {
       expect(policy.isSensitiveKey('tok3n'), isFalse);
       expect(policy.isSensitiveKey('X-API_KEY2'), isTrue);
       expect(policy.isSensitiveKey('pass.word'), isTrue);
+    });
     test('scrubs Basic auth credentials in plain strings', () {
       final redacted = policy.redact(<String, Object?>{
         'note': 'Authorization: Basic dXNlcjpwYXNz',
@@ -519,33 +549,4 @@ void main() {
       );
     });
   });
-}
-
-/// Whether [node] (a finite redacted tree) contains [target] by value, cycling
-/// safely: a cycle collapses to the marker, so the walk terminates.
-bool _containsValue(Object? node, Object? target) =>
-    _walkContains(node, target, <Object>{});
-
-bool _walkContains(Object? node, Object? target, Set<Object> active) {
-  if (node == target) return true;
-  if (node is Map) {
-    if (!active.add(node)) return false;
-    try {
-      for (final v in node.values) {
-        if (_walkContains(v, target, active)) return true;
-      }
-    } finally {
-      active.remove(node);
-    }
-  } else if (node is List) {
-    if (!active.add(node)) return false;
-    try {
-      for (final e in node) {
-        if (_walkContains(e, target, active)) return true;
-      }
-    } finally {
-      active.remove(node);
-    }
-  }
-  return false;
 }
