@@ -92,6 +92,20 @@ void main() {
       );
     });
 
+    test('a nested (non-cyclic) map snapshot walks the ancestors branch', () {
+      final scheduler = InMemoryBackgroundScheduler();
+      expect(
+        () => scheduler.saveCheckpoint('nested', {
+          'outer': {
+            'inner': <String, Object?>{
+              'deep': <Object?>[1, 2],
+            },
+          },
+        }),
+        returnsNormally,
+      );
+    });
+
     test('a payload nested 65 levels deep throws ArgumentError', () {
       final scheduler = InMemoryBackgroundScheduler();
       expect(
