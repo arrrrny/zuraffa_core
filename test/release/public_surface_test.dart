@@ -1363,6 +1363,7 @@ void main() {
         r'RecoverOnStartupPolicyCopyWith',
         r'RecoverOnStartupPolicyMockData',
         r'RecoverOnStartupPolicyMorphing',
+        r'RemovableKeyValueStore',
         r'Result',
         r'RetryMiddleware',
         r'SchedulerService',
