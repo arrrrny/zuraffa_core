@@ -312,6 +312,9 @@ abstract final class _OnStore {
   static const watchQueryDisposed =
       'ZfaStoreAdapter conformance suite watchQuery after dispose completes at '
       'once';
+  static const batchAfterDispose =
+      'ZfaStoreAdapter conformance suite dispose is idempotent and a later '
+      'batch answers without hanging';
 }
 
 void main() {
@@ -2038,7 +2041,7 @@ void main() {
         'throws a raw error on batch after dispose',
         expected: [
           'ZfaStoreAdapter conformance suite dispose is idempotent and a '
-          'later batch answers without hanging',
+              'later batch answers without hanging',
         ],
       );
     });
@@ -2105,6 +2108,11 @@ void main() {
         'never completes a watchQuery on a disposed adapter',
         expected: [_OnStore.watchQueryDisposed],
       );
+    });
+
+    test('throws an Exception from batch after dispose', () async {
+      final rejections = await run(_StoreBreak.batchThrowsAfterDispose);
+      expect(rejections, contains(_OnStore.batchAfterDispose));
     });
   });
 }
@@ -9081,6 +9089,7 @@ enum _StoreBreak {
   watchInitialMissing,
   watchIgnoresFilter,
   watchQueryNeverCompletesOnDisposed,
+  batchThrowsAfterDispose,
 }
 
 /// A [ZfaStoreAdapter] that delegates to a correct in-memory adapter and breaks
@@ -9218,6 +9227,9 @@ final class _BrokenStoreAdapter<T extends ZorphyEntityBase<Object?>>
   ) async {
     if (_breakage == _StoreBreak.batchAfterDisposeThrowsRaw && _disposed) {
       throw Exception('batch after dispose threw raw by the broken backend');
+    }
+    if (_breakage == _StoreBreak.batchThrowsAfterDispose && _disposed) {
+      throw const FormatException('batch after dispose');
     }
     if (_breakage == _StoreBreak.batchRewritesFailure) {
       final result = await _inner.batch(mutations);

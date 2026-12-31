@@ -88,31 +88,52 @@ void main() {
         // nested inside another map takes the non-null `ancestors` path.
         final scheduler = InMemoryBackgroundScheduler();
         scheduler.saveCheckpoint('nested', <String, Object?>{
-          'outer': <String, Object?>{'inner': <String, Object?>{'leaf': 1}},
+          'outer': <String, Object?>{
+            'inner': <String, Object?>{'leaf': 1},
+          },
         });
         final stored =
             scheduler.checkpointOf('nested')!['outer'] as Map<String, Object?>;
-        expect(
-          (stored['inner'] as Map<String, Object?>)['leaf'],
-          1,
-        );
+        expect((stored['inner'] as Map<String, Object?>)['leaf'], 1);
       },
     );
 
-    test(
-      'a cycle through a list back to a map throws ArgumentError',
-      () {
-        // The map branch's cycle guard fires when an ancestor set (here a list
-        // holding the map) contains the map again on the way back around.
-        final scheduler = InMemoryBackgroundScheduler();
-        final map = <String, Object?>{};
-        map['list'] = <Object?>[map];
-        expect(
-          () => scheduler.saveCheckpoint('cycle2', map),
-          throwsA(isA<ArgumentError>()),
-        );
-      },
-    );
+    test('a cycle through a list back to a map throws ArgumentError', () {
+      // The map branch's cycle guard fires when an ancestor set (here a list
+      // holding the map) contains the map again on the way back around.
+      final scheduler = InMemoryBackgroundScheduler();
+      final map = <String, Object?>{};
+      map['list'] = <Object?>[map];
+      expect(
+        () => scheduler.saveCheckpoint('cycle2', map),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+    test('a cyclic list checkpoint payload throws ArgumentError', () {
+      final scheduler = InMemoryBackgroundScheduler();
+      final cyclic = <Object?>[];
+      cyclic.add(cyclic);
+      expect(
+        () => scheduler.saveCheckpoint('cyclic-list', <String, Object?>{
+          'list': cyclic,
+        }),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('a map nested two levels deep is snapshotted with its ancestors', () {
+      final scheduler = InMemoryBackgroundScheduler();
+      scheduler.saveCheckpoint('nested-map', <String, Object?>{
+        'outer': <String, Object?>{
+          'inner': <String, Object?>{'x': 1},
+        },
+      });
+      final outer =
+          scheduler.checkpointOf('nested-map')!['outer']
+              as Map<String, Object?>;
+      final inner = outer['inner'] as Map<String, Object?>;
+      expect(inner, <String, Object?>{'x': 1});
+    });
 
     test('a payload nested 65 levels deep throws ArgumentError', () {
       final scheduler = InMemoryBackgroundScheduler();

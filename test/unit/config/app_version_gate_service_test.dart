@@ -587,7 +587,35 @@ void main() {
             'the newer snapshot must win; the stale one must not overwrite it',
       );
     });
+
+    test(
+      'a source that throws a raw error answers a typed failure and keeps the '
+      'policy',
+      () async {
+        final service = AppVersionGateService(
+          market: _market(),
+          currentVersion: '1.0.0',
+          policy: const ZfaAppVersionPolicy(latestVersion: '2.0.0'),
+          source: const _ThrowingPolicySource(),
+        );
+
+        final result = await service.refresh();
+
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<UnexpectedFailure>());
+        expect(result.errorOrNull!.message, contains('transport exploded'));
+        expect(service.policy.latestVersion, '2.0.0');
+      },
+    );
   });
+}
+
+final class _ThrowingPolicySource implements AppVersionPolicySource {
+  const _ThrowingPolicySource();
+
+  @override
+  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
+      throw StateError('transport exploded');
 }
 
 /// A policy source whose fetches complete in an order the test chooses, so an

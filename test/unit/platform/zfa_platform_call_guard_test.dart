@@ -57,24 +57,27 @@ void main() {
       // sync-throw catch sees the abort failure and returns it (not the raw
       // error), covering the abort branch of that catch.
       final context = ZfaContext.root();
-      final result = await guard.run(() {
+      final result = await guard.run<int>(() {
         context.cancellation.cancel('raced');
         throw StateError('sync boom');
       }, context: context);
       expect(result.errorOrNull, isA<CancelledFailure>());
     });
 
-    test('refuses at the preflight when the context is cancelled before invoking', () async {
-      final context = ZfaContext.root();
-      context.cancellation.cancel();
-      var invoked = false;
-      final result = await guard.run(() async {
-        invoked = true;
-        return 1;
-      }, context: context);
-      expect(invoked, isFalse);
-      expect(result.errorOrNull, isA<CancelledFailure>());
-    });
+    test(
+      'refuses at the preflight when the context is cancelled before invoking',
+      () async {
+        final context = ZfaContext.root();
+        context.cancellation.cancel();
+        var invoked = false;
+        final result = await guard.run(() async {
+          invoked = true;
+          return 1;
+        }, context: context);
+        expect(invoked, isFalse);
+        expect(result.errorOrNull, isA<CancelledFailure>());
+      },
+    );
 
     test('refuses before invoking when the deadline has passed', () async {
       final context = ZfaContext.root(
@@ -90,20 +93,17 @@ void main() {
       expect(result.errorOrNull, isA<TimeoutFailure>());
     });
 
-    test(
-      'contains a clock failure in the post-flight guard and maps it (no abort)',
-      () async {
-        // The post-invoke catch (no abort set) maps the thrown clock error
-        // instead of letting it escape as a raw throw.
-        final context = ZfaContext.root(
-          clock: _ThrowingClock(),
-          deadline: DateTime.utc(2026, 1, 15, 12, 0, 10),
-        );
-        final result = await guard.run(() async => 42, context: context);
-        expect(result.isErr, isTrue);
-        expect(result.errorOrNull, isA<AppFailure>());
-      },
-    );
+    test('contains a clock failure in the post-flight guard and maps it (no abort)', () async {
+      // The post-invoke catch (no abort set) maps the thrown clock error
+      // instead of letting it escape as a raw throw.
+      final context = ZfaContext.root(
+        clock: _ThrowingClock(),
+        deadline: DateTime.utc(2026, 1, 15, 12, 0, 10),
+      );
+      final result = await guard.run(() async => 42, context: context);
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+    });
 
     test(
       'the abort supersedes a clock failure in the post-flight guard',
@@ -167,14 +167,20 @@ void main() {
     });
 
     test('bounds the call by the context deadline', () async {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 1));
       final context = ZfaContext.root(
-        clock: _clock,
-        deadline: _clock.now.add(const Duration(milliseconds: 20)),
+        clock: clock,
+        deadline: clock.now.add(const Duration(milliseconds: 20)),
       );
-      final result = await guard.run(
+      // The guard fires the deadline through the context clock (#664), so the
+      // virtual clock must be advanced for the pending call to complete;
+      // advancing it makes the bound deterministic without wall-clock waiting.
+      final pending = guard.run(
         () => Completer<int>().future,
         context: context,
       );
+      clock.advance(const Duration(milliseconds: 21));
+      final result = await pending;
       expect(result.errorOrNull, isA<TimeoutFailure>());
     });
 
@@ -262,31 +268,99 @@ void main() {
         // The `on Object` catch in run()'s sync-throw path (zfa_platform_call_guard.dart:
         // 118-120): once the context is done, the abort supersedes the mapped error.
         final context = ZfaContext.root();
-        final result = await guard.run<int>(
-          () {
-            context.cancellation.cancel(); // sets abortFailure before the throw
-            throw StateError('late native');
-          },
-          context: context,
-        );
+        final result = await guard.run<int>(() {
+          context.cancellation.cancel(); // sets abortFailure before the throw
+          throw StateError('late native');
+        }, context: context);
         expect(result.errorOrNull, isA<CancelledFailure>());
         expect(result.errorOrNull, isNot(isA<UnexpectedFailure>()));
       },
     );
 
+    test('an in-flight fault after cancel answers the abort failure', () async {
+      // The post-flight catch (zfa_platform_call_guard.dart:118-122): a fault
+      // that lands after the context became done returns the abort failure.
+      final context = ZfaContext.root();
+      final completer = Completer<int>();
+      final pending = guard.run<int>(() => completer.future, context: context);
+      context.cancellation.cancel();
+      completer.completeError(StateError('late'));
+      final result = await pending;
+      expect(result.errorOrNull, isA<CancelledFailure>());
+    });
+
     test(
-      'an in-flight fault after cancel answers the abort failure',
+      'answers the abort failure when a synchronous throw cancels the context '
+      'first',
       () async {
-        // The post-flight catch (zfa_platform_call_guard.dart:118-122): a fault
-        // that lands after the context became done returns the abort failure.
         final context = ZfaContext.root();
-        final completer = Completer<int>();
-        final pending = guard.run<int>(() => completer.future, context: context);
-        context.cancellation.cancel();
-        completer.completeError(StateError('late'));
-        final result = await pending;
+        final result = await guard.run<int>(() {
+          context.cancellation.cancel('cancelled inside invoke');
+          throw StateError('native teardown');
+        }, context: context);
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(
+          result.errorOrNull!.message,
+          contains('cancelled inside invoke'),
+        );
+      },
+    );
+
+    test('maps a throwing clock timer through the failure mapper', () async {
+      final clock = _ThrowingTimerClock(DateTime.utc(2026, 1, 1));
+      final context = ZfaContext.root(
+        clock: clock,
+        deadline: clock.now.add(const Duration(seconds: 1)),
+      );
+      final result = await guard.run<int>(
+        () => Completer<int>().future, // never completes
+        context: context,
+      );
+      expect(result.errorOrNull, isA<UnexpectedFailure>());
+      expect(result.errorOrNull!.code, zfaPlatformNativeErrorCode);
+    });
+
+    test(
+      'answers the abort failure when timer setup throws after cancelling the '
+      'context',
+      () async {
+        final clock = _ThrowingTimerClock(DateTime.utc(2026, 1, 1));
+        final context = ZfaContext.root(
+          clock: clock,
+          deadline: clock.now.add(const Duration(seconds: 1)),
+        );
+        clock.onCreateTimer = () =>
+            context.cancellation.cancel('timer setup aborted');
+        final result = await guard.run<int>(
+          () => Completer<int>().future, // never completes
+          context: context,
+        );
         expect(result.errorOrNull, isA<CancelledFailure>());
       },
     );
   });
+}
+
+/// A clock whose deadline timer setup throws, so the guard's in-flight catch
+/// path is exercised.
+final class _ThrowingTimerClock implements ZfaClock {
+  _ThrowingTimerClock(this._now);
+
+  final DateTime _now;
+  void Function()? onCreateTimer;
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) async {}
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) {
+    onCreateTimer?.call();
+    throw StateError('timer setup failed');
+  }
 }

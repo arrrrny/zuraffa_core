@@ -40,6 +40,13 @@ final class _StoreRevisions {
   final List<void Function(ZfaStoreCommit)> _commitListeners =
       <void Function(ZfaStoreCommit)>[];
 
+  /// Whether a commit dispatch is currently draining, so a re-entrant commit
+  /// is queued instead of dispatched out of order (issue #687).
+  bool _commitDraining = false;
+
+  /// Commits that re-entered a dispatch, flushed in order after it drains.
+  final List<ZfaStoreCommit> _pendingCommits = <ZfaStoreCommit>[];
+
   /// Per-`typeName` revisions, minted lazily by the first scoped read/watch of
   /// that type.
   ///
@@ -322,7 +329,28 @@ final class _StoreRevisions {
   /// Same contract as [dispatchChangeListeners]: the list is snapshotted per
   /// commit, each listener runs untracked, and a listener that throws is
   /// reported to the current zone rather than escaping the mutating call.
+  ///
+  /// A commit dispatched while another dispatch is draining (a listener
+  /// mutated the store, re-entering this one) is QUEUED and flushed after the
+  /// current dispatch, so deliveries stay in revision order and a nested
+  /// commit cannot overtake its outer one (zuraffa_core#687).
   void dispatchCommitListeners(ZfaStoreCommit commit) {
+    if (_commitDraining) {
+      _pendingCommits.add(commit);
+      return;
+    }
+    _commitDraining = true;
+    try {
+      _runCommitListeners(commit);
+      while (_pendingCommits.isNotEmpty) {
+        _runCommitListeners(_pendingCommits.removeAt(0));
+      }
+    } finally {
+      _commitDraining = false;
+    }
+  }
+
+  void _runCommitListeners(ZfaStoreCommit commit) {
     if (_commitListeners.isEmpty) return;
     for (final listener in List<void Function(ZfaStoreCommit)>.of(
       _commitListeners,
@@ -401,31 +429,37 @@ final class _StoreRevisions {
   /// by dropping the map that minted it, and the revision maps are dropped with
   /// the store object itself. A caller clears the data and index maps first, so
   /// the final notification is the one that publishes emptiness.
+  ///
+  /// The clears run in a `finally`: if a subscriber throws while the final
+  /// publish drains, the maps and listeners are still dropped instead of
+  /// retaining a signal per scope and a listener closure per subscriber (a
+  /// skipped clear would leak them for the owner's lifetime; #687).
   void publishAndClear() {
     final next = zfaUntracked(() => _revision.value) + 1;
-    zfaBatch(() {
-      for (final signal in _typeRevisions.values) {
-        signal.value = next;
-      }
-      for (final signal in _keyRevisions.values) {
-        signal.value = next;
-      }
-      for (final signal in _indexRevisions.values) {
-        signal.value = next;
-      }
-      for (final signal in _tupleRevisions.values) {
-        signal.value = next;
-      }
-      _revision.value = next;
-    });
-    // The published revisions have done their job: drop the map entries and
-    // the change listeners so a disposed store retains neither a signal per
-    // scope nor a listener closure per subscriber.
-    _typeRevisions.clear();
-    _keyRevisions.clear();
-    _indexRevisions.clear();
-    _tupleRevisions.clear();
-    _changeListeners.clear();
-    _commitListeners.clear();
+    try {
+      zfaBatch(() {
+        for (final signal in _typeRevisions.values) {
+          signal.value = next;
+        }
+        for (final signal in _keyRevisions.values) {
+          signal.value = next;
+        }
+        for (final signal in _indexRevisions.values) {
+          signal.value = next;
+        }
+        for (final signal in _tupleRevisions.values) {
+          signal.value = next;
+        }
+        _revision.value = next;
+      });
+    } finally {
+      _typeRevisions.clear();
+      _keyRevisions.clear();
+      _indexRevisions.clear();
+      _tupleRevisions.clear();
+      _changeListeners.clear();
+      _commitListeners.clear();
+      _pendingCommits.clear();
+    }
   }
 }

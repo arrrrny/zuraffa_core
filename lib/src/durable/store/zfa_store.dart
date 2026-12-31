@@ -235,14 +235,20 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore>, ZfaStoreAccess {
   /// descriptor and upserts with it, so the concrete codec is used without the
   /// caller naming a type parameter.
   ///
-  /// All-or-nothing: every record is decoded and validated first, and only then
-  /// are they upserted, so a refused batch never half-populates the store — the
-  /// same guarantee [InMemoryZfaStore.seedMocks] makes. A [typeName] with no
-  /// registered entity descriptor and a record that fails strict decoding both
-  /// raise a typed [AppFailure] and leave the store unchanged.
+  /// Open-checked: a disposed store refuses the seed before any work, even when
+  /// there is nothing to write.
+  ///
+  /// All-or-nothing twice over: every record is decoded and validated first, and
+  /// the upserts are staged into ONE [batch] that validates the whole set and
+  /// applies it as a single change — so a bad key in any record leaves the store
+  /// exactly as it was, never partially populated (the same guarantee
+  /// [InMemoryZfaStore.seedMocks] makes). A [typeName] with no registered entity
+  /// descriptor and a record that fails strict decoding both raise a typed
+  /// [AppFailure] and leave the store unchanged.
   ///
   /// Returns the number of records upserted.
   int seedFromWire(String typeName, List<Map<String, Object?>> records) {
+    _ensureOpen();
     final descriptor = _registry.require(typeName);
     final entities = <ZorphyEntityBase<Object?>>[];
     var index = 0;
@@ -261,9 +267,11 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore>, ZfaStoreAccess {
       entities.add(entity);
       index++;
     }
-    for (final entity in entities) {
-      upsert(descriptor, entity);
-    }
+    batch((b) {
+      for (final entity in entities) {
+        b.upsert(descriptor, entity);
+      }
+    });
     return entities.length;
   }
 
