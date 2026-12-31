@@ -111,6 +111,14 @@ final RegExp _urlQuerySecretPattern = RegExp(
 String _normalizeKey(String key) =>
     key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
+/// Escapes one map key as an RFC 6901 reference token: `~` → `~0` first,
+/// then `/` → `~1`. The `~` replacement must come first — reversing the order
+/// would rewrite the `~` inside the inserted `~1` into `~01`. Every map key on
+/// an [ZfaPiiRedactionPolicy.assertRedacted] path is escaped this way, so the
+/// pointer names the same field `redact` addressed.
+String _escapePointerToken(String token) =>
+    token.replaceAll('~', '~0').replaceAll('/', '~1');
+
 /// Rewrites every credential-shaped substring of [value] with
 /// [zfaRedactedMarker].
 String _scrubValue(String value) => value
@@ -294,7 +302,7 @@ final class ZfaPiiRedactionPolicy {
     for (final entry in payload.entries) {
       _assertValue(
         entry.value,
-        '$path/${entry.key}',
+        '$path/${_escapePointerToken(entry.key)}',
         key: entry.key,
         redactedFields: redactedFields,
         depth: 0,
@@ -336,7 +344,7 @@ final class ZfaPiiRedactionPolicy {
         for (final entry in value.entries) {
           _assertValue(
             entry.value,
-            '$path/${entry.key}',
+            '$path/${_escapePointerToken(entry.key.toString())}',
             key: entry.key.toString(),
             redactedFields: redactedFields,
             depth: depth + 1,

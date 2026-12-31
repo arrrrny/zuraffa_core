@@ -414,6 +414,73 @@ void main() {
         returnsNormally,
       );
     });
+    test('assertRedacted honours redactedFields inside lists', () {
+      // A declared-but-non-sensitive key inside a list must still be held to
+      // the redactedFields standard through the List branch of _assertValue.
+      // (The review snippet's 'customSecret' is sensitive by the default
+      // 'secret' fragment, so it would not kill the mutant; 'customField'
+      // carries no sensitive fragment and does.)
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{
+            'items': <Object?>[
+              {'customField': 'x'},
+            ],
+          },
+          redactedFields: <String>{'customField'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/items/0/customField'),
+          ),
+        ),
+      );
+    });
+    test('assertRedacted escapes RFC 6901 pointer tokens in keys', () {
+      // A declared field whose key carries `~`/`/` formats as `/a~1b~0c`.
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{'a/b~c': 'x'},
+          redactedFields: <String>{'a/b~c'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/a~1b~0c'),
+          ),
+        ),
+      );
+      // A sensitive key with `~`/`/` escapes even without redactedFields.
+      expect(
+        () => policy.assertRedacted(<String, Object?>{'x/y~token': 'x'}),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/x~1y~0token'),
+          ),
+        ),
+      );
+      // Nested keys escape too.
+      expect(
+        () => policy.assertRedacted(
+          <String, Object?>{
+            'nested': <String, Object?>{'a/b~c': 'x'},
+          },
+          redactedFields: <String>{'a/b~c'},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('/nested/a~1b~0c'),
+          ),
+        ),
+      );
+    });
   });
 }
 
