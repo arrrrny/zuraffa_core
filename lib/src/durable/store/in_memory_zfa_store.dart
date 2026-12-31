@@ -346,11 +346,15 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   Future<Result<ZfaStoreMutation, AppFailure>> batch(
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
-    try {
-      final result = _store.batchResult(mutations);
+    final result = _store.batchResult(mutations);
       // The store folds dispose/mid-commit/callback failures into an `Err`
-      // instead of throwing (issue #671); map a non-validation failure to the
-      // adapter's `StorageFailure` and pass a validation failure through.
+      // instead of throwing (issue #671) and normalizes an unprintable
+      // callback error itself (issue #868); map a non-validation failure to
+      // the adapter's `StorageFailure` and pass a validation failure through.
+      // batchResult is total — every throw is folded into an `Err` — so there
+      // is no on-Object catch to write here; one would be unreachable dead
+      // code, which the 100% coverage floor refuses to exempt for
+      // hand-written files (scripts/coverage_exception_filter.sh exit 11).
       if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
         return Result<ZfaStoreMutation, AppFailure>.err(
           AppFailure.storage(
@@ -360,19 +364,6 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
         );
       }
       return result;
-    } on Object catch (error, stackTrace) {
-      // AppFailure.from calls error.toString() while normalizing a callback
-      // throw; an unprintable error (toString throws) would otherwise escape
-      // the adapter instead of answering a typed StorageFailure (aaaaf07).
-      return Result<ZfaStoreMutation, AppFailure>.err(
-        _storageFailure(
-          'batch failed',
-          error,
-          stackTrace,
-          code: 'store.batch.failed',
-        ),
-      );
-    }
   }
 
   @override
