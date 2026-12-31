@@ -1,5 +1,6 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../../runtime/failure/app_failure.dart';
 import 'zfa_principal_key.dart';
 
 /// Whether [index]'s component getters are readable at the static entity type
@@ -297,6 +298,7 @@ final class _Constraints<T extends ZorphyEntityBase<Object?>> {
       equalityValues.add(equals[field.pointer]);
     }
     if (equalityValues.length == index.fields.length) {
+      if (!_isCanonicalTuple(equalityValues)) return null;
       return ZfaQueryPlan<T>._index(
         descriptor,
         index,
@@ -305,6 +307,11 @@ final class _Constraints<T extends ZorphyEntityBase<Object?>> {
       );
     }
     if (equalityValues.isNotEmpty) {
+      // A non-canonical equality value (NaN/Infinity has no canonical index
+      // text and would refuse the lookup with `key.unsupported`) must not pin
+      // the plan to this index; fall back to a scan, which compares with `==`
+      // and matches nothing for NaN (issue #687).
+      if (!_isCanonicalTuple(equalityValues)) return null;
       return ZfaQueryPlan<T>._index(
         descriptor,
         index,
@@ -317,6 +324,19 @@ final class _Constraints<T extends ZorphyEntityBase<Object?>> {
     final high = upper[pointer];
     if (low == null && high == null) return null;
     return ZfaQueryPlan<T>._range(descriptor, index, low, high);
+  }
+
+  /// Whether [values] encodes as an index tuple key — every component has a
+  /// canonical text. A non-finite double (NaN/Infinity) has none and refuses
+  /// with `key.unsupported`, so a filter pinning them must not plan an index
+  /// (issue #687: it must fall back to a scan).
+  bool _isCanonicalTuple(List<Object?> values) {
+    try {
+      zfaIndexTupleKey(values);
+      return true;
+    } on AppFailure {
+      return false;
+    }
   }
 }
 

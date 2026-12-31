@@ -40,6 +40,17 @@ final class _StoreRevisions {
   final List<void Function(ZfaStoreCommit)> _commitListeners =
       <void Function(ZfaStoreCommit)>[];
 
+  /// Commits whose listener dispatch is deferred because a mutation re-entered
+  /// a [notify] that is still dispatching (an effect writing to the store while
+  /// the outer commit's listeners run). Flushed in commit order after the
+  /// outermost dispatch, so a re-entrant effect write reports `onCommit(2)`
+  /// after `onCommit(1)`, never before (issue #687).
+  final List<ZfaStoreCommit> _pendingCommits = <ZfaStoreCommit>[];
+
+  /// Whether a commit dispatch (and its drain) is in flight; a re-entrant
+  /// [notify] queues its commit instead of dispatching it early.
+  bool _dispatchingCommits = false;
+
   /// Per-`typeName` revisions, minted lazily by the first scoped read/watch of
   /// that type.
   ///
@@ -316,6 +327,16 @@ final class _StoreRevisions {
     }
   }
 
+  /// Runs every [onCommit] listener for [commit], then flushes any commit a
+  /// re-entrant mutation queued while dispatching, in commit order — so the
+  /// outer commit is reported before the re-entrant one (issue #687).
+  void _dispatchCommit(ZfaStoreCommit commit) {
+    dispatchCommitListeners(commit);
+    while (_pendingCommits.isNotEmpty) {
+      dispatchCommitListeners(_pendingCommits.removeAt(0));
+    }
+  }
+
   /// Runs every [onCommit] listener for [commit] after the mutation's signal
   /// notifications.
   ///
@@ -355,32 +376,45 @@ final class _StoreRevisions {
     // writes to the store) must not subscribe that node to the very revision
     // it is about to bump, or its own write re-enters it forever (#271).
     final next = zfaUntracked(() => _revision.value) + 1;
-    zfaBatch(() {
-      touchType(bucket.$1, next);
-      touchKey((bucket.$1, bucket.$2, _storedKeyFor(descriptor, key)), next);
-      flushIndexTouches(next);
-      _revision.value = next;
-    });
-    // A delete must not leave the deleted key's revision signal behind: once
-    // the batch drained its subscribers, dispose and drop it when idle (the
-    // entry was minted earlier and is otherwise never removed). A live
-    // watcher still holds the signal and keeps receiving notifications, so it
-    // is not pruned (zuraffa_core#636).
-    if (kind == ZfaStoreMutationKind.delete) {
-      _pruneKeyIfIdle((bucket.$1, bucket.$2, _storedKeyFor(descriptor, key)));
+    final commit = ZfaStoreCommit(
+      revision: next,
+      keys: <ZfaStoreKeyRef>[
+        ZfaStoreKeyRef(kind: kind, typeName: bucket.$1, principalKey: key),
+      ],
+    );
+    // The guard covers the mutation batch AND its drain: an effect running in
+    // that drain may write back, re-entering [notify] for this commit. The
+    // re-entrant commit is queued and flushed by the outermost dispatch after
+    // this one, so commits report in revision order (#687).
+    final outermost = !_dispatchingCommits;
+    _dispatchingCommits = true;
+    try {
+      zfaBatch(() {
+        touchType(bucket.$1, next);
+        touchKey((bucket.$1, bucket.$2, _storedKeyFor(descriptor, key)), next);
+        flushIndexTouches(next);
+        _revision.value = next;
+      });
+      // A delete must not leave the deleted key's revision signal behind: once
+      // the batch drained its subscribers, dispose and drop it when idle (the
+      // entry was minted earlier and is otherwise never removed). A live
+      // watcher still holds the signal and keeps receiving notifications, so
+      // it is not pruned (zuraffa_core#636).
+      if (kind == ZfaStoreMutationKind.delete) {
+        _pruneKeyIfIdle((bucket.$1, bucket.$2, _storedKeyFor(descriptor, key)));
+      }
+      if (outermost) {
+        _dispatchCommit(commit);
+      } else {
+        _pendingCommits.add(commit);
+      }
+    } finally {
+      if (outermost) _dispatchingCommits = false;
     }
     // After the batch: every scoped tick has landed before a feed listener or
     // a change listener runs (S8), and the feed precedes the generic change
     // feed so a reaction sees its event before any listener-triggered nested
     // mutation is reported.
-    dispatchCommitListeners(
-      ZfaStoreCommit(
-        revision: next,
-        keys: <ZfaStoreKeyRef>[
-          ZfaStoreKeyRef(kind: kind, typeName: bucket.$1, principalKey: key),
-        ],
-      ),
-    );
     dispatchChangeListeners();
     _telemetry?.record(
       zfaMetricRecord(
@@ -403,29 +437,33 @@ final class _StoreRevisions {
   /// the final notification is the one that publishes emptiness.
   void publishAndClear() {
     final next = zfaUntracked(() => _revision.value) + 1;
-    zfaBatch(() {
-      for (final signal in _typeRevisions.values) {
-        signal.value = next;
-      }
-      for (final signal in _keyRevisions.values) {
-        signal.value = next;
-      }
-      for (final signal in _indexRevisions.values) {
-        signal.value = next;
-      }
-      for (final signal in _tupleRevisions.values) {
-        signal.value = next;
-      }
-      _revision.value = next;
-    });
-    // The published revisions have done their job: drop the map entries and
-    // the change listeners so a disposed store retains neither a signal per
-    // scope nor a listener closure per subscriber.
-    _typeRevisions.clear();
-    _keyRevisions.clear();
-    _indexRevisions.clear();
-    _tupleRevisions.clear();
-    _changeListeners.clear();
-    _commitListeners.clear();
+    try {
+      zfaBatch(() {
+        for (final signal in _typeRevisions.values) {
+          signal.value = next;
+        }
+        for (final signal in _keyRevisions.values) {
+          signal.value = next;
+        }
+        for (final signal in _indexRevisions.values) {
+          signal.value = next;
+        }
+        for (final signal in _tupleRevisions.values) {
+          signal.value = next;
+        }
+        _revision.value = next;
+      });
+    } finally {
+      // The published revisions have done their job: drop the map entries and
+      // the listeners even when a subscriber threw during the final publish,
+      // so a disposed store retains neither a signal per scope nor a listener
+      // closure per subscriber (issue #687). The error still propagates.
+      _typeRevisions.clear();
+      _keyRevisions.clear();
+      _indexRevisions.clear();
+      _tupleRevisions.clear();
+      _changeListeners.clear();
+      _commitListeners.clear();
+    }
   }
 }
