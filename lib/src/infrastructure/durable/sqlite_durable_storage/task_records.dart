@@ -23,17 +23,6 @@ mixin _Helpers on _SqliteDurableStorageBase {
     return result;
   }
 
-  void _requireOpen() {
-    if (_lockReleased) {
-      throw AppFailure.storage(
-        message:
-            'durable storage refused: the storage is closed --> fix: open a new '
-            'storage instead of reusing a closed one.',
-        code: 'storage.closed',
-      );
-    }
-  }
-
   void _createTables() {
     _db.execute(
       'CREATE TABLE IF NOT EXISTS durable_tasks ('
@@ -181,34 +170,12 @@ mixin _Helpers on _SqliteDurableStorageBase {
   void _apply(String kind, String op, String id, Map<String, Object?> wire) {
     switch (kind) {
       case 'task':
-        if (op == 'evict') {
-          _tasks.remove(id);
-          _terminalOrder.remove(id);
-          _checkpoints.removeWhere((key, _) => key.startsWith('$id|'));
-          return;
-        }
-        if (op == 'status') {
-          final existing = _tasks[id];
-          if (existing != null) {
-            final status = ZfaTaskStatus.values.byName(
-              wire['status']! as String,
-            );
-            final updated = existing.copyWith(status: status);
-            _tasks[id] = updated;
-            _noteTerminal(updated);
-          }
-          return;
-        }
         final task = zfaDecodeTaskRecord(wire).getOrThrow();
         _tasks[id] = task;
         _noteTerminal(task);
       case 'cp':
         _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
       case 'idem':
-        if (op == 'delete') {
-          _idempotency.remove(id);
-          return;
-        }
         _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
       case 'wal':
         _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
@@ -221,16 +188,12 @@ mixin _Helpers on _SqliteDurableStorageBase {
           }
           return;
         }
-        final previousEntry = _outbox[id];
-        if (previousEntry != null) {
-          _dropOutboxKey(previousEntry);
-        }
         final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
         _outbox[id] = appliedEntry;
         _delivered.remove(id);
         _indexOutboxEntry(appliedEntry);
       case 'cursor':
-        _cursor = op == 'clear' ? null : wire['cursor']! as String;
+        _cursor = wire['cursor']! as String;
     }
   }
 

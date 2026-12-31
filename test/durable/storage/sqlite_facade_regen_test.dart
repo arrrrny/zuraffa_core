@@ -24,25 +24,33 @@ void main() {
   String read(String p) => File(p).readAsStringSync();
 
   group('SQLite facade regeneration (#808)', () {
-    test('SQLite facade has no stale `_requireOpen` close-guard (#2351 removed it)',
-        () {
+    test('SQLite facade has no stale `_requireOpen` close-guard (#2351 removed it)', () {
       for (final f in [
         '$sqliteDir/task_records.dart',
         '$sqliteDir/wal_and_idempotency.dart',
         'lib/src/infrastructure/durable/sqlite_durable_storage.dart',
       ]) {
-        expect(read(f), isNot(contains('_requireOpen')),
-            reason: '$f still carries the pre-#2351 `_requireOpen` close-guard');
+        expect(
+          read(f),
+          isNot(contains('_requireOpen')),
+          reason: '$f still carries the pre-#2351 `_requireOpen` close-guard',
+        );
       }
     });
 
-    test('manifest has no ghost #2119 entries for the regenerated SQLite facade',
-        () {
-      final manifest = read(manifestPath);
-      expect(manifest, isNot(contains('sqlite_durable_storage/task_records.dart')),
-          reason: 'manifest still lists ghost #2119 entries for the regenerated '
-              'SQLite task_records facade');
-    });
+    test(
+      'manifest has no ghost #2119 entries for the regenerated SQLite facade',
+      () {
+        final manifest = read(manifestPath);
+        expect(
+          manifest,
+          isNot(contains('sqlite_durable_storage/task_records.dart')),
+          reason:
+              'manifest still lists ghost #2119 entries for the regenerated '
+              'SQLite task_records facade',
+        );
+      },
+    );
 
     test('manifest retains every valid non-#2119 entry (not emptied)', () {
       final manifest = read(manifestPath);
