@@ -18,7 +18,7 @@
 # with no deterministic public-API path (issue #616): the `_writeLatest`
 # scratch-delete catch (persistent_rows.dart:275), the dead `_segment` escape
 # throw (persistent_rows.dart:426), and the synchronous `watch()` addError
-# listener (persistent_store_adapter.dart:358). Their reachable residual lines
+# listener (persistent_store_adapter.dart:370). Their reachable residual lines
 # are covered by real tests (test/persistence/persistence_gap_test.dart,
 # test/persistence/persistence_watch_detach_test.dart), never exempted here.
 # Every entry below is validated at gate time (generated marker, exact anchor,
