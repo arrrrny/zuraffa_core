@@ -454,7 +454,27 @@ final class ZfaStoreBatch {
       // and the writes it applied cannot be rolled back here.
       batch._discard();
       return Result<ZfaStoreMutation, AppFailure>.err(
-        error is AppFailure ? error : AppFailure.from(error, stackTrace),
+        _normalizeBatchError(error, stackTrace),
+      );
+    }
+  }
+
+  /// Normalizes a batch failure into a typed [AppFailure] without ever letting
+  /// a raw exception escape.
+  ///
+  /// [AppFailure.from] builds its message from `error.toString()`; an error
+  /// whose `toString` throws would otherwise propagate that raw exception out
+  /// of the batch instead of a typed failure. Falling back to the runtime type
+  /// keeps the batch fail-closed (rule 4: never rethrow a raw exception across
+  /// the wire) for unprintable errors.
+  static AppFailure _normalizeBatchError(Object error, StackTrace stackTrace) {
+    if (error is AppFailure) return error;
+    try {
+      return AppFailure.from(error, stackTrace);
+    } on Object catch (_) {
+      return UnexpectedFailure.fromTrusted(
+        message: 'batch failed: ${error.runtimeType}',
+        isRetryable: false,
       );
     }
   }
