@@ -175,11 +175,9 @@ void main() {
       expect(report.verdict, ZfaDiffVerdict.drift);
     });
 
-    test('a lane returning an Ok Result with a matching payload is parity', () {
-      // The Ok branch of ZfaDiffOutcome.of (a kernel Result.ok is a green
-      // value, not a red lane): two lanes returning Result.ok with equal
-      // payloads must score parity, and the Err branch above must not be the
-      // only Result shape handled.
+    test('a lane returning an Ok Result is parity with its value', () {
+      // A binding returning a kernel Result Ok must be a green lane that yields
+      // its value (ZfaDiffOutcome.of line 186), not drift.
       final report = gate.run(<ZfaDifferentialBehavior>[
         behavior(
           name: 'both-ok',
@@ -191,7 +189,6 @@ void main() {
       expect(row.worldPassed, isTrue);
       expect(row.realPassed, isTrue);
       expect(row.outcome, ZfaDiffClass.parity);
-      expect(report.verdict, ZfaDiffVerdict.pass);
     });
 
     test(

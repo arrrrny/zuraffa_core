@@ -255,5 +255,38 @@ void main() {
         expect(result.errorOrNull, isNull);
       },
     );
+
+    test(
+      'a synchronous throw after cancel answers the abort failure, not the map',
+      () async {
+        // The `on Object` catch in run()'s sync-throw path (zfa_platform_call_guard.dart:
+        // 118-120): once the context is done, the abort supersedes the mapped error.
+        final context = ZfaContext.root();
+        final result = await guard.run<int>(
+          () {
+            context.cancellation.cancel(); // sets abortFailure before the throw
+            throw StateError('late native');
+          },
+          context: context,
+        );
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(result.errorOrNull, isNot(isA<UnexpectedFailure>()));
+      },
+    );
+
+    test(
+      'an in-flight fault after cancel answers the abort failure',
+      () async {
+        // The post-flight catch (zfa_platform_call_guard.dart:118-122): a fault
+        // that lands after the context became done returns the abort failure.
+        final context = ZfaContext.root();
+        final completer = Completer<int>();
+        final pending = guard.run<int>(() => completer.future, context: context);
+        context.cancellation.cancel();
+        completer.completeError(StateError('late'));
+        final result = await pending;
+        expect(result.errorOrNull, isA<CancelledFailure>());
+      },
+    );
   });
 }

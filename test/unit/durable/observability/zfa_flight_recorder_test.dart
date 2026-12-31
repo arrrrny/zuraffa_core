@@ -426,39 +426,43 @@ void main() {
       expect(second.records.last.name, 'four');
     });
 
-    test('restores a ring holding telemetry, intent and failure records (the heal switch)', () {
-      // Restoring replays every ring record through the captured-state heal
-      // switch; the boot/market/connectivity/storeRevision labels are covered
-      // elsewhere, the telemetry/intent/failure no-op labels are not, so a
-      // restored ring holding all three exercises them.
-      final clock = ZfaVirtualClock(9);
+    test('restores telemetry/intent/failure records through the healing switch', () {
+      // _restoreCapturedState (zfa_flight_recorder.dart:505-534) switches on the
+      // record kind: connectivity/market/storeRevision are healed+redacted, while
+      // boot/telemetry/intent/failure fall through the break cases (531-534).
+      final clock = ZfaVirtualClock(8);
       final archive = InMemoryFlightRecorderArchive();
-      final first = _recorder(clock: clock, archive: archive);
-      first.recordStoreRevision('orders', 'rev-r1');
-      first.recordTelemetry(
-        TelemetryRecord.fromTrusted(
-          name: 'http.request',
-          timestamp: clock.now,
-          severity: TelemetrySeverity.info,
-          traceId: 'trace-r',
-        ),
+      final first = _recorder(clock: clock, maxEntries: 10, archive: archive);
+      final telemetry = TelemetryRecord.fromTrusted(
+        name: 'http.request',
+        timestamp: clock.now,
+        severity: TelemetrySeverity.info,
+        attributes: <String, Object?>{'route': '/orders'},
+        traceId: 'trace-1',
       );
+      final failure = AppFailure.policyDenied(
+        message: 'declined',
+        code: 'card.declined',
+        traceId: 'trace-1',
+      );
+      first.recordTelemetry(telemetry);
       first.recordIntent(
-        const _ChargeIntent(amount: 7, cardToken: 'tok_restore'),
-        traceId: 'trace-r',
+        const _ChargeIntent(amount: 1, cardToken: 'tok'),
+        traceId: 'trace-1',
       );
-      first.recordFailure(
-        AppFailure.network(message: 'boom', traceId: 'trace-r'),
-        traceId: 'trace-r',
-      );
+      first.recordFailure(failure, traceId: 'trace-1');
       first.export(appVersion: '1.0.0');
-      expect(archive.read(), hasLength(4));
 
-      final second = _recorder(clock: clock, archive: archive);
-      expect(second.entryCount, 4);
-      // The captured store revision was restored by the heal loop, which also
-      // walked the telemetry/intent/failure records.
-      expect(second.storeRevisions, containsPair('orders', 'rev-r1'));
+      final second = _recorder(clock: clock, maxEntries: 10, archive: archive);
+      expect(second.entryCount, 3);
+      expect(
+        second.records.map((record) => record.kind),
+        containsAll(<ZfaFlightRecordKind>[
+          ZfaFlightRecordKind.telemetry,
+          ZfaFlightRecordKind.intent,
+          ZfaFlightRecordKind.failure,
+        ]),
+      );
     });
 
     test('clear empties memory, archive and captured context', () {
