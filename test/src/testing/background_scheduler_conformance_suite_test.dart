@@ -79,7 +79,7 @@ const String _cancelAll =
 
 /// The number of cases the scheduler suite registers. Pinned on the control run
 /// so the recorder cannot pass vacuously by registering nothing.
-const int _schedulerCaseCount = 16;
+const int _schedulerCaseCount = 17;
 
 /// The scheduler adapter that ignores cancellation.
 ///
