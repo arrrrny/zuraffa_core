@@ -92,8 +92,7 @@ String zfaStableFailureName(AppFailure failure) => switch (failure) {
 /// `typeName` is not reachable from the base type; the intent's stable wire
 /// discriminator is the runtimeType-free identity available on the base. Fails
 /// closed rather than fall back to the runtime type.
-@visibleForTesting
-String zfaStableIntentName(ZorphyIntentBase intent) {
+String _zfaStableIntentName(ZorphyIntentBase intent) {
   final discriminator = intent.toWire()['kind'];
   if (discriminator is String && discriminator.isNotEmpty) {
     return discriminator;
@@ -244,7 +243,7 @@ final class ZfaFlightRecorder {
     Set<String>? redactedFields,
     String? name,
   }) {
-    final effectiveName = name ?? zfaStableIntentName(intent);
+    final effectiveName = name ?? _zfaStableIntentName(intent);
     return _append(
       kind: ZfaFlightRecordKind.intent,
       name: effectiveName,
