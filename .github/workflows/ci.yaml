@@ -118,8 +118,9 @@ jobs:
   #   mutation_gate        the aggregate: the reports cover exactly what was judged
   #
   # The partition is by MEASURED MASS, from the committed `mutation-weights.txt`
-  # (3,688 mutants over 152 files; the heaviest source is `zfa_services.dart` at
-  # 416). It used to be measured on every run — a no-op sweep before any shard
+  # (4,643 mutants over 172 files; the heaviest source is
+  # `lib/src/runtime/service/zfa_services.dart` at 407). It used to be measured
+  # on every run — a no-op sweep before any shard
   # could start — which spent minutes per PR proving what the table already says.
   #
   # A PR uses mutation_pr for its changed slice, itself partitioned into the
