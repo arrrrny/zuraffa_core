@@ -343,5 +343,30 @@ void main() {
       expect(result.isErr, isTrue);
       expect(result.errorOrNull!.code, 'schema_migration_failed');
     });
+
+    test('migrateAll rejects a negative fromVersion up front, even with no records', () {
+      final plan = ZfaSchemaMigrationPlan(<ZfaSchemaMigration>[
+        _step(1, 2, _addField('b', 2)),
+      ]);
+      // An empty batch must not skip the validation: a negative fromVersion
+      // is rejected before any record is looked at. The reported bug: an
+      // empty migrateAll with a negative version answered Ok([]).
+      final empty = plan.migrateAll(
+        const <Map<String, Object?>>[],
+        fromVersion: -1,
+      );
+      expect(empty.isErr, isTrue);
+      expect(empty.valueOrNull, isNull);
+      expect(empty.errorOrNull, isA<StorageFailure>());
+      expect(empty.errorOrNull!.code, 'schema_version_negative');
+      expect(empty.errorOrNull!.message, contains('non-negative'));
+
+      final withRecords = plan.migrateAll(<Map<String, Object?>>[
+        <String, Object?>{'a': 1},
+      ], fromVersion: -1);
+      expect(withRecords.isErr, isTrue);
+      expect(withRecords.valueOrNull, isNull);
+      expect(withRecords.errorOrNull!.code, 'schema_version_negative');
+    });
   });
 }
