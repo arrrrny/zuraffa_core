@@ -541,18 +541,25 @@ void main() {
   });
 
   group('RemovableKeyValueStore', () {
-    test('delete removes a present key and is a no-op Ok when absent', () async {
-      final store = _FakeRemovableKeyValueStore();
-      await store.write('theme', 'dark');
+    test(
+      'delete removes a present key and is a no-op Ok when absent',
+      () async {
+        final store = _FakeRemovableKeyValueStore();
+        await store.write('theme', 'dark');
 
-      final deleted = await store.delete('theme');
-      expect(deleted.isOk, isTrue);
-      expect((await store.read('theme')).valueOrNull, isNull);
+        final deleted = await store.delete('theme');
+        expect(deleted.isOk, isTrue);
+        expect((await store.read('theme')).valueOrNull, isNull);
 
-      final again = await store.delete('theme');
-      expect(again.isOk, isTrue, reason: 'deleting an absent key is a no-op Ok');
-      expect((await store.read('theme')).valueOrNull, isNull);
-    });
+        final again = await store.delete('theme');
+        expect(
+          again.isOk,
+          isTrue,
+          reason: 'deleting an absent key is a no-op Ok',
+        );
+        expect((await store.read('theme')).valueOrNull, isNull);
+      },
+    );
 
     test('keys() returns every stored key as an unmodifiable snapshot', () async {
       final store = _FakeRemovableKeyValueStore();
@@ -586,15 +593,18 @@ void main() {
   });
 
   group('KeyValueStore negative control', () {
-    test('a KeyValueStore-only implementer compiles and passes unchanged', () async {
-      final store = _KeyValueStoreOnlyFake();
-      expect((await store.write('k', 'v')).isOk, isTrue);
-      expect((await store.read('k')).valueOrNull, 'v');
+    test(
+      'a KeyValueStore-only implementer compiles and passes unchanged',
+      () async {
+        final store = _KeyValueStoreOnlyFake();
+        expect((await store.write('k', 'v')).isOk, isTrue);
+        expect((await store.read('k')).valueOrNull, 'v');
 
-      // The new interface is opt-in: an existing KeyValueStore implementer
-      // stays a KeyValueStore and is not forced to implement delete/keys.
-      expect(store is RemovableKeyValueStore, isFalse);
-    });
+        // The new interface is opt-in: an existing KeyValueStore implementer
+        // stays a KeyValueStore and is not forced to implement delete/keys.
+        expect(store is RemovableKeyValueStore, isFalse);
+      },
+    );
   });
 }
 
