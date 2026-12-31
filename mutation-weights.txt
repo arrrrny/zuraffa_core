@@ -13,7 +13,7 @@ lib/src/durable/background/zfa_background_scheduler_port.dart 9
 lib/src/durable/cache/cache_policy.dart 0
 lib/src/durable/cache/zfa_media_cache_service.dart 0
 lib/src/durable/cache/zfa_store_cache_middleware.dart 38
-lib/src/durable/canonical_json.dart 21
+lib/src/durable/canonical_json.dart 34
 lib/src/durable/idempotency/zfa_idempotency_store.dart 71
 lib/src/durable/migration/zfa_schema_migration.dart 17
 lib/src/durable/module/zfa_module.dart 6
@@ -321,19 +321,31 @@ lib/zuraffa_core.dart 0
 # mutant-line lib/src/durable/cache/zfa_store_cache_middleware.dart 199 4
 # mutant-line lib/src/durable/cache/zfa_store_cache_middleware.dart 213 1
 # mutant-line lib/src/durable/cache/zfa_store_cache_middleware.dart 237 2
-# mutant-line lib/src/durable/canonical_json.dart 84 1
-# mutant-line lib/src/durable/canonical_json.dart 96 3
+# mutant-line lib/src/durable/canonical_json.dart 89 1
 # mutant-line lib/src/durable/canonical_json.dart 106 1
-# mutant-line lib/src/durable/canonical_json.dart 109 1
-# mutant-line lib/src/durable/canonical_json.dart 110 6
-# mutant-line lib/src/durable/canonical_json.dart 112 1
-# mutant-line lib/src/durable/canonical_json.dart 120 1
-# mutant-line lib/src/durable/canonical_json.dart 123 1
-# mutant-line lib/src/durable/canonical_json.dart 155 1
-# mutant-line lib/src/durable/canonical_json.dart 157 1
-# mutant-line lib/src/durable/canonical_json.dart 161 1
-# mutant-line lib/src/durable/canonical_json.dart 164 1
-# mutant-line lib/src/durable/canonical_json.dart 167 2
+# mutant-line lib/src/durable/canonical_json.dart 107 1
+# mutant-line lib/src/durable/canonical_json.dart 110 1
+# mutant-line lib/src/durable/canonical_json.dart 119 1
+# mutant-line lib/src/durable/canonical_json.dart 125 3
+# mutant-line lib/src/durable/canonical_json.dart 134 1
+# mutant-line lib/src/durable/canonical_json.dart 138 1
+# mutant-line lib/src/durable/canonical_json.dart 139 1
+# mutant-line lib/src/durable/canonical_json.dart 142 1
+# mutant-line lib/src/durable/canonical_json.dart 146 1
+# mutant-line lib/src/durable/canonical_json.dart 147 1
+# mutant-line lib/src/durable/canonical_json.dart 151 1
+# mutant-line lib/src/durable/canonical_json.dart 152 6
+# mutant-line lib/src/durable/canonical_json.dart 162 1
+# mutant-line lib/src/durable/canonical_json.dart 163 1
+# mutant-line lib/src/durable/canonical_json.dart 166 1
+# mutant-line lib/src/durable/canonical_json.dart 170 1
+# mutant-line lib/src/durable/canonical_json.dart 171 1
+# mutant-line lib/src/durable/canonical_json.dart 175 1
+# mutant-line lib/src/durable/canonical_json.dart 207 1
+# mutant-line lib/src/durable/canonical_json.dart 209 2
+# mutant-line lib/src/durable/canonical_json.dart 213 1
+# mutant-line lib/src/durable/canonical_json.dart 216 1
+# mutant-line lib/src/durable/canonical_json.dart 219 2
 # mutant-line lib/src/durable/idempotency/zfa_idempotency_store.dart 94 1
 # mutant-line lib/src/durable/idempotency/zfa_idempotency_store.dart 96 1
 # mutant-line lib/src/durable/idempotency/zfa_idempotency_store.dart 106 1
@@ -2880,19 +2892,31 @@ lib/zuraffa_core.dart 0
 # mutant-span lib/src/durable/cache/zfa_store_cache_middleware.dart 199 199
 # mutant-span lib/src/durable/cache/zfa_store_cache_middleware.dart 213 217
 # mutant-span lib/src/durable/cache/zfa_store_cache_middleware.dart 237 237
-# mutant-span lib/src/durable/canonical_json.dart 84 84
-# mutant-span lib/src/durable/canonical_json.dart 96 96
+# mutant-span lib/src/durable/canonical_json.dart 89 89
 # mutant-span lib/src/durable/canonical_json.dart 106 106
-# mutant-span lib/src/durable/canonical_json.dart 109 109
+# mutant-span lib/src/durable/canonical_json.dart 107 107
 # mutant-span lib/src/durable/canonical_json.dart 110 110
-# mutant-span lib/src/durable/canonical_json.dart 112 112
-# mutant-span lib/src/durable/canonical_json.dart 120 120
-# mutant-span lib/src/durable/canonical_json.dart 123 123
-# mutant-span lib/src/durable/canonical_json.dart 155 155
-# mutant-span lib/src/durable/canonical_json.dart 157 157
-# mutant-span lib/src/durable/canonical_json.dart 161 161
-# mutant-span lib/src/durable/canonical_json.dart 164 164
-# mutant-span lib/src/durable/canonical_json.dart 167 167
+# mutant-span lib/src/durable/canonical_json.dart 119 119
+# mutant-span lib/src/durable/canonical_json.dart 125 125
+# mutant-span lib/src/durable/canonical_json.dart 134 135
+# mutant-span lib/src/durable/canonical_json.dart 138 138
+# mutant-span lib/src/durable/canonical_json.dart 139 139
+# mutant-span lib/src/durable/canonical_json.dart 142 142
+# mutant-span lib/src/durable/canonical_json.dart 146 146
+# mutant-span lib/src/durable/canonical_json.dart 147 148
+# mutant-span lib/src/durable/canonical_json.dart 151 151
+# mutant-span lib/src/durable/canonical_json.dart 152 152
+# mutant-span lib/src/durable/canonical_json.dart 162 162
+# mutant-span lib/src/durable/canonical_json.dart 163 163
+# mutant-span lib/src/durable/canonical_json.dart 166 166
+# mutant-span lib/src/durable/canonical_json.dart 170 170
+# mutant-span lib/src/durable/canonical_json.dart 171 172
+# mutant-span lib/src/durable/canonical_json.dart 175 175
+# mutant-span lib/src/durable/canonical_json.dart 207 207
+# mutant-span lib/src/durable/canonical_json.dart 209 209
+# mutant-span lib/src/durable/canonical_json.dart 213 213
+# mutant-span lib/src/durable/canonical_json.dart 216 216
+# mutant-span lib/src/durable/canonical_json.dart 219 219
 # mutant-span lib/src/durable/idempotency/zfa_idempotency_store.dart 94 96
 # mutant-span lib/src/durable/idempotency/zfa_idempotency_store.dart 96 96
 # mutant-span lib/src/durable/idempotency/zfa_idempotency_store.dart 106 106
