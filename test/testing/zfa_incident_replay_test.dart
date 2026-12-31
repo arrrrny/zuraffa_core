@@ -375,16 +375,58 @@ void main() {
       final first = scenario.bundle.records.first;
       final later = first.copyWith(
         sequence: 90,
-        timestamp: first.timestamp.add(const Duration(minutes: 1)),
+        // A record that sorts AFTER `first` by sequence but carries an EARLIER
+        // timestamp. After the replay orders by sequence this is a genuine time
+        // inversion, not an artifact of the array order (which the replay now
+        // normalizes), so this still exercises the 'not monotonic' detection.
+        timestamp: first.timestamp.subtract(const Duration(minutes: 1)),
       );
       final bundle = scenario.bundle.copyWith(
-        records: <ZfaFlightRecord>[later, first],
+        records: <ZfaFlightRecord>[first, later],
       );
 
       final result = await _replay(bundle).replay();
 
       expect(result.reproduced, isFalse);
       expect(result.mismatches, contains(contains('not monotonic')));
+    });
+
+    test('records a closed-bus error instead of dropping it', () async {
+      // A clean bundle (no recorded failure, null terminal): the only thing the
+      // replay can meet is a closed bus, whose `run` returns a bus-level Err.
+      // The old harness dropped it — `Result.Err.valueOrNull` is null — and
+      // still counted the intent, reporting a false `reproduced: true`.
+      final scenario = await _scenario(handler: _accepting);
+      final bus = ZfaReactionBus();
+      await bus.drainAndClose(const Duration(seconds: 1));
+
+      final result = await _replay(scenario.bundle, bus: bus).replay();
+
+      expect(result.reproduced, isFalse);
+      expect(
+        result.replayedIntents,
+        0,
+      ); // the bus Err was not replayed as an intent
+      expect(result.replayedFailures, hasLength(1));
+      expect(result.replayedFailures.single, isA<PolicyDeniedFailure>());
+      expect(result.replayedFailures.single.code, 'reaction.bus.closed');
+      expect(result.mismatches, contains(contains('bus')));
+    });
+
+    test('replays unsorted records in ascending sequence order', () async {
+      final scenario = await _scenario(); // reproduces in sequence order today
+      // Reverse the array so it is no longer in sequence order; the sequence
+      // order is still the correct timeline. The replay must order by sequence
+      // and reproduce, not trip a spurious 'not monotonic'.
+      final reversed = <ZfaFlightRecord>[...scenario.bundle.records.reversed];
+      final bundle = scenario.bundle.copyWith(records: reversed);
+
+      final result = await _replay(bundle).replay();
+
+      expect(result.reproduced, isTrue);
+      expect(result.mismatches, isEmpty);
+      expect(result.replayedIntents, 1);
+      expect(result.replayedFailures.single, scenario.failure);
     });
   });
 }

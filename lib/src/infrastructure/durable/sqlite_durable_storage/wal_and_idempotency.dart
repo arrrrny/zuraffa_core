@@ -14,7 +14,7 @@ mixin _JournalWalPart on _Helpers {
     required String ownerId,
     required int newLeaseExpiresAtMillis,
   }) {
-    return _serialized(() async {
+    return serialized(() async {
       final existing = _idempotency[requestId];
       if (existing == null ||
           existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -31,14 +31,14 @@ mixin _JournalWalPart on _Helpers {
   }
 
   Future<void> commit(ZfaIdempotencyRecord record) {
-    return _serialized(() async {
+    return serialized(() async {
       await _append('idem', 'upsert', record.requestId, record.toWire());
       _idempotency[record.requestId] = record;
     });
   }
 
   Future<void> release(String requestId, {required String ownerId}) {
-    return _serialized(() async {
+    return serialized(() async {
       final existing = _idempotency[requestId];
       if (existing == null ||
           existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -51,7 +51,7 @@ mixin _JournalWalPart on _Helpers {
   }
 
   Future<int> compactExpired({required int beforeMillis}) {
-    return _serialized(() async {
+    return serialized(() async {
       final doomed = <String>[];
       for (final entry in _idempotency.entries) {
         final record = entry.value;
@@ -70,7 +70,7 @@ mixin _JournalWalPart on _Helpers {
   }
 
   Future<void> append(ZfaWalRecord record) {
-    return _serialized(() async {
+    return serialized(() async {
       await _append('wal', 'upsert', record.recordId, record.toWire());
       if (record.sequence > _walMaxSequence) {
         _walMaxSequence = record.sequence;
@@ -83,7 +83,7 @@ mixin _JournalWalPart on _Helpers {
     String recordId, {
     Map<String, Object?>? commitMetadata,
   }) {
-    return _serialized(() async {
+    return serialized(() async {
       final existing = _journal[recordId];
       if (existing == null) return;
       final committed = existing.copyWith(status: ZfaWalStatus.committed);
@@ -103,7 +103,7 @@ mixin _JournalWalPart on _Helpers {
   }
 
   Future<void> compactThrough(int sequenceNumber) {
-    return _serialized(() async {
+    return serialized(() async {
       final doomed = _journal.values
           .where((r) => r.sequence <= sequenceNumber)
           .map((r) => r.recordId)
@@ -136,7 +136,6 @@ mixin _JournalWalPart on _Helpers {
     String id,
     Map<String, Object?> wire,
   ) async {
-    _requireOpen();
     _requireAutocommit();
     final encoded = jsonEncode(wire);
     switch (kind) {
@@ -307,7 +306,6 @@ mixin _JournalWalPart on _Helpers {
   }
 
   Future<void> _rewrite() async {
-    _requireOpen();
     _requireAutocommit();
     _db.execute('SAVEPOINT durable_rewrite');
     try {
