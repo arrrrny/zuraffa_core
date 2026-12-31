@@ -2792,6 +2792,7 @@ package:zuraffa_core/zuraffa_core.dart:
     defaultLeaseDuration (getter: Duration)
     ownerId (getter: String)
     storage (getter: ZfaIdempotencyStorage)
+    clearFencedUnsafe (method: Future<Result<bool, AppFailure>> Function(String))
     compactOlderThan (method: Future<int> Function(Duration, {required ZfaContext context}))
     executeOnce (method: Future<Result<T, AppFailure>> Function<T>({required Future<Result<T, AppFailure>> Function(ZfaContext) action, required ZfaContext context, required T Function(Map<String, Object?>) decode, AppFailure Function(Map<String, Object?>)? decodeFailure, required Map<String, Object?> Function(T) encode, Map<String, Object?>? initialPartialOutput, Duration? leaseDuration, ZfaReplayPolicy replayPolicy = ZfaReplayPolicy.unsafe, required String requestId}))
     renewLease (method: Future<bool> Function({required ZfaContext context, Duration? leaseDuration, required String requestId}))
