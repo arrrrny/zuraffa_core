@@ -144,7 +144,13 @@ final class _StoreWatches {
   ) {
     _store._ensureOpen();
     final owner = _store._revisions.owner;
-    final signal = ZfaSignal<List<T>>(owner, query.allScoped());
+    // Seed the signal untracked: a tracked seed would subscribe the calling
+    // node to the query's scopes (the watch's own effect already covers the
+    // watch), double-evaluating and over-subscribing the caller.
+    final signal = ZfaSignal<List<T>>(
+      owner,
+      zfaUntracked(() => query.allScoped()),
+    );
     final effect = ZfaEffect(owner, () {
       signal.value = query.watched();
     });
@@ -182,16 +188,16 @@ final class _StoreWatches {
   /// the plan's `typeName`, an index plan walks that index's candidate keys.
   /// [readCandidates] materializes it; a query's aggregates consume it
   /// without materializing a result list.
+  ///
+  /// An index plan whose own bucket holds no rows while a sibling bucket of
+  /// the same typeName does falls back to the scan, so the plan does not drop
+  /// those rows (zuraffa_core#687); the full filter still applies downstream
+  /// in [ZfaQuery._collect].
   Iterable<T> candidatesOf<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) {
-    if (plan.isScan) {
-      final typeName = plan.descriptor.typeName;
-      return _store._indexes.data.entries
-          .where((entry) => entry.key.$1 == typeName)
-          .expand((entry) => entry.value.values)
-          .whereType<T>();
-    }
+    if (_fallsBackToScan(plan)) return _scanCandidates<T>(plan.descriptor);
+    if (plan.isScan) return _scanCandidates<T>(plan.descriptor);
     final rows = _store._indexes.data[_bucketKeyFor(plan.descriptor)];
     if (rows == null) return <T>[];
     return _store._indexes
@@ -199,6 +205,38 @@ final class _StoreWatches {
         .map((key) => rows[key])
         .whereType<T>();
   }
+
+  /// Whether [plan] must answer through the full scan rather than its own
+  /// bucket: an index plan whose bucket holds no rows while a sibling bucket
+  /// of the same typeName holds some. Without this the index plan returns an
+  /// empty candidate set and drops the sibling rows the scan path returns
+  /// (zuraffa_core#687).
+  bool _fallsBackToScan<T extends ZorphyEntityBase<Object?>>(
+    ZfaQueryPlan<T> plan,
+  ) {
+    if (plan.isScan) return false;
+    final ownBucket = _bucketKeyFor(plan.descriptor);
+    final ownRows = _store._indexes.data[ownBucket];
+    if (ownRows != null && ownRows.isNotEmpty) return false;
+    return _hasSiblingBucketRows(plan.descriptor.typeName, ownBucket);
+  }
+
+  /// Whether any bucket other than [ownBucket] with this [typeName] holds rows.
+  bool _hasSiblingBucketRows(String typeName, (String, String) ownBucket) =>
+      _store._indexes.data.entries.any(
+        (entry) =>
+            entry.key.$1 == typeName &&
+            (entry.key.$1 != ownBucket.$1 || entry.key.$2 != ownBucket.$2) &&
+            entry.value.isNotEmpty,
+      );
+
+  /// Every entity of [descriptor]'s type across all its buckets, lazily.
+  Iterable<T> _scanCandidates<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor descriptor,
+  ) => _store._indexes.data.entries
+      .where((entry) => entry.key.$1 == descriptor.typeName)
+      .expand((entry) => entry.value.values)
+      .whereType<T>();
 
   /// The entities [plan] selects, without subscribing anything.
   List<T> readCandidates<T extends ZorphyEntityBase<Object?>>(
@@ -219,6 +257,12 @@ final class _StoreWatches {
   ) {
     final descriptor = plan.descriptor;
     final bucket = _bucketKeyFor(descriptor);
+    if (_fallsBackToScan(plan)) {
+      // The scan fallback subscribes the type revision so the watch re-runs
+      // when any bucket of the type changes (zuraffa_core#687).
+      _store._revisions.typeRevisionFor(descriptor.typeName).value;
+      return _scanCandidates<T>(descriptor);
+    }
     if (plan.isScan) {
       _store._revisions.typeRevisionFor(descriptor.typeName).value;
       return candidatesOf<T>(plan);
@@ -235,7 +279,7 @@ final class _StoreWatches {
     for (final key in keys) {
       _store._revisions.keyRevisionFor(bucket, key).value;
     }
-    final rows = _store._indexes.data[_bucketKeyFor(descriptor)];
+    final rows = _store._indexes.data[bucket];
     if (rows == null) return <T>[];
     return keys.map((key) => rows[key]).whereType<T>();
   }

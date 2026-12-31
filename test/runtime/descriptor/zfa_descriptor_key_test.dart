@@ -174,6 +174,108 @@ final class _NullKeyDescriptor
   ) => throw UnimplementedError();
 }
 
+/// A composite descriptor whose encoded components can carry a null component
+/// (`nullComponent`) or be empty (`empty`), to exercise the composite half of
+/// the absent-key refusal: the single-key path already throws `key.absent`, but
+/// a composite with a null component — or no components at all — must too.
+final class _CompositeKeyVariantDescriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
+  const _CompositeKeyVariantDescriptor({
+    this.nullComponent = false,
+    this.noComponents = false,
+  });
+
+  static const _CompositeKeyVariantDescriptor withNullComponent =
+      _CompositeKeyVariantDescriptor(nullComponent: true);
+
+  static const _CompositeKeyVariantDescriptor empty =
+      _CompositeKeyVariantDescriptor(noComponents: true);
+
+  final bool nullComponent;
+  final bool noComponents;
+
+  static const ProductDescriptor _inner = ProductDescriptor.instance;
+
+  static final Field<Product, Object?> _id = Field<Product, Object?>(
+    'id',
+    (entity) => entity.id,
+  );
+
+  static final Field<Product, Object?> _name = Field<Product, Object?>(
+    'name',
+    (entity) => entity.name,
+  );
+
+  @override
+  List<Field<Product, Object?>> get principalKeyFields =>
+      <Field<Product, Object?>>[_id, _name];
+
+  @override
+  Field<Product, Object?> get principalKeyField => _id;
+
+  @override
+  Object principalKeyOf(Product entity) => <String, Object?>{
+    'id': entity.id,
+    'name': entity.name,
+  };
+
+  @override
+  Map<String, Object?> encodeKey(Product entity) {
+    if (noComponents) return const <String, Object?>{};
+    return <String, Object?>{
+      'id': entity.id,
+      'name': nullComponent ? null : entity.name,
+    };
+  }
+
+  @override
+  String get typeName => _inner.typeName;
+
+  @override
+  int get schemaVersion => _inner.schemaVersion;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => _inner.migrateWire;
+
+  @override
+  List<Field<Product, Object?>> get fields => _inner.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      _inner.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      _inner.applyPatch(entity, patch);
+
+  @override
+  Map<String, Object?> toWire(Product entity) => _inner.toWire(entity);
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => _inner.fromWire(raw, mode: mode);
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      _inner.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> first,
+    ZorphyPatch<Product> second,
+  ) => _inner.conflictingPaths(first, second);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> first,
+    ZorphyPatch<Product> second,
+  ) => _inner.composePatches(first, second);
+}
+
 void main() {
   const Product product = Product(id: 'p-1', name: 'A', price: 1.5);
 
@@ -236,6 +338,43 @@ void main() {
         failure.violations.single.expected,
         'a non-null principal key component',
       );
+    });
+
+    test(
+      'a composite with a null component throws key.absent, not a partial key',
+      () {
+        const ZorphyEntityDescriptor<Product> descriptor =
+            _CompositeKeyVariantDescriptor.withNullComponent;
+
+        Object? thrown;
+        try {
+          descriptor.zfaPrincipalKeyOf(product);
+        } on Object catch (error) {
+          thrown = error;
+        }
+
+        expect(thrown, isA<AppFailure>());
+        final failure = thrown! as BoundaryViolationFailure;
+        expect(failure.code, 'key.absent');
+        // The refusal names the null component, not the whole identity.
+        expect(failure.violations.single.path, '/name');
+      },
+    );
+
+    test('an empty composite throws key.absent, not an empty key', () {
+      const ZorphyEntityDescriptor<Product> descriptor =
+          _CompositeKeyVariantDescriptor.empty;
+
+      Object? thrown;
+      try {
+        descriptor.zfaPrincipalKeyOf(product);
+      } on Object catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown, isA<AppFailure>());
+      final failure = thrown! as BoundaryViolationFailure;
+      expect(failure.code, 'key.absent');
     });
 
     test('the derived digest is length-prefixed and order-bound', () {
