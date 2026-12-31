@@ -439,7 +439,7 @@ final class CacheFirstPolicy extends CachePolicy
 }
 
 abstract interface class CacheFirstPolicyCopyWith {
-  CacheFirstPolicy call({Duration? ttl});
+  CacheFirstPolicy call({Object? ttl = _sentinel});
 }
 
 final class _CacheFirstPolicyCopyWith implements CacheFirstPolicyCopyWith {
@@ -608,7 +608,7 @@ final class NetworkFirstPolicy extends CachePolicy
 }
 
 abstract interface class NetworkFirstPolicyCopyWith {
-  NetworkFirstPolicy call({Duration? ttl});
+  NetworkFirstPolicy call({Object? ttl = _sentinel});
 }
 
 final class _NetworkFirstPolicyCopyWith implements NetworkFirstPolicyCopyWith {
