@@ -469,10 +469,10 @@ abstract interface class ZfaRouteStateCopyWith {
     Map<String, String>? pathParameters,
     Map<String, String>? queryParameters,
     String? windowId,
-    String? tabId,
-    String? profileId,
+    Object? tabId = _sentinel,
+    Object? profileId = _sentinel,
     ZfaRouteIngress? ingress,
-    String? sourceUri,
+    Object? sourceUri = _sentinel,
   });
 }
 
