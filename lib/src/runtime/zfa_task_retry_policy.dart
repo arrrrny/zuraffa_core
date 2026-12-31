@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 
 /// The zero wait of a policy that schedules no backoff.
@@ -40,7 +42,8 @@ final class ZfaTaskRetryPolicy {
     required this.backoff,
     this.maxDelay,
     this.jitter = 0,
-  }) : assert(jitter >= 0 && jitter <= 1, 'jitter is a fraction in 0..1');
+  }) : assert(maxAttempts >= 1, 'maxAttempts must be >= 1'),
+       assert(jitter >= 0 && jitter <= 1, 'jitter is a fraction in 0..1');
 
   /// One attempt and no retry: the policy a task that declares none runs
   /// under.
@@ -61,13 +64,87 @@ final class ZfaTaskRetryPolicy {
     Duration retryBackoff = const Duration(seconds: 1),
     Duration? maxRetryDelay,
     double jitter = 0,
-  }) => ZfaTaskRetryPolicy(
-    maxAttempts: maxAttempts,
-    backoff: (attempt) =>
-        Duration(microseconds: retryBackoff.inMicroseconds * attempt),
-    maxDelay: maxRetryDelay,
-    jitter: jitter,
-  );
+  }) {
+    _validatePolicy(maxAttempts, jitter);
+    final baseMicros = retryBackoff.inMicroseconds;
+    final capMicros = maxRetryDelay?.inMicroseconds ?? _maxSafeMicros;
+    final cap = BigInt.from(capMicros);
+    final base = BigInt.from(baseMicros);
+    return ZfaTaskRetryPolicy(
+      maxAttempts: maxAttempts,
+      backoff: (attempt) {
+        final micros = base * BigInt.from(attempt);
+        if (micros > cap) return Duration(microseconds: capMicros);
+        return Duration(microseconds: micros.toInt());
+      },
+      maxDelay: maxRetryDelay,
+      jitter: jitter,
+    );
+  }
+
+  /// Exponential backoff: attempt `n` waits `initialDelay * factor^(n-1)`,
+  /// capped at [maxRetryDelay] when one is given and spread by [jitter] like
+  /// [linear].
+  ///
+  /// [factor] must be finite and `>= 1.0` (a factor below 1 would shrink the
+  /// wait) and [initialDelay] must not be negative. The product saturates at
+  /// [maxRetryDelay] or `2^53-1` microseconds instead of overflowing, and a
+  /// non-positive attempt or a zero [initialDelay] waits nothing, so a huge
+  /// attempt still answers a finite, sane wait on VM and web.
+  factory ZfaTaskRetryPolicy.exponential({
+    int maxAttempts = 3,
+    Duration initialDelay = const Duration(seconds: 1),
+    double factor = 2.0,
+    Duration? maxRetryDelay,
+    double jitter = 0,
+  }) {
+    _validatePolicy(maxAttempts, jitter);
+    if (initialDelay < Duration.zero) {
+      throw ArgumentError.value(
+        initialDelay,
+        'initialDelay',
+        'must not be negative',
+      );
+    }
+    if (!factor.isFinite || factor < 1.0) {
+      throw ArgumentError.value(factor, 'factor', 'must be finite and >= 1.0');
+    }
+    final baseMicros = initialDelay.inMicroseconds;
+    final capMicros = maxRetryDelay?.inMicroseconds ?? _maxSafeMicros;
+    final cap = capMicros.toDouble();
+    return ZfaTaskRetryPolicy(
+      maxAttempts: maxAttempts,
+      backoff: (attempt) {
+        if (attempt <= 0) return Duration.zero;
+        if (baseMicros == 0) return Duration.zero;
+        final scaled = baseMicros * math.pow(factor, attempt - 1);
+        if (scaled < cap) return Duration(microseconds: scaled.round());
+        return Duration(microseconds: capMicros);
+      },
+      maxDelay: maxRetryDelay,
+      jitter: jitter,
+    );
+  }
+
+  /// Validates [maxAttempts] and [jitter] at runtime, throwing
+  /// [ArgumentError] so the guard survives release/AOT builds where `assert`
+  /// is stripped. Called by [linear] and [exponential]; the `const` constructor
+  /// keeps its own asserts for debug builds.
+  static void _validatePolicy(int maxAttempts, double jitter) {
+    if (maxAttempts < 1) {
+      throw ArgumentError.value(maxAttempts, 'maxAttempts', 'must be >= 1');
+    }
+    if (!jitter.isFinite || jitter < 0 || jitter > 1) {
+      throw ArgumentError.value(jitter, 'jitter', 'must be a fraction in 0..1');
+    }
+  }
+
+  /// The largest microsecond count dart2js represents exactly (`2^53 - 1`).
+  ///
+  /// A schedule past this saturates here instead of wrapping negative on the
+  /// VM or rounding on the web: the backoff clamps to it, so a huge attempt
+  /// still answers a finite, sane wait.
+  static const int _maxSafeMicros = 9007199254740991;
 
   /// The wait before attempt [attempt] of the task identified by [taskId].
   ///
