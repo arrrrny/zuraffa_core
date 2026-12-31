@@ -336,7 +336,10 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   ///
   /// The store's own [ZfaStore.batchResult] is the unit: a failed validation
   /// answers its `Err` with nothing applied, and a callback that throws is
-  /// folded into an `Err` here. A durable adapter persists
+  /// folded into an `Err` here. The store also folds a disposed-store or
+  /// mid-commit failure into an `Err` (issue #671) instead of throwing, so a
+  /// non-validation failure is mapped to this adapter's `StorageFailure` and a
+  /// validation failure passes through untouched. A durable adapter persists
   /// [ZfaStoreMutation.entries] after the commit; this in-memory one has
   /// nothing to flush.
   @override
@@ -344,7 +347,19 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
     void Function(ZfaStoreBatch batch) mutations,
   ) async {
     try {
-      return _store.batchResult(mutations);
+      final result = _store.batchResult(mutations);
+      // The store folds dispose/mid-commit/callback failures into an `Err`
+      // instead of throwing (issue #671); map a non-validation failure to the
+      // adapter's `StorageFailure` and pass a validation failure through.
+      if (result.isErr && result.errorOrNull is! BoundaryViolationFailure) {
+        return Result<ZfaStoreMutation, AppFailure>.err(
+          AppFailure.storage(
+            message: 'batch failed: ${result.errorOrNull!.message}',
+            code: 'store.batch.failed',
+          ),
+        );
+      }
+      return result;
     } on Object catch (error, stackTrace) {
       return Result<ZfaStoreMutation, AppFailure>.err(
         _storageFailure(
