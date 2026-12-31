@@ -944,6 +944,7 @@ void main() {
         'zfaIncidentBundleFromTraceJson',
         'zfaIncidentBundleSchemaVersion',
         'zfaRedactedMarker',
+        'zfaStableFailureName',
       });
 
       // The fault injector is a test-only harness (issue #294): it belongs to
@@ -1732,6 +1733,7 @@ void main() {
         r'zfaPrincipalKeyWireDigest',
         r'zfaPrincipalKeyWireValue',
         r'zfaRedactedMarker',
+        r'zfaStableFailureName',
         r'zfaSamePrincipalKey',
         r'zfaSpanRecord',
         r'zfaStoreIndex',
