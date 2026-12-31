@@ -165,5 +165,33 @@ void main() {
         reason: 'a non-retryable failure is recorded terminal',
       );
     });
+
+    test('a raw throw from the input encoder settles as a typed boundary failure', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final task = ZfaTask<_Intent, int>(
+        name: 'encoder-boom',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => throw 'raw encoder boom',
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'only',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (input) => <String, Object?>{'n': input},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (output) => <String, Object?>{'n': output},
+            execute: (input, runtime) async => Err<Object?, AppFailure>(
+              AppFailure.policyDenied(message: 'unused; encoder throws first'),
+            ),
+          ),
+        ],
+      );
+      final result = await runner.runOrResume(task, ZfaContext.root());
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+    });
   });
 }

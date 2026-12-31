@@ -175,6 +175,22 @@ void main() {
       expect(report.verdict, ZfaDiffVerdict.drift);
     });
 
+    test('a lane returning an Ok Result is parity with its value', () {
+      // A binding returning a kernel Result Ok must be a green lane that yields
+      // its value (ZfaDiffOutcome.of line 186), not drift.
+      final report = gate.run(<ZfaDifferentialBehavior>[
+        behavior(
+          name: 'both-ok',
+          world: () => Result<int, NetworkFailure>.ok(42),
+          real: () => Result<int, NetworkFailure>.ok(42),
+        ),
+      ]);
+      final row = report.rows.single;
+      expect(row.worldPassed, isTrue);
+      expect(row.realPassed, isTrue);
+      expect(row.outcome, ZfaDiffClass.parity);
+    });
+
     test(
       'a declared storm with no declared error is drift, not storm-proof',
       () {
