@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'context/cancellation_token.dart';
+import 'context/zfa_context.dart';
 import 'failure/app_failure.dart';
 import 'failure/result.dart';
 
@@ -135,6 +136,8 @@ final class ZfaPool {
     }
     try {
       return Ok<T, AppFailure>(await Future<T>.sync(callback));
+    } on ZfaContextAbortedException catch (aborted) {
+      return Err<T, AppFailure>(aborted.failure);
     } on Object catch (error, stackTrace) {
       return Err<T, AppFailure>(AppFailure.from(error, stackTrace));
     } finally {
