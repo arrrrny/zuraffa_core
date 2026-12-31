@@ -15,6 +15,10 @@ final class _ChargeIntent implements ZorphyIntentBase, ZorphyWireEncodable {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{
+    // The stable archetype discriminator the recorder keys its default record
+    // name on — mirrors a generated @ZorphyIntent's wire `kind`. Never the
+    // runtime type, which --obfuscate renames and which embeds generic args.
+    'kind': 'ChargeIntent',
     'amount': amount,
     'cardToken': cardToken,
   };
@@ -252,6 +256,30 @@ void main() {
       );
       expect(explicit.data['cardToken'], zfaRedactedMarker);
       expect(explicit.data['amount'], zfaRedactedMarker);
+    });
+
+    test('recordIntent defaults to the stable discriminator, not the runtime type', () {
+      // The default record name must be the intent's stable archetype
+      // discriminator, never `runtimeType.toString()` (renamed by --obfuscate
+      // and embedding generic arguments). The redaction policy is keyed by
+      // that stable name, so a runtimeType default would miss it in a release
+      // build and export the fields raw.
+      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+        'ChargeIntent',
+        <String>{'amount'},
+      );
+      final recorder = _recorder(redaction: redaction);
+
+      final record = recorder.recordIntent(
+        const _ChargeIntent(amount: 42, cardToken: 'tok_live'),
+        traceId: 'trace-1',
+      );
+
+      // Stable discriminator — not the runtime type ('_ChargeIntent').
+      expect(record.name, 'ChargeIntent');
+      expect(record.name, isNot('_ChargeIntent'));
+      expect(record.data['amount'], zfaRedactedMarker);
+      expect(record.data['cardToken'], zfaRedactedMarker);
     });
 
     test('redacts the failure it exports into the bundle', () {
