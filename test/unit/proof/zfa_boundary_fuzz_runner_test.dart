@@ -69,6 +69,23 @@ void main() {
       expect(second.rows.map((row) => row.probe.id), ids);
     });
 
+    test('a null seed probes with a non-JSON sentinel that stringifies as <non-json>', () {
+      // A field whose valid wire value is null has no runtime type to derive a
+      // wrong-type probe from, so the fuzzer probes the non-JSON sentinel
+      // (issue #669); stringifying it exercises the sentinel's toString.
+      final report = ZfaBoundaryFuzzRunner<Note>(
+        descriptor: NoteDescriptor.instance,
+        corpus: <Map<String, Object?>>[
+          <String, Object?>{'id': 'n1', 'body': null},
+        ],
+      ).run();
+      final wrongType = report.rows.singleWhere(
+        (row) =>
+            row.probe.pointer == '/body' && row.probe.category == 'wrong-type',
+      );
+      expect(wrongType.probe.wire.toString(), contains('<non-json>'));
+    });
+
     test('the same field/category route in two entries cannot collide', () {
       final report = runner(
         corpus: <Map<String, Object?>>[

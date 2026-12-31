@@ -228,6 +228,44 @@ ZfaTask<_Intent, int> _childTask({
   );
 }
 
+/// A child like [_childTask] but with a retry policy, so a retryable failure
+/// parks it (waiting, scheduled) instead of settling it — a real parked child
+/// the parent records via the 198-204 path.
+ZfaTask<_Intent, int> _childTaskRetryableParking({
+  required String parentId,
+  required String childKey,
+}) {
+  return ZfaTask<_Intent, int>(
+    name: 'Child',
+    version: 1,
+    input: const _Intent('c'),
+    parentId: parentId,
+    childKey: childKey,
+    extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+    encodeInitialInput: (intent) => <String, Object?>{'n': 0, 'id': intent.id},
+    decodeFinalOutput: (wire) => wire['n']! as int,
+    retryPolicy: ZfaTaskRetryPolicy.linear(
+      maxAttempts: 3,
+      retryBackoff: Duration(seconds: 1),
+    ),
+    phases: <ZfaTaskPhase<Object?, Object?>>[
+      ZfaTaskPhase<Object?, Object?>(
+        name: 'work',
+        decodeInput: (wire) => wire['n'],
+        encodeInput: (input) => <String, Object?>{'n': input},
+        decodeOutput: (wire) => wire['n'],
+        encodeOutput: (output) => <String, Object?>{'n': output},
+        execute: (input, runtime) async {
+          throw NetworkFailure.fromTrusted(
+            message: 'k1 transient',
+            isRetryable: true,
+          );
+        },
+      ),
+    ],
+  );
+}
+
 Future<void> _seedParkedChild(
   ZfaTaskStorage storage,
   String parentId,
@@ -587,6 +625,60 @@ void main() {
       },
     );
 
+    test('a real parked child plus a different retryable failure evaluates the '
+        'non-identical guard (180)', () async {
+      final harness = _ChildHarness();
+      // k1 runs for real and fails retryable with a retry policy, so it parks
+      // (waiting, scheduled); handling its result records it as the parked
+      // child via the 198-204 path (setting parkedChildDueMillis). k2 then
+      // fails a different retryable (noRetry, so it settles rather than
+      // parks); the parent's phase failure is not identical to
+      // parkedChildError, so the retry gate evaluates the non-identical
+      // child_task_waiting guard (zfa_task_retry_gate.dart:180).
+      final parent = ZfaTask<_Intent, int>(
+        name: 'parenting-park',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (i) => <String, Object?>{'id': i.id},
+        encodeInitialInput: (i) => <String, Object?>{'n': 0, 'id': i.id},
+        decodeFinalOutput: (w) => w['n']! as int,
+        retryPolicy: ZfaTaskRetryPolicy.noRetry(),
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'fan',
+            decodeInput: (w) => w['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (w) => w['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (input, runtime) async {
+              await runtime.childTask<_Intent, int>(
+                childKey: 'k1',
+                build: (parentId, childKey) => _childTaskRetryableParking(
+                  parentId: parentId,
+                  childKey: childKey,
+                ),
+              );
+              return runtime.childTask<_Intent, int>(
+                childKey: 'k2',
+                build: (parentId, childKey) => _childTask(
+                  parentId: parentId,
+                  childKey: childKey,
+                  succeed: false,
+                  retryable: true,
+                ),
+              );
+            },
+            compensate: (output, _) async => const Ok<void, AppFailure>(null),
+            compensatePending: (input, _) async =>
+                const Ok<void, AppFailure>(null),
+          ),
+        ],
+      );
+
+      final outcome = await harness.run(parent);
+      expect(outcome.isErr, isTrue);
+    });
+
     test('a fresh retryable child_task_waiting failure parks at the child due '
         'instant', () async {
       final harness = _ChildHarness();
@@ -602,7 +694,6 @@ void main() {
       expect(record.status, ZfaTaskStatus.waiting);
       expect(record.nextAttemptAtMillis, due);
     });
-
     test('a retryable later failure retries instead of parking', () async {
       final harness = _ChildHarness();
       final parent = _parentWithSecondChild(

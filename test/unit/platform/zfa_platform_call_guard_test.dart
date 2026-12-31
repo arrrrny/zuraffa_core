@@ -136,6 +136,49 @@ void main() {
       },
     );
 
+    test('answers the abort failure when a synchronous invoke throws after cancelling', () async {
+      // The synchronous invoke throw (line ~78) must honour a context that
+      // became aborted DURING the invoke, not only one already aborted at
+      // preflight — otherwise the raw error would be mapped instead.
+      final context = ZfaContext.root();
+      final result = await guard.run<int>(() {
+        context.cancellation.cancel();
+        throw StateError('sync boom');
+      }, context: context);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+    });
+
+    test(
+      'a clock that throws while arming the deadline is mapped, not rethrown',
+      () async {
+        // The post-invoke catch (line ~117) with an abortable-false context
+        // must map the throw instead of letting it escape run().
+        final context = ZfaContext.root(
+          clock: _ThrowingClock(),
+          deadline: DateTime.utc(2026, 1, 15, 12, 0, 30),
+        );
+        final result = await guard.run<int>(() async => 1, context: context);
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<AppFailure>());
+      },
+    );
+
+    test(
+      'a clock that cancels then throws answers the abort failure',
+      () async {
+        // The same catch with the context aborted mid-flight must answer the
+        // abort failure, not the mapped raw error.
+        final cancellation = CancellationToken();
+        final context = ZfaContext.root(
+          clock: _ThrowingClock(cancellation: cancellation),
+          deadline: DateTime.utc(2026, 1, 15, 12, 0, 30),
+          cancellation: cancellation,
+        );
+        final result = await guard.run<int>(() async => 1, context: context);
+        expect(result.errorOrNull, isA<CancelledFailure>());
+      },
+    );
+
     test(
       'answers the abort failure when a cancelled call completes with an error',
       () async {
