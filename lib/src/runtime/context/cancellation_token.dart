@@ -99,7 +99,15 @@ class CancellationToken {
       return () {};
     }
     _cancelListeners.add(listener);
-    return () => _cancelListeners.remove(listener);
+    // One flag per registration: the detach is idempotent for THIS
+    // registration, so a double detach cannot remove a duplicate registration
+    // of the same listener that belongs to someone else (issue #685).
+    var detached = false;
+    return () {
+      if (detached) return;
+      detached = true;
+      _cancelListeners.remove(listener);
+    };
   }
 
   /// The number of detachable cancellation listeners currently attached.

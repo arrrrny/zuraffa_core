@@ -130,4 +130,32 @@ void main() {
       expect(zfaIsJsonValue(nestedMap(65)), isFalse);
     });
   });
+
+  group('default-root pointers are single-slash', () {
+    test('the default root does not double the slash on a list child', () {
+      final violation = zfaJsonValueViolation(<Object?>[DateTime(2026)]);
+
+      expect(violation, isNotNull);
+      expect(violation!.path, '/0', reason: 'not //0');
+      expect(violation.reason, contains('DateTime'));
+    });
+
+    test('the default root does not double the slash on a map key', () {
+      final violation = zfaJsonValueViolation(<String, Object?>{
+        'a/b': DateTime(2026),
+      });
+
+      expect(violation, isNotNull);
+      expect(violation!.path, '/a~1b', reason: 'not //a~1b');
+    });
+
+    test('a nested default-root path stays single-slash at every level', () {
+      final violation = zfaJsonValueViolation(<Object?>[
+        <String, Object?>{'k': DateTime(2026)},
+      ]);
+
+      expect(violation, isNotNull);
+      expect(violation!.path, '/0/k', reason: 'not //0/k or ///k');
+    });
+  });
 }
