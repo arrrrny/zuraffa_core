@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/package_root.dart';
+
 /// TDD coverage for the `--floor-file` plumbing in `scripts/check_coverage.sh`.
 ///
 /// The real coverage engine (`zuraffa_ci`) runs the full suite under coverage
@@ -35,20 +37,7 @@ void main(List<String> args) {
 }
 ''';
 
-Directory _repoRoot() {
-  var dir = Directory.current;
-  while (true) {
-    if (File('${dir.path}/pubspec.yaml').existsSync() &&
-        File('${dir.path}/scripts/check_coverage.sh').existsSync()) {
-      return dir;
-    }
-    final parent = dir.parent;
-    if (parent.path == dir.path) {
-      throw StateError('repo root not found from ${Directory.current.path}');
-    }
-    dir = parent;
-  }
-}
+Directory _repoRoot() => Directory(packageRoot());
 
 void main() {
   late Directory root;

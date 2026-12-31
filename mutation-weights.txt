@@ -2,6 +2,7 @@
 # <repo-relative path> <mutant count>
 lib/durable.dart 0
 lib/runtime.dart 0
+lib/io.dart 0
 lib/src/di/process_idempotency_owner_provider.dart 4
 lib/src/di/zfa_container.dart 25
 lib/src/di/zuraffa_bootstrap.dart 0

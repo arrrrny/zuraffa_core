@@ -339,5 +339,220 @@ void main() {
       await Future.wait(<Future<Result<String, AppFailure>>>[first, second]);
       expect(mints, 1);
     });
+
+    test('a cancelled context does not refresh or retry', () async {
+      var mints = 0;
+      final refresher = ZfaTokenRefresher(
+        initialToken: 't1',
+        mint: (_) async {
+          mints++;
+          return const Ok<String, AppFailure>('t2');
+        },
+      );
+      final middleware = TokenRefreshMiddleware<int, String>(
+        refresher: refresher,
+        isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+        withToken: (context, token) => context,
+      );
+      final context = ZfaContext.root();
+      context.cancellation.cancel('test-cancel');
+      var calls = 0;
+      final result = await middleware.intercept(1, context, (input, ctx) async {
+        calls++;
+        return const Err<String, AppFailure>(
+          UnauthenticatedFailure(message: 'expired'),
+        );
+      });
+      expect(result.isErr, isTrue);
+      // The abort, not the 401: a context that is already done must not mint
+      // or retry (zuraffa_core#668).
+      expect(result.errorOrNull, isNot(isA<UnauthenticatedFailure>()));
+      expect(mints, 0);
+      expect(calls, 1); // the initial attempt only — no retry
+    });
+
+    test('a deadline-expired context does not refresh or retry', () async {
+      var mints = 0;
+      final refresher = ZfaTokenRefresher(
+        initialToken: 't1',
+        mint: (_) async {
+          mints++;
+          return const Ok<String, AppFailure>('t2');
+        },
+      );
+      final middleware = TokenRefreshMiddleware<int, String>(
+        refresher: refresher,
+        isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+        withToken: (context, token) => context,
+      );
+      final context = ZfaContext.root(
+        deadline: DateTime.now().subtract(const Duration(seconds: 1)),
+      );
+      var calls = 0;
+      final result = await middleware.intercept(1, context, (input, ctx) async {
+        calls++;
+        return const Err<String, AppFailure>(
+          UnauthenticatedFailure(message: 'expired'),
+        );
+      });
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isNot(isA<UnauthenticatedFailure>()));
+      expect(mints, 0);
+      expect(calls, 1);
+    });
+
+    test(
+      'a context cancelled during refresh answers the abort and does not retry',
+      () async {
+        final mintGate = Completer<Result<String, AppFailure>>();
+        final mintStarted = Completer<void>();
+        var mints = 0;
+        final refresher = ZfaTokenRefresher(
+          initialToken: 't1',
+          mint: (_) {
+            mints++;
+            mintStarted.complete();
+            return mintGate.future;
+          },
+        );
+        final middleware = TokenRefreshMiddleware<int, String>(
+          refresher: refresher,
+          isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+          withToken: (context, token) => context,
+        );
+        final context = ZfaContext.root();
+        var calls = 0;
+        final future = middleware.intercept(1, context, (input, ctx) async {
+          calls++;
+          return input == 1
+              ? const Err<String, AppFailure>(
+                  UnauthenticatedFailure(message: 'expired'),
+                )
+              : const Ok<String, AppFailure>('done');
+        });
+        await mintStarted.future; // the mint is in flight
+        context.cancellation.cancel('test-cancel');
+        mintGate.complete(
+          const Ok<String, AppFailure>('t2'),
+        ); // late, superseded
+        final result = await future;
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isNot(isA<UnauthenticatedFailure>()));
+        expect(mints, 1); // the mint ran but its result lost to the abort
+        expect(calls, 1); // no retry with the minted token
+      },
+    );
+
+    test(
+      'a deadline reached during refresh answers the abort and does not retry',
+      () async {
+        final clock = ZfaVirtualClock(0);
+        final mintGate = Completer<Result<String, AppFailure>>();
+        final mintStarted = Completer<void>();
+        var mints = 0;
+        final refresher = ZfaTokenRefresher(
+          initialToken: 't1',
+          mint: (_) {
+            mints++;
+            mintStarted.complete();
+            return mintGate.future;
+          },
+        );
+        final middleware = TokenRefreshMiddleware<int, String>(
+          refresher: refresher,
+          isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+          withToken: (context, token) => context,
+        );
+        final context = ZfaContext.root(
+          clock: clock,
+          deadline: clock.now.add(const Duration(milliseconds: 50)),
+        );
+        var calls = 0;
+        final future = middleware.intercept(1, context, (input, ctx) async {
+          calls++;
+          return input == 1
+              ? const Err<String, AppFailure>(
+                  UnauthenticatedFailure(message: 'expired'),
+                )
+              : const Ok<String, AppFailure>('done');
+        });
+        await mintStarted
+            .future; // the mint is in flight under the live deadline
+        clock.advance(
+          const Duration(milliseconds: 60),
+        ); // the deadline fires mid-refresh
+        await Future<void>.delayed(
+          Duration.zero,
+        ); // let the abort settle the race
+        mintGate.complete(
+          const Ok<String, AppFailure>('t2'),
+        ); // late, superseded
+        final result = await future;
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isNot(isA<UnauthenticatedFailure>()));
+        expect(mints, 1);
+        expect(calls, 1); // no retry
+      },
+    );
+
+    test('staggered 401s sharing t1 trigger exactly one mint', () async {
+      var mints = 0;
+      final refresher = ZfaTokenRefresher(
+        initialToken: 't1',
+        mint: (_) async {
+          mints++;
+          return Ok<String, AppFailure>(mints == 1 ? 't2' : 't3');
+        },
+      );
+      final middleware = TokenRefreshMiddleware<int, String>(
+        refresher: refresher,
+        isUnauthenticated: (failure) => failure is UnauthenticatedFailure,
+        withToken: (context, token) => context,
+      );
+      final counts = <int, int>{};
+      final bGate = Completer<void>();
+      // B captures tokenBefore == t1, then blocks on its 401 until A has
+      // rotated t1 -> t2, so B sees a token that changed underneath it.
+      Future<Result<String, AppFailure>> next(int input, ZfaContext ctx) async {
+        final n = (counts[input] ?? 0) + 1;
+        counts[input] = n;
+        if (input == 2) {
+          await bGate.future;
+          return n == 1
+              ? const Err<String, AppFailure>(
+                  UnauthenticatedFailure(message: 'expired'),
+                )
+              : const Ok<String, AppFailure>('done-b');
+        }
+        return n == 1
+            ? const Err<String, AppFailure>(
+                UnauthenticatedFailure(message: 'expired'),
+              )
+            : const Ok<String, AppFailure>('done-a');
+      }
+
+      // B starts first so it captures tokenBefore t1 before A mints, then
+      // blocks on its 401; A rotates t1 -> t2; B is released and must skip
+      // its redundant mint and retry with t2.
+      final b = middleware.intercept(2, ZfaContext.root(), next);
+      final a = middleware.intercept(1, ZfaContext.root(), next);
+      while (refresher.currentToken != 't2') {
+        await Future<void>.delayed(Duration.zero);
+      }
+      bGate.complete();
+      final results = await Future.wait(<Future<Result<String, AppFailure>>>[
+        a,
+        b,
+      ]);
+      expect(
+        mints,
+        1,
+        reason: 'B must skip the redundant mint after A rotated t1->t2',
+      );
+      expect(results.map((r) => r.isOk ? r.valueOrNull : 'ERR').toList(), [
+        'done-a',
+        'done-b',
+      ]);
+    });
   });
 }

@@ -265,12 +265,24 @@ final class ZfaSchemaMigrationPlan {
 
   /// Migrates every record of [records] from [fromVersion], all or nothing.
   ///
-  /// A single failing record fails the whole batch: no partial list is
-  /// returned, so a store never persists half of a migration pass.
+  /// A negative [fromVersion] is rejected up front — even for an empty batch,
+  /// which would otherwise answer Ok([]) — with a typed non-retryable
+  /// [StorageFailure]. A single failing record fails the whole batch: no
+  /// partial list is returned, so a store never persists half of a migration
+  /// pass.
   Result<List<Map<String, Object?>>, AppFailure> migrateAll(
     Iterable<Map<String, Object?>> records, {
     required int fromVersion,
   }) {
+    if (fromVersion < 0) {
+      return Result<List<Map<String, Object?>>, AppFailure>.err(
+        StorageFailure.fromTrusted(
+          code: 'schema_version_negative',
+          isRetryable: false,
+          message: 'fromVersion must be non-negative (received $fromVersion)',
+        ),
+      );
+    }
     final migrated = <Map<String, Object?>>[];
     for (final record in records) {
       final result = migrate(record, fromVersion: fromVersion);
