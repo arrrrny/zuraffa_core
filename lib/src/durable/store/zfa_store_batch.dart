@@ -33,7 +33,7 @@ final class ZfaStoreBatch {
         descriptor,
         descriptor.zfaPrincipalKeyOf(entity),
         entity,
-        _store._indexes.indexesFor<T>(descriptor),
+        () => _store._indexes.indexesFor<T>(descriptor),
       ),
     );
   }
@@ -65,7 +65,7 @@ final class ZfaStoreBatch {
         key,
         patch,
         next,
-        _store._indexes.indexesFor<T>(descriptor),
+        () => _store._indexes.indexesFor<T>(descriptor),
       ),
     );
     return next;
@@ -84,7 +84,7 @@ final class ZfaStoreBatch {
       _ZfaStoreOperation.delete(
         descriptor,
         key,
-        _store._indexes.indexesFor<T>(descriptor),
+        () => _store._indexes.indexesFor<T>(descriptor),
       ),
     );
     return true;
@@ -114,6 +114,11 @@ final class ZfaStoreBatch {
     if (_settled) {
       throw StateError('ZfaStoreBatch has been settled');
     }
+    // A batch staged before a dispose must not mutate or notify the disposed
+    // store. The store guards the commit here — after the settled check, so a
+    // re-read of an already-committed batch still answers its cached result —
+    // making an uncommitted batch refuse against a disposed store.
+    _store._ensureOpen();
     _settled = true;
     final result = _commitOperations();
     _committed = result;
@@ -223,6 +228,23 @@ final class ZfaStoreBatch {
       ),
     );
     _store._revisions.dispatchChangeListeners();
+    // One mutation report for the whole batch, after its single bump drained:
+    // a batch is one committed change, so a feed listener never sees it
+    // mid-batch. An empty batch returned above without touching the store and
+    // without emitting.
+    _store._revisions.telemetry?.record(
+      zfaMetricRecord(
+        name: 'zfa.store.mutation',
+        timestamp: _store._revisions.telemetryClock.now,
+        traceId: 'zfa.store',
+        value: entries.length.toDouble(),
+        attributes: <String, Object?>{
+          'batch': true,
+          'touchedTypes': typeNames.length,
+          'touchedKeys': _keys.length,
+        },
+      ),
+    );
     return Result<ZfaStoreMutation, AppFailure>.ok(
       ZfaStoreMutation(
         revision: next,
@@ -240,6 +262,9 @@ final class ZfaStoreBatch {
   /// write made after staging can have moved.
   ZfaStoreMutationEntry _apply(_ZfaStoreOperation operation) {
     final descriptor = operation.descriptor;
+    // Resolve the handles now, at commit time: staging may have captured them
+    // before an index rebuild (a descriptor hot-swap) replaced the bucket's.
+    final indexes = operation.indexesResolver();
     var entity = operation.entity;
     switch (operation.kind) {
       case ZfaStoreMutationKind.upsert:
@@ -247,21 +272,17 @@ final class ZfaStoreBatch {
           descriptor,
           operation.key,
           operation.entity!,
-          indexes: operation.indexes,
+          indexes: indexes,
         );
       case ZfaStoreMutationKind.patch:
         entity = _store._indexes.patchRaw(
           descriptor,
           operation.key,
           operation.patch!,
-          indexes: operation.indexes,
+          indexes: indexes,
         );
       case ZfaStoreMutationKind.delete:
-        _store._indexes.deleteRaw(
-          descriptor,
-          operation.key,
-          indexes: operation.indexes,
-        );
+        _store._indexes.deleteRaw(descriptor, operation.key, indexes: indexes);
     }
     return ZfaStoreMutationEntry(
       kind: operation.kind,
@@ -316,6 +337,22 @@ final class ZfaStoreBatch {
             break;
           }
           final next = descriptor.applyPatch(current, operation.patch!);
+          // Principal-key immutability for batch patches: the patched entity
+          // must stay keyed under the operation's key, matching the single
+          // patch and compareAndSet (store.patch.key). Without this a batch
+          // commits the same drift the single path now refuses.
+          if (_storedKeyFor(descriptor, descriptor.zfaPrincipalKeyOf(next)) !=
+              _storedKeyFor(descriptor, operation.key)) {
+            violations.add(
+              FieldViolation(
+                path:
+                    '/operations/$index/${descriptor.zfaPrincipalKeyField.name}',
+                expected: 'an entity under ${operation.key}',
+                actual: 'an entity keyed ${descriptor.zfaPrincipalKeyOf(next)}',
+                code: 'store.patch.key',
+              ),
+            );
+          }
           _collectKeyViolations(index, descriptor, next, violations);
           overlay[identity] = next;
         case ZfaStoreMutationKind.delete:
@@ -407,19 +444,19 @@ final class ZfaStoreBatch {
     ZfaStore store,
     void Function(ZfaStoreBatch batch) mutations,
   ) {
-    store._ensureOpen();
     final batch = ZfaStoreBatch._(store);
     try {
+      store._ensureOpen();
       mutations(batch);
+      return batch._committed ?? batch.commit();
     } on Object catch (error, stackTrace) {
       // A commit is final: once the callback committed, discarding is a no-op
       // and the writes it applied cannot be rolled back here.
       batch._discard();
       return Result<ZfaStoreMutation, AppFailure>.err(
-        AppFailure.from(error, stackTrace),
+        error is AppFailure ? error : AppFailure.from(error, stackTrace),
       );
     }
-    return batch._committed ?? batch.commit();
   }
 
   void _discard() => _settled = true;

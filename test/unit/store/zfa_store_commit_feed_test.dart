@@ -273,15 +273,31 @@ void main() {
       var calls = 0;
       store.onCommit((_) => calls++);
 
-      // A write staged before dispose still commits after it (a commit is
-      // final once the callback returns), but a disposed store has no
-      // subscribers left to tell.
-      store.batch((batch) {
-        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
-        store.dispose();
+      late ZfaStoreBatch batch;
+      store.batch((b) {
+        batch = b;
+        b.upsert<Product>(ProductDescriptor.instance, product('p1'));
       });
+      expect(calls, 1, reason: 'the commit before dispose notified');
 
-      expect(calls, 0);
+      // dispose drops every subscriber and closes the store: a new batch
+      // cannot commit on it, and re-committing the settled batch answers its
+      // cached result without notifying anybody.
+      store.dispose();
+
+      expect(
+        () => store.batch((b) {
+          b.upsert<Product>(ProductDescriptor.instance, product('p2'));
+        }),
+        throwsStateError,
+        reason: 'a disposed store refuses a new batch',
+      );
+      expect(() => batch.commit(), returnsNormally);
+      expect(
+        calls,
+        1,
+        reason: 'a re-commit answers the cached result and notifies nobody',
+      );
     });
   });
 }

@@ -426,8 +426,8 @@ abstract interface class ZfaOutboxEntryCopyWith {
     Map<String, Object?>? patchWire,
     int? createdAtMillis,
     int? attemptCount,
-    int? nextRetryAtMillis,
-    String? lastError,
+    Object? nextRetryAtMillis = _sentinel,
+    Object? lastError = _sentinel,
   });
 }
 

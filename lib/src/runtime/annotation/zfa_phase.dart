@@ -11,10 +11,9 @@ import 'package:meta/meta.dart';
 /// many of those children run in flight, and [partialFailures] hands the phase
 /// the committed outputs together with the failed map instead of failing fast.
 ///
-/// Like [ZfaRoute] this is hand-written rather than a `@ZorphyValue`: a Dart
-/// annotation must be a const-constructible invocation, and a zorphy-generated
-/// concrete class ships a non-const constructor because it normalizes its
-/// collection fields.
+/// This is hand-written rather than a `@ZorphyValue`: a Dart annotation must
+/// be a const-constructible invocation, and a zorphy-generated concrete class
+/// ships a non-const constructor because it normalizes its collection fields.
 @immutable
 final class ZfaPhase {
   /// The phase's stable name, persisted as `ZfaTaskCheckpoint.phaseName` and

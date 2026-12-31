@@ -652,5 +652,101 @@ void main() {
       expect(byBytes.droppedRecords, greaterThan(0));
       expect(byBytes.records.last.name, 'b39');
     });
+
+    group('_redactedFailure redacted-decoding fallback', () {
+      test(
+        'a non-string redacted field yields an UnexpectedFailure, not null',
+        () {
+          final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+            'NetworkFailure',
+            <String>{'statusCode'},
+          );
+          final recorder = _recorder(redaction: redaction);
+          final failure = AppFailure.network(
+            message: 'upstream Bearer secret123 failed',
+            code: 'upstream.timeout',
+            traceId: 'trace-abc',
+            statusCode: 503,
+          );
+
+          final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
+
+          expect(bundle.failure, isNotNull);
+          expect(bundle.failure, isA<UnexpectedFailure>());
+          expect(bundle.failure, isNot(isA<NetworkFailure>()));
+          expect(bundle.failure!.traceId, 'trace-abc');
+          expect(bundle.failure!.code, 'upstream.timeout');
+          expect(bundle.failure!.message, 'upstream Bearer <redacted> failed');
+          expect(bundle.failure!.message, isNot(contains('secret123')));
+        },
+      );
+
+      test('a redacted message falls back to the redacted marker', () {
+        final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+          'NetworkFailure',
+          <String>{'statusCode', 'message'},
+        );
+        final recorder = _recorder(redaction: redaction);
+        final failure = AppFailure.network(
+          message: 'upstream secret123 failed',
+          code: 'upstream.timeout',
+          traceId: 'trace-abc',
+          statusCode: 503,
+        );
+
+        final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
+
+        expect(bundle.failure, isA<UnexpectedFailure>());
+        expect(bundle.failure!.message, zfaRedactedMarker);
+        expect(bundle.failure!.traceId, 'trace-abc');
+        expect(bundle.failure!.code, 'upstream.timeout');
+      });
+
+      test('an InterruptedFailure with a non-JSON partialOutput falls back, '
+          'not null', () {
+        final recorder = _recorder();
+        final failure = InterruptedFailure(
+          message: 'worker torn down',
+          traceId: 'trace-abc',
+          code: 'worker.interrupted',
+          partialOutput: <String, Object?>{'when': DateTime.utc(2026, 1, 1)},
+        );
+
+        final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
+
+        expect(bundle.failure, isNotNull);
+        expect(bundle.failure, isA<UnexpectedFailure>());
+        expect(bundle.failure, isNot(isA<InterruptedFailure>()));
+        expect(bundle.failure!.traceId, 'trace-abc');
+        expect(bundle.failure!.code, 'worker.interrupted');
+        expect(bundle.failure!.message, 'worker torn down');
+        // The corrupt partialOutput must not survive into the exported failure:
+        // the whole InterruptedFailure was replaced, not partially exported.
+        expect(
+          bundle.failure!.toWire().containsKey('partialOutput'),
+          isFalse,
+          reason: 'the non-JSON partialOutput was replaced, not exported',
+        );
+      });
+
+      test(
+        'negative control: a valid NetworkFailure round-trips unchanged',
+        () {
+          final recorder = _recorder();
+          final failure = AppFailure.network(
+            message: 'Bearer secret123 rejected',
+            code: 'upstream.rejected',
+            traceId: 'trace-abc',
+          );
+
+          final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
+
+          expect(bundle.failure, isA<NetworkFailure>());
+          expect(bundle.failure!.message, 'Bearer <redacted> rejected');
+          expect(bundle.failure!.traceId, 'trace-abc');
+          expect(bundle.failure!.code, 'upstream.rejected');
+        },
+      );
+    });
   });
 }

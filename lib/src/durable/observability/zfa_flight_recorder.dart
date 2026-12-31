@@ -8,6 +8,7 @@ import '../../runtime/context/zfa_clock.dart';
 import '../../runtime/context/zfa_market_context.dart';
 import '../../runtime/context/zfa_virtual_clock.dart';
 import '../../runtime/failure/app_failure.dart';
+import '../../runtime/failure/app_failure_extensions.dart';
 import '../../runtime/failure/json_safety.dart';
 import '../../runtime/service/telemetry_record.dart';
 import '../canonical_json.dart';
@@ -353,20 +354,39 @@ final class ZfaFlightRecorder {
     return _records.isEmpty ? clock.now : _records.first.$1.timestamp;
   }
 
-  /// [failure] with [redaction] applied to its wire form, or `null`.
+  /// [failure] with [redaction] applied to its wire form, or `null` when
+  /// [failure] is null.
   ///
   /// The bundle carries the same guarantee as the timeline: no raw token or
-  /// PII value. A failure whose redacted wire form no longer decodes is
-  /// dropped rather than exported raw.
+  /// PII value. The redacted wire is decoded through
+  /// [appFailureFromWireChecked], which rejects a non-JSON
+  /// [InterruptedFailure.partialOutput]; when the redacted wire no longer
+  /// decodes — a non-string field redacted to a string, say — the incident
+  /// keeps a redacted [AppFailure.unexpected] fallback carrying the original
+  /// traceId, code and scrubbed message instead of dropping the root cause to
+  /// `null`.
   AppFailure? _redactedFailure(AppFailure? failure) {
     if (failure == null) return null;
     final name = failure.runtimeType.toString();
-    return AppFailure.fromWire(
-      redaction.redact(
-        failure.toWire(),
-        redactedFields: redaction.redactedFieldsFor(name),
+    final redacted = redaction.redact(
+      failure.toWire(),
+      redactedFields: redaction.redactedFieldsFor(name),
+    );
+    final decoded = appFailureFromWireChecked(redacted);
+    final redactedFields = redaction.redactedFieldsFor(name);
+    return decoded.fold(
+      (value) => value,
+      (_) => AppFailure.unexpected(
+        message: redactedFields.contains('message')
+            ? zfaRedactedMarker
+            : redaction.redact(<String, Object?>{
+                    'message': failure.message,
+                  })['message']!
+                  as String,
+        traceId: failure.traceId,
+        code: failure.code,
       ),
-    ).valueOrNull;
+    );
   }
 
   ZfaFlightRecord _append({
