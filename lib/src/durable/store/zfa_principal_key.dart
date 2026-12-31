@@ -51,6 +51,7 @@ library;
 
 export '../../runtime/descriptor/zfa_descriptor_key.dart';
 
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -68,6 +69,11 @@ import '../../runtime/failure/app_failure.dart';
 /// and the digest would address one row for two different keys.
 const String _compositeEnvelope = '@key';
 
+/// The deepest nesting a principal key may have before it is refused (see
+/// [_validateKeyStructure]); a chain deeper than this has no canonical form
+/// within a bounded traversal.
+const int _maxPrincipalKeyDepth = 64;
+
 /// The canonical, type-tagged text of a principal-key [value].
 ///
 /// Every kind is tagged (`i`, `d`, `s`, `b`, `t`, `e`, `l`, `m`, `n`) so values
@@ -80,10 +86,17 @@ const String _compositeEnvelope = '@key';
 /// forms [zfaPrincipalKeyWireValue] puts on the wire, so a persisted key and a
 /// live one digest identically.
 ///
+/// Binary [TypedData] (not just [Uint8List]: `Int8List`, `Float64List`, …) is
+/// refused — it has no canonical text and must not be keyed as the plain
+/// `List<int>`/`List<double>` it also is. A cyclic structure, or one nested
+/// deeper than [_maxPrincipalKeyDepth], is refused rather than recursed into: a
+/// cycle has no finite text and an unbounded depth would stack-overflow.
+///
 /// Throws a typed [AppFailure] (code `key.unsupported`) for a kind with no
 /// canonical form: an opaque object's `toString()` is not stable across a run, so
 /// accepting one would silently key a row by an address.
 String zfaCanonicalKeyText(Object? value) {
+  _validateKeyStructure(value);
   if (value == null) return 'n';
   if (value is String) return 's${jsonEncode(value)}';
   if (value is int) return 'i$value';
@@ -98,11 +111,11 @@ String zfaCanonicalKeyText(Object? value) {
   if (value is bool) return 'b$value';
   if (value is DateTime) return 't${value.toUtc().toIso8601String()}';
   if (value is Enum) return 'e${jsonEncode(value.name)}';
-  if (value is Uint8List) {
-    // A Uint8List IS a List<int>, so the List branch would key bytes exactly
-    // like the equivalent int list. Bytes are not a JSON value and have no
-    // canonical text (a binary key would need a base64 wire form the kernel
-    // does not define), so they are refused rather than silently keyed as ints.
+  if (value is TypedData) {
+    // A TypedData list IS a List (an Int8List is a List<int>), so the List
+    // branch below would key it exactly like the equivalent int list. Binary
+    // has no canonical text (a binary key would need a base64 wire form the
+    // kernel does not define), so it is refused, not silently keyed.
     throw _unsupportedPrincipalKey(value);
   }
   if (value is List) {
@@ -118,19 +131,74 @@ String zfaCanonicalKeyText(Object? value) {
   throw _unsupportedPrincipalKey(value);
 }
 
+/// Walks [value] and fails closed on a cycle or a nesting deeper than
+/// [_maxPrincipalKeyDepth]. Structural only — it builds no canonical text, so
+/// [zfaCanonicalKeyText] and [zfaPrincipalKeyWireValue] stay the single
+/// json-encoding entry points (canonical_json.dart#152).
+void _validateKeyStructure(Object? value) {
+  _walkKey(value, 0, HashSet<Object>.identity());
+}
+
+void _walkKey(Object? value, int depth, Set<Object> seen) {
+  if (depth > _maxPrincipalKeyDepth) {
+    throw _unboundedKeyStructure('is nested too deeply');
+  }
+  if (value is List) {
+    if (!seen.add(value)) throw _unboundedKeyStructure('contains a cycle');
+    try {
+      for (final element in value) {
+        _walkKey(element, depth + 1, seen);
+      }
+    } finally {
+      seen.remove(value);
+    }
+  } else if (value is Map<String, Object?>) {
+    if (!seen.add(value)) throw _unboundedKeyStructure('contains a cycle');
+    try {
+      for (final entry in value.entries) {
+        _walkKey(entry.value, depth + 1, seen);
+      }
+    } finally {
+      seen.remove(value);
+    }
+  }
+}
+
+/// Refusal for a key structure the canonical form cannot represent: a cycle
+/// (no finite text) or a nesting beyond [_maxPrincipalKeyDepth].
+AppFailure _unboundedKeyStructure(String reason) =>
+    AppFailure.boundaryViolation(
+      message:
+          'A principal key $reason; keys must be acyclic and no deeper '
+          'than $_maxPrincipalKeyDepth levels',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '',
+          expected: 'an acyclic key within the depth bound',
+          actual: reason,
+          code: 'key.unsupported',
+        ),
+      ],
+      code: 'key.unsupported',
+    );
+
 /// [value] in the JSON-safe form a principal key persists as.
 ///
 /// A [DateTime] becomes its UTC ISO-8601 text, an [Enum] its name, a [List] and
 /// a `Map<String, Object?>` recurse element by element; every other JSON scalar
-/// passes through unchanged. Throws a typed [AppFailure] (code
+/// passes through unchanged. Binary [TypedData] (not just [Uint8List]:
+/// `Int8List`, `Float64List`, …) has no wire form and is refused rather than
+/// keyed as the plain list it also is, and a cyclic or over-deep structure is
+/// refused (see [zfaCanonicalKeyText]). Throws a typed [AppFailure] (code
 /// `key.unsupported`) for a kind that has no wire form — a key must survive
 /// `jsonEncode`, because an outbox row and a link frame both do.
 Object? zfaPrincipalKeyWireValue(Object? value) {
+  _validateKeyStructure(value);
   if (value is DateTime) return value.toUtc().toIso8601String();
   if (value is Enum) return value.name;
-  if (value is Uint8List) {
-    // See [zfaCanonicalKeyText]: bytes match the List branch but have no
-    // declared key wire form, so they are refused instead of keyed as ints.
+  if (value is TypedData) {
+    // See [zfaCanonicalKeyText]: TypedData matches the List branch but has no
+    // declared key wire form, so it is refused instead of keyed as a list.
     throw _unsupportedPrincipalKey(value);
   }
   if (value is List) {
