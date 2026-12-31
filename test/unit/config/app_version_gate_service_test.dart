@@ -642,10 +642,4 @@ final class _GatedPolicySource implements AppVersionPolicySource {
   ) => _pending[index].complete(result);
 }
 
-/// A policy source whose [fetch] throws a raw object (not an `Err`), exercising
-/// the `on Object` guard in [AppVersionGateService.refresh] (line 184).
-final class _ThrowingPolicySource implements AppVersionPolicySource {
-  @override
-  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
-      throw StateError('transport boom');
-}
+
