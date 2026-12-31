@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
 
@@ -135,6 +137,7 @@ void main() {
     test('a throwing listener does not starve the rest of the dispatch', () {
       final service = ZfaConnectivityService();
       final seen = <String>[];
+      final zoneErrors = <Object>[];
       service.onConnectivityChange(
         (_, _) => throw StateError('bad subscriber'),
       );
@@ -142,10 +145,24 @@ void main() {
         seen.add('second');
       });
 
-      service.update(ZfaConnectivityState.offline);
+      // The routing sends the throwing listener's error to the current zone's
+      // handler instead of swallowing it; capture it here so the test asserts
+      // the routing, while still proving the dispatch continued and the state
+      // was written (no uncaught error escapes to the runner).
+      runZoned(
+        () => service.update(ZfaConnectivityState.offline),
+        zoneSpecification: ZoneSpecification(
+          handleUncaughtError: (self, parent, zone, error, stackTrace) {
+            zoneErrors.add(error);
+          },
+        ),
+      );
 
-      expect(seen, ['second']);
-      expect(service.current, ZfaConnectivityState.offline);
+      expect(zoneErrors, [
+        isA<StateError>(),
+      ]); // routed to the zone, not swallowed
+      expect(seen, ['second']); // the dispatch continued past the thrower
+      expect(service.current, ZfaConnectivityState.offline); // state written
     });
   });
 }

@@ -237,6 +237,7 @@ void main() {
       );
 
       expect(result.isOk, isTrue);
+      expect(result.valueOrNull, isNotNull);
       expect(ledger.costSnapshot.isExhausted, isFalse);
     });
 
@@ -311,10 +312,12 @@ void main() {
 
       final zero = ledger.recordCost(usd: 0.0);
       expect(zero.isOk, isTrue);
+      expect(zero.valueOrNull, isNotNull);
       expect(ledger.costSnapshot.spentUsd, 0.0);
 
       final valid = ledger.recordCost(usd: 0.25, tokens: 2, requests: 1);
       expect(valid.isOk, isTrue);
+      expect(valid.valueOrNull, isNotNull);
       expect(ledger.costSnapshot.spentUsd, 0.25);
       expect(ledger.costSnapshot.spentTokens, 2);
       expect(ledger.costSnapshot.spentRequests, 1);

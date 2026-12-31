@@ -169,6 +169,7 @@ void main() {
         remote: const NumPatch(1),
       );
       expect(merged.isOk, isTrue);
+      expect(merged.valueOrNull, isNotNull);
     });
 
     test('still treats two equal doubles as convergent', () {
@@ -177,6 +178,7 @@ void main() {
         remote: const NumPatch(1.0),
       );
       expect(merged.isOk, isTrue);
+      expect(merged.valueOrNull, isNotNull);
     });
   });
 }

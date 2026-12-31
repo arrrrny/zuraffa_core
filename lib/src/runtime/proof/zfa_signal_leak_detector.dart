@@ -78,7 +78,14 @@ final class ZfaSignalLeakDetector {
 
   /// Starts watching [node]; it is reported by index in
   /// [ZfaLeakReport.retained] if the collection pass does not reclaim it.
-  void watch(Object node) => _watched.add(WeakReference<Object>(node));
+  /// Watching a node that is already watched is a no-op, so the watched set is
+  /// the distinct nodes and [watchedCount] never double-counts a single node.
+  void watch(Object node) {
+    for (final reference in _watched) {
+      if (identical(reference.target, node)) return;
+    }
+    _watched.add(WeakReference<Object>(node));
+  }
 
   /// Stops watching [node]; a node that is not watched is a no-op.
   ///

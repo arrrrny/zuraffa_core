@@ -97,6 +97,11 @@ final class FeatureFlagService {
       <String, ZfaSignal<Object?>>{};
   final Map<String, Object?> _watcherDefaults = <String, Object?>{};
 
+  /// Incremented per [refresh]; a result whose generation is older than the
+  /// current one is superseded and must not apply over the newer snapshot
+  /// (zuraffa_core#693).
+  int _refreshGeneration = 0;
+
   /// The market the targeting rules are matched against.
   ZfaMarketContext get market => _market;
 
@@ -186,7 +191,26 @@ final class FeatureFlagService {
         ),
       );
     }
-    final fetched = await source.fetch();
+    final generation = ++_refreshGeneration;
+    final Result<List<ZfaFeatureFlag>, AppFailure> fetched;
+    try {
+      fetched = await source.fetch();
+    } on Object catch (error, stackTrace) {
+      // A transport that throws a raw error instead of answering `Err` must
+      // not escape `refresh()` as a throw: the service answers a typed
+      // failure and keeps the snapshot it had (zuraffa_core#693).
+      return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+    if (generation != _refreshGeneration) {
+      // A newer refresh started after this one: this result is stale and
+      // must not apply the older snapshot over the newer one.
+      return Result<void, AppFailure>.err(
+        AppFailure.interrupted(
+          message: 'feature flag refresh superseded by a newer refresh',
+          code: 'feature_flag.refresh.superseded',
+        ),
+      );
+    }
     return fetched.fold<Result<void, AppFailure>>((flags) {
       applySnapshot(flags);
       return Result<void, AppFailure>.ok(null);
@@ -287,12 +311,12 @@ final class FeatureFlagService {
       return false;
     }
     if (flag.minAppVersion.isNotEmpty &&
-        (_appVersion.isEmpty ||
+        (_appVersion.trim().isEmpty ||
             compareAppVersions(_appVersion, flag.minAppVersion) < 0)) {
       return false;
     }
     if (flag.maxAppVersion.isNotEmpty &&
-        (_appVersion.isEmpty ||
+        (_appVersion.trim().isEmpty ||
             compareAppVersions(_appVersion, flag.maxAppVersion) > 0)) {
       return false;
     }
