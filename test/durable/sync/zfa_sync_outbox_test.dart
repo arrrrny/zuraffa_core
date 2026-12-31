@@ -878,6 +878,128 @@ void main() {
       );
       expect(okPatch(merged), isA<ZorphyPatch<Doc>>());
     });
+
+    test('divergent ListPatchDelta append on a shared position conflicts', () {
+      // An append op carries its target position so the resolver addresses it
+      // and reads its payload through _opValue's append arm (lines 240-241);
+      // two sides appending different elements to that position must conflict,
+      // not read as null == null.
+      final local = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{'op': 'append', 'item': 'L', 'index': 0},
+          ],
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{'op': 'append', 'item': 'R', 'index': 0},
+          ],
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/items/0'),
+      );
+    });
+
+    test(
+      'convergent ListPatchDelta append on a shared position stays convergent',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{'op': 'append', 'item': 'same', 'index': 0},
+            ],
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{'op': 'append', 'item': 'same', 'index': 0},
+            ],
+          },
+        );
+        expect(
+          okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+          isA<ZorphyPatch<Doc>>(),
+        );
+      },
+    );
+
+    test(
+      'divergent ListPatchDelta replaceAll on a shared position conflicts',
+      () {
+        // A replaceAll op carries its target position so the resolver addresses
+        // it and reads its replacement through _opValue's replaceAll arm
+        // (lines 242-243); two sides replacing with different entries conflict.
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{
+                'op': 'replaceAll',
+                'items': ['L'],
+                'index': 0,
+              },
+            ],
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': <Object?>[
+              <String, Object?>{
+                'op': 'replaceAll',
+                'items': ['R'],
+                'index': 0,
+              },
+            ],
+          },
+        );
+        expect(
+          errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote))
+              .message,
+          contains('/items/0'),
+        );
+      },
+    );
+
+    test('convergent ListPatchDelta replaceAll on a shared position stays convergent', () {
+      final local = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{
+              'op': 'replaceAll',
+              'items': ['same'],
+              'index': 0,
+            },
+          ],
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/items/0'},
+        wire: <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{
+              'op': 'replaceAll',
+              'items': ['same'],
+              'index': 0,
+            },
+          ],
+        },
+      );
+      expect(
+        okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+        isA<ZorphyPatch<Doc>>(),
+      );
+    });
   });
 
   group('the outbox key digest (zfaPrincipalKeyWireDigest)', () {

@@ -241,8 +241,6 @@ Object? _opValue(Map<String, Object?> op) {
       return op['value'] ?? op['item'];
     case 'replaceAll':
       return op['entries'] ?? op['items'];
-    default:
-      return _unresolvable;
   }
 }
 
