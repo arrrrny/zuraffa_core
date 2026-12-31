@@ -226,20 +226,37 @@ bool _isOpContainer(List<Object?> ops) =>
           _opNames.contains(op['op']),
     );
 
+/// The group an op name maps to, so [_opValue] can switch on an exhaustive
+/// type instead of the open-ended `op['op']` string.
+enum _OpKind { remove, put, replaceAll }
+
+/// The total mapping from the [`_opNames`] set to [_OpKind]; a name outside
+/// the set is a programmer error and throws rather than falling through.
+const Map<String, _OpKind> _opKinds = {
+  'remove': _OpKind.remove,
+  'removeAt': _OpKind.remove,
+  'put': _OpKind.put,
+  'upsert': _OpKind.put,
+  'updateAt': _OpKind.put,
+  'append': _OpKind.put,
+  'replaceAll': _OpKind.replaceAll,
+};
+
 /// The value an op puts at its path: a delete resolves to [_deleted], a
 /// replacement to its carried value (`value`/`item`), and a `replaceAll` to
 /// the replacement itself so a deeper pointer can continue into it.
+///
+/// Switches on [_OpKind] via [_opKinds] — an exhaustive type — rather than on
+/// the raw string: a String switch would need a default arm for the analyzer,
+/// and that arm is unreachable through the public path (`_patchOps` filters to
+/// [_opNames]), which the 100% coverage gate rejects (zuraffa_core#833).
 Object? _opValue(Map<String, Object?> op) {
-  switch (op['op']) {
-    case 'remove':
-    case 'removeAt':
+  switch (_opKinds[op['op'] as String]!) {
+    case _OpKind.remove:
       return _deleted;
-    case 'put':
-    case 'upsert':
-    case 'updateAt':
-    case 'append':
+    case _OpKind.put:
       return op['value'] ?? op['item'];
-    case 'replaceAll':
+    case _OpKind.replaceAll:
       return op['entries'] ?? op['items'];
   }
 }
