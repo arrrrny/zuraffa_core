@@ -367,7 +367,7 @@ sealed class StreamBackpressurePolicy {
   /// is guarded by `terminated`/`isClosed` so a late delivery after the cancel
   /// cannot reach the closed controller.
   Stream<T> pipe<T>(Stream<T> source) {
-    final buffer = Queue<T>();
+    final buffer = ListQueue<T>();
     var sourceDone = false;
     AppFailure? pendingFailure;
     var paused = false;

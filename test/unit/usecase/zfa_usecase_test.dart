@@ -1043,6 +1043,34 @@ void main() {
         ),
       );
     });
+
+    test('dropOldest drains a 5000-capacity buffer in order (large-capacity guard)', () async {
+      final source = StreamController<int>();
+      final received = <int>[];
+      final done = Completer<void>();
+      final subscription = StreamBackpressurePolicy.dropOldest(capacity: 5000)
+          .pipe(source.stream)
+          .listen(received.add, onDone: () => done.complete());
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      // Fill the whole 5000-slot buffer, then overflow it with 20 more so
+      // every eviction walks the front of the window (the O(C^2) path the
+      // List buffer paid with removeAt(0)); the drain must still deliver
+      // exactly the newest 5000, in order.
+      final batch = List<int>.generate(5020, (i) => i + 1);
+      for (final value in batch) {
+        source.add(value);
+      }
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+      await source.close();
+
+      await done.future.timeout(const Duration(seconds: 5));
+      await subscription.cancel();
+      expect(received, batch.sublist(20));
+    });
   });
 
   group('ZfaStreamUseCase backpressure', () {
