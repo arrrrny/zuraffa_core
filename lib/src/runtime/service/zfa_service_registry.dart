@@ -47,9 +47,9 @@ abstract interface class ZfaServiceRegistry {
 
   /// Registers a factory that [create]s the service on first resolve.
   ///
-  /// The factory receives the resolving scope, so it can resolve its own
-  /// dependencies. The created service is cached: later resolves answer the
-  /// same instance.
+  /// The factory receives the declaring scope — the scope that registered the
+  /// lazy — so it can resolve its own dependencies from there. The created
+  /// service is cached in that scope: later resolves answer the same instance.
   void registerLazy<T>(
     ZfaServiceKey<T> key,
     T Function(ZfaServiceRegistry scope) create,
@@ -131,7 +131,9 @@ final class ZfaServiceScope implements ZfaServiceRegistry {
         }
         try {
           final created = entry.create(this) as T;
-          _entries[key] = created;
+          // A lazy factory that disposes its scope mid-creation must not
+          // resurrect the key into the disposed table (zuraffa_core#693).
+          if (!_disposed) _entries[key] = created;
           return created;
         } finally {
           _resolving.remove(key);
@@ -156,7 +158,12 @@ final class ZfaServiceScope implements ZfaServiceRegistry {
   }
 
   @override
-  ZfaServiceRegistry child() => ZfaServiceScope._(this);
+  ZfaServiceRegistry child() {
+    // A child of a disposed scope is refused before it can inherit a dead
+    // table (zuraffa_core#693).
+    _ensureOpen();
+    return ZfaServiceScope._(this);
+  }
 
   @override
   void dispose() {

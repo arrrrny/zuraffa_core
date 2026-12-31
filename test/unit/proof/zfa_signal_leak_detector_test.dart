@@ -39,6 +39,10 @@ void _subscribeAndForget(
 
 /// Real collection pressure: allocate until a probe weak reference clears,
 /// yielding between rounds. Returns whether a collection was actually observed.
+///
+/// The Dart VM exposes no explicit `System.gc`; allocation pressure plus a
+/// yield is the supported way to provoke one from a test. The result is a
+/// fact the test asserts, never a reason to skip (see `_verifyCollected`).
 Future<bool> _forceGc() async {
   final probe = WeakReference<Object>(Object());
   for (var round = 0; round < 200 && probe.target != null; round++) {
@@ -52,27 +56,55 @@ Future<bool> _forceGc() async {
   return probe.target == null;
 }
 
+/// Runs a bounded collection-pressure pass and asserts it observed a
+/// collection, then returns the detector's verdict.
+///
+/// This is the deterministic leak-detector seam (issue #717): the old tests
+/// skipped when the pressure loop did not observe a collection, which silently
+/// skipped real reclamation regressions. A missed
+/// collection under this pressure — in a test that holds no strong reference —
+/// is a harness failure surfaced as a red, never an inconclusive skip. The
+/// pressure itself stays a bounded GC loop; only the *verdict* is now a hard
+/// assertion instead of a conditional skip.
+Future<ZfaLeakReport> _verifyCollected(ZfaSignalLeakDetector detector) async {
+  var collected = false;
+  final report = await detector.verify(() async {
+    collected = await _forceGc();
+  });
+  expect(
+    collected,
+    isTrue,
+    reason:
+        'collection pressure did not observe a GC; a reclamation '
+        'assertion taken without one would be a false negative, so this is '
+        'a red here rather than a skip',
+  );
+  return report;
+}
+
 void main() {
   group('ZfaSignalLeakDetector', () {
     test('a collected island leaves zero retained references', () async {
       final detector = ZfaSignalLeakDetector();
       _buildIsland(detector);
-      var collected = false;
-      final report = await detector.verify(() async {
-        collected = await _forceGc();
-      });
+      final report = await _verifyCollected(detector);
       expect(detector.watchedCount, 3);
       expect(report.watchedCount, 3);
       expect(report.retained, isEmpty);
       expect(report.retainedCount, 0);
       expect(report.passed, isTrue);
       expect(report.certified, isTrue);
-      // The verdict is what the detector claims; a GC hiccup is reported as a
-      // skip rather than a hard red it did not prove (see the existing
-      // test/unit/signals/signal_leak_detector_test.dart for the pattern).
-      if (!collected) {
-        markTestSkipped('GC did not run — inconclusive, not a leak');
-      }
+    });
+
+    test('watching the same node twice counts it once', () async {
+      final detector = ZfaSignalLeakDetector();
+      final pinned = _Pinned();
+      detector.watch(pinned);
+      detector.watch(pinned); // a duplicate watch must not double-count
+      expect(detector.watchedCount, 1);
+      final report = await detector.verify(() async {});
+      expect(report.watchedCount, 1);
+      expect(report.retained, <int>[0]); // the caller still holds `pinned`
     });
 
     test('a node the caller still holds is reported retained', () async {
@@ -115,16 +147,10 @@ void main() {
         detector.watch(cell.first);
         cell.first.dispose();
         cell.clear(); // the effect's closure no longer holds the signal
-        var collected = false;
-        final report = await detector.verify(() async {
-          collected = await _forceGc();
-        });
-        // A GC hiccup is inconclusive, not a leak: check it before asserting,
-        // or the retained assertion turns the skip into a red test.
-        if (!collected) {
-          markTestSkipped('GC did not run — inconclusive, not a leak');
-          return;
-        }
+        // Deterministic, GC-free half of the proof: after dispose the signal
+        // is unusable, so the reclamation that follows cannot be a stale read.
+        expect(() => cell.first.value, throwsStateError);
+        final report = await _verifyCollected(detector);
         // Both stay reachable through the verdict: the owner is the point of
         // the test, and the effect is the subscriber dispose must release.
         // The owner reference is a reachability anchor, not a claim.
@@ -143,16 +169,12 @@ void main() {
         final signal = ZfaSignal<int>(owner, 1);
         _subscribeAndForget(detector, signal);
         signal.dispose();
-        var collected = false;
-        final report = await detector.verify(() async {
-          collected = await _forceGc();
-        });
-        // A GC hiccup is inconclusive, not a leak: check it before asserting,
-        // or the retained assertion turns the skip into a red test.
-        if (!collected) {
-          markTestSkipped('GC did not run — inconclusive, not a leak');
-          return;
-        }
+        // Deterministic, GC-free half of the proof: the disposed signal is
+        // unreadable, so the subscriber release cannot be masked by a stale
+        // value read; reclamation below proves the subscriber no longer
+        // retains it.
+        expect(() => signal.value, throwsStateError);
+        final report = await _verifyCollected(detector);
         // The owner reference is a reachability anchor, not a claim; the
         // observable version of it is `isOwnerAlive` below.
         expect(owner, isNotNull);
@@ -221,14 +243,7 @@ void main() {
         expect(effect.isDisposed, isTrue);
         detector.watch(effect);
         effect = null; // drop the only strong reference to the released node
-        var collected = false;
-        final report = await detector.verify(() async {
-          collected = await _forceGc();
-        });
-        if (!collected) {
-          markTestSkipped('GC did not run — inconclusive, not a leak');
-          return;
-        }
+        final report = await _verifyCollected(detector);
         // The owner and the signal stay alive: the released effect must be
         // reclaimed anyway, i.e. the signal holds no subscriber edge to it.
         expect(owner, isNotNull);
@@ -258,17 +273,34 @@ void main() {
         expect(computed.value, 2, reason: 'the in-flight compute finishes');
         detector.watch(computed);
         computed = null; // drop the only strong reference to the released node
-        var collected = false;
-        final report = await detector.verify(() async {
-          collected = await _forceGc();
-        });
-        if (!collected) {
-          markTestSkipped('GC did not run — inconclusive, not a leak');
-          return;
-        }
+        final report = await _verifyCollected(detector);
         expect(owner, isNotNull);
         expect(source.isOwnerAlive, isTrue);
         expect(report.retained, isEmpty);
+      },
+    );
+
+    test(
+      'omitting dispose retains the island while its owner is alive (negative)',
+      () async {
+        // Deterministic negative control: with the owner alive and disposal
+        // omitted, the owner's node list still strongly holds every node, so
+        // the detector reports them retained — no collection required, no
+        // skip. This is what the reclamation assertions above contrast with:
+        // dispose is what detaches a node from its owner, and only then is
+        // reclamation (under an asserted collection) the expected outcome.
+        final detector = ZfaSignalLeakDetector();
+        final owner = _buildIslandRetainingOwner(detector);
+        final report = await detector.verify(() async {
+          await Future<void>.delayed(Duration.zero);
+        });
+        expect(
+          report.retained,
+          isNotEmpty,
+          reason: 'without dispose the live owner retains its whole island',
+        );
+        expect(report.retained, containsAll(<int>[0, 1, 2]));
+        expect(owner, isNotNull);
       },
     );
 
@@ -285,4 +317,22 @@ void main() {
       expect((await detector.verify(() async {})).retained, isEmpty);
     });
   });
+}
+
+/// Builds a signal/computed/effect island owned by a fresh owner, registers
+/// weak references to every node with [detector], and returns the owner — the
+/// nodes are NOT returned, so the caller's only strong reference to the island
+/// is the owner, whose node list still holds the nodes. The caller is expected
+/// to have omitted disposal, which is the leak this negative control asserts.
+Object _buildIslandRetainingOwner(ZfaSignalLeakDetector detector) {
+  final Object owner = Object();
+  final signal = ZfaSignal<int>(owner, 1);
+  final computed = ZfaComputed<int>(owner, () => signal.value * 2);
+  computed.value;
+  final effect = ZfaEffect(owner, () => computed.value);
+  detector
+    ..watch(signal)
+    ..watch(computed)
+    ..watch(effect);
+  return owner;
 }

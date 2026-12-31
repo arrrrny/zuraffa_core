@@ -75,6 +75,10 @@ void zfaCheckJsonValue(Object? value, {String path = ''}) {
   int depth = 0,
   Set<Object>? ancestors,
 ]) {
+  // The implicit root is reported as '/', so its children must not repeat the
+  // slash: prefix '' turns the root's children into '/0' and '/key' instead
+  // of '//0' and '//key' (issue #685).
+  final prefix = path == '/' ? '' : path;
   if (value == null || value is bool || value is String) return null;
   if (value is num) {
     return value.isFinite
@@ -92,7 +96,7 @@ void zfaCheckJsonValue(Object? value, {String path = ''}) {
       for (var index = 0; index < value.length; index++) {
         final violation = _jsonViolation(
           value[index],
-          '$path/$index',
+          '$prefix/$index',
           depth + 1,
           seen,
         );
@@ -117,7 +121,7 @@ void zfaCheckJsonValue(Object? value, {String path = ''}) {
         }
         final violation = _jsonViolation(
           entry.value,
-          '$path/${_jsonPointerSegment(key)}',
+          '$prefix/${_jsonPointerSegment(key)}',
           depth + 1,
           seen,
         );

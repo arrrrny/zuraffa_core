@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:meta/meta.dart';
 
 import '../context/zfa_context.dart';
@@ -56,21 +58,47 @@ final class ZfaTokenRefresher {
     _inFlight = null;
   }
 
+  /// Clears the held token (for example, on logout) and invalidates any
+  /// mint already in flight so it cannot resurrect the cleared session.
+  ///
+  /// After [clear], [currentToken] is `null`, and a mint that was already
+  /// running settles with an `UnauthenticatedFailure` reporting the cleared
+  /// session instead of writing a stale token back.
+  void clear() {
+    _token = null;
+    _generation++;
+    _inFlight = null;
+  }
+
   /// Mints a fresh token, or joins the mint already in flight.
   ///
   /// A successful mint becomes [currentToken]; a failed one leaves the held
-  /// token as it was and is returned to every joined caller.
+  /// token as it was and is returned to every joined caller. A [mint] that
+  /// throws — synchronously or asynchronously — is normalized to an [Err]
+  /// instead of escaping [refresh] as a raw exception (AGENTS.md rule 4).
+  /// When the session was cleared while the mint ran, the stale result is
+  /// discarded and every joined caller gets the cleared-session failure; the
+  /// mint never overwrites the cleared token.
   Future<Result<String, AppFailure>> refresh() {
     final inFlight = _inFlight;
     if (inFlight != null) return inFlight;
     final generation = _generation;
     late final Future<Result<String, AppFailure>> started;
-    started = mint(_token)
+    started = _invokeMint()
         .then((result) {
           if (generation != _generation) {
-            // A token was adopted while this mint ran: it wins, so joined
-            // callers retry with it and the stale mint result is discarded.
-            return Ok<String, AppFailure>(_token as String);
+            // The token was replaced while this mint ran: by [adopt] it wins, by
+            // [clear] the session is gone — a surviving token wins, a cleared
+            // session reports itself so the stale mint never overwrites it.
+            final current = _token;
+            if (current != null) return Ok<String, AppFailure>(current);
+            return Err<String, AppFailure>(
+              AppFailure.unauthenticated(
+                message:
+                    'Token refresh discarded because the session was cleared',
+                code: 'token_refresh.cleared',
+              ),
+            );
           }
           if (result case Ok<String, AppFailure>(:final value)) {
             _token = value;
@@ -82,6 +110,16 @@ final class ZfaTokenRefresher {
         });
     _inFlight = started;
     return started;
+  }
+
+  /// Invokes [mint], normalizing a synchronous or asynchronous throw into an
+  /// [Err] so no raw exception crosses the refresh boundary (AGENTS.md rule 4).
+  Future<Result<String, AppFailure>> _invokeMint() async {
+    try {
+      return await mint(_token);
+    } on Object catch (error, stackTrace) {
+      return Err<String, AppFailure>(AppFailure.from(error, stackTrace));
+    }
   }
 }
 
@@ -120,13 +158,25 @@ final class TokenRefreshMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaContext context,
     ZfaNext<I, O> next,
   ) async {
+    final tokenBefore = refresher.currentToken;
     final first = await next(input, context);
     switch (first) {
       case Ok<O, AppFailure>():
         return first;
       case Err<O, AppFailure>(:final failure):
         if (!isUnauthenticated(failure)) return first;
-        final refreshed = await refresher.refresh();
+        // An already-cancelled or deadline-expired context must not fire a
+        // mint or a retry (zuraffa_core#668).
+        final abortBefore = context.abortFailure;
+        if (abortBefore != null) return Err<O, AppFailure>(abortBefore);
+        // Another request may have rotated the token while this one waited:
+        // skip the redundant mint and retry with the token it published, so
+        // staggered 401s sharing a token do not double-rotate it (#668).
+        final current = refresher.currentToken;
+        if (current != null && current != tokenBefore) {
+          return next(input, withToken(context, current));
+        }
+        final refreshed = await _refreshWithin(refresher, context);
         switch (refreshed) {
           case Err<String, AppFailure>(:final failure):
             return Err<O, AppFailure>(failure);
@@ -134,5 +184,57 @@ final class TokenRefreshMiddleware<I, O> implements ZfaMiddleware<I, O> {
             return next(input, withToken(context, value));
         }
     }
+  }
+
+  /// Runs [refresher.refresh] against [context]'s cancellation and deadline,
+  /// answering the context's abort failure the moment either fires, so a
+  /// caller cancelled or expired mid-refresh never retries with a stale token
+  /// (zuraffa_core#668). Mirrors the platform call guard's race: the losing
+  /// side is ignored and its listener/timer detached, and a late value yields
+  /// to a post-flight abort.
+  static Future<Result<String, AppFailure>> _refreshWithin(
+    ZfaTokenRefresher refresher,
+    ZfaContext context,
+  ) async {
+    final pending = refresher.refresh();
+    final abort = Completer<AppFailure>();
+    final detach = context.cancellation.addCancelListener(() {
+      _completeAbort(abort, context);
+    });
+    Timer? deadlineTimer;
+    try {
+      final until = context.deadline;
+      if (until != null) {
+        deadlineTimer = context.clock.createTimer(
+          until.difference(context.clock.now),
+          () => _completeAbort(abort, context),
+        );
+      }
+      final value = await Future.any<Result<String, AppFailure>>(
+        <Future<Result<String, AppFailure>>>[
+          pending,
+          abort.future.then((failure) => Err<String, AppFailure>(failure)),
+        ],
+      );
+      // Post-flight: the context became done after the value arrived — the
+      // abort supersedes the late refresh result (the platform call guard's
+      // contract), so a cancelled caller never retries with a fresh token.
+      final postflight = context.abortFailure;
+      if (postflight != null) return Err<String, AppFailure>(postflight);
+      return value;
+    } finally {
+      pending.ignore();
+      detach();
+      deadlineTimer?.cancel();
+    }
+  }
+
+  /// Completes [abort] once, with the context's current abort failure — a
+  /// cancellation on a cancelled token or a timeout on an expired deadline —
+  /// never twice.
+  static void _completeAbort(Completer<AppFailure> abort, ZfaContext context) {
+    if (abort.isCompleted) return;
+    final failure = context.abortFailure;
+    if (failure != null) abort.complete(failure);
   }
 }

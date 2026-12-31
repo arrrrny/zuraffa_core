@@ -1043,6 +1043,34 @@ void main() {
         ),
       );
     });
+
+    test('dropOldest drains a 5000-capacity buffer in order (large-capacity guard)', () async {
+      final source = StreamController<int>();
+      final received = <int>[];
+      final done = Completer<void>();
+      final subscription = StreamBackpressurePolicy.dropOldest(capacity: 5000)
+          .pipe(source.stream)
+          .listen(received.add, onDone: () => done.complete());
+      await Future<void>.delayed(Duration.zero);
+      subscription.pause();
+      await Future<void>.delayed(Duration.zero);
+
+      // Fill the whole 5000-slot buffer, then overflow it with 20 more so
+      // every eviction walks the front of the window (the O(C^2) path the
+      // List buffer paid with removeAt(0)); the drain must still deliver
+      // exactly the newest 5000, in order.
+      final batch = List<int>.generate(5020, (i) => i + 1);
+      for (final value in batch) {
+        source.add(value);
+      }
+      await Future<void>.delayed(Duration.zero);
+      subscription.resume();
+      await source.close();
+
+      await done.future.timeout(const Duration(seconds: 5));
+      await subscription.cancel();
+      expect(received, batch.sublist(20));
+    });
   });
 
   group('ZfaStreamUseCase backpressure', () {
@@ -1117,6 +1145,94 @@ void main() {
         await source.close();
       },
     );
+  });
+
+  group('StreamBackpressurePolicy cancel hardening (#693)', () {
+    test('a throwing upstream cancel during overflow is swallowed and one failure still arrives', () async {
+      final uncaught = <Object>[];
+      final values = <int>[];
+      final errors = <Object>[];
+      final closed = Completer<void>();
+      final scenarioDone = Completer<void>();
+
+      Future<void> scenario() async {
+        final ctx = ZfaContext.root();
+        final source = StreamController<int>(
+          onCancel: () async => throw StateError('source cancel boom'),
+        );
+        final subscription = _ControlledStreamUseCase(source)
+            .call(
+              const _AddIntent(1, 2),
+              ctx,
+              backpressure: StreamBackpressurePolicy.failOnOverflow(
+                capacity: 1,
+              ),
+            )
+            .listen(values.add, onError: errors.add, onDone: closed.complete);
+        subscription.pause();
+        source.add(10);
+        await Future<void>.delayed(Duration.zero);
+        source.add(
+          20,
+        ); // overflow: cancels the source (throwing) and queues the failure
+        await Future<void>.delayed(Duration.zero);
+        subscription.resume();
+        await closed.future.timeout(const Duration(seconds: 5));
+        expect(errors, hasLength(1));
+        expect(errors.single, isA<AppFailure>());
+        expect(values, isNotEmpty);
+        await subscription.cancel();
+        await source.close();
+      }
+
+      runZonedGuarded<void>(() {
+        unawaited(
+          scenario().then(
+            (_) => scenarioDone.complete(),
+            onError: scenarioDone.completeError,
+          ),
+        );
+      }, (error, stackTrace) => uncaught.add(error));
+      await scenarioDone.future;
+      // Let an unawaited cancel error surface before asserting.
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(
+        uncaught,
+        isEmpty,
+        reason:
+            'a throwing upstream cancel must not surface as an unhandled error',
+      );
+    });
+
+    test('cancelling a paused pipe with buffered emissions closes cleanly and drops them', () async {
+      final ctx = ZfaContext.root();
+      final source = StreamController<int>();
+      final values = <int>[];
+      final errors = <Object>[];
+      final subscription = _ControlledStreamUseCase(source)
+          .call(
+            const _AddIntent(1, 2),
+            ctx,
+            backpressure: StreamBackpressurePolicy.dropOldest(capacity: 2),
+          )
+          .listen(values.add, onError: errors.add);
+      subscription.pause();
+      source.add(1);
+      source.add(2);
+      await Future<void>.delayed(Duration.zero);
+      await subscription
+          .cancel(); // cancels the pipe while it holds 2 buffered emissions
+      expect(errors, isEmpty);
+      expect(values, isEmpty); // buffered emissions are dropped on cancel
+      source.add(
+        3,
+      ); // a late source emission after cancel must not throw into the zone
+      await Future<void>.delayed(Duration.zero);
+      expect(errors, isEmpty);
+      await source.close();
+    });
   });
 }
 

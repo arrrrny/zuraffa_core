@@ -114,4 +114,29 @@ void main() {
     source.value = 2;
     expect(computes, 1, reason: 'a disposed computed is never recomputed');
   });
+
+  group('cycle detection (#661)', () {
+    test('a cyclic ZfaComputed throws StateError instead of recursing', () {
+      final owner = Object();
+      late final ZfaComputed<int> a;
+      late final ZfaComputed<int> b;
+      a = ZfaComputed<int>(owner, () => b.value + 1);
+      b = ZfaComputed<int>(owner, () => a.value + 1);
+      // Before the guard this recursed to StackOverflowError; it must throw
+      // the dedicated StateError('Cyclic ZfaComputed evaluation').
+      expect(() => a.value, throwsStateError);
+      expect(() => b.value, throwsStateError);
+    });
+
+    test('a longer cycle through three computeds throws StateError', () {
+      final owner = Object();
+      late final ZfaComputed<int> x;
+      late final ZfaComputed<int> y;
+      late final ZfaComputed<int> z;
+      x = ZfaComputed<int>(owner, () => y.value + 1);
+      y = ZfaComputed<int>(owner, () => z.value + 1);
+      z = ZfaComputed<int>(owner, () => x.value + 1);
+      expect(() => x.value, throwsStateError);
+    });
+  });
 }

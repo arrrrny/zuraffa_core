@@ -26,6 +26,8 @@ final class _Clock {
   DateTime now() => _value;
 
   void advance(Duration by) => _value = _value.add(by);
+
+  void rewind(Duration by) => _value = _value.subtract(by);
 }
 
 /// A decoder that always succeeds — the cache tests never exercise ingress.
@@ -33,6 +35,37 @@ ZorphyBoundaryResult<String> _okDecoder(
   Map<String, Object?> _,
   ZorphyWireMode _,
 ) => const BoundaryOk<String>('decoded');
+
+/// Runs [input] once with an ok handler to seed [middleware]'s cache, then
+/// again with a handler that fails with [failure] under the same context.
+/// Returns the second result and the total handler call count.
+///
+/// The seed and the failing run share one context, so the second pass hits
+/// whatever the first pass stored — which is exactly the slot a missing
+/// principal/market in the key would wrongly serve.
+Future<({Result<String, AppFailure> second, int calls})> _networkFirstAfterSeed(
+  ZfaStoreCacheMiddleware<String, String> middleware,
+  ZfaContext context,
+  AppFailure failure,
+) async {
+  final pipeline = ZfaPipeline<String, String>(
+    middlewares: <ZfaMiddleware<String, String>>[middleware],
+  );
+  var calls = 0;
+  Future<Result<String, AppFailure>> ok(String _, ZfaContext _) async {
+    calls++;
+    return Result<String, AppFailure>.ok('v:a');
+  }
+
+  await pipeline.run('a', context, handler: ok); // seed the cache
+  Future<Result<String, AppFailure>> fail(String _, ZfaContext _) async {
+    calls++;
+    return Result<String, AppFailure>.err(failure);
+  }
+
+  final second = await pipeline.run('a', context, handler: fail);
+  return (second: second, calls: calls);
+}
 
 void main() {
   group('ZfaStoreCacheMiddleware wire-mode ingress', () {
@@ -200,6 +233,64 @@ void main() {
       expect(hit, Ok<String, AppFailure>('v:a'));
       expect(calls, 1, reason: 'age == ttl is a fresh hit, not an expiry');
     });
+
+    test(
+      'cacheFirst: a clock moved backward past the store instant is not fresh',
+      () async {
+        // A negative age must not count as inside the TTL window: the old
+        // `_within` returned `age <= window`, which is true for a backward
+        // clock and kept serving the stale entry forever.
+        final clock = _Clock(DateTime(2026));
+        var calls = 0;
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[
+            ZfaStoreCacheMiddleware<String, String>(
+              policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+              decode: _okDecoder,
+              clock: clock.now,
+            ),
+          ],
+        );
+
+        Future<Result<String, AppFailure>> handler(
+          String input,
+          ZfaContext ctx,
+        ) {
+          calls++;
+          return _handler('v$calls')(input, ctx);
+        }
+
+        await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: handler,
+        ); // stored now
+        clock.advance(const Duration(seconds: 5));
+        final fresh = await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: handler,
+        );
+        expect(fresh, Ok<String, AppFailure>('v1:a'));
+        expect(calls, 1, reason: 'the entry is fresh five seconds in');
+
+        // The clock jumps backward past the store instant: a miss, not a hit.
+        clock.rewind(const Duration(days: 1));
+        final reloaded = await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: handler,
+        );
+        expect(
+          reloaded,
+          Ok<String, AppFailure>('v2:a'),
+          reason:
+              'a backward clock invalidates the entry instead of reading '
+              'it fresh',
+        );
+        expect(calls, 2);
+      },
+    );
 
     test('cacheFirst does not cache a failed load', () async {
       final clock = _Clock(DateTime(2026));
@@ -786,5 +877,597 @@ void main() {
       expect(after, Ok<String, AppFailure>('v3:a'));
       expect(calls, 3, reason: 'the post-clear read reloads from the source');
     });
+
+    test('staleWhileRevalidate: a stale refresh finishing after clear does not '
+        'release the newer refresh in-flight slot', () async {
+      final clock = _Clock(DateTime(2026));
+      final firstGate = Completer<Result<String, AppFailure>>();
+      final secondGate = Completer<Result<String, AppFailure>>();
+      final cache = ZfaStoreCacheMiddleware<String, String>(
+        policy: CachePolicy.staleWhileRevalidate(
+          maxAge: const Duration(seconds: 10),
+        ),
+        decode: _okDecoder,
+        clock: clock.now,
+      );
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[cache],
+      );
+
+      var calls = 0;
+      Future<Result<String, AppFailure>> handler(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        if (calls == 1) return Result<String, AppFailure>.ok('v1:$input');
+        if (calls == 2) return firstGate.future; // refresh A (pre-clear)
+        if (calls == 3) return Result<String, AppFailure>.ok('v3:$input');
+        if (calls == 4) return secondGate.future; // refresh B (post-clear)
+        return Result<String, AppFailure>.ok('v$calls:$input');
+      }
+
+      await pipeline.run('a', ZfaContext.root(), handler: handler); // seed
+      // Stale serve A starts and parks; its slot is in _refreshing.
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      expect(calls, 2);
+
+      // Clearing drops _refreshing and bumps the generation out from under A.
+      cache.clear();
+
+      // A post-clear reload repopulates the cache, then a stale serve starts
+      // refresh B and parks; B owns the slot the generation moved to.
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      expect(calls, 3);
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      expect(calls, 4);
+
+      // The pre-clear refresh A completes: it must not remove the slot B
+      // still holds, or the next stale serve would fan out a third refresh.
+      firstGate.complete(Result<String, AppFailure>.ok('vA:a'));
+      await pumpEventQueue();
+
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      expect(
+        calls,
+        4,
+        reason:
+            'the stale refresh completing after clear must not clear the '
+            'newer refresh in-flight slot',
+      );
+
+      secondGate.complete(Result<String, AppFailure>.ok('vB:a'));
+      await pumpEventQueue();
+    });
+
+    test('staleWhileRevalidate: a stale hit moves its entry to the MRU end', () async {
+      final clock = _Clock(DateTime(2026));
+      final gate = Completer<Result<String, AppFailure>>();
+      final cache = ZfaStoreCacheMiddleware<String, String>(
+        policy: CachePolicy.staleWhileRevalidate(
+          maxAge: const Duration(seconds: 10),
+        ),
+        decode: _okDecoder,
+        clock: clock.now,
+        maxEntries: 2,
+      );
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[cache],
+      );
+
+      var calls = 0;
+      Future<Result<String, AppFailure>> handler(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        if (calls == 3) return gate.future; // the parked refresh for 'a'
+        return Result<String, AppFailure>.ok('v$calls:$input');
+      }
+
+      // Seed 'a' then 'b' at one instant; 'a' is inserted first, so 'a' is
+      // the FIFO-oldest entry when the third key arrives.
+      await pipeline.run('a', ZfaContext.root(), handler: handler); // call 1
+      await pipeline.run('b', ZfaContext.root(), handler: handler); // call 2
+
+      // A stale hit on 'a' should touch it to MRU; the refresh parks.
+      final staleA = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(staleA, Ok<String, AppFailure>('v1:a'));
+      expect(calls, 3, reason: 'the refresh for a started and parked');
+
+      // Filling the last slot evicts the LRU entry. 'a' was touched by the
+      // stale hit, so 'b' is LRU and must be evicted, not 'a'.
+      await pipeline.run('c', ZfaContext.root(), handler: handler); // call 4
+
+      // 'a' survived the eviction (it was touched by the stale hit, so 'b' was
+      // the LRU entry and got evicted). Read 'a' before reloading 'b', since
+      // the reload would itself re-order the map.
+      final aRead = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(
+        aRead,
+        Ok<String, AppFailure>('v1:a'),
+        reason: "'a' survived eviction because the stale hit touched it",
+      );
+      expect(calls, 4, reason: "'a' was a coalesced stale hit, no reload");
+
+      // 'b' was the LRU entry and was evicted: reading it reloads from source.
+      final bRead = await pipeline.run(
+        'b',
+        ZfaContext.root(),
+        handler: handler,
+      );
+      expect(
+        bRead,
+        Ok<String, AppFailure>('v5:b'),
+        reason: "'b' was the LRU entry and was evicted",
+      );
+
+      gate.complete(Result<String, AppFailure>.ok('v2:a'));
+      await pumpEventQueue();
+    });
+
+    test('staleWhileRevalidate: an aborted context gets the abort failure and '
+        'starts no refresh', () async {
+      final clock = _Clock(DateTime(2026));
+      final token = CancellationToken();
+      final context = ZfaContext.root(cancellation: token);
+      final cache = ZfaStoreCacheMiddleware<String, String>(
+        policy: CachePolicy.staleWhileRevalidate(
+          maxAge: const Duration(seconds: 10),
+        ),
+        decode: _okDecoder,
+        clock: clock.now,
+      );
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[cache],
+      );
+
+      var calls = 0;
+      Future<Result<String, AppFailure>> handler(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        final abort = ctx.abortFailure;
+        if (abort != null) return Result<String, AppFailure>.err(abort);
+        return Result<String, AppFailure>.ok('v$calls:$input');
+      }
+
+      // Seed 'a' with a live context.
+      await pipeline.run('a', ZfaContext.root(), handler: handler);
+      expect(calls, 1);
+
+      // The caller's context is cancelled before the pass: the middleware
+      // must not serve the stale value as success nor start a refresh with
+      // the dead token (issue #688).
+      token.cancel();
+      final aborted = await pipeline.run('a', context, handler: handler);
+      expect(
+        aborted,
+        isA<Err<String, AppFailure>>(),
+        reason: 'an aborted context gets the abort failure, not a stale hit',
+      );
+      expect(_failureOf(aborted), isA<CancelledFailure>());
+      expect(calls, 1, reason: 'no refresh started on the dead token');
+    });
+
+    test(
+      'staleWhileRevalidate: a refresh survives the originating request being '
+      'cancelled mid-refresh',
+      () async {
+        final clock = _Clock(DateTime(2026));
+        final gate = Completer<Result<String, AppFailure>>();
+        final token = CancellationToken();
+        final context = ZfaContext.root(cancellation: token);
+        final cache = ZfaStoreCacheMiddleware<String, String>(
+          policy: CachePolicy.staleWhileRevalidate(
+            maxAge: const Duration(seconds: 10),
+          ),
+          decode: _okDecoder,
+          clock: clock.now,
+        );
+        final pipeline = ZfaPipeline<String, String>(
+          middlewares: <ZfaMiddleware<String, String>>[cache],
+        );
+
+        // Seed 'a' with a live context.
+        await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: (String input, ZfaContext _) async =>
+              Result<String, AppFailure>.ok('v1:$input'),
+        );
+
+        // A stale read starts the background refresh under `context` and parks
+        // on the gate; the stale value is served immediately.
+        Future<Result<String, AppFailure>> gated(
+          String input,
+          ZfaContext ctx,
+        ) async {
+          final result = await gate.future;
+          // Observe the request token when the refresh actually completes.
+          final abort = ctx.abortFailure;
+          if (abort != null) return Result<String, AppFailure>.err(abort);
+          return result;
+        }
+
+        final stale = await pipeline.run('a', context, handler: gated);
+        expect(stale, Ok<String, AppFailure>('v1:a'));
+
+        // The originating request dies while the shared refresh is in flight.
+        token.cancel();
+        gate.complete(Result<String, AppFailure>.ok('v2:a'));
+        await pumpEventQueue();
+
+        // A fresh context must see the refreshed value: the refresh was
+        // decoupled from the cancelled token, so it still completed and
+        // populated the cache.
+        final fresh = await pipeline.run(
+          'a',
+          ZfaContext.root(),
+          handler: (String input, ZfaContext _) async =>
+              Result<String, AppFailure>.ok('v3:$input'),
+        );
+        expect(
+          fresh,
+          Ok<String, AppFailure>('v2:a'),
+          reason: 'the decoupled refresh completed despite the cancelled token',
+        );
+      },
+    );
+  });
+
+  group('ZfaStoreCacheMiddleware principal/market isolation', () {
+    // The cache key is (principal, market, digest). Two principals — or two
+    // markets — sending the same intent through one shared middleware instance
+    // must not share a cache slot or an in-flight refresh, or one tenant's
+    // value leaks to another (issue #628).
+
+    test('cacheFirst isolates entries per principal', () async {
+      final clock = _Clock(DateTime(2026));
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+      var calls = 0;
+      Future<Result<String, AppFailure>> handler(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        return Result<String, AppFailure>.ok(
+          'v:$input:${ctx.principal.id}:${ctx.market?.countryCode ?? 'none'}',
+        );
+      }
+
+      const alice = ZfaPrincipal(
+        id: 'alice',
+        kind: ZfaPrincipalKind.authenticated,
+      );
+      const bob = ZfaPrincipal(id: 'bob', kind: ZfaPrincipalKind.authenticated);
+
+      final first = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: alice),
+        handler: handler,
+      );
+      final second = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: bob),
+        handler: handler,
+      );
+
+      expect(first, Ok<String, AppFailure>('v:a:alice:none'));
+      expect(
+        second,
+        Ok<String, AppFailure>('v:a:bob:none'),
+        reason: 'bob is a distinct cache slot, so it misses and reloads',
+      );
+      expect(calls, 2, reason: 'the second principal did not hit alice entry');
+    });
+
+    test('cacheFirst isolates entries per market', () async {
+      final clock = _Clock(DateTime(2026));
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.cacheFirst(ttl: const Duration(seconds: 10)),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+      var calls = 0;
+      Future<Result<String, AppFailure>> handler(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        return Result<String, AppFailure>.ok(
+          'v:$input:${ctx.market?.countryCode}',
+        );
+      }
+
+      const tr = ZfaMarketContext(
+        languageTag: 'tr',
+        countryCode: 'TR',
+        currencyCode: 'TRY',
+        timeZoneId: 'Europe/Istanbul',
+        isRtl: false,
+      );
+      const us = ZfaMarketContext(
+        languageTag: 'en',
+        countryCode: 'US',
+        currencyCode: 'USD',
+        timeZoneId: 'America/New_York',
+        isRtl: false,
+      );
+
+      final first = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: const ZfaPrincipal(), market: tr),
+        handler: handler,
+      );
+      final second = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: const ZfaPrincipal(), market: us),
+        handler: handler,
+      );
+
+      expect(first, Ok<String, AppFailure>('v:a:TR'));
+      expect(
+        second,
+        Ok<String, AppFailure>('v:a:US'),
+        reason: 'a distinct market is a distinct cache slot',
+      );
+      expect(calls, 2, reason: 'the US read did not hit the TR entry');
+    });
+
+    test('staleWhileRevalidate serves each principal its own entry', () async {
+      final clock = _Clock(DateTime(2026));
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+      var calls = 0;
+      Future<Result<String, AppFailure>> handler(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        return Result<String, AppFailure>.ok('v:$input:${ctx.principal.id}');
+      }
+
+      const alice = ZfaPrincipal(
+        id: 'alice',
+        kind: ZfaPrincipalKind.authenticated,
+      );
+      const bob = ZfaPrincipal(id: 'bob', kind: ZfaPrincipalKind.authenticated);
+
+      final first = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: alice),
+        handler: handler,
+      );
+      expect(first, Ok<String, AppFailure>('v:a:alice'));
+
+      final second = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: bob),
+        handler: handler,
+      );
+      expect(
+        second,
+        Ok<String, AppFailure>('v:a:bob'),
+        reason: 'bob gets its own entry, not alice’s cached value',
+      );
+      expect(calls, 2, reason: 'bob missed and loaded his own value');
+    });
+
+    test('staleWhileRevalidate serves each market its own entry', () async {
+      final clock = _Clock(DateTime(2026));
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          ZfaStoreCacheMiddleware<String, String>(
+            policy: CachePolicy.staleWhileRevalidate(
+              maxAge: const Duration(seconds: 10),
+            ),
+            decode: _okDecoder,
+            clock: clock.now,
+          ),
+        ],
+      );
+      var calls = 0;
+      Future<Result<String, AppFailure>> handler(
+        String input,
+        ZfaContext ctx,
+      ) async {
+        calls++;
+        return Result<String, AppFailure>.ok(
+          'v:$input:${ctx.market?.countryCode}',
+        );
+      }
+
+      const tr = ZfaMarketContext(
+        languageTag: 'tr',
+        countryCode: 'TR',
+        currencyCode: 'TRY',
+        timeZoneId: 'Europe/Istanbul',
+        isRtl: false,
+      );
+      const us = ZfaMarketContext(
+        languageTag: 'en',
+        countryCode: 'US',
+        currencyCode: 'USD',
+        timeZoneId: 'America/New_York',
+        isRtl: false,
+      );
+
+      final first = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: const ZfaPrincipal(), market: tr),
+        handler: handler,
+      );
+      expect(first, Ok<String, AppFailure>('v:a:TR'));
+
+      final second = await pipeline.run(
+        'a',
+        ZfaContext.root(principal: const ZfaPrincipal(), market: us),
+        handler: handler,
+      );
+      expect(
+        second,
+        Ok<String, AppFailure>('v:a:US'),
+        reason: 'US gets its own entry, not TR’s cached value',
+      );
+      expect(calls, 2, reason: 'the US read missed and loaded its own value');
+    });
+  });
+
+  group('ZfaStoreCacheMiddleware networkFirst non-retryable failures', () {
+    // NetworkFirstPolicy must fall back to a fresh cache ONLY for retryable
+    // failures. Auth revocation, cancellation, policy denial and boundary
+    // violations are non-retryable: serving stale data there would mask the
+    // real cause (issue #628).
+
+    const alice = ZfaPrincipal(
+      id: 'alice',
+      kind: ZfaPrincipalKind.authenticated,
+    );
+
+    test(
+      'networkFirst does not serve stale on UnauthenticatedFailure',
+      () async {
+        final middleware = ZfaStoreCacheMiddleware<String, String>(
+          policy: CachePolicy.networkFirst(ttl: const Duration(seconds: 10)),
+          decode: _okDecoder,
+        );
+        final result = await _networkFirstAfterSeed(
+          middleware,
+          ZfaContext.root(principal: alice),
+          AppFailure.unauthenticated(message: 'token revoked'),
+        );
+        expect(
+          result.second,
+          isA<Err<String, AppFailure>>(),
+          reason: 'auth revocation must not be masked by stale cache',
+        );
+        expect(_failureOf(result.second), isA<UnauthenticatedFailure>());
+        expect(result.calls, 2, reason: 'the failing run reached the handler');
+      },
+    );
+
+    test('networkFirst does not serve stale on CancelledFailure', () async {
+      final middleware = ZfaStoreCacheMiddleware<String, String>(
+        policy: CachePolicy.networkFirst(ttl: const Duration(seconds: 10)),
+        decode: _okDecoder,
+      );
+      final result = await _networkFirstAfterSeed(
+        middleware,
+        ZfaContext.root(principal: alice),
+        AppFailure.cancelled(message: 'cancelled'),
+      );
+      expect(result.second, isA<Err<String, AppFailure>>());
+      expect(_failureOf(result.second), isA<CancelledFailure>());
+      expect(result.calls, 2, reason: 'the failing run reached the handler');
+    });
+
+    test('networkFirst does not serve stale on PolicyDeniedFailure', () async {
+      final middleware = ZfaStoreCacheMiddleware<String, String>(
+        policy: CachePolicy.networkFirst(ttl: const Duration(seconds: 10)),
+        decode: _okDecoder,
+      );
+      final result = await _networkFirstAfterSeed(
+        middleware,
+        ZfaContext.root(principal: alice),
+        AppFailure.policyDenied(message: 'not allowed'),
+      );
+      expect(result.second, isA<Err<String, AppFailure>>());
+      expect(_failureOf(result.second), isA<PolicyDeniedFailure>());
+      expect(result.calls, 2, reason: 'the failing run reached the handler');
+    });
+
+    test(
+      'networkFirst does not serve stale on BoundaryViolationFailure',
+      () async {
+        final middleware = ZfaStoreCacheMiddleware<String, String>(
+          policy: CachePolicy.networkFirst(ttl: const Duration(seconds: 10)),
+          decode: _okDecoder,
+        );
+        final result = await _networkFirstAfterSeed(
+          middleware,
+          ZfaContext.root(principal: alice),
+          AppFailure.boundaryViolation(
+            message: 'bad wire',
+            violations: const <FieldViolation>[],
+          ),
+        );
+        expect(result.second, isA<Err<String, AppFailure>>());
+        expect(_failureOf(result.second), isA<BoundaryViolationFailure>());
+        expect(result.calls, 2, reason: 'the failing run reached the handler');
+      },
+    );
+
+    test(
+      'networkFirst still serves a fresh cache on a retryable NetworkFailure',
+      () async {
+        final middleware = ZfaStoreCacheMiddleware<String, String>(
+          policy: CachePolicy.networkFirst(ttl: const Duration(seconds: 10)),
+          decode: _okDecoder,
+        );
+        final result = await _networkFirstAfterSeed(
+          middleware,
+          ZfaContext.root(principal: alice),
+          AppFailure.network(message: 'transient outage'),
+        );
+        expect(
+          result.second,
+          Ok<String, AppFailure>('v:a'),
+          reason: 'a retryable failure still falls back to the fresh cache',
+        );
+        expect(result.calls, 2, reason: 'the source was attempted once');
+      },
+    );
+
+    test(
+      'networkFirst still serves a fresh cache on a retryable TimeoutFailure',
+      () async {
+        final middleware = ZfaStoreCacheMiddleware<String, String>(
+          policy: CachePolicy.networkFirst(ttl: const Duration(seconds: 10)),
+          decode: _okDecoder,
+        );
+        final result = await _networkFirstAfterSeed(
+          middleware,
+          ZfaContext.root(principal: alice),
+          AppFailure.timeout(message: 'deadline exceeded'),
+        );
+        expect(
+          result.second,
+          Ok<String, AppFailure>('v:a'),
+          reason: 'a retryable timeout still falls back to the fresh cache',
+        );
+        expect(result.calls, 2, reason: 'the source was attempted once');
+      },
+    );
   });
 }

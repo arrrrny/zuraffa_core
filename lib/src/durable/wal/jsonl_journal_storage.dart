@@ -278,7 +278,9 @@ final class JsonlJournalStorage
     final contents = await _read();
     final retained = <ZfaWalRecord>[
       for (final record in contents.records)
-        if (record.sequence > sequenceNumber) record,
+        if (record.sequence > sequenceNumber ||
+            record.status == ZfaWalStatus.pending)
+          record,
     ];
     final commitMetadata = contents.commitMetadata;
     final buffer = <int>[
@@ -344,7 +346,16 @@ final class JsonlJournalStorage
   Future<void> _appendLine(Map<String, Object?> json) async {
     await _ensureTailChecked();
     final line = _encodeLine(json);
-    await segment.appendBytes(line);
+    try {
+      await segment.appendBytes(line);
+    } on Object {
+      // A failed append may have torn the tail — a prefix of the line
+      // persisted before the error. The cached offset is stale until the next
+      // append re-checks and truncates it, so invalidate it instead of
+      // appending behind the partial line (#690).
+      _tailChecked = false;
+      rethrow;
+    }
   }
 
   /// Checks the unterminated tail once per handle, truncating it.

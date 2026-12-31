@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/runtime.dart';
 
@@ -404,6 +406,7 @@ void main() {
       final result = await service.refresh();
 
       expect(result.isOk, isTrue);
+      expect(result.errorOrNull, isNull);
       expect(source.calls, 1);
       expect(service.status, AppVersionStatus.forceUpgradeRequired);
     });
@@ -420,6 +423,7 @@ void main() {
       final result = await service.refresh();
 
       expect(result.isOk, isTrue);
+      expect(result.errorOrNull, isNull);
       expect(service.status, AppVersionStatus.softUpgradeAvailable);
     });
 
@@ -495,4 +499,79 @@ void main() {
       expect(service.blocksApp, isFalse); // supported
     });
   });
+
+  group('AppVersionGateService refresh hardening (#693)', () {
+    test(
+      'a whitespace-only currentVersion is unknown, not an ancient version',
+      () {
+        final service = AppVersionGateService(
+          market: _market(),
+          currentVersion: '   ',
+          policy: const ZfaAppVersionPolicy(
+            minimumSupportedVersion: '0.1.0',
+            latestVersion: '9.9.9',
+          ),
+        );
+        expect(service.status, AppVersionStatus.supported);
+      },
+    );
+
+    test('a superseded in-flight refresh does not apply an older policy', () async {
+      final source = _GatedPolicySource();
+      final service = AppVersionGateService(
+        market: _market(),
+        currentVersion: '1.0.0',
+        source: source,
+      );
+      final first = service.refresh(); // older: started first
+      final second = service.refresh(); // newer: started second
+      await Future<void>.delayed(Duration.zero);
+      // The newer fetch completes first and must win; the older one lands
+      // after it and must be dropped as superseded.
+      source.completeFetch(
+        1,
+        Result.ok(const ZfaAppVersionPolicy(latestVersion: '2.0.0')),
+      );
+      final newer = await second;
+      expect(newer.isOk, isTrue);
+      expect(newer.errorOrNull, isNull);
+      source.completeFetch(
+        0,
+        Result.ok(const ZfaAppVersionPolicy(latestVersion: '1.0.0')),
+      );
+      final stale = await first;
+      expect(stale.isErr, isTrue);
+      expect(stale.errorOrNull?.code, 'app_version.refresh.superseded');
+      expect(
+        service.policy.latestVersion,
+        '2.0.0',
+        reason:
+            'the newer snapshot must win; the stale one must not overwrite it',
+      );
+    });
+  });
+}
+
+/// A policy source whose fetches complete in an order the test chooses, so an
+/// older refresh can still be in flight when a newer one lands.
+final class _GatedPolicySource implements AppVersionPolicySource {
+  final List<Completer<Result<ZfaAppVersionPolicy?, AppFailure>>> _pending =
+      <Completer<Result<ZfaAppVersionPolicy?, AppFailure>>>[];
+
+  @override
+  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() {
+    final completer = Completer<Result<ZfaAppVersionPolicy?, AppFailure>>();
+    _pending.add(completer);
+    return completer.future;
+  }
+
+  void completeNext(Result<ZfaAppVersionPolicy?, AppFailure> result) =>
+      _pending.removeAt(0).complete(result);
+
+  /// Completes the [index]th in-flight fetch (0 = the first `refresh()`),
+  /// so the newer fetch can complete before the older one.
+  void completeFetch(
+    int index,
+    Result<ZfaAppVersionPolicy?, AppFailure> result,
+  ) => _pending[index].complete(result);
 }

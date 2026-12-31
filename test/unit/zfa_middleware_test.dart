@@ -117,6 +117,10 @@ Object? _identityIntent(int n, int _) => n;
 ZfaHandler<String, String> _handlerFor(String prefix) =>
     (input, _) async => Result<String, AppFailure>.ok('$prefix:$input');
 
+final _fixedClock = ZfaVirtualClock.atEpoch(
+  DateTime.utc(2026, 1, 15, 12, 0, 0),
+);
+
 void main() {
   group('ZfaHandler', () {
     test('is the terminal arrow of the onion', () async {
@@ -439,7 +443,8 @@ void main() {
       final result = await bus.run(
         0,
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (input, _) async {
           calls++;
@@ -479,7 +484,8 @@ void main() {
       final result = await bus.run(
         1,
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (input, _) async {
           calls++;
@@ -594,7 +600,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async {
           calls++;
@@ -631,7 +638,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async {
           calls++;
@@ -661,7 +669,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async {
           calls++;
@@ -696,7 +705,8 @@ void main() {
         final result = await bus.run(
           0,
           ZfaContext.root(
-            deadline: DateTime.now().add(const Duration(seconds: 2)),
+            clock: _fixedClock,
+            deadline: _fixedClock.now.add(const Duration(seconds: 2)),
           ),
           handler: (input, _) async {
             calls++;
@@ -728,7 +738,8 @@ void main() {
         final result = await bus.run(
           0,
           ZfaContext.root(
-            deadline: DateTime.now().add(const Duration(seconds: 2)),
+            clock: _fixedClock,
+            deadline: _fixedClock.now.add(const Duration(seconds: 2)),
           ),
           handler: (input, _) async {
             calls++;
@@ -788,7 +799,8 @@ void main() {
       final result = await bus.run(
         const _RefreshIntent(0),
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (_, _) async =>
             Result<Object?, AppFailure>.ok(const _RunOutcome(0)),
@@ -816,7 +828,8 @@ void main() {
       final result = await bus.run(
         0,
         ZfaContext.root(
-          deadline: DateTime.now().add(const Duration(seconds: 2)),
+          clock: _fixedClock,
+          deadline: _fixedClock.now.add(const Duration(seconds: 2)),
         ),
         handler: (input, _) async => Result<Object?, AppFailure>.ok(input),
       );
@@ -933,6 +946,52 @@ void main() {
         );
       },
     );
+
+    test('a middleware that throws a raw exception unwinds as an Err carrying '
+        'AppFailure.from', () async {
+      final raw = StateError('raw boom');
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[_ThrowRaw(raw)],
+      );
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: (input, _) async => Result<String, AppFailure>.ok(input),
+      );
+
+      expect(
+        result,
+        isA<Err<String, AppFailure>>(),
+        reason: 'the pipeline boundary never leaks a raw exception',
+      );
+      final failure = result.errorOrNull!;
+      expect(failure, isA<UnexpectedFailure>());
+      expect(failure.message, contains('raw boom'));
+    });
+
+    test('a handler that throws a raw exception unwinds as an Err carrying '
+        'AppFailure.from', () async {
+      final raw = StateError('raw handler boom');
+      final pipeline = ZfaPipeline<String, String>(
+        middlewares: <ZfaMiddleware<String, String>>[
+          _Tracer('outer', <String>[]),
+        ],
+      );
+
+      final result = await pipeline.run(
+        'a',
+        ZfaContext.root(),
+        handler: (input, _) async => throw raw,
+      );
+
+      expect(
+        result,
+        isA<Err<String, AppFailure>>(),
+        reason: 'the pipeline boundary catches what the innermost layer throws',
+      );
+      expect(result.errorOrNull?.message, contains('raw handler boom'));
+    });
   });
 }
 
@@ -947,6 +1006,22 @@ final class _GateOnCancellation implements ZfaMiddleware<String, String> {
   ) async {
     ctx.throwIfCancelled();
     return next(input, ctx);
+  }
+}
+
+/// Throws a raw (non-typed) exception the way an unwary middleware might.
+final class _ThrowRaw implements ZfaMiddleware<String, String> {
+  _ThrowRaw(this.error);
+
+  final Object error;
+
+  @override
+  Future<Result<String, AppFailure>> intercept(
+    String input,
+    ZfaContext ctx,
+    ZfaNext<String, String> next,
+  ) async {
+    throw error;
   }
 }
 
