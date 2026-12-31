@@ -550,15 +550,6 @@
       after the parenthesis stay mutable.
     -->
     <regex pattern="\.length;(?=\s+harness\.expectEqual\()"/>
-    <!--
-      Equivalent mutants (ZFC-017) in _VirtualTimer.cancel/_fire: the removal
-      of `_clock._timers.remove(this)` after `_active = false;`. The timer is
-      already inactive, so its callback, tick and isActive are unchanged; the
-      stale list entry only makes _fireDueTimers re-select it and spin, which
-      the engine grades as a timeout (not a kill) rather than a behavioural
-      difference. No assertion can observe the internal list.
-    -->
-    <regex pattern="_active = false;(?=\s+_clock\._timers\.remove\(this\))"/>
   </exclude>
   <commands>
     <!-- `proof-chain` is excluded from the sweep: the proof gate shells out to
