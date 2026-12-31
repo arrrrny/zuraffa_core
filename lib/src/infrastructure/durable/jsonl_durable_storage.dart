@@ -8,23 +8,21 @@ import 'dart:io';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import 'durable_shared.dart';
+
 part 'jsonl_durable_storage/sync_outbox.dart';
 part 'jsonl_durable_storage/task_records.dart';
 part 'jsonl_durable_storage/wal_and_idempotency.dart';
 
-/// The shared state of [JsonlDurableStorage], hoisted out of the facade so the emission splits into a root plus part files (#1871). The mixins constrain on this base.
-class _JsonlDurableStorageBase {
+/// The shared state of [JsonlDurableStorage], hoisted out of the facade so the emission splits into a root plus part files (#1871). The projection state and primitives come from the shared `DurableProjectionCore` (durable_shared.dart, #2282); this base carries only the backend-specific fields and mixes the core in. The mixins constrain on this base.
+class _JsonlDurableStorageBase with DurableProjectionCore {
   late final File _file;
 
   late final File _lockFile;
 
   late final RandomAccessFile _lockHandle;
 
-  bool _closed = false;
-
   bool _lockReleased = false;
-
-  Future<void> _writeTail = Future<void>.value();
 
   late final ServerSocket _ownerSocket;
 
@@ -46,14 +44,9 @@ class _JsonlDurableStorageBase {
 
   final Set<String> _delivered = <String>{};
 
-  final Map<String, Map<String, String>> _entryIdByKey =
-      <String, Map<String, String>>{};
-
   String? _cursor;
 
   int _walMaxSequence = 0;
-
-  final List<String> _terminalOrder = <String>[];
 
   final String _cursorRecordId = 'pull';
 }
@@ -88,12 +81,12 @@ final class JsonlDurableStorage extends _JsonlDurableStorageBase
     // closing ANY handle to the file drops it for the whole process. The
     // process-wide arbiter is acquired first, and it is the only thing that may
     // open a lock handle:
-    final ownerSocket = await _acquireOwner(file);
+    final ownerSocket = await acquireOwner(file, 'JsonlDurableStorage');
     final RandomAccessFile lockHandle;
     try {
       lockHandle = await lockFile.open(mode: FileMode.writeOnly);
     } on Object {
-      await _releaseOwner(lockFile, ownerSocket);
+      await releaseOwner(lockFile, ownerSocket);
       rethrow;
     }
     try {
@@ -107,7 +100,7 @@ final class JsonlDurableStorage extends _JsonlDurableStorageBase
       try {
         await lockHandle.close();
       } finally {
-        await _releaseOwner(lockFile, ownerSocket);
+        await releaseOwner(lockFile, ownerSocket);
       }
       throw AppFailure.storage(
         message:
@@ -131,7 +124,7 @@ final class JsonlDurableStorage extends _JsonlDurableStorageBase
       try {
         await lockHandle.close();
       } finally {
-        await _releaseOwner(lockFile, ownerSocket);
+        await releaseOwner(lockFile, ownerSocket);
       }
       rethrow;
     }
@@ -139,12 +132,12 @@ final class JsonlDurableStorage extends _JsonlDurableStorageBase
   }
 
   Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
+    if (closed) return;
+    closed = true;
     // A mutation queued just before close still writes under this owner's lock:
-    // setting `_closed` first stops new work joining the tail, and the queue then
+    // setting `closed` first stops new work joining the tail, and the queue then
     // drains to completion (#824).
-    await _writeTail;
+    await writeTail;
     // An in-flight write or rewrite drains BEFORE the lock is released: its
     // awaited file I/O must never land behind the replay of the next owner, and a
     // late rename must never clobber records that owner already wrote (#825).
@@ -159,14 +152,14 @@ final class JsonlDurableStorage extends _JsonlDurableStorageBase
     } on FileSystemException {
       // Closing the handle releases the lock even when unlock fails.
     } finally {
-      // The arbiter is released even when a close throws: _closed is already
+      // The arbiter is released even when a close throws: closed is already
       // true, so an orphaned socket would answer storage.lock_held to every
       // later open of this store for the rest of the process.
       try {
         await _lockHandle.close();
       } finally {
         _lockReleased = true;
-        await _releaseOwner(_lockFile, _ownerSocket);
+        await releaseOwner(_lockFile, _ownerSocket);
       }
     }
   }
