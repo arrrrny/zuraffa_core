@@ -93,10 +93,13 @@ final class Ok<T, F extends AppFailure> extends Result<T, F> {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || (other is Ok<T, F> && other.value == value);
+      identical(this, other) ||
+      (other is Ok<T, F> &&
+          runtimeType == other.runtimeType &&
+          other.value == value);
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => Object.hash(runtimeType, value);
 
   @override
   String toString() => 'Ok<$T, $F>($value)';
@@ -142,10 +145,12 @@ final class Err<T, F extends AppFailure> extends Result<T, F> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is Err<T, F> && other.failure == failure);
+      (other is Err<T, F> &&
+          runtimeType == other.runtimeType &&
+          other.failure == failure);
 
   @override
-  int get hashCode => failure.hashCode;
+  int get hashCode => Object.hash(runtimeType, failure);
 
   @override
   String toString() => 'Err<$T, $F>($failure)';

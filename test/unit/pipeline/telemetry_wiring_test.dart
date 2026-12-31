@@ -52,6 +52,30 @@ void main() {
       });
     });
 
+    test('a raw throw from next emits error and records an error span, then '
+        'rethrows', () async {
+      final sink = RecordingTelemetrySink();
+      final events = <String>[];
+      final tap = TelemetryMiddleware<int, String>(
+        onEvent: (event, ctx) => events.add(event),
+        instrumentation: sink,
+      );
+      final raw = StateError('raw boom');
+
+      await expectLater(
+        tap.intercept(1, ZfaContext.root(), (input, ctx) async => throw raw),
+        throwsA(same(raw)),
+      );
+      expect(events, <String>['start', 'error']);
+      final record = sink.records.single;
+      expect(record.status, TelemetryStatus.error);
+      expect(record.severity, TelemetrySeverity.error);
+      expect(record.attributes, <String, Object?>{
+        'middleware': 'pipeline',
+        'outcome': 'error',
+      });
+    });
+
     test('no instrumentation is a no-op that still taps', () async {
       final events = <String>[];
       final tap = TelemetryMiddleware<int, String>(

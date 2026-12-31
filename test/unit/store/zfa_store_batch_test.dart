@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zuraffa_core/testing.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'fixtures.dart';
@@ -637,6 +638,99 @@ void main() {
       expect(
         store.read<Product>(ProductDescriptor.instance, 'p1'),
         const Product(id: 'p1', name: 'B', price: 1),
+      );
+    });
+  });
+
+  group('batch commit refuses a disposed store', () {
+    test('a staged batch throws StateError instead of committing', () {
+      final store = newStore();
+      final before = store.revision;
+
+      expect(
+        () => store.batch((batch) {
+          batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+          store.dispose();
+          // The disposed store must refuse the commit: nothing is applied,
+          // notified or revision-bumped by it.
+          batch.commit();
+        }),
+        throwsStateError,
+      );
+
+      expect(
+        store.readAll<Product>(ProductDescriptor.instance),
+        isEmpty,
+        reason: 'the refused commit wrote nothing',
+      );
+      expect(
+        store.revision,
+        before + 1,
+        reason: 'only dispose published; the refused commit bumped no revision',
+      );
+    });
+
+    test(
+      'an already committed batch still answers its result after dispose',
+      () {
+        final store = newStore();
+        late ZfaStoreBatch batch;
+        store.batch((b) {
+          batch = b;
+          b.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        });
+        store.dispose();
+
+        // Re-reading a committed batch is idempotent: the cached result comes
+        // back, and the disposed store does not refuse that read.
+        expect(() => batch.commit(), returnsNormally);
+      },
+    );
+  });
+
+  group('batch telemetry', () {
+    ZfaStore instrumentedStore(TelemetryInstrumentation sink) => ZfaStore(
+      registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+        ProductDescriptor.instance,
+      ]),
+      telemetry: sink,
+    );
+
+    test('a committed batch emits one zfa.store.mutation metric', () {
+      final sink = RecordingTelemetrySink();
+      final store = instrumentedStore(sink);
+
+      store.batch((batch) {
+        batch.upsert<Product>(ProductDescriptor.instance, product('p1'));
+        batch.upsert<Product>(ProductDescriptor.instance, product('p2'));
+      });
+
+      expect(sink.records, hasLength(1));
+      final record = sink.records.single;
+      expect(record.name, 'zfa.store.mutation');
+      expect(record.kind, TelemetrySignalKind.metric);
+      expect(record.metrics, <String, double>{'zfa.store.mutation': 2.0});
+      expect(record.attributes, <String, Object?>{
+        'batch': true,
+        'touchedTypes': 1,
+        'touchedKeys': 2,
+      });
+    });
+
+    test('an empty batch emits no telemetry and commits empty', () {
+      final sink = RecordingTelemetrySink();
+      final store = instrumentedStore(sink);
+
+      final mutation = store.batch((batch) {
+        // nothing staged
+      });
+
+      expect(mutation.applied, 0);
+      expect(mutation.entries, isEmpty);
+      expect(
+        sink.records,
+        isEmpty,
+        reason: 'an empty batch emits no telemetry',
       );
     });
   });
