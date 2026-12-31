@@ -55,7 +55,9 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
   /// any index (also `store.seed.invalid`), and an entity whose principal key
   /// the descriptor cannot resolve (code `store.seed.unsupported`) all leave
   /// the store exactly as it was. A typed refusal beats a silent one, and a
-  /// partial seeding is never a state a caller has to reason about.
+  /// partial seeding is never a state a caller has to reason about. The writes
+  /// commit through a single `batchResult`, so the revision bumps once per
+  /// seeding and a batch refused at validation commits nothing.
   Future<Result<List<T>, AppFailure>> seedMocks(
     ZfaMockSeedBuilder<T> mockSeed, {
     int count = 10,
@@ -99,10 +101,23 @@ final class InMemoryZfaStore<T extends ZorphyEntityBase<Object?>>
         );
       }
     }
-    for (final entity in seeded) {
-      _store.upsert<T>(_descriptor, entity);
+    if (seeded.isEmpty) {
+      return Result<List<T>, AppFailure>.ok(const <Never>[]);
     }
-    return Result<List<T>, AppFailure>.ok(List<T>.unmodifiable(seeded));
+    final committed = _store.batchResult((batch) {
+      for (final entity in seeded) {
+        batch.upsert<T>(_descriptor, entity);
+      }
+    });
+    return committed.fold(
+      (_) => Result<List<T>, AppFailure>.ok(List<T>.unmodifiable(seeded)),
+      (failure) => Result<List<T>, AppFailure>.err(
+        AppFailure.storage(
+          message: 'seedMocks could not commit batch: ${failure.message}',
+          code: 'store.seed.invalid',
+        ),
+      ),
+    );
   }
 
   /// Normalizes a raw throw from the backing store into a typed [AppFailure].

@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart' show Field;
+import 'package:zorphy_annotation/zorphy_annotation.dart'
+    show Field, BoundaryErr, FieldViolation, ZorphyBoundaryResult;
 
 import 'fixtures.dart';
 import 'indexed_fixtures.dart';
@@ -179,6 +180,78 @@ void main() {
           ),
           isA<StorageFailure>(),
         );
+        expect(store.revision, 0);
+      },
+    );
+
+    test('seedMocks commits one batch: one revision bump and one onCommit event with every key', () async {
+      final commits = <ZfaStoreCommit>[];
+      store.onCommit((commit) => commits.add(commit));
+
+      final result = await adapter.seedMocks(_ProductMockData.single, count: 5);
+      expect(
+        result.isOk,
+        isTrue,
+        reason: 'seeding five valid mocks must commit',
+      );
+      await pumpEventQueue();
+
+      expect(
+        store.revision,
+        1,
+        reason: 'one batch bumps the revision once, not once per seed',
+      );
+      expect(
+        commits,
+        hasLength(1),
+        reason: 'one commit event for the whole batch, not one per seed',
+      );
+      expect(commits.single.keys, hasLength(5));
+      expect(commits.single.keys.map((key) => key.principalKey), <Object>[
+        'p-0',
+        'p-1',
+        'p-2',
+        'p-3',
+        'p-4',
+      ]);
+      expect(
+        commits.single.keys.map((key) => key.kind),
+        everyElement(ZfaStoreMutationKind.upsert),
+      );
+      expect(commits.single.revision, 1);
+    });
+
+    test('seedMocks refuses a batch whose seed 2 fails validateKey and commits nothing', () async {
+      final validating = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: _ValidateKeyFailingProductDescriptor.instance,
+      );
+
+      final result = await validating.seedMocks(
+        _ProductMockData.single,
+        count: 5,
+      );
+
+      final failure = result.fold(
+        (value) => fail('a batch that fails validation must refuse: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'store.seed.invalid');
+      // All-or-nothing: seeds 0..4 never committed, not just 0..1.
+      expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+      expect(store.revision, 0);
+    });
+
+    test(
+      'seedMocks with count 0 is Ok([]) and leaves the revision untouched',
+      () async {
+        final result = await adapter.seedMocks(
+          _ProductMockData.single,
+          count: 0,
+        );
+        expect(result.isOk, isTrue);
+        expect(result.valueOrNull, isEmpty);
         expect(store.revision, 0);
       },
     );
@@ -1202,4 +1275,87 @@ final class _UnkeyableProductDescriptor
     ZorphyPatch<Product> base,
     ZorphyPatch<Product> next,
   ) => _inner.composePatches(base, next);
+}
+
+/// A descriptor that delegates every member to [ProductDescriptor] but refuses
+/// to key the entity `id: 'p-2'`: the shape of a seed that passes the
+/// pre-write principal-key resolution but fails `validateKey`, which is the
+/// mid-batch refusal [InMemoryZfaStore.seedMocks] must turn into a typed
+/// failure with zero rows committed.
+final class _ValidateKeyFailingProductDescriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
+  const _ValidateKeyFailingProductDescriptor();
+
+  static const _ValidateKeyFailingProductDescriptor instance =
+      _ValidateKeyFailingProductDescriptor();
+
+  static const ProductDescriptor _inner = ProductDescriptor.instance;
+
+  @override
+  String get typeName => _inner.typeName;
+
+  @override
+  int get schemaVersion => _inner.schemaVersion;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => _inner.migrateWire;
+
+  @override
+  Field<Product, Object?> get principalKeyField => _inner.principalKeyField;
+
+  @override
+  List<Field<Product, Object?>> get fields => _inner.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      _inner.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      _inner.applyPatch(entity, patch);
+
+  @override
+  Map<String, Object?> toWire(Product entity) => _inner.toWire(entity);
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => _inner.fromWire(raw, mode: mode);
+
+  @override
+  Object principalKeyOf(Product entity) => _inner.principalKeyOf(entity);
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      _inner.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> a,
+    ZorphyPatch<Product> b,
+  ) => _inner.conflictingPaths(a, b);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> base,
+    ZorphyPatch<Product> next,
+  ) => _inner.composePatches(base, next);
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(Product entity) => entity.id == 'p-2'
+      ? BoundaryErr<void>(
+          targetType: _inner.typeName,
+          violations: <FieldViolation>[
+            FieldViolation(
+              path: '/id',
+              expected: 'a key the descriptor accepts',
+              actual: entity.id,
+              code: 'rejected_principal_key',
+            ),
+          ],
+        )
+      : const BoundaryOk<void>(null);
 }

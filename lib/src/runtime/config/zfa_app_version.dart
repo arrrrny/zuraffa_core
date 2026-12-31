@@ -24,10 +24,30 @@ import 'dart:math' as math;
 /// - Surrounding whitespace is trimmed, and an empty string is the lowest
 ///   version (`0.0.0`), so an unknown version never looks newer than a known
 ///   one.
+/// - A single leading `v`/`V` prefix followed by a digit is stripped, so a
+///   tag like `v2.0.0` compares as `2.0.0`. A leading `v`/`V` not followed
+///   by a digit is not stripped and reads as a non-numeric segment (`0`).
 int compareAppVersions(String a, String b) {
-  final left = _ParsedVersion.parse(a);
-  final right = _ParsedVersion.parse(b);
+  return _compareParsed(_ParsedVersion.parse(a), _ParsedVersion.parse(b));
+}
 
+/// Strict variant of [compareAppVersions]: returns `null` when either
+/// version is empty or has a non-numeric or negative core segment, so a
+/// caller can refuse to compare malformed input instead of silently
+/// coercing it to `0.0.0` (which could false-trigger an upgrade lock).
+///
+/// A single leading `v`/`V` prefix followed by a digit is accepted on both
+/// sides; otherwise the SemVer precedence rules of [compareAppVersions]
+/// apply.
+int? tryCompareAppVersions(String a, String b) {
+  final left = _ParsedVersion.tryParse(a);
+  final right = _ParsedVersion.tryParse(b);
+  if (left == null || right == null) return null;
+  return _compareParsed(left, right);
+}
+
+/// The SemVer precedence comparison of two already-parsed versions.
+int _compareParsed(_ParsedVersion left, _ParsedVersion right) {
   final coreLength = math.max(left.core.length, right.core.length);
   for (var i = 0; i < coreLength; i++) {
     final leftSegment = i < left.core.length ? left.core[i] : 0;
@@ -70,6 +90,20 @@ int compareAppVersions(String a, String b) {
   return 0;
 }
 
+/// Strips a single leading `v`/`V` prefix when it is followed by a digit,
+/// so a tag like `v2.0.0` compares as `2.0.0`. A leading `v`/`V` not
+/// followed by a digit (`version`) is left intact and reads as a
+/// non-numeric segment.
+String _stripVPrefix(String text) {
+  if (text.length >= 2 &&
+      (text[0] == 'v' || text[0] == 'V') &&
+      text.codeUnitAt(1) >= 0x30 &&
+      text.codeUnitAt(1) <= 0x39) {
+    return text.substring(1);
+  }
+  return text;
+}
+
 /// A version split into the parts SemVer precedence reads.
 final class _ParsedVersion {
   const _ParsedVersion(this.core, this.prerelease);
@@ -82,7 +116,7 @@ final class _ParsedVersion {
 
   /// Parses [version], dropping build metadata and tolerating junk segments.
   factory _ParsedVersion.parse(String version) {
-    var text = version.trim();
+    var text = _stripVPrefix(version.trim());
     if (text.isEmpty) return const _ParsedVersion(<int>[0], <String>[]);
 
     final buildIndex = text.indexOf('+');
@@ -99,6 +133,38 @@ final class _ParsedVersion {
     final core = <int>[
       for (final segment in coreText.split('.')) int.tryParse(segment) ?? 0,
     ];
+    final prerelease = prereleaseText.isEmpty
+        ? const <String>[]
+        : prereleaseText.split('.');
+    return _ParsedVersion(core, prerelease);
+  }
+
+  /// Parses [version] strictly: `null` when it is empty or any core segment
+  /// is not a non-negative integer. A single leading `v`/`V` prefix followed
+  /// by a digit is accepted; build metadata and prerelease handling match
+  /// [parse].
+  static _ParsedVersion? tryParse(String version) {
+    final text = _stripVPrefix(version.trim());
+    if (text.isEmpty) return null;
+
+    final buildIndex = text.indexOf('+');
+    final withoutBuild = buildIndex >= 0 ? text.substring(0, buildIndex) : text;
+
+    final prereleaseIndex = withoutBuild.indexOf('-');
+    final coreText = prereleaseIndex >= 0
+        ? withoutBuild.substring(0, prereleaseIndex)
+        : withoutBuild;
+
+    final core = <int>[];
+    for (final segment in coreText.split('.')) {
+      final value = int.tryParse(segment);
+      if (value == null || value < 0) return null;
+      core.add(value);
+    }
+
+    final prereleaseText = prereleaseIndex >= 0
+        ? withoutBuild.substring(prereleaseIndex + 1)
+        : '';
     final prerelease = prereleaseText.isEmpty
         ? const <String>[]
         : prereleaseText.split('.');
