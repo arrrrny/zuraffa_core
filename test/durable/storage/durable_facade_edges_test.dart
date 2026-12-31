@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 // The facades are internal infrastructure (imported by the DI bootstrap, not in
@@ -100,6 +101,7 @@ void main() {
     required String fileName,
     required Future<T> Function(File) open,
     required Future<void> Function(T) close,
+    required Matcher unwritableOpen,
   }) {
     group(label, () {
       File newStore() => File('${dir.path}/$fileName');
@@ -342,13 +344,17 @@ Future<void> main(List<String> args) async {
           blocked = true;
         }
         if (!blocked) return;
-        // The new arbiter surfaces the unwritable owner-database open as a raw
-        // SqliteException(14) (the owner-DB open is not wrapped in the
-        // storage.lock_held handler, unlike the old arbiter). The contract is
-        // that the store refuses to open; the exception type is the new
-        // arbiter's current behavior, flagged for upstream if it should be
-        // storage.lock_held instead.
-        await expectLater(open(store), throwsA(anything));
+        // Per-backend explicit pin — never `anything` (review thread on #873).
+        //  - sqlite (new arbiter): the unwrapped owner-DB open surfaces the raw
+        //    SqliteException(14, SQLITE_CANTOPEN) on an unwritable directory —
+        //    the deliberate current contract: the store still refuses to open
+        //    (fail-closed preserved) and the common contention path already
+        //    throws typed storage.lock_held. The typed wrap is filed as a
+        //    zuraffa_codegen emitter follow-up.
+        //  - jsonl (old arbiter): typed AppFailure storage.lock_held via its
+        //    acquireOwner (its current behavior on an unwritable directory;
+        //    out of scope, unchanged by this PR).
+        await expectLater(open(store), throwsA(unwritableOpen));
         await Process.run('chmod', ['700', dir.path]);
         final ok = await open(store);
         addTearDown(() => close(ok));
@@ -361,12 +367,22 @@ Future<void> main(List<String> args) async {
     fileName: 'store.jsonl',
     open: JsonlDurableStorage.open,
     close: (s) => s.close(),
+    unwritableOpen: isA<AppFailure>().having(
+      (e) => e.code,
+      'code',
+      'storage.lock_held',
+    ),
   );
   sharedArbiterTests<SqliteDurableStorage>(
     label: 'SqliteDurableStorage arbiter edges',
     fileName: 'store.db',
     open: SqliteDurableStorage.open,
     close: (s) => s.close(),
+    unwritableOpen: isA<SqliteException>().having(
+      (e) => e.resultCode,
+      'resultCode',
+      14,
+    ),
   );
 
   group('JsonlDurableStorage replay and rewrite edges', () {
