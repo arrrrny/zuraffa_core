@@ -34,10 +34,12 @@ void main() {
   setUp(() async {
     final root = _repoRoot();
     clone = await Directory.systemTemp.createTemp('issue805_clone_');
-    final result = await Process.run(
-      'git',
-      ['clone', '--quiet', root.path, clone.path],
-    );
+    final result = await Process.run('git', [
+      'clone',
+      '--quiet',
+      root.path,
+      clone.path,
+    ]);
     expect(result.exitCode, 0, reason: 'git clone failed: ${result.stderr}');
   });
 
@@ -46,29 +48,31 @@ void main() {
   });
 
   test('a fresh clone passes `dart pub get --enforce-lockfile`', () async {
-    final result = await Process.run(
-      Platform.resolvedExecutable,
-      ['pub', 'get', '--enforce-lockfile'],
-      workingDirectory: clone.path,
-    );
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'pub',
+      'get',
+      '--enforce-lockfile',
+    ], workingDirectory: clone.path);
     expect(
       result.exitCode,
       0,
-      reason: 'dart pub get --enforce-lockfile failed in a fresh clone:\n'
+      reason:
+          'dart pub get --enforce-lockfile failed in a fresh clone:\n'
           '${result.stdout}${result.stderr}',
     );
   });
 
   test('example/pubspec.lock is committed', () async {
-    final result = await Process.run(
-      'git',
-      ['ls-files', '--error-unmatch', 'example/pubspec.lock'],
-      workingDirectory: clone.path,
-    );
+    final result = await Process.run('git', [
+      'ls-files',
+      '--error-unmatch',
+      'example/pubspec.lock',
+    ], workingDirectory: clone.path);
     expect(
       result.exitCode,
       0,
-      reason: 'example/pubspec.lock is not tracked in the fresh clone '
+      reason:
+          'example/pubspec.lock is not tracked in the fresh clone '
           '(the .gitignore exclusion was not removed):\n${result.stderr}',
     );
   });
