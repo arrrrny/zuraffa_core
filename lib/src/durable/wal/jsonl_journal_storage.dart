@@ -278,7 +278,9 @@ final class JsonlJournalStorage
     final contents = await _read();
     final retained = <ZfaWalRecord>[
       for (final record in contents.records)
-        if (record.sequence > sequenceNumber) record,
+        if (record.sequence > sequenceNumber ||
+            record.status == ZfaWalStatus.pending)
+          record,
     ];
     final commitMetadata = contents.commitMetadata;
     final buffer = <int>[

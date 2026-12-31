@@ -38,6 +38,19 @@ abstract interface class ZfaSeededMutant {
   Map<String, Object?> observe(ZfaMutantVariant variant);
 }
 
+/// A mutant that pins a baseline invariant its ORIGINAL run must satisfy for a
+/// kill to count (issue #669).
+///
+/// Kept as a separate capability rather than a member of [ZfaSeededMutant] so
+/// the many existing mutants that `implements` the base need not implement it.
+/// The harness kills such a mutant only when the original holds [baseline] AND
+/// differs from the mutant run; without a baseline, a dual-red or wrong-direction
+/// pair could score a kill that does not demonstrate the seeded defect.
+abstract interface class ZfaBaselineMutant implements ZfaSeededMutant {
+  /// Invariant the original payload must satisfy for a kill to count.
+  bool Function(Map<String, Object?> original) get baseline;
+}
+
 /// One mutant's verdict in a harness run (ZFC-016).
 ///
 /// A Zorphy value archetype — three fields and nothing else, so equality, the
@@ -108,7 +121,9 @@ extension ZfaProofReportDerived on ZfaProofReport {
 /// The seeded-mutant proof harness (ZFC-016 AC1).
 ///
 /// The harness runs a table of [ZfaSeededMutant]s, each twice — original and
-/// mutant — and kills a mutant exactly when the two observed payloads differ.
+/// mutant — and kills a mutant exactly when the original holds its
+/// [ZfaBaselineMutant] baseline (when it has one) and the two observed
+/// payloads differ.
 /// A survivor is a proven gap in the probe suite: the suite ran, the defect
 /// was live, and nothing noticed.
 ///
@@ -139,16 +154,23 @@ final class ZfaProofHarness {
   final List<ZfaSeededMutant> _mutants;
 
   /// Runs every mutant's two variants and reports which the probes killed.
+  ///
+  /// A mutant is killed only when the original holds its [ZfaBaselineMutant]
+  /// baseline AND the two payloads differ; without a baseline the original is
+  /// assumed honest, so a dual-red / wrong-direction pair cannot score a kill
+  /// that does not demonstrate the seeded defect (issue #669).
   ZfaProofReport run() {
     final rows = <ZfaMutantRow>[];
     for (final mutant in _mutants) {
       final original = mutant.observe(ZfaMutantVariant.original);
       final mutated = mutant.observe(ZfaMutantVariant.mutant);
+      final baseline = mutant is ZfaBaselineMutant ? mutant.baseline : null;
+      final baselineHolds = baseline?.call(original) ?? true;
       rows.add(
         ZfaMutantRow.fromTrusted(
           id: mutant.id,
           description: mutant.description,
-          killed: !zfaDeepEquals(original, mutated),
+          killed: baselineHolds && !zfaDeepEquals(original, mutated),
         ),
       );
     }

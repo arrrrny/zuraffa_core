@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart' show Field;
+import 'package:zorphy_annotation/zorphy_annotation.dart'
+    show Field, BoundaryErr, FieldViolation, ZorphyBoundaryResult;
 
 import 'fixtures.dart';
 import 'indexed_fixtures.dart';
@@ -179,6 +180,78 @@ void main() {
           ),
           isA<StorageFailure>(),
         );
+        expect(store.revision, 0);
+      },
+    );
+
+    test('seedMocks commits one batch: one revision bump and one onCommit event with every key', () async {
+      final commits = <ZfaStoreCommit>[];
+      store.onCommit((commit) => commits.add(commit));
+
+      final result = await adapter.seedMocks(_ProductMockData.single, count: 5);
+      expect(
+        result.isOk,
+        isTrue,
+        reason: 'seeding five valid mocks must commit',
+      );
+      await pumpEventQueue();
+
+      expect(
+        store.revision,
+        1,
+        reason: 'one batch bumps the revision once, not once per seed',
+      );
+      expect(
+        commits,
+        hasLength(1),
+        reason: 'one commit event for the whole batch, not one per seed',
+      );
+      expect(commits.single.keys, hasLength(5));
+      expect(commits.single.keys.map((key) => key.principalKey), <Object>[
+        'p-0',
+        'p-1',
+        'p-2',
+        'p-3',
+        'p-4',
+      ]);
+      expect(
+        commits.single.keys.map((key) => key.kind),
+        everyElement(ZfaStoreMutationKind.upsert),
+      );
+      expect(commits.single.revision, 1);
+    });
+
+    test('seedMocks refuses a batch whose seed 2 fails validateKey and commits nothing', () async {
+      final validating = InMemoryZfaStore<Product>(
+        store: store,
+        descriptor: _ValidateKeyFailingProductDescriptor.instance,
+      );
+
+      final result = await validating.seedMocks(
+        _ProductMockData.single,
+        count: 5,
+      );
+
+      final failure = result.fold(
+        (value) => fail('a batch that fails validation must refuse: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'store.seed.invalid');
+      // All-or-nothing: seeds 0..4 never committed, not just 0..1.
+      expect(store.readAll<Product>(ProductDescriptor.instance), isEmpty);
+      expect(store.revision, 0);
+    });
+
+    test(
+      'seedMocks with count 0 is Ok([]) and leaves the revision untouched',
+      () async {
+        final result = await adapter.seedMocks(
+          _ProductMockData.single,
+          count: 0,
+        );
+        expect(result.isOk, isTrue);
+        expect(result.valueOrNull, isEmpty);
         expect(store.revision, 0);
       },
     );
@@ -848,6 +921,201 @@ void main() {
       },
     );
 
+    test(
+      'mid-dispatch cancel of a zero-debounce watchQuery throws no TypeError',
+      () async {
+        final events = <List<Product>>[];
+        final errors = <Object>[];
+        final subscription = adapter
+            .watchQuery(adapter.query())
+            .listen(events.add);
+        await pumpEventQueue();
+        expect(events, hasLength(1), reason: 'the initial window is emitted');
+
+        // Cancel from a store change listener: the store dispatches over a
+        // snapshot, so the cancelled watch's own schedule still runs from that
+        // snapshot after onCancel detached it. That must not reach for the
+        // disposed watch (`watch!.value` on null) nor emit.
+        var cancelNext = false;
+        store.onChange(() {
+          if (!cancelNext) return;
+          cancelNext = false;
+          unawaited(subscription.cancel());
+        });
+
+        cancelNext = true;
+        runZonedGuarded(() {
+          store.upsert<Product>(
+            ProductDescriptor.instance,
+            const Product(id: 'p3', name: 'C', price: 3),
+          );
+        }, (error, _) => errors.add(error));
+        await pumpEventQueue();
+
+        expect(
+          errors,
+          isEmpty,
+          reason: 'a mid-dispatch cancel must not throw through the watch',
+        );
+
+        // The subscription is detached: a later mutation emits nothing.
+        final afterCancel = events.length;
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p4', name: 'D', price: 4),
+        );
+        await pumpEventQueue();
+        expect(
+          events.length,
+          afterCancel,
+          reason: 'a cancelled watchQuery must not emit again',
+        );
+      },
+    );
+
+    test('mid-dispatch cancel of a debounced watchQuery throws no TypeError '
+        'and arms no zombie timer', () async {
+      final events = <List<Product>>[];
+      final errors = <Object>[];
+      final subscription = adapter
+          .watchQuery(
+            adapter.query(),
+            debounce: const Duration(milliseconds: 100),
+          )
+          .listen(events.add);
+      await pumpEventQueue();
+      expect(events, hasLength(1), reason: 'the initial window is emitted');
+
+      var cancelNext = false;
+      store.onChange(() {
+        if (!cancelNext) return;
+        cancelNext = false;
+        unawaited(subscription.cancel());
+      });
+
+      cancelNext = true;
+      runZonedGuarded(() {
+        store.upsert<Product>(
+          ProductDescriptor.instance,
+          const Product(id: 'p3', name: 'C', price: 3),
+        );
+      }, (error, _) => errors.add(error));
+
+      // The dispatch has settled; 250ms is past the 100ms debounce window,
+      // so a timer re-armed by the cancelled watch would have fired and
+      // thrown on the detached watch here.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await pumpEventQueue();
+
+      expect(
+        errors,
+        isEmpty,
+        reason: 'a cancelled debounced watchQuery must not throw',
+      );
+      expect(
+        events,
+        hasLength(1),
+        reason:
+            'a cancelled debounced watchQuery emits nothing, not even '
+            'from a zombie timer',
+      );
+      await subscription.cancel();
+    });
+
+    test('an unrelated entity type mutation does not reset the watchQuery '
+        'debounce', () async {
+      // A store holding two entity types: the watchQuery is on Product, the
+      // unrelated mutation is a Gadget write. The bug drove the debounce
+      // from a global `_store.onChange`, so the Gadget write restarted the
+      // timer; the fix drives it from a query-scoped effect on the watch.
+      final twoTypeStore = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+          GadgetDescriptor.instance,
+        ]),
+      );
+      final twoTypeAdapter = InMemoryZfaStore<Product>(
+        store: twoTypeStore,
+        descriptor: ProductDescriptor.instance,
+      );
+      twoTypeStore.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      final events = <List<Product>>[];
+      final subscription = twoTypeAdapter
+          .watchQuery(
+            twoTypeAdapter.query(where: ProductFields.name.equals('A')),
+            debounce: const Duration(milliseconds: 800),
+          )
+          .listen(events.add);
+      await pumpEventQueue();
+      expect(events, hasLength(1), reason: 'the initial window is emitted');
+
+      // A scoped change schedules an emission 800ms out (t=0 -> t=800).
+      twoTypeStore.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 99),
+      );
+      // Inside the window, an unrelated Gadget write. The old global
+      // onChange restarted the debounce (emission would land t=1100); the
+      // query-scoped effect must leave the t=800 schedule intact.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      twoTypeStore.upsert<Gadget>(
+        GadgetDescriptor.instance,
+        const Gadget(id: 'g1', label: 'gadget'),
+      );
+
+      // t=950: the fixed code emitted at t=800, the buggy one not until
+      // t=1100. The scoped emission must already have landed.
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      await pumpEventQueue();
+      expect(
+        events,
+        hasLength(2),
+        reason:
+            'an unrelated entity type mutation must not reset the '
+            'watchQuery debounce',
+      );
+      await subscription.cancel();
+    });
+
+    test('a paused watchQuery defers emissions and flushes the pending window '
+        'on resume', () async {
+      // Pins the paused/pending path of the refactored onResume/emit: a
+      // window change while paused sets the single pending flag and emits
+      // nothing, and resume flushes the pending window once.
+      final events = <List<Product>>[];
+      final subscription = adapter
+          .watchQuery(adapter.query())
+          .listen(events.add);
+      await pumpEventQueue();
+      expect(events, hasLength(1), reason: 'the initial window is emitted');
+
+      subscription.pause();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p3', name: 'C', price: 3),
+      );
+      await pumpEventQueue();
+      expect(
+        events,
+        hasLength(1),
+        reason: 'a paused watchQuery emits nothing while paused',
+      );
+
+      subscription.resume();
+      await pumpEventQueue();
+      expect(
+        events,
+        hasLength(2),
+        reason: 'resume flushes the pending window exactly once',
+      );
+      expect(events.last, hasLength(3));
+      await subscription.cancel();
+    });
+
     test('load returns every entity like readAll', () async {
       final loaded = await adapter.load();
       final all = await adapter.readAll();
@@ -1007,4 +1275,87 @@ final class _UnkeyableProductDescriptor
     ZorphyPatch<Product> base,
     ZorphyPatch<Product> next,
   ) => _inner.composePatches(base, next);
+}
+
+/// A descriptor that delegates every member to [ProductDescriptor] but refuses
+/// to key the entity `id: 'p-2'`: the shape of a seed that passes the
+/// pre-write principal-key resolution but fails `validateKey`, which is the
+/// mid-batch refusal [InMemoryZfaStore.seedMocks] must turn into a typed
+/// failure with zero rows committed.
+final class _ValidateKeyFailingProductDescriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
+  const _ValidateKeyFailingProductDescriptor();
+
+  static const _ValidateKeyFailingProductDescriptor instance =
+      _ValidateKeyFailingProductDescriptor();
+
+  static const ProductDescriptor _inner = ProductDescriptor.instance;
+
+  @override
+  String get typeName => _inner.typeName;
+
+  @override
+  int get schemaVersion => _inner.schemaVersion;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => _inner.migrateWire;
+
+  @override
+  Field<Product, Object?> get principalKeyField => _inner.principalKeyField;
+
+  @override
+  List<Field<Product, Object?>> get fields => _inner.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      _inner.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      _inner.applyPatch(entity, patch);
+
+  @override
+  Map<String, Object?> toWire(Product entity) => _inner.toWire(entity);
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => _inner.fromWire(raw, mode: mode);
+
+  @override
+  Object principalKeyOf(Product entity) => _inner.principalKeyOf(entity);
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      _inner.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> a,
+    ZorphyPatch<Product> b,
+  ) => _inner.conflictingPaths(a, b);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> base,
+    ZorphyPatch<Product> next,
+  ) => _inner.composePatches(base, next);
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(Product entity) => entity.id == 'p-2'
+      ? BoundaryErr<void>(
+          targetType: _inner.typeName,
+          violations: <FieldViolation>[
+            FieldViolation(
+              path: '/id',
+              expected: 'a key the descriptor accepts',
+              actual: entity.id,
+              code: 'rejected_principal_key',
+            ),
+          ],
+        )
+      : const BoundaryOk<void>(null);
 }

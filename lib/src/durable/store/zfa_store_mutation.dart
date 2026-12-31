@@ -2,23 +2,23 @@ part of 'zfa_store.dart';
 
 /// One staged write inside a [ZfaStoreBatch].
 final class _ZfaStoreOperation {
-  const _ZfaStoreOperation.upsert(
+  _ZfaStoreOperation.upsert(
     this.descriptor,
     this.key,
     this.entity,
-    this.indexes,
+    this.indexesResolver,
   ) : kind = ZfaStoreMutationKind.upsert,
       patch = null;
 
-  const _ZfaStoreOperation.patch(
+  _ZfaStoreOperation.patch(
     this.descriptor,
     this.key,
     this.patch,
     this.entity,
-    this.indexes,
+    this.indexesResolver,
   ) : kind = ZfaStoreMutationKind.patch;
 
-  const _ZfaStoreOperation.delete(this.descriptor, this.key, this.indexes)
+  _ZfaStoreOperation.delete(this.descriptor, this.key, this.indexesResolver)
     : kind = ZfaStoreMutationKind.delete,
       patch = null,
       entity = null;
@@ -29,14 +29,17 @@ final class _ZfaStoreOperation {
   final ZorphyPatch<ZorphyEntityBase<Object?>>? patch;
   final ZorphyEntityBase<Object?>? entity;
 
-  /// The index handles this write maintains, resolved where the entity type is
-  /// still CONCRETE.
+  /// Resolves the index handles this write maintains, at COMMIT time.
   ///
-  /// [_apply] holds only the base descriptor (a batch stages operations without
-  /// its own type parameter), and building handles from it would widen the
-  /// index's field accessors to `ZorphyEntityBase<Object?>` — a covariant read the
-  /// runtime rejects.
-  final List<_MaintainedIndex> indexes;
+  /// The resolver is captured where the entity type is still CONCRETE (the
+  /// staging method's [T]); [_apply] holds only the base descriptor — a batch
+  /// stages operations without its own type parameter — and building handles
+  /// from it would widen the index's field accessors to
+  /// `ZorphyEntityBase<Object?>`, a covariant read the runtime rejects. Invoking
+  /// the resolver at apply time re-reads the handles after any index rebuild
+  /// (a descriptor hot-swap) that happened between staging and the commit, so
+  /// a write never lands on handles the bucket has since replaced.
+  final List<_MaintainedIndex> Function() indexesResolver;
 }
 
 /// The kind of write a [ZfaStoreMutationEntry] records.

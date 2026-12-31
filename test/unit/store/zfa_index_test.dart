@@ -1,9 +1,237 @@
 import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/src/durable/store/zfa_index.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import '../../support/single_key_descriptor_doubles.dart';
+import '../../support/zorphy_polymorphic_doubles.dart';
 import 'fixtures.dart';
 import 'indexed_fixtures.dart';
+
+// --- #670: fixtures for nested/delta path overlap ---
+
+bool _sameMap(Map<String, Object?> a, Map<String, Object?> b) {
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (b[entry.key] != entry.value) return false;
+  }
+  return true;
+}
+
+bool _sameList(List<Object?> a, List<Object?> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// A test entity with a nested map (`current`) and a list (`tags`) so the store
+/// can be driven with JSON-pointer paths that nest under a parent or nest
+/// inside one — the shapes `prepareUpdates` used to skip by exact path
+/// intersection (issue #670).
+final class Doc
+    with ZorphyPolymorphicDoubles
+    implements ZorphyEntityBase<String> {
+  const Doc({required this.id, required this.current, required this.tags});
+
+  final String id;
+  final Map<String, Object?> current;
+  final List<Object?> tags;
+
+  Doc copyWith({
+    String? id,
+    Map<String, Object?>? current,
+    List<Object?>? tags,
+  }) => Doc(
+    id: id ?? this.id,
+    current: current ?? this.current,
+    tags: tags ?? this.tags,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Doc &&
+      other.id == id &&
+      _sameMap(other.current, current) &&
+      _sameList(other.tags, tags);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    Object.hashAllUnordered(
+      current.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+    Object.hashAll(tags),
+  );
+
+  @override
+  String toString() => 'Doc($id, $current, $tags)';
+}
+
+/// A patch double over [Doc] carrying explicit `changedPaths`, so a test can
+/// drive a wholesale parent replacement (`/current`) or a nested delta
+/// (`/tags/0`) through the store without a generated patch type.
+final class DocPatch implements ZorphyPatch<Doc> {
+  DocPatch(this.changedPaths, this._apply);
+
+  /// The patch paths, verbatim — the store trusts these to decide which
+  /// indexes a patch can move.
+  @override
+  final Set<String> changedPaths;
+
+  final Doc Function(Doc target) _apply;
+
+  @override
+  bool get isEmpty => changedPaths.isEmpty;
+
+  @override
+  bool get isNotEmpty => changedPaths.isNotEmpty;
+
+  @override
+  Doc apply(Doc target) => _apply(target);
+
+  @override
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => next;
+
+  @override
+  ZorphyPatch<Doc> invert(Doc before) => DocPatch(<String>{}, _identity);
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{};
+
+  static Doc _identity(Doc target) => target;
+}
+
+final class DocDescriptor
+    with SingleKeyDescriptorDoubles<Doc>
+    implements ZorphyEntityDescriptor<Doc> {
+  DocDescriptor(this.indexes);
+
+  @override
+  final List<ZfaStoreIndex<Doc>> indexes;
+
+  static final Field<Doc, Object?> idField = Field<Doc, Object?>(
+    'id',
+    (entity) => entity.id,
+    (entity, value) => entity.copyWith(id: value as String),
+  );
+
+  static final Field<Doc, Object?> currentField = Field<Doc, Object?>(
+    'current',
+    (entity) => entity.current,
+    (entity, value) => entity.copyWith(
+      current: Map<String, Object?>.from(value as Map<String, Object?>),
+    ),
+  );
+
+  static final Field<Doc, Object?> tagsField = Field<Doc, Object?>(
+    'tags',
+    (entity) => entity.tags,
+    (entity, value) => entity.copyWith(tags: List<Object?>.from(value as List)),
+  );
+
+  /// The store-facing view of the nested accessor — indexes and query
+  /// predicates take [ZorphyField], the descriptor schema takes [Field].
+  static final ZorphyField<Doc, Object?> observedAtMillisZ =
+      ZorphyField<Doc, Object?>(
+        name: 'observedAtMillis',
+        jsonKey: 'observedAtMillis',
+        pointer: '/current/observedAtMillis',
+        get: (entity) => entity.current['observedAtMillis'],
+        set: (entity, value) => entity.copyWith(
+          current: <String, Object?>{
+            ...entity.current,
+            'observedAtMillis': value,
+          },
+        ),
+      );
+
+  static final ZorphyField<Doc, Object?> tagsZ = ZorphyField<Doc, Object?>(
+    name: 'tags',
+    jsonKey: 'tags',
+    pointer: '/tags',
+    get: (entity) => entity.tags,
+    set: (entity, value) =>
+        entity.copyWith(tags: List<Object?>.from(value as List)),
+  );
+
+  @override
+  String get typeName => 'Doc';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire =>
+      (Map<String, Object?> raw, int _) => raw;
+
+  @override
+  Field<Doc, Object?> get principalKeyField => idField;
+
+  @override
+  Object principalKeyOf(Doc entity) => entity.id;
+
+  @override
+  List<Field<Doc, Object?>> get fields => <Field<Doc, Object?>>[
+    idField,
+    currentField,
+    tagsField,
+  ];
+
+  @override
+  DocPatch diff(Doc previous, Doc next) => DocPatch(<String>{
+    if (previous.current != next.current) '/current',
+    if (previous.tags != next.tags) '/tags',
+  }, (target) => target.copyWith(current: next.current, tags: next.tags));
+
+  @override
+  Doc applyPatch(Doc entity, ZorphyPatch<Doc> patch) => patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Doc entity) => <String, Object?>{
+    'id': entity.id,
+    'current': entity.current,
+    'tags': entity.tags,
+  };
+
+  @override
+  ZorphyBoundaryResult<Doc> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => BoundaryOk<Doc>(
+    Doc(
+      id: raw['id']! as String,
+      current: Map<String, Object?>.from(raw['current']! as Map),
+      tags: List<Object?>.from(raw['tags']! as List),
+    ),
+  );
+
+  @override
+  Field<Doc, Object?>? fieldByPath(String jsonPointer) {
+    for (final field in fields) {
+      if ('/${field.name}' == jsonPointer) return field;
+    }
+    return null;
+  }
+
+  @override
+  Set<String> conflictingPaths(ZorphyPatch<Doc> a, ZorphyPatch<Doc> b) =>
+      <String>{
+        for (final path in a.changedPaths)
+          if (b.changedPaths.any(
+            (other) => zorphyConflictPath(path, other) != null,
+          ))
+            path,
+      };
+
+  @override
+  ZorphyPatch<Doc> composePatches(
+    ZorphyPatch<Doc> base,
+    ZorphyPatch<Doc> next,
+  ) => next;
+}
 
 /// A live evaluation counter for an effect: [count] is how many times the
 /// node ran.
@@ -1133,5 +1361,112 @@ void main() {
       compositeStore.dispose();
       expect(watched.value, isEmpty);
     });
+  });
+
+  group('zorphyConflictPath overlap in prepareUpdates (#670)', () {
+    ZfaStoreIndex<Doc> observedAtMillisIndex() => zfaStoreIndex<Doc>(
+      fields: <ZorphyField<Doc, Object?>>[DocDescriptor.observedAtMillisZ],
+    );
+
+    ZfaStoreIndex<Doc> tagsIndex() => zfaStoreIndex<Doc>(
+      fields: <ZorphyField<Doc, Object?>>[DocDescriptor.tagsZ],
+    );
+
+    ZfaStore newDocStore(DocDescriptor descriptor) => ZfaStore(
+      registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+      owner: Object(),
+    );
+
+    Doc doc(String id, {Map<String, Object?>? current, List<Object?>? tags}) =>
+        Doc(
+          id: id,
+          current: current ?? <String, Object?>{'observedAtMillis': 100},
+          tags: tags ?? <Object?>['a'],
+        );
+
+    test('a wholesale parent replacement over a nested index path updates the index', () {
+      final descriptor = DocDescriptor(<ZfaStoreIndex<Doc>>[
+        observedAtMillisIndex(),
+        tagsIndex(),
+      ]);
+      final store = newDocStore(descriptor);
+      store.upsert<Doc>(descriptor, doc('d1'));
+      store.patch<Doc>(
+        descriptor,
+        'd1',
+        DocPatch(
+          <String>{'/current'},
+          (target) => target.copyWith(
+            current: <String, Object?>{'observedAtMillis': 200},
+          ),
+        ),
+      );
+
+      // the new tuple holds the key (no missed maintenance):
+      expect(
+        store
+            .query<Doc>(descriptor)
+            .where(DocDescriptor.observedAtMillisZ.equals(200))
+            .all(),
+        <Doc>[
+          doc('d1', current: <String, Object?>{'observedAtMillis': 200}),
+        ],
+      );
+      // the old tuple does not (no phantom key):
+      expect(
+        store
+            .query<Doc>(descriptor)
+            .where(DocDescriptor.observedAtMillisZ.equals(100))
+            .all(),
+        isEmpty,
+      );
+      // deleting leaves no phantom key on the maintained nested index:
+      expect(store.delete<Doc>(descriptor, 'd1'), isTrue);
+      expect(
+        store
+            .query<Doc>(descriptor)
+            .where(DocDescriptor.observedAtMillisZ.equals(200))
+            .all(),
+        isEmpty,
+      );
+    });
+
+    test(
+      'a nested/delta patch under a parent index path updates the index',
+      () {
+        final descriptor = DocDescriptor(<ZfaStoreIndex<Doc>>[tagsIndex()]);
+        final store = newDocStore(descriptor);
+        final oldTags = <Object?>['a'];
+        final newTags = <Object?>['b'];
+        store.upsert<Doc>(descriptor, doc('d1', tags: oldTags));
+        store.patch<Doc>(
+          descriptor,
+          'd1',
+          DocPatch(<String>{
+            '/tags/0',
+          }, (target) => target.copyWith(tags: newTags)),
+        );
+
+        // The new tuple holds the key (no missed maintenance), probed with the
+        // row's own list instance: a list equality probe matches the stored
+        // instance (a fresh equal list does not — pre-existing, unrelated to
+        // #670).
+        expect(
+          store
+              .query<Doc>(descriptor)
+              .where(DocDescriptor.tagsZ.equals(newTags))
+              .all(),
+          <Doc>[doc('d1', tags: newTags)],
+        );
+        // The old tuple does not (no phantom key):
+        expect(
+          store
+              .query<Doc>(descriptor)
+              .where(DocDescriptor.tagsZ.equals(oldTags))
+              .all(),
+          isEmpty,
+        );
+      },
+    );
   });
 }

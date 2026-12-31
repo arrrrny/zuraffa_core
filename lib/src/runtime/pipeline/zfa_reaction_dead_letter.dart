@@ -1,6 +1,6 @@
 import 'package:meta/meta.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../failure/app_failure.dart';
 
 /// Encodes a reaction intent to and from the wire form a dead letter persists
 /// (zuraffa_core#241).

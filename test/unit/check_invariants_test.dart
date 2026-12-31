@@ -343,6 +343,94 @@ void a() {
     });
   });
 
+  // issue #705: the comment/string stripper (tool/check_invariants.dart
+  // _codeOnlyLines) lost track of string boundaries on raw strings, nested
+  // block comments and non-raw triple-quoted strings, silently blinding (or
+  // false-positiving) every later invariant check. Each test feeds a file
+  // whose correct verdict the buggy lexer gets wrong.
+  group('lexer stripper: raw strings, nested comments, triple quotes (issue #705)', () {
+    List<String> scan(String content, {String path = 'lib/src/example.dart'}) =>
+        checkTypedCatches(path: path, content: content);
+
+    test('a raw string r"\'" does not swallow a later bare catch', () {
+      // `r'\'` is a raw string: the backslash is literal and does not escape
+      // the closing quote. The buggy lexer treated `\` as an escape, never
+      // closed the string, and blanked the whole rest of the file — including
+      // the real bare catch below — as string content.
+      final violations = scan(r'''
+final s = r'\';
+void a() {
+  try {
+    work();
+  } catch (e) {
+    log(e);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+      expect(violations.single, contains('untyped catch'));
+    });
+
+    test('a nested block comment does not swallow a later bare catch', () {
+      // `/* /* */ ' */` nests: the comment is still open after the first `*/`.
+      // The buggy lexer closed on the first `*/`, then the stray `'` opened a
+      // phantom string that blanked the real bare catch below.
+      final violations = scan(r'''
+/* /* */ ' */
+void a() {
+  try {
+    work();
+  } catch (e) {
+    log(e);
+  }
+}
+''');
+      expect(violations, hasLength(1));
+      expect(violations.single, contains('untyped catch'));
+    });
+
+    test(
+      'a non-raw triple-quoted string with an escaped quote sequence does not '
+      'false-positive a catch inside it',
+      () {
+        // `\"""` inside a non-raw triple string is an escaped quote plus a
+        // quote — the string stays open. The buggy lexer ignored the backslash
+        // and closed early, flagging the fake catch below as code.
+        final violations = scan(r'''
+final s = """
+real text \""" still string
+catch (e) {
+  fake();
+}
+""";
+''');
+        expect(violations, isEmpty);
+      },
+    );
+
+    test(
+      'a non-raw string escape still closes correctly and does not swallow a '
+      'later catch',
+      () {
+        // Guard: the fix must not break backslash escaping in ordinary
+        // single-quoted strings — `\'` escapes, the string closes at the next
+        // unescaped quote, and the real bare catch is still flagged.
+        final violations = scan(r'''
+final q = 'it\'s fine';
+void a() {
+  try {
+    work();
+  } catch (e) {
+    log(e);
+  }
+}
+''');
+        expect(violations, hasLength(1));
+        expect(violations.single, contains('untyped catch'));
+      },
+    );
+  });
+
   // zuraffa_core#152: the persisted task id and the WAL intent digest are built
   // from ONE canonical-JSON encoder, so the gate fails closed on a second copy.
   group('canonical-JSON encoder is single-sourced (check_invariants)', () {
