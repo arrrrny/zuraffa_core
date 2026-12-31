@@ -208,6 +208,8 @@ void main() {
       );
       expect(wrongType.refused, isTrue);
       expect(wrongType.probe.wire['body'], isNot(isA<Map<Object?, Object?>>()));
+      // The sentinel's string form is reachable only by stringifying the probe;
+      // pin it so the non-JSON marker stays observable (coverage of toString).
       expect('${wrongType.probe.wire['body']}', '<non-json>');
     });
 
