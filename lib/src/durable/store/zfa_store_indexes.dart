@@ -76,8 +76,9 @@ final class _StoreIndexes {
   /// set rebuilds the handles and repopulates from [data], because a stale
   /// handle list would leave [indexHandle] with no matching entry.
   List<_MaintainedIndex> indexesFor<T extends ZorphyEntityBase<Object?>>(
-    ZorphyEntityDescriptor<T> descriptor,
-  ) {
+    ZorphyEntityDescriptor<T> descriptor, {
+    bool invalidateIfUnreadable = true,
+  }) {
     final bucketKey = _bucketKeyFor(descriptor);
     final declaredIndexes = descriptor.indexes;
     final existing = _maintained[bucketKey];
@@ -92,8 +93,17 @@ final class _StoreIndexes {
     // collapse or reach for a dynamic call, leave the bucket without handles:
     // a later concrete-typed access rebuilds them and repopulates from [data],
     // so no index tuple is lost.
+    //
+    // The read-only resolver ([indexHandle]) passes `invalidateIfUnreadable:
+    // false`: a widened read must not destroy the maintained concrete handles
+    // of the same bucket, or the next concrete access pays a full O(N) rebuild
+    // for nothing (issue #634). The mutating call sites keep the default and
+    // still invalidate, because a widened write bypasses index maintenance and
+    // would otherwise leave stale tuples (see [prepareUpdates]).
     if (!declaredIndexes.every(zfaStoreIndexReadable)) {
-      _maintained.remove(bucketKey);
+      if (invalidateIfUnreadable) {
+        _maintained.remove(bucketKey);
+      }
       return const <_MaintainedIndex>[];
     }
     final declared = <_MaintainedIndex>[
@@ -240,11 +250,17 @@ final class _StoreIndexes {
   }
 
   /// The index handle [plan] names, resolved against the maintained indexes.
+  ///
+  /// Read-only: a widened descriptor here must not evict the maintained
+  /// concrete handles of the bucket, or the next concrete access would pay a
+  /// full O(N) rebuild for a read that needed none (issue #634). Mutating
+  /// writes keep the default and invalidate instead.
   _MaintainedIndex indexHandle<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
-  ) =>
-      indexesFor<T>(plan.descriptor)
-          .firstWhere((index) => index.name == plan.index!.name);
+  ) => indexesFor<T>(
+    plan.descriptor,
+    invalidateIfUnreadable: false,
+  ).firstWhere((index) => index.name == plan.index!.name);
 
   /// The stored keys [plan]'s index constraint selects.
   Set<String> candidateKeys<T extends ZorphyEntityBase<Object?>>(
