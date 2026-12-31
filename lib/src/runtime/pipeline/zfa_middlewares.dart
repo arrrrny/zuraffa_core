@@ -1,3 +1,4 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'dart:async';
 
 import 'package:meta/meta.dart';
@@ -7,16 +8,21 @@ import 'package:zuraffa_core/runtime.dart';
 /// A deterministic, value-based digest of [intent] (ZFC-007).
 ///
 /// The dedupe layer ([DedupeMiddleware]) keys collapsed intents on this string.
-/// [ZorphyIntentBase] is a bare marker with no fields of its own, so the digest
-/// combines the intent's [Object.toString] with its [Object.hashCode]: a value
-/// type that gives its instances a value-based `toString` **and** `hashCode`
-/// (the same contract its `==` already implies) collapses value-equal intents,
-/// while a type that overrides neither keys each instance by its identity
-/// [Object.hashCode] and so is never *wrongly* coalesced — the safe direction,
-/// since a missed collapse only runs the handler twice whereas a wrong one drops
-/// a semantically-distinct intent. A `null` intent digests to `'null'`.
-String intentDigest(Object? intent) =>
-    intent == null ? 'null' : '${intent.toString()}@${intent.hashCode}';
+/// A [ZorphyIntentDigestible] — every generated `@ZorphyIntent` type — delegates
+/// to its canonical [ZorphyIntentDigestible.intentDigest], the stable SHA-256
+/// over the intent name and payload. Any other intent falls back to combining
+/// its [Object.toString] with its [Object.hashCode]: a value type that gives
+/// its instances a value-based `toString` **and** `hashCode` (the same contract
+/// its `==` already implies) collapses value-equal intents, while a type that
+/// overrides neither keys each instance by its identity [Object.hashCode] and so
+/// is never *wrongly* coalesced — the safe direction, since a missed collapse
+/// only runs the handler twice whereas a wrong one drops a semantically-
+/// distinct intent. A `null` intent digests to `'null'`.
+String intentDigest(Object? intent) => intent == null
+    ? 'null'
+    : intent is ZorphyIntentDigestible
+    ? intent.intentDigest()
+    : '${intent.toString()}@${intent.hashCode}';
 
 /// A policy gate that denies an intent before the onion runs (ZFC-007).
 ///
