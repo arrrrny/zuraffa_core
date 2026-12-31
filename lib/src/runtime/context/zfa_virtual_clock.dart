@@ -89,31 +89,31 @@ final class ZfaVirtualClock implements ZfaClock {
   /// Every timer whose due instant has been reached fires, in due order,
   /// before this returns. A non-positive [by] is clamped to zero movement:
   /// virtual time never runs backward, so a mis-signed advance can never
-  /// rewind a proof.
+  /// rewind a proof. A timer callback that throws is reported to the current
+  /// zone and does not strand the timers behind it or leave virtual time
+  /// short of the target — [now] still ends at the requested instant.
   DateTime advance(Duration by) {
-    if (by > Duration.zero) {
-      _now = _now.add(by);
-      _fireDueTimers();
-    }
-    return _now;
-  }
-
-  /// Fires every due timer, earliest first.
-  ///
-  /// A firing callback may schedule or cancel timers (even advance the clock
-  /// again), so the due set is re-read after every fire rather than captured
-  /// once: a timer fires at most once because [_VirtualTimer._fire] marks it
-  /// inactive and removes it before invoking its callback.
-  void _fireDueTimers() {
+    if (by <= Duration.zero) return _now; // virtual time never runs backward
+    final target = _now.add(by);
     while (true) {
       _VirtualTimer? next;
       for (final timer in _timers) {
-        if (timer._due.isAfter(_now)) continue;
+        if (timer._due.isAfter(target)) continue;
         if (next == null || timer._due.isBefore(next._due)) next = timer;
       }
-      if (next == null) return;
-      next._fire();
+      if (next == null) break;
+      // Step to the timer's due instant before firing, so a callback observes
+      // the correct instant and a throw cannot leave `_now` ahead of the work
+      // or strand the timers behind it.
+      _now = next._due;
+      try {
+        next._fire();
+      } on Object catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
+      }
     }
+    _now = target; // finalize at the requested instant, past any throw
+    return _now;
   }
 }
 

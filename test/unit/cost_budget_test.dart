@@ -139,5 +139,52 @@ void main() {
         ),
       );
     });
+
+    test('a NaN spend fails closed instead of reading as "not exhausted"', () {
+      const budget = CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 3);
+      final spent = budget.add(usd: double.nan);
+      expect(spent.spentUsd, isNaN);
+      expect(spent.isExhausted, isTrue);
+      expect(() => spent.throwIfExhausted(), throwsA(isA<AppFailure>()));
+    });
+
+    test('an infinite spend fails closed', () {
+      const budget = CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 3);
+      final spent = budget.add(usd: double.infinity);
+      expect(spent.spentUsd, double.infinity);
+      expect(spent.isExhausted, isTrue);
+    });
+
+    test('a negative spend fails closed instead of unwinding the budget', () {
+      const budget = CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 3);
+      final spent = budget.add(tokens: -1);
+      expect(spent.spentTokens, -1);
+      expect(spent.isExhausted, isTrue);
+    });
+
+    test(
+      'a non-finite ceiling fails closed rather than reading as unlimited',
+      () {
+        const budget = CostBudget(
+          maxTokens: 100,
+          maxUsd: double.infinity,
+          maxRequests: 3,
+        );
+        expect(budget.add(tokens: 0).isExhausted, isTrue);
+      },
+    );
+
+    test('the ledger reports exhausted when its ceiling budget carries a NaN spend', () {
+      // The ledger passes the summed spend through CostBudget.exceeds, so a
+      // ceiling budget holding a non-finite spend must fail closed there too
+      // (issue #685, the ZfaCostLedger path from #625).
+      final badLimits = CostBudget(
+        maxTokens: 100,
+        maxUsd: 1.0,
+        maxRequests: 3,
+      ).add(usd: double.nan);
+      final ledger = ZfaCostLedger(limits: badLimits);
+      expect(ledger.isExhausted, isTrue);
+    });
   });
 }
