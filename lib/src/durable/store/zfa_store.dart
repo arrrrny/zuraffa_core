@@ -154,6 +154,27 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// happened without diffing the whole store.
   int get revision => _revisions.revision;
 
+  /// Number of live per-key revision signals (zuraffa_core#636 test seam).
+  ///
+  /// A deleted idle key must drop this to zero; a key with a live watcher must
+  /// not. The pruning logic itself lives in `_StoreRevisions`.
+  @visibleForTesting
+  int get keyRevisionCount => _revisions.keyRevisionCount;
+
+  /// Number of live per-index revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get indexRevisionCount => _revisions.indexRevisionCount;
+
+  /// Number of live per-tuple revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get tupleRevisionCount => _revisions.tupleRevisionCount;
+
+  /// Prunes every idle revision signal across all scopes and returns how many
+  /// were released (zuraffa_core#636 test seam). A live watcher is never
+  /// pruned; the delete path prunes the deleted key on its own.
+  @visibleForTesting
+  int pruneIdleScopes() => _revisions.pruneIdleScopes();
+
   /// Registers [listener] to run after every mutation that bumps [revision],
   /// returning a function that removes it again.
   ///
