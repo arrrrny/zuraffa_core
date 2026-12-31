@@ -79,7 +79,9 @@ const String _cancelAll =
 
 /// The number of cases the scheduler suite registers. Pinned on the control run
 /// so the recorder cannot pass vacuously by registering nothing. Tracks the
-/// suite: it currently registers 17 cases.
+/// suite's live case count — the suite was strengthened past the original 16
+/// (cancel isolation, checkpoint, retry/park and auth cases) and the pin
+/// follows, so a new suite case cannot slip in unregistered unnoticed.
 const int _schedulerCaseCount = 17;
 
 /// The scheduler adapter that ignores cancellation.

@@ -14,3 +14,6 @@ mutation-out/*.xml
 # mutation tool reports (not source)
 mutation-test-report/
 *.mutation-test.html
+
+# dart test --coverage vm snapshot artifacts
+cov.info/

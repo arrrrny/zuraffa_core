@@ -81,6 +81,34 @@ void main() {
       },
     );
 
+    test(
+      'a snapshot nested through a map copies it through the ancestor chain',
+      () {
+        // The map branch appends the ancestor set before recursing, so a map
+        // nested inside another map takes the non-null `ancestors` path.
+        final scheduler = InMemoryBackgroundScheduler();
+        scheduler.saveCheckpoint('nested', <String, Object?>{
+          'outer': <String, Object?>{
+            'inner': <String, Object?>{'leaf': 1},
+          },
+        });
+        final stored =
+            scheduler.checkpointOf('nested')!['outer'] as Map<String, Object?>;
+        expect((stored['inner'] as Map<String, Object?>)['leaf'], 1);
+      },
+    );
+
+    test('a cycle through a list back to a map throws ArgumentError', () {
+      // The map branch's cycle guard fires when an ancestor set (here a list
+      // holding the map) contains the map again on the way back around.
+      final scheduler = InMemoryBackgroundScheduler();
+      final map = <String, Object?>{};
+      map['list'] = <Object?>[map];
+      expect(
+        () => scheduler.saveCheckpoint('cycle2', map),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
     test('a cyclic list checkpoint payload throws ArgumentError', () {
       final scheduler = InMemoryBackgroundScheduler();
       final cyclic = <Object?>[];

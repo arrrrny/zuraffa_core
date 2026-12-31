@@ -28,6 +28,12 @@ final class _FakePolicySource implements AppVersionPolicySource {
   }
 }
 
+final class _ThrowingSource implements AppVersionPolicySource {
+  @override
+  Future<Result<ZfaAppVersionPolicy?, AppFailure>> fetch() async =>
+      throw StateError('transport exploded');
+}
+
 void main() {
   group('AppVersionGateService status', () {
     test('a device at the minimum supported version is supported', () {
@@ -444,6 +450,23 @@ void main() {
       expect(service.status, AppVersionStatus.supported);
     });
 
+    test('a source that throws a raw error answers a typed failure and keeps the policy', () async {
+      // The refresh catch (zuraffa_core#693): a transport that throws a raw
+      // error instead of answering Err must not escape refresh() as a throw.
+      final service = AppVersionGateService(
+        market: _market(),
+        currentVersion: '1.0.0',
+        policy: const ZfaAppVersionPolicy(latestVersion: '3.0.0'),
+        source: _ThrowingSource(),
+      );
+
+      final result = await service.refresh();
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
+      expect(service.status, AppVersionStatus.softUpgradeAvailable);
+    });
+
     test('refresh without a source answers a typed failure', () async {
       final service = AppVersionGateService(market: _market());
 
@@ -451,6 +474,21 @@ void main() {
 
       expect(result.isErr, isTrue);
       expect(result.errorOrNull, isNotNull);
+    });
+
+    test('a source that throws a raw error answers a typed failure', () async {
+      // The `on Object` guard in refresh (app_version_gate_service.dart:184): a
+      // transport that throws instead of answering `Err` must not escape.
+      final service = AppVersionGateService(
+        market: _market(),
+        currentVersion: '1.0.0',
+        source: _ThrowingPolicySource(),
+      );
+
+      final result = await service.refresh();
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<AppFailure>());
     });
   });
 
