@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/package_root.dart';
+
 /// Every scheduled workflow in this repository must carry a five-field cron.
 ///
 /// GitHub takes `minute hour day month weekday`. A sixth field is rejected, and
@@ -131,15 +133,12 @@ List<String> cronOffendersInContent(String content, String path) {
   return offenders;
 }
 
-/// The `.github/workflows` directory, walking up from the current directory to
-/// the repository root (the package root when run via `dart test`).
+/// The `.github/workflows` directory under the package root, resolved
+/// independently of the process working directory (issue #721).
 Directory _workflowsDir() {
-  var directory = Directory.current;
-  while (!Directory('${directory.path}/.github/workflows').existsSync()) {
-    if (directory.parent.path == directory.path) {
-      fail('no .github/workflows above ${Directory.current.path}');
-    }
-    directory = directory.parent;
+  final workflowsDir = Directory('${packageRoot()}/.github/workflows');
+  if (!workflowsDir.existsSync()) {
+    fail('no .github/workflows under ${packageRoot()}');
   }
-  return Directory('${directory.path}/.github/workflows');
+  return workflowsDir;
 }
