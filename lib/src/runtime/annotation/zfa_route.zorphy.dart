@@ -234,7 +234,11 @@ final class ZfaRoute implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 }
 
 abstract interface class ZfaRouteCopyWith {
-  ZfaRoute call({String? path, String? name, List<Type>? middleware});
+  ZfaRoute call({
+    String? path,
+    Object? name = _sentinel,
+    List<Type>? middleware,
+  });
 }
 
 final class _ZfaRouteCopyWith implements ZfaRouteCopyWith {
