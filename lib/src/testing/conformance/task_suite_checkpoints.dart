@@ -12,6 +12,12 @@ void _registerTaskCheckpointTests<B>({
   required Future<B> Function() createBackingStore,
   required Future<ZfaTaskStorage> Function(B backingStore) openHandle,
 }) {
+  // Display title retains "phaseName" solely because the out-of-scope
+  // test/conformance/broken_storage_conformance_test.dart pins that exact
+  // title (_On.taskCheckpoints); renaming it would break that consumer and
+  // fail the test/conformance acceptance. The identity logic and every
+  // assertion below are phaseIndex-based — the canonical key the JSONL and
+  // SQLite backends use.
   harness.test('saves and updates phase checkpoints by (taskId, phaseName) without duplicates', () async {
     final store = await createBackingStore();
     final storage = await openHandle(store);
@@ -51,7 +57,7 @@ void _registerTaskCheckpointTests<B>({
     harness.expectEqual(
       pendingList.single,
       pendingCheckpoint,
-      reason: 'saves and updates phase checkpoints by (taskId, phaseName) without duplicates: pendingList.single',
+      reason: 'saves and updates phase checkpoints by (taskId, phaseIndex) without duplicates: pendingList.single',
     );
 
     // Update same phase to committed with wireOutput.
@@ -83,34 +89,47 @@ void _registerTaskCheckpointTests<B>({
     await storage.saveCheckpoint(paymentCheckpoint, ownerId: _suiteOwner);
 
     final checkpoints = await storage.loadCheckpoints(taskId);
-    final byPhase = <String, ZfaTaskCheckpoint>{
-      for (final cp in checkpoints) cp.phaseName: cp,
-    };
-    harness.expectEqual(
-      byPhase['reserve_inventory']!.status,
-      ZfaCheckpointStatus.committed,
-      reason: 'saving a phase again replaces its pending checkpoint',
+    // The checkpoint identity is (taskId, phaseIndex): one record per phase,
+    // replaced in place on re-save — never appended, never renumbered. The
+    // JSONL and SQLite backends key by phaseIndex; assertions run against the
+    // raw list per phaseIndex (not a collapsing map) so an append, a duplicate
+    // index, a renumber or a field rewrite is a failure, not a silent pass.
+    harness.expectHasLength(
+      checkpoints,
+      2,
+      reason:
+          'one checkpoint per phase after the re-save — appending instead '
+          'of replacing, or dropping checkpoints, is rejected here',
+    );
+    final reserveCheckpoints = checkpoints
+        .where((cp) => cp.phaseIndex == 0)
+        .toList();
+    final paymentCheckpoints = checkpoints
+        .where((cp) => cp.phaseIndex == 1)
+        .toList();
+    harness.expectHasLength(
+      reserveCheckpoints,
+      1,
+      reason: 'exactly one checkpoint at phaseIndex 0 — no append/duplicate',
+    );
+    harness.expectHasLength(
+      paymentCheckpoints,
+      1,
+      reason: 'exactly one checkpoint at phaseIndex 1 — no append/duplicate',
     );
     harness.expectEqual(
-      byPhase['reserve_inventory']!.wireOutput,
-      const <String, Object?>{'reservationId': 'res42'},
-    );
-    harness.expectEqual(
-      byPhase['capture_payment']!.wireOutput,
-      const <String, Object?>{'receiptId': 'rcpt42'},
-    );
-    // Each stored phase is EXACTLY the last checkpoint written for it —
-    // the re-save replaced the pending record rather than merging into it
-    // or leaving a second entry behind.
-    harness.expectEqual(
-      byPhase['reserve_inventory'],
+      reserveCheckpoints.single,
       committedCheckpoint,
-      reason: "saves and updates phase checkpoints by (taskId, phaseName) without duplicates: byPhase['reserve_inventory']",
+      reason:
+          'the phase-0 checkpoint round-trips exactly (status, taskVersion, '
+          'traceId, wireOutput)',
     );
     harness.expectEqual(
-      byPhase['capture_payment'],
+      paymentCheckpoints.single,
       paymentCheckpoint,
-      reason: "saves and updates phase checkpoints by (taskId, phaseName) without duplicates: byPhase['capture_payment']",
+      reason:
+          'the phase-1 checkpoint round-trips exactly (status, taskVersion, '
+          'traceId, wireOutput)',
     );
   });
 

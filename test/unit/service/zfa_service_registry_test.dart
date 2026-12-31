@@ -207,4 +207,27 @@ void main() {
       expect(scope.resolve(nullableKey), isNull);
     });
   });
+
+  group('ZfaServiceScope disposed-scope hardening (#693)', () {
+    test('opening a child of a disposed scope throws the disposed error', () {
+      final root = ZfaServiceScope();
+      root.dispose();
+      expect(() => root.child(), throwsStateError);
+    });
+
+    test('a lazy creation that disposes its scope does not leave the key resolvable', () {
+      final root = ZfaServiceScope();
+      final child = root.child();
+      const key = ZfaServiceKey<String>('doomed');
+      child.registerLazy<String>(key, (scope) {
+        scope.dispose(); // disposes its own scope mid-creation
+        return 'late';
+      });
+      expect(child.maybeResolve(key), 'late');
+      // The entry must not be resurrected into the disposed scope, so a second
+      // resolve must not find it cached there.
+      expect(() => child.resolve<String>(key), throwsStateError);
+      root.dispose();
+    });
+  });
 }

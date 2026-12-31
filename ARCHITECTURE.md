@@ -14,7 +14,10 @@ of `zuraffa_core`, the hand-written runtime kernel of the Zuraffa v8 stack
 | **Layer 3** — Generated Facades & Ecosystem | `zuraffa`, `zuraffa_flutter`, ecosystem plugins (`zuraffa_*`), apps | Generated facades + plugin adapters / app composition | Consumer barrels, Flutter bridges, federated platform drivers, and application composition roots |
 
 Layer 1 runtime dependencies are strictly bounded to `zorphy_annotation`, `meta`,
-and `logging` (enforced by `test/release/dependency_boundary_test.dart`).
+and `logging`, with one recorded exception: the core DI/durable tier carries
+`sqlite3` for the real Sqlite arm (zuraffa_core#591, zuraffa_codegen#1958/#1970)
+— a platform-bound decision, not a silent widening (enforced by
+`test/release/dependency_boundary_test.dart`).
 
 ## 2. Effect-Domain Layout
 
@@ -37,7 +40,9 @@ and `logging` (enforced by `test/release/dependency_boundary_test.dart`).
 
 Dependency direction is strictly one-way: `durable/` may import `runtime/`,
 while `runtime/` never imports `durable/` (`durable_runtime_boundary_test.dart`).
-`dart:io` is restricted to `lib/src/runtime/link/` (`dart_io_boundary_test.dart`).
+`dart:io` is restricted to the platform-bound core tiers
+`lib/src/runtime/link/`, `lib/src/di/`, `lib/src/infrastructure/durable/` and
+`lib/src/persistence/` (`dart_io_boundary_test.dart`; zuraffa_core#591/#604).
 
 ## 3. Permanent Doctrine: Closed `AppFailure` & Diagnostics Contract
 

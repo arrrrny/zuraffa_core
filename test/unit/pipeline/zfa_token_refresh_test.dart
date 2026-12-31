@@ -106,6 +106,76 @@ void main() {
       expect(refresher.currentToken, 'from-login');
       expect(calls, 0);
     });
+
+    test(
+      'a synchronous throw from mint resolves to Err and allows a retry',
+      () async {
+        var calls = 0;
+        final refresher = ZfaTokenRefresher(
+          initialToken: 'stale',
+          mint: (staleToken) {
+            calls++;
+            if (calls == 1) throw StateError('boom-sync');
+            return Future<Result<String, AppFailure>>.value(
+              const Ok<String, AppFailure>('fresh'),
+            );
+          },
+        );
+        final result = await refresher.refresh();
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<UnexpectedFailure>());
+        expect(refresher.isRefreshing, isFalse);
+        expect(refresher.currentToken, 'stale');
+        final retried = await refresher.refresh();
+        expect(retried.valueOrNull, 'fresh');
+        expect(calls, 2);
+      },
+    );
+
+    test(
+      'an asynchronous throw from mint resolves to Err and allows a retry',
+      () async {
+        var calls = 0;
+        final refresher = ZfaTokenRefresher(
+          initialToken: 'stale',
+          mint: (staleToken) async {
+            calls++;
+            if (calls == 1) throw StateError('boom-async');
+            return const Ok<String, AppFailure>('fresh');
+          },
+        );
+        final result = await refresher.refresh();
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<UnexpectedFailure>());
+        expect(refresher.isRefreshing, isFalse);
+        expect(refresher.currentToken, 'stale');
+        final retried = await refresher.refresh();
+        expect(retried.valueOrNull, 'fresh');
+        expect(calls, 2);
+      },
+    );
+
+    test('clear() during an in-flight mint drops the token and the stale mint cannot resurrect it', () async {
+      final gate = Completer<Result<String, AppFailure>>();
+      final refresher = ZfaTokenRefresher(
+        initialToken: 'stale',
+        mint: (staleToken) => gate.future,
+      );
+      final pending = refresher.refresh();
+      refresher.clear();
+      expect(refresher.currentToken, isNull);
+      expect(refresher.isRefreshing, isFalse);
+      gate.complete(const Ok<String, AppFailure>('old-minted'));
+      final result = await pending;
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<UnauthenticatedFailure>());
+      expect(
+        (result.errorOrNull as UnauthenticatedFailure).code,
+        'token_refresh.cleared',
+      );
+      expect(refresher.currentToken, isNull);
+      expect(refresher.isRefreshing, isFalse);
+    });
   });
 
   group('TokenRefreshMiddleware', () {
