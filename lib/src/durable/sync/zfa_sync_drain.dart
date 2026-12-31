@@ -229,20 +229,28 @@ bool _isOpContainer(List<Object?> ops) =>
 /// The value an op puts at its path: a delete resolves to [_deleted], a
 /// replacement to its carried value (`value`/`item`), and a `replaceAll` to
 /// the replacement itself so a deeper pointer can continue into it.
-Object? _opValue(Map<String, Object?> op) {
-  switch (op['op']) {
-    case 'remove':
-    case 'removeAt':
-      return _deleted;
-    case 'put':
-    case 'upsert':
-    case 'updateAt':
-    case 'append':
-      return op['value'] ?? op['item'];
-    case 'replaceAll':
-      return op['entries'] ?? op['items'];
-  }
-}
+///
+/// Dispatched through a table so [_opValue] is total with no fall-through arm
+/// (a bare switch leaves the analyzer a `body_might_complete_normally_nullable`
+/// warning); an op outside [_opNames] — never admitted by [_patchOps] — resolves
+/// to `null`, exactly as the switch's fall-through did.
+Object? _opDelete(Map<String, Object?> op) => _deleted;
+
+Object? _opPut(Map<String, Object?> op) => op['value'] ?? op['item'];
+
+Object? _opReplaceAll(Map<String, Object?> op) => op['entries'] ?? op['items'];
+
+const Map<Object?, Object? Function(Map<String, Object?> op)> _opHandlers = {
+  'remove': _opDelete,
+  'removeAt': _opDelete,
+  'put': _opPut,
+  'upsert': _opPut,
+  'updateAt': _opPut,
+  'append': _opPut,
+  'replaceAll': _opReplaceAll,
+};
+
+Object? _opValue(Map<String, Object?> op) => _opHandlers[op['op']]?.call(op);
 
 /// Three-way merge of two patches that diverged from a common base (ZFC-013).
 ///
