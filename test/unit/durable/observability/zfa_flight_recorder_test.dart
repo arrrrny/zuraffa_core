@@ -1011,6 +1011,48 @@ void main() {
       },
     );
 
+    test('a legacy archive with a raw store revision heals the ring and exports clean', () {
+      final clock = ZfaVirtualClock(13);
+      final archive = InMemoryFlightRecorderArchive();
+      // A pre-fix archive: the old recordStoreRevision wrote the raw
+      // revision into the ring record itself.
+      archive.write(<ZfaFlightRecord>[
+        ZfaFlightRecord.fromTrusted(
+          sequence: 0,
+          kind: ZfaFlightRecordKind.storeRevision,
+          timestamp: clock.now,
+          traceId: '',
+          name: 'store.orders',
+          data: <String, Object?>{
+            'store': 'orders',
+            'revision': 'rev Bearer tok_legacy999',
+          },
+        ),
+      ]);
+
+      final recorder = _recorder(clock: clock, archive: archive);
+
+      // The restored map is redacted (it always was) — but the ring record
+      // must be healed too, or export() emits the raw revision through the
+      // records timeline.
+      expect(recorder.storeRevisions, <String, String>{
+        'orders': 'rev Bearer $zfaRedactedMarker',
+      });
+      expect(
+        recorder.records.single.data['revision'],
+        'rev Bearer $zfaRedactedMarker',
+      );
+
+      final bundle = recorder.export(appVersion: '1.0.0');
+      expect(bundle.toWire().toString(), isNot(contains('tok_legacy999')));
+      // The constructor re-persists the healed ring, so the archive mirror
+      // carries the redacted form and a later restart does not re-leak.
+      expect(
+        archive.read().single.data['revision'],
+        'rev Bearer $zfaRedactedMarker',
+      );
+    });
+
     test(
       'a corrupt market record on restart does not throw and keeps the ring',
       () {

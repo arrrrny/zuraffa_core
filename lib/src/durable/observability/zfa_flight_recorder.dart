@@ -488,9 +488,20 @@ final class ZfaFlightRecorder {
   /// redacts, so an archive written before the redaction fix still restores a
   /// redacted view and a redaction is idempotent on an already-redacted one.
   /// A record that will not decode is skipped — a corrupt entry must not fail
-  /// startup or evict a good record — and the ring itself is left intact.
+  /// startup or evict a good record. A storeRevision record written before the
+  /// redaction fix holds the raw revision in the ring: it is rebuilt with the
+  /// redacted revision and swapped into the ring after the loop, and the
+  /// constructor's trailing `_persist()` mirrors the healed ring, so [export]
+  /// and a later restart never carry a raw legacy revision.
   void _restoreCapturedState() {
-    for (final (record, _) in _records) {
+    // Positions of the storeRevision records holding a raw pre-fix revision:
+    // the restored map is redacted, but [export] emits the ring as-is, so the
+    // records must be healed too. Collected here and swapped in after the
+    // loop — the queue must not be mutated mid-iteration.
+    final healed = <int, (ZfaFlightRecord, int)>{};
+    var index = 0;
+    for (final entry in _records) {
+      final record = entry.$1;
       switch (record.kind) {
         case ZfaFlightRecordKind.connectivity:
           final state = _connectivityFromWire(record.data);
@@ -502,8 +513,20 @@ final class ZfaFlightRecorder {
           final store = record.data['store'];
           final revision = record.data['revision'];
           if (store is String && revision is String) {
-            _storeRevisions[store] =
-                _redactedStoreRevision(store, revision)['revision']! as String;
+            final redacted = _redactedStoreRevision(store, revision);
+            _storeRevisions[store] = redacted['revision']! as String;
+            if (redacted['revision'] != revision) {
+              final healedRecord = ZfaFlightRecord.fromTrusted(
+                sequence: record.sequence,
+                kind: record.kind,
+                timestamp: record.timestamp,
+                traceId: record.traceId,
+                spanId: record.spanId,
+                name: record.name,
+                data: redacted,
+              );
+              healed[index] = (healedRecord, _sizeOf(healedRecord));
+            }
           }
         case ZfaFlightRecordKind.boot:
         case ZfaFlightRecordKind.telemetry:
@@ -511,7 +534,17 @@ final class ZfaFlightRecorder {
         case ZfaFlightRecordKind.failure:
           break;
       }
+      index++;
     }
+    if (healed.isEmpty) return;
+    final current = _records.toList();
+    final rebuilt = <(ZfaFlightRecord, int)>[
+      for (var i = 0; i < current.length; i++) healed.remove(i) ?? current[i],
+    ];
+    _records
+      ..clear()
+      ..addAll(rebuilt);
+    _byteSize = rebuilt.fold<int>(0, (sum, entry) => sum + entry.$2);
   }
 
   /// The connectivity state named by [data], or `null` when the wire names no
