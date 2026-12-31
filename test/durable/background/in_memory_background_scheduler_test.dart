@@ -42,11 +42,18 @@ void main() {
 
     test('a zero initialDelay is accepted', () async {
       final scheduler = InMemoryBackgroundScheduler();
+      final context = ZfaContext.root();
       final result = await scheduler.schedulePeriodic(
         _schedule('zero-delay', initialDelay: Duration.zero),
-        ZfaContext.root(),
+        context,
       );
       expect(result.isOk, isTrue);
+      expect(result.errorOrNull, isNull);
+      // The zero-delay schedule is registered — verify the side effect, not
+      // just the Ok envelope (issue #719: no standalone bare .isOk).
+      final listed = await scheduler.listScheduled(context);
+      expect(listed.isOk, isTrue);
+      expect(listed.valueOrNull!.map((s) => s.id), contains('zero-delay'));
     });
   });
 
