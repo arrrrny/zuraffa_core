@@ -2,8 +2,6 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'dart:async';
 
-import 'package:meta/meta.dart';
-
 import '../context/zfa_clock.dart';
 import '../context/zfa_context.dart';
 import '../context/zfa_market_context.dart';

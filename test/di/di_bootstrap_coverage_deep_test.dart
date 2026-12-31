@@ -509,7 +509,9 @@ void _registerRunnable(
 
 /// Upserts an incomplete task so the bootstrap recovery sees it. The in-memory
 /// storage mutates synchronously before its first await, so the fire-and-forget
-/// call lands before the recovery read.
+/// call lands before the recovery read. The id is the one the registered task
+/// builder derives (canonical identity), so the root identity check accepts
+/// the rebuilt task.
 void _seedTask(
   ZfaTaskRegistry registry,
   ZfaTaskRunner runner,
@@ -524,7 +526,8 @@ void _seedTask(
         attemptCount: 0,
         createdAtMillis: 0,
         updatedAtMillis: 0,
-        taskId: '$name@v1#${wire['id']}',
+        taskId:
+            '$name@v1#${zfaCanonicalJson(<String, Object?>{'id': wire['id']})}',
         taskName: name,
         taskVersion: 1,
         status: status,
