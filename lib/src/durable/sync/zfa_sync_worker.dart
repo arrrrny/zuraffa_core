@@ -352,13 +352,10 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
         );
       }
       // NOTE: the fetch is intentionally NOT skipped for a non-empty queue
-      // whose entries are all in backoff. A pre-fetch hasDue skip would
-      // regress "an entry that falls due during the fetch is still drained":
-      // the fetch itself is what can make a not-yet-due entry due (the clock
-      // advances, or a delta pull reveals it), so a non-empty queue must
-      // still be fetched. The empty short-circuit above is the only skip;
-      // no hasDue gate is wired because it cannot tell a non-empty non-due
-      // queue from an empty one without regressing the test above.
+      // whose entries are all in backoff. The fetch is needed because an entry
+      // can fall due during the fetch (the clock advances or remote state
+      // changes), so a non-empty queue must still be fetched. The empty
+      // short-circuit above is the only skip.
       // The base a previous pull committed, if any: a delta pull when it is
       // set, a full pull when it is not.
       final cursor = await _outbox.loadCursor();
