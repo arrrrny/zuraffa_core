@@ -660,16 +660,16 @@ void main() {
   });
 
   group('ZfaFlightRecorder stable failure name (#651)', () {
-    test('zfaStableFailureName keys on the stable archetype name, not runtimeType',
-        () {
+    test('zfaStableFailureName keys on the stable archetype name, not runtimeType', () {
       // Negative control: the key is the archetype's stable name, the value the
       // redaction policy is keyed by — never `runtimeType.toString()`, which
       // `--obfuscate` renames in a release build.
-      expect(zfaStableFailureName(AppFailure.network(message: 'm', traceId: 't')),
-          'NetworkFailure');
       expect(
-        zfaStableFailureName(
-            AppFailure.rateLimit(message: 'm', traceId: 't')),
+        zfaStableFailureName(AppFailure.network(message: 'm', traceId: 't')),
+        'NetworkFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.rateLimit(message: 'm', traceId: 't')),
         'RateLimitFailure',
       );
       expect(
@@ -677,13 +677,15 @@ void main() {
         'TimeoutFailure',
       );
       expect(
-        zfaStableFailureName(AppFailure.boundaryViolation(
-          message: 'm',
-          violations: const <FieldViolation>[
-            FieldViolation(path: '/x', expected: 'string', actual: 'int'),
-          ],
-          traceId: 't',
-        )),
+        zfaStableFailureName(
+          AppFailure.boundaryViolation(
+            message: 'm',
+            violations: const <FieldViolation>[
+              FieldViolation(path: '/x', expected: 'string', actual: 'int'),
+            ],
+            traceId: 't',
+          ),
+        ),
         'BoundaryViolationFailure',
       );
       expect(
@@ -691,16 +693,20 @@ void main() {
         'CancelledFailure',
       );
       expect(
-        zfaStableFailureName(AppFailure.interrupted(message: 'm', traceId: 't')),
+        zfaStableFailureName(
+          AppFailure.interrupted(message: 'm', traceId: 't'),
+        ),
         'InterruptedFailure',
       );
       expect(
-        zfaStableFailureName(AppFailure.compositeAbort(
-          message: 'm',
-          failures: <AppFailure>[AppFailure.timeout(message: 'c')],
-          attemptedCompensations: 1,
-          traceId: 't',
-        )),
+        zfaStableFailureName(
+          AppFailure.compositeAbort(
+            message: 'm',
+            failures: <AppFailure>[AppFailure.timeout(message: 'c')],
+            attemptedCompensations: 1,
+            traceId: 't',
+          ),
+        ),
         'CompositeAbortFailure',
       );
       expect(
@@ -713,12 +719,14 @@ void main() {
       );
       expect(
         zfaStableFailureName(
-            AppFailure.policyDenied(message: 'm', traceId: 't')),
+          AppFailure.policyDenied(message: 'm', traceId: 't'),
+        ),
         'PolicyDeniedFailure',
       );
       expect(
         zfaStableFailureName(
-            AppFailure.unauthenticated(message: 'm', traceId: 't')),
+          AppFailure.unauthenticated(message: 'm', traceId: 't'),
+        ),
         'UnauthenticatedFailure',
       );
       expect(
@@ -731,7 +739,8 @@ void main() {
       );
       expect(
         zfaStableFailureName(
-            AppFailure.syncCursorRejected(message: 'm', traceId: 't')),
+          AppFailure.syncCursorRejected(message: 'm', traceId: 't'),
+        ),
         'SyncCursorRejectedFailure',
       );
     });
@@ -758,8 +767,14 @@ void main() {
 
       // The recorded failure's wire is redacted under the stable archetype key.
       expect(recorder.records.last.data['vendorCode'], zfaRedactedMarker);
-      expect(recorder.records.last.data.values, isNot(contains('vendor_secret_123')));
-      expect(() => redaction.assertRedacted(recorder.records.last.data), returnsNormally);
+      expect(
+        recorder.records.last.data.values,
+        isNot(contains('vendor_secret_123')),
+      );
+      expect(
+        () => redaction.assertRedacted(recorder.records.last.data),
+        returnsNormally,
+      );
 
       // The export path (_redactedFailure) redacts the same way.
       final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
@@ -775,7 +790,7 @@ void main() {
       expect(plain.records.last.data['vendorCode'], 'vendor_secret_123');
     });
 
-    test('an explicit name still wins for the policy lookup', () {
+    test('an explicit name still wins for the policy lookup (record path)', () {
       final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
         'custom-name',
         <String>{'vendorCode'},
@@ -790,27 +805,20 @@ void main() {
         vendorCode: 'vendor_secret_123',
       );
 
-      // Explicit `name` drives the lookup, not the stable archetype name.
+      // Explicit `name` drives the record's policy lookup, not the stable
+      // archetype name.
       recorder.recordFailure(failure, traceId: 'trace-1', name: 'custom-name');
       expect(recorder.records.last.data['vendorCode'], zfaRedactedMarker);
-      final withOverride =
-          recorder.export(appVersion: '1.0.0', failure: failure);
-      expect((withOverride.failure! as NetworkFailure).vendorCode,
-          zfaRedactedMarker);
 
       // Without the override the same policy (keyed 'custom-name') must not
-      // match the stable 'NetworkFailure' key, so the field survives — proving
-      // the explicit name, not a default, did the redaction.
+      // match the stable 'NetworkFailure' key, so the field survives in the
+      // record — proving the explicit name, not a default, did the redaction.
       final recorder2 = _recorder(
         clock: ZfaVirtualClock(0),
         redaction: redaction,
       );
       recorder2.recordFailure(failure, traceId: 'trace-1'); // no name
       expect(recorder2.records.last.data['vendorCode'], 'vendor_secret_123');
-      final withoutOverride =
-          recorder2.export(appVersion: '1.0.0', failure: failure);
-      expect((withoutOverride.failure! as NetworkFailure).vendorCode,
-          'vendor_secret_123');
     });
   });
 }

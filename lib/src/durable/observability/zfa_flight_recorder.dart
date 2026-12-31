@@ -54,6 +54,31 @@ final class InMemoryFlightRecorderArchive implements ZfaFlightRecorderArchive {
   }
 }
 
+/// The stable identity of [failure] for redaction-policy lookups.
+///
+/// `runtimeType.toString()` is renamed by `--obfuscate`, so a policy keyed by
+/// the archetype name would match nothing in a release build and export every
+/// declared field raw. The sealed union's variants map to their stable
+/// archetype names here; the exhaustive switch fails to compile if a variant
+/// is added, so the tag cannot silently drift from the union.
+@visibleForTesting
+String zfaStableFailureName(AppFailure failure) => switch (failure) {
+  NetworkFailure() => 'NetworkFailure',
+  RateLimitFailure() => 'RateLimitFailure',
+  TimeoutFailure() => 'TimeoutFailure',
+  BoundaryViolationFailure() => 'BoundaryViolationFailure',
+  CancelledFailure() => 'CancelledFailure',
+  InterruptedFailure() => 'InterruptedFailure',
+  ConflictFailure() => 'ConflictFailure',
+  NotFoundFailure() => 'NotFoundFailure',
+  PolicyDeniedFailure() => 'PolicyDeniedFailure',
+  UnauthenticatedFailure() => 'UnauthenticatedFailure',
+  StorageFailure() => 'StorageFailure',
+  UnexpectedFailure() => 'UnexpectedFailure',
+  SyncCursorRejectedFailure() => 'SyncCursorRejectedFailure',
+  CompositeAbortFailure() => 'CompositeAbortFailure',
+};
+
 /// A bounded, PII-redacted flight recorder for production incidents
 /// (issue #351).
 ///
@@ -208,15 +233,16 @@ final class ZfaFlightRecorder {
 
   /// Captures a failure's redacted wire form.
   ///
-  /// The record name is [name] when given, else the runtime type; the
-  /// obfuscation caveat of [recordIntent] applies here too.
+  /// The record name is [name] when given, else the failure's stable archetype
+  /// name ([zfaStableFailureName]); the runtime type is never used because
+  /// obfuscation renames it and a policy keyed by it would match nothing.
   ZfaFlightRecord recordFailure(
     AppFailure failure, {
     required String traceId,
     String? spanId,
     String? name,
   }) {
-    final effectiveName = name ?? failure.runtimeType.toString();
+    final effectiveName = name ?? zfaStableFailureName(failure);
     return _append(
       kind: ZfaFlightRecordKind.failure,
       name: effectiveName,
@@ -363,7 +389,7 @@ final class ZfaFlightRecorder {
   /// `null`.
   AppFailure? _redactedFailure(AppFailure? failure) {
     if (failure == null) return null;
-    final name = failure.runtimeType.toString();
+    final name = zfaStableFailureName(failure);
     final redacted = redaction.redact(
       failure.toWire(),
       redactedFields: redaction.redactedFieldsFor(name),
