@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -113,6 +114,16 @@ ZfaFlightRecorder _recorder({
   initialConnectivity: initialConnectivity,
 );
 
+/// The package's own version, read from the root `pubspec.yaml` so the
+/// asserted bundle version can never drift from the release line.
+String _packageVersion() {
+  for (final line in File('pubspec.yaml').readAsLinesSync()) {
+    final match = RegExp(r'^version:\s*(\S+)').firstMatch(line);
+    if (match != null) return match.group(1)!;
+  }
+  throw StateError('pubspec.yaml declares no version');
+}
+
 void main() {
   group('ZfaFlightRecorder', () {
     test('rejects a non-positive entry or byte cap', () {
@@ -204,7 +215,7 @@ void main() {
       expect(bundle.schemaVersion, zfaIncidentBundleSchemaVersion);
       expect(bundle.createdAt, clock.now);
       expect(bundle.clockEpoch, clock.epoch);
-      expect(bundle.appVersion, '8.0.0-dev.40');
+      expect(bundle.appVersion, _packageVersion());
       expect(bundle.bootId, 'boot-1');
       expect(bundle.connectivity, ZfaConnectivityState.cellular.name);
       expect(bundle.connectivityState, ZfaConnectivityState.cellular);
