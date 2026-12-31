@@ -71,6 +71,27 @@ final class ZfaWalReactionDeadLetter implements ZfaReactionDeadLetter {
     final name = intentName is String ? intentName : '';
     final safeReactionId = reactionId is String ? reactionId : null;
     final safeAttempts = attempts is int ? attempts : 1;
+    // The digest proves the payload was not corrupted since it was journaled;
+    // verify it before the codec runs so a tampered payload is reported as
+    // corrupt instead of being replayed (#114, #678).
+    final actualDigest = ZfaWalJournal.computeIntentDigest(wire);
+    if (actualDigest != record.intentDigest) {
+      return ZfaReactionDeadLetterEntry(
+        entryId: record.recordId,
+        intentName: name,
+        intent: null,
+        failure: StorageFailure.fromTrusted(
+          code: 'corrupt_wal_intent_payload',
+          isRetryable: false,
+          message:
+              'WAL record "${record.recordId}" intentDigest mismatch: '
+              'stored "${record.intentDigest}" but payload hashes to '
+              '"$actualDigest"',
+        ),
+        reactionId: safeReactionId,
+        attempts: safeAttempts,
+      );
+    }
     try {
       return ZfaReactionDeadLetterEntry(
         entryId: record.recordId,
