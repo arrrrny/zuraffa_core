@@ -203,6 +203,56 @@ void main() {
       expect(failure, isA<AppFailure>());
       expect(failure!.message, contains('migrateWire threw'));
     });
+
+    test('a non-int schemaVersion is rejected before migrateWire runs and '
+        'never coerced to v1 (issue #703)', () {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final descriptor = _CountingMigrateV2Descriptor();
+      // 'bad' is neither an int nor a valid version: the upcaster must not run
+      // and the payload must fail closed with a /schemaVersion violation.
+      final raw = <String, Object?>{
+        'schemaVersion': 'bad',
+        'id': 'p20',
+        'title': 'Corrupt', // a v1 upcast would rename this to 'name'
+        'price': 20.0,
+      };
+
+      final result = store.decode<Product>(descriptor, raw);
+
+      expect(result, isA<Err<Product, AppFailure>>());
+      final failure = result.fold((_) => null, (error) => error);
+      expect(failure, isA<BoundaryViolationFailure>());
+      expect(failure!.message, contains('/schemaVersion'));
+      expect(
+        (failure as BoundaryViolationFailure).violations.any(
+          (violation) => violation.path == '/schemaVersion',
+        ),
+        isTrue,
+      );
+      // The upcaster never ran: no coercion to v1, no rewrite with `current`.
+      expect(descriptor.migrateCalls, 0);
+      // The caller's map is untouched.
+      expect(raw['schemaVersion'], 'bad');
+      expect(raw.containsKey('title'), isTrue);
+    });
+
+    test('an explicit v1 integer schemaVersion still migrates to current', () {
+      final store = ZfaStore(registry: ZfaTypeRegistry());
+      final v1 = <String, Object?>{
+        'schemaVersion': 1,
+        'id': 'p21',
+        'title': 'Legacy',
+        'price': 21.0,
+      };
+
+      final product = _expectOk(
+        store.decode<Product>(_MigratingProductDescriptor.instance, v1),
+      );
+      expect(product, const Product(id: 'p21', name: 'Legacy', price: 21.0));
+      // The caller's map is not mutated by the migration.
+      expect(v1['schemaVersion'], 1);
+      expect(v1['title'], 'Legacy');
+    });
   });
 
   group('InMemoryZfaStore.decode — delegates to the store seam', () {
@@ -472,6 +522,89 @@ final class _MigratingProductDescriptor
       violations: const <FieldViolation>[],
     );
   }
+
+  @override
+  Object principalKeyOf(Product entity) => entity.id;
+
+  @override
+  Field<Product, Object?>? fieldByPath(String jsonPointer) =>
+      ProductDescriptor.instance.fieldByPath(jsonPointer);
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Product> a,
+    ZorphyPatch<Product> b,
+  ) => a.conflictingPaths(b);
+
+  @override
+  ZorphyPatch<Product> composePatches(
+    ZorphyPatch<Product> base,
+    ZorphyPatch<Product> next,
+  ) => base.compose(next);
+}
+
+/// A v2 [Product] descriptor whose `migrateWire` counts every invocation.
+///
+/// The #703 regression test needs an exact "was NOT called" assertion: a
+/// counting upcaster makes the absence of a call observable instead of being
+/// inferred from the decoded value.
+final class _CountingMigrateV2Descriptor
+    with SingleKeyDescriptorDoubles<Product>
+    implements ZorphyEntityDescriptor<Product> {
+  _CountingMigrateV2Descriptor();
+
+  int migrateCalls = 0;
+
+  Map<String, Object?> _migrate(Map<String, Object?> raw, int fromVersion) {
+    migrateCalls++;
+    if (fromVersion == 1) {
+      return <String, Object?>{
+        'id': raw['id'],
+        'name': raw['title'],
+        'price': raw['price'],
+      };
+    }
+    return raw;
+  }
+
+  @override
+  String get typeName => 'Product';
+
+  @override
+  int get schemaVersion => 2;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?> _, int _)?
+  get migrateWire => _migrate;
+
+  @override
+  Field<Product, Object?> get principalKeyField =>
+      ProductDescriptor.instance.principalKeyField;
+
+  @override
+  List<Field<Product, Object?>> get fields => ProductDescriptor.instance.fields;
+
+  @override
+  ZorphyPatch<Product> diff(Product previous, Product next) =>
+      ProductDescriptor.instance.diff(previous, next);
+
+  @override
+  Product applyPatch(Product entity, ZorphyPatch<Product> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Product entity) => <String, Object?>{
+    'id': entity.id,
+    'name': entity.name,
+    'price': entity.price,
+    'schemaVersion': 2,
+  };
+
+  @override
+  ZorphyBoundaryResult<Product> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => ProductDescriptor.instance.fromWire(raw, mode: mode);
 
   @override
   Object principalKeyOf(Product entity) => entity.id;
