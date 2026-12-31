@@ -1,5 +1,13 @@
 import 'package:meta/meta.dart';
 
+/// The backoff shape a [ZfaSyncDrainPolicy] schedules retries with.
+///
+/// A sealed policy choice, not a `bool` flag: the no-`bool`-parameter doctrine
+/// keeps the two schedules distinguishable by name, so a caller never has to
+/// read a bare true/false to know whether attempt N waits N or 2^N times the
+/// base backoff.
+enum ZfaSyncBackoffKind { linear, exponential }
+
 /// When a `ZfaSyncWorker` drains a `ZfaSyncOutbox` (ZFC-013, issue #110).
 ///
 /// The outbox is an accumulator: it can queue a patch and it can flush the
@@ -14,12 +22,22 @@ import 'package:meta/meta.dart';
 /// clock advances it in a test with no real sleep.
 @immutable
 final class ZfaSyncDrainPolicy {
+  /// The largest microsecond count exact on both the VM (64-bit int) and
+  /// dart2js (53-bit double), i.e. `2^53 - 1`. An uncapped schedule stops
+  /// here instead of multiplying past it, so a persisted attempt count can
+  /// never wrap the delay negative (issue #647).
+  static const int _maxSafeMicros = 9007199254740991;
+
   const ZfaSyncDrainPolicy._({
     required this.interval,
     required this.drainsOnEnqueue,
     required this.retryBackoff,
     required this.maxRetryDelay,
+    this._backoffKind = ZfaSyncBackoffKind.linear,
   });
+
+  /// The backoff shape this policy schedules retries with.
+  final ZfaSyncBackoffKind _backoffKind;
 
   /// Drain only when an explicit `tick()` is asked for.
   ///
@@ -45,7 +63,7 @@ final class ZfaSyncDrainPolicy {
         maxRetryDelay: null,
       );
 
-  /// Drain on a repeating [interval] of clock time.
+  /// Drain on a repeating [interval] of clock time, with linear backoff.
   ///
   /// [retryBackoff] is the wait a failed drain imposes before the queue is due
   /// again, multiplied by the attempt number (linear backoff: one backoff after
@@ -56,7 +74,9 @@ final class ZfaSyncDrainPolicy {
   /// [maxRetryDelay] caps that wait: the attempt count is persisted, so a queue
   /// that keeps failing would otherwise drift toward days between attempts. A
   /// wait is never longer than the cap, and `null` (the default) leaves the
-  /// linear schedule unbounded.
+  /// linear schedule unbounded up to [ZfaSyncDrainPolicy._maxSafeMicros].
+  ///
+  /// For a geometric schedule use [exponential].
   const ZfaSyncDrainPolicy.interval(
     Duration interval, {
     Duration retryBackoff = Duration.zero,
@@ -66,6 +86,29 @@ final class ZfaSyncDrainPolicy {
          drainsOnEnqueue: false,
          retryBackoff: retryBackoff,
          maxRetryDelay: maxRetryDelay,
+         backoffKind: ZfaSyncBackoffKind.linear,
+       );
+
+  /// Drain on a repeating [interval] of clock time, with exponential backoff.
+  ///
+  /// The wait after the first failure is [retryBackoff], then doubles:
+  /// attempt 1 waits one base, attempt 2 waits two, attempt 3 waits four, and
+  /// so on, so a persistently failing queue backs off geometrically instead of
+  /// linearly. [maxRetryDelay] caps the schedule; `null` (the default) leaves
+  /// it unbounded up to [ZfaSyncDrainPolicy._maxSafeMicros]. Either way the
+  /// wait never exceeds the cap and the computation never overflows, so a
+  /// persisted attempt count large enough to saturate the schedule returns the
+  /// cap rather than a wrapped negative delay.
+  const ZfaSyncDrainPolicy.exponential(
+    Duration interval, {
+    Duration retryBackoff = Duration.zero,
+    Duration? maxRetryDelay,
+  }) : this._(
+         interval: interval,
+         drainsOnEnqueue: false,
+         retryBackoff: retryBackoff,
+         maxRetryDelay: maxRetryDelay,
+         backoffKind: ZfaSyncBackoffKind.exponential,
        );
 
   /// The repeating drain interval, or `null` when the policy is not interval
@@ -94,22 +137,57 @@ final class ZfaSyncDrainPolicy {
 
   /// The wait before attempt number [attemptCount] may drain again.
   ///
-  /// Linear in [retryBackoff]: attempt 1 waits one backoff, attempt 3 waits
-  /// three, and the result never exceeds [maxRetryDelay] when one is set — the
-  /// attempt count is persisted, so an uncapped multiply would let a queue that
-  /// keeps failing drift toward days between attempts. A non-positive
-  /// [attemptCount] waits nothing, so a caller cannot rewind the schedule with
-  /// a mis-signed attempt.
+  /// Linear in [retryBackoff] by default (attempt 1 waits one backoff, attempt
+  /// 3 waits three), geometric when the policy was built with
+  /// [ZfaSyncDrainPolicy.exponential]. The result never exceeds
+  /// [maxRetryDelay] when one is set — the attempt count is persisted, so an
+  /// uncapped multiply would let a queue that keeps failing drift toward days
+  /// between attempts, and on the VM a large enough count would wrap the
+  /// product negative and retry in a tight loop. The schedule therefore
+  /// saturates before it multiplies: at the cap when the count is past the
+  /// saturation point, and at [ZfaSyncDrainPolicy._maxSafeMicros] when the
+  /// cap is unbounded. A non-positive [attemptCount] waits nothing, so a caller
+  /// cannot rewind the schedule with a mis-signed attempt.
   Duration retryDelay(int attemptCount) {
     // Written as `< 1` rather than `<= 0`: the floor is the same, but the
     // boundary sits on the first attempt that *does* wait, so a boundary
     // shifted by one is a value a test can observe instead of a no-op at zero.
     if (attemptCount < 1) return Duration.zero;
-    final linear = Duration(
-      microseconds: retryBackoff.inMicroseconds * attemptCount,
-    );
-    final cap = maxRetryDelay;
-    return cap != null && linear > cap ? cap : linear;
+
+    final base = retryBackoff.inMicroseconds;
+    final capMicros = maxRetryDelay?.inMicroseconds ?? _maxSafeMicros;
+    if (base == 0 || capMicros == 0) return Duration.zero;
+
+    if (_backoffKind == ZfaSyncBackoffKind.exponential) {
+      // A cap below the first wait still caps it: the ceiling holds from
+      // attempt 1, not only from the doubling onwards.
+      if (base > capMicros) return Duration(microseconds: capMicros);
+      // Double geometrically, returning the cap the moment the next doubling
+      // would reach or pass it. The intermediate `current` stays below the
+      // cap (< 2^53), so neither the VM's 64-bit int nor dart2js's 53-bit
+      // double can overflow, and the loop exits far before `attemptCount`
+      // iterations for any large persisted count.
+      var current = base;
+      for (var i = 1; i < attemptCount; i++) {
+        if (current >= capMicros || current > capMicros ~/ 2) {
+          return Duration(microseconds: capMicros);
+        }
+        current *= 2;
+      }
+      return Duration(microseconds: current);
+    }
+
+    // Linear: saturate before multiplying. Once the count is past the point
+    // where the product would reach or pass the cap, the wait is the cap;
+    // otherwise the product stays strictly under capMicros <= _maxSafeMicros
+    // < 2^53, exact on VM and dart2js, so it cannot wrap. The comparison is
+    // strict (`>`) so a cap that is not a multiple of the base still returns
+    // the exact linear product while it is under the cap (cap 5s / base 2s:
+    // attempt 2 is 4s, not the cap).
+    if (capMicros < base || attemptCount > capMicros ~/ base) {
+      return Duration(microseconds: capMicros);
+    }
+    return Duration(microseconds: base * attemptCount);
   }
 
   @override
@@ -119,17 +197,24 @@ final class ZfaSyncDrainPolicy {
           other.interval == interval &&
           other.drainsOnEnqueue == drainsOnEnqueue &&
           other.retryBackoff == retryBackoff &&
-          other.maxRetryDelay == maxRetryDelay;
+          other.maxRetryDelay == maxRetryDelay &&
+          other._backoffKind == _backoffKind;
 
   @override
-  int get hashCode =>
-      Object.hash(interval, drainsOnEnqueue, retryBackoff, maxRetryDelay);
+  int get hashCode => Object.hash(
+    interval,
+    drainsOnEnqueue,
+    retryBackoff,
+    maxRetryDelay,
+    _backoffKind,
+  );
 
   @override
   String toString() {
     final cap = maxRetryDelay;
     return 'ZfaSyncDrainPolicy($_when, retryBackoff: $retryBackoff'
-        '${cap == null ? '' : ', maxRetryDelay: $cap'})';
+        '${cap == null ? '' : ', maxRetryDelay: $cap'}'
+        '${_backoffKind == ZfaSyncBackoffKind.exponential ? ', exponential' : ''})';
   }
 
   /// The policy's cadence, as a reader-facing label.

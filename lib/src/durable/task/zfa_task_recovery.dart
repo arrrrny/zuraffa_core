@@ -14,6 +14,9 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
   /// bounded/concurrent sweep and drives [resumeOne] through `ZfaPool`, so the
   /// kernel exposes the per-task entry point only.
   Future<List<ZfaTaskResumeOutcome>> _resumeAll(ZfaContext context) async {
+    // A closed runner accepts no work: answer without parking or touching
+    // the store (issue #691).
+    if (_closed) return const <ZfaTaskResumeOutcome>[];
     if (_pauseForOffline(
       key: _PausedSweep.all,
       context: context,
@@ -57,6 +60,9 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
     ZfaContext context, {
     ZfaPool? pool,
   }) async {
+    // A closed runner accepts no work: answer without parking or touching
+    // the store (issue #691).
+    if (_closed) return const <ZfaTaskResumeOutcome>[];
     if (_pauseForOffline(
       key: _PausedSweep.due,
       context: context,
@@ -80,6 +86,7 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
         (record) =>
             () => resumeOne(record, context),
       ),
+      cancellationToken: context.cancellation,
     );
     return pooled.valueOrNull ?? const <ZfaTaskResumeOutcome>[];
   }

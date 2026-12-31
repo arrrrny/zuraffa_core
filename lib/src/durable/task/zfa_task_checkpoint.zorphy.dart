@@ -573,11 +573,11 @@ abstract interface class ZfaTaskRecordCopyWith {
     Map<String, Object?>? initialWireInput,
     String? ownerId,
     int? leaseExpiresAtMillis,
-    String? parentId,
-    String? childKey,
+    Object? parentId = _sentinel,
+    Object? childKey = _sentinel,
     int? attemptCount,
-    int? nextAttemptAtMillis,
-    Map<String, Object?>? lastFailure,
+    Object? nextAttemptAtMillis = _sentinel,
+    Object? lastFailure = _sentinel,
     int? createdAtMillis,
     int? updatedAtMillis,
   });
@@ -1085,8 +1085,8 @@ abstract interface class ZfaTaskCheckpointCopyWith {
     int? phaseIndex,
     ZfaCheckpointStatus? status,
     Map<String, Object?>? wireInput,
-    Map<String, Object?>? wireOutput,
-    String? traceId,
+    Object? wireOutput = _sentinel,
+    Object? traceId = _sentinel,
   });
 }
 

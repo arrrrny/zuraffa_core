@@ -441,4 +441,202 @@ void main() {
       await first;
     });
   });
+
+  group('ZfaPool cancellation and saturation', () {
+    test('refuses a third waiter once the queue reaches maxQueued', () async {
+      final pool = ZfaPool(1, maxQueued: 1);
+      final gate = Completer<void>();
+      final holder = pool.withResource<void>(() => gate.future);
+      await Future<void>.delayed(Duration.zero);
+
+      final second = pool.withResource<void>(() async {});
+      await Future<void>.delayed(Duration.zero);
+      expect(pool.stats.queued, 1, reason: 'the second waiter is queued');
+
+      var thirdRan = false;
+      final thirdResultFuture = pool.withResource<int>(() {
+        thirdRan = true;
+        return 3;
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        pool.stats.queued,
+        1,
+        reason: 'the third is refused, not queued behind the second',
+      );
+
+      // Release the holder and drain before asserting on the third so a
+      // scaffold missing the bound fails on an assertion, not a timeout: the
+      // correct implementation refuses the third (Err saturated, never ran).
+      gate.complete();
+      await Future.wait<Result<void, AppFailure>>([holder, second]);
+      final thirdResult = await thirdResultFuture;
+      expect(thirdResult.isErr, isTrue);
+      expect(thirdResult.errorOrNull, isA<PolicyDeniedFailure>());
+      expect(thirdResult.errorOrNull?.code, 'pool.saturated');
+      expect(
+        thirdRan,
+        isFalse,
+        reason: 'a saturated waiter must not run its callback',
+      );
+      await pool.close();
+    });
+
+    test(
+      'a queued waiter cancelled before admission leaves no slot behind',
+      () async {
+        final pool = ZfaPool(1);
+        final gate = Completer<void>();
+        final holder = pool.withResource<void>(() => gate.future);
+        await Future<void>.delayed(Duration.zero);
+
+        final token = CancellationToken();
+        final queued = pool.withResource<void>(
+          () async {},
+          cancellationToken: token,
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(pool.stats.queued, 1);
+
+        token.cancel('test');
+        // A scaffold without cancellation still shows the waiter queued here,
+        // so this fails on an assertion rather than hanging on the result.
+        expect(
+          pool.stats.queued,
+          0,
+          reason: 'the cancelled waiter left the queue',
+        );
+
+        gate.complete();
+        await holder;
+        final result = await queued;
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(
+          pool.stats.allocated,
+          0,
+          reason: 'no slot leaked to the dead waiter',
+        );
+        await pool.close();
+      },
+    );
+
+    test(
+      'cancelling after a queued waiter is admitted does not abort it',
+      () async {
+        final pool = ZfaPool(1);
+        final holderGate = Completer<void>();
+        final holder = pool.withResource<void>(() => holderGate.future);
+        await Future<void>.delayed(Duration.zero);
+
+        final admissionGate = Completer<void>();
+        final started = Completer<void>();
+        final token = CancellationToken();
+        final running = pool.withResource<int>(() async {
+          started.complete();
+          await admissionGate.future;
+          return 7;
+        }, cancellationToken: token);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          pool.stats.queued,
+          1,
+          reason: 'the waiter is queued behind the holder',
+        );
+
+        holderGate.complete(); // hand the slot over: the waiter is admitted
+        await started
+            .future; // deterministically running (admitted, holding a slot)
+        expect(pool.stats.queued, 0);
+        expect(pool.stats.allocated, 1);
+        await holder; // the holder finished and released its slot
+
+        token.cancel('too late'); // cancel while it is admitted and running
+
+        admissionGate.complete();
+        final result = await running;
+        expect(result.isOk, isTrue);
+        expect(
+          result.valueOrNull,
+          7,
+          reason: 'a running callback is never aborted by its token',
+        );
+        expect(pool.stats.allocated, 0);
+        await pool.close();
+      },
+    );
+
+    test(
+      'maxQueued 0 refuses every waiter and a negative maxQueued throws',
+      () async {
+        final full = ZfaPool(1, maxQueued: 0);
+        final gate = Completer<void>();
+        final holder = full.withResource<void>(() => gate.future);
+        await Future<void>.delayed(Duration.zero);
+
+        var ran = false;
+        final waiterResult = full.withResource<int>(() {
+          ran = true;
+          return 1;
+        });
+        // Release the holder and collect the result: the correct implementation
+        // refuses the waiter (Err saturated, never ran); a scaffold missing the
+        // bound runs it and fails the assertion below cleanly.
+        gate.complete();
+        await holder;
+        final result = await waiterResult;
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull?.code, 'pool.saturated');
+        expect(ran, isFalse, reason: 'a maxQueued 0 waiter must not run');
+
+        expect(() => ZfaPool(1, maxQueued: -1), throwsA(isA<ArgumentError>()));
+        await full.close();
+      },
+    );
+
+    test(
+      'a token cancelled before admission is refused without running',
+      () async {
+        final pool = ZfaPool(2);
+        final token = CancellationToken()..cancel('pre');
+        var ran = false;
+        final result = await pool.withResource<int>(() {
+          ran = true;
+          return 1;
+        }, cancellationToken: token);
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(ran, isFalse, reason: 'a pre-cancelled token must not run');
+        expect(pool.stats.allocated, 0);
+        expect(pool.stats.queued, 0);
+        await pool.close();
+      },
+    );
+
+    test('a callback throwing ctx.throwIfCancelled() answers the exact abort '
+        'failure, not UnexpectedFailure', () async {
+      final pool = ZfaPool(1);
+      final cancellation = CancellationToken();
+      final context = ZfaContext.root(cancellation: cancellation);
+
+      final result = await pool.withResource<int>(() {
+        cancellation.cancel('stop');
+        context.throwIfCancelled(); // throws ZfaContextAbortedException
+        return 1;
+      });
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(result.errorOrNull!.message, 'stop');
+      expect(
+        result.errorOrNull,
+        isNot(isA<UnexpectedFailure>()),
+        reason:
+            'an abort must not be misclassified as a non-retryable '
+            'UnexpectedFailure (issue #660)',
+      );
+      expect(pool.stats.allocated, 0, reason: 'the slot is still released');
+      await pool.close();
+    });
+  });
 }
