@@ -35,6 +35,7 @@
   <files>
     <file>lib/durable.dart</file>
     <file>lib/runtime.dart</file>
+    <file>lib/io.dart</file>
     <file>lib/src/runtime/query/entity_query.dart</file>
     <file>lib/src/durable/background/in_memory_background_scheduler.dart</file>
     <file>lib/src/durable/background/zfa_background_run_outcome.dart</file>

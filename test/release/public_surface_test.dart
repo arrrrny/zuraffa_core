@@ -320,7 +320,6 @@ void main() {
         'ZfaOwned',
         'ZfaNode',
         'ZfaDependency',
-        'ZfaLinkBase',
         r'$AsyncSlice',
         r'$AsyncSliceFailed',
         r'$AsyncSliceIdle',
@@ -445,7 +444,6 @@ void main() {
         'InMemoryPersistenceDescriptorMockData',
         'InMemoryPersistenceDescriptorMorphing',
         'InMemoryReactionDeadLetter',
-        'InMemoryZfaLink',
         'InlineComputePool',
         'InterruptedFailure',
         'InterruptedFailureCopyWith',
@@ -453,7 +451,6 @@ void main() {
         'InterruptedFailureLenses',
         'InterruptedFailureMockData',
         'InterruptedFailureMorphing',
-        'IsolateZfaLink',
         'KeyValueStore',
         'LazySingletonPolicy',
         'LazySingletonPolicyCopyWith',
@@ -498,7 +495,6 @@ void main() {
         'SchedulerService',
         'SecureCredentialService',
         'SessionService',
-        'SocketZfaLink',
         'SqlitePersistenceDescriptor',
         'SqlitePersistenceDescriptorCopyWith',
         'SqlitePersistenceDescriptorFields',
@@ -582,6 +578,7 @@ void main() {
         'ZfaEffect',
         'ZfaFailureClassifier',
         'ZfaFeatureFlag',
+        'ZfaLinkDescriptor',
         'ZfaFeatureFlagCopyWith',
         'ZfaFeatureFlagFields',
         'ZfaFeatureFlagLenses',
@@ -605,8 +602,6 @@ void main() {
         'ZfaLeakReportFields',
         'ZfaLeakReportLenses',
         'ZfaLeakReportMockData',
-        'ZfaLink',
-        'ZfaLinkDescriptor',
         'ZfaMarketContext',
         'ZfaMarketContextCopyWith',
         'ZfaMarketContextFields',
@@ -623,7 +618,6 @@ void main() {
         'ZfaMoneyRounding',
         'ZfaNavigationPort',
         'ZfaNext',
-        'ZfaPatchDecoder',
         'ZfaPersistenceDescriptor',
         'ZfaPersistenceDescriptorWireCodecs',
         'ZfaPersistenceDescriptorMockData',
@@ -760,9 +754,11 @@ void main() {
         }),
         isEmpty,
       );
-      // The #81 effect-domain split kept the link tier inside runtime:
-      // ZfaLink/SocketZfaLink are runtime surface, deliberately absent from
-      // the exclusion list above.
+      // The #81 effect-domain split put the link tier inside runtime; issue
+      // #684 moved the io-bound link barrel to the native entrypoint
+      // (lib/io.dart), so runtime.dart no longer exports it. It stays absent
+      // from the exclusion list above and from the runtime barrel, reachable
+      // only through the native entrypoint.
     });
 
     test('lib/durable.dart exports crash-recovery, task, idempotency, WAL, and outbox APIs without leaking runtime/link/store types', () {
@@ -1766,11 +1762,14 @@ void main() {
       // io.dart, so the entrypoint must carry exactly the umbrella surface and
       // must include every native/IO symbol.
       final ioSymbols = _resolveExportedPublicSymbols('lib/io.dart');
-      final coreSymbols = _resolveExportedPublicSymbols('lib/zuraffa_core.dart');
+      final coreSymbols = _resolveExportedPublicSymbols(
+        'lib/zuraffa_core.dart',
+      );
       expect(
         ioSymbols,
         coreSymbols,
-        reason: 'on VM the umbrella resolves io.dart, so the native entrypoint '
+        reason:
+            'on VM the umbrella resolves io.dart, so the native entrypoint '
             'must carry exactly the umbrella surface (issue #684)',
       );
       for (final native in [
