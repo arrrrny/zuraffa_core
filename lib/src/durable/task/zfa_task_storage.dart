@@ -108,19 +108,35 @@ abstract interface class ZfaTaskStorage {
 final class InMemoryTaskStorage
     implements ZfaTaskStorage, ZfaProfileScoped<ZfaTaskStorage> {
   InMemoryTaskStorage({this._profileScope = ZfaProfileScope.root})
-    : _states = <ZfaProfileScope, _TaskState>{};
+    : _states = <ZfaProfileScope, _TaskState>{},
+      _handles = <ZfaProfileScope, InMemoryTaskStorage>{} {
+    _handles[_profileScope] = this;
+  }
 
-  InMemoryTaskStorage._(this._states, this._profileScope);
+  InMemoryTaskStorage._(this._states, this._profileScope, this._handles) {
+    _handles[_profileScope] = this;
+  }
 
   final Map<ZfaProfileScope, _TaskState> _states;
+
+  /// Every handle of this storage family, root included: one scope is one
+  /// storage instance whichever handle resolves it, so `forProfile(s)` and
+  /// `forProfile(other).forProfile(s)` answer the same instance over the same
+  /// data (issue #675).
+  final Map<ZfaProfileScope, InMemoryTaskStorage> _handles;
+
   final ZfaProfileScope _profileScope;
 
   @override
   ZfaProfileScope get profileScope => _profileScope;
 
   @override
-  ZfaTaskStorage forProfile(ZfaProfileScope scope) =>
-      scope == _profileScope ? this : InMemoryTaskStorage._(_states, scope);
+  ZfaTaskStorage forProfile(ZfaProfileScope scope) {
+    if (scope == _profileScope) return this;
+    final cached = _handles[scope];
+    if (cached != null) return cached;
+    return InMemoryTaskStorage._(_states, scope, _handles);
+  }
 
   _TaskState get _state => _states.putIfAbsent(_profileScope, _TaskState.new);
 
