@@ -110,7 +110,7 @@ final class _StoreWatches {
       final effect = ZfaEffect(owner, () {
         signal.value = readScoped<T>(descriptor, key);
       });
-      return Ok(ZfaWatch<T?>._(signal, effect));
+      return Ok(ZfaWatch<T?>(signal, effect));
     });
   }
 
