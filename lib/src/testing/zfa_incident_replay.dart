@@ -103,10 +103,12 @@ final class ZfaIncidentReplay {
 
   /// Registers the decoder for intent records named [name].
   ///
-  /// The name is [ZfaFlightRecord.name]: the intent's runtime type by default,
-  /// or the stable name a production recorder was given
-  /// ([ZfaFlightRecorder.recordIntent]'s `name`). Registering the same name
-  /// twice replaces the earlier decoder.
+  /// The name is [ZfaFlightRecord.name]: the intent's stable wire discriminator
+  /// (`toWire()['kind']`) by default, or the stable name a production recorder
+  /// was given explicitly (`[ZfaFlightRecorder.recordIntent]`'s `name`). An
+  /// intent with neither a discriminator nor [name] fails closed with
+  /// `StateError`, so the runtime type is never used as a key. Registering the
+  /// same name twice replaces the earlier decoder.
   void registerIntent<I extends ZorphyIntentBase>(
     String name,
     I Function(Map<String, Object?> wire) decode,
