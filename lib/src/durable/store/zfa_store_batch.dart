@@ -454,26 +454,29 @@ final class ZfaStoreBatch {
       // and the writes it applied cannot be rolled back here.
       batch._discard();
       return Result<ZfaStoreMutation, AppFailure>.err(
-        _normalizeBatchError(error, stackTrace),
+        error is AppFailure ? error : _normalizeFailure(error, stackTrace),
       );
     }
   }
 
-  /// Normalizes a batch failure into a typed [AppFailure] without ever letting
-  /// a raw exception escape.
-  ///
-  /// [AppFailure.from] builds its message from `error.toString()`; an error
-  /// whose `toString` throws would otherwise propagate that raw exception out
-  /// of the batch instead of a typed failure. Falling back to the runtime type
-  /// keeps the batch fail-closed (rule 4: never rethrow a raw exception across
-  /// the wire) for unprintable errors.
-  static AppFailure _normalizeBatchError(Object error, StackTrace stackTrace) {
-    if (error is AppFailure) return error;
+  /// Normalizes a raw error into a typed [AppFailure] for the batch boundary,
+  /// surviving an error whose string form throws (issue #868): [AppFailure.from]
+  /// builds the message from `error.toString()`, so an unprintable error would
+  /// otherwise escape the boundary as a raw throw instead of a typed failure.
+  /// Answers a generic [UnexpectedFailure] in that case; the adapter still maps
+  /// it to its own `store.batch.failed` [StorageFailure].
+  static AppFailure _normalizeFailure(Object error, StackTrace stackTrace) {
     try {
       return AppFailure.from(error, stackTrace);
     } on Object catch (_) {
+      // The error's `toString()` threw while building the message. The batch
+      // boundary answers a typed failure, never a throw, so fall back to a
+      // generic typed failure carrying no text from the unprintable error.
+      // WORKAROUND(appfailure-unprintable-tostring):
+      // https://github.com/arrrrny/zuraffa_core/issues/868 —
+      // .workarounds/appfailure-unprintable-tostring/workaround.md
       return UnexpectedFailure.fromTrusted(
-        message: 'batch failed: ${error.runtimeType}',
+        message: 'unprintable error',
         isRetryable: false,
       );
     }

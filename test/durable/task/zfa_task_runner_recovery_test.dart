@@ -1247,6 +1247,99 @@ void main() {
       },
     );
 
+    test('a live execute abort with a failing compensation surfaces the compensation failure', () async {
+      Future<Result<Object?, AppFailure>> ok(Object? v) async =>
+          Ok<Object?, AppFailure>(v);
+      final task = ZfaTask<_Intent, int>(
+        name: 'live-abort-failing-comp',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => <String, Object?>{
+          'n': 0,
+          'id': intent.id,
+        },
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'A',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o, 'stage': 'A'},
+            execute: (_, _) async => ok(1),
+            compensate: (output, _) async => throw StateError('refund failed'),
+          ),
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'B',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o},
+            execute: (_, _) async => throw ZfaContextAbortedException(
+              CancelledFailure.fromTrusted(
+                message: 'live execute abort',
+                isRetryable: false,
+              ),
+            ),
+          ),
+        ],
+      );
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<CompositeAbortFailure>());
+    });
+
+    test('a live encodeOutput abort with a failing compensation surfaces the compensation failure', () async {
+      Future<Result<Object?, AppFailure>> ok(Object? v) async =>
+          Ok<Object?, AppFailure>(v);
+      final task = ZfaTask<_Intent, int>(
+        name: 'live-encode-abort-failing-comp',
+        version: 1,
+        input: const _Intent('i'),
+        extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+        encodeInitialInput: (intent) => <String, Object?>{
+          'n': 0,
+          'id': intent.id,
+        },
+        decodeFinalOutput: (wire) => wire['n']! as int,
+        phases: <ZfaTaskPhase<Object?, Object?>>[
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'A',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => <String, Object?>{'n': o, 'stage': 'A'},
+            execute: (_, _) async => ok(1),
+            compensate: (output, _) async => throw StateError('refund failed'),
+          ),
+          ZfaTaskPhase<Object?, Object?>(
+            name: 'B',
+            decodeInput: (wire) => wire['n'],
+            encodeInput: (i) => <String, Object?>{'n': i},
+            decodeOutput: (wire) => wire['n'],
+            encodeOutput: (o) => throw ZfaContextAbortedException(
+              CancelledFailure.fromTrusted(
+                message: 'live codec abort',
+                isRetryable: false,
+              ),
+            ),
+            execute: (_, _) async => ok(2),
+          ),
+        ],
+      );
+      final runner = ZfaTaskRunner(
+        storage: InMemoryTaskStorage(),
+        ownerId: _owner,
+      );
+      final outcome = await runner.runOrResume(task, ZfaContext.root());
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull, isA<CompositeAbortFailure>());
+    });
     test(
       'an in-phase abort during execute surfaces the failed compensation',
       () async {
