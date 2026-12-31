@@ -32,9 +32,11 @@ String intentDigest(Object? intent) =>
 ///
 /// [decide] is called synchronously and must **not** throw: it is expected to
 /// return a typed [AppFailure] denial (or `null` to allow). A raw (non-
-/// `AppFailure`, non-[ZfaContextAbortedException]) throw from [decide] escapes
-/// [ZfaPipeline.run]'s typed boundary as a raw exception, breaking the
-/// typed-failures-only contract.
+/// `AppFailure`, non-[ZfaContextAbortedException]) throw from [decide] is
+/// normalized by [ZfaPipeline.run] into an [Err] carrying
+/// `AppFailure.from(error, stackTrace)` rather than escaping as a raw
+/// exception, so the typed-failures-only contract (AGENTS.md rule 4) holds for
+/// a gate that throws too.
 @immutable
 final class PolicyMiddleware<I, O> implements ZfaMiddleware<I, O> {
   /// Creates a gate that consults [decide] on every pass.
@@ -292,22 +294,40 @@ final class TelemetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
   ) async {
     onEvent?.call('start', context);
     final started = context.clock.now;
-    final result = await next(input, context);
-    final ok = result is Ok<O, AppFailure>;
-    onEvent?.call(ok ? 'ok' : 'error', context);
-    instrumentation?.record(
-      zfaContextSpanRecord(
-        name: 'zfa.pipeline',
-        context: context,
-        elapsed: context.clock.now.difference(started),
-        status: ok ? TelemetryStatus.ok : TelemetryStatus.error,
-        attributes: <String, Object?>{
-          'middleware': name,
-          'outcome': ok ? 'ok' : 'error',
-        },
-      ),
-    );
-    return result;
+    try {
+      final result = await next(input, context);
+      final ok = result is Ok<O, AppFailure>;
+      onEvent?.call(ok ? 'ok' : 'error', context);
+      instrumentation?.record(
+        zfaContextSpanRecord(
+          name: 'zfa.pipeline',
+          context: context,
+          elapsed: context.clock.now.difference(started),
+          status: ok ? TelemetryStatus.ok : TelemetryStatus.error,
+          attributes: <String, Object?>{
+            'middleware': name,
+            'outcome': ok ? 'ok' : 'error',
+          },
+        ),
+      );
+      return result;
+    } on Object {
+      // A raw throw from an inner layer (or the handler) is a fault the tap
+      // still observes: report it as the error pass it would have produced
+      // before it escapes, then rethrow so [ZfaPipeline.run] can normalize it
+      // into an [Err] (zuraffa_core#666).
+      onEvent?.call('error', context);
+      instrumentation?.record(
+        zfaContextSpanRecord(
+          name: 'zfa.pipeline',
+          context: context,
+          elapsed: context.clock.now.difference(started),
+          status: TelemetryStatus.error,
+          attributes: <String, Object?>{'middleware': name, 'outcome': 'error'},
+        ),
+      );
+      rethrow;
+    }
   }
 }
 
