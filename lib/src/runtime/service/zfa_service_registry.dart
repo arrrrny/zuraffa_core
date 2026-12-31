@@ -131,7 +131,9 @@ final class ZfaServiceScope implements ZfaServiceRegistry {
         }
         try {
           final created = entry.create(this) as T;
-          _entries[key] = created;
+          // A lazy factory that disposes its scope mid-creation must not
+          // resurrect the key into the disposed table (zuraffa_core#693).
+          if (!_disposed) _entries[key] = created;
           return created;
         } finally {
           _resolving.remove(key);
@@ -156,7 +158,12 @@ final class ZfaServiceScope implements ZfaServiceRegistry {
   }
 
   @override
-  ZfaServiceRegistry child() => ZfaServiceScope._(this);
+  ZfaServiceRegistry child() {
+    // A child of a disposed scope is refused before it can inherit a dead
+    // table (zuraffa_core#693).
+    _ensureOpen();
+    return ZfaServiceScope._(this);
+  }
 
   @override
   void dispose() {

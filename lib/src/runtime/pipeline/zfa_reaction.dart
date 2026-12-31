@@ -1,8 +1,9 @@
 import 'package:meta/meta.dart';
 
-import 'package:zuraffa_core/runtime.dart' show AppFailure, Result, ZfaContext;
-
 import 'zfa_reaction_retry_policy.dart';
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
 
 /// Executes one intent under a [ZfaContext] (ZFC-005).
 ///

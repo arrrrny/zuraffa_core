@@ -18,8 +18,9 @@
   supplements for the two shapes that degrade by construction:
     - `test/failure/app_failure_contract_supplement_test.dart`
       (`CompositeAbortFailure.failures`, a `List<AppFailure>` value payload);
-    - `test/async/async_slice_contract_supplement_test.dart` (the generic
-      `$AsyncSlice<T>` archetype, which the emitter skips).
+    - the generic `$AsyncSlice<T>` archetype is covered by its existing
+      contract and boundary suites (`test/unit/state/async_slice_*_test.dart`)
+      rather than by a supplement file.
   `test/release/mutation_scope_inventory_test.dart` enforces the pairing: no
   part in this scope, one non-empty suite per part, no orphaned suite.
 
@@ -55,7 +56,9 @@
     <file>lib/src/durable/store/zfa_store.dart</file>
     <file>lib/src/durable/store/zfa_store_revisions.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
+    <file>lib/src/durable/store/zfa_store_access.dart</file>
     <file>lib/src/durable/store/zfa_type_registry.dart</file>
+    <file>lib/src/durable/store/zfa_watch.dart</file>
     <file>lib/src/durable/migration/zfa_schema_migration.dart</file>
     <file>lib/src/durable/module/zfa_module.dart</file>
     <file>lib/src/durable/observability/zfa_flight_record.dart</file>
@@ -479,21 +482,10 @@
     -->
     <regex pattern="point &lt;= 0, 'exponential"/>
     <!--
-      Equivalent mutants (ZFC-017) from Dart's Euclidean modulo: for every
-      num x and every non-zero divisor d, `x % d == x % -d` (the result always
-      lies in [0, |d|)). The `builtin.number.negative` rule flips a divisor's
-      sign, so no input can distinguish these mutants. Each pattern below
-      covers exactly the surviving divisor and nothing else: the same `% 10`
-      next to a range check is killed by the tests and stays live.
-      - Hebrew multiples of ten (`o.i % 10 == 0`);
-      - East Slavic/Polish and Serbian-Croatian last-digit / last-two-digits;
-      - French/Spanish/Portuguese whole-millions (`o.i % 1000000 == 0`).
+      Euclidean modulo exclusions are not retained for the plural rules:
+      current sources use BigInt operands and explicit divisor construction,
+      so each divisor sign/range behavior is asserted at its own source shape.
     -->
-    <regex pattern="o\.i % 10 "/>
-    <regex pattern="final int mod10 = o\.i % 10;"/>
-    <regex pattern="o\.i % 10 : o\.f % 10"/>
-    <regex pattern="\? o\.i % 100 :"/>
-    <regex pattern="o\.i % 1000000 "/>
     <!--
       Equivalent mutants (ZFC-017), assertion removal in the background
       scheduler conformance suite: `builtin.function.removeVoidCall1/2` deletes

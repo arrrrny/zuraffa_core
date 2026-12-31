@@ -312,7 +312,10 @@ void _registerTaskAttemptTests<B>({
             ownerId: 'new-owner',
             leaseExpiresAtMillis: 1000,
           ),
-          nowMillis: 0,
+          // The task is due at 5000, so the acquisition at 10000 is a due
+          // acquisition: it must clear the parked instant and keep the
+          // attempt history.
+          nowMillis: 10000,
         ),
       );
 
@@ -336,4 +339,129 @@ void _registerTaskAttemptTests<B>({
       );
     },
   );
+
+  harness.test(
+    'tryAcquire refuses a non-due parked waiting record (issue #680)',
+    () async {
+      final store = await createBackingStore();
+      final storage = await openHandle(store);
+      const taskId = 'AttemptTask:nonDue';
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          attemptCount: 2,
+          createdAtMillis: 1,
+          updatedAtMillis: 1,
+          taskId: taskId,
+          taskName: 'AttemptTask',
+          taskVersion: 1,
+          status: ZfaTaskStatus.waiting,
+          initialWireInput: const <String, Object?>{'id': '1'},
+          ownerId: 'oldowner',
+          leaseExpiresAtMillis: 0,
+          nextAttemptAtMillis: 5000,
+        ),
+      );
+
+      // A different owner must not steal the task before its retry schedule
+      // allows: the fresh record decides, not the caller's stale due read.
+      final refused = await storage.tryAcquire(
+        ZfaTaskRecord.fromTrusted(
+          attemptCount: 0,
+          createdAtMillis: 2,
+          updatedAtMillis: 2,
+          taskId: taskId,
+          taskName: 'AttemptTask',
+          taskVersion: 1,
+          status: ZfaTaskStatus.running,
+          initialWireInput: const <String, Object?>{'id': '1'},
+          ownerId: 'new-owner',
+          leaseExpiresAtMillis: 1000,
+        ),
+        nowMillis: 0,
+      );
+      harness.expectFalse(
+        refused,
+        reason: 'a non-due waiting record is not acquireable',
+      );
+
+      final untouched = (await storage.loadTask(taskId))!;
+      harness.expectTrue(untouched.status == ZfaTaskStatus.waiting);
+      harness.expectTrue(untouched.ownerId == 'oldowner');
+      harness.expectEqual(
+        untouched.nextAttemptAtMillis,
+        5000,
+        reason: 'a refused acquisition writes nothing',
+      );
+    },
+  );
+
+  harness.test('tryAcquire refuses a parked aborting/compensationFailed record from a running candidate, allows the recovery conversion', () async {
+    final store = await createBackingStore();
+    final storage = await openHandle(store);
+
+    Future<void> seedPark(String taskId, ZfaTaskStatus status) async {
+      await storage.upsertTask(
+        ZfaTaskRecord.fromTrusted(
+          attemptCount: 1,
+          createdAtMillis: 1,
+          updatedAtMillis: 1,
+          taskId: taskId,
+          taskName: 'AttemptTask',
+          taskVersion: 1,
+          status: status,
+          initialWireInput: const <String, Object?>{'id': '1'},
+          ownerId: 'oldowner',
+          leaseExpiresAtMillis: 0,
+          nextAttemptAtMillis: null,
+        ),
+      );
+    }
+
+    Future<bool> acquireAs(String taskId, String owner, ZfaTaskStatus status) =>
+        storage.tryAcquire(
+          ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 2,
+            updatedAtMillis: 2,
+            taskId: taskId,
+            taskName: 'AttemptTask',
+            taskVersion: 1,
+            status: status,
+            initialWireInput: const <String, Object?>{'id': '1'},
+            ownerId: owner,
+            leaseExpiresAtMillis: 1000,
+          ),
+          nowMillis: 0,
+        );
+
+    // The park gates run before the lease clause: a running candidate must
+    // not downgrade a fresh aborting/compensationFailed park back to running
+    // even with an expired lease and a different owner (issue #680).
+    await seedPark('Park:aborting', ZfaTaskStatus.aborting);
+    harness.expectFalse(
+      await acquireAs('Park:aborting', 'new-owner', ZfaTaskStatus.running),
+      reason: 'a running candidate must not acquire an aborting park',
+    );
+    await seedPark('Park:compensationFailed', ZfaTaskStatus.compensationFailed);
+    harness.expectFalse(
+      await acquireAs(
+        'Park:compensationFailed',
+        'new-owner',
+        ZfaTaskStatus.running,
+      ),
+      reason: 'a running candidate must not acquire a compensationFailed park',
+    );
+
+    // The lease manager's recovery path carries a non-running candidate over
+    // the compensationFailed park — the intended forward conversion stays
+    // allowed (issue #680).
+    harness.expectTrue(
+      await acquireAs(
+        'Park:compensationFailed',
+        'new-owner',
+        ZfaTaskStatus.aborting,
+      ),
+      reason: 'the recovery conversion (non-running candidate) is allowed',
+    );
+  });
 }
