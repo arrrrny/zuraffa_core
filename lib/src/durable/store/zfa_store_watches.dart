@@ -231,10 +231,13 @@ final class _StoreWatches {
     } else {
       _store._revisions.indexRevisionFor(bucket, index.name).value;
     }
-    for (final key in _store._indexes.candidateKeys(plan)) {
+    final keys = _store._indexes.candidateKeys(plan);
+    for (final key in keys) {
       _store._revisions.keyRevisionFor(bucket, key).value;
     }
-    return candidatesOf<T>(plan);
+    final rows = _store._indexes.data[_bucketKeyFor(descriptor)];
+    if (rows == null) return <T>[];
+    return keys.map((key) => rows[key]).whereType<T>();
   }
 
   /// The entities [plan] selects, subscribing as [watchCandidates] does.
