@@ -22,6 +22,12 @@ List<String> _directiveUris(File file) {
       final value = directive.uri.stringValue;
       if (value != null) uris.add(value);
     }
+    if (directive is NamespaceDirective) {
+      for (final configuration in directive.configurations) {
+        final value = configuration.uri.stringValue;
+        if (value != null) uris.add(value);
+      }
+    }
   }
   return uris;
 }
@@ -124,19 +130,30 @@ void main() {
         }),
       );
 
-      // #684 platform split: the umbrella exports the runtime barrel either as a
-      // plain directive or via the conditional web-target export
-      // (`io.dart` if dart.library.js_interop -> runtime.dart); both expose
-      // the runtime domain, so accept either form.
+      // Issue #684: the umbrella is the web-safe entrypoint. On VM it exports
+      // io.dart (which re-exports runtime.dart plus the platform-bound tier);
+      // on web it exports runtime.dart directly. The runtime tree is reachable
+      // through the umbrella in both configurations, so assert the export graph
+      // rather than a single direct runtime.dart directive.
       final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart'));
-      final umbrellaSource = File('lib/zuraffa_core.dart').readAsStringSync();
       expect(umbrellaUris, contains('durable.dart'));
       expect(
         umbrellaUris.contains('runtime.dart') ||
-            umbrellaSource.contains("'runtime.dart'"),
+            umbrellaUris.contains('io.dart'),
         isTrue,
-        reason: 'umbrella must expose the runtime barrel (plain or #684 conditional)',
+        reason:
+            'the umbrella must expose the runtime tree directly or via the '
+            'platform entrypoint (issue #684)',
       );
+      if (umbrellaUris.contains('io.dart')) {
+        expect(
+          _directiveUris(File('lib/io.dart')),
+          contains('runtime.dart'),
+          reason:
+              'issue #684: the VM entrypoint io.dart must re-export the '
+              'runtime tree',
+        );
+      }
     });
 
     test('no legacy split directories linger and lib stays pure Dart', () {

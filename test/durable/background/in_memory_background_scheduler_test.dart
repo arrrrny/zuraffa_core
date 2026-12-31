@@ -81,29 +81,30 @@ void main() {
       },
     );
 
-    test('a cyclic list checkpoint payload throws ArgumentError instead of '
-        'overflowing', () {
+    test('a cyclic list checkpoint payload throws ArgumentError', () {
       final scheduler = InMemoryBackgroundScheduler();
-      final cyclic = <Object?>[null];
-      cyclic[0] = cyclic;
+      final cyclic = <Object?>[];
+      cyclic.add(cyclic);
       expect(
-        () => scheduler.saveCheckpoint('cyclic-list', {'payload': cyclic}),
+        () => scheduler.saveCheckpoint('cyclic-list', <String, Object?>{
+          'list': cyclic,
+        }),
         throwsA(isA<ArgumentError>()),
       );
     });
 
-    test('a nested (non-cyclic) map snapshot walks the ancestors branch', () {
+    test('a map nested two levels deep is snapshotted with its ancestors', () {
       final scheduler = InMemoryBackgroundScheduler();
-      expect(
-        () => scheduler.saveCheckpoint('nested', {
-          'outer': {
-            'inner': <String, Object?>{
-              'deep': <Object?>[1, 2],
-            },
-          },
-        }),
-        returnsNormally,
-      );
+      scheduler.saveCheckpoint('nested-map', <String, Object?>{
+        'outer': <String, Object?>{
+          'inner': <String, Object?>{'x': 1},
+        },
+      });
+      final outer =
+          scheduler.checkpointOf('nested-map')!['outer']
+              as Map<String, Object?>;
+      final inner = outer['inner'] as Map<String, Object?>;
+      expect(inner, <String, Object?>{'x': 1});
     });
 
     test('a payload nested 65 levels deep throws ArgumentError', () {

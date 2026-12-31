@@ -513,6 +513,29 @@ void main() {
       },
     );
 
+    test('a declared path absent from its delta op container fails closed', () {
+      final local = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('other', 'L'),
+          ]).toWireSteps(),
+        },
+      );
+      final remote = DeltaWirePatch(
+        paths: <String>{'/meta/k'},
+        wire: <String, Object?>{
+          'meta': MapPatchDelta<String, Object?>([
+            MapPatchOp<String, Object?>.put('k', 'R'),
+          ]).toWireSteps(),
+        },
+      );
+      expect(
+        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
+        contains('/meta/k'),
+      );
+    });
+
     test('convergent MapPatchDelta puts on a shared key stay convergent', () {
       final local = DeltaWirePatch(
         paths: <String>{'/meta/k'},

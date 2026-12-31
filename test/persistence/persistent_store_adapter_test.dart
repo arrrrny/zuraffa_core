@@ -60,6 +60,32 @@ void main() {
       expect((await adapter.readAll()).valueOrNull, hasLength(2));
     });
 
+    test('batch passes a validation failure through untouched and persists nothing', () async {
+      final batched = await adapter.batch((batch) {
+        batch.upsert(ProductDescriptor.instance, _product(1));
+        batch.upsert(const ProductDescriptor(invalidKey: true), _product(2));
+      });
+      final failure = batched.fold(
+        (value) => fail('a validation failure must not succeed: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<BoundaryViolationFailure>());
+      expect(failure.code, 'store.batch.invalid');
+      expect((await adapter.readAll()).valueOrNull, isEmpty);
+    });
+
+    test('batch normalizes an unprintable callback error into a typed StorageFailure', () async {
+      final batched = await adapter.batch((batch) {
+        throw const _UnprintableError();
+      });
+      final failure = batched.fold(
+        (value) => fail('an unprintable error must not succeed: $value'),
+        (failure) => failure,
+      );
+      expect(failure, isA<StorageFailure>());
+      expect(failure.code, 'store.batch.failed');
+    });
+
     test('watch emits the current snapshot then updates', () async {
       await adapter.upsert(_product(1));
       final emissions = <List<Product>>[];
@@ -159,6 +185,13 @@ final class _ThrowingRows implements PersistentStoreRows {
   @override
   Future<bool> erase(String collection, Object key) async =>
       throw StateError('erase boom');
+}
+
+final class _UnprintableError {
+  const _UnprintableError();
+
+  @override
+  String toString() => throw StateError('unprintable');
 }
 
 Product _product(int seed) =>

@@ -1513,6 +1513,43 @@ void main() {
       );
     });
 
+    test('an already-expired deadline ends a retried hop with the abort '
+        'failure instead of scheduling a wait', () async {
+      final clock = _AdvancingVirtualClock();
+      final deadline = clock.now.add(const Duration(milliseconds: 100));
+      final bus = ZfaReactionBus();
+      bus.onSuccess<int, int>(
+        (n, _) => n + 1,
+        retryPolicy: ZfaReactionRetryPolicy(
+          maxAttempts: 3,
+          backoff: (attempt) => const Duration(seconds: 5),
+        ),
+      );
+
+      final result = await bus.run(
+        0,
+        ZfaContext.root(clock: clock, deadline: deadline),
+        handler: (input, context) async {
+          if (input == 0) {
+            return _ok(0); // root hop succeeds, fires the reaction
+          }
+          // The retried hop returns after the deadline has already passed,
+          // so the retry gate must answer the abort failure without
+          // scheduling the backoff wait.
+          await context.clock.sleep(const Duration(milliseconds: 100));
+          return _err(AppFailure.storage(message: 'busy'));
+        },
+      );
+
+      final report = result.valueOrNull!;
+      expect(report.failure, isA<TimeoutFailure>());
+      expect(
+        clock.elapsed,
+        const Duration(milliseconds: 100),
+        reason: 'no backoff wait is scheduled past the expired deadline',
+      );
+    });
+
     test('a cancelled hop is not dead-lettered', () async {
       final deadLetter = InMemoryReactionDeadLetter();
       final bus = ZfaReactionBus();

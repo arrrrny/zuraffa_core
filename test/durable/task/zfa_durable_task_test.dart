@@ -17,6 +17,81 @@ final class _Intent
   final String orderId;
 }
 
+/// A storage whose checkpoint write always throws, so the memo's allocation
+/// tail catches the failure and rethrows it to the caller.
+final class _SaveCheckpointThrowingStorage implements ZfaTaskStorage {
+  _SaveCheckpointThrowingStorage(this._inner);
+
+  final InMemoryTaskStorage _inner;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
+
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
+
+  @override
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) async => throw StateError('checkpoint write failed');
+
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
 void main() {
   group('ZfaTaskStorage conformance', () {
     test(
@@ -543,6 +618,34 @@ void main() {
         expect(checkpoints.map((cp) => cp.phaseIndex).toList(), <int>[-1, -2]);
       },
     );
+
+    test('a checkpoint allocation failure is rethrown to the caller', () async {
+      final inner = InMemoryTaskStorage();
+      await seedOwnedTask(inner, 'task');
+      final memo = ZfaMemo(
+        _SaveCheckpointThrowingStorage(inner),
+        ownerId: _owner,
+      );
+
+      await expectLater(
+        memo.getOrCompute<int>(
+          taskId: 'task',
+          taskName: 'thing',
+          taskVersion: 1,
+          memoKey: 'answer',
+          toWire: (v) => <String, Object?>{'v': v},
+          fromWire: (w) => w['v']! as int,
+          compute: () async => 42,
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'checkpoint write failed',
+          ),
+        ),
+      );
+    });
   });
 
   group('ZfaTaskRunner', () {

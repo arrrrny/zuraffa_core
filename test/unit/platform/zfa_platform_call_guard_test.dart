@@ -88,14 +88,20 @@ void main() {
     });
 
     test('bounds the call by the context deadline', () async {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 1));
       final context = ZfaContext.root(
-        clock: _clock,
-        deadline: _clock.now.add(const Duration(milliseconds: 20)),
+        clock: clock,
+        deadline: clock.now.add(const Duration(milliseconds: 20)),
       );
-      final result = await guard.run(
+      // The guard fires the deadline through the context clock (#664), so the
+      // virtual clock must be advanced for the pending call to complete;
+      // advancing it makes the bound deterministic without wall-clock waiting.
+      final pending = guard.run(
         () => Completer<int>().future,
         context: context,
       );
+      clock.advance(const Duration(milliseconds: 21));
+      final result = await pending;
       expect(result.errorOrNull, isA<TimeoutFailure>());
     });
 
@@ -221,6 +227,56 @@ void main() {
         expect(result.errorOrNull, isNull);
       },
     );
+
+    test(
+      'answers the abort failure when a synchronous throw cancels the context '
+      'first',
+      () async {
+        final context = ZfaContext.root();
+        final result = await guard.run<int>(() {
+          context.cancellation.cancel('cancelled inside invoke');
+          throw StateError('native teardown');
+        }, context: context);
+        expect(result.errorOrNull, isA<CancelledFailure>());
+        expect(
+          result.errorOrNull!.message,
+          contains('cancelled inside invoke'),
+        );
+      },
+    );
+
+    test('maps a throwing clock timer through the failure mapper', () async {
+      final clock = _ThrowingTimerClock(DateTime.utc(2026, 1, 1));
+      final context = ZfaContext.root(
+        clock: clock,
+        deadline: clock.now.add(const Duration(seconds: 1)),
+      );
+      final result = await guard.run<int>(
+        () => Completer<int>().future, // never completes
+        context: context,
+      );
+      expect(result.errorOrNull, isA<UnexpectedFailure>());
+      expect(result.errorOrNull!.code, zfaPlatformNativeErrorCode);
+    });
+
+    test(
+      'answers the abort failure when timer setup throws after cancelling the '
+      'context',
+      () async {
+        final clock = _ThrowingTimerClock(DateTime.utc(2026, 1, 1));
+        final context = ZfaContext.root(
+          clock: clock,
+          deadline: clock.now.add(const Duration(seconds: 1)),
+        );
+        clock.onCreateTimer = () =>
+            context.cancellation.cancel('timer setup aborted');
+        final result = await guard.run<int>(
+          () => Completer<int>().future, // never completes
+          context: context,
+        );
+        expect(result.errorOrNull, isA<CancelledFailure>());
+      },
+    );
   });
 }
 
@@ -239,4 +295,28 @@ final class _ThrowingClock implements ZfaClock {
   @override
   Timer createTimer(Duration by, void Function() callback) =>
       throw StateError('clock unavailable');
+}
+
+/// A clock whose deadline timer setup throws, so the guard's in-flight catch
+/// path is exercised.
+final class _ThrowingTimerClock implements ZfaClock {
+  _ThrowingTimerClock(this._now);
+
+  final DateTime _now;
+  void Function()? onCreateTimer;
+
+  @override
+  DateTime get now => _now;
+
+  @override
+  int get nowMillis => _now.millisecondsSinceEpoch;
+
+  @override
+  Future<void> sleep(Duration by) async {}
+
+  @override
+  Timer createTimer(Duration by, void Function() callback) {
+    onCreateTimer?.call();
+    throw StateError('timer setup failed');
+  }
 }
