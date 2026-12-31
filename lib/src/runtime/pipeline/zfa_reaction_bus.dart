@@ -1,17 +1,26 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:zuraffa_core/runtime.dart'
+    show
+        AppFailure,
+        CancelledFailure,
+        Err,
+        Ok,
+        PolicyDeniedFailure,
+        Result,
+        TelemetryInstrumentation,
+        TelemetryStatus,
+        ZfaContext,
+        ZfaContextAbortedException,
+        zfaContextSpanRecord;
+
 import '../lifecycle/zfa_drain.dart';
 import 'zfa_reaction_dead_letter.dart';
 
 import 'zfa_reaction.dart';
 import 'zfa_reaction_buffer.dart';
 import 'zfa_reaction_retry_policy.dart';
-import '../context/zfa_context.dart';
-import '../failure/app_failure.dart';
-import '../failure/result.dart';
-import '../service/telemetry_instrumentation.dart';
-import '../service/telemetry_record.dart';
 
 export 'zfa_reaction.dart';
 export 'zfa_reaction_retry_policy.dart';
@@ -129,6 +138,10 @@ class ZfaReactionBus {
   bool _draining = false;
   bool _closed = false;
   Completer<void>? _drainDone;
+
+  /// The in-flight `drainAndClose` future, so concurrent callers share one
+  /// drain instead of each owning a budget and a completer (#692).
+  Future<ZfaDrainOutcome>? _drainCloseFuture;
   final DoubleLinkedQueue<ZfaReactionBufferEntry> _buffer =
       DoubleLinkedQueue<ZfaReactionBufferEntry>();
 
@@ -178,7 +191,27 @@ class ZfaReactionBus {
   /// buffered are discarded (each caller completes with
   /// `reaction.bufferCleared`) and the bus answers [ZfaDrainOutcome.timedOut];
   /// a handler already executing is never torn down mid-hop.
-  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) async {
+  ///
+  /// Concurrent calls share one drain: the first call owns the drain future and
+  /// an overlapping call joins it instead of starting a second drain or
+  /// applying its own budget to a drain another caller owns
+  /// (zuraffa_core#692). The memo clears once the drain settles, so a later
+  /// call on the closed bus answers immediately rather than awaiting a
+  /// finished drain.
+  Future<ZfaDrainOutcome> drainAndClose(Duration timeout) {
+    final active = _drainCloseFuture;
+    if (active != null) return active;
+    final future = _drainAndClose(timeout);
+    _drainCloseFuture = future;
+    unawaited(
+      future.whenComplete(() {
+        if (identical(_drainCloseFuture, future)) _drainCloseFuture = null;
+      }),
+    );
+    return future;
+  }
+
+  Future<ZfaDrainOutcome> _drainAndClose(Duration timeout) async {
     _closed = true;
     _paused = false;
     if (_draining) {
@@ -262,6 +295,14 @@ class ZfaReactionBus {
       _inFlight.add(tracked);
       return running;
     }
+    // An already-aborted context must not be buffered: buffering it would hang
+    // its caller until a resume/clear that may never come (zuraffa_core#692).
+    final aborted = context.abortFailure;
+    if (aborted != null) {
+      return Future<Result<ZfaReactionRun, AppFailure>>.value(
+        Result<ZfaReactionRun, AppFailure>.err(aborted),
+      );
+    }
     final buffered = ZfaReactionBufferEntry(
       () => _runNow(
         intent,
@@ -280,6 +321,22 @@ class ZfaReactionBus {
       );
     }
     _buffer.add(buffered);
+    // Drop the entry if its context is cancelled while it waits in the buffer,
+    // so a cancelled run is not flushed on a later resume (zuraffa_core#692).
+    // The entry is removed from the buffer before it flushes, so an in-flight
+    // run is never discarded here; the detach keeps a completed run's listener
+    // from lingering on the context.
+    final detach = context.cancellation.addCancelListener(() {
+      if (_buffer.remove(buffered)) {
+        buffered.discard(
+          code: 'reaction.cancelled',
+          message: 'Buffered reaction discarded: its context was cancelled',
+        );
+      }
+    });
+    unawaited(
+      buffered.future.then((_) => detach(), onError: (Object _) => detach()),
+    );
     return buffered.future;
   }
 

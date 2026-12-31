@@ -33,7 +33,7 @@ final class ZfaStoreBatch {
         descriptor,
         descriptor.zfaPrincipalKeyOf(entity),
         entity,
-        _store._indexes.indexesFor<T>(descriptor),
+        () => _store._indexes.indexesFor<T>(descriptor),
       ),
     );
   }
@@ -65,7 +65,7 @@ final class ZfaStoreBatch {
         key,
         patch,
         next,
-        _store._indexes.indexesFor<T>(descriptor),
+        () => _store._indexes.indexesFor<T>(descriptor),
       ),
     );
     return next;
@@ -84,7 +84,7 @@ final class ZfaStoreBatch {
       _ZfaStoreOperation.delete(
         descriptor,
         key,
-        _store._indexes.indexesFor<T>(descriptor),
+        () => _store._indexes.indexesFor<T>(descriptor),
       ),
     );
     return true;
@@ -262,6 +262,9 @@ final class ZfaStoreBatch {
   /// write made after staging can have moved.
   ZfaStoreMutationEntry _apply(_ZfaStoreOperation operation) {
     final descriptor = operation.descriptor;
+    // Resolve the handles now, at commit time: staging may have captured them
+    // before an index rebuild (a descriptor hot-swap) replaced the bucket's.
+    final indexes = operation.indexesResolver();
     var entity = operation.entity;
     switch (operation.kind) {
       case ZfaStoreMutationKind.upsert:
@@ -269,21 +272,17 @@ final class ZfaStoreBatch {
           descriptor,
           operation.key,
           operation.entity!,
-          indexes: operation.indexes,
+          indexes: indexes,
         );
       case ZfaStoreMutationKind.patch:
         entity = _store._indexes.patchRaw(
           descriptor,
           operation.key,
           operation.patch!,
-          indexes: operation.indexes,
+          indexes: indexes,
         );
       case ZfaStoreMutationKind.delete:
-        _store._indexes.deleteRaw(
-          descriptor,
-          operation.key,
-          indexes: operation.indexes,
-        );
+        _store._indexes.deleteRaw(descriptor, operation.key, indexes: indexes);
     }
     return ZfaStoreMutationEntry(
       kind: operation.kind,
@@ -445,19 +444,19 @@ final class ZfaStoreBatch {
     ZfaStore store,
     void Function(ZfaStoreBatch batch) mutations,
   ) {
-    store._ensureOpen();
     final batch = ZfaStoreBatch._(store);
     try {
+      store._ensureOpen();
       mutations(batch);
+      return batch._committed ?? batch.commit();
     } on Object catch (error, stackTrace) {
       // A commit is final: once the callback committed, discarding is a no-op
       // and the writes it applied cannot be rolled back here.
       batch._discard();
       return Result<ZfaStoreMutation, AppFailure>.err(
-        AppFailure.from(error, stackTrace),
+        error is AppFailure ? error : AppFailure.from(error, stackTrace),
       );
     }
-    return batch._committed ?? batch.commit();
   }
 
   void _discard() => _settled = true;

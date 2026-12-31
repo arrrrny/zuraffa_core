@@ -442,6 +442,16 @@ void main() {
   });
 
   group('ZfaSyncWorker', () {
+    test('outbox exposes the exact outbox the worker was built with', () {
+      final outbox = newOutbox(RecordingOutboxStorage(InMemoryOutboxStorage()));
+      final worker = newWorker(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        remotePatches: () async => <String, ZorphyPatch<Doc>>{},
+      );
+      expect(worker.outbox, same(outbox));
+    });
+
     test('one tick drains an enqueued patch and the storage records the '
         'delivery lib\'s flush performed', () async {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
