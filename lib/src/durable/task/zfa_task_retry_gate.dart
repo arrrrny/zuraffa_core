@@ -162,8 +162,22 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
     required ZfaContext context,
   }) async {
     final nowMillis = context.clock.nowMillis;
+    // A lease this runner no longer holds is a fencing event, not a task
+    // failure (issue #691): retrying would re-lose the lease and compensating
+    // would roll back committed work a live owner is still driving, so
+    // neither happens — the record stays and the new owner resumes it from
+    // the last checkpoint.
+    if (failure.code == 'task_lease_superseded') {
+      return Result<O, AppFailure>.err(failure);
+    }
+    // A parked child suspends this task until the child's own retry is due.
+    // Only the failure this runtime produced for that park parks the task; an
+    // earlier parked child must not mask a later fatal or unrelated failure
+    // (issue #691).
     final parkedChildDueMillis = runtime.parkedChildDueMillis;
-    if (parkedChildDueMillis != null) {
+    if (parkedChildDueMillis != null &&
+        (identical(failure, runtime.parkedChildError) ||
+            (failure.isRetryable && failure.code == 'child_task_waiting'))) {
       final recorded = await storage.recordAttempt(
         taskId: task.taskId,
         ownerId: ownerId,

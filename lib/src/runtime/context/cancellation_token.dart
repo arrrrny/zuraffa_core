@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:meta/meta.dart';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../failure/app_failure.dart';
 
 /// A hierarchical, cooperative cancellation signal (ZFC-003).
 ///
