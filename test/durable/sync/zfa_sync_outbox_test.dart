@@ -451,31 +451,34 @@ void main() {
       );
     });
 
-    test('divergent MapPatchDelta map-wrapper form on a shared key conflicts',
-        () {
-      // 3.11.8's MapPatchDelta.toWire is the `{'ops': [...]}` wrapper; the
-      // resolver must read that spelling too, not only the bare step list.
-      final local = DeltaWirePatch(
-        paths: <String>{'/meta/k'},
-        wire: <String, Object?>{
-          'meta': MapPatchDelta<String, Object?>([
-            MapPatchOp<String, Object?>.put('k', 'L'),
-          ]).toWire(),
-        },
-      );
-      final remote = DeltaWirePatch(
-        paths: <String>{'/meta/k'},
-        wire: <String, Object?>{
-          'meta': MapPatchDelta<String, Object?>([
-            MapPatchOp<String, Object?>.put('k', 'R'),
-          ]).toWire(),
-        },
-      );
-      expect(
-        errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote)).message,
-        contains('/meta/k'),
-      );
-    });
+    test(
+      'divergent MapPatchDelta map-wrapper form on a shared key conflicts',
+      () {
+        // 3.11.8's MapPatchDelta.toWire is the `{'ops': [...]}` wrapper; the
+        // resolver must read that spelling too, not only the bare step list.
+        final local = DeltaWirePatch(
+          paths: <String>{'/meta/k'},
+          wire: <String, Object?>{
+            'meta': MapPatchDelta<String, Object?>([
+              MapPatchOp<String, Object?>.put('k', 'L'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/meta/k'},
+          wire: <String, Object?>{
+            'meta': MapPatchDelta<String, Object?>([
+              MapPatchOp<String, Object?>.put('k', 'R'),
+            ]).toWire(),
+          },
+        );
+        expect(
+          errFailure(zfaMergeThreeWay<Doc>(local: local, remote: remote))
+              .message,
+          contains('/meta/k'),
+        );
+      },
+    );
 
     test('convergent MapPatchDelta puts on a shared key stay convergent', () {
       final local = DeltaWirePatch(
@@ -500,8 +503,7 @@ void main() {
       );
     });
 
-    test('remove vs put on a shared key through a MapPatchDelta conflicts',
-        () {
+    test('remove vs put on a shared key through a MapPatchDelta conflicts', () {
       // A delete resolves to a sentinel, not a value: removing 'k' the other
       // side still set must diverge, not read as null == null.
       final local = DeltaWirePatch(
@@ -575,32 +577,33 @@ void main() {
       );
     });
 
-    test('convergent ListPatchDelta updateAt on a shared index stays convergent',
-        () {
-      final local = DeltaWirePatch(
-        paths: <String>{'/items/0'},
-        wire: <String, Object?>{
-          'items': ListPatchDelta<String>([
-            ListPatchOp<String>.updateAt(0, 'same'),
-          ]).toWire(),
-        },
-      );
-      final remote = DeltaWirePatch(
-        paths: <String>{'/items/0'},
-        wire: <String, Object?>{
-          'items': ListPatchDelta<String>([
-            ListPatchOp<String>.updateAt(0, 'same'),
-          ]).toWire(),
-        },
-      );
-      expect(
-        okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
-        isA<ZorphyPatch<Doc>>(),
-      );
-    });
+    test(
+      'convergent ListPatchDelta updateAt on a shared index stays convergent',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'same'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'same'),
+            ]).toWire(),
+          },
+        );
+        expect(
+          okPatch(zfaMergeThreeWay<Doc>(local: local, remote: remote)),
+          isA<ZorphyPatch<Doc>>(),
+        );
+      },
+    );
 
-    test('divergent keyed ListPatchDelta upsert on a shared key conflicts',
-        () {
+    test('divergent keyed ListPatchDelta upsert on a shared key conflicts', () {
       // A keyed upsert names its element by key (`/items/x`), surviving a
       // shift that a positional index would not; resolving it must see 'L'
       // against 'R'.
@@ -626,61 +629,65 @@ void main() {
       );
     });
 
-    test('divergent ListPatchDelta under localWins carries the local delta',
-        () {
-      final local = DeltaWirePatch(
-        paths: <String>{'/items/0'},
-        wire: <String, Object?>{
-          'items': ListPatchDelta<String>([
-            ListPatchOp<String>.updateAt(0, 'L'),
-          ]).toWire(),
-        },
-      );
-      final remote = DeltaWirePatch(
-        paths: <String>{'/items/0'},
-        wire: <String, Object?>{
-          'items': ListPatchDelta<String>([
-            ListPatchOp<String>.updateAt(0, 'R'),
-          ]).toWire(),
-        },
-      );
-      final merged = okPatch(
-        zfaMergeThreeWay<Doc>(
-          local: local,
-          remote: remote,
-          strategy: ZfaConflictStrategy.localWins,
-        ),
-      );
-      expect(merged.toWire()['items'], local.wire['items']);
-    });
+    test(
+      'divergent ListPatchDelta under localWins carries the local delta',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'L'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'R'),
+            ]).toWire(),
+          },
+        );
+        final merged = okPatch(
+          zfaMergeThreeWay<Doc>(
+            local: local,
+            remote: remote,
+            strategy: ZfaConflictStrategy.localWins,
+          ),
+        );
+        expect(merged.toWire()['items'], local.wire['items']);
+      },
+    );
 
-    test('divergent ListPatchDelta under remoteWins carries the remote delta',
-        () {
-      final local = DeltaWirePatch(
-        paths: <String>{'/items/0'},
-        wire: <String, Object?>{
-          'items': ListPatchDelta<String>([
-            ListPatchOp<String>.updateAt(0, 'L'),
-          ]).toWire(),
-        },
-      );
-      final remote = DeltaWirePatch(
-        paths: <String>{'/items/0'},
-        wire: <String, Object?>{
-          'items': ListPatchDelta<String>([
-            ListPatchOp<String>.updateAt(0, 'R'),
-          ]).toWire(),
-        },
-      );
-      final merged = okPatch(
-        zfaMergeThreeWay<Doc>(
-          local: local,
-          remote: remote,
-          strategy: ZfaConflictStrategy.remoteWins,
-        ),
-      );
-      expect(merged.toWire()['items'], remote.wire['items']);
-    });
+    test(
+      'divergent ListPatchDelta under remoteWins carries the remote delta',
+      () {
+        final local = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'L'),
+            ]).toWire(),
+          },
+        );
+        final remote = DeltaWirePatch(
+          paths: <String>{'/items/0'},
+          wire: <String, Object?>{
+            'items': ListPatchDelta<String>([
+              ListPatchOp<String>.updateAt(0, 'R'),
+            ]).toWire(),
+          },
+        );
+        final merged = okPatch(
+          zfaMergeThreeWay<Doc>(
+            local: local,
+            remote: remote,
+            strategy: ZfaConflictStrategy.remoteWins,
+          ),
+        );
+        expect(merged.toWire()['items'], remote.wire['items']);
+      },
+    );
 
     test('compares the resolved pointer, not the whole wire node', () {
       // Both patches name `/items/0` and set it to the same element; the wires
