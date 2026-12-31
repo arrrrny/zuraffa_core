@@ -658,4 +658,159 @@ void main() {
       );
     });
   });
+
+  group('ZfaFlightRecorder stable failure name (#651)', () {
+    test('zfaStableFailureName keys on the stable archetype name, not runtimeType',
+        () {
+      // Negative control: the key is the archetype's stable name, the value the
+      // redaction policy is keyed by — never `runtimeType.toString()`, which
+      // `--obfuscate` renames in a release build.
+      expect(zfaStableFailureName(AppFailure.network(message: 'm', traceId: 't')),
+          'NetworkFailure');
+      expect(
+        zfaStableFailureName(
+            AppFailure.rateLimit(message: 'm', traceId: 't')),
+        'RateLimitFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.timeout(message: 'm', traceId: 't')),
+        'TimeoutFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.boundaryViolation(
+          message: 'm',
+          violations: const <FieldViolation>[
+            FieldViolation(path: '/x', expected: 'string', actual: 'int'),
+          ],
+          traceId: 't',
+        )),
+        'BoundaryViolationFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.cancelled(message: 'm', traceId: 't')),
+        'CancelledFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.interrupted(message: 'm', traceId: 't')),
+        'InterruptedFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.compositeAbort(
+          message: 'm',
+          failures: <AppFailure>[AppFailure.timeout(message: 'c')],
+          attemptedCompensations: 1,
+          traceId: 't',
+        )),
+        'CompositeAbortFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.conflict(message: 'm', traceId: 't')),
+        'ConflictFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.notFound(message: 'm', traceId: 't')),
+        'NotFoundFailure',
+      );
+      expect(
+        zfaStableFailureName(
+            AppFailure.policyDenied(message: 'm', traceId: 't')),
+        'PolicyDeniedFailure',
+      );
+      expect(
+        zfaStableFailureName(
+            AppFailure.unauthenticated(message: 'm', traceId: 't')),
+        'UnauthenticatedFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.storage(message: 'm', traceId: 't')),
+        'StorageFailure',
+      );
+      expect(
+        zfaStableFailureName(AppFailure.unexpected(message: 'm', traceId: 't')),
+        'UnexpectedFailure',
+      );
+      expect(
+        zfaStableFailureName(
+            AppFailure.syncCursorRejected(message: 'm', traceId: 't')),
+        'SyncCursorRejectedFailure',
+      );
+    });
+
+    test('redacts a declared field under the stable archetype name when name is '
+        'omitted', () {
+      // The policy is keyed by the archetype typeName ('NetworkFailure'), not
+      // by anything `runtimeType.toString()` would need to be tricked into.
+      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+        'NetworkFailure',
+        <String>{'vendorCode'},
+      );
+      final recorder = _recorder(
+        clock: ZfaVirtualClock(0),
+        redaction: redaction,
+      );
+      final failure = AppFailure.network(
+        message: 'boom',
+        traceId: 'trace-1',
+        vendorCode: 'vendor_secret_123',
+      );
+
+      recorder.recordFailure(failure, traceId: 'trace-1'); // name omitted
+
+      // The recorded failure's wire is redacted under the stable archetype key.
+      expect(recorder.records.last.data['vendorCode'], zfaRedactedMarker);
+      expect(recorder.records.last.data.values, isNot(contains('vendor_secret_123')));
+      expect(() => redaction.assertRedacted(recorder.records.last.data), returnsNormally);
+
+      // The export path (_redactedFailure) redacts the same way.
+      final bundle = recorder.export(appVersion: '1.0.0', failure: failure);
+      expect(bundle.failure, isA<NetworkFailure>());
+      expect((bundle.failure! as NetworkFailure).vendorCode, zfaRedactedMarker);
+      expect(bundle.toWire(), isNot(contains('vendor_secret_123')));
+
+      // Isolation: a default policy (no stable-key entry) does not redact
+      // 'vendorCode', so the redaction above is the stable-key policy, not a
+      // default sensitive-key fragment.
+      final plain = _recorder(clock: ZfaVirtualClock(0));
+      plain.recordFailure(failure, traceId: 'trace-1');
+      expect(plain.records.last.data['vendorCode'], 'vendor_secret_123');
+    });
+
+    test('an explicit name still wins for the policy lookup', () {
+      final redaction = const ZfaPiiRedactionPolicy().withRedactedFields(
+        'custom-name',
+        <String>{'vendorCode'},
+      );
+      final recorder = _recorder(
+        clock: ZfaVirtualClock(0),
+        redaction: redaction,
+      );
+      final failure = AppFailure.network(
+        message: 'boom',
+        traceId: 'trace-1',
+        vendorCode: 'vendor_secret_123',
+      );
+
+      // Explicit `name` drives the lookup, not the stable archetype name.
+      recorder.recordFailure(failure, traceId: 'trace-1', name: 'custom-name');
+      expect(recorder.records.last.data['vendorCode'], zfaRedactedMarker);
+      final withOverride =
+          recorder.export(appVersion: '1.0.0', failure: failure);
+      expect((withOverride.failure! as NetworkFailure).vendorCode,
+          zfaRedactedMarker);
+
+      // Without the override the same policy (keyed 'custom-name') must not
+      // match the stable 'NetworkFailure' key, so the field survives — proving
+      // the explicit name, not a default, did the redaction.
+      final recorder2 = _recorder(
+        clock: ZfaVirtualClock(0),
+        redaction: redaction,
+      );
+      recorder2.recordFailure(failure, traceId: 'trace-1'); // no name
+      expect(recorder2.records.last.data['vendorCode'], 'vendor_secret_123');
+      final withoutOverride =
+          recorder2.export(appVersion: '1.0.0', failure: failure);
+      expect((withoutOverride.failure! as NetworkFailure).vendorCode,
+          'vendor_secret_123');
+    });
+  });
 }
