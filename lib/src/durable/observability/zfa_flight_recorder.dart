@@ -56,7 +56,7 @@ final class InMemoryFlightRecorderArchive implements ZfaFlightRecorderArchive {
 
 /// The stable identity of [failure] for redaction-policy lookups.
 ///
-/// `runtimeType.toString()` is renamed by `--obfuscate`, so a policy keyed by
+/// The runtime type name is renamed by `--obfuscate`, so a policy keyed by
 /// the archetype name would match nothing in a release build and export every
 /// declared field raw. The sealed union's variants map to their stable
 /// archetype names here; the exhaustive switch fails to compile if a variant
@@ -202,7 +202,7 @@ final class ZfaFlightRecorder {
   /// archetype's `@ZorphyRedacted()` set. The record name is [name] when
   /// given, else the runtime type.
   ///
-  /// `runtimeType.toString()` is not a stable identity: obfuscation renames
+  /// The runtime type name is not a stable identity: obfuscation renames
   /// types and a generic intent embeds its type arguments, so a bundle
   /// exported from a release build may register no decoder when it is
   /// replayed later. A production caller passes [name] from the archetype's
