@@ -172,7 +172,11 @@ void main() {
         rewind.errorOrNull,
         isA<PolicyDeniedFailure>()
             .having((f) => f.isRetryable, 'isRetryable', isFalse)
-            .having((f) => f.message, 'message', contains('negative spend'))
+            .having(
+              (f) => f.message,
+              'message',
+              contains('negative or non-finite spend'),
+            )
             .having((f) => f.message, 'message', contains('tokens=-10')),
       );
       expect(ledger.costSnapshot.spentTokens, 10);
@@ -233,6 +237,7 @@ void main() {
       );
 
       expect(result.isOk, isTrue);
+      expect(result.valueOrNull, isNotNull);
       expect(ledger.costSnapshot.isExhausted, isFalse);
     });
 
@@ -247,6 +252,94 @@ void main() {
       expect(held.isExhausted, isFalse);
       expect(ledger.costSnapshot.spentTokens, 100);
       expect(ledger.costSnapshot.isExhausted, isTrue);
+    });
+
+    test(
+      'a non-finite usd is rejected and leaves every accumulator untouched',
+      () {
+        final ledger = ZfaCostLedger(
+          limits: const CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 5),
+        );
+
+        final nan = ledger.recordCost(usd: double.nan);
+        final infinity = ledger.recordCost(usd: double.infinity);
+        final negativeInfinity = ledger.recordCost(
+          usd: double.negativeInfinity,
+        );
+
+        for (final result in [nan, infinity, negativeInfinity]) {
+          expect(result.isErr, isTrue);
+          expect(result.valueOrNull, isNull);
+          expect(
+            result.errorOrNull,
+            isA<PolicyDeniedFailure>()
+                .having((f) => f.isRetryable, 'isRetryable', isFalse)
+                .having((f) => f.message, 'message', contains('non-finite')),
+          );
+        }
+
+        // The rejection must not write the non-finite value into the meter:
+        // a recorded NaN would poison spentUsd and disable budget exhaustion
+        // forever, so the snapshot must still read 0.0 and not be exhausted.
+        expect(ledger.costSnapshot.spentUsd, 0.0);
+        expect(ledger.costSnapshot.spentTokens, 0);
+        expect(ledger.costSnapshot.spentRequests, 0);
+        expect(ledger.isExhausted, isFalse);
+      },
+    );
+
+    test('after a rejected non-finite usd a valid spend still exhausts', () {
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 5),
+      );
+
+      final rejected = ledger.recordCost(usd: double.nan);
+      expect(rejected.isErr, isTrue);
+      expect(ledger.costSnapshot.spentUsd, 0.0);
+
+      final valid = ledger.recordCost(usd: 1.0);
+
+      expect(valid.isErr, isTrue);
+      expect(valid.errorOrNull, isA<PolicyDeniedFailure>());
+      expect(ledger.isExhausted, isTrue);
+      expect(ledger.costSnapshot.spentUsd, 1.0);
+    });
+
+    test('a valid positive usd and zero still record', () {
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 5),
+      );
+
+      final zero = ledger.recordCost(usd: 0.0);
+      expect(zero.isOk, isTrue);
+      expect(zero.valueOrNull, isNotNull);
+      expect(ledger.costSnapshot.spentUsd, 0.0);
+
+      final valid = ledger.recordCost(usd: 0.25, tokens: 2, requests: 1);
+      expect(valid.isOk, isTrue);
+      expect(valid.valueOrNull, isNotNull);
+      expect(ledger.costSnapshot.spentUsd, 0.25);
+      expect(ledger.costSnapshot.spentTokens, 2);
+      expect(ledger.costSnapshot.spentRequests, 1);
+      expect(ledger.isExhausted, isFalse);
+    });
+
+    test('negative tokens, usd and requests remain rejected after the guard widens', () {
+      final ledger = ZfaCostLedger(
+        limits: const CostBudget(maxTokens: 100, maxUsd: 1.0, maxRequests: 5),
+      );
+
+      final negativeTokens = ledger.recordCost(tokens: -1);
+      final negativeUsd = ledger.recordCost(usd: -0.5);
+      final negativeRequests = ledger.recordCost(requests: -1);
+
+      for (final result in [negativeTokens, negativeUsd, negativeRequests]) {
+        expect(result.isErr, isTrue);
+        expect(result.errorOrNull, isA<PolicyDeniedFailure>());
+      }
+      expect(ledger.costSnapshot.spentTokens, 0);
+      expect(ledger.costSnapshot.spentUsd, 0.0);
+      expect(ledger.costSnapshot.spentRequests, 0);
     });
   });
 }

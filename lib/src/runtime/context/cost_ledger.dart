@@ -1,4 +1,6 @@
-import 'package:zuraffa_core/runtime.dart';
+import 'cost_budget.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
 
 /// The meter that spends a [CostBudget] (ZFC-003, issue #109).
 ///
@@ -68,21 +70,21 @@ final class ZfaCostLedger {
   /// the typed failure instead of catching (AGENTS.md rule 4); the totals
   /// travel on [costSnapshot] either way.
   ///
-  /// Spend is never negative: a negative argument is rejected before anything
-  /// is recorded, so a caller's sign error — or a "refund the failed call"
-  /// path — cannot rewind the meter and un-exhaust a budget the kernel already
-  /// aborted. [CostBudget] states consumption as monotonic, and this is where
-  /// that is enforced.
+  /// Spend is never negative or non-finite: a negative or non-finite
+  /// argument is rejected before anything is recorded, so a caller's sign
+  /// error — or a "refund the failed call" path — cannot rewind the meter
+  /// and un-exhaust a budget the kernel already aborted. [CostBudget] states
+  /// consumption as monotonic, and this is where that is enforced.
   Result<CostBudget, AppFailure> recordCost({
     int tokens = 0,
     double usd = 0.0,
     int requests = 0,
   }) {
-    if (tokens < 0 || usd < 0 || requests < 0) {
+    if (tokens < 0 || !usd.isFinite || usd < 0 || requests < 0) {
       return Result.err(
         AppFailure.policyDenied(
           message:
-              'CostBudget rejects negative spend: '
+              'CostBudget rejects negative or non-finite spend: '
               'tokens=$tokens, usd=$usd, requests=$requests',
         ),
       );

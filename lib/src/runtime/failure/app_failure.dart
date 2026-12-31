@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:logging/logging.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-import 'failure_classifier.dart';
 import 'json_safety.dart';
 import 'network_failure_reason.dart';
 
@@ -12,6 +11,30 @@ export 'package:zorphy_annotation/zorphy_annotation.dart' show FieldViolation;
 part 'app_failure.zorphy.dart';
 part 'app_failure/state.dart';
 part 'app_failure/transport.dart';
+
+/// Composable, typed classification of raw errors into the failure vocabulary.
+///
+/// Declared here — beside the failure vocabulary it classifies into — so
+/// `app_failure.dart` does not import `failure_classifier.dart` and the two no
+/// longer import each other (issue #708). The concrete classifiers in
+/// `failure_classifier.dart` implement this interface and re-export it, so
+/// existing importers keep resolving it from there.
+abstract interface class ZfaFailureClassifier<F extends Object> {
+  /// The failure [error] maps to, or `null` when this classifier does not
+  /// recognize it.
+  F? classify(Object error, StackTrace? stackTrace);
+}
+
+/// The exact runtime type names the kernel recognizes as transport errors.
+///
+/// `SocketException` lives in `dart:io` (allowed only in the link tier) and
+/// `package:http`'s `ClientException` is not a kernel dependency, so neither
+/// can be named with an `is` check. The runtime type name is the one identity
+/// both expose without an import, and this set is its single definition.
+const Set<String> zfaTransportErrorTypeNames = <String>{
+  'SocketException',
+  'ClientException',
+};
 
 /// Structured log for failure normalization at wire boundaries.
 ///
