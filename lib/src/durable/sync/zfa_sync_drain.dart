@@ -88,7 +88,7 @@ List<String> _divergentPaths<T>(ZorphyPatch<T> local, ZorphyPatch<T> remote) {
   final remoteWire = remote.toWire();
   return <String>{
     for (final pointer in local.conflictingPaths(remote))
-      if (!_deepEquals(
+      if (!zfaDeepEquals(
         _resolvePointer(localWire, pointer),
         _resolvePointer(remoteWire, pointer),
       ))
@@ -117,27 +117,6 @@ Object? _resolvePointer(Object? node, String pointer) {
     }
   }
   return current;
-}
-
-/// Structural equality for wire values: a `List`/`Map` compares by content,
-/// never by identity, so two separately built equal collections are equal.
-bool _deepEquals(Object? a, Object? b) {
-  if (identical(a, b)) return true;
-  if (a is Map && b is Map) {
-    if (a.length != b.length) return false;
-    for (final key in a.keys) {
-      if (!b.containsKey(key) || !_deepEquals(a[key], b[key])) return false;
-    }
-    return true;
-  }
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var index = 0; index < a.length; index++) {
-      if (!_deepEquals(a[index], b[index])) return false;
-    }
-    return true;
-  }
-  return a == b;
 }
 
 /// Three-way merge of two patches that diverged from a common base (ZFC-013).

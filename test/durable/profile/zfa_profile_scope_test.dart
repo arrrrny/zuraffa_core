@@ -236,6 +236,88 @@ void main() {
         throwsStateError,
       );
     });
+
+    test('disposing a profile directly drops it so the next forProfile mints fresh', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+      );
+      final work = store.forProfile(_work());
+      work.dispose();
+      final fresh = store.forProfile(_work());
+      expect(
+        fresh,
+        isNot(same(work)),
+        reason:
+            'a disposed profile must not be cached, or the next handle is dead',
+      );
+      fresh.upsert(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'n', price: 1),
+      );
+      expect(
+        store.forProfile(_work()).read(ProductDescriptor.instance, 'p1'),
+        isNotNull,
+        reason:
+            'the fresh handle is writable and isolated from the disposed one',
+      );
+    });
+
+    test('closeProfile on a disposed root throws StateError', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+      );
+      store.dispose();
+      expect(
+        () => store.closeProfile(_work()),
+        throwsStateError,
+        reason: 'a disposed root refuses every close instead of silently no-op',
+      );
+    });
+
+    test('closeProfile refuses the root scope', () {
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+      );
+      expect(
+        () => store.closeProfile(ZfaProfileScope.root),
+        throwsArgumentError,
+        reason: 'the root is released by dispose(), never by closeProfile',
+      );
+      // The refused call must not have torn the root down.
+      expect(
+        () => store.upsert(
+          ProductDescriptor.instance,
+          const Product(id: 'p1', name: 'n', price: 1),
+        ),
+        returnsNormally,
+      );
+    });
+
+    test(
+      'disposing an already-closed profile handle does not evict the fresh one',
+      () {
+        final store = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            ProductDescriptor.instance,
+          ]),
+        );
+        final work = store.forProfile(_work());
+        store.closeProfile(_work());
+        final fresh = store.forProfile(_work());
+        work.dispose();
+        expect(
+          store.forProfile(_work()),
+          same(fresh),
+          reason: 'a stale handle dispose must not evict the live cache entry',
+        );
+      },
+    );
   });
 
   group('storage profile namespaces', () {
