@@ -459,4 +459,60 @@ void main() {
       );
     });
   });
+
+  group('principal-key immutability on patch', () {
+    test('a patch that moves the principal key is rejected with '
+        'store.patch.key and leaves the store untouched', () {
+      final store = newStore();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      expect(
+        () => store.patch<Product>(
+          ProductDescriptor.instance,
+          'p1',
+          const ProductPatch(<String, Object?>{'id': 'p2'}),
+        ),
+        throwsA(
+          isA<BoundaryViolationFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'store.patch.key',
+          ),
+        ),
+      );
+
+      // Atomic: the original row is unchanged and no duplicate exists under
+      // the new key — a silent patch would leave the p1 row holding an entity
+      // keyed p2 while a p2 row appeared on the next upsert.
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+      expect(store.read<Product>(ProductDescriptor.instance, 'p2'), isNull);
+    });
+
+    test('a patch that keeps the principal key still applies (negative '
+        'control)', () {
+      final store = newStore();
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        const Product(id: 'p1', name: 'A', price: 1),
+      );
+
+      final next = store.patch<Product>(
+        ProductDescriptor.instance,
+        'p1',
+        const ProductPatch(<String, Object?>{'name': 'B'}),
+      );
+
+      expect(next, const Product(id: 'p1', name: 'B', price: 1));
+      expect(
+        store.read<Product>(ProductDescriptor.instance, 'p1'),
+        const Product(id: 'p1', name: 'B', price: 1),
+      );
+    });
+  });
 }

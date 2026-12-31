@@ -16,7 +16,11 @@ library;
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:zuraffa_core/runtime.dart';
+import '../context/zfa_clock.dart';
+import '../context/zfa_context.dart';
+import '../failure/app_failure.dart';
+import '../failure/result.dart';
+import 'zfa_middleware.dart';
 
 /// The three states of a [CircuitBreakerMiddleware] (zuraffa_core#348).
 enum ZfaCircuitState {
@@ -59,7 +63,9 @@ final class _Breaker {
 ///    the reset instant.
 ///  * **half-open** - the first call at or after the reset instant is the one
 ///    probe; concurrent calls still fail fast. An [Ok] closes the breaker, an
-///    [Err] re-opens it with a fresh reset instant.
+///    [Err] re-opens it with a fresh reset instant — except a cancelled probe
+///    ([CancelledFailure]), the caller's verdict rather than the endpoint's:
+///    it rolls the probe back to open so the next call retries it.
 ///
 /// The type is `AppFailure.network` (retryable, with `retryAfter`) rather than
 /// a new union variant: the failure vocabulary is generated from the Zorphy
@@ -128,10 +134,23 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
     if (probe == null) return Err<O, AppFailure>(_openFailure());
     try {
       final result = await next(input, context);
+      if (probe &&
+          result is Err<O, AppFailure> &&
+          result.errorOrNull is CancelledFailure) {
+        // A cancelled probe is the caller's verdict, not the endpoint's: it
+        // proves nothing about health, so roll it back to open instead of
+        // letting it close the breaker.
+        _rollbackProbe(priorFailures);
+        return result;
+      }
       _record(result);
       return result;
     } on AppFailure catch (failure) {
-      _recordFailure(failure);
+      if (probe && failure is CancelledFailure) {
+        _rollbackProbe(priorFailures);
+      } else {
+        _recordFailure(failure);
+      }
       rethrow;
     } on ZfaContextAbortedException {
       // A done context is the caller's verdict, never the endpoint's: it does
@@ -213,6 +232,14 @@ final class CircuitBreakerMiddleware<I, O> implements ZfaMiddleware<I, O> {
       _breaker.state = ZfaCircuitState.open;
       _breaker.openedAt = clock.now;
     }
+  }
+
+  /// Rolls a cancelled probe back to the state admission found, so the next
+  /// call retries it: a cancellation proves nothing about endpoint health and
+  /// must not close the breaker.
+  void _rollbackProbe(int priorFailures) {
+    _breaker.failures = priorFailures;
+    _breaker.state = ZfaCircuitState.open;
   }
 
   /// The typed fast-fail: a retryable transport failure carrying the wait.
@@ -469,6 +496,11 @@ final class RateLimitMiddleware<I, O> implements ZfaMiddleware<I, O> {
     ZfaContext context,
     ZfaNext<I, O> next,
   ) async {
+    // A done context (cancelled, past deadline, out of budget) is the
+    // caller's verdict, never the endpoint's: answer it without touching the
+    // bucket, so a rejected request cannot spend a rate-limit token.
+    final abort = context.abortFailure;
+    if (abort != null) return Err<O, AppFailure>(abort);
     final nowMicros = _refill();
     if (_bucket.tokens == 0) {
       return Err<O, AppFailure>(

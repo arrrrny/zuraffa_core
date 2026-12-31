@@ -98,6 +98,14 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
   int? get parkedChildDueMillis => _parkedChildDueMillis;
   int? _parkedChildDueMillis;
 
+  /// The exact failure [childTask] produced for the current park, or `null`.
+  ///
+  /// The phase loop parks only when the failure it settles is this error, so a
+  /// failure raised after an earlier parked child does not inherit the park
+  /// (issue #691).
+  Object? get parkedChildError => _parkedChildError;
+  Object? _parkedChildError;
+
   _BoundPhaseRuntime({
     required this.context,
     required this.taskId,
@@ -119,6 +127,11 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     required String childKey,
     required ZfaTask<I, O> Function(String parentId, String childKey) build,
   }) async {
+    // Every child call starts with no park provenance: only THIS call parks
+    // if it parks, so a later failure cannot inherit an earlier park
+    // (issue #691).
+    _parkedChildError = null;
+    _parkedChildDueMillis = null;
     // Renewed before the child runs: a fan-out of N children outlives one
     // lease, and a lapsed lease would let another owner take the parent
     // between two children.
@@ -177,13 +190,18 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
       );
     }
     if (childResult.isErr) {
-      // The child answered a retryable failure and parked itself: remember
-      // the wait so the loop suspends this task instead of failing it.
       final settledChild = await runner.storage.loadTask(expectedId);
+      final childFailure = childResult.errorOrNull;
+      // Park only when the child is still waiting AND its error is the
+      // retryable one that put it there: a fatal or unrelated child failure
+      // must not inherit a park (issue #691).
       if (settledChild != null &&
-          settledChild.status == ZfaTaskStatus.waiting) {
+          settledChild.status == ZfaTaskStatus.waiting &&
+          childFailure != null &&
+          childFailure.isRetryable) {
         _parkedChildDueMillis =
             settledChild.nextAttemptAtMillis ?? context.clock.nowMillis;
+        _parkedChildError = childFailure;
       }
     }
     return childResult;
@@ -221,20 +239,20 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
   }
 
   /// The report of a child parked until [dueMillis], with the wait recorded
-  /// for the phase loop.
+  /// for the phase loop and the exact failure the loop must park on.
   Result<O, AppFailure> _parkedChildFailure<O>(String childId, int dueMillis) {
     _parkedChildDueMillis = dueMillis;
-    return Result<O, AppFailure>.err(
-      ConflictFailure.fromTrusted(
-        code: 'child_task_waiting',
-        isRetryable: true,
-        traceId: context.traceId,
-        message:
-            'Child task "$childId" is parked until $dueMillis millis '
-            '--> fix: let its retry run at that instant; the parent resumes '
-            'then instead of compensating a child that is still scheduled.',
-      ),
+    final failure = ConflictFailure.fromTrusted(
+      code: 'child_task_waiting',
+      isRetryable: true,
+      traceId: context.traceId,
+      message:
+          'Child task "$childId" is parked until $dueMillis millis '
+          '--> fix: let its retry run at that instant; the parent resumes '
+          'then instead of compensating a child that is still scheduled.',
     );
+    _parkedChildError = failure;
+    return Result<O, AppFailure>.err(failure);
   }
 
   @override

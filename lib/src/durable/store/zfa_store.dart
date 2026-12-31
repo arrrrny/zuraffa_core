@@ -12,7 +12,10 @@ import 'zfa_document.dart';
 import 'zfa_index.dart';
 import 'zfa_principal_key.dart';
 import 'zfa_query.dart';
+import 'zfa_store_access.dart';
 import 'zfa_type_registry.dart';
+import 'zfa_watch.dart';
+export 'zfa_watch.dart';
 
 part 'zfa_store_revisions.dart';
 part 'zfa_store_indexes.dart';
@@ -56,7 +59,7 @@ part 'zfa_store_mutation.dart';
 ///
 /// The implementation is spread across parts of this library (revisions,
 /// indexes, watches, lifecycle and the staged batch); this file is the facade.
-final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
+final class ZfaStore implements ZfaProfileScoped<ZfaStore>, ZfaStoreAccess {
   /// Creates a store over [registry], scoping its reactive island to [owner]
   /// (a private owner is minted when none is given).
   ZfaStore({
@@ -152,7 +155,30 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Reactive nodes subscribe to this counter via [read] / [readAll]; it is
   /// exposed so a host can key derived caches off it or assert a mutation
   /// happened without diffing the whole store.
+
+  @override
   int get revision => _revisions.revision;
+
+  /// Number of live per-key revision signals (zuraffa_core#636 test seam).
+  ///
+  /// A deleted idle key must drop this to zero; a key with a live watcher must
+  /// not. The pruning logic itself lives in `_StoreRevisions`.
+  @visibleForTesting
+  int get keyRevisionCount => _revisions.keyRevisionCount;
+
+  /// Number of live per-index revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get indexRevisionCount => _revisions.indexRevisionCount;
+
+  /// Number of live per-tuple revision signals (zuraffa_core#636 test seam).
+  @visibleForTesting
+  int get tupleRevisionCount => _revisions.tupleRevisionCount;
+
+  /// Prunes every idle revision signal across all scopes and returns how many
+  /// were released (zuraffa_core#636 test seam). A live watcher is never
+  /// pruned; the delete path prunes the deleted key on its own.
+  @visibleForTesting
+  int pruneIdleScopes() => _revisions.pruneIdleScopes();
 
   /// Registers [listener] to run after every mutation that bumps [revision],
   /// returning a function that removes it again.
@@ -184,6 +210,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
 
   /// Inserts or replaces [entity], keyed by its principal key, and notifies
   /// subscribers.
+
+  @override
   void upsert<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     T entity,
@@ -244,6 +272,10 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// Inside a [ZfaComputed] / [ZfaEffect] the read subscribes the node to the
   /// store-wide revision, so the node recomputes on the next mutation — of any
   /// type. Use [readScoped] to subscribe to this key alone.
+  ///
+  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
+  /// cannot address; use [readResult] to receive that failure as an `Err`
+  /// instead.
   T? read<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
@@ -252,15 +284,49 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
     return _indexes.rawRead<T>(descriptor, key);
   }
 
+  /// Reads the entity stored under [key] for [descriptor]'s type as a
+  /// [Result], without throwing.
+  ///
+  /// The non-throwing twin of [read]: it takes the same store-wide revision
+  /// subscription, and an unaddressable key — one the descriptor cannot encode
+  /// to a principal key, such as a non-finite double or, on a composite
+  /// descriptor, a non-map — answers `Err(AppFailure(code:
+  /// 'key.unsupported'))` instead of throwing. A missing row answers
+  /// `Ok(null)`, exactly as [read] answers `null`.
+  Result<T?, AppFailure> readResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) {
+    _revisions.revision;
+    return _indexes.rawReadResult<T>(descriptor, key);
+  }
+
   /// Reads the entity stored under [key], subscribing the reading node to that
   /// key's revision only.
   ///
   /// This is the opt-in narrow read: a node that reads through it recomputes
   /// when *this* key changes and never for a sibling key or another type.
+  ///
+  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
+  /// cannot address; use [readScopedResult] to receive that failure as an
+  /// `Err` instead.
+  @override
   T? readScoped<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) => _watches.readScoped<T>(descriptor, key);
+
+  /// Reads the entity stored under [key], subscribing the reading node to that
+  /// key's revision only, as a [Result].
+  ///
+  /// The non-throwing twin of [readScoped]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` before subscribing anything,
+  /// so the reading node is never left half-subscribed. A good key behaves
+  /// exactly as [readScoped].
+  Result<T?, AppFailure> readScopedResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) => _watches.readScopedResult<T>(descriptor, key);
 
   /// Reads every entity of [descriptor]'s type as a growable list.
   ///
@@ -291,10 +357,28 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// releases the effect behind it, so a screen that mints one watch per row can
   /// let each go when its row does instead of accumulating one live subscription
   /// per row for the owner's lifetime.
+  ///
+  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor
+  /// cannot address; use [watchDocumentResult] to receive that failure as an
+  /// `Err` instead.
+  @override
   ZfaWatch<T?> watchDocument<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
   ) => _watches.watchDocument<T>(descriptor, key);
+
+  /// A cancellable watch over the single entity stored under [key], answered as
+  /// a [Result] before any subscription is made.
+  ///
+  /// The non-throwing twin of [watchDocument]: an unaddressable key answers
+  /// `Err(AppFailure(code: 'key.unsupported'))` and mints no watch and no
+  /// effect, so nothing can emit from a refused scope. A good key behaves
+  /// exactly as [watchDocument].
+  Result<ZfaWatch<T?>, AppFailure>
+  watchDocumentResult<T extends ZorphyEntityBase<Object?>>(
+    ZorphyEntityDescriptor<T> descriptor,
+    Object key,
+  ) => _watches.watchDocumentResult<T>(descriptor, key);
 
   /// A cancellable watch over every entity of [descriptor]'s type, recomputed
   /// only when that type changes.
@@ -322,10 +406,14 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// [revision] unless a store-wide subscription is what it wants. The
   /// aggregate watches of a [ZfaQuery] ([ZfaQuery.watchFirst],
   /// [ZfaQuery.watchCount], [ZfaQuery.watchExists]) are built on it.
+
+  @override
   ZfaWatch<R> watchValue<R>(R Function() read, R Function() tracked) =>
       _watches.watchValue<R>(read, tracked);
 
   /// Subscribes the current reactive node to [descriptor]'s type revision.
+
+  @override
   void subscribeType<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
   ) => _watches.subscribeType<T>(descriptor);
@@ -336,6 +424,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// the plan's `typeName`, an index plan walks that index's candidate keys.
   /// [readCandidates] materializes it; a query's aggregates consume it
   /// without materializing a result list.
+
+  @override
   Iterable<T> candidatesOf<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) => _watches.candidatesOf<T>(plan);
@@ -348,17 +438,23 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   /// The entities [plan] selects, subscribing the current reactive node to the
   /// scopes a mutation of which can change that set: the plan's index scope and
   /// every candidate key.
+
+  @override
   Iterable<T> watchCandidates<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) => _watches.watchCandidates<T>(plan);
 
   /// The entities [plan] selects, subscribing as [watchCandidates] does.
+
+  @override
   List<T> watchPlan<T extends ZorphyEntityBase<Object?>>(
     ZfaQueryPlan<T> plan,
   ) => _watches.watchPlan<T>(plan);
 
   /// Applies [patch] to the entity stored under [key] and returns the result,
   /// or `null` when the type bucket or key is absent.
+
+  @override
   T? patch<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
@@ -376,6 +472,8 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
 
   /// Removes the entity stored under [key] and reports whether one was
   /// removed.
+
+  @override
   bool delete<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
     Object key,
@@ -453,9 +551,27 @@ final class ZfaStore implements ZfaProfileScoped<ZfaStore> {
   }) {
     final current = descriptor.schemaVersion;
     final rawVersion = raw['schemaVersion'];
-    // A non-int `schemaVersion` is treated as v1 here; the generated fromWire
-    // still raises a field violation for it, so decode surfaces a typed
-    // AppFailure rather than passing garbage silently.
+    // A non-int non-null `schemaVersion` is corrupt, not an older version:
+    // fail closed here instead of coercing it to v1 and letting `migrateWire`
+    // rewrite the record with `current` (issue #703).
+    if (rawVersion != null && rawVersion is! int) {
+      return Result<T, AppFailure>.err(
+        AppFailure.boundaryViolation(
+          message:
+              'decode failed for ${descriptor.typeName}: /schemaVersion must '
+              'be an int, got ${rawVersion.runtimeType}',
+          violations: <FieldViolation>[
+            FieldViolation(
+              path: '/schemaVersion',
+              expected: 'an int',
+              actual: '${rawVersion.runtimeType}',
+              code: 'invalid_schema_version',
+            ),
+          ],
+        ),
+      );
+    }
+    // `rawVersion` is null (omitted, means v1) or an int here.
     final fromVersion = rawVersion is int ? rawVersion : 1;
     final migrate = descriptor.migrateWire;
     var effective = raw;

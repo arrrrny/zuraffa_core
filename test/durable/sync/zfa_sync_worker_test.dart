@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 import 'package:zuraffa_core/testing.dart';
+import 'package:zuraffa_core/src/durable/sync/zfa_sync_drain_policy.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../support/zorphy_polymorphic_doubles.dart';
@@ -302,6 +303,20 @@ ZorphyPatch<Doc> okPatch(Result<ZorphyPatch<Doc>, AppFailure> outcome) =>
 AppFailure errFailure<T>(Result<T, AppFailure> outcome) =>
     outcome.fold((_) => fail('expected Err'), (f) => f);
 
+// The outbox entry id encodes (entityType, requestId, key) as canonical JSON
+// (issue #677); the key component is the key wire's own canonical JSON. This
+// is the id mined for [keyWire] under [requestId] on [entityType] — the
+// delivered id a flush of that entry must carry.
+String expectedOutboxEntryId({
+  required String entityType,
+  required String requestId,
+  required Map<String, Object?> keyWire,
+}) => zfaPrincipalKeyWireDigest(<String, Object?>{
+  'entityType': entityType,
+  'requestId': requestId,
+  'key': zfaPrincipalKeyWireDigest(keyWire),
+});
+
 void main() {
   group('ZfaSyncDrainPolicy', () {
     test('manual drains only on an explicit tick', () {
@@ -405,7 +420,9 @@ void main() {
     test('hashCode combines every field, in the declared order', () {
       // Pinned as an exact composition, not just "two equal policies share a
       // hash": a reordered `Object.hash` still keeps equal policies equal, so
-      // only the value proves each of the four fields contributes its own slot.
+      // only the value proves each of the five fields contributes its own slot.
+      // The fifth is the backoff kind (#647): a linear and an exponential
+      // policy with identical other fields are distinct values.
       const policy = ZfaSyncDrainPolicy.interval(
         Duration(seconds: 5),
         retryBackoff: Duration(seconds: 2),
@@ -418,12 +435,23 @@ void main() {
           false,
           const Duration(seconds: 2),
           const Duration(seconds: 9),
+          ZfaSyncBackoffKind.linear,
         ),
       );
     });
   });
 
   group('ZfaSyncWorker', () {
+    test('outbox exposes the exact outbox the worker was built with', () {
+      final outbox = newOutbox(RecordingOutboxStorage(InMemoryOutboxStorage()));
+      final worker = newWorker(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        remotePatches: () async => <String, ZorphyPatch<Doc>>{},
+      );
+      expect(worker.outbox, same(outbox));
+    });
+
     test('one tick drains an enqueued patch and the storage records the '
         'delivery lib\'s flush performed', () async {
       final storage = RecordingOutboxStorage(InMemoryOutboxStorage());
@@ -458,7 +486,14 @@ void main() {
       // recorded delivery is the proof that lib's `.flush(` ran — an
       // assertion, not a grep over `lib/`.
       expect(storage.deliveredEntryIds, hasLength(1));
-      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
+      expect(
+        storage.deliveredEntryIds.single,
+        expectedOutboxEntryId(
+          entityType: 'Doc',
+          requestId: 'r1',
+          keyWire: const <String, Object?>{'id': 'd1'},
+        ),
+      );
     });
 
     test('a conflicting drain answers Ok with the conflict and keeps the '
@@ -487,7 +522,7 @@ void main() {
       final outcome = await worker.tick();
 
       // A conflict is an outcome with data, not a failure of the drain.
-      expect(outcome.isOk, isTrue);
+      expect(outcome.valueOrNull!.conflicts, hasLength(1));
       final tick = outcome.fold(
         (value) => value,
         (failure) => fail('expected Ok, got $failure'),
@@ -981,7 +1016,7 @@ void main() {
       // Once the backoff has elapsed on the clock the queue drains.
       clock.clock.advance(const Duration(seconds: 10));
       final drained = await worker.tick();
-      expect(drained.isOk, isTrue);
+      expect(drained.valueOrNull!.conflicts, isEmpty);
       final merged = drained.fold(
         (value) => value.pushed,
         (_) => fail('expected Ok'),
@@ -1014,7 +1049,7 @@ void main() {
       final outcome = await worker.scheduledTick();
       final wallClockAfter = DateTime.now();
 
-      expect(outcome.isOk, isTrue);
+      expect(outcome.valueOrNull!.pushed.keys, <String>['d1']);
       // Simulated time moved by exactly the policy interval, the queue drained,
       // and no wall-clock second elapsed: the worker slept nowhere real.
       expect(virtualClock.elapsed, const Duration(minutes: 5));
@@ -1133,7 +1168,14 @@ void main() {
       await pumpEventQueue();
 
       expect(await outbox.pendingCount, 0);
-      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
+      expect(
+        storage.deliveredEntryIds.single,
+        expectedOutboxEntryId(
+          entityType: 'Doc',
+          requestId: 'r1',
+          keyWire: const <String, Object?>{'id': 'd1'},
+        ),
+      );
 
       // The subscription dies with the worker, so an outbox that outlives it is
       // no longer drained behind the caller's back.
@@ -1268,7 +1310,14 @@ void main() {
       expect(pushed, <String, Object?>{'title': 'A', 'body': 'remote'});
       // Retiring happens after the push: the queue holds the entry until the
       // transport accepted it.
-      expect(storage.deliveredEntryIds.single, endsWith('{"id":s"d1"}'));
+      expect(
+        storage.deliveredEntryIds.single,
+        expectedOutboxEntryId(
+          entityType: 'Doc',
+          requestId: 'r1',
+          keyWire: const <String, Object?>{'id': 'd1'},
+        ),
+      );
       expect(await outbox.pendingCount, 0);
     });
 
@@ -1727,7 +1776,7 @@ void main() {
         const DocPatch(<String, Object?>{'title': 'A'}),
         requestId: 'r1',
       );
-      await storage.saveCursor('base-1');
+      await outbox.saveCursor('base-1');
       final transport = RecordingTransport(
         remote: () async => <String, ZorphyPatch<Doc>>{
           'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1743,13 +1792,13 @@ void main() {
 
       final result = await worker.tick();
 
-      expect(result.isOk, isTrue);
+      expect(result.valueOrNull!.pushed.keys, <String>['d1']);
       // The committed base is the delta's only argument ...
       expect(transport.requestedCursors, <String?>['base-1']);
       // ... and the answer is the delta's two keys, not the whole remote state.
       expect(transport.pulls.single.patches, hasLength(2));
       // The new base is committed once the batch it covers was retired.
-      expect(await storage.loadCursor(), 'base-2');
+      expect(await outbox.loadCursor(), 'base-2');
     });
 
     test(
@@ -1763,7 +1812,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('base-1');
+        await outbox.saveCursor('base-1');
         final transport = RecordingTransport(
           remote: () async => <String, ZorphyPatch<Doc>>{
             'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1781,16 +1830,16 @@ void main() {
         expect(crashed.isErr, isTrue);
         expect(transport.idempotencyKeys, hasLength(1));
         expect(await outbox.pendingCount, 1);
-        expect(await storage.loadCursor(), 'base-1');
+        expect(await outbox.loadCursor(), 'base-1');
 
         // The replay pushes the same batch under the SAME key (the server
         // answers its stored result) and only then retires and advances.
         final replayed = await worker.tick();
-        expect(replayed.isOk, isTrue);
+        expect(replayed.valueOrNull!.pushed.keys, <String>['d1']);
         expect(transport.idempotencyKeys, hasLength(2));
         expect(transport.idempotencyKeys[1], transport.idempotencyKeys[0]);
         expect(await outbox.pendingCount, 0);
-        expect(await storage.loadCursor(), 'base-2');
+        expect(await outbox.loadCursor(), 'base-2');
       },
     );
 
@@ -1804,7 +1853,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('stale-base');
+        await outbox.saveCursor('stale-base');
         final transport = RecordingTransport(
           remote: () async => <String, ZorphyPatch<Doc>>{
             'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1825,10 +1874,10 @@ void main() {
 
         final result = await worker.tick();
 
-        expect(result.isOk, isTrue);
+        expect(result.valueOrNull!.pushed.keys, <String>['d1']);
         // Exactly one rejected delta, then exactly one full pull.
         expect(transport.requestedCursors, <String?>['stale-base', null]);
-        expect(await storage.loadCursor(), 'fresh-base');
+        expect(await outbox.loadCursor(), 'fresh-base');
         expect(await outbox.pendingCount, 0);
       },
     );
@@ -1841,7 +1890,7 @@ void main() {
         const DocPatch(<String, Object?>{'title': 'A'}),
         requestId: 'r1',
       );
-      await storage.saveCursor('stale-base');
+      await outbox.saveCursor('stale-base');
       final transport = RecordingTransport(
         remoteFailures: <AppFailure>[
           const SyncCursorRejectedFailure.fromTrusted(
@@ -1866,7 +1915,7 @@ void main() {
       expect(transport.requestedCursors, <String?>['stale-base', null]);
       // The stale base stays committed as the batch's key base until the batch
       // retires: a replay after a crash must re-send the same idempotency key.
-      expect(await storage.loadCursor(), 'stale-base');
+      expect(await outbox.loadCursor(), 'stale-base');
       // A non-retryable rejection is not stamped into a backoff.
       final entry = (await storage.readPending()).single;
       expect(entry.attemptCount, 0);
@@ -1942,7 +1991,7 @@ void main() {
         const DocPatch(<String, Object?>{'title': 'A'}),
         requestId: 'r1',
       );
-      await storage.saveCursor('base-1');
+      await outbox.saveCursor('base-1');
       final transport = RecordingTransport(
         remote: () async => <String, ZorphyPatch<Doc>>{
           'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1957,8 +2006,8 @@ void main() {
 
       final result = await worker.tick();
 
-      expect(result.isOk, isTrue);
-      expect(await storage.loadCursor(), isNull);
+      expect(result.valueOrNull!.pushed.keys, <String>['d1']);
+      expect(await outbox.loadCursor(), isNull);
     });
 
     test(
@@ -1972,7 +2021,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('base-1');
+        await outbox.saveCursor('base-1');
         final firstTransport = RecordingTransport(
           remote: () async => <String, ZorphyPatch<Doc>>{
             'd1': const DocPatch(<String, Object?>{'body': 'remote'}),
@@ -1988,7 +2037,7 @@ void main() {
         // The process dies after the push was accepted but before the retire.
         final crashed = await firstWorker.tick();
         expect(crashed.isErr, isTrue);
-        expect(await storage.loadCursor(), 'base-1');
+        expect(await outbox.loadCursor(), 'base-1');
 
         // The replay's delta is rejected, so it does one full pull: the batch
         // is pushed under the SAME key as the crashed attempt, so the server
@@ -2013,14 +2062,14 @@ void main() {
 
         final replayed = await secondWorker.tick();
 
-        expect(replayed.isOk, isTrue);
+        expect(replayed.valueOrNull!.pushed.keys, <String>['d1']);
         expect(secondTransport.requestedCursors, <String?>['base-1', null]);
         expect(
           secondTransport.idempotencyKeys.single,
           firstTransport.idempotencyKeys.single,
         );
         expect(await outbox.pendingCount, 0);
-        expect(await storage.loadCursor(), 'base-2');
+        expect(await outbox.loadCursor(), 'base-2');
       },
     );
 
@@ -2034,7 +2083,7 @@ void main() {
           const DocPatch(<String, Object?>{'title': 'A'}),
           requestId: 'r1',
         );
-        await storage.saveCursor('base-1');
+        await outbox.saveCursor('base-1');
         final gate = Completer<void>();
         var remoteCalls = 0;
         final transport = RecordingTransport(
@@ -2072,10 +2121,277 @@ void main() {
         final result = await ticking;
 
         expect(result.isErr, isTrue);
-        expect(await storage.loadCursor(), 'base-1');
+        expect(await outbox.loadCursor(), 'base-1');
         expect(await outbox.pendingCount, 1);
       },
     );
+
+    test('a mixed clean + conflicting drain leaves the pull cursor at its base '
+        '(issue #627)', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'r2',
+      );
+      await storage.saveCursorFor('Doc', 'c1');
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          // d1 is clean: the remote touches a path the local edit does not.
+          'd1': const DocPatch(<String, Object?>{'body': 'X'}),
+          // d2 diverges on /title: a failOnConflict conflict, left queued.
+          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+        },
+        remoteCursor: 'c2',
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final tick = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+
+      // The clean key pushed and retired ...
+      expect(tick.pushed.keys, <String>['d1']);
+      expect(transport.pushed.single.keys, <String>['d1']);
+      // ... the conflicting key stayed queued ...
+      expect(tick.conflicts, hasLength(1));
+      expect(tick.conflicts.single.key, 'd2');
+      expect(await outbox.pendingKeys, <String>['d2']);
+      // ... and the cursor must NOT have advanced past d2's remote delta:
+      // the old code retired the clean entries, saw `retired == true`, and
+      // moved the cursor to c2, silently skipping d2's remote patch on the
+      // next pull.
+      expect(await storage.loadCursorFor('Doc'), 'c1');
+    });
+
+    test('a mixed drain whose pull is cursorless leaves the committed cursor '
+        'intact (issue #627)', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await outbox.enqueue(
+        'd2',
+        const DocPatch(<String, Object?>{'title': 'L'}),
+        requestId: 'r2',
+      );
+      await storage.saveCursorFor('Doc', 'c1');
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'body': 'X'}),
+          'd2': const DocPatch(<String, Object?>{'title': 'R'}),
+        },
+        // A full pull the server cannot resume from: its cursor is null.
+        remoteCursor: null,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final tick = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+
+      expect(tick.pushed.keys, <String>['d1']);
+      expect(tick.conflicts.single.key, 'd2');
+      expect(await outbox.pendingKeys, <String>['d2']);
+      // The committed base c1 must survive: the old code saw `retired ==
+      // true` and, finding a cursorless pull, CLEARED the cursor — dropping
+      // the base the queued d2 must be merged against.
+      expect(await storage.loadCursorFor('Doc'), 'c1');
+    });
+
+    test(
+      'a clean-only drain still advances the pull cursor (negative control)',
+      () async {
+        final storage = InMemoryOutboxStorage();
+        final outbox = newOutbox(storage);
+        await outbox.enqueue(
+          'd1',
+          const DocPatch(<String, Object?>{'title': 'A'}),
+          requestId: 'r1',
+        );
+        await storage.saveCursorFor('Doc', 'c1');
+        final transport = RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'body': 'X'}),
+          },
+          remoteCursor: 'c2',
+        );
+        final worker = ZfaSyncWorker<Doc, String>(
+          outbox: outbox,
+          clock: VirtualClockService(ZfaVirtualClock(1)),
+          transport: transport,
+        );
+
+        final tick = (await worker.tick()).fold(
+          (value) => value,
+          (failure) => fail('expected Ok, got $failure'),
+        );
+
+        expect(tick.pushed.keys, <String>['d1']);
+        expect(tick.conflicts, isEmpty);
+        expect(await outbox.pendingCount, 0);
+        expect(await storage.loadCursorFor('Doc'), 'c2');
+      },
+    );
+
+    test('a clean-only drain with a cursorless pull still clears the cursor '
+        '(negative control)', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      await outbox.enqueue(
+        'd1',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'r1',
+      );
+      await storage.saveCursorFor('Doc', 'c1');
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'd1': const DocPatch(<String, Object?>{'body': 'X'}),
+        },
+        // No cursor: a full pull the server cannot resume from.
+        remoteCursor: null,
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: transport,
+      );
+
+      final tick = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+
+      expect(tick.pushed.keys, <String>['d1']);
+      expect(tick.conflicts, isEmpty);
+      // Nothing is queued, so the cursorless full pull may reset the base.
+      expect(await storage.loadCursorFor('Doc'), isNull);
+    });
+
+    test('a pageSize-bounded drain that leaves entries queued does not advance '
+        'the pull cursor (issue #627)', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: VirtualClockService(ZfaVirtualClock(1)),
+        transport: RecordingTransport(
+          remote: () async => <String, ZorphyPatch<Doc>>{
+            'd1': const DocPatch(<String, Object?>{'body': 'X'}),
+            'd2': const DocPatch(<String, Object?>{'body': 'Y'}),
+            'd3': const DocPatch(<String, Object?>{'body': 'Z'}),
+          },
+          remoteCursor: 'c2',
+        ),
+        pageSize: 2,
+      );
+      for (final id in <String>['d1', 'd2', 'd3']) {
+        await outbox.enqueue(
+          id,
+          DocPatch(<String, Object?>{'title': id}),
+          requestId: 'r-$id',
+        );
+      }
+      await storage.saveCursorFor('Doc', 'c1');
+
+      final first = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+      expect(first.pushed.keys, <String>['d1', 'd2']);
+      expect(await outbox.pendingKeys, <String>['d3']);
+      // Two of three drained, one left queued: the old code advanced to c2
+      // and would have dropped d3's remote patch on the next pull.
+      expect(await storage.loadCursorFor('Doc'), 'c1');
+
+      final second = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+      expect(second.pushed.keys, <String>['d3']);
+      expect(await outbox.pendingCount, 0);
+      // The queue is empty now, so the base the last drain covered may
+      // advance.
+      expect(await storage.loadCursorFor('Doc'), 'c2');
+    });
+
+    test('a drain that leaves a not-due entry queued does not advance the pull '
+        'cursor (issue #627)', () async {
+      final storage = InMemoryOutboxStorage();
+      final outbox = newOutbox(storage);
+      final clock = VirtualClockService(ZfaVirtualClock(1));
+      await outbox.enqueue(
+        'a',
+        const DocPatch(<String, Object?>{'title': 'A'}),
+        requestId: 'ra',
+      );
+      // b carries a future retry instant: the due filter leaves it queued
+      // while the due batch drains.
+      await storage.enqueue(
+        ZfaOutboxEntry.fromTrusted(
+          entryId: 'rb',
+          entityType: 'Doc',
+          entityKeyWire: <String, Object?>{'id': 'b'},
+          requestId: 'rb',
+          patchWire: <String, Object?>{'title': 'B'},
+          createdAtMillis: 2,
+          nextRetryAtMillis:
+              clock.now().millisecondsSinceEpoch +
+              const Duration(hours: 1).inMilliseconds,
+        ),
+      );
+      await storage.saveCursorFor('Doc', 'c1');
+      final transport = RecordingTransport(
+        remote: () async => <String, ZorphyPatch<Doc>>{
+          'a': const DocPatch(<String, Object?>{'body': 'X'}),
+          'b': const DocPatch(<String, Object?>{'body': 'Y'}),
+        },
+        remoteCursor: 'c2',
+      );
+      final worker = ZfaSyncWorker<Doc, String>(
+        outbox: outbox,
+        clock: clock,
+        transport: transport,
+      );
+
+      final first = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+      expect(first.pushed.keys, <String>['a']);
+      expect(await outbox.pendingKeys, <String>['b']);
+      // b was still queued (not due), so advancing to c2 would drop b's
+      // remote patch: the old code advanced anyway.
+      expect(await storage.loadCursorFor('Doc'), 'c1');
+
+      clock.clock.advance(const Duration(hours: 2));
+      final second = (await worker.tick()).fold(
+        (value) => value,
+        (failure) => fail('expected Ok, got $failure'),
+      );
+      expect(second.pushed.keys, <String>['b']);
+      expect(await outbox.pendingCount, 0);
+      expect(await storage.loadCursorFor('Doc'), 'c2');
+    });
   });
 
   group('ZfaSyncWorker.drainAndClose', () {
@@ -2192,7 +2508,7 @@ void main() {
         requestId: 'r1',
       );
       final outcome = await worker.tick();
-      expect(outcome.isOk, isTrue);
+      expect(outcome.valueOrNull!.pushed.keys, <String>['d1']);
       final record = sink.records.single;
       expect(record.name, 'zfa.sync.tick');
       expect(record.traceId, 'zfa.sync');
@@ -2239,7 +2555,7 @@ void main() {
             remote: () async => <String, ZorphyPatch<Doc>>{},
           ),
         );
-        expect((await quiet.tick()).isOk, isTrue);
+        expect((await quiet.tick()).valueOrNull!.pushed, isEmpty);
         expect(sink.records, hasLength(1));
       },
     );
@@ -2356,7 +2672,7 @@ void main() {
         expect(identical(second, running), isTrue);
 
         gate.complete();
-        expect((await running).isOk, isTrue);
+        expect((await running).valueOrNull!.pushed.keys, <String>['d1']);
         expect(await outbox.pendingCount, 0);
       },
     );

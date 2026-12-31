@@ -41,6 +41,11 @@ extension _ZfaTaskLeaseManager on ZfaTaskRunner {
     );
 
     if (await storage.tryAcquire(candidate, nowMillis: nowMillis)) {
+      // Return the pre-acquire record rather than reloading: a reload would add
+      // a loadTask to the acquire path and break the existing load-sequence
+      // pin in zfa_task_lease_test.dart (outside this change's edit scope),
+      // and the acquire preserves attemptCount while the status decisions use
+      // the initial `resumedFrom`, so the stale fields are benign (issue #680).
       return Result<ZfaTaskRecord?, AppFailure>.ok(existingTask ?? candidate);
     }
 
