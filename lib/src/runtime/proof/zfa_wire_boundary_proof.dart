@@ -24,6 +24,15 @@ final class ZfaWireBoundaryProof {
   @visibleForTesting
   List<ZfaSeededMutant> get debugMutants => _mutants;
 
+  /// The raw wire of each field-loss mutant, exposed so a test can pin that the
+  /// boundary is fed JSON wire primitives (int micros / string URI) rather than
+  /// live `Duration`/`Uri` objects (issue #669).
+  @visibleForTesting
+  List<Map<String, Object?>> get debugFieldLossWires => _mutants
+      .whereType<_FieldLossMutant>()
+      .map((mutant) => Map<String, Object?>.unmodifiable(mutant._wire))
+      .toList();
+
   static final List<ZfaSeededMutant> _mutants =
       List<ZfaSeededMutant>.unmodifiable(<ZfaSeededMutant>[
         const _TypeCorruptionMutant(),
@@ -49,7 +58,7 @@ final class ZfaWireBoundaryProof {
             'kind': 'network_failure',
             'message': 'm',
             'isRetryable': true,
-            'retryAfter': const Duration(seconds: 12),
+            'retryAfter': 12000000, // 12s as wire micros, not a live Duration
           },
           probe: (failure) => (failure as NetworkFailure).retryAfter,
         ),
@@ -60,7 +69,8 @@ final class ZfaWireBoundaryProof {
             'kind': 'network_failure',
             'message': 'm',
             'isRetryable': true,
-            'requestUri': Uri.parse('https://api.example.test/items'),
+            'requestUri':
+                'https://api.example.test/items', // wire string, not a live Uri
           },
           probe: (failure) => (failure as NetworkFailure).requestUri,
         ),
@@ -71,7 +81,7 @@ final class ZfaWireBoundaryProof {
             'kind': 'rate_limit_failure',
             'message': 'm',
             'isRetryable': true,
-            'retryAfter': const Duration(seconds: 30),
+            'retryAfter': 30000000, // 30s as wire micros, not a live Duration
           },
           probe: (failure) => (failure as RateLimitFailure).retryAfter,
         ),
@@ -129,9 +139,14 @@ Map<String, Object?> _summarize(ZorphyBoundaryResult<AppFailure> result) =>
     };
 
 /// A type-corrupted field (an `int` where a `String` message is required) must
-/// be rejected at the boundary, not accepted.
-final class _TypeCorruptionMutant implements ZfaSeededMutant {
+/// be rejected at the boundary, not accepted. The original (valid message) must
+/// itself decode green, or a kill here would be a false one (issue #669).
+final class _TypeCorruptionMutant implements ZfaBaselineMutant {
   const _TypeCorruptionMutant();
+
+  @override
+  bool Function(Map<String, Object?> original) get baseline =>
+      (original) => original['ok'] == true;
 
   @override
   String get id => 'WB-TYPE';
@@ -180,9 +195,17 @@ final class _DroppedPathMutant implements ZfaSeededMutant {
 }
 
 /// An unknown discriminator must be rejected with a `/kind` violation; a
-/// dispatch that swallows it into a default variant mis-types the failure.
-final class _DiscriminatorFlipMutant implements ZfaSeededMutant {
+/// dispatch that swallows it into a default variant mis-types the failure. The
+/// original must reject the unknown kind with a `/kind` path, or a kill here
+/// would be a false one (issue #669).
+final class _DiscriminatorFlipMutant implements ZfaBaselineMutant {
   const _DiscriminatorFlipMutant();
+
+  @override
+  bool Function(Map<String, Object?> original) get baseline => (original) {
+    final paths = original['paths'];
+    return original['ok'] == false && paths is List && paths.contains('/kind');
+  };
 
   @override
   String get id => 'WB-KIND';
