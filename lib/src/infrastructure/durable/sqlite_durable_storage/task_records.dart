@@ -324,6 +324,19 @@ mixin _TaskPart on _JournalWalPart {
           return true;
         }
         if (existing.status == ZfaTaskStatus.completed) return false;
+        // A non-due waiting task is not acquireable: stealing it early would run
+        // the task before its retry schedule allows.
+        if (existing.status == ZfaTaskStatus.waiting &&
+            (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+          return false;
+        }
+        // A parked/aborting record is never downgraded by a stale candidate that
+        // loaded before cancellation: aborting/compensationFailed never become
+        // running through this stale candidate.
+        final freshParked =
+            existing.status == ZfaTaskStatus.aborting ||
+            existing.status == ZfaTaskStatus.compensationFailed;
+        if (freshParked && record.status == ZfaTaskStatus.running) return false;
         final sameOwner = existing.ownerId == record.ownerId;
         final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
         final parkedForRecovery =
