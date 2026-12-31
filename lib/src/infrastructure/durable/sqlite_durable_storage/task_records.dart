@@ -181,34 +181,12 @@ mixin _Helpers on _SqliteDurableStorageBase {
   void _apply(String kind, String op, String id, Map<String, Object?> wire) {
     switch (kind) {
       case 'task':
-        if (op == 'evict') {
-          _tasks.remove(id);
-          _terminalOrder.remove(id);
-          _checkpoints.removeWhere((key, _) => key.startsWith('$id|'));
-          return;
-        }
-        if (op == 'status') {
-          final existing = _tasks[id];
-          if (existing != null) {
-            final status = ZfaTaskStatus.values.byName(
-              wire['status']! as String,
-            );
-            final updated = existing.copyWith(status: status);
-            _tasks[id] = updated;
-            _noteTerminal(updated);
-          }
-          return;
-        }
         final task = zfaDecodeTaskRecord(wire).getOrThrow();
         _tasks[id] = task;
         _noteTerminal(task);
       case 'cp':
         _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
       case 'idem':
-        if (op == 'delete') {
-          _idempotency.remove(id);
-          return;
-        }
         _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
       case 'wal':
         _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
@@ -221,16 +199,12 @@ mixin _Helpers on _SqliteDurableStorageBase {
           }
           return;
         }
-        final previousEntry = _outbox[id];
-        if (previousEntry != null) {
-          _dropOutboxKey(previousEntry);
-        }
         final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
         _outbox[id] = appliedEntry;
         _delivered.remove(id);
         _indexOutboxEntry(appliedEntry);
       case 'cursor':
-        _cursor = op == 'clear' ? null : wire['cursor']! as String;
+        _cursor = wire['cursor']! as String;
     }
   }
 
@@ -410,6 +384,25 @@ mixin _TaskPart on _JournalWalPart {
           return true;
         }
         if (existing.status == ZfaTaskStatus.completed) return false;
+        // A non-due waiting task is not acquireable: stealing it early would run
+        // the task before its retry schedule allows and defeat the backoff. This
+        // is the atomic re-read that closes the loadTask-to-tryAcquire TOCTOU —
+        // the caller may have loaded the task as due, but this fresh record
+        // decides (issue #680).
+        if (existing.status == ZfaTaskStatus.waiting &&
+            (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
+          return false;
+        }
+        // A parked/aborting record is never downgraded by a stale candidate that
+        // loaded before the cancellation: `aborting` is never overwritten back to
+        // `running`, and neither is a `compensationFailed` park run forward from.
+        // The lease manager's own recovery path carries an `aborting` candidate
+        // over a compensationFailed park — the intended forward conversion — and
+        // stays allowed because its candidate is not `running` (issue #680).
+        final freshParked =
+            existing.status == ZfaTaskStatus.aborting ||
+            existing.status == ZfaTaskStatus.compensationFailed;
+        if (freshParked && record.status == ZfaTaskStatus.running) return false;
         final sameOwner = existing.ownerId == record.ownerId;
         final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
         final parkedForRecovery =

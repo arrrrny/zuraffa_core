@@ -246,7 +246,7 @@ final class ZfaSupervisor {
           ),
         );
       }
-      final intentResult = journal.resolveIntent(record);
+      final intentResult = journal.resolveIntent(record, registry: registry);
       if (intentResult.isErr) {
         return Result<int, AppFailure>.err(intentResult.errorOrNull!);
       }
@@ -285,6 +285,22 @@ final class ZfaSupervisor {
     final entries = await deadLetter.readAll();
     var reactions = 0;
     for (final entry in entries.take(_recoveryBound)) {
+      // A dead-letter entry with no intent is corrupt or its payload no longer
+      // matches its digest; never hand a null intent to a runner (#678).
+      if (entry.intent == null) {
+        return Result<int, AppFailure>.err(
+          StorageFailure.fromTrusted(
+            code: 'corrupt_reaction_dead_letter',
+            isRetryable: false,
+            message:
+                'Dead-letter entry "${entry.entryId}" (${entry.intentName}) '
+                'has a null intent and was not replayed --> the payload is '
+                'corrupt or its digest no longer matches (recorded failure: '
+                '${entry.failure.message})',
+          ),
+        );
+      }
+      final intent = entry.intent!;
       final runner = _reactionReplays[entry.intentName];
       if (runner == null) {
         return Result<int, AppFailure>.err(
@@ -298,7 +314,20 @@ final class ZfaSupervisor {
           ),
         );
       }
-      final outcome = await runner(entry.intent, context);
+      Result<Object?, AppFailure> outcome;
+      try {
+        outcome = await runner(intent, context);
+      } on Object catch (error) {
+        return Result<int, AppFailure>.err(
+          StorageFailure.fromTrusted(
+            code: 'reaction_replay_crashed',
+            isRetryable: false,
+            message:
+                'Reaction replay runner for "${entry.intentName}" crashed: '
+                '$error',
+          ),
+        );
+      }
       if (outcome.isErr) {
         return Result<int, AppFailure>.err(outcome.errorOrNull!);
       }
