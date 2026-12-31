@@ -161,8 +161,11 @@ final class InMemoryTaskStorage
   @override
   Future<void> upsertTask(ZfaTaskRecord record) async {
     _tasks[record.taskId] = record;
+    // A non-terminal record must not stay in the terminal order: a later
+    // compaction would evict a live task's checkpoints and row. Terminal
+    // statuses re-append so the order stays "most recently terminal first".
+    _terminalOrder.remove(record.taskId);
     if (_isTerminal(record.status)) {
-      _terminalOrder.remove(record.taskId);
       _terminalOrder.add(record.taskId);
     }
   }
@@ -266,8 +269,11 @@ final class InMemoryTaskStorage
     final existing = _tasks[taskId];
     if (existing == null || existing.ownerId != ownerId) return false;
     _tasks[taskId] = existing.copyWith(status: status);
+    // Any non-terminal transition (e.g. into `aborting` before a terminal
+    // settle) leaves the terminal order, or compaction would evict the task
+    // while it is still live.
+    _terminalOrder.remove(taskId);
     if (_isTerminal(status)) {
-      _terminalOrder.remove(taskId);
       _terminalOrder.add(taskId);
     }
     return true;
@@ -332,7 +338,7 @@ final class InMemoryTaskStorage
       () => <ZfaTaskCheckpoint>[],
     );
     final index = list.indexWhere(
-      (candidate) => candidate.phaseName == checkpoint.phaseName,
+      (candidate) => candidate.phaseIndex == checkpoint.phaseIndex,
     );
     if (index >= 0) {
       list[index] = checkpoint;

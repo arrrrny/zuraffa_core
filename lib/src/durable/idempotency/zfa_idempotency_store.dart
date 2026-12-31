@@ -283,9 +283,21 @@ final class ZfaIdempotencyStore {
       partialOutput: initialPartialOutput,
     );
 
-    final acquired = await storage.tryAcquire(candidate, nowMillis: nowMillis);
+    bool acquired;
+    try {
+      acquired = await storage.tryAcquire(candidate, nowMillis: nowMillis);
+    } on Object catch (error, stackTrace) {
+      // The storage is a boundary: a throw from it is a failure of this
+      // request, not an exception across the Result channel (issue #691).
+      return Result<T, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
     if (!acquired) {
-      final existing = await storage.load(requestId);
+      ZfaIdempotencyRecord? existing;
+      try {
+        existing = await storage.load(requestId);
+      } on Object catch (error, stackTrace) {
+        return Result<T, AppFailure>.err(AppFailure.from(error, stackTrace));
+      }
       if (existing == null) {
         return Result<T, AppFailure>.err(
           ConflictFailure.fromTrusted(

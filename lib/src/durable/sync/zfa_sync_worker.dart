@@ -351,6 +351,11 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
           ZfaSyncTick<T, K>(pushed: <K, ZorphyPatch<T>>{}),
         );
       }
+      // NOTE: the fetch is intentionally NOT skipped for a non-empty queue
+      // whose entries are all in backoff. The fetch is needed because an entry
+      // can fall due during the fetch (the clock advances or remote state
+      // changes), so a non-empty queue must still be fetched. The empty
+      // short-circuit above is the only skip.
       // The base a previous pull committed, if any: a delta pull when it is
       // set, a full pull when it is not.
       final cursor = await _outbox.loadCursor();

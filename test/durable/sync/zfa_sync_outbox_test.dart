@@ -661,24 +661,30 @@ void main() {
 
     test('flush refuses a cancelled context', () async {
       final outbox = newOutbox();
-      await expectLater(
-        outbox.flush(
-          const <String, ZorphyPatch<Doc>>{},
-          context: cancelledContext(),
-        ),
-        throwsA(isA<ZfaContextAbortedException>()),
+      // A cancelled context is the context's typed failure on the Result
+      // channel (issue #691): flush answers Err, it does not throw.
+      final outcome = await outbox.flush(
+        const <String, ZorphyPatch<Doc>>{},
+        context: cancelledContext(),
       );
+      expect(
+        outcome.isErr,
+        isTrue,
+        reason:
+            'a cancelled context must surface as a typed Err, not a '
+            'thrown ZfaContextAbortedException',
+      );
+      expect(outcome.errorOrNull?.code, cancelledContext().abortFailure?.code);
     });
 
     test('resolve refuses a cancelled context', () async {
       final outbox = newOutbox();
-      await expectLater(
-        outbox.resolve(
-          const <String, ZorphyPatch<Doc>>{},
-          context: cancelledContext(),
-        ),
-        throwsA(isA<ZfaContextAbortedException>()),
+      final outcome = await outbox.resolve(
+        const <String, ZorphyPatch<Doc>>{},
+        context: cancelledContext(),
       );
+      expect(outcome.isErr, isTrue);
+      expect(outcome.errorOrNull?.code, cancelledContext().abortFailure?.code);
     });
 
     test('enqueues and flushes a local-only key', () async {

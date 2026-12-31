@@ -349,7 +349,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     int? dueAtMillis,
     int? limit,
   }) async {
-    context?.throwIfCancelled();
+    // A cancelled context is the context's typed failure, reported on the
+    // Result channel instead of escaping as a thrown exception (issue #691).
+    final abort = context?.abortFailure;
+    if (abort != null) {
+      return Result<ZfaSyncTick<T, K>, AppFailure>.err(abort);
+    }
     final resolution = await resolve(
       remotePatches,
       dueAtMillis: dueAtMillis,
@@ -382,7 +387,12 @@ final class ZfaSyncOutbox<T extends ZorphyEntityBase<K>, K> {
     int? dueAtMillis,
     int? limit,
   }) async {
-    context?.throwIfCancelled();
+    // A cancelled context is the context's typed failure, reported on the
+    // Result channel instead of escaping as a thrown exception (issue #691).
+    final abort = context?.abortFailure;
+    if (abort != null) {
+      return Result<ZfaOutboxDrain<T, K>, AppFailure>.err(abort);
+    }
     if (limit != null) {
       if (limit < 0) {
         throw ArgumentError.value(limit, 'limit', 'must not be negative');
