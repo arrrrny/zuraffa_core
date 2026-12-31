@@ -1553,11 +1553,14 @@ void main() {
         byNameOnPrice,
       ]);
       expect(
-        s.query<Product>(d2).where(ProductFields.price.equals(1.0)).all().map(
-              (p) => p.id,
-            ),
+        s
+            .query<Product>(d2)
+            .where(ProductFields.price.equals(1.0))
+            .all()
+            .map((p) => p.id),
         contains('p1'),
-        reason: 'a same-named index with different pointers must be rebuilt, '
+        reason:
+            'a same-named index with different pointers must be rebuilt, '
             'not served stale name tuples',
       );
       expect(
@@ -1576,14 +1579,16 @@ void main() {
       // index in the same descriptor. The store must maintain the readable
       // subset, not collapse the bucket to `[]` (which made indexHandle throw
       // StateError for the readable sibling).
-      final unreadableField = <dynamic>[
-        ZorphyField<String, Object?>(
-          name: 'str',
-          pointer: '/str',
-          get: (String s) => s,
-          set: (String s, Object? v) => s,
-        ),
-      ].first as ZorphyField<Product, Object?>;
+      final unreadableField =
+          <dynamic>[
+                ZorphyField<String, Object?>(
+                  name: 'str',
+                  pointer: '/str',
+                  get: (String s) => s,
+                  set: (String s, Object? v) => s,
+                ),
+              ].first
+              as ZorphyField<Product, Object?>;
       final unreadableIndex = ZorphyIndex<Product>.define(
         name: 'byStr',
         fields: <ZorphyField<Product, Object?>>[unreadableField],

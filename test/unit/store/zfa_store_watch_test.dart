@@ -880,9 +880,9 @@ void main() {
     // A store with an index on `name`, over the same Product type that also
     // has the sibling `ProductByNameDescriptor` bucket (PK = name).
     final indexedByName = IndexedProductDescriptor(<ZorphyIndex<Product>>[
-      zfaStoreIndex<Product>(fields: <ZorphyField<Product, Object?>>[
-        ProductFields.name.asObject,
-      ]),
+      zfaStoreIndex<Product>(
+        fields: <ZorphyField<Product, Object?>>[ProductFields.name.asObject],
+      ),
     ]);
 
     ZfaStore newIndexedStore() => ZfaStore(
@@ -914,7 +914,11 @@ void main() {
         'p1',
         const ProductPatch(<String, Object?>{'price': 4.0}),
       );
-      expect(watched.value, product('p1'), reason: 'a released watch is frozen');
+      expect(
+        watched.value,
+        product('p1'),
+        reason: 'a released watch is frozen',
+      );
 
       // Idempotent, and still holding its value.
       expect(watched.dispose, returnsNormally);
@@ -922,10 +926,15 @@ void main() {
     });
 
     test('building a watchQuery inside a tracked node does not subscribe that '
-        'node to the query scopes (defect 2: the seed is untracked, not tracked)',
-        () {
-      store.upsert<Product>(ProductDescriptor.instance, product('p1', price: 1));
-      store.upsert<Product>(ProductDescriptor.instance, product('p2', price: 5));
+        'node to the query scopes (defect 2: the seed is untracked, not tracked)', () {
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p1', price: 1),
+      );
+      store.upsert<Product>(
+        ProductDescriptor.instance,
+        product('p2', price: 5),
+      );
       final query = store
           .query<Product>(ProductDescriptor.instance)
           .where(ProductFields.price.lessThan(3));
@@ -954,7 +963,8 @@ void main() {
       expect(
         runs,
         1,
-        reason: 'an out-of-scope same-type mutation must not recompute the '
+        reason:
+            'an out-of-scope same-type mutation must not recompute the '
             'watch builder (a tracked seed would subscribe it to the type)',
       );
     });
@@ -1013,7 +1023,8 @@ void main() {
       expect(
         order[0] < order[1],
         isTrue,
-        reason: 'commits must dispatch in revision order (outer first, then '
+        reason:
+            'commits must dispatch in revision order (outer first, then '
             'the re-entrant write), not re-entrant-first',
       );
       expect(order.last, order.first + 1);
@@ -1038,7 +1049,8 @@ void main() {
       expect(
         store.keyRevisionCount,
         0,
-        reason: 'publishAndClear must clear the scopes in a finally even when '
+        reason:
+            'publishAndClear must clear the scopes in a finally even when '
             'a subscriber throws during the final publish',
       );
     });

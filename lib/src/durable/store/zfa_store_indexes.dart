@@ -140,7 +140,9 @@ final class _StoreIndexes {
   ) {
     if (existing.length != declared.length) return false;
     for (var i = 0; i < existing.length; i++) {
-      final expected = <String>[for (final field in declared[i].fields) field.pointer];
+      final expected = <String>[
+        for (final field in declared[i].fields) field.pointer,
+      ];
       if (expected.length != existing[i].pointers.length) return false;
       for (var j = 0; j < expected.length; j++) {
         if (expected[j] != existing[i].pointers[j]) return false;
@@ -501,6 +503,7 @@ final class _MaintainedIndex {
   ) => zfaIndexTupleKey(_indexValues(index, entity));
 
   final String name;
+
   /// The ordered component pointers of the declaration — the identity
   /// [indexesFor] compares (issue #687: not the name, which a re-declaration
   /// can keep while the fields move).
