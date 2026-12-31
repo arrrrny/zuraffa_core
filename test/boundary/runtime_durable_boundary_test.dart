@@ -124,9 +124,21 @@ void main() {
         }),
       );
 
+      // Issue #684: the umbrella is web-safe — on VM it exports the platform
+      // entrypoint 'io.dart' (which re-exports 'runtime.dart' and 'durable.dart')
+      // plus the durable barrel; on JS-interop it swaps to 'runtime.dart'
+      // directly. So 'runtime.dart' is not a direct VM export by design, but
+      // the umbrella must still expose the runtime through its platform
+      // entrypoint and always re-export the durable barrel.
+      final umbrellaUris = _directiveUris(File('lib/zuraffa_core.dart'));
+      expect(umbrellaUris, contains('durable.dart'));
       expect(
-        _directiveUris(File('lib/zuraffa_core.dart')),
-        containsAll(<String>['runtime.dart', 'durable.dart']),
+        umbrellaUris.contains('io.dart') ||
+            umbrellaUris.contains('runtime.dart'),
+        isTrue,
+        reason:
+            'issue #684: the umbrella must expose the runtime through its '
+            'platform entrypoint (io.dart, or runtime.dart on JS-interop)',
       );
     });
 
