@@ -440,12 +440,15 @@ final class ZfaSyncWorker<T extends ZorphyEntityBase<K>, K> {
               // retry and silent data loss.
               final retired = await _outbox.retire(value);
               // Commit the new base in the same step as the retire, AFTER it,
-              // and only when every drained entry retired: an entry an enqueue
-              // changed mid-push is still pending, and its remote delta must be
-              // offered again for the next three-way merge. A crash in between
-              // leaves the old cursor beside the pending entries, so the replay
-              // re-pushes the same key.
-              if (retired) {
+              // and only when every drained entry retired AND nothing is left
+              // queued: an entry an enqueue changed mid-push, a conflicting
+              // entry left queued by `failOnConflict`, and entries the page or
+              // the due filter left behind are all still pending, and each
+              // one's remote delta must be offered again for the next three-way
+              // merge — advancing past them would drop those patches silently.
+              // A crash in between leaves the old cursor beside the pending
+              // entries, so the replay re-pushes the same key.
+              if (retired && value.conflicts.isEmpty && await _outbox.isEmpty) {
                 final next = pull.cursor;
                 if (next != null) {
                   await _outbox.saveCursor(next);

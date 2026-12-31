@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -55,6 +57,18 @@ final class _FlakyUseCase extends ZfaUseCase<_LoadProductIntent, Product> {
     }
     throw AppFailure.network(message: 'refresh failed');
   }
+}
+
+/// A use case that suspends until its completer is completed, so a test can
+/// dispose the controller while the dispatch is still in flight (issue #662).
+final class _GatedUseCase extends ZfaUseCase<_LoadProductIntent, Product> {
+  _GatedUseCase(this._completer);
+
+  final Completer<Product> _completer;
+
+  @override
+  Future<Product> execute(_LoadProductIntent intent, ZfaContext ctx) =>
+      _completer.future;
 }
 
 void main() {
@@ -218,6 +232,87 @@ void main() {
       expect(failure.message, contains('disposed'));
       expect(controller.featureState.length, 0, reason: 'nothing was stored');
     });
+
+    test('a dispose mid-flight does not mutate state or resurrect lastData', () async {
+      final completer = Completer<Product>();
+      final controller = ZfaDefaultController<Product, _GatedUseCase>(
+        descriptor: descriptor,
+        useCase: _GatedUseCase(completer),
+        owner: Object(),
+      );
+
+      final pending = controller.dispatch(
+        const _LoadProductIntent('p1'),
+        ZfaContext.root(),
+      );
+      // The load is in flight: the loading slice is published and the use case
+      // is suspended.
+      expect(controller.status.value, isA<AsyncSliceLoading<Product>>());
+
+      // dispose() while the use case is still in flight.
+      controller.dispose();
+
+      // Let the in-flight call complete with data — the window #662 reports.
+      completer.complete(const Product(id: 'p1', name: 'Loaded', price: 1.0));
+      final result = await pending;
+
+      // The late completion is refused with the typed abort and mutates nothing.
+      expect(result, isA<Err<Product?, AppFailure>>());
+      expect(
+        (result as Err<Product?, AppFailure>).failure.code,
+        'controller.disposed',
+      );
+      expect(
+        controller.featureState.length,
+        0,
+        reason: 'mid-flight dispose must not populate _state or resurrect _lastData',
+      );
+      expect(
+        controller.state.value.length,
+        0,
+        reason: 'the published state signal must not be re-published with late data',
+      );
+      expect(
+        controller.status.value,
+        isA<AsyncSliceLoading<Product>>(),
+        reason: 'mid-flight dispose must not notify a Ready/Failed slice',
+      );
+    });
+
+    test(
+      'a throwing Ready subscriber does not flip the status to Failed',
+      () async {
+        final controller = succeedController();
+        final effect = ZfaEffect(Object(), () {
+          if (controller.status.value is AsyncSliceReady<Product>) {
+            throw StateError('ready subscriber boom');
+          }
+        });
+
+        final pending = controller.dispatch(
+          const _LoadProductIntent('p1'),
+          ZfaContext.root(),
+        );
+
+        // On the fixed tree the subscriber error surfaces as a thrown dispatch
+        // (the Ready commit sits outside the normalization try, so _fail is not
+        // invoked); on the unfixed tree it returns a clean Err. Either way the
+        // status must not be overwritten to Failed.
+        try {
+          await pending;
+        } catch (_) {
+          // expected on the fixed tree: the subscriber error propagates.
+        }
+
+        expect(
+          controller.status.value,
+          isNot(isA<AsyncSliceFailed<Product>>()),
+          reason:
+              'a throwing Ready subscriber must not flip the status to Failed',
+        );
+        effect.dispose();
+      },
+    );
 
     test('a state effect re-runs after a dispatch (state is live)', () async {
       final controller = succeedController();

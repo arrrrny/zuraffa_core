@@ -871,6 +871,217 @@ void main() {
     );
   });
 
+  group('ZfaTaskRegistry root recovery and in-phase aborts', () {
+    test(
+      'root recovery rejects a version drift without running any phase',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final registry = ZfaTaskRegistry();
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        );
+        var executions = 0;
+        // The persisted row is v1; the registered builder rebuilds v2. Without
+        // the registry check the runner would load the drifted id (no record)
+        // and re-run the work under a second durable record.
+        registry.register<_Intent, int>(
+          taskName: 'drift-version',
+          decodeInitialInput: (wire) => _Intent(wire['id']! as String),
+          buildTask: (input) => _task(
+            'drift-version',
+            version: 2,
+            body: (_) async {
+              executions++;
+              return const Ok<Object?, AppFailure>(99);
+            },
+          ),
+        );
+        const recordId = 'drift-version@v1#{"id":"i"}';
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
+            taskId: recordId,
+            taskName: 'drift-version',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'n': 0, 'id': 'i'},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+          ),
+        );
+
+        final record = (await storage.loadTask(recordId))!;
+        final outcome = await runner.resumeOne(record, ZfaContext.root());
+
+        final failure = outcome.result.errorOrNull!;
+        expect(failure, isA<UnexpectedFailure>());
+        expect(failure.code, 'root_task_version_mismatch');
+        expect(executions, 0, reason: 'the drifted build must not run a phase');
+        expect(
+          await storage.loadTask('drift-version@v2#{"id":"i"}'),
+          isNull,
+          reason: 'no second record may be created under the drifted id',
+        );
+        expect(
+          (await storage.loadTask(recordId))!.status,
+          ZfaTaskStatus.running,
+          reason: 'the persisted row is untouched',
+        );
+      },
+    );
+
+    test(
+      'root recovery rejects an identity drift at the same version',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final registry = ZfaTaskRegistry();
+        final runner = ZfaTaskRunner(
+          storage: storage,
+          registry: registry,
+          ownerId: _owner,
+        );
+        var executions = 0;
+        registry.register<_Intent, int>(
+          taskName: 'drift-identity',
+          decodeInitialInput: (wire) => _Intent(wire['id']! as String),
+          // Same version, but the builder derives a different identity, so the
+          // rebuilt task ids elsewhere than the persisted row.
+          buildTask: (input) => ZfaTask<_Intent, int>(
+            name: 'drift-identity',
+            version: 1,
+            input: input,
+            extractIdentity: (_) => const <String, Object?>{'id': 'DRIFT'},
+            encodeInitialInput: (intent) => <String, Object?>{
+              'n': 0,
+              'id': intent.id,
+            },
+            decodeFinalOutput: (wire) => wire['n']! as int,
+            phases: <ZfaTaskPhase<Object?, Object?>>[
+              ZfaTaskPhase<Object?, Object?>(
+                name: 'only',
+                decodeInput: (wire) => wire['n'],
+                encodeInput: (input) => <String, Object?>{'n': input},
+                decodeOutput: (wire) => wire['n'],
+                encodeOutput: (output) => <String, Object?>{'n': output},
+                execute: (_, _) async {
+                  executions++;
+                  return const Ok<Object?, AppFailure>(99);
+                },
+              ),
+            ],
+          ),
+        );
+        const recordId = 'drift-identity@v1#{"id":"i"}';
+        await storage.upsertTask(
+          ZfaTaskRecord.fromTrusted(
+            attemptCount: 0,
+            createdAtMillis: 0,
+            updatedAtMillis: 0,
+            taskId: recordId,
+            taskName: 'drift-identity',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{'n': 0, 'id': 'i'},
+            ownerId: _owner,
+            leaseExpiresAtMillis: 0,
+          ),
+        );
+
+        final record = (await storage.loadTask(recordId))!;
+        final outcome = await runner.resumeOne(record, ZfaContext.root());
+
+        final failure = outcome.result.errorOrNull!;
+        expect(failure, isA<UnexpectedFailure>());
+        expect(failure.code, 'root_task_id_mismatch');
+        expect(executions, 0, reason: 'the drifted build must not run a phase');
+        expect(
+          await storage.loadTask('drift-identity@v1#{"id":"DRIFT"}'),
+          isNull,
+          reason: 'no second record may be created under the drifted id',
+        );
+      },
+    );
+
+    test('an in-phase throwIfCancelled during execute settles aborted and compensates', () async {
+      final storage = InMemoryTaskStorage();
+      final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+      final log = <String>[];
+      final token = CancellationToken();
+      final context = ZfaContext.root(cancellation: token);
+      final started = Completer<void>();
+      final gate = Completer<void>();
+      final task = _task(
+        'abort-in-execute',
+        compensatePending: (_, _) async {
+          log.add('only-pending');
+          return const Ok<void, AppFailure>(null);
+        },
+        body: (runtime) async {
+          started.complete();
+          await gate.future;
+          // Cancelled while the phase is running: the abort surfaces INSIDE
+          // the phase execution, past the phase boundary, so the pre-phase
+          // guard has already passed for this index.
+          runtime.context.throwIfCancelled();
+          return const Ok<Object?, AppFailure>(2);
+        },
+      );
+
+      final run = runner.runOrResume(task, context);
+      await started.future;
+      token.cancel('mid-flight');
+      gate.complete();
+
+      final outcome = await run;
+      final failure = outcome.errorOrNull!;
+      expect(failure, isA<CancelledFailure>());
+      expect(failure.message, contains('mid-flight'));
+      expect(
+        (await storage.loadTask(task.taskId))!.status,
+        ZfaTaskStatus.aborted,
+      );
+      expect(log, <String>['only-pending']);
+    });
+
+    test(
+      'an in-phase abort during encodeOutput settles aborted and compensates',
+      () async {
+        final storage = InMemoryTaskStorage();
+        final runner = ZfaTaskRunner(storage: storage, ownerId: _owner);
+        final log = <String>[];
+        final task = _task(
+          'abort-in-encode',
+          compensatePending: (_, _) async {
+            log.add('only-pending');
+            return const Ok<void, AppFailure>(null);
+          },
+          body: (_) async => const Ok<Object?, AppFailure>(2),
+          encodeOutput: (output) => throw ZfaContextAbortedException(
+            CancelledFailure.fromTrusted(
+              message: 'codec aborted mid-flight',
+              isRetryable: false,
+            ),
+          ),
+        );
+
+        final outcome = await runner.runOrResume(task, ZfaContext.root());
+
+        final failure = outcome.errorOrNull!;
+        expect(failure, isA<CancelledFailure>());
+        expect(failure.message, contains('codec aborted mid-flight'));
+        expect(
+          (await storage.loadTask(task.taskId))!.status,
+          ZfaTaskStatus.aborted,
+        );
+        expect(log, <String>['only-pending']);
+      },
+    );
+  });
+
   group('ZfaPhaseRuntime', () {
     test(
       'idempotencyKey carries the suffix and memoize caches per phase',

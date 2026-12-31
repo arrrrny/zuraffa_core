@@ -97,6 +97,11 @@ void runJournalStorageConformanceSuite<B>({
         r3,
       ]);
 
+      // Commit r2 as well: the contract drops committed records at/below the
+      // compaction sequence and retains pending ones (#626), so the records
+      // compacted through 2 must be committed to assert they are dropped.
+      await storage.markCommitted(r2.recordId);
+
       // Compact inclusive through sequence 2 -> only sequence 3 remains.
       await storage.compactThrough(2);
       final afterCompact = await storage.readAll();
