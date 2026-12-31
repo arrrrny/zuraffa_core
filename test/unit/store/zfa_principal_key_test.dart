@@ -80,8 +80,7 @@ void main() {
       );
     });
 
-    test('refuses Int8List and Float64List as binary keys, not int/double lists',
-        () {
+    test('refuses Int8List and Float64List as binary keys, not int/double lists', () {
       // `Int8List`/`Float64List` are TypedData but not Uint8List; without an
       // `is TypedData` check they fall into the List branch and get keyed as a
       // plain int/double list — the bug this pins.
@@ -100,15 +99,17 @@ void main() {
       }
     });
 
-    test('refuses a cyclic list with a typed failure instead of recursing forever',
-        () {
-      final cyclic = <Object?>[];
-      cyclic.add(cyclic);
-      expect(
-        _caughtFailure(() => zfaCanonicalKeyText(cyclic)).code,
-        'key.unsupported',
-      );
-    });
+    test(
+      'refuses a cyclic list with a typed failure instead of recursing forever',
+      () {
+        final cyclic = <Object?>[];
+        cyclic.add(cyclic);
+        expect(
+          _caughtFailure(() => zfaCanonicalKeyText(cyclic)).code,
+          'key.unsupported',
+        );
+      },
+    );
 
     test('refuses a cyclic map with a typed failure, on both transports', () {
       final cyclic = <String, Object?>{};
@@ -136,12 +137,14 @@ void main() {
       );
     });
 
-    test('accepts a structure exactly at the key depth bound (no false refusal)',
-        () {
-      // Negative control: 64 nested lists must still canonicalize on both paths.
-      expect(zfaCanonicalKeyText(_nestedKeyList(64)), isNotEmpty);
-      expect(zfaPrincipalKeyWireValue(_nestedKeyList(64)), isNotEmpty);
-    });
+    test(
+      'accepts a structure exactly at the key depth bound (no false refusal)',
+      () {
+        // Negative control: 64 nested lists must still canonicalize on both paths.
+        expect(zfaCanonicalKeyText(_nestedKeyList(64)), isNotEmpty);
+        expect(zfaPrincipalKeyWireValue(_nestedKeyList(64)), isNotEmpty);
+      },
+    );
 
     test('tags DateTime by its UTC instant', () {
       final local = DateTime.parse('2026-11-23T00:00:00.000Z').toLocal();

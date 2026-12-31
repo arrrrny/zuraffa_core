@@ -216,9 +216,9 @@ final class _CompositeKeyVariantDescriptor
 
   @override
   Object principalKeyOf(Product entity) => <String, Object?>{
-        'id': entity.id,
-        'name': entity.name,
-      };
+    'id': entity.id,
+    'name': entity.name,
+  };
 
   @override
   Map<String, Object?> encodeKey(Product entity) {
@@ -340,23 +340,26 @@ void main() {
       );
     });
 
-    test('a composite with a null component throws key.absent, not a partial key', () {
-      const ZorphyEntityDescriptor<Product> descriptor =
-          _CompositeKeyVariantDescriptor.withNullComponent;
+    test(
+      'a composite with a null component throws key.absent, not a partial key',
+      () {
+        const ZorphyEntityDescriptor<Product> descriptor =
+            _CompositeKeyVariantDescriptor.withNullComponent;
 
-      Object? thrown;
-      try {
-        descriptor.zfaPrincipalKeyOf(product);
-      } on Object catch (error) {
-        thrown = error;
-      }
+        Object? thrown;
+        try {
+          descriptor.zfaPrincipalKeyOf(product);
+        } on Object catch (error) {
+          thrown = error;
+        }
 
-      expect(thrown, isA<AppFailure>());
-      final failure = thrown! as BoundaryViolationFailure;
-      expect(failure.code, 'key.absent');
-      // The refusal names the null component, not the whole identity.
-      expect(failure.violations.single.path, '/name');
-    });
+        expect(thrown, isA<AppFailure>());
+        final failure = thrown! as BoundaryViolationFailure;
+        expect(failure.code, 'key.absent');
+        // The refusal names the null component, not the whole identity.
+        expect(failure.violations.single.path, '/name');
+      },
+    );
 
     test('an empty composite throws key.absent, not an empty key', () {
       const ZorphyEntityDescriptor<Product> descriptor =

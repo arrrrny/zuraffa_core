@@ -81,35 +81,41 @@ void main() {
   });
 
   group('ZfaStore.seedFromWire atomicity (issue #686)', () {
-    test('a record with a null composite key does not partially seed the store',
-        () {
-      final store = ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
-        SellerProductDescriptor.instance,
-      ]));
-      expect(
-        () => store.seedFromWire('SellerProduct', [
-          <String, Object?>{
-            'key': {'sellerId': 'acme', 'sku': 'A1'},
-            'title': 'good',
-          },
-          <String, Object?>{
-            'key': {'sellerId': 'acme', 'sku': null},
-            'title': 'bad',
-          },
-        ]),
-        throwsA(isA<AppFailure>()),
-      );
-      expect(
-        store.readAll(SellerProductDescriptor.instance),
-        isEmpty,
-        reason: 'a batch applies as one change, so the bad key leaves nothing seeded',
-      );
-    });
+    test(
+      'a record with a null composite key does not partially seed the store',
+      () {
+        final store = ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+            SellerProductDescriptor.instance,
+          ]),
+        );
+        expect(
+          () => store.seedFromWire('SellerProduct', [
+            <String, Object?>{
+              'key': {'sellerId': 'acme', 'sku': 'A1'},
+              'title': 'good',
+            },
+            <String, Object?>{
+              'key': {'sellerId': 'acme', 'sku': null},
+              'title': 'bad',
+            },
+          ]),
+          throwsA(isA<AppFailure>()),
+        );
+        expect(
+          store.readAll(SellerProductDescriptor.instance),
+          isEmpty,
+          reason: 'a batch applies as one change, so the bad key leaves nothing seeded',
+        );
+      },
+    );
 
     test('a disposed store refuses seedFromWire even with no records', () {
-      final store = ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
-        ProductDescriptor.instance,
-      ]));
+      final store = ZfaStore(
+        registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+          ProductDescriptor.instance,
+        ]),
+      );
       store.dispose();
       expect(
         () => store.seedFromWire('Product', []),
