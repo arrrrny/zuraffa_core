@@ -3233,7 +3233,7 @@ package:zuraffa_core/zuraffa_core.dart:
     new (const constructor: ZfaPiiRedactionPolicy Function({Map<String, Set<String>> redactedFieldsByType = {}, Set<String> sensitiveKeyFragments = {'authorization', 'cookie', 'credential', 'password', 'passwd', 'secret', 'token', 'apikey', 'privatekey', 'session', 'email', 'phone', 'iban', 'cardnumber', 'ssn', 'passport'}}))
     redactedFieldsByType (getter: Map<String, Set<String>>)
     sensitiveKeyFragments (getter: Set<String>)
-    assertRedacted (method: void Function(Map<String, Object?>, {String path = ''}))
+    assertRedacted (method: void Function(Map<String, Object?>, {String path = '', Set<String> redactedFields = {}}))
     isSensitiveKey (method: bool Function(String))
     redact (method: Map<String, Object?> Function(Map<String, Object?>, {Set<String> redactedFields = {}}))
     redactedFieldsFor (method: Set<String> Function(String))
