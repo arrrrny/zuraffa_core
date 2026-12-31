@@ -22,6 +22,12 @@ List<String> _directiveUris(File file) {
       final value = directive.uri.stringValue;
       if (value != null) uris.add(value);
     }
+    if (directive is NamespaceDirective) {
+      for (final configuration in directive.configurations) {
+        final value = configuration.uri.stringValue;
+        if (value != null) uris.add(value);
+      }
+    }
   }
   return uris;
 }

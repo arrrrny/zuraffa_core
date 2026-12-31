@@ -88,14 +88,17 @@ void main() {
     });
 
     test('bounds the call by the context deadline', () async {
+      final clock = ZfaVirtualClock.atEpoch(DateTime.utc(2026, 1, 1));
       final context = ZfaContext.root(
-        clock: _clock,
-        deadline: _clock.now.add(const Duration(milliseconds: 20)),
+        clock: clock,
+        deadline: clock.now.add(const Duration(milliseconds: 20)),
       );
-      final result = await guard.run(
+      final pending = guard.run(
         () => Completer<int>().future,
         context: context,
       );
+      clock.advance(const Duration(milliseconds: 21));
+      final result = await pending;
       expect(result.errorOrNull, isA<TimeoutFailure>());
     });
 
