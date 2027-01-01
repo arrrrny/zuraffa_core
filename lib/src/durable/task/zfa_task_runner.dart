@@ -92,7 +92,6 @@ final class ZfaTaskRunner {
   /// counted, only the run it then performs.
   final TelemetryInstrumentation? telemetry;
 
-  // TODO(876): invoked after a park in the green commit.
   final void Function(int attempt, int nextAttemptAtMillis)? onTaskParked;
 
   ZfaTaskRunner({

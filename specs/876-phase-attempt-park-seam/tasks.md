@@ -5,27 +5,9 @@
 - [ ] AC3 — prove non-retrying tasks still compensate and never park/hook (controls), with a mutation-red confirming the AC-3 test guards the terminal path.
 ## TDD remediation
 
-- [ ] Remediate finding 1 (HIGH): AC1 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 2 (HIGH): AC2 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 3 (HIGH): AC3 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 4 (MED): AC1 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 5 (MED): AC2 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 6 (MED): AC3 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-
-## TDD remediation
-
-- [ ] Remediate finding 1 (HIGH): AC1 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 2 (HIGH): AC2 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 3 (HIGH): AC3 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 4 (MED): AC1 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 5 (MED): AC2 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 6 (MED): AC3 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-
-## TDD remediation
-
-- [ ] Remediate finding 1 (HIGH): AC1 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 2 (HIGH): AC2 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 3 (HIGH): AC3 is DONE with no red-phase entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 4 (MED): AC1 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 5 (MED): AC2 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
-- [ ] Remediate finding 6 (MED): AC3 has no cycle-log entry — see /var/tmp/issue-876-f066a609-329c-437f-bcd2-4c5069d08baf/specs/876-phase-attempt-park-seam/tdd/cycle-log.md
+- [ ] Remediate finding 1 (HIGH): AC1 is DONE with no red-phase entry — see specs/876-phase-attempt-park-seam/tdd/cycle-log.md
+- [ ] Remediate finding 2 (HIGH): AC2 is DONE with no red-phase entry — see specs/876-phase-attempt-park-seam/tdd/cycle-log.md
+- [ ] Remediate finding 3 (HIGH): AC3 is DONE with no red-phase entry — see specs/876-phase-attempt-park-seam/tdd/cycle-log.md
+- [ ] Remediate finding 4 (MED): AC1 has no cycle-log entry — see specs/876-phase-attempt-park-seam/tdd/cycle-log.md
+- [ ] Remediate finding 5 (MED): AC2 has no cycle-log entry — see specs/876-phase-attempt-park-seam/tdd/cycle-log.md
+- [ ] Remediate finding 6 (MED): AC3 has no cycle-log entry — see specs/876-phase-attempt-park-seam/tdd/cycle-log.md
