@@ -36,14 +36,16 @@ permissions:
 jobs:
   # The fleet's standardized dart gate (reusable-dart.yml): analyze
   # (--fatal-infos), format, manifest-check (kernel profile), then the full
-  # suite at the shared-host concurrency cap. Pinned to the zuraffa_ci v1.5.7
-  # commit (`zuraffa_ci: ^1.5.7` in dev_dependencies) so an engine release
-  # cannot change this repository's gate unnoticed. Every repo-specific gate
+  # suite at the shared-host concurrency cap. Pinned to the zuraffa_ci commit
+  # that delivers the `proof` job (arrrrny/zuraffa_ci#252/#253, with a working
+  # tool pin by #334 at 091c1524b3c6a08f697e742cd658c437e5d682d3) so an engine
+  # release cannot change this repository's gate unnoticed.
+  # (`zuraffa_ci: ^1.5.15` in dev_dependencies.) Every repo-specific gate
   # below stays alongside it.
   dart_gate:
     if: github.event.action != 'closed'
     name: dart_gate (reusable-dart)
-    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f # v1.5.7
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@091c1524b3c6a08f697e742cd658c437e5d682d3 # proof job (zuraffa_ci#252/#253) on zuraffa_codegen 8.0.0-dev.70
     with:
       test-concurrency: 2
       manifest-profile: kernel
