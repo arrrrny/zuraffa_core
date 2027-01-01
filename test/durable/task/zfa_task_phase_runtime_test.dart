@@ -381,7 +381,7 @@ void main() {
           ZfaContext.root(clock: clock),
         );
 
-        expect(outcome.isOk, isTrue);
+        expect(outcome.valueOrNull, 1);
         expect(fixture.attempts, [1]);
         final record = await storage.loadTask(fixture.task.taskId);
         expect(record!.status, ZfaTaskStatus.completed);
