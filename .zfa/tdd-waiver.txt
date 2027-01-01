@@ -1,0 +1,10 @@
+# Test-after waivers (zfa tdd verify --branch).
+# Format: <path-or-glob> <reason>
+#
+# #876: ZfaPhaseRuntime.attempt and ZfaTaskRunner.onTaskParked are brand-new
+# public symbols. zuraffa-tdd-gate sanctions a compile-only stub commit so the
+# regression test can compile before the behaviour exists; that stub
+# (9ea92dd) necessarily precedes the test commit (67a5886). The behaviour
+# commit (7cdf6d1) follows the test commit; only the stub precedes it.
+lib/src/durable/task/zfa_task_phase_runtime.dart compile-only stub for brand-new symbols (zuraffa-tdd-gate); behaviour commit 7cdf6d1 follows the test commit 67a5886
+lib/src/durable/task/zfa_task_runner.dart compile-only stub for brand-new symbols (zuraffa-tdd-gate); behaviour commit 7cdf6d1 follows the test commit 67a5886

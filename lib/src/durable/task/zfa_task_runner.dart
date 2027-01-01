@@ -92,6 +92,8 @@ final class ZfaTaskRunner {
   /// counted, only the run it then performs.
   final TelemetryInstrumentation? telemetry;
 
+  final void Function(int attempt, int nextAttemptAtMillis)? onTaskParked;
+
   ZfaTaskRunner({
     required this.storage,
     required this.ownerId,
@@ -100,6 +102,7 @@ final class ZfaTaskRunner {
     this.retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
     this.maxPausedFlushes = 1024,
     this.telemetry,
+    this.onTaskParked,
     ZfaConnectivityService? connectivity,
   }) : assert(maxPausedFlushes > 0, 'maxPausedFlushes must be positive'),
        _connectivity = connectivity {
@@ -282,6 +285,7 @@ final class ZfaTaskRunner {
         context: context,
         reason: 'resumed_abort_sweep',
         terminalStatus: ZfaTaskStatus.aborted,
+        attempt: (owned?.attemptCount ?? 0) + 1,
       );
       return abortOutcome.fold(
         (_) => Result<O, AppFailure>.err(
@@ -307,6 +311,7 @@ final class ZfaTaskRunner {
         context: context,
         reason: 'resumed_compensation_retry',
         terminalStatus: ZfaTaskStatus.aborted,
+        attempt: (owned?.attemptCount ?? 0) + 1,
       );
       return retryOutcome.fold(
         (_) => Result<O, AppFailure>.err(
@@ -358,6 +363,7 @@ final class ZfaTaskRunner {
           context: context,
           reason: failure.message,
           terminalStatus: ZfaTaskStatus.aborted,
+          attempt: (owned?.attemptCount ?? 0) + 1,
         );
         return abortOutcome.fold(
           (_) => Result<O, AppFailure>.err(failure),
@@ -401,6 +407,7 @@ final class ZfaTaskRunner {
         leaseDuration: leaseDuration,
         renewLeaseAt: _renewLeaseAt(task.taskId),
         runner: this,
+        attempt: (owned?.attemptCount ?? 0) + 1,
       );
 
       late Result<Object?, AppFailure> stepResult;
@@ -419,6 +426,7 @@ final class ZfaTaskRunner {
           context: context,
           reason: aborted.failure.message,
           terminalStatus: ZfaTaskStatus.aborted,
+          attempt: (owned?.attemptCount ?? 0) + 1,
         );
         return abortOutcome.fold(
           (_) => Result<O, AppFailure>.err(aborted.failure),
@@ -467,6 +475,7 @@ final class ZfaTaskRunner {
           context: context,
           reason: aborted.failure.message,
           terminalStatus: ZfaTaskStatus.aborted,
+          attempt: (owned?.attemptCount ?? 0) + 1,
         );
         return abortOutcome.fold(
           (_) => Result<O, AppFailure>.err(aborted.failure),

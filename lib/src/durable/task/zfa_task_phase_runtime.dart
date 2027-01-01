@@ -2,6 +2,10 @@ part of 'zfa_task_runner.dart';
 
 abstract interface class ZfaPhaseRuntime {
   ZfaContext get context;
+
+  /// The current attempt number: the attempts already recorded plus this one.
+  int get attempt;
+
   String get taskId;
   String get phaseName;
 
@@ -89,6 +93,14 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
   final Future<bool> Function(int newLeaseExpiresAtMillis) renewLeaseAt;
   final ZfaTaskRunner runner;
 
+  /// The current attempt number: the attempts already recorded plus this one.
+  ///
+  /// Equals the `attemptCount` the runner records when this attempt parks, so
+  /// a tracker persisting "attempt N, due at T" reads the same [attempt] the
+  /// park seam reports.
+  @override
+  final int attempt;
+
   /// The due instant of a child this phase left parked, or `null`.
   ///
   /// [childTask] sets it when the child it refused to run (still waiting for
@@ -116,6 +128,7 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     required this.leaseDuration,
     required this.renewLeaseAt,
     required this.runner,
+    required this.attempt,
   });
 
   @override
