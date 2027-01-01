@@ -193,15 +193,21 @@ void main() {
         ProcessIdempotencyOwnerProvider.runProcess('/bin/echo', <String>['hi']),
         'hi\n',
       );
+      // /usr/bin/true and /usr/bin/false exist on Linux and macOS (unlike
+      // /bin/true and /bin/false, which are Linux-only), so the exit branches
+      // below are driven on any host.
       expect(
-        ProcessIdempotencyOwnerProvider.runProcess('/bin/true', <String>[]),
+        ProcessIdempotencyOwnerProvider.runProcess('/usr/bin/true', <String>[]),
         isNotNull,
       );
     });
 
     test('runProcess returns null on a non-zero exit', () {
       expect(
-        ProcessIdempotencyOwnerProvider.runProcess('/bin/false', <String>[]),
+        ProcessIdempotencyOwnerProvider.runProcess(
+          '/usr/bin/false',
+          <String>[],
+        ),
         isNull,
       );
     });
