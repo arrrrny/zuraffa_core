@@ -458,10 +458,10 @@ final class ZfaBackgroundSchedulerConformanceSuite {
         harness.expectEqual(stored['steps'], <Object?>['open', 1]);
       });
 
-      harness.test('a retryable failure after a park releases the park and '
+      harness.test('a retryable failure after a park PRESERVES the park and '
           'keeps the checkpoint', () async {
         await _reset();
-        const taskId = 'unparked-task';
+        const taskId = 'parked-task';
         subject.saveCheckpoint(taskId, <String, Object?>{'step': 'resume'});
         subject.recordRunOutcome(
           taskId,
@@ -472,7 +472,10 @@ final class ZfaBackgroundSchedulerConformanceSuite {
           taskId,
           ZfaBackgroundRunOutcome.failedRetryable,
         );
-        harness.expectFalse(subject.isParkedForForeground(taskId));
+        // Corrected contract (fix #180, #895): only `completed`/
+        // non-preserving outcomes release the park. `failedRetryable`
+        // preserves it while burning one attempt and keeping the checkpoint.
+        harness.expectTrue(subject.isParkedForForeground(taskId));
         harness.expectEqual(subject.attemptCountOf(taskId), 1);
         harness.expectEqual(subject.checkpointOf(taskId), <String, Object?>{
           'step': 'resume',
