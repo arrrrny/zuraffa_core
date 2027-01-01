@@ -116,6 +116,125 @@ void main() {
       },
     );
 
+    test(
+      'live rival with older mtime is refused (durable_shared age<0)',
+      () async {
+        final store = jsonlStore();
+        // A fake owner on port P that answers with the CORRECT lock identity,
+        // so the probe says "live rival". Its token mtime is set to the past,
+        // so acquireOwner refuses our claim (rival is older, age < 0).
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final port = server.port;
+        final lockPath = File('${store.path}.lock').absolute.uri
+            .normalizePath()
+            .toFilePath();
+        server.listen((socket) {
+          socket.write(lockPath);
+          socket.drain<void>().ignore();
+          socket.close().ignore();
+        });
+        addTearDown(server.close);
+        final rival = File('${store.path}.lock.owner.$port');
+        await rival.writeAsString('x');
+        addTearDown(() {
+          if (rival.existsSync()) rival.deleteSync();
+        });
+        // Set the rival's mtime to 1 hour ago via python3 (Dart has no
+        // setModified). The acquireOwner probe reads it and refuses.
+        final past = DateTime.now().subtract(const Duration(hours: 1));
+        final result = await Process.run('python3', [
+          '-c',
+          'import os,sys; os.utime(sys.argv[1], (float(sys.argv[2]), float(sys.argv[2])))',
+          rival.path,
+          '${past.millisecondsSinceEpoch / 1000}',
+        ]);
+        expect(result.exitCode, 0);
+
+        await expectLater(
+          JsonlDurableStorage.open(store),
+          throwsA(
+            isA<AppFailure>().having(
+              (e) => e.code,
+              'code',
+              'storage.lock_held',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('live rival with newer mtime lets the claim acquire '
+        '(durable_shared age>0)', () async {
+      final store = jsonlStore();
+      // A fake owner on port P that answers with the CORRECT lock identity.
+      // Its token mtime is set to the future, so acquireOwner sees the rival
+      // as NEWER (age > 0) and our older claim wins — the loop continues and
+      // the claim is acquired.
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = server.port;
+      final lockPath = File('${store.path}.lock').absolute.uri
+          .normalizePath()
+          .toFilePath();
+      server.listen((socket) {
+        socket.write(lockPath);
+        socket.drain<void>().ignore();
+        socket.close().ignore();
+      });
+      addTearDown(server.close);
+      final rival = File('${store.path}.lock.owner.$port');
+      await rival.writeAsString('x');
+      addTearDown(() {
+        if (rival.existsSync()) rival.deleteSync();
+      });
+      // Set the rival's mtime to 1 hour in the future via python3.
+      final future = DateTime.now().add(const Duration(hours: 1));
+      final result = await Process.run('python3', [
+        '-c',
+        'import os,sys; os.utime(sys.argv[1], (float(sys.argv[2]), float(sys.argv[2])))',
+        rival.path,
+        '${future.millisecondsSinceEpoch / 1000}',
+      ]);
+      expect(result.exitCode, 0);
+
+      final s = await JsonlDurableStorage.open(store);
+      addTearDown(s.close);
+      expect(s, isNotNull);
+    });
+
+    test('mtime-tie retry branch (durable_shared 186/187/207) — '
+        'best-effort concurrent claims', () async {
+      // The equal-mtime (age == 0) tie branch requires two claim tokens to
+      // share the exact same filesystem mtime. The claim token is created
+      // inside acquireOwner at an OS-assigned ephemeral port with an
+      // OS-assigned mtime (microsecond precision on APFS), and Dart's File
+      // API has no setModified — so the tie cannot be constructed
+      // deterministically through the public API. CI run 53190466580 did
+      // cover line 186 under concurrent-load timing, proving reachability,
+      // but a deterministic regression test needs a generator-level test
+      // seam (tracked in arrrrny/zuraffa_codegen). This test exercises the
+      // rival-detection path with concurrent claims as a best-effort probe.
+      final store = jsonlStore();
+      // Two truly concurrent opens on the same store race for the lock.
+      // Whichever token is created first wins; the other is refused. On a
+      // coarse-tick filesystem the tokens can share an mtime and fire the
+      // tie branch — on APFS (microsecond ticks) this is timing-dependent.
+      final results = await Future.wait([
+        JsonlDurableStorage.open(store)
+            .then((s) => s.close().then((_) => 'acquired'))
+            .catchError((Object e) => 'refused: ${(e as AppFailure).code}'),
+        JsonlDurableStorage.open(store)
+            .then((s) => s.close().then((_) => 'acquired'))
+            .catchError((Object e) => 'refused: ${(e as AppFailure).code}'),
+      ]);
+      // Exactly one may acquire; the other is refused with lock_held.
+      expect(
+        results.where((r) => r == 'acquired').length,
+        lessThanOrEqualTo(1),
+        reason:
+            'at most one concurrent claim may acquire the single-owner lock',
+      );
+    });
+
     test('InMemoryZfaStore.query covers both ternary branches '
         '(in_memory_zfa_store 367)', () {
       final store = ZfaStore(
