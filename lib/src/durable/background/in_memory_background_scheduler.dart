@@ -175,17 +175,19 @@ final class InMemoryBackgroundScheduler
   @override
   void recordRunOutcome(String taskId, ZfaBackgroundRunOutcome outcome) {
     if (!outcome.preservesCheckpoint) {
+      // Only `completed` is non-preserving: it releases the checkpoint, the
+      // retry budget and the park.
       _checkpoints.remove(taskId);
       _attempts.remove(taskId);
       _parked.remove(taskId);
+    } else if (outcome.parksForForeground) {
+      // A foreground-tier outcome parks the task, keeping its checkpoint.
+      _parked.add(taskId);
     }
+    // `failedRetryable` preserves the checkpoint and the park and burns one
+    // attempt; a non-parking preserving outcome must not drop the park.
     if (outcome.consumesRetryBudget) {
       _attempts[taskId] = attemptCountOf(taskId) + 1;
-    }
-    if (outcome.parksForForeground) {
-      _parked.add(taskId);
-    } else {
-      _parked.remove(taskId);
     }
   }
 
