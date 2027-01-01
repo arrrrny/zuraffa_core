@@ -476,7 +476,7 @@ exit 0
         gate,
         contains(
           'uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@'
-          'b104cb46db9ba942a1c5b1728276f7532f0b2d0f',
+          '091c1524b3c6a08f697e742cd658c437e5d682d3',
         ),
       );
       expect(gate, contains('manifest-profile: kernel'));
