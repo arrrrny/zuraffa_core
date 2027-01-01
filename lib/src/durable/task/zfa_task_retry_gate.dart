@@ -191,7 +191,12 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
           _leaseSuperseded(task.taskId, context),
         );
       }
-      this.onTaskParked?.call(runtime.attempt, parkedChildDueMillis);
+      try {
+        onTaskParked?.call(runtime.attempt, parkedChildDueMillis);
+      } on Object {
+        // The row is already patched with the due instant; a throwing hook
+        // must not change the settle or masquerade as the task outcome.
+      }
       return Result<O, AppFailure>.err(failure);
     }
     final policy = task.retryPolicy ?? retryPolicy;
@@ -220,7 +225,12 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
     // (the memo) stay intact, nothing is compensated, and the caller
     // receives the failure the next attempt will re-enter from.
     if (canRetry) {
-      this.onTaskParked?.call(attempt, dueMillis!);
+      try {
+        onTaskParked?.call(attempt, dueMillis!);
+      } on Object {
+        // The row is already patched with the due instant; a throwing hook
+        // must not change the settle or masquerade as the task outcome.
+      }
       return Result<O, AppFailure>.err(failure);
     }
     final abortOutcome = await _compensateReverse(
