@@ -5,6 +5,24 @@ part of '../sqlite_durable_storage.dart';
 
 /// The engine primitives every part calls: the WAL-free core engine methods.
 mixin _Helpers on _SqliteDurableStorageBase {
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    if (_closed) {
+      return Future<T>.error(
+        AppFailure.storage(
+          message:
+              'durable storage refused: the storage is closed --> fix: open a new '
+              'storage instead of reusing a closed one.',
+          code: 'storage.closed',
+        ),
+      );
+    }
+    final result = _writeTail.then((_) => action());
+    // A failed mutation reaches its own caller, but never wedges the queue:
+    // the next queued action still runs.
+    _writeTail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   void _createTables() {
     _db.execute(
       'CREATE TABLE IF NOT EXISTS durable_tasks ('
@@ -41,9 +59,17 @@ mixin _Helpers on _SqliteDurableStorageBase {
     final stamp = _db.select(
       "SELECT value FROM durable_meta WHERE key = 'schema_version'",
     );
-    final current = stamp.isEmpty
-        ? 0
-        : int.parse(stamp.first.columnAt(0) as String);
+    final rawStamp = stamp.isEmpty ? null : stamp.first.columnAt(0) as String?;
+    final current = rawStamp == null ? 0 : int.tryParse(rawStamp);
+    if (current == null) {
+      throw AppFailure.storage(
+        message:
+            'SqliteDurableStorage.open refused: the durable schema stamp in '
+            'durable_meta.schema_version is not an integer ($rawStamp) --> fix: '
+            'restore a valid schema_version.',
+        code: 'storage.corrupt_record',
+      );
+    }
     if (current > _schemaVersion) {
       throw AppFailure.storage(
         message:
@@ -154,7 +180,7 @@ mixin _Helpers on _SqliteDurableStorageBase {
       case 'task':
         final task = zfaDecodeTaskRecord(wire).getOrThrow();
         _tasks[id] = task;
-        noteTerminal(task);
+        _noteTerminal(task);
       case 'cp':
         _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
       case 'idem':
@@ -166,16 +192,47 @@ mixin _Helpers on _SqliteDurableStorageBase {
           _delivered.add(id);
           final deliveredEntry = _outbox[id];
           if (deliveredEntry != null) {
-            dropOutboxKey(deliveredEntry);
+            _dropOutboxKey(deliveredEntry);
           }
           return;
         }
         final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
         _outbox[id] = appliedEntry;
         _delivered.remove(id);
-        indexOutboxEntry(appliedEntry);
+        _indexOutboxEntry(appliedEntry);
       case 'cursor':
         _cursor = wire['cursor']! as String;
+    }
+  }
+
+  void _indexOutboxEntry(ZfaOutboxEntry entry) {
+    final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};
+    byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
+  }
+
+  void _dropOutboxKey(ZfaOutboxEntry entry) {
+    final byKey = _entryIdByKey[entry.entityType];
+    if (byKey == null) return;
+    final digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);
+    if (byKey[digest] == entry.entryId) {
+      byKey.remove(digest);
+    }
+    if (byKey.isEmpty) {
+      _entryIdByKey.remove(entry.entityType);
+    }
+  }
+
+  bool _isTerminal(ZfaTaskStatus status) {
+    return status == ZfaTaskStatus.completed ||
+        status == ZfaTaskStatus.failed ||
+        status == ZfaTaskStatus.aborted;
+  }
+
+  void _noteTerminal(ZfaTaskRecord record) {
+    final terminal = _isTerminal(record.status);
+    _terminalOrder.remove(record.taskId);
+    if (terminal) {
+      _terminalOrder.add(record.taskId);
     }
   }
 }
@@ -183,10 +240,10 @@ mixin _Helpers on _SqliteDurableStorageBase {
 /// Task records: CRUD, claims and leases.
 mixin _TaskPart on _JournalWalPart {
   Future<void> upsertTask(ZfaTaskRecord record) {
-    return serialized(() async {
+    return _serialized(() async {
       await _append('task', 'upsert', record.taskId, record.toWire());
       _tasks[record.taskId] = record;
-      noteTerminal(record);
+      _noteTerminal(record);
     });
   }
 
@@ -199,13 +256,17 @@ mixin _TaskPart on _JournalWalPart {
     ZfaTaskStatus status, {
     required String ownerId,
   }) {
-    return serialized(() async {
+    return _serialized(() async {
       final existing = _tasks[taskId];
-      if (existing == null || existing.ownerId != ownerId) return false;
+      if (existing == null ||
+          _isTerminal(existing.status) ||
+          existing.ownerId != ownerId) {
+        return false;
+      }
       final updated = existing.copyWith(status: status);
       await _append('task', 'upsert', taskId, updated.toWire());
       _tasks[taskId] = updated;
-      noteTerminal(updated);
+      _noteTerminal(updated);
       return true;
     });
   }
@@ -215,10 +276,10 @@ mixin _TaskPart on _JournalWalPart {
     required String ownerId,
     required int newLeaseExpiresAtMillis,
   }) {
-    return serialized(() async {
+    return _serialized(() async {
       final existing = _tasks[taskId];
       if (existing == null ||
-          isTerminal(existing.status) ||
+          _isTerminal(existing.status) ||
           existing.ownerId != ownerId) {
         return false;
       }
@@ -238,7 +299,7 @@ mixin _TaskPart on _JournalWalPart {
   }
 
   Future<List<ZfaTaskRecord>> listIncompleteTasks() async {
-    final pending = _tasks.values.where((t) => !isTerminal(t.status)).toList()
+    final pending = _tasks.values.where((t) => !_isTerminal(t.status)).toList()
       ..sort((a, b) => a.taskId.compareTo(b.taskId));
     return List<ZfaTaskRecord>.unmodifiable(pending);
   }
@@ -266,9 +327,13 @@ mixin _TaskPart on _JournalWalPart {
     required Map<String, Object?> lastFailure,
     required int updatedAtMillis,
   }) {
-    return serialized(() async {
+    return _serialized(() async {
       final existing = _tasks[taskId];
-      if (existing == null || existing.ownerId != ownerId) return false;
+      if (existing == null ||
+          _isTerminal(existing.status) ||
+          existing.ownerId != ownerId) {
+        return false;
+      }
       final parked = nextAttemptAtMillis != null;
       final recorded = existing.copyWith(
         attemptCount: attemptCount,
@@ -288,10 +353,12 @@ mixin _TaskPart on _JournalWalPart {
     ZfaTaskCheckpoint checkpoint, {
     required String ownerId,
   }) {
-    return serialized(() async {
+    return _serialized(() async {
       final task = _tasks[checkpoint.taskId];
-      if (task == null || task.ownerId != ownerId) return false;
-      final key = checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+      if (task == null || _isTerminal(task.status) || task.ownerId != ownerId) {
+        return false;
+      }
+      final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
       await _append('cp', 'upsert', key, checkpoint.toWire());
       _checkpoints[key] = checkpoint;
       return true;
@@ -299,40 +366,46 @@ mixin _TaskPart on _JournalWalPart {
   }
 
   Future<void> compactCompletedBefore(int maxRetainedCompleted) {
-    return serialized(() async {
+    return _serialized(() async {
       final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
-      if (terminalOrder.length <= keepCount) return;
-      final evictCount = terminalOrder.length - keepCount;
-      final toEvict = terminalOrder.sublist(0, evictCount);
+      if (_terminalOrder.length <= keepCount) return;
+      final evictCount = _terminalOrder.length - keepCount;
+      final toEvict = _terminalOrder.sublist(0, evictCount);
       for (final taskId in toEvict) {
         await _append('task', 'evict', taskId, const <String, Object?>{});
         _tasks.remove(taskId);
         _checkpoints.removeWhere((key, _) => key.startsWith('$taskId|'));
       }
-      terminalOrder.removeRange(0, evictCount);
+      _terminalOrder.removeRange(0, evictCount);
     });
   }
 
   Future<bool> tryAcquire(Object record, {required int nowMillis}) {
-    return serialized(() async {
+    return _serialized(() async {
       if (record is ZfaTaskRecord) {
         final existing = _tasks[record.taskId];
         if (existing == null) {
           await _append('task', 'upsert', record.taskId, record.toWire());
           _tasks[record.taskId] = record;
-          noteTerminal(record);
+          _noteTerminal(record);
           return true;
         }
         if (existing.status == ZfaTaskStatus.completed) return false;
         // A non-due waiting task is not acquireable: stealing it early would run
-        // the task before its retry schedule allows.
+        // the task before its retry schedule allows and defeat the backoff. This
+        // is the atomic re-read that closes the loadTask-to-tryAcquire TOCTOU —
+        // the caller may have loaded the task as due, but this fresh record
+        // decides (issue #680).
         if (existing.status == ZfaTaskStatus.waiting &&
             (existing.nextAttemptAtMillis ?? 0) > nowMillis) {
           return false;
         }
         // A parked/aborting record is never downgraded by a stale candidate that
-        // loaded before cancellation: aborting/compensationFailed never become
-        // running through this stale candidate.
+        // loaded before the cancellation: `aborting` is never overwritten back to
+        // `running`, and neither is a `compensationFailed` park run forward from.
+        // The lease manager's own recovery path carries an `aborting` candidate
+        // over a compensationFailed park — the intended forward conversion — and
+        // stays allowed because its candidate is not `running` (issue #680).
         final freshParked =
             existing.status == ZfaTaskStatus.aborting ||
             existing.status == ZfaTaskStatus.compensationFailed;
@@ -358,7 +431,7 @@ mixin _TaskPart on _JournalWalPart {
         );
         await _append('task', 'upsert', record.taskId, acquired.toWire());
         _tasks[record.taskId] = acquired;
-        noteTerminal(acquired);
+        _noteTerminal(acquired);
         return true;
       }
       if (record is ZfaIdempotencyRecord) {

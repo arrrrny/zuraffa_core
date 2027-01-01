@@ -394,27 +394,24 @@ void main() {
     });
 
     test(
-      'arbiter: a stale token on a dead port is probed, dropped, and ignored',
+      'arbiter: a legacy per-port owner token is inert under the new arbiter',
       () async {
         final store = newStore();
-        // A port with nothing listening, so the probe gets ECONNREFUSED.
-        final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-        final deadPort = probe.port;
-        await probe.close();
-        // A leftover owner token pointing at that dead port.
-        File('${store.path}.lock.owner.$deadPort').writeAsStringSync('x');
+        // Leftover token from the OLD port-probing arbiter. The new arbiter
+        // fences the store with a single ${path}.lock OS record lock plus an
+        // owner database and never probes or reads per-port tokens, so a stale
+        // legacy token is inert: it neither blocks the open nor is consulted.
+        final legacy = File('${store.path}.lock.owner.${43210}')
+          ..writeAsStringSync('x');
         addTearDown(() {
-          final stale = File('${store.path}.lock.owner.$deadPort');
-          if (stale.existsSync()) stale.deleteSync();
+          if (legacy.existsSync()) legacy.deleteSync();
         });
         final s = await SqliteDurableStorage.open(store);
         addTearDown(s.close);
         expect(await s.loadTask('none'), isNull);
-        // The stale token was reclaimed and removed.
-        expect(
-          File('${store.path}.lock.owner.$deadPort').existsSync(),
-          isFalse,
-        );
+        // The new arbiter's real fence is ${path}.lock; the legacy per-port
+        // token is untouched and played no part in opening or owning the store.
+        expect(File('${store.path}.lock').existsSync(), isTrue);
       },
     );
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 // The facades are internal infrastructure (imported by the DI bootstrap, not in
@@ -100,6 +101,7 @@ void main() {
     required String fileName,
     required Future<T> Function(File) open,
     required Future<void> Function(T) close,
+    required Matcher unwritableOpen,
   }) {
     group(label, () {
       File newStore() => File('${dir.path}/$fileName');
@@ -176,10 +178,97 @@ Future<void> main(List<String> args) async {
         },
       );
 
-      test(
-        'arbiter: a stale token on a dead port is probed, dropped, and ignored',
-        () async {
-          final store = newStore();
+      test('arbiter: a crashed owner is reclaimed and the store reopens (new arbiter for sqlite, stale-token probe for jsonl)', () async {
+        final store = newStore();
+        final probe = await open(store);
+        final isSqlite = probe is SqliteDurableStorage;
+        await close(probe);
+        if (isSqlite) {
+          // New arbiter: the fence includes an OS record lock on the lock
+          // file (the facade refuses while a holder process has it, as the
+          // 'OS record lock' test above shows) and releases it when that
+          // process dies. A holder is spawned, killed, and the next open must
+          // reclaim the fence. (The old arbiter probed a dead owner port; the
+          // new one relies on the OS lock being released with the holder.)
+          final holderHelper = File(
+            '${dir.path}/'
+            '.hold_lock_${identityHashCode(store)}.dart',
+          );
+          await holderHelper.writeAsString('''
+import 'dart:io';
+
+Future<void> main(List<String> args) async {
+  final raf = await File(args[0]).open(mode: FileMode.writeOnly);
+  await raf.lock();
+  stdout.writeln('LOCKED');
+  await stdout.flush();
+  stdin.listen((_) {}, onDone: () {});
+  await Future<void>.delayed(const Duration(minutes: 5));
+  await raf.unlock();
+  await raf.close();
+}
+''');
+          addTearDown(() async {
+            if (holderHelper.existsSync()) await holderHelper.delete();
+          });
+          final holder = await Process.start(Platform.resolvedExecutable, [
+            'run',
+            holderHelper.path,
+            '${store.path}.lock',
+          ]);
+          addTearDown(() => holder.kill());
+          // Wait for the holder's explicit LOCKED handshake (printed after it
+          // acquires the OS lock) rather than a fixed poll window: subprocess
+          // startup is racy under load, and a short window made this test
+          // flake under full-suite load.
+          var sawLocked = false;
+          final sub = holder.stdout.transform(utf8.decoder).listen((line) {
+            if (line.trim() == 'LOCKED') sawLocked = true;
+          });
+          addTearDown(sub.cancel);
+          final readyDeadline = DateTime.now().add(const Duration(seconds: 60));
+          while (!sawLocked && DateTime.now().isBefore(readyDeadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+          expect(sawLocked, isTrue, reason: 'holder did not acquire the lock');
+          // The holder holds the fence: a second open through the facade is
+          // refused with lock_held.
+          await expectLater(
+            open(store),
+            throwsA(
+              isA<AppFailure>().having(
+                (e) => e.code,
+                'code',
+                'storage.lock_held',
+              ),
+            ),
+          );
+          holder.kill();
+          await holder.exitCode;
+          // After the holder process died, the fence must be reclaimable. Retry
+          // briefly: the OS releases the lock on process death, but allow a
+          // moment for it to propagate.
+          var reclaimed = false;
+          final reclaimDeadline = DateTime.now().add(
+            const Duration(seconds: 10),
+          );
+          while (!reclaimed && DateTime.now().isBefore(reclaimDeadline)) {
+            try {
+              final s = await open(store);
+              addTearDown(() => close(s));
+              reclaimed = true;
+            } on AppFailure {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            }
+          }
+          expect(
+            reclaimed,
+            isTrue,
+            reason: 'store did not reclaim the fence after the holder died',
+          );
+        } else {
+          // jsonl keeps the old arbiter: probe and drop a stale owner token
+          // on a dead port.
           final probe = await ServerSocket.bind(
             InternetAddress.loopbackIPv4,
             0,
@@ -194,89 +283,49 @@ Future<void> main(List<String> args) async {
           final s = await open(store);
           addTearDown(() => close(s));
           expect(stale.existsSync(), isFalse);
-        },
-      );
-
-      test('arbiter: an equal claim timestamp retries with a fresh token; a rival vanishing mid-probe is reclaimed', () async {
-        final store = newStore();
-        final lockPath = File('${store.path}.lock').absolute.uri
-            .normalizePath()
-            .toFilePath();
-        final tokenPrefix = '$lockPath.owner.';
-        final rivalServer = await ServerSocket.bind(
-          InternetAddress.loopbackIPv4,
-          0,
-        );
-        addTearDown(() async {
-          await rivalServer.close();
-        });
-        final rivalFile = File('$tokenPrefix${rivalServer.port}');
-        await rivalFile.writeAsString('rival');
-        final t0 = DateTime.fromMillisecondsSinceEpoch(
-          ((DateTime.now().millisecondsSinceEpoch - 5000) ~/ 1000) * 1000,
-        );
-        rivalFile.setLastModifiedSync(t0);
-        final rivalMtime = rivalFile.statSync().modified;
-        var probes = 0;
-        rivalServer.listen((client) {
-          probes++;
-          if (probes == 1) {
-            // While the probe waits for its answer, give this attempt's fresh
-            // token the rival's exact timestamp: the oldest-claim comparison
-            // ties (same filesystem tick) and must retry.
-            final parent = File(lockPath).parent.path;
-            final mine = Directory(parent)
-                .listSync()
-                .whereType<File>()
-                .where(
-                  (f) =>
-                      f.path.startsWith(tokenPrefix) &&
-                      f.path != rivalFile.path,
-                )
-                .toList();
-            if (mine.length == 1) {
-              mine.single.setLastModifiedSync(rivalMtime);
-            }
-            client.write(lockPath);
-            client.drain<void>().ignore();
-            client.close().ignore();
-          } else {
-            // Attempt 2: the rival disappears while its probe is pending; the
-            // empty answer marks it dead and deleting the gone token raises
-            // the race-catch before the scan completes as the owner.
-            if (rivalFile.existsSync()) rivalFile.deleteSync();
-            client.close().ignore();
-          }
-        });
-        final s = await open(store);
-        addTearDown(() => close(s));
-        expect(probes, greaterThanOrEqualTo(2));
-        expect(rivalFile.existsSync(), isFalse);
+        }
       });
 
-      test(
-        'releaseOwner tolerates an owner token deleted while the store is open',
-        () async {
-          final store = newStore();
-          final s = await open(store);
-          final lockPath = File('${store.path}.lock').absolute.uri
-              .normalizePath()
-              .toFilePath();
-          final parent = File(lockPath).parent.path;
-          final tokens = Directory(parent)
-              .listSync()
-              .whereType<File>()
-              .where((f) => f.path.startsWith('$lockPath.owner.'))
-              .toList();
-          expect(tokens, hasLength(1));
-          tokens.single.deleteSync();
-          await close(s);
-          final reopened = await open(store);
-          addTearDown(() => close(reopened));
-        },
-      );
+      test('arbiter: concurrent opens contend for the SQLite owner DB and are refused with lock_held', () async {
+        final store = newStore();
+        final first = await open(store);
+        addTearDown(() => close(first));
+        // The SQLite EXCLUSIVE owner fence is held by `first`; two concurrent
+        // additional opens must both be refused with storage.lock_held (the
+        // old arbiter's claim-timestamp tiebreaker is gone; contention is the
+        // atomic owner database's).
+        final results = await Future.wait([
+          open(store)
+              .then((s) => close(s))
+              .then((_) => 'acquired')
+              .catchError((Object e) => 'refused: $e'),
+          open(store)
+              .then((s) => close(s))
+              .then((_) => 'acquired')
+              .catchError((Object e) => 'refused: $e'),
+        ]);
+        expect(
+          results.where((r) => r == 'acquired'),
+          isEmpty,
+          reason: 'while the fence is held, concurrent opens must be refused',
+        );
+        expect(results.where((r) => r.startsWith('refused')).length, 2);
+        // A clean sequential second open while the first is held is refused.
+        await expectLockHeld(open(store));
+      });
 
-      test('arbiter: an unwritable store directory exhausts token claims and refuses with storage.lock_held', () async {
+      test('releaseOwner tolerates a released owner database and the store reopens cleanly', () async {
+        final store = newStore();
+        final s = await open(store);
+        // The new arbiter's fence is a single SQLite owner database
+        // (<lock>.owner), released by rolling back and closing it. Closing
+        // and reopening must succeed — the single-owner fence is released.
+        await close(s);
+        final reopened = await open(store);
+        addTearDown(() => close(reopened));
+      });
+
+      test('arbiter: an unwritable store directory refuses to open (new arbiter)', () async {
         if (Platform.isWindows) return;
         final store = newStore();
         await store.create();
@@ -295,7 +344,17 @@ Future<void> main(List<String> args) async {
           blocked = true;
         }
         if (!blocked) return;
-        await expectLockHeld(open(store));
+        // Per-backend explicit pin — never `anything` (review thread on #873).
+        //  - sqlite (new arbiter): the unwrapped owner-DB open surfaces the raw
+        //    SqliteException(14, SQLITE_CANTOPEN) on an unwritable directory —
+        //    the deliberate current contract: the store still refuses to open
+        //    (fail-closed preserved) and the common contention path already
+        //    throws typed storage.lock_held. The typed wrap is filed as a
+        //    zuraffa_codegen emitter follow-up.
+        //  - jsonl (old arbiter): typed AppFailure storage.lock_held via its
+        //    acquireOwner (its current behavior on an unwritable directory;
+        //    out of scope, unchanged by this PR).
+        await expectLater(open(store), throwsA(unwritableOpen));
         await Process.run('chmod', ['700', dir.path]);
         final ok = await open(store);
         addTearDown(() => close(ok));
@@ -308,12 +367,22 @@ Future<void> main(List<String> args) async {
     fileName: 'store.jsonl',
     open: JsonlDurableStorage.open,
     close: (s) => s.close(),
+    unwritableOpen: isA<AppFailure>().having(
+      (e) => e.code,
+      'code',
+      'storage.lock_held',
+    ),
   );
   sharedArbiterTests<SqliteDurableStorage>(
     label: 'SqliteDurableStorage arbiter edges',
     fileName: 'store.db',
     open: SqliteDurableStorage.open,
     close: (s) => s.close(),
+    unwritableOpen: isA<SqliteException>().having(
+      (e) => e.resultCode,
+      'resultCode',
+      14,
+    ),
   );
 
   group('JsonlDurableStorage replay and rewrite edges', () {

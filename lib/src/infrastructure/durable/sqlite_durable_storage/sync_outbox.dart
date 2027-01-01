@@ -10,15 +10,15 @@ mixin _OutboxPart on _JournalWalPart {
   }
 
   Future<void> upsert(ZfaOutboxEntry entry) {
-    return serialized(() async {
+    return _serialized(() async {
       await _append('out', 'upsert', entry.entryId, entry.toWire());
       final previous = _outbox[entry.entryId];
       if (previous != null) {
-        dropOutboxKey(previous);
+        _dropOutboxKey(previous);
       }
       _outbox[entry.entryId] = entry;
       _delivered.remove(entry.entryId);
-      indexOutboxEntry(entry);
+      _indexOutboxEntry(entry);
     });
   }
 
@@ -27,7 +27,7 @@ mixin _OutboxPart on _JournalWalPart {
     Map<String, Object?> entityKeyWire,
   ) async {
     final entryId =
-        entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+        _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
     if (entryId == null) return null;
     return _outbox[entryId];
   }
@@ -57,12 +57,12 @@ mixin _OutboxPart on _JournalWalPart {
   }
 
   Future<void> markDelivered(String entryId) {
-    return serialized(() async {
+    return _serialized(() async {
       final entry = _outbox[entryId];
       if (entry == null || _delivered.contains(entryId)) return;
       await _append('out', 'deliver', entryId, const <String, Object?>{});
       _delivered.add(entryId);
-      dropOutboxKey(entry);
+      _dropOutboxKey(entry);
     });
   }
 
@@ -72,7 +72,7 @@ mixin _OutboxPart on _JournalWalPart {
     required int nextRetryAtMillis,
     required String lastError,
   }) {
-    return serialized(() async {
+    return _serialized(() async {
       for (final entryId in entryIds) {
         final entry = _outbox[entryId];
         if (entry == null || _delivered.contains(entryId)) continue;
@@ -88,7 +88,7 @@ mixin _OutboxPart on _JournalWalPart {
   }
 
   Future<void> compactDelivered() {
-    return serialized(() async {
+    return _serialized(() async {
       final removed = <String, ZfaOutboxEntry>{
         for (final id in _delivered) id: ?_outbox[id],
       };
@@ -113,7 +113,7 @@ mixin _OutboxPart on _JournalWalPart {
 
   /// Commits [cursor] as the base the next pull advances from, ahead of the call returning.
   Future<void> saveCursor(String cursor) {
-    return serialized(() async {
+    return _serialized(() async {
       await _append('cursor', 'save', _cursorRecordId, <String, Object?>{
         'cursor': cursor,
       });
@@ -123,7 +123,7 @@ mixin _OutboxPart on _JournalWalPart {
 
   /// Clears the stored cursor, so the next pull asks for the whole remote state.
   Future<void> clearCursor() {
-    return serialized(() async {
+    return _serialized(() async {
       await _append(
         'cursor',
         'clear',
@@ -132,5 +132,52 @@ mixin _OutboxPart on _JournalWalPart {
       );
       _cursor = null;
     });
+  }
+}
+
+String _checkpointKey(String taskId, int phaseIndex) {
+  return '$taskId|$phaseIndex';
+}
+
+/// Claims the process-wide single-owner fence for [file] by taking
+/// an exclusive lock on the side-owner database `<file>.lock.owner`,
+/// and returns that open database.
+///
+/// Refused with `storage.lock_held` when another isolate or
+/// process owns the store; the OS reclaims the lock when the
+/// holder crashes, so there is no stale token to reclaim.
+Future<Database> _acquireOwner(File file) async {
+  final lockPath = File('${file.path}.lock').absolute.uri
+      .normalizePath()
+      .toFilePath();
+  final ownerPath = '$lockPath.owner';
+  final owner = sqlite3.open(ownerPath);
+  try {
+    owner.execute('PRAGMA locking_mode = EXCLUSIVE');
+    owner.execute('BEGIN EXCLUSIVE');
+  } on Object {
+    owner.close();
+    throw AppFailure.storage(
+      message:
+          'SqliteDurableStorage.open refused: the single-owner lock is already held for '
+          '$file --> fix: close the current handle before '
+          'opening another.',
+      code: 'storage.lock_held',
+    );
+  }
+  return owner;
+}
+
+/// Releases the owner database [owner] taken by
+/// [_acquireOwnerDatabase]: rolls the exclusive transaction back and
+/// disposes the connection, returning the single-owner fence.
+/// [lockFile] is part of the stable signature (it mirrors the JSONL
+/// release, which uses it for the token file); the database fence
+/// needs no file cleanup.
+Future<void> _releaseOwner(File lockFile, Database owner) async {
+  try {
+    owner.execute('ROLLBACK');
+  } finally {
+    owner.close();
   }
 }
