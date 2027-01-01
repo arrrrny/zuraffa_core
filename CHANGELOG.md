@@ -1,3 +1,8 @@
+## 8.0.0-dev.77
+
+### Change
+- Fix #895: the shared background-scheduler conformance suite and the in-memory reference adapter now enforce the corrected recordRunOutcome contract — a failedRetryable after a park PRESERVES the park (only `completed`/non-preserving outcomes release it), matching the corrected zuraffa_flutter adapter (fix #180).
+
 ## 8.0.0-dev.76
 
 ### Change
