@@ -46,6 +46,8 @@
     <file>lib/src/durable/cache/zfa_store_cache_middleware.dart</file>
     <file>lib/src/durable/canonical_json.dart</file>
     <file>lib/src/durable/idempotency/zfa_idempotency_store.dart</file>
+    <file>lib/src/durable/idempotency/zfa_idempotency_store_memory.dart</file>
+    <file>lib/src/durable/idempotency/zfa_idempotency_store_storage.dart</file>
     <file>lib/src/durable/reaction/zfa_wal_reaction_dead_letter.dart</file>
     <file>lib/src/durable/store/fault_injecting_store_adapter.dart</file>
     <file>lib/src/durable/store/in_memory_zfa_store.dart</file>
@@ -55,6 +57,7 @@
     <file>lib/src/durable/store/zfa_query.dart</file>
     <file>lib/src/durable/profile/zfa_profile_scope.dart</file>
     <file>lib/src/durable/store/zfa_store.dart</file>
+    <file>lib/src/durable/store/zfa_store/zfa_store_class.dart</file>
     <file>lib/src/durable/store/zfa_store_revisions.dart</file>
     <file>lib/src/durable/store/zfa_store_adapter.dart</file>
     <file>lib/src/durable/store/zfa_store_access.dart</file>
@@ -64,6 +67,8 @@
     <file>lib/src/durable/module/zfa_module.dart</file>
     <file>lib/src/durable/observability/zfa_flight_record.dart</file>
     <file>lib/src/durable/observability/zfa_flight_recorder.dart</file>
+    <file>lib/src/durable/observability/zfa_flight_recorder_archive.dart</file>
+    <file>lib/src/durable/observability/zfa_flight_recorder_names.dart</file>
     <file>lib/src/durable/observability/zfa_incident_bundle.dart</file>
     <file>lib/src/durable/observability/zfa_pii_redaction.dart</file>
     <file>lib/src/durable/supervisor/zfa_supervisor.dart</file>
@@ -141,6 +146,7 @@
     <file>lib/src/runtime/service/zfa_compute_pool.dart</file>
     <file>lib/src/runtime/service/zfa_service_registry.dart</file>
     <file>lib/src/runtime/service/zfa_services.dart</file>
+    <file>lib/src/runtime/service/zfa_services_plural.dart</file>
     <file>lib/src/runtime/signals/zfa_signals.dart</file>
     <file>lib/src/runtime/spec/zfa_layer_spec.dart</file>
     <file>lib/src/runtime/state/async_slice.dart</file>
@@ -149,6 +155,7 @@
     <file>lib/src/runtime/zfa_pool.dart</file>
     <file>lib/src/runtime/zfa_task_retry_policy.dart</file>
     <file>lib/src/testing/background_scheduler_conformance_suite.dart</file>
+    <file>lib/src/testing/background_scheduler_conformance_suite_helpers.dart</file>
     <file>lib/src/testing/conformance/harness.dart</file>
     <file>lib/src/testing/conformance/idempotency/committed_records.dart</file>
     <file>lib/src/testing/conformance/idempotency/lease_acquisition.dart</file>

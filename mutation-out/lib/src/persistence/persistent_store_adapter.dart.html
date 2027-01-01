@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/persistence/persistent_store_adapter.dart - <a href="../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2027-01-01 21:42:38.620195</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">64</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">64</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>// GENERATED BY zuraffa_codegen — DO NOT EDIT</a>
+<a name="2"><span class="lineNumber">       2 </span>// proof.v2 | package:zuraffa_core | layer:1 | source:zuraffa_core@8.0.0-dev.76</a>
+<a name="3"><span class="lineNumber">       3 </span></a>
+<a name="4"><span class="lineNumber">       4 </span>import 'dart:async';</a>
+<a name="5"><span class="lineNumber">       5 </span></a>
+<a name="6"><span class="lineNumber">       6 </span>import 'package:zuraffa_core/zuraffa_core.dart';</a>
+<a name="7"><span class="lineNumber">       7 </span></a>
+<a name="8"><span class="lineNumber">       8 </span>part 'persistent_store_adapter/store_internals.dart';</a>
+<a name="9"><span class="lineNumber">       9 </span></a>
+<a name="10"><span class="lineNumber">      10 </span>/// The shared durable `ZfaStoreAdapter&lt;T&gt;` implementation: the</a>
+<a name="11"><span class="lineNumber">      11 </span>/// rows-backed write path, its per-key mutation chain and the</a>
+<a name="12"><span class="lineNumber">      12 </span>/// reactive watch registry.</a>
+<a name="13"><span class="lineNumber">      13 </span>///</a>
+<a name="14"><span class="lineNumber">      14 </span>/// `SqliteStoreDataSource` and `FileWalStoreDataSource` extend it</a>
+<a name="15"><span class="lineNumber">      15 </span>/// and only name their mechanism, so a fix lands here once instead</a>
+<a name="16"><span class="lineNumber">      16 </span>/// of drifting between two 637-line copies (issue #1197).</a>
+<a name="17"><span class="lineNumber">      17 </span>///</a>
+<a name="18"><span class="lineNumber">      18 </span>/// The adapter state and the private query/index/serialization</a>
+<a name="19"><span class="lineNumber">      19 </span>/// helpers live in the `store_internals.dart` part base</a>
+<a name="20"><span class="lineNumber">      20 </span>/// (`_PersistentStoreState`); the public surface here is unchanged.</a>
+<a name="21"><span class="lineNumber">      21 </span>abstract base class PersistentStoreDataSource&lt;</a>
+<a name="22"><span class="lineNumber">      22 </span>  T extends ZorphyEntityBase&lt;Object?&gt;</a>
+<a name="23"><span class="lineNumber">      23 </span>&gt;</a>
+<a name="24"><span class="lineNumber">      24 </span>    extends _PersistentStoreState&lt;T&gt;</a>
+<a name="25"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      25 </span>    implements ZfaStoreAdapter&lt;T&gt; {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     implements ZfaStoreAdapter&lt;T&gt; <span class="changedTokens">{
+  </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="26"><span class="lineNumber">      26 </span>  PersistentStoreDataSource(</a>
+<a name="27"><span class="lineNumber">      27 </span>    super.store,</a>
+<a name="28"><span class="lineNumber">      28 </span>    super.descriptor, {</a>
+<a name="29"><span class="lineNumber">      29 </span>    required super.rows,</a>
+<a name="30"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      30 </span>    super.disposeTimeout = const Duration(seconds: 30),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     super.disposeTimeout = const Duration(seconds:<span class="changedTokens"> -30</span>),</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="31"><span class="lineNumber">      31 </span>  });</a>
+<a name="32"><span class="lineNumber">      32 </span></a>
+<a name="33"><span class="lineNumber">      33 </span>  /// A typed query over this adapter's entity type. The optional [where] predicate is translated into the store's `ZfaQuery`, so filtering and ordering run through the generated field descriptors.</a>
+<a name="34"><span class="lineNumber">      34 </span>  @override</a>
+<a name="35"><span class="lineNumber">      35 </span>  ZfaQuery&lt;T&gt; query({ZorphyFilter&lt;T&gt;? where}) {</a>
+<a name="36"><span class="lineNumber">      36 </span>    final base = _store.query&lt;T&gt;(_descriptor);</a>
+<a name="37"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      37 </span>    return where == null ? base : base.where(where);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return where <span class="changedTokens">!=</span> null ? base : base.where(where);</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="38"><span class="lineNumber">      38 </span>  }</a>
+<a name="39"><span class="lineNumber">      39 </span></a>
+<a name="40"><span class="lineNumber">      40 </span>  List&lt;T&gt; _snapshot(ZorphyFilter&lt;T&gt;? where) {</a>
+<a name="41"><span class="lineNumber">      41 </span>    return query(where: where).all();</a>
+<a name="42"><span class="lineNumber">      42 </span>  }</a>
+<a name="43"><span class="lineNumber">      43 </span></a>
+<a name="44"><span class="lineNumber">      44 </span>  @override</a>
+<a name="45"><span class="lineNumber">      45 </span>  ZorphyEntityDescriptor&lt;T&gt; get descriptor {</a>
+<a name="46"><span class="lineNumber">      46 </span>    return _descriptor;</a>
+<a name="47"><span class="lineNumber">      47 </span>  }</a>
+<a name="48"><span class="lineNumber">      48 </span></a>
+<a name="49"><span class="lineNumber">      49 </span>  @override</a>
+<a name="50"><span class="lineNumber">      50 </span>  Future&lt;Result&lt;T?, AppFailure&gt;&gt; read(Object key) async {</a>
+<a name="51"><span class="lineNumber">      51 </span>    return Result&lt;T?, AppFailure&gt;.ok(_store.read&lt;T&gt;(_descriptor, key));</a>
+<a name="52"><span class="lineNumber">      52 </span>  }</a>
+<a name="53"><span class="lineNumber">      53 </span></a>
+<a name="54"><span class="lineNumber">      54 </span>  @override</a>
+<a name="55"><span class="lineNumber">      55 </span>  Future&lt;Result&lt;List&lt;T&gt;, AppFailure&gt;&gt; readAll() async {</a>
+<a name="56"><span class="lineNumber">      56 </span>    return Result&lt;List&lt;T&gt;, AppFailure&gt;.ok(</a>
+<a name="57"><span class="lineNumber">      57 </span>      List&lt;T&gt;.unmodifiable(_store.readAll&lt;T&gt;(_descriptor)),</a>
+<a name="58"><span class="lineNumber">      58 </span>    );</a>
+<a name="59"><span class="lineNumber">      59 </span>  }</a>
+<a name="60"><span class="lineNumber">      60 </span></a>
+<a name="61"><span class="lineNumber">      61 </span>  /// Decodes a persisted wire row through the schema-migration seam and the strict boundary: a key the entity does not declare is a boundary violation, not an ignored extra.</a>
+<a name="62"><span class="lineNumber">      62 </span>  ///</a>
+<a name="63"><span class="lineNumber">      63 </span>  /// [computePool] is the optional offload hook: when given, the same pure decode runs through its [ZfaComputePool.run].</a>
+<a name="64"><span class="lineNumber">      64 </span>  @override</a>
+<a name="65"><span class="lineNumber">      65 </span>  Future&lt;Result&lt;T, AppFailure&gt;&gt; decode(</a>
+<a name="66"><span class="lineNumber">      66 </span>    Map&lt;String, Object?&gt; raw, {</a>
+<a name="67"><span class="lineNumber">      67 </span>    ZfaComputePool? computePool,</a>
+<a name="68"><span class="lineNumber">      68 </span>  }) async {</a>
+<a name="69"><span class="lineNumber">      69 </span>    final pool = computePool;</a>
+<a name="70"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      70 </span>    if (pool == null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (pool <span class="changedTokens">!=</span> null) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(pool == null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="71"><span class="lineNumber">      71 </span>      return _store.decode&lt;T&gt;(_descriptor, raw, mode: ZorphyWireMode.strict);</a>
+<a name="72"><span class="lineNumber">      72 </span>    }</a>
+<a name="73"><span class="lineNumber">      73 </span>    final outcome = await pool.run&lt;Map&lt;String, Object?&gt;, Result&lt;T, AppFailure&gt;&gt;(</a>
+<a name="74"><span class="lineNumber">      74 </span>      raw,</a>
+<a name="75"><span class="lineNumber">      75 </span>      (input) =&gt;</a>
+<a name="76"><span class="lineNumber">      76 </span>          _store.decode&lt;T&gt;(_descriptor, input, mode: ZorphyWireMode.strict),</a>
+<a name="77"><span class="lineNumber">      77 </span>    );</a>
+<a name="78"><span class="lineNumber">      78 </span>    return outcome.fold(</a>
+<a name="79"><span class="lineNumber">      79 </span>      (decoded) =&gt; decoded,</a>
+<a name="80"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      80 </span>      (failure) =&gt; Result&lt;T, AppFailure&gt;.err(failure),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       (failure) =&gt; Result&lt;T,<span class="changedTokens"> AppFailure&gt;.err(
+    ,failure));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="81"><span class="lineNumber">      81 </span>    );</a>
+<a name="82"><span class="lineNumber">      82 </span>  }</a>
+<a name="83"><span class="lineNumber">      83 </span></a>
+<a name="84"><span class="lineNumber">      84 </span>  @override</a>
+<a name="85"><span class="lineNumber">      85 </span>  Future&lt;Result&lt;T, AppFailure&gt;&gt; upsert(T entity) async {</a>
+<a name="86"><span class="lineNumber">      86 </span>    try {</a>
+<a name="87"><span class="lineNumber">      87 </span>      return await _serialized(_descriptor.zfaPrincipalKeyOf(entity), () async {</a>
+<a name="88"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      88 </span>        await _persist(entity);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         await _persist(entity)<span class="changedTokens">;
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="89"><span class="lineNumber">      89 </span>        _store.upsert&lt;T&gt;(_descriptor, entity);</a>
+<a name="90"><span class="lineNumber">      90 </span>        _notify();</a>
+<a name="91"><span class="lineNumber">      91 </span>        return Result&lt;T, AppFailure&gt;.ok(entity);</a>
+<a name="92"><span class="lineNumber">      92 </span>      });</a>
+<a name="93"><span class="lineNumber">      93 </span>    } on Object catch (error, stackTrace) {</a>
+<a name="94"><span class="lineNumber">      94 </span>      return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="95"><span class="lineNumber">      95 </span>        AppFailure.storage(</a>
+<a name="96"><span class="lineNumber">      96 </span>          message:</a>
+<a name="97"><span class="lineNumber">      97 </span>              'upsert failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="98"><span class="lineNumber">      98 </span>          code: 'store.upsert.unsupported',</a>
+<a name="99"><span class="lineNumber">      99 </span>        ),</a>
+<a name="100"><span class="lineNumber">     100 </span>      );</a>
+<a name="101"><span class="lineNumber">     101 </span>    }</a>
+<a name="102"><span class="lineNumber">     102 </span>  }</a>
+<a name="103"><span class="lineNumber">     103 </span></a>
+<a name="104"><span class="lineNumber">     104 </span>  @override</a>
+<a name="105"><span class="lineNumber">     105 </span>  Future&lt;Result&lt;T, AppFailure&gt;&gt; patch(Object key, ZorphyPatch&lt;T&gt; patch) async {</a>
+<a name="106"><span class="lineNumber">     106 </span>    try {</a>
+<a name="107"><span class="lineNumber">     107 </span>      return await _serialized(key, () async {</a>
+<a name="108"><span class="lineNumber">     108 </span>        final T? previous = _store.read&lt;T&gt;(_descriptor, key);</a>
+<a name="109"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     109 </span>        if (previous == null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if (previous <span class="changedTokens">!=</span> null) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(previous == null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="110"><span class="lineNumber">     110 </span>          return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="111"><span class="lineNumber">     111 </span>            AppFailure.notFound(</a>
+<a name="112"><span class="lineNumber">     112 </span>              message: 'No ${_descriptor.typeName} is stored under "$key"',</a>
+<a name="113"><span class="lineNumber">     113 </span>              code: 'store.missing',</a>
+<a name="114"><span class="lineNumber">     114 </span>            ),</a>
+<a name="115"><span class="lineNumber">     115 </span>          );</a>
+<a name="116"><span class="lineNumber">     116 </span>        }</a>
+<a name="117"><span class="lineNumber">     117 </span>        final T next;</a>
+<a name="118"><span class="lineNumber">     118 </span>        try {</a>
+<a name="119"><span class="lineNumber">     119 </span>          next = _descriptor.applyPatch(previous, patch);</a>
+<a name="120"><span class="lineNumber">     120 </span>        } on Object catch (error, stackTrace) {</a>
+<a name="121"><span class="lineNumber">     121 </span>          return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="122"><span class="lineNumber">     122 </span>            AppFailure.storage(</a>
+<a name="123"><span class="lineNumber">     123 </span>              message:</a>
+<a name="124"><span class="lineNumber">     124 </span>                  'patch failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="125"><span class="lineNumber">     125 </span>              code: 'store.patch.invalid',</a>
+<a name="126"><span class="lineNumber">     126 </span>            ),</a>
+<a name="127"><span class="lineNumber">     127 </span>          );</a>
+<a name="128"><span class="lineNumber">     128 </span>        }</a>
+<a name="129"><span class="lineNumber">     129 </span>        try {</a>
+<a name="130"><span class="lineNumber">     130 </span>          await _persist(next);</a>
+<a name="131"><span class="lineNumber">     131 </span>        } on Object catch (error, stackTrace) {</a>
+<a name="132"><span class="lineNumber">     132 </span>          // Nothing was published: the store still holds whatever the</a>
+<a name="133"><span class="lineNumber">     133 </span>          // last successful mutation left, so there is no pre-image to</a>
+<a name="134"><span class="lineNumber">     134 </span>          // restore over a newer write.</a>
+<a name="135"><span class="lineNumber">     135 </span>          return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="136"><span class="lineNumber">     136 </span>            AppFailure.storage(</a>
+<a name="137"><span class="lineNumber">     137 </span>              message:</a>
+<a name="138"><span class="lineNumber">     138 </span>                  'patch failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="139"><span class="lineNumber">     139 </span>              code: 'store.patch.failed',</a>
+<a name="140"><span class="lineNumber">     140 </span>            ),</a>
+<a name="141"><span class="lineNumber">     141 </span>          );</a>
+<a name="142"><span class="lineNumber">     142 </span>        }</a>
+<a name="143"><span class="lineNumber">     143 </span>        final T? published;</a>
+<a name="144"><span class="lineNumber">     144 </span>        try {</a>
+<a name="145"><span class="lineNumber">     145 </span>          published = _store.patch&lt;T&gt;(_descriptor, key, patch);</a>
+<a name="146"><span class="lineNumber">     146 </span>        } on Object catch (error, stackTrace) {</a>
+<a name="147"><span class="lineNumber">     147 </span>          // The durable row is already committed: reconcile it to the</a>
+<a name="148"><span class="lineNumber">     148 </span>          // mirror instead of leaving disk ahead of RAM.</a>
+<a name="149"><span class="lineNumber">     149 </span>          await _reconcilePatch(key, next);</a>
+<a name="150"><span class="lineNumber">     150 </span>          return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="151"><span class="lineNumber">     151 </span>            AppFailure.storage(</a>
+<a name="152"><span class="lineNumber">     152 </span>              message:</a>
+<a name="153"><span class="lineNumber">     153 </span>                  'patch failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="154"><span class="lineNumber">     154 </span>              code: 'store.patch.invalid',</a>
+<a name="155"><span class="lineNumber">     155 </span>            ),</a>
+<a name="156"><span class="lineNumber">     156 </span>          );</a>
+<a name="157"><span class="lineNumber">     157 </span>        }</a>
+<a name="158"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     158 </span>        if (published == null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if (published <span class="changedTokens">!=</span> null) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(published == null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="159"><span class="lineNumber">     159 </span>          // The mirror no longer holds the entity: drop the row this</a>
+<a name="160"><span class="lineNumber">     160 </span>          // patch just wrote rather than leave an entity on disk that</a>
+<a name="161"><span class="lineNumber">     161 </span>          // the mirror lost.</a>
+<a name="162"><span class="lineNumber">     162 </span>          await _reconcilePatch(key, next);</a>
+<a name="163"><span class="lineNumber">     163 </span>          return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="164"><span class="lineNumber">     164 </span>            AppFailure.notFound(</a>
+<a name="165"><span class="lineNumber">     165 </span>              message: 'No ${_descriptor.typeName} is stored under "$key"',</a>
+<a name="166"><span class="lineNumber">     166 </span>              code: 'store.missing',</a>
+<a name="167"><span class="lineNumber">     167 </span>            ),</a>
+<a name="168"><span class="lineNumber">     168 </span>          );</a>
+<a name="169"><span class="lineNumber">     169 </span>        }</a>
+<a name="170"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     170 </span>        if (published != next) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if (published <span class="changedTokens">==</span> next) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(published != next)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="171"><span class="lineNumber">     171 </span>          // The mirror moved under the durable write (a bulk mutation</a>
+<a name="172"><span class="lineNumber">     172 </span>          // landed): make the row agree with what was published, never</a>
+<a name="173"><span class="lineNumber">     173 </span>          // report [next] as a success.</a>
+<a name="174"><span class="lineNumber">     174 </span>          await _persist(published);</a>
+<a name="175"><span class="lineNumber">     175 </span>        }</a>
+<a name="176"><span class="lineNumber">     176 </span>        _notify();</a>
+<a name="177"><span class="lineNumber">     177 </span>        return Result&lt;T, AppFailure&gt;.ok(published);</a>
+<a name="178"><span class="lineNumber">     178 </span>      });</a>
+<a name="179"><span class="lineNumber">     179 </span>    } on Object catch (error, stackTrace) {</a>
+<a name="180"><span class="lineNumber">     180 </span>      return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="181"><span class="lineNumber">     181 </span>        AppFailure.storage(</a>
+<a name="182"><span class="lineNumber">     182 </span>          message:</a>
+<a name="183"><span class="lineNumber">     183 </span>              'patch failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="184"><span class="lineNumber">     184 </span>          code: 'store.patch.invalid',</a>
+<a name="185"><span class="lineNumber">     185 </span>        ),</a>
+<a name="186"><span class="lineNumber">     186 </span>      );</a>
+<a name="187"><span class="lineNumber">     187 </span>    }</a>
+<a name="188"><span class="lineNumber">     188 </span>  }</a>
+<a name="189"><span class="lineNumber">     189 </span></a>
+<a name="190"><span class="lineNumber">     190 </span>  /// Compares and swaps one entity: [predicate] sees the row stored under [key] and [next] builds its replacement, with no suspension point between the read, the check and the write.</a>
+<a name="191"><span class="lineNumber">     191 </span>  ///</a>
+<a name="192"><span class="lineNumber">     192 </span>  /// Answers the stored replacement when the swap happened, `null` when [predicate] refused, and the typed failure when the key cannot be addressed or a callback throws.</a>
+<a name="193"><span class="lineNumber">     193 </span>  @override</a>
+<a name="194"><span class="lineNumber">     194 </span>  Future&lt;Result&lt;T?, AppFailure&gt;&gt; compareAndSet(</a>
+<a name="195"><span class="lineNumber">     195 </span>    Object key,</a>
+<a name="196"><span class="lineNumber">     196 </span>    bool Function(T? current) predicate,</a>
+<a name="197"><span class="lineNumber">     197 </span>    T Function(T? current) next,</a>
+<a name="198"><span class="lineNumber">     198 </span>  ) async {</a>
+<a name="199"><span class="lineNumber">     199 </span>    try {</a>
+<a name="200"><span class="lineNumber">     200 </span>      return await _serialized(key, () async {</a>
+<a name="201"><span class="lineNumber">     201 </span>        final T? current;</a>
+<a name="202"><span class="lineNumber">     202 </span>        final String keyDigest;</a>
+<a name="203"><span class="lineNumber">     203 </span>        try {</a>
+<a name="204"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     204 </span>          keyDigest = zfaPrincipalKeyDigest(_descriptor, key);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           keyDigest =<span class="changedTokens"> zfaPrincipalKeyDigest( key,_descriptor);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="205"><span class="lineNumber">     205 </span>          current = zfaUntracked(() =&gt; _store.read&lt;T&gt;(_descriptor, key));</a>
+<a name="206"><span class="lineNumber">     206 </span>        } on Object catch (error, stackTrace) {</a>
+<a name="207"><span class="lineNumber">     207 </span>          return Result&lt;T?, AppFailure&gt;.err(</a>
+<a name="208"><span class="lineNumber">     208 </span>            AppFailure.storage(</a>
+<a name="209"><span class="lineNumber">     209 </span>              message:</a>
+<a name="210"><span class="lineNumber">     210 </span>                  'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="211"><span class="lineNumber">     211 </span>              code: 'store.cas.unsupported',</a>
+<a name="212"><span class="lineNumber">     212 </span>            ),</a>
+<a name="213"><span class="lineNumber">     213 </span>          );</a>
+<a name="214"><span class="lineNumber">     214 </span>        }</a>
+<a name="215"><span class="lineNumber">     215 </span>        final T replacement;</a>
+<a name="216"><span class="lineNumber">     216 </span>        try {</a>
+<a name="217"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     217 </span>          if (!predicate(current)) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> if (!(!predicate(current))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="218"><span class="lineNumber">     218 </span>            return Result&lt;T?, AppFailure&gt;.ok(null);</a>
+<a name="219"><span class="lineNumber">     219 </span>          }</a>
+<a name="220"><span class="lineNumber">     220 </span>          replacement = next(current);</a>
+<a name="221"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     221 </span>          if (keyDigest !=</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           if (keyDigest <span class="changedTokens">==</span></span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> if (!(keyDigest !=
+              zfaPrincipalKeyDigest(
+                _descriptor,
+                _descriptor.zfaPrincipalKeyOf(replacement),
+              ))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="222"><span class="lineNumber">     222 </span>              zfaPrincipalKeyDigest(</a>
+<a name="223"><span class="lineNumber">     223 </span>                _descriptor,</a>
+<a name="224"><span class="lineNumber">     224 </span>                _descriptor.zfaPrincipalKeyOf(replacement),</a>
+<a name="225"><span class="lineNumber">     225 </span>              )) {</a>
+<a name="226"><span class="lineNumber">     226 </span>            return Result&lt;T?, AppFailure&gt;.err(</a>
+<a name="227"><span class="lineNumber">     227 </span>              AppFailure.storage(</a>
+<a name="228"><span class="lineNumber">     228 </span>                message:</a>
+<a name="229"><span class="lineNumber">     229 </span>                    'compareAndSet under "$key" built a ${_descriptor.typeName} keyed elsewhere',</a>
+<a name="230"><span class="lineNumber">     230 </span>                code: 'store.cas.key',</a>
+<a name="231"><span class="lineNumber">     231 </span>              ),</a>
+<a name="232"><span class="lineNumber">     232 </span>            );</a>
+<a name="233"><span class="lineNumber">     233 </span>          }</a>
+<a name="234"><span class="lineNumber">     234 </span>        } on Object catch (error, stackTrace) {</a>
+<a name="235"><span class="lineNumber">     235 </span>          return Result&lt;T?, AppFailure&gt;.err(</a>
+<a name="236"><span class="lineNumber">     236 </span>            AppFailure.storage(</a>
+<a name="237"><span class="lineNumber">     237 </span>              message:</a>
+<a name="238"><span class="lineNumber">     238 </span>                  'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="239"><span class="lineNumber">     239 </span>              code: 'store.cas.invalid',</a>
+<a name="240"><span class="lineNumber">     240 </span>            ),</a>
+<a name="241"><span class="lineNumber">     241 </span>          );</a>
+<a name="242"><span class="lineNumber">     242 </span>        }</a>
+<a name="243"><span class="lineNumber">     243 </span>        try {</a>
+<a name="244"><span class="lineNumber">     244 </span>          // Durable first: a refused write leaves the mirror untouched,</a>
+<a name="245"><span class="lineNumber">     245 </span>          // so there is no pre-image to restore over a newer value.</a>
+<a name="246"><span class="lineNumber">     246 </span>          await _persist(replacement);</a>
+<a name="247"><span class="lineNumber">     247 </span>        } on Object catch (error, stackTrace) {</a>
+<a name="248"><span class="lineNumber">     248 </span>          return Result&lt;T?, AppFailure&gt;.err(</a>
+<a name="249"><span class="lineNumber">     249 </span>            AppFailure.storage(</a>
+<a name="250"><span class="lineNumber">     250 </span>              message:</a>
+<a name="251"><span class="lineNumber">     251 </span>                  'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="252"><span class="lineNumber">     252 </span>              code: 'store.cas.failed',</a>
+<a name="253"><span class="lineNumber">     253 </span>            ),</a>
+<a name="254"><span class="lineNumber">     254 </span>          );</a>
+<a name="255"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     255 </span>        }</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         <span class="changedTokens">}
+        </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="256"><span class="lineNumber">     256 </span>        _store.upsert&lt;T&gt;(_descriptor, replacement);</a>
+<a name="257"><span class="lineNumber">     257 </span>        _notify();</a>
+<a name="258"><span class="lineNumber">     258 </span>        return Result&lt;T?, AppFailure&gt;.ok(replacement);</a>
+<a name="259"><span class="lineNumber">     259 </span>      });</a>
+<a name="260"><span class="lineNumber">     260 </span>    } on Object catch (error, stackTrace) {</a>
+<a name="261"><span class="lineNumber">     261 </span>      return Result&lt;T?, AppFailure&gt;.err(</a>
+<a name="262"><span class="lineNumber">     262 </span>        AppFailure.storage(</a>
+<a name="263"><span class="lineNumber">     263 </span>          message:</a>
+<a name="264"><span class="lineNumber">     264 </span>              'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="265"><span class="lineNumber">     265 </span>          code: 'store.cas.failed',</a>
+<a name="266"><span class="lineNumber">     266 </span>        ),</a>
+<a name="267"><span class="lineNumber">     267 </span>      );</a>
+<a name="268"><span class="lineNumber">     268 </span>    }</a>
+<a name="269"><span class="lineNumber">     269 </span>  }</a>
+<a name="270"><span class="lineNumber">     270 </span></a>
+<a name="271"><span class="lineNumber">     271 </span>  @override</a>
+<a name="272"><span class="lineNumber">     272 </span>  Future&lt;Result&lt;bool, AppFailure&gt;&gt; delete(Object key) async {</a>
+<a name="273"><span class="lineNumber">     273 </span>    try {</a>
+<a name="274"><span class="lineNumber">     274 </span>      return await _serialized(key, () async {</a>
+<a name="275"><span class="lineNumber">     275 </span>        await _rows.erase(_descriptor.typeName, key);</a>
+<a name="276"><span class="lineNumber">     276 </span>        final removed = _store.delete&lt;T&gt;(_descriptor, key);</a>
+<a name="277"><span class="lineNumber">     277 </span>        _notify();</a>
+<a name="278"><span class="lineNumber">     278 </span>        return Result&lt;bool, AppFailure&gt;.ok(removed);</a>
+<a name="279"><span class="lineNumber">     279 </span>      });</a>
+<a name="280"><span class="lineNumber">     280 </span>    } on Object catch (error, stackTrace) {</a>
+<a name="281"><span class="lineNumber">     281 </span>      return Result&lt;bool, AppFailure&gt;.err(</a>
+<a name="282"><span class="lineNumber">     282 </span>        AppFailure.storage(</a>
+<a name="283"><span class="lineNumber">     283 </span>          message:</a>
+<a name="284"><span class="lineNumber">     284 </span>              'delete failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="285"><span class="lineNumber">     285 </span>          code: 'store.delete.failed',</a>
+<a name="286"><span class="lineNumber">     286 </span>        ),</a>
+<a name="287"><span class="lineNumber">     287 </span>      );</a>
+<a name="288"><span class="lineNumber">     288 </span>    }</a>
+<a name="289"><span class="lineNumber">     289 </span>  }</a>
+<a name="290"><span class="lineNumber">     290 </span></a>
+<a name="291"><span class="lineNumber">     291 </span>  /// Applies [mutations] as one store change, then persists exactly the writes the commit reports.</a>
+<a name="292"><span class="lineNumber">     292 </span>  @override</a>
+<a name="293"><span class="lineNumber">     293 </span>  Future&lt;Result&lt;ZfaStoreMutation, AppFailure&gt;&gt; batch(</a>
+<a name="294"><span class="lineNumber">     294 </span>    void Function(ZfaStoreBatch batch) mutations,</a>
+<a name="295"><span class="lineNumber">     295 </span>  ) async {</a>
+<a name="296"><span class="lineNumber">     296 </span>    try {</a>
+<a name="297"><span class="lineNumber">     297 </span>      return await _serializedAll(() async {</a>
+<a name="298"><span class="lineNumber">     298 </span>        final applied = _store.batchResult(mutations);</a>
+<a name="299"><span class="lineNumber">     299 </span>        switch (applied) {</a>
+<a name="300"><span class="lineNumber">     300 </span>          case Err(:final failure):</a>
+<a name="301"><span class="lineNumber">     301 </span>            // The store folds dispose/mid-commit/callback failures into an</a>
+<a name="302"><span class="lineNumber">     302 </span>            // `Err` instead of throwing (issue #671); map a non-validation</a>
+<a name="303"><span class="lineNumber">     303 </span>            // failure to the adapter's `StorageFailure` and pass a validation</a>
+<a name="304"><span class="lineNumber">     304 </span>            // failure through untouched.</a>
+<a name="305"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     305 </span>            if (failure is BoundaryViolationFailure) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+            <span class="changedTokens"> if (!(failure is BoundaryViolationFailure)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="306"><span class="lineNumber">     306 </span>              return Result&lt;ZfaStoreMutation, AppFailure&gt;.err(failure);</a>
+<a name="307"><span class="lineNumber">     307 </span>            }</a>
+<a name="308"><span class="lineNumber">     308 </span>            return Result&lt;ZfaStoreMutation, AppFailure&gt;.err(</a>
+<a name="309"><span class="lineNumber">     309 </span>              AppFailure.storage(</a>
+<a name="310"><span class="lineNumber">     310 </span>                message: 'batch failed: ${failure.message}',</a>
+<a name="311"><span class="lineNumber">     311 </span>                code: 'store.batch.failed',</a>
+<a name="312"><span class="lineNumber">     312 </span>              ),</a>
+<a name="313"><span class="lineNumber">     313 </span>            );</a>
+<a name="314"><span class="lineNumber">     314 </span>          case Ok(:final value):</a>
+<a name="315"><span class="lineNumber">     315 </span>            try {</a>
+<a name="316"><span class="lineNumber">     316 </span>              await _flush(value);</a>
+<a name="317"><span class="lineNumber">     317 </span>            } on Object catch (error, stackTrace) {</a>
+<a name="318"><span class="lineNumber">     318 </span>              // Reconcile the mirror to the durable rows BEFORE notifying, so watchers</a>
+<a name="319"><span class="lineNumber">     319 </span>              // observe the reconciled mirror, then answer the failure (zuraffa_codegen#1912).</a>
+<a name="320"><span class="lineNumber">     320 </span>              // Reconciliation reports its own outcome: emit the normal snapshot only</a>
+<a name="321"><span class="lineNumber">     321 </span>              // when the mirror was actually restored, so a failed reconciliation</a>
+<a name="322"><span class="lineNumber">     322 </span>              // never publishes the un-reconciled batch as committed.</a>
+<a name="323"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     323 </span>              if (await _reconcileMirrorToDurable()) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+              <span class="changedTokens"> if (!(await _reconcileMirrorToDurable())) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="324"><span class="lineNumber">     324 </span>                _notify();</a>
+<a name="325"><span class="lineNumber">     325 </span>              }</a>
+<a name="326"><span class="lineNumber">     326 </span>              return Result&lt;ZfaStoreMutation, AppFailure&gt;.err(</a>
+<a name="327"><span class="lineNumber">     327 </span>                AppFailure.storage(</a>
+<a name="328"><span class="lineNumber">     328 </span>                  message:</a>
+<a name="329"><span class="lineNumber">     329 </span>                      'batch failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="330"><span class="lineNumber">     330 </span>                  code: 'store.batch.failed',</a>
+<a name="331"><span class="lineNumber">     331 </span>                ),</a>
+<a name="332"><span class="lineNumber">     332 </span>              );</a>
+<a name="333"><span class="lineNumber">     333 </span>            }</a>
+<a name="334"><span class="lineNumber">     334 </span>            _notify();</a>
+<a name="335"><span class="lineNumber">     335 </span>            return Result&lt;ZfaStoreMutation, AppFailure&gt;.ok(value);</a>
+<a name="336"><span class="lineNumber">     336 </span>        }</a>
+<a name="337"><span class="lineNumber">     337 </span>      });</a>
+<a name="338"><span class="lineNumber">     338 </span>    } on Object catch (error, stackTrace) {</a>
+<a name="339"><span class="lineNumber">     339 </span>      return Result&lt;ZfaStoreMutation, AppFailure&gt;.err(</a>
+<a name="340"><span class="lineNumber">     340 </span>        AppFailure.storage(</a>
+<a name="341"><span class="lineNumber">     341 </span>          message:</a>
+<a name="342"><span class="lineNumber">     342 </span>              'batch failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="343"><span class="lineNumber">     343 </span>          code: 'store.batch.failed',</a>
+<a name="344"><span class="lineNumber">     344 </span>        ),</a>
+<a name="345"><span class="lineNumber">     345 </span>      );</a>
+<a name="346"><span class="lineNumber">     346 </span>    }</a>
+<a name="347"><span class="lineNumber">     347 </span>  }</a>
+<a name="348"><span class="lineNumber">     348 </span></a>
+<a name="349"><span class="lineNumber">     349 </span>  /// Emits the matching entities on listen and again after every mutation — the reactive sibling of [query].</a>
+<a name="350"><span class="lineNumber">     350 </span>  @override</a>
+<a name="351"><span class="lineNumber">     351 </span>  Stream&lt;List&lt;T&gt;&gt; watch({ZorphyFilter&lt;T&gt;? where}) {</a>
+<a name="352"><span class="lineNumber">     352 </span>    final controller = StreamController&lt;List&lt;T&gt;&gt;();</a>
+<a name="353"><span class="lineNumber">     353 </span>    late final StreamSubscription&lt;void&gt; subscription;</a>
+<a name="354"><span class="lineNumber">     354 </span>    controller.onListen = () {</a>
+<a name="355"><span class="lineNumber">     355 </span>      subscription = _changes.stream.listen((_) {</a>
+<a name="356"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     356 </span>        try {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         try <span class="changedTokens">{
+          </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="357"><span class="lineNumber">     357 </span>          controller.add(_snapshot(where));</a>
+<a name="358"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     358 </span>        } on Object catch (error, stackTrace) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         } on Object catch (error, stackTrace) <span class="changedTokens">{
+          </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="359"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     359 </span>          controller.addError(error, stackTrace);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+          <span class="changedTokens"> controller.addError( stackTrace,error);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="360"><span class="lineNumber">     360 </span>        }</a>
+<a name="361"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     361 </span>      }, onDone: () =&gt; controller.close());</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       }, onDone: () =&gt; controller.close())<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="362"><span class="lineNumber">     362 </span>      controller.add(_snapshot(where));</a>
+<a name="363"><span class="lineNumber">     363 </span>    };</a>
+<a name="364"><span class="lineNumber">     364 </span>    controller.onCancel = () =&gt; subscription.cancel();</a>
+<a name="365"><span class="lineNumber">     365 </span>    return controller.stream;</a>
+<a name="366"><span class="lineNumber">     366 </span>  }</a>
+<a name="367"><span class="lineNumber">     367 </span></a>
+<a name="368"><span class="lineNumber">     368 </span>  /// Emits [query]'s window on listen and again whenever a mutation can change it.</a>
+<a name="369"><span class="lineNumber">     369 </span>  ///</a>
+<a name="370"><span class="lineNumber">     370 </span>  /// A paused subscription coalesces to one pending re-evaluation, [debounce] folds a burst into one emission, and an unchanged window is not re-emitted.</a>
+<a name="371"><span class="lineNumber">     371 </span>  @override</a>
+<a name="372"><span class="lineNumber">     372 </span>  Stream&lt;List&lt;T&gt;&gt; watchQuery(</a>
+<a name="373"><span class="lineNumber">     373 </span>    ZfaQuery&lt;T&gt; query, {</a>
+<a name="374"><span class="lineNumber">     374 </span>    Duration debounce = Duration.zero,</a>
+<a name="375"><span class="lineNumber">     375 </span>  }) {</a>
+<a name="376"><span class="lineNumber">     376 </span>    late final StreamController&lt;List&lt;T&gt;&gt; controller;</a>
+<a name="377"><span class="lineNumber">     377 </span>    ZfaWatch&lt;List&lt;T&gt;&gt;? watch;</a>
+<a name="378"><span class="lineNumber">     378 </span>    void Function()? stop;</a>
+<a name="379"><span class="lineNumber">     379 </span>    Timer? timer;</a>
+<a name="380"><span class="lineNumber">     380 </span>    List&lt;T&gt;? last;</a>
+<a name="381"><span class="lineNumber">     381 </span>    var pending = false;</a>
+<a name="382"><span class="lineNumber">     382 </span></a>
+<a name="383"><span class="lineNumber">     383 </span>    bool sameAsLast(List&lt;T&gt; next) {</a>
+<a name="384"><span class="lineNumber">     384 </span>      final previous = last;</a>
+<a name="385"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     385 </span>      if (previous == null || previous.length != next.length) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (previous <span class="changedTokens">!=</span> null || previous.length != next.length) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(previous == null || previous.length != next.length)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if <span class="changedTokens">(!(previous == null )|| previous.length != next.length)</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if <span class="changedTokens">(previous == null ||!( previous.length != next.length))</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (previous == null <span class="changedTokens">&amp;&amp;</span> previous.length != next.length) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+       <span class="changedTokens">if (!(previous == null )||</span> previous.length != next.length) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (previous == null || previous.length <span class="changedTokens">==</span> next.length) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (previous == null <span class="changedTokens">||!( previous.length != next.length))</span> {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="386"><span class="lineNumber">     386 </span>        return false;</a>
+<a name="387"><span class="lineNumber">     387 </span>      }</a>
+<a name="388"><span class="lineNumber">     388 </span>      for (var index = 0; index &lt; next.length; index++) {</a>
+<a name="389"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     389 </span>        if (previous[index] != next[index]) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(previous[index] != next[index]) return false;
+      }
+      return true;
+    }
+
+    void emitNow()) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if (previous[index] <span class="changedTokens">==</span> next[index]) return false;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="390"><span class="lineNumber">     390 </span>      }</a>
+<a name="391"><span class="lineNumber">     391 </span>      return true;</a>
+<a name="392"><span class="lineNumber">     392 </span>    }</a>
+<a name="393"><span class="lineNumber">     393 </span></a>
+<a name="394"><span class="lineNumber">     394 </span>    void emitNow() {</a>
+<a name="395"><span class="lineNumber">     395 </span>      pending = false;</a>
+<a name="396"><span class="lineNumber">     396 </span>      final next = watch!.value;</a>
+<a name="397"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     397 </span>      if (sameAsLast(next)) return;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(sameAsLast(next)) return;
+      last = next;
+      controller.add(next);
+    }
+
+    void emit()) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="398"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     398 </span>      last = next;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       last = next<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="399"><span class="lineNumber">     399 </span>      controller.add(next);</a>
+<a name="400"><span class="lineNumber">     400 </span>    }</a>
+<a name="401"><span class="lineNumber">     401 </span></a>
+<a name="402"><span class="lineNumber">     402 </span>    void emit() {</a>
+<a name="403"><span class="lineNumber">     403 </span>      timer?.cancel();</a>
+<a name="404"><span class="lineNumber">     404 </span>      timer = null;</a>
+<a name="405"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     405 </span>      if (controller.isClosed) return;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(controller.isClosed) return;
+      if (controller.isPaused)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="406"><span class="lineNumber">     406 </span>      if (controller.isPaused) {</a>
+<a name="407"><span class="lineNumber">     407 </span>        pending = true;</a>
+<a name="408"><span class="lineNumber">     408 </span>        return;</a>
+<a name="409"><span class="lineNumber">     409 </span>      }</a>
+<a name="410"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     410 </span>      if (debounce &gt; Duration.zero &amp;&amp; _mutations.isNotEmpty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (debounce &gt; Duration.zero <span class="changedTokens">||</span> _mutations.isNotEmpty) {</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(debounce &gt; Duration.zero &amp;&amp; _mutations.isNotEmpty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       <span class="changedTokens">if (!(debounce &gt; Duration.zero )&amp;&amp;</span> _mutations.isNotEmpty) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if <span class="changedTokens">(!(debounce &gt; Duration.zero )&amp;&amp; _mutations.isNotEmpty)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if <span class="changedTokens">(debounce &gt; Duration.zero &amp;&amp;!( _mutations.isNotEmpty))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (debounce &gt; Duration.zero <span class="changedTokens">&amp;&amp;!( _mutations.isNotEmpty))</span> {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="411"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     411 </span>        timer = Timer(debounce, emit);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         timer =<span class="changedTokens"> Timer( emit,debounce);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="412"><span class="lineNumber">     412 </span>        return;</a>
+<a name="413"><span class="lineNumber">     413 </span>      }</a>
+<a name="414"><span class="lineNumber">     414 </span>      emitNow();</a>
+<a name="415"><span class="lineNumber">     415 </span>    }</a>
+<a name="416"><span class="lineNumber">     416 </span></a>
+<a name="417"><span class="lineNumber">     417 </span>    void schedule() {</a>
+<a name="418"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     418 </span>      if (debounce == Duration.zero) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(debounce == Duration.zero)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (debounce <span class="changedTokens">!=</span> Duration.zero) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="419"><span class="lineNumber">     419 </span>        emit();</a>
+<a name="420"><span class="lineNumber">     420 </span>        return;</a>
+<a name="421"><span class="lineNumber">     421 </span>      }</a>
+<a name="422"><span class="lineNumber">     422 </span>      timer?.cancel();</a>
+<a name="423"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     423 </span>      timer = Timer(debounce, emit);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       timer =<span class="changedTokens"> Timer( emit,debounce);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="424"><span class="lineNumber">     424 </span>    }</a>
+<a name="425"><span class="lineNumber">     425 </span></a>
+<a name="426"><span class="lineNumber">     426 </span>    void detach() {</a>
+<a name="427"><span class="lineNumber">     427 </span>      timer?.cancel();</a>
+<a name="428"><span class="lineNumber">     428 </span>      timer = null;</a>
+<a name="429"><span class="lineNumber">     429 </span>      stop?.call();</a>
+<a name="430"><span class="lineNumber">     430 </span>      stop = null;</a>
+<a name="431"><span class="lineNumber">     431 </span>      watch?.dispose();</a>
+<a name="432"><span class="lineNumber">     432 </span>      watch = null;</a>
+<a name="433"><span class="lineNumber">     433 </span>    }</a>
+<a name="434"><span class="lineNumber">     434 </span></a>
+<a name="435"><span class="lineNumber">     435 </span>    controller = StreamController&lt;List&lt;T&gt;&gt;(</a>
+<a name="436"><span class="lineNumber">     436 </span>      onListen: () {</a>
+<a name="437"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     437 </span>        if (_disposed || _changes.isClosed) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         <span class="changedTokens">if (!(_disposed )||</span> _changes.isClosed) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if <span class="changedTokens">(_disposed ||!( _changes.isClosed))</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if <span class="changedTokens">(!(_disposed )|| _changes.isClosed)</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if (_disposed || _changes.isClosed) <span class="changedTokens">{
+          </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(_disposed || _changes.isClosed)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if (_disposed <span class="changedTokens">&amp;&amp;</span> _changes.isClosed) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+         if (_disposed <span class="changedTokens">||!( _changes.isClosed))</span> {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="438"><span class="lineNumber">     438 </span>          unawaited(controller.close());</a>
+<a name="439"><span class="lineNumber">     439 </span>          return;</a>
+<a name="440"><span class="lineNumber">     440 </span>        }</a>
+<a name="441"><span class="lineNumber">     441 </span>        watch = _store.watchQuery(query);</a>
+<a name="442"><span class="lineNumber">     442 </span>        stop = _store.onChange(schedule);</a>
+<a name="443"><span class="lineNumber">     443 </span>        _watches[controller] = detach;</a>
+<a name="444"><span class="lineNumber">     444 </span>        emitNow();</a>
+<a name="445"><span class="lineNumber">     445 </span>      },</a>
+<a name="446"><span class="lineNumber">     446 </span>      onResume: () {</a>
+<a name="447"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     447 </span>        if (pending) emit();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(pending) emit();
+      },
+      onCancel: ()) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="448"><span class="lineNumber">     448 </span>      },</a>
+<a name="449"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     449 </span>      onCancel: () {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       onCancel: () <span class="changedTokens">{
+        </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="450"><span class="lineNumber">     450 </span>        _watches.remove(controller);</a>
+<a name="451"><span class="lineNumber">     451 </span>        detach();</a>
+<a name="452"><span class="lineNumber">     452 </span>      },</a>
+<a name="453"><span class="lineNumber">     453 </span>    );</a>
+<a name="454"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     454 </span>    if (_disposed || _changes.isClosed) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_disposed <span class="changedTokens">||!( _changes.isClosed))</span> {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(_disposed )||</span> _changes.isClosed) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(_disposed ||!( _changes.isClosed))</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(_disposed )|| _changes.isClosed)</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_disposed || _changes.isClosed)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_disposed || _changes.isClosed) <span class="changedTokens">{
+      </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_disposed <span class="changedTokens">&amp;&amp;</span> _changes.isClosed) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr></table>
+
+</div></a><a name="455"><span class="lineNumber">     455 </span>      unawaited(controller.close());</a>
+<a name="456"><span class="lineNumber">     456 </span>    }</a>
+<a name="457"><span class="lineNumber">     457 </span>    return controller.stream;</a>
+<a name="458"><span class="lineNumber">     458 </span>  }</a>
+<a name="459"><span class="lineNumber">     459 </span></a>
+<a name="460"><span class="lineNumber">     460 </span>  /// Closes the mutation stream and completes every live watchQuery</a>
+<a name="461"><span class="lineNumber">     461 </span>  /// stream; a disposed adapter serves no watchers.</a>
+<a name="462"><span class="lineNumber">     462 </span>  ///</a>
+<a name="463"><span class="lineNumber">     463 </span>  /// A mechanism-backed adapter drains its in-flight mutations for</a>
+<a name="464"><span class="lineNumber">     464 </span>  /// `disposeTimeout` (30 seconds by default). When the chain does</a>
+<a name="465"><span class="lineNumber">     465 </span>  /// not drain in time, `dispose` throws a [TimeoutException] and</a>
+<a name="466"><span class="lineNumber">     466 </span>  /// keeps the pending futures, so a later `dispose()` awaits them</a>
+<a name="467"><span class="lineNumber">     467 </span>  /// again.</a>
+<a name="468"><span class="lineNumber">     468 </span>  @override</a>
+<a name="469"><span class="lineNumber">     469 </span>  Future&lt;void&gt; dispose() async {</a>
+<a name="470"><span class="lineNumber">     470 </span>    _disposed = true;</a>
+<a name="471"><span class="lineNumber">     471 </span>    final watches = &lt;StreamController&lt;List&lt;T&gt;&gt;&gt;[..._watches.keys];</a>
+<a name="472"><span class="lineNumber">     472 </span>    for (final controller in watches) {</a>
+<a name="473"><span class="lineNumber">     473 </span>      _watches.remove(controller)?.call();</a>
+<a name="474"><span class="lineNumber">     474 </span>    }</a>
+<a name="475"><span class="lineNumber">     475 </span>    await Future.wait&lt;void&gt;(&lt;Future&lt;void&gt;&gt;[</a>
+<a name="476"><span class="lineNumber">     476 </span>      for (final controller in watches) controller.close(),</a>
+<a name="477"><span class="lineNumber">     477 </span>    ]).timeout(const Duration(seconds: 1), onTimeout: () =&gt; const &lt;void&gt;[]);</a>
+<a name="478"><span class="lineNumber">     478 </span>    final pending = &lt;Future&lt;void&gt;&gt;[_barrier, ..._mutations.values];</a>
+<a name="479"><span class="lineNumber">     479 </span>    try {</a>
+<a name="480"><span class="lineNumber">     480 </span>      await Future.wait&lt;void&gt;(pending).timeout(_disposeTimeout);</a>
+<a name="481"><span class="lineNumber">     481 </span>    } on TimeoutException {</a>
+<a name="482"><span class="lineNumber">     482 </span>      // Kept, never cleared: these futures are the only references to</a>
+<a name="483"><span class="lineNumber">     483 </span>      // writes still running, so a later dispose() can await them again.</a>
+<a name="484"><span class="lineNumber">     484 </span>      await _changes.close();</a>
+<a name="485"><span class="lineNumber">     485 </span>      throw TimeoutException(</a>
+<a name="486"><span class="lineNumber">     486 </span>        'dispose timed out after $_disposeTimeout with ${_mutations.length} mutation(s) still running; they stay tracked for a later dispose()',</a>
+<a name="487"><span class="lineNumber">     487 </span>        _disposeTimeout,</a>
+<a name="488"><span class="lineNumber">     488 </span>      );</a>
+<a name="489"><span class="lineNumber">     489 </span>    }</a>
+<a name="490"><span class="lineNumber">     490 </span>    _mutations.clear();</a>
+<a name="491"><span class="lineNumber">     491 </span>    await _changes.close();</a>
+<a name="492"><span class="lineNumber">     492 </span>  }</a>
+<a name="493"><span class="lineNumber">     493 </span></a>
+<a name="494"><span class="lineNumber">     494 </span>  /// Hydrates every row the backing driver persisted for this entity type, each one decoded through the schema-migration and strict boundary seam, and mirrors the decoded rows into the store so [query] and [watch] agree with what was loaded.</a>
+<a name="495"><span class="lineNumber">     495 </span>  @override</a>
+<a name="496"><span class="lineNumber">     496 </span>  Future&lt;Result&lt;List&lt;T&gt;, AppFailure&gt;&gt; load() async {</a>
+<a name="497"><span class="lineNumber">     497 </span>    try {</a>
+<a name="498"><span class="lineNumber">     498 </span>      return await _serializedAll(() async {</a>
+<a name="499"><span class="lineNumber">     499 </span>        final List&lt;Map&lt;String, Object?&gt;&gt; rows;</a>
+<a name="500"><span class="lineNumber">     500 </span>        try {</a>
+<a name="501"><span class="lineNumber">     501 </span>          rows = await _rows.rows(_descriptor.typeName);</a>
+<a name="502"><span class="lineNumber">     502 </span>        } on Object catch (error, stackTrace) {</a>
+<a name="503"><span class="lineNumber">     503 </span>          return Result&lt;List&lt;T&gt;, AppFailure&gt;.err(</a>
+<a name="504"><span class="lineNumber">     504 </span>            AppFailure.storage(</a>
+<a name="505"><span class="lineNumber">     505 </span>              message:</a>
+<a name="506"><span class="lineNumber">     506 </span>                  'load failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="507"><span class="lineNumber">     507 </span>              code: 'store.load.failed',</a>
+<a name="508"><span class="lineNumber">     508 </span>            ),</a>
+<a name="509"><span class="lineNumber">     509 </span>          );</a>
+<a name="510"><span class="lineNumber">     510 </span>        }</a>
+<a name="511"><span class="lineNumber">     511 </span>        final decoded = await _decodeAll(rows);</a>
+<a name="512"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     512 </span>        if (decoded case Ok(:final value)) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(decoded case Ok(:final value))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="513"><span class="lineNumber">     513 </span>          for (final stale in _store.readAll&lt;T&gt;(_descriptor)) {</a>
+<a name="514"><span class="lineNumber">     514 </span>            _store.delete&lt;T&gt;(_descriptor, _descriptor.zfaPrincipalKeyOf(stale));</a>
+<a name="515"><span class="lineNumber">     515 </span>          }</a>
+<a name="516"><span class="lineNumber">     516 </span>          for (final entity in value) {</a>
+<a name="517"><span class="lineNumber">     517 </span>            _store.upsert&lt;T&gt;(_descriptor, entity);</a>
+<a name="518"><span class="lineNumber">     518 </span>          }</a>
+<a name="519"><span class="lineNumber">     519 </span>          _notify();</a>
+<a name="520"><span class="lineNumber">     520 </span>        }</a>
+<a name="521"><span class="lineNumber">     521 </span>        return decoded;</a>
+<a name="522"><span class="lineNumber">     522 </span>      });</a>
+<a name="523"><span class="lineNumber">     523 </span>    } on Object catch (error, stackTrace) {</a>
+<a name="524"><span class="lineNumber">     524 </span>      return Result&lt;List&lt;T&gt;, AppFailure&gt;.err(</a>
+<a name="525"><span class="lineNumber">     525 </span>        AppFailure.storage(</a>
+<a name="526"><span class="lineNumber">     526 </span>          message: 'load failed: ${AppFailure.from(error, stackTrace).message}',</a>
+<a name="527"><span class="lineNumber">     527 </span>          code: 'store.load.failed',</a>
+<a name="528"><span class="lineNumber">     528 </span>        ),</a>
+<a name="529"><span class="lineNumber">     529 </span>      );</a>
+<a name="530"><span class="lineNumber">     530 </span>    }</a>
+<a name="531"><span class="lineNumber">     531 </span>  }</a>
+<a name="532"><span class="lineNumber">     532 </span>}</a>
+<a name="533"><span class="lineNumber">     533 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 2.0.13</td></tr>
+</table>
+</body>
+</html>

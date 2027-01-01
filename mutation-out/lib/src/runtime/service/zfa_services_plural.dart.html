@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/runtime/service/zfa_services_plural.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2027-01-01 21:42:38.395083</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">307</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">307</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>part of 'zfa_services.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>/// A BCP-47 script subtag: exactly four ASCII letters.</a>
+<a name="4"><span class="lineNumber">       4 </span>final RegExp _scriptSubtag = RegExp(r'^[a-z]{4}$', caseSensitive: false);</a>
+<a name="5"><span class="lineNumber">       5 </span></a>
+<a name="6"><span class="lineNumber">       6 </span>/// A BCP-47 region subtag: two ASCII letters or three ASCII digits.</a>
+<a name="7"><span class="lineNumber">       7 </span>final RegExp _regionSubtag = RegExp(</a>
+<a name="8"><span class="lineNumber">       8 </span>  r'^(?:[a-z]{2}|\d{3})$',</a>
+<a name="9"><span class="lineNumber">       9 </span>  caseSensitive: false,</a>
+<a name="10"><span class="lineNumber">      10 </span>);</a>
+<a name="11"><span class="lineNumber">      11 </span></a>
+<a name="12"><span class="lineNumber">      12 </span>bool _isScriptSubtag(String subtag) =&gt; _scriptSubtag.hasMatch(subtag);</a>
+<a name="13"><span class="lineNumber">      13 </span></a>
+<a name="14"><span class="lineNumber">      14 </span>bool _isRegionSubtag(String subtag) =&gt; _regionSubtag.hasMatch(subtag);</a>
+<a name="15"><span class="lineNumber">      15 </span></a>
+<a name="16"><span class="lineNumber">      16 </span>/// The CLDR plural operands of a count: the absolute number [n], its exact</a>
+<a name="17"><span class="lineNumber">      17 </span>/// integer part [i] (a BigInt), the visible fraction digits [v] and the</a>
+<a name="18"><span class="lineNumber">      18 </span>/// fraction [f].</a>
+<a name="19"><span class="lineNumber">      19 </span>///</a>
+<a name="20"><span class="lineNumber">      20 </span>/// A count with no fractional part (`2` and `2.0` alike) carries `v = 0`, so a</a>
+<a name="21"><span class="lineNumber">      21 </span>/// caller passing a `double` for a whole number is classified like the `int`.</a>
+<a name="22"><span class="lineNumber">      22 </span>/// The integer part is a BigInt because `int.truncate` saturates past 2^63 and</a>
+<a name="23"><span class="lineNumber">      23 </span>/// `int.abs` overflows on minInt64, so a whole double at or past 2^53 (every</a>
+<a name="24"><span class="lineNumber">      24 </span>/// representable double there is an integer) or minInt64 must not be truncated</a>
+<a name="25"><span class="lineNumber">      25 </span>/// through int.</a>
+<a name="26"><span class="lineNumber">      26 </span>final class _PluralOperands {</a>
+<a name="27"><span class="lineNumber">      27 </span>  const _PluralOperands._(this.n, this.i, this.v, this.f);</a>
+<a name="28"><span class="lineNumber">      28 </span></a>
+<a name="29"><span class="lineNumber">      29 </span>  factory _PluralOperands.of(num count) {</a>
+<a name="30"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      30 </span>    final bool isWhole = count is int || count == count.truncateToDouble();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final bool isWhole = count is int <span class="changedTokens">||!( count == count.truncateToDouble())</span>;</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final bool isWhole = count is int <span class="changedTokens">&amp;&amp;</span> count == count.truncateToDouble();</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final bool isWhole = count is int || count <span class="changedTokens">!=</span> count.truncateToDouble();</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="31"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      31 </span>    if (isWhole) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(isWhole)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="32"><span class="lineNumber">      32 </span>      final BigInt magnitude = BigInt.from(count).abs();</a>
+<a name="33"><span class="lineNumber">      33 </span>      // [n] mirrors the magnitude for the `== 0/1/2` and `&gt; 10` checks; when</a>
+<a name="34"><span class="lineNumber">      34 </span>      // it exceeds int64 (minInt64, or a double past 2^63) it widens to</a>
+<a name="35"><span class="lineNumber">      35 </span>      // double rather than letting `int.abs` overflow or `truncate` saturate,</a>
+<a name="36"><span class="lineNumber">      36 </span>      // since 2^63 and up are exactly representable as doubles.</a>
+<a name="37"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      37 </span>      final num n = magnitude &lt;= BigInt.parse('9223372036854775807')</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final num n = magnitude <span class="changedTokens">&lt;</span> BigInt.parse('9223372036854775807')</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final num n = magnitude <span class="changedTokens">==</span> BigInt.parse('9223372036854775807')</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr></table>
+
+</div></a><a name="38"><span class="lineNumber">      38 </span>          ? magnitude.toInt()</a>
+<a name="39"><span class="lineNumber">      39 </span>          : magnitude.toDouble();</a>
+<a name="40"><span class="lineNumber">      40 </span>      return _PluralOperands._(n, magnitude, 0, 0);</a>
+<a name="41"><span class="lineNumber">      41 </span>    }</a>
+<a name="42"><span class="lineNumber">      42 </span>    // A fraction: the integer part as a BigInt and the visible digits read</a>
+<a name="43"><span class="lineNumber">      43 </span>    // from the plain decimal. The caller only passes a fractional double,</a>
+<a name="44"><span class="lineNumber">      44 </span>    // which is below 2^53, so its exponential form (if any) has its point</a>
+<a name="45"><span class="lineNumber">      45 </span>    // left of every significant digit and the integer part fits int64.</a>
+<a name="46"><span class="lineNumber">      46 </span>    final num n = count.abs();</a>
+<a name="47"><span class="lineNumber">      47 </span>    final String text = _plainDecimal(n);</a>
+<a name="48"><span class="lineNumber">      48 </span>    final int dot = text.indexOf('.');</a>
+<a name="49"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      49 </span>    final String digits = dot &lt; 0 ? '' : text.substring(dot + 1);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final String digits = dot &lt; 0 ? '' : text.substring(dot <span class="changedTokens">- </span>1);</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="50"><span class="lineNumber">      50 </span>    final int v = digits.length;</a>
+<a name="51"><span class="lineNumber">      51 </span>    final BigInt i = BigInt.from(n.truncateToDouble()).abs();</a>
+<a name="52"><span class="lineNumber">      52 </span>    return _PluralOperands._(n, i, v, int.parse(digits));</a>
+<a name="53"><span class="lineNumber">      53 </span>  }</a>
+<a name="54"><span class="lineNumber">      54 </span></a>
+<a name="55"><span class="lineNumber">      55 </span>  final num n;</a>
+<a name="56"><span class="lineNumber">      56 </span>  final BigInt i;</a>
+<a name="57"><span class="lineNumber">      57 </span>  final int v;</a>
+<a name="58"><span class="lineNumber">      58 </span>  final int f;</a>
+<a name="59"><span class="lineNumber">      59 </span>}</a>
+<a name="60"><span class="lineNumber">      60 </span></a>
+<a name="61"><span class="lineNumber">      61 </span>/// [value]'s plain decimal text: exponent notation expanded, so the visible</a>
+<a name="62"><span class="lineNumber">      62 </span>/// fraction digits can be read directly (`1.5e-10` → `0.00000000015`).</a>
+<a name="63"><span class="lineNumber">      63 </span>String _plainDecimal(num value) {</a>
+<a name="64"><span class="lineNumber">      64 </span>  final String text = value.toString();</a>
+<a name="65"><span class="lineNumber">      65 </span>  final int exponentAt = text.indexOf('e');</a>
+<a name="66"><span class="lineNumber">      66 </span>  if (exponentAt &lt; 0) return text;</a>
+<a name="67"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      67 </span>  final String mantissa = text.substring(0, exponentAt);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final String mantissa =<span class="changedTokens"> text.substring( exponentAt,0);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="68"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      68 </span>  final int exponent = int.parse(text.substring(exponentAt + 1));</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int exponent = int.parse(text.substring(exponentAt <span class="changedTokens">- </span>1));</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="69"><span class="lineNumber">      69 </span>  final int dot = mantissa.indexOf('.');</a>
+<a name="70"><span class="lineNumber">      70 </span>  final String digits = dot &lt; 0</a>
+<a name="71"><span class="lineNumber">      71 </span>      ? mantissa</a>
+<a name="72"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      72 </span>      : mantissa.substring(0, dot) + mantissa.substring(dot + 1);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       : mantissa.substring(0, dot) + mantissa.substring(dot <span class="changedTokens">- </span>1);</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       : mantissa.substring(0, dot) <span class="changedTokens">- </span>mantissa.substring(dot + 1);</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="73"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      73 </span>  final int point = (dot &lt; 0 ? mantissa.length : dot) + exponent;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int point = (dot &lt; 0 ? mantissa.length : dot) <span class="changedTokens">- </span>exponent;</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="74"><span class="lineNumber">      74 </span>  // The caller only passes a fractional num, and every such double is below</a>
+<a name="75"><span class="lineNumber">      75 </span>  // 2^53: its exponential form appears only below 1e-6, where the point sits</a>
+<a name="76"><span class="lineNumber">      76 </span>  // left of every significant digit.</a>
+<a name="77"><span class="lineNumber">      77 </span>  assert(point &lt;= 0, 'exponential form with point $point: $value');</a>
+<a name="78"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      78 </span>  return '0.${'0' * -point}$digits';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   return '0.${'0' * <span class="changedTokens">+p</span>oint}$digits';</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   return '0.${'0' <span class="changedTokens">/ </span>-point}$digits';</span></td><td class="match">RegExp: pattern=\*([^=]) flags=m<span class="tooltip">Id: builtin.arith.mul</span></td></tr></table>
+
+</div></a><a name="79"><span class="lineNumber">      79 </span>}</a>
+<a name="80"><span class="lineNumber">      80 </span></a>
+<a name="81"><span class="lineNumber">      81 </span>/// Arabic: zero / one / two / few (3-10 mod 100) / many (11-99 mod 100).</a>
+<a name="82"><span class="lineNumber">      82 </span>String _pluralArabic(_PluralOperands o) {</a>
+<a name="83"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      83 </span>  if (o.n == 0) return 'zero';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n <span class="changedTokens">!=</span> 0) return 'zero';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="84"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      84 </span>  if (o.n == 1) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n <span class="changedTokens">!=</span> 1) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="85"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      85 </span>  if (o.n == 2) return 'two';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n <span class="changedTokens">!=</span> 2) return 'two';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="86"><span class="lineNumber">      86 </span>  // The 3-10 / 11-99 rules are integer ranges; a fraction is `other`.</a>
+<a name="87"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      87 </span>  if (o.v != 0) return 'other';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'other';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="88"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      88 </span>  final int mod100 = (o.i % BigInt.from(100)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="89"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      89 </span>  if (mod100 &gt;= 3 &amp;&amp; mod100 &lt;= 10) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 &amp;&amp; mod100 &lt;=<span class="changedTokens"> -10</span>) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(mod100 &gt;= 3 &amp;&amp;!( mod100 &lt;= 10))</span> return 'few';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(mod100 &gt;= 3 )&amp;&amp; mod100 &lt;= 10)</span> return 'few';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">&gt;</span> 3 &amp;&amp; mod100 &lt;= 10) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 <span class="changedTokens">||</span> mod100 &lt;= 10) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 <span class="changedTokens">&amp;&amp;!( mod100 &lt;= 10))</span> return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 &amp;&amp; mod100 <span class="changedTokens">==</span> 10) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 &amp;&amp; mod100 <span class="changedTokens">&lt;</span> 10) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">==</span> 3 &amp;&amp; mod100 &lt;= 10) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod100 &gt;= 3 )&amp;&amp;</span> mod100 &lt;= 10) return 'few';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr></table>
+
+</div></a><a name="90"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      90 </span>  if (mod100 &gt;= 11 &amp;&amp; mod100 &lt;= 99) return 'many';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 11 &amp;&amp; mod100 <span class="changedTokens">==</span> 99) return 'many';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod100 &gt;= 11 )&amp;&amp;</span> mod100 &lt;= 99) return 'many';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">==</span> 11 &amp;&amp; mod100 &lt;= 99) return 'many';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">&gt;</span> 11 &amp;&amp; mod100 &lt;= 99) return 'many';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(mod100 &gt;= 11 )&amp;&amp; mod100 &lt;= 99)</span> return 'many';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(mod100 &gt;= 11 &amp;&amp;!( mod100 &lt;= 99))</span> return 'many';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 11 &amp;&amp; mod100 &lt;=<span class="changedTokens"> -99</span>) return 'many';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;=<span class="changedTokens"> -11</span> &amp;&amp; mod100 &lt;= 99) return 'many';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 11 <span class="changedTokens">||</span> mod100 &lt;= 99) return 'many';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 11 <span class="changedTokens">&amp;&amp;!( mod100 &lt;= 99))</span> return 'many';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">11 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 11 &amp;&amp; mod100 <span class="changedTokens">&lt;</span> 99) return 'many';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr></table>
+
+</div></a><a name="91"><span class="lineNumber">      91 </span>  return 'other';</a>
+<a name="92"><span class="lineNumber">      92 </span>}</a>
+<a name="93"><span class="lineNumber">      93 </span></a>
+<a name="94"><span class="lineNumber">      94 </span>/// Hebrew: one (1) / two (2) / many (multiples of ten above ten).</a>
+<a name="95"><span class="lineNumber">      95 </span>String _pluralHebrew(_PluralOperands o) {</a>
+<a name="96"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      96 </span>  if (o.v == 0 &amp;&amp; o.i == BigInt.one) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">&amp;&amp;!( o.i == BigInt.one))</span> return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(o.v == 0 )&amp;&amp; o.i == BigInt.one)</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(o.v == 0 &amp;&amp;!( o.i == BigInt.one))</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.i <span class="changedTokens">!=</span> BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0 &amp;&amp; o.i == BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.v == 0 )&amp;&amp;</span> o.i == BigInt.one) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">||</span> o.i == BigInt.one) return 'one';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="97"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      97 </span>  if (o.v == 0 &amp;&amp; o.i == BigInt.from(2)) return 'two';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.i <span class="changedTokens">!=</span> BigInt.from(2)) return 'two';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0 &amp;&amp; o.i == BigInt.from(2)) return 'two';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">&amp;&amp;!( o.i == BigInt.from(2))</span>) return 'two';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.v == 0 )&amp;&amp;</span> o.i == BigInt.from(2)) return 'two';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">||</span> o.i == BigInt.from(2)) return 'two';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="98"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      98 </span>  if (o.v == 0 &amp;&amp; o.n &gt; 10 &amp;&amp; o.i % BigInt.from(10) == BigInt.zero) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.n &gt; 10 &amp;&amp; o.i % BigInt.from(10) <span class="changedTokens">!=</span> BigInt.zero) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.v == 0 )&amp;&amp;</span> o.n &gt; 10 &amp;&amp; o.i % BigInt.from(10) == BigInt.zero) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.n &gt; 10 &amp;&amp; o.i % BigInt.from<span class="changedTokens">(-10</span>) == BigInt.zero) {</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.n &gt; 10 <span class="changedTokens">&amp;&amp;!( o.i % BigInt.from(10))</span> == BigInt.zero) {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0 &amp;&amp; o.n &gt; 10 &amp;&amp; o.i % BigInt.from(10) == BigInt.zero) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">||</span> o.n &gt; 10 &amp;&amp; o.i % BigInt.from(10) == BigInt.zero) {</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.n &gt; 10 <span class="changedTokens">||</span> o.i % BigInt.from(10) == BigInt.zero) {</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.n &gt;<span class="changedTokens"> -10</span> &amp;&amp; o.i % BigInt.from(10) == BigInt.zero) {</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;<span class="changedTokens">&amp;!( o.n &gt; 10 )&amp;</span>&amp; o.i % BigInt.from(10) == BigInt.zero) {</span></td><td class="match">RegExp: pattern=&amp;([^&amp;()]+?)&amp; flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="99"><span class="lineNumber">      99 </span>    return 'many';</a>
+<a name="100"><span class="lineNumber">     100 </span>  }</a>
+<a name="101"><span class="lineNumber">     101 </span>  return 'other';</a>
+<a name="102"><span class="lineNumber">     102 </span>}</a>
+<a name="103"><span class="lineNumber">     103 </span></a>
+<a name="104"><span class="lineNumber">     104 </span>/// The East Slavic rule, shared by ru/uk/be: one (1, 21, ... but not 11) /</a>
+<a name="105"><span class="lineNumber">     105 </span>/// few (2-4 but not 12-14) / many / other (fractions).</a>
+<a name="106"><span class="lineNumber">     106 </span>String _pluralEastSlavic(_PluralOperands o) {</a>
+<a name="107"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     107 </span>  if (o.v != 0) return 'other';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'other';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="108"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     108 </span>  final int mod10 = (o.i % BigInt.from(10)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod10 = (o.i % BigInt.from<span class="changedTokens">(-10</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="109"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     109 </span>  final int mod100 = (o.i % BigInt.from(100)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="110"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     110 </span>  if (mod10 == 1 &amp;&amp; mod100 != 11) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 <span class="changedTokens">||</span> mod100 != 11) return 'one';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 <span class="changedTokens">&amp;&amp;!( mod100 != 11))</span> return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 &amp;&amp; mod100 <span class="changedTokens">==</span> 11) return 'one';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">!=</span> 1 &amp;&amp; mod100 != 11) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod10 == 1 )&amp;&amp;</span> mod100 != 11) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(mod10 == 1 )&amp;&amp; mod100 != 11)</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(mod10 == 1 &amp;&amp;!( mod100 != 11))</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 &amp;&amp; mod100 !=<span class="changedTokens"> -11</span>) return 'one';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="111"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     111 </span>  if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; <span class="changedTokens">(!(mod100 &lt; 12 )|| mod100 &gt; 14)</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 <span class="changedTokens">||!( mod100 &gt; 14))</span>) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">==</span> 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod10 &gt;= 2 )&amp;&amp;</span> mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 <span class="changedTokens">||</span> mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 <span class="changedTokens">||</span> (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">==</span> 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">&lt;</span> 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 <span class="changedTokens">&amp;&amp;</span> mod100 &gt; 14)) return 'few';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">&gt;</span> 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">11 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 <span class="changedTokens">&amp;&amp;!(</span>mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])[\s]*?\( flags=ms<span class="tooltip">Id: builtin.logical.chain_not</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">12 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; <span class="changedTokens">(mod100 &lt; 12 ||!( mod100 &gt; 14))</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">13 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;<span class="changedTokens">&amp;!( mod10 &lt;= 4 )&amp;</span>&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=&amp;([^&amp;()]+?)&amp; flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">14 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt;<span class="changedTokens"> -14</span>)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">15 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt;<span class="changedTokens"> -12</span> || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="112"><span class="lineNumber">     112 </span>  return 'many';</a>
+<a name="113"><span class="lineNumber">     113 </span>}</a>
+<a name="114"><span class="lineNumber">     114 </span></a>
+<a name="115"><span class="lineNumber">     115 </span>/// Serbian, Croatian and Bosnian: one (1 mod 10, not 11 mod 100) / few</a>
+<a name="116"><span class="lineNumber">     116 </span>/// (2-4 mod 10, not 12-14 mod 100) / other. Unlike Russian there is no `many`</a>
+<a name="117"><span class="lineNumber">     117 </span>/// category, and a fraction is classified by its fraction digits.</a>
+<a name="118"><span class="lineNumber">     118 </span>String _pluralSerbianCroatian(_PluralOperands o) {</a>
+<a name="119"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     119 </span>  final int mod10 = (o.v == 0 ? (o.i % BigInt.from(10)).toInt() : o.f % 10);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod10 = (o.v <span class="changedTokens">!=</span> 0 ? (o.i % BigInt.from(10)).toInt() : o.f % 10);</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod10 = (o.v == 0 ? (o.i % BigInt.from(10)).toInt() : o.f %<span class="changedTokens"> -10</span>);</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod10 = (o.v == 0 ? (o.i % BigInt.from<span class="changedTokens">(-10</span>)).toInt() : o.f % 10);</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="120"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     120 </span>  final int mod100 = (o.v == 0 ? (o.i % BigInt.from(100)).toInt() : o.f % 100);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.v == 0 ? (o.i % BigInt.from(100)).toInt() : o.f %<span class="changedTokens"> -100</span>);</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.v <span class="changedTokens">!=</span> 0 ? (o.i % BigInt.from(100)).toInt() : o.f % 100);</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.v == 0 ? (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt() : o.f % 100);</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="121"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     121 </span>  if (mod10 == 1 &amp;&amp; mod100 != 11) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">!=</span> 1 &amp;&amp; mod100 != 11) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 &amp;&amp; mod100 <span class="changedTokens">==</span> 11) return 'one';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 <span class="changedTokens">&amp;&amp;!( mod100 != 11))</span> return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod10 == 1 )&amp;&amp;</span> mod100 != 11) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 &amp;&amp; mod100 !=<span class="changedTokens"> -11</span>) return 'one';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 == 1 <span class="changedTokens">||</span> mod100 != 11) return 'one';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(mod10 == 1 &amp;&amp;!( mod100 != 11))</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(mod10 == 1 )&amp;&amp; mod100 != 11)</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr></table>
+
+</div></a><a name="122"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     122 </span>  if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt;<span class="changedTokens"> -12</span> || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 <span class="changedTokens">||</span> mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 <span class="changedTokens">||</span> (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; <span class="changedTokens">(!(mod100 &lt; 12 )|| mod100 &gt; 14)</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">==</span> 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">&gt;</span> 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; <span class="changedTokens">(mod100 &lt; 12 ||!( mod100 &gt; 14))</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 <span class="changedTokens">||!( mod100 &gt; 14))</span>) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 <span class="changedTokens">&amp;&amp;!(</span>mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])[\s]*?\( flags=ms<span class="tooltip">Id: builtin.logical.chain_not</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt;<span class="changedTokens"> -14</span>)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">11 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">==</span> 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">12 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 <span class="changedTokens">&amp;&amp;</span> mod100 &gt; 14)) return 'few';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">13 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod10 &gt;= 2 )&amp;&amp;</span> mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">14 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">&lt;</span> 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">15 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;<span class="changedTokens">&amp;!( mod10 &lt;= 4 )&amp;</span>&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=&amp;([^&amp;()]+?)&amp; flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="123"><span class="lineNumber">     123 </span>  return 'other';</a>
+<a name="124"><span class="lineNumber">     124 </span>}</a>
+<a name="125"><span class="lineNumber">     125 </span></a>
+<a name="126"><span class="lineNumber">     126 </span>/// Polish: one (exactly 1) / few (2-4 but not 12-14) / many / other</a>
+<a name="127"><span class="lineNumber">     127 </span>/// (fractions).</a>
+<a name="128"><span class="lineNumber">     128 </span>String _pluralPolish(_PluralOperands o) {</a>
+<a name="129"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     129 </span>  if (o.v != 0) return 'other';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'other';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="130"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     130 </span>  if (o.i == BigInt.one) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="131"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     131 </span>  final int mod10 = (o.i % BigInt.from(10)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod10 = (o.i % BigInt.from<span class="changedTokens">(-10</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="132"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     132 </span>  final int mod100 = (o.i % BigInt.from(100)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="133"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     133 </span>  if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 <span class="changedTokens">||!( mod100 &gt; 14))</span>) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod10 &gt;= 2 )&amp;&amp;</span> mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">==</span> 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">==</span> 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 <span class="changedTokens">&gt;</span> 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; <span class="changedTokens">(!(mod100 &lt; 12 )|| mod100 &gt; 14)</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; <span class="changedTokens">(mod100 &lt; 12 ||!( mod100 &gt; 14))</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt;<span class="changedTokens"> -12</span> || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">&lt;</span> 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;<span class="changedTokens">&amp;!( mod10 &lt;= 4 )&amp;</span>&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=&amp;([^&amp;()]+?)&amp; flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">11 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt;<span class="changedTokens"> -14</span>)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">12 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 <span class="changedTokens">||</span> (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">13 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 <span class="changedTokens">&amp;&amp;</span> mod100 &gt; 14)) return 'few';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">14 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 <span class="changedTokens">||</span> mod10 &lt;= 4 &amp;&amp; (mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">15 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 4 <span class="changedTokens">&amp;&amp;!(</span>mod100 &lt; 12 || mod100 &gt; 14)) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])[\s]*?\( flags=ms<span class="tooltip">Id: builtin.logical.chain_not</span></td></tr></table>
+
+</div></a><a name="134"><span class="lineNumber">     134 </span>  return 'many';</a>
+<a name="135"><span class="lineNumber">     135 </span>}</a>
+<a name="136"><span class="lineNumber">     136 </span></a>
+<a name="137"><span class="lineNumber">     137 </span>/// Czech and Slovak: one (1) / few (2-4) / many (fractions) / other.</a>
+<a name="138"><span class="lineNumber">     138 </span>String _pluralCzechSlovak(_PluralOperands o) {</a>
+<a name="139"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     139 </span>  if (o.v != 0) return 'many';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'many';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="140"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     140 </span>  if (o.i == BigInt.one) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="141"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     141 </span>  if (o.i &gt;= BigInt.from(2) &amp;&amp; o.i &lt;= BigInt.from(4)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(2) <span class="changedTokens">&amp;&amp;!( o.i &lt;= BigInt.from(4))</span>) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">&gt;</span> BigInt.from(2) &amp;&amp; o.i &lt;= BigInt.from(4)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">==</span> BigInt.from(2) &amp;&amp; o.i &lt;= BigInt.from(4)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(2) &amp;&amp; o.i <span class="changedTokens">&lt;</span> BigInt.from(4)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(2) &amp;&amp; o.i <span class="changedTokens">==</span> BigInt.from(4)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(2) <span class="changedTokens">||</span> o.i &lt;= BigInt.from(4)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="142"><span class="lineNumber">     142 </span>  return 'other';</a>
+<a name="143"><span class="lineNumber">     143 </span>}</a>
+<a name="144"><span class="lineNumber">     144 </span></a>
+<a name="145"><span class="lineNumber">     145 </span>/// Slovenian: one (1 mod 100) / two (2 mod 100) / few (3-4 mod 100, and every</a>
+<a name="146"><span class="lineNumber">     146 </span>/// fraction) / other.</a>
+<a name="147"><span class="lineNumber">     147 </span>String _pluralSlovenian(_PluralOperands o) {</a>
+<a name="148"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     148 </span>  if (o.v != 0) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'few';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="149"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     149 </span>  final int mod100 = (o.i % BigInt.from(100)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="150"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     150 </span>  if (mod100 == 1) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">!=</span> 1) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="151"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     151 </span>  if (mod100 == 2) return 'two';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">!=</span> 2) return 'two';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="152"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     152 </span>  if (mod100 &gt;= 3 &amp;&amp; mod100 &lt;= 4) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(mod100 &gt;= 3 &amp;&amp;!( mod100 &lt;= 4))</span> return 'few';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(mod100 &gt;= 3 )&amp;&amp; mod100 &lt;= 4)</span> return 'few';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">&gt;</span> 3 &amp;&amp; mod100 &lt;= 4) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 <span class="changedTokens">==</span> 3 &amp;&amp; mod100 &lt;= 4) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(mod100 &gt;= 3 )&amp;&amp;</span> mod100 &lt;= 4) return 'few';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 &amp;&amp; mod100 <span class="changedTokens">&lt;</span> 4) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 &amp;&amp; mod100 <span class="changedTokens">==</span> 4) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 <span class="changedTokens">||</span> mod100 &lt;= 4) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (mod100 &gt;= 3 <span class="changedTokens">&amp;&amp;!( mod100 &lt;= 4))</span> return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="153"><span class="lineNumber">     153 </span>  return 'other';</a>
+<a name="154"><span class="lineNumber">     154 </span>}</a>
+<a name="155"><span class="lineNumber">     155 </span></a>
+<a name="156"><span class="lineNumber">     156 </span>/// Lithuanian: one (ends in 1, not 11-19) / few (ends in 2-9, not 11-19) /</a>
+<a name="157"><span class="lineNumber">     157 </span>/// many (fractions) / other.</a>
+<a name="158"><span class="lineNumber">     158 </span>String _pluralLithuanian(_PluralOperands o) {</a>
+<a name="159"><span class="lineNumber">     159 </span>  // `one`/`few` are integer ranges; a visible fraction is `many`.</a>
+<a name="160"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     160 </span>  if (o.v == 0) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(o.v == 0)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="161"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     161 </span>    final int mod10 = (o.i % BigInt.from(10)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final int mod10 = (o.i % BigInt.from<span class="changedTokens">(-10</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="162"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     162 </span>    final int mod100 = (o.i % BigInt.from(100)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final int mod100 = (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="163"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     163 </span>    if (mod10 == 1 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 &amp;&amp; <span class="changedTokens">(mod100 &lt; 11 ||!( mod100 &gt; 19))</span>) return 'one';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 &amp;&amp; (mod100 &lt; 11 || mod100 &gt;<span class="changedTokens"> -19</span>)) return 'one';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 &amp;&amp; (mod100 &lt; 11 <span class="changedTokens">&amp;&amp;</span> mod100 &gt; 19)) return 'one';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 <span class="changedTokens">||</span> (mod100 &lt; 11 || mod100 &gt; 19)) return 'one';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 <span class="changedTokens">&amp;&amp;!(</span>mod100 &lt; 11 || mod100 &gt; 19)) return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])[\s]*?\( flags=ms<span class="tooltip">Id: builtin.logical.chain_not</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 &amp;&amp; (mod100 &lt;<span class="changedTokens"> -11</span> || mod100 &gt; 19)) return 'one';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 &amp;&amp; (mod100 &lt; 11 <span class="changedTokens">||!( mod100 &gt; 19))</span>) return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 <span class="changedTokens">!=</span> 1 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(mod10 == 1 )&amp;&amp;</span> (mod100 &lt; 11 || mod100 &gt; 19)) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 1 &amp;&amp; <span class="changedTokens">(!(mod100 &lt; 11 )|| mod100 &gt; 19)</span>) return 'one';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr></table>
+
+</div></a><a name="164"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     164 </span>    if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">&lt;</span> 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 <span class="changedTokens">||</span> (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;<span class="changedTokens">&amp;!( mod10 &lt;= 9 )&amp;</span>&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">RegExp: pattern=&amp;([^&amp;()]+?)&amp; flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; (mod100 &lt;<span class="changedTokens"> -11</span> || mod100 &gt; 19)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 <span class="changedTokens">==</span> 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 <span class="changedTokens">&amp;&amp;</span> mod100 &gt; 19)) return 'few';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 <span class="changedTokens">&amp;&amp;!(</span>mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])[\s]*?\( flags=ms<span class="tooltip">Id: builtin.logical.chain_not</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 <span class="changedTokens">||!( mod100 &gt; 19))</span>) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(mod10 &gt;= 2 )&amp;&amp;</span> mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; <span class="changedTokens">(mod100 &lt; 11 ||!( mod100 &gt; 19))</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">11 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; <span class="changedTokens">(!(mod100 &lt; 11 )|| mod100 &gt; 19)</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">12 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 <span class="changedTokens">||</span> mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">13 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 <span class="changedTokens">&gt;</span> 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">14 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 <span class="changedTokens">==</span> 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt; 19)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">15 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 &gt;= 2 &amp;&amp; mod10 &lt;= 9 &amp;&amp; (mod100 &lt; 11 || mod100 &gt;<span class="changedTokens"> -19</span>)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="165"><span class="lineNumber">     165 </span>  }</a>
+<a name="166"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     166 </span>  if (o.f != 0) return 'many';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.f <span class="changedTokens">==</span> 0) return 'many';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="167"><span class="lineNumber">     167 </span>  return 'other';</a>
+<a name="168"><span class="lineNumber">     168 </span>}</a>
+<a name="169"><span class="lineNumber">     169 </span></a>
+<a name="170"><span class="lineNumber">     170 </span>/// Latvian: zero (ends in 0 or is 11-19 mod 100) / one (ends in 1, not 11) /</a>
+<a name="171"><span class="lineNumber">     171 </span>/// other.</a>
+<a name="172"><span class="lineNumber">     172 </span>String _pluralLatvian(_PluralOperands o) {</a>
+<a name="173"><span class="lineNumber">     173 </span>  // `zero`/`one` are integer ranges; a fraction is `other`.</a>
+<a name="174"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     174 </span>  if (o.v == 0) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(o.v == 0)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="175"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     175 </span>    final int mod10 = (o.i % BigInt.from(10)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final int mod10 = (o.i % BigInt.from<span class="changedTokens">(-10</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="176"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     176 </span>    final int mod100 = (o.i % BigInt.from(100)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final int mod100 = (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="177"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     177 </span>    if (mod10 == 0 || (mod100 &gt;= 11 &amp;&amp; mod100 &lt;= 19)) return 'zero';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 &gt;=<span class="changedTokens"> -11</span> &amp;&amp; mod100 &lt;= 19)) return 'zero';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 <span class="changedTokens">==</span> 11 &amp;&amp; mod100 &lt;= 19)) return 'zero';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 <span class="changedTokens">!=</span> 0 || (mod100 &gt;= 11 &amp;&amp; mod100 &lt;= 19)) return 'zero';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 &gt;= 11 &amp;&amp; mod100 <span class="changedTokens">&lt;</span> 19)) return 'zero';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 <span class="changedTokens">||!(</span>mod100 &gt;= 11 &amp;&amp; mod100 &lt;= 19)) return 'zero';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])[\s]*?\( flags=ms<span class="tooltip">Id: builtin.logical.chain_not</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || <span class="changedTokens">(mod100 &gt;= 11 &amp;&amp;!( mod100 &lt;= 19))</span>) return 'zero';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(mod10 == 0 )||</span> (mod100 &gt;= 11 &amp;&amp; mod100 &lt;= 19)) return 'zero';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || <span class="changedTokens">(!(mod100 &gt;= 11 )&amp;&amp; mod100 &lt;= 19)</span>) return 'zero';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 <span class="changedTokens">&gt;</span> 11 &amp;&amp; mod100 &lt;= 19)) return 'zero';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 &gt;= 11 &amp;&amp; mod100 &lt;=<span class="changedTokens"> -19</span>)) return 'zero';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">11 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 &gt;= 11 <span class="changedTokens">&amp;&amp;!( mod100 &lt;= 19))</span>) return 'zero';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">12 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 <span class="changedTokens">&amp;&amp;</span> (mod100 &gt;= 11 &amp;&amp; mod100 &lt;= 19)) return 'zero';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">13 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 &gt;= 11 <span class="changedTokens">||</span> mod100 &lt;= 19)) return 'zero';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">14 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 == 0 || (mod100 &gt;= 11 &amp;&amp; mod100 <span class="changedTokens">==</span> 19)) return 'zero';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr></table>
+
+</div></a><a name="178"><span class="lineNumber">     178 </span>    // 11-19 mod 100 already answered zero above, so ending in 1 here is</a>
+<a name="179"><span class="lineNumber">     179 </span>    // enough.</a>
+<a name="180"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     180 </span>    if (mod10 == 1) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (mod10 <span class="changedTokens">!=</span> 1) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="181"><span class="lineNumber">     181 </span>  }</a>
+<a name="182"><span class="lineNumber">     182 </span>  return 'other';</a>
+<a name="183"><span class="lineNumber">     183 </span>}</a>
+<a name="184"><span class="lineNumber">     184 </span></a>
+<a name="185"><span class="lineNumber">     185 </span>/// Irish: one / two / few (3-6) / many (7-10) / other.</a>
+<a name="186"><span class="lineNumber">     186 </span>String _pluralIrish(_PluralOperands o) {</a>
+<a name="187"><span class="lineNumber">     187 </span>  // The CLDR ranges are integer-only; a fraction is `other`.</a>
+<a name="188"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     188 </span>  if (o.v != 0) return 'other';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'other';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="189"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     189 </span>  if (o.i == BigInt.one) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="190"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     190 </span>  if (o.i == BigInt.from(2)) return 'two';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.from(2)) return 'two';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="191"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     191 </span>  if (o.i &gt;= BigInt.from(3) &amp;&amp; o.i &lt;= BigInt.from(6)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(3) &amp;&amp; o.i <span class="changedTokens">==</span> BigInt.from(6)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">&gt;</span> BigInt.from(3) &amp;&amp; o.i &lt;= BigInt.from(6)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(3) <span class="changedTokens">||</span> o.i &lt;= BigInt.from(6)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(3) &amp;&amp; o.i <span class="changedTokens">&lt;</span> BigInt.from(6)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(3) <span class="changedTokens">&amp;&amp;!( o.i &lt;= BigInt.from(6))</span>) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">==</span> BigInt.from(3) &amp;&amp; o.i &lt;= BigInt.from(6)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr></table>
+
+</div></a><a name="192"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     192 </span>  if (o.i &gt;= BigInt.from(7) &amp;&amp; o.i &lt;= BigInt.from(10)) return 'many';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">&gt;</span> BigInt.from(7) &amp;&amp; o.i &lt;= BigInt.from(10)) return 'many';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">==</span> BigInt.from(7) &amp;&amp; o.i &lt;= BigInt.from(10)) return 'many';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(7) &amp;&amp; o.i <span class="changedTokens">&lt;</span> BigInt.from(10)) return 'many';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(7) &amp;&amp; o.i <span class="changedTokens">==</span> BigInt.from(10)) return 'many';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(7) <span class="changedTokens">||</span> o.i &lt;= BigInt.from(10)) return 'many';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(7) <span class="changedTokens">&amp;&amp;!( o.i &lt;= BigInt.from(10))</span>) return 'many';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i &gt;= BigInt.from(7) &amp;&amp; o.i &lt;= BigInt.from<span class="changedTokens">(-10</span>)) return 'many';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="193"><span class="lineNumber">     193 </span>  return 'other';</a>
+<a name="194"><span class="lineNumber">     194 </span>}</a>
+<a name="195"><span class="lineNumber">     195 </span></a>
+<a name="196"><span class="lineNumber">     196 </span>/// Welsh: zero / one / two / few (3) / many (6) / other.</a>
+<a name="197"><span class="lineNumber">     197 </span>String _pluralWelsh(_PluralOperands o) {</a>
+<a name="198"><span class="lineNumber">     198 </span>  // The CLDR equalities are integer-only; a fraction is `other`.</a>
+<a name="199"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     199 </span>  if (o.v != 0) return 'other';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'other';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="200"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     200 </span>  if (o.i == BigInt.zero) return 'zero';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.zero) return 'zero';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="201"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     201 </span>  if (o.i == BigInt.one) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="202"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     202 </span>  if (o.i == BigInt.from(2)) return 'two';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.from(2)) return 'two';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="203"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     203 </span>  if (o.i == BigInt.from(3)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.from(3)) return 'few';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="204"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     204 </span>  if (o.i == BigInt.from(6)) return 'many';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.from(6)) return 'many';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="205"><span class="lineNumber">     205 </span>  return 'other';</a>
+<a name="206"><span class="lineNumber">     206 </span>}</a>
+<a name="207"><span class="lineNumber">     207 </span></a>
+<a name="208"><span class="lineNumber">     208 </span>/// French: one (integer part 0 or 1) / many (whole millions) / other.</a>
+<a name="209"><span class="lineNumber">     209 </span>String _pluralFrench(_PluralOperands o) {</a>
+<a name="210"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     210 </span>  if (o.i == BigInt.zero || o.i == BigInt.one) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(o.i == BigInt.zero ||!( o.i == BigInt.one))</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(o.i == BigInt.zero )|| o.i == BigInt.one)</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.i == BigInt.zero )||</span> o.i == BigInt.one) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.zero <span class="changedTokens">&amp;&amp;</span> o.i == BigInt.one) return 'one';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.zero || o.i <span class="changedTokens">!=</span> BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.zero || o.i == BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.zero <span class="changedTokens">||!( o.i == BigInt.one))</span> return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="211"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     211 </span>  if (o.v == 0 &amp;&amp; o.i % BigInt.from(1000000) == BigInt.zero) return 'many';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.v == 0 )&amp;&amp;</span> o.i % BigInt.from(1000000) == BigInt.zero) return 'many';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.i % BigInt.from<span class="changedTokens">(-1000000</span>) == BigInt.zero) return 'many';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">||</span> o.i % BigInt.from(1000000) == BigInt.zero) return 'many';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;&amp; o.i % BigInt.from(1000000) <span class="changedTokens">!=</span> BigInt.zero) return 'many';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0 &amp;&amp; o.i % BigInt.from(1000000) == BigInt.zero) return 'many';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">&amp;&amp;!( o.i % BigInt.from(1000000))</span> == BigInt.zero) return 'many';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="212"><span class="lineNumber">     212 </span>  return 'other';</a>
+<a name="213"><span class="lineNumber">     213 </span>}</a>
+<a name="214"><span class="lineNumber">     214 </span></a>
+<a name="215"><span class="lineNumber">     215 </span>/// Romanian: one (exactly 1) / few (fractions, zero, 2-19 mod 100) / other.</a>
+<a name="216"><span class="lineNumber">     216 </span>String _pluralRomanian(_PluralOperands o) {</a>
+<a name="217"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     217 </span>  if (o.i == BigInt.one &amp;&amp; o.v == 0) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(o.i == BigInt.one )&amp;&amp; o.v == 0)</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.i == BigInt.one )&amp;&amp;</span> o.v == 0) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(o.i == BigInt.one &amp;&amp;!( o.v == 0))</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.one <span class="changedTokens">&amp;&amp;!( o.v == 0))</span> return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.one <span class="changedTokens">||</span> o.v == 0) return 'one';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.one &amp;&amp; o.v <span class="changedTokens">!=</span> 0) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.one &amp;&amp; o.v == 0) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="218"><span class="lineNumber">     218 </span>  // Every fraction is `few`; the 2-19 range is integer-only.</a>
+<a name="219"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     219 </span>  if (o.v != 0) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">==</span> 0) return 'few';</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="220"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     220 </span>  final int mod100 = (o.i % BigInt.from(100)).toInt();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   final int mod100 = (o.i % BigInt.from<span class="changedTokens">(-100</span>)).toInt();</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="221"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     221 </span>  if (o.n == 0 || (mod100 &gt;= 2 &amp;&amp; mod100 &lt;= 19)) return 'few';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || (mod100 &gt;= 2 <span class="changedTokens">&amp;&amp;!( mod100 &lt;= 19))</span>) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || (mod100 &gt;= 2 <span class="changedTokens">||</span> mod100 &lt;= 19)) return 'few';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || (mod100 <span class="changedTokens">==</span> 2 &amp;&amp; mod100 &lt;= 19)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || (mod100 &gt;= 2 &amp;&amp; mod100 &lt;=<span class="changedTokens"> -19</span>)) return 'few';</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || <span class="changedTokens">(!(mod100 &gt;= 2 )&amp;&amp; mod100 &lt;= 19)</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 <span class="changedTokens">||!(</span>mod100 &gt;= 2 &amp;&amp; mod100 &lt;= 19)) return 'few';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])[\s]*?\( flags=ms<span class="tooltip">Id: builtin.logical.chain_not</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.n == 0 )||</span> (mod100 &gt;= 2 &amp;&amp; mod100 &lt;= 19)) return 'few';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 <span class="changedTokens">&amp;&amp;</span> (mod100 &gt;= 2 &amp;&amp; mod100 &lt;= 19)) return 'few';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">9 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n <span class="changedTokens">!=</span> 0 || (mod100 &gt;= 2 &amp;&amp; mod100 &lt;= 19)) return 'few';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">10 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || <span class="changedTokens">(mod100 &gt;= 2 &amp;&amp;!( mod100 &lt;= 19))</span>) return 'few';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">11 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || (mod100 <span class="changedTokens">&gt;</span> 2 &amp;&amp; mod100 &lt;= 19)) return 'few';</span></td><td class="match">&gt;=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">12 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || (mod100 &gt;= 2 &amp;&amp; mod100 <span class="changedTokens">&lt;</span> 19)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">13 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n == 0 || (mod100 &gt;= 2 &amp;&amp; mod100 <span class="changedTokens">==</span> 19)) return 'few';</span></td><td class="match">&lt;=<span class="tooltip">Id: builtin.op.leq</span></td></tr></table>
+
+</div></a><a name="222"><span class="lineNumber">     222 </span>  return 'other';</a>
+<a name="223"><span class="lineNumber">     223 </span>}</a>
+<a name="224"><span class="lineNumber">     224 </span></a>
+<a name="225"><span class="lineNumber">     225 </span>/// Spanish: one (exactly 1) / many (whole millions) / other.</a>
+<a name="226"><span class="lineNumber">     226 </span>String _pluralSpanish(_PluralOperands o) {</a>
+<a name="227"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     227 </span>  if (o.n == 1) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.n <span class="changedTokens">!=</span> 1) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="228"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     228 </span>  if (o.v == 0 &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">||</span></span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.v == 0 )&amp;&amp;</span></span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0 &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;<span class="changedTokens">&amp;!(
+      o.i != BigInt.zero )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&amp;([^&amp;()]+?)&amp; flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr></table>
+
+</div></a><a name="229"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     229 </span>      o.i != BigInt.zero &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i <span class="changedTokens">==</span> BigInt.zero &amp;&amp;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i != BigInt.zero <span class="changedTokens">&amp;&amp;!(
+      o.i % BigInt.from(1000000))</span> == BigInt.zero) {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i != BigInt.zero <span class="changedTokens">||</span></span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="230"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     230 </span>      o.i % BigInt.from(1000000) == BigInt.zero) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i % BigInt.from(1000000) <span class="changedTokens">!=</span> BigInt.zero) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i % BigInt.from<span class="changedTokens">(-1000000</span>) == BigInt.zero) {</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="231"><span class="lineNumber">     231 </span>    return 'many';</a>
+<a name="232"><span class="lineNumber">     232 </span>  }</a>
+<a name="233"><span class="lineNumber">     233 </span>  return 'other';</a>
+<a name="234"><span class="lineNumber">     234 </span>}</a>
+<a name="235"><span class="lineNumber">     235 </span></a>
+<a name="236"><span class="lineNumber">     236 </span>/// Portuguese: one (integer part 0-1 in Brazil, exactly 1 in Portugal) /</a>
+<a name="237"><span class="lineNumber">     237 </span>/// many (whole millions) / other.</a>
+<a name="238"><span class="lineNumber">     238 </span>String _pluralPortuguese(_PluralOperands o, {required bool european}) {</a>
+<a name="239"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     239 </span>  if (european) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(european)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="240"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     240 </span>    if (o.v == 0 &amp;&amp; o.i == BigInt.one) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (o.v == 0 &amp;&amp; o.i <span class="changedTokens">!=</span> BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (o.v == 0 <span class="changedTokens">&amp;&amp;!( o.i == BigInt.one))</span> return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(o.v == 0 &amp;&amp;!( o.i == BigInt.one))</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(o.v == 0 )&amp;&amp; o.i == BigInt.one)</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (o.v <span class="changedTokens">!=</span> 0 &amp;&amp; o.i == BigInt.one) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (o.v == 0 <span class="changedTokens">||</span> o.i == BigInt.one) return 'one';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(o.v == 0 )&amp;&amp;</span> o.i == BigInt.one) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr></table>
+
+</div></a><a name="241"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     241 </span>  } else if (o.i == BigInt.zero || o.i == BigInt.one) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   } else if (o.i == BigInt.zero || o.i <span class="changedTokens">!=</span> BigInt.one) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   } else if (o.i <span class="changedTokens">!=</span> BigInt.zero || o.i == BigInt.one) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   } else if <span class="changedTokens">(!(o.i == BigInt.zero )|| o.i == BigInt.one)</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   } else if <span class="changedTokens">(o.i == BigInt.zero ||!( o.i == BigInt.one))</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   } else if (o.i == BigInt.zero <span class="changedTokens">&amp;&amp;</span> o.i == BigInt.one) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   } else <span class="changedTokens">if (!(o.i == BigInt.zero )||</span> o.i == BigInt.one) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   } else if (o.i == BigInt.zero <span class="changedTokens">||!( o.i == BigInt.one))</span> {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="242"><span class="lineNumber">     242 </span>    return 'one';</a>
+<a name="243"><span class="lineNumber">     243 </span>  }</a>
+<a name="244"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     244 </span>  if (o.v == 0 &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v <span class="changedTokens">!=</span> 0 &amp;&amp;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(o.v == 0 &amp;&amp;
+      o.i != BigInt.zero &amp;&amp;
+      o.i % BigInt.from(1000000) == BigInt.zero)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 &amp;<span class="changedTokens">&amp;!(
+      o.i != BigInt.zero )&amp;</span>&amp;</span></td><td class="match">RegExp: pattern=&amp;([^&amp;()]+?)&amp; flags=ms<span class="tooltip">Id: builtin.logical.and_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.v == 0 )&amp;&amp;</span></span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.v == 0 <span class="changedTokens">||</span></span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr></table>
+
+</div></a><a name="245"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     245 </span>      o.i != BigInt.zero &amp;&amp;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i <span class="changedTokens">==</span> BigInt.zero &amp;&amp;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i != BigInt.zero <span class="changedTokens">||</span></span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i != BigInt.zero <span class="changedTokens">&amp;&amp;!(
+      o.i % BigInt.from(1000000))</span> == BigInt.zero) {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="246"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     246 </span>      o.i % BigInt.from(1000000) == BigInt.zero) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i % BigInt.from(1000000) <span class="changedTokens">!=</span> BigInt.zero) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       o.i % BigInt.from<span class="changedTokens">(-1000000</span>) == BigInt.zero) {</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="247"><span class="lineNumber">     247 </span>    return 'many';</a>
+<a name="248"><span class="lineNumber">     248 </span>  }</a>
+<a name="249"><span class="lineNumber">     249 </span>  return 'other';</a>
+<a name="250"><span class="lineNumber">     250 </span>}</a>
+<a name="251"><span class="lineNumber">     251 </span></a>
+<a name="252"><span class="lineNumber">     252 </span>/// Hindi-Urdu: one (integer part 0, or exactly 1) / other.</a>
+<a name="253"><span class="lineNumber">     253 </span>String _pluralHindi(_PluralOperands o) {</a>
+<a name="254"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     254 </span>  if (o.i == BigInt.zero || o.n == 1) return 'one';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.zero || o.n <span class="changedTokens">!=</span> 1) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i <span class="changedTokens">!=</span> BigInt.zero || o.n == 1) return 'one';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.zero <span class="changedTokens">&amp;&amp;</span> o.n == 1) return 'one';</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(o.i == BigInt.zero )|| o.n == 1)</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(o.i == BigInt.zero ||!( o.n == 1))</span> return 'one';</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(o.i == BigInt.zero )||</span> o.n == 1) return 'one';</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (o.i == BigInt.zero <span class="changedTokens">||!( o.n == 1))</span> return 'one';</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="255"><span class="lineNumber">     255 </span>  return 'other';</a>
+<a name="256"><span class="lineNumber">     256 </span>}</a>
+<a name="257"><span class="lineNumber">     257 </span></a>
+<a name="258"><span class="lineNumber">     258 </span>/// The English-shaped default: one for exactly one, other otherwise.</a>
+<a name="259"><span class="lineNumber">     259 </span>String _pluralOneOther(_PluralOperands o) =&gt;</a>
+<a name="260"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     260 </span>    o.i == BigInt.one &amp;&amp; o.v == 0 ? 'one' : 'other';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     o.i == BigInt.one &amp;&amp; o.v <span class="changedTokens">!=</span> 0 ? 'one' : 'other';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     o.i == BigInt.one <span class="changedTokens">||</span> o.v == 0 ? 'one' : 'other';</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     o.i <span class="changedTokens">!=</span> BigInt.one &amp;&amp; o.v == 0 ? 'one' : 'other';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="261"><span class="lineNumber">     261 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 2.0.13</td></tr>
+</table>
+</body>
+</html>

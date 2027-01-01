@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/durable/store/zfa_store/zfa_store_class.dart - <a href="../../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2027-01-01 21:42:38.095949</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">27</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">27</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>part of '../zfa_store.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>/// A reactive, normalized entity store (ZFC-008).</a>
+<a name="4"><span class="lineNumber">       4 </span></a>
+<a name="5"><span class="lineNumber">       5 </span>final class ZfaStore implements ZfaProfileScoped&lt;ZfaStore&gt;, ZfaStoreAccess {</a>
+<a name="6"><span class="lineNumber">       6 </span>  /// Creates a store over [registry], scoping its reactive island to [owner]</a>
+<a name="7"><span class="lineNumber">       7 </span>  /// (a private owner is minted when none is given).</a>
+<a name="8"><span class="lineNumber">       8 </span>  ZfaStore({</a>
+<a name="9"><span class="lineNumber">       9 </span>    required ZfaTypeRegistry registry,</a>
+<a name="10"><span class="lineNumber">      10 </span>    Object? owner,</a>
+<a name="11"><span class="lineNumber">      11 </span>    ZfaProfileScope profileScope = ZfaProfileScope.root,</a>
+<a name="12"><span class="lineNumber">      12 </span>    TelemetryInstrumentation? telemetry,</a>
+<a name="13"><span class="lineNumber">      13 </span>    ZfaClock clock = const ZfaSystemClock(),</a>
+<a name="14"><span class="lineNumber">      14 </span>  }) : this._(</a>
+<a name="15"><span class="lineNumber">      15 </span>         registry,</a>
+<a name="16"><span class="lineNumber">      16 </span>         owner ?? Object(),</a>
+<a name="17"><span class="lineNumber">      17 </span>         profileScope,</a>
+<a name="18"><span class="lineNumber">      18 </span>         &lt;ZfaProfileScope, ZfaStore&gt;{},</a>
+<a name="19"><span class="lineNumber">      19 </span>         true,</a>
+<a name="20"><span class="lineNumber">      20 </span>         telemetry,</a>
+<a name="21"><span class="lineNumber">      21 </span>         clock,</a>
+<a name="22"><span class="lineNumber">      22 </span>       );</a>
+<a name="23"><span class="lineNumber">      23 </span></a>
+<a name="24"><span class="lineNumber">      24 </span>  ZfaStore._(</a>
+<a name="25"><span class="lineNumber">      25 </span>    this._registry,</a>
+<a name="26"><span class="lineNumber">      26 </span>    Object owner,</a>
+<a name="27"><span class="lineNumber">      27 </span>    this._profileScope,</a>
+<a name="28"><span class="lineNumber">      28 </span>    this._profiles,</a>
+<a name="29"><span class="lineNumber">      29 </span>    this._isRoot,</a>
+<a name="30"><span class="lineNumber">      30 </span>    TelemetryInstrumentation? telemetry,</a>
+<a name="31"><span class="lineNumber">      31 </span>    ZfaClock clock,</a>
+<a name="32"><span class="lineNumber">      32 </span>  ) : _revisions = _StoreRevisions(owner, telemetry, clock) {</a>
+<a name="33"><span class="lineNumber">      33 </span>    // Every handle registers itself, root included: one scope is one store</a>
+<a name="34"><span class="lineNumber">      34 </span>    // whichever handle resolves it, so `forProfile(s)` and</a>
+<a name="35"><span class="lineNumber">      35 </span>    // `forProfile(other).forProfile(s)` answer the same instance over the</a>
+<a name="36"><span class="lineNumber">      36 </span>    // same data.</a>
+<a name="37"><span class="lineNumber">      37 </span>    _profiles[_profileScope] = this;</a>
+<a name="38"><span class="lineNumber">      38 </span>  }</a>
+<a name="39"><span class="lineNumber">      39 </span></a>
+<a name="40"><span class="lineNumber">      40 </span>  final ZfaTypeRegistry _registry;</a>
+<a name="41"><span class="lineNumber">      41 </span>  final ZfaProfileScope _profileScope;</a>
+<a name="42"><span class="lineNumber">      42 </span></a>
+<a name="43"><span class="lineNumber">      43 </span>  /// Whether this handle is the one that minted [_profiles].</a>
+<a name="44"><span class="lineNumber">      44 </span>  ///</a>
+<a name="45"><span class="lineNumber">      45 </span>  /// Only the root tears the whole cache down on [dispose]; a profile's</a>
+<a name="46"><span class="lineNumber">      46 </span>  /// dispose releases its own island and leaves the cache to the root.</a>
+<a name="47"><span class="lineNumber">      47 </span>  final bool _isRoot;</a>
+<a name="48"><span class="lineNumber">      48 </span></a>
+<a name="49"><span class="lineNumber">      49 </span>  /// The isolated stores handed out by [forProfile], one per namespace,</a>
+<a name="50"><span class="lineNumber">      50 </span>  /// shared by every handle of this store.</a>
+<a name="51"><span class="lineNumber">      51 </span>  ///</a>
+<a name="52"><span class="lineNumber">      52 </span>  /// A profile is a separate store (its own data, revisions and indexes), not</a>
+<a name="53"><span class="lineNumber">      53 </span>  /// a filtered view of this one: isolation cannot be undone by a key</a>
+<a name="54"><span class="lineNumber">      54 </span>  /// collision, and [closeProfile] tears a profile down as one unit.</a>
+<a name="55"><span class="lineNumber">      55 </span>  final Map&lt;ZfaProfileScope, ZfaStore&gt; _profiles;</a>
+<a name="56"><span class="lineNumber">      56 </span></a>
+<a name="57"><span class="lineNumber">      57 </span>  /// The revision counters, scoped signals and change listeners.</a>
+<a name="58"><span class="lineNumber">      58 </span>  final _StoreRevisions _revisions;</a>
+<a name="59"><span class="lineNumber">      59 </span></a>
+<a name="60"><span class="lineNumber">      60 </span>  /// The secondary-index handles and their maintenance.</a>
+<a name="61"><span class="lineNumber">      61 </span>  late final _StoreIndexes _indexes = _StoreIndexes(_revisions);</a>
+<a name="62"><span class="lineNumber">      62 </span></a>
+<a name="63"><span class="lineNumber">      63 </span>  /// The watch builders and scoped readers.</a>
+<a name="64"><span class="lineNumber">      64 </span>  late final _StoreWatches _watches = _StoreWatches(this);</a>
+<a name="65"><span class="lineNumber">      65 </span></a>
+<a name="66"><span class="lineNumber">      66 </span>  /// The profile cache and dispose path.</a>
+<a name="67"><span class="lineNumber">      67 </span>  late final _StoreLifecycle _lifecycle = _StoreLifecycle(this);</a>
+<a name="68"><span class="lineNumber">      68 </span></a>
+<a name="69"><span class="lineNumber">      69 </span>  bool _disposed = false;</a>
+<a name="70"><span class="lineNumber">      70 </span></a>
+<a name="71"><span class="lineNumber">      71 </span>  /// The registry this store resolves descriptors through.</a>
+<a name="72"><span class="lineNumber">      72 </span>  ZfaTypeRegistry get registry =&gt; _registry;</a>
+<a name="73"><span class="lineNumber">      73 </span></a>
+<a name="74"><span class="lineNumber">      74 </span>  /// The namespace this store is bound to (issue #345).</a>
+<a name="75"><span class="lineNumber">      75 </span>  @override</a>
+<a name="76"><span class="lineNumber">      76 </span>  ZfaProfileScope get profileScope =&gt; _profileScope;</a>
+<a name="77"><span class="lineNumber">      77 </span></a>
+<a name="78"><span class="lineNumber">      78 </span>  /// The isolated store for [scope], cached per scope (issue #345).</a>
+<a name="79"><span class="lineNumber">      79 </span>  ///</a>
+<a name="80"><span class="lineNumber">      80 </span>  /// The handle shares this store's [registry] and profile cache, but owns its</a>
+<a name="81"><span class="lineNumber">      81 </span>  /// own reactive island, entities, revisions and indexes: a browser profile's</a>
+<a name="82"><span class="lineNumber">      82 </span>  /// data never leaks into another profile's. One scope resolves to one store</a>
+<a name="83"><span class="lineNumber">      83 </span>  /// from every handle, so two paths to the same scope see the same records.</a>
+<a name="84"><span class="lineNumber">      84 </span>  /// Asking for the current scope answers this store. [closeProfile] tears one</a>
+<a name="85"><span class="lineNumber">      85 </span>  /// down and releases its island.</a>
+<a name="86"><span class="lineNumber">      86 </span>  @override</a>
+<a name="87"><span class="lineNumber">      87 </span>  ZfaStore forProfile(ZfaProfileScope scope) =&gt; _lifecycle.forProfile(scope);</a>
+<a name="88"><span class="lineNumber">      88 </span></a>
+<a name="89"><span class="lineNumber">      89 </span>  /// Releases the store cached for [scope] (issue #345).</a>
+<a name="90"><span class="lineNumber">      90 </span>  ///</a>
+<a name="91"><span class="lineNumber">      91 </span>  /// A handle still held afterwards reads empty and refuses mutations, exactly</a>
+<a name="92"><span class="lineNumber">      92 </span>  /// like any disposed store; the next [forProfile] mints a fresh one. Closing</a>
+<a name="93"><span class="lineNumber">      93 </span>  /// an unknown scope is a no-op.</a>
+<a name="94"><span class="lineNumber">      94 </span>  void closeProfile(ZfaProfileScope scope) =&gt; _lifecycle.closeProfile(scope);</a>
+<a name="95"><span class="lineNumber">      95 </span></a>
+<a name="96"><span class="lineNumber">      96 </span>  /// A monotonically increasing change counter, bumped by every mutation.</a>
+<a name="97"><span class="lineNumber">      97 </span>  ///</a>
+<a name="98"><span class="lineNumber">      98 </span>  /// Reactive nodes subscribe to this counter via [read] / [readAll]; it is</a>
+<a name="99"><span class="lineNumber">      99 </span>  /// exposed so a host can key derived caches off it or assert a mutation</a>
+<a name="100"><span class="lineNumber">     100 </span>  /// happened without diffing the whole store.</a>
+<a name="101"><span class="lineNumber">     101 </span></a>
+<a name="102"><span class="lineNumber">     102 </span>  @override</a>
+<a name="103"><span class="lineNumber">     103 </span>  int get revision =&gt; _revisions.revision;</a>
+<a name="104"><span class="lineNumber">     104 </span></a>
+<a name="105"><span class="lineNumber">     105 </span>  /// Number of live per-key revision signals (zuraffa_core#636 test seam).</a>
+<a name="106"><span class="lineNumber">     106 </span>  ///</a>
+<a name="107"><span class="lineNumber">     107 </span>  /// A deleted idle key must drop this to zero; a key with a live watcher must</a>
+<a name="108"><span class="lineNumber">     108 </span>  /// not. The pruning logic itself lives in `_StoreRevisions`.</a>
+<a name="109"><span class="lineNumber">     109 </span>  @visibleForTesting</a>
+<a name="110"><span class="lineNumber">     110 </span>  int get keyRevisionCount =&gt; _revisions.keyRevisionCount;</a>
+<a name="111"><span class="lineNumber">     111 </span></a>
+<a name="112"><span class="lineNumber">     112 </span>  /// Number of live per-index revision signals (zuraffa_core#636 test seam).</a>
+<a name="113"><span class="lineNumber">     113 </span>  @visibleForTesting</a>
+<a name="114"><span class="lineNumber">     114 </span>  int get indexRevisionCount =&gt; _revisions.indexRevisionCount;</a>
+<a name="115"><span class="lineNumber">     115 </span></a>
+<a name="116"><span class="lineNumber">     116 </span>  /// Number of live per-tuple revision signals (zuraffa_core#636 test seam).</a>
+<a name="117"><span class="lineNumber">     117 </span>  @visibleForTesting</a>
+<a name="118"><span class="lineNumber">     118 </span>  int get tupleRevisionCount =&gt; _revisions.tupleRevisionCount;</a>
+<a name="119"><span class="lineNumber">     119 </span></a>
+<a name="120"><span class="lineNumber">     120 </span>  /// Prunes every idle revision signal across all scopes and returns how many</a>
+<a name="121"><span class="lineNumber">     121 </span>  /// were released (zuraffa_core#636 test seam). A live watcher is never</a>
+<a name="122"><span class="lineNumber">     122 </span>  /// pruned; the delete path prunes the deleted key on its own.</a>
+<a name="123"><span class="lineNumber">     123 </span>  @visibleForTesting</a>
+<a name="124"><span class="lineNumber">     124 </span>  int pruneIdleScopes() =&gt; _revisions.pruneIdleScopes();</a>
+<a name="125"><span class="lineNumber">     125 </span></a>
+<a name="126"><span class="lineNumber">     126 </span>  /// Registers [listener] to run after every mutation that bumps [revision],</a>
+<a name="127"><span class="lineNumber">     127 </span>  /// returning a function that removes it again.</a>
+<a name="128"><span class="lineNumber">     128 </span>  ///</a>
+<a name="129"><span class="lineNumber">     129 </span>  /// The detachable subscription a live view needs ([ZfaStoreAdapter.watch]): a</a>
+<a name="130"><span class="lineNumber">     130 </span>  /// [ZfaEffect] re-runs on change but cannot be detached, so a cancelled watch</a>
+<a name="131"><span class="lineNumber">     131 </span>  /// would stay subscribed to the store forever. The remover is idempotent.</a>
+<a name="132"><span class="lineNumber">     132 </span>  /// Listeners run in registration order after the mutation's signal</a>
+<a name="133"><span class="lineNumber">     133 </span>  /// notifications, and the list is snapshotted per mutation, so a listener may</a>
+<a name="134"><span class="lineNumber">     134 </span>  /// add or remove listeners (itself included) without disturbing the current</a>
+<a name="135"><span class="lineNumber">     135 </span>  /// dispatch. A listener that throws is reported to the current zone and does</a>
+<a name="136"><span class="lineNumber">     136 </span>  /// not abort the remaining listeners: the mutation it observed has already</a>
+<a name="137"><span class="lineNumber">     137 </span>  /// been applied, so escaping from the mutating call would report a failure</a>
+<a name="138"><span class="lineNumber">     138 </span>  /// that did not happen.</a>
+<a name="139"><span class="lineNumber">     139 </span>  void Function() onChange(void Function() listener) =&gt;</a>
+<a name="140"><span class="lineNumber">     140 </span>      _revisions.onChange(listener);</a>
+<a name="141"><span class="lineNumber">     141 </span></a>
+<a name="142"><span class="lineNumber">     142 </span>  /// Registers [listener] to run after every committed mutation with the</a>
+<a name="143"><span class="lineNumber">     143 </span>  /// `(typeName, principalKey, kind)` entries it touched, returning a function</a>
+<a name="144"><span class="lineNumber">     144 </span>  /// that removes it again.</a>
+<a name="145"><span class="lineNumber">     145 </span>  ///</a>
+<a name="146"><span class="lineNumber">     146 </span>  /// The typed companion of [onChange]: one report per committed mutation or</a>
+<a name="147"><span class="lineNumber">     147 </span>  /// batch, delivered after every scoped revision tick has landed (the S8</a>
+<a name="148"><span class="lineNumber">     148 </span>  /// drain-once boundary) and carrying no entity instances. A batch touching N</a>
+<a name="149"><span class="lineNumber">     149 </span>  /// keys is ONE report with N [ZfaStoreKeyRef]s. The remover is idempotent,</a>
+<a name="150"><span class="lineNumber">     150 </span>  /// and [dispose] clears every subscriber.</a>
+<a name="151"><span class="lineNumber">     151 </span>  void Function() onCommit(void Function(ZfaStoreCommit commit) listener) =&gt;</a>
+<a name="152"><span class="lineNumber">     152 </span>      _revisions.onCommit(listener);</a>
+<a name="153"><span class="lineNumber">     153 </span></a>
+<a name="154"><span class="lineNumber">     154 </span>  /// Inserts or replaces [entity], keyed by its principal key, and notifies</a>
+<a name="155"><span class="lineNumber">     155 </span>  /// subscribers.</a>
+<a name="156"><span class="lineNumber">     156 </span></a>
+<a name="157"><span class="lineNumber">     157 </span>  @override</a>
+<a name="158"><span class="lineNumber">     158 </span>  void upsert&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="159"><span class="lineNumber">     159 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="160"><span class="lineNumber">     160 </span>    T entity,</a>
+<a name="161"><span class="lineNumber">     161 </span>  ) {</a>
+<a name="162"><span class="lineNumber">     162 </span>    _ensureOpen();</a>
+<a name="163"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     163 </span>    final key = descriptor.zfaPrincipalKeyOf(entity);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final key = descriptor.zfaPrincipalKeyOf(entity)<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="164"><span class="lineNumber">     164 </span>    _indexes.putRaw&lt;T&gt;(descriptor, key, entity);</a>
+<a name="165"><span class="lineNumber">     165 </span>    _revisions.notify(descriptor, key, ZfaStoreMutationKind.upsert);</a>
+<a name="166"><span class="lineNumber">     166 </span>  }</a>
+<a name="167"><span class="lineNumber">     167 </span></a>
+<a name="168"><span class="lineNumber">     168 </span>  /// Upserts [records] into the store by type name, resolving the registered</a>
+<a name="169"><span class="lineNumber">     169 </span>  /// CONCRETE descriptor for [typeName] and decoding every record through its</a>
+<a name="170"><span class="lineNumber">     170 </span>  /// strict `fromWire` before upserting — the concrete-aware seeding path</a>
+<a name="171"><span class="lineNumber">     171 </span>  /// (issue #558).</a>
+<a name="172"><span class="lineNumber">     172 </span>  ///</a>
+<a name="173"><span class="lineNumber">     173 </span>  /// The generated xray seam (`zfaXraySeedStoreJson`) seeds by entity type</a>
+<a name="174"><span class="lineNumber">     174 </span>  /// name only and previously upserted through the base-typed descriptor the</a>
+<a name="175"><span class="lineNumber">     175 </span>  /// registry hands out, which collapsed the concrete mapper to the base type</a>
+<a name="176"><span class="lineNumber">     176 </span>  /// (`'(Product) =&gt; String'` is not a subtype of</a>
+<a name="177"><span class="lineNumber">     177 </span>  /// `'(ZorphyEntityBase&lt;Object?&gt;) =&gt; Object?'`). This resolves the concrete</a>
+<a name="178"><span class="lineNumber">     178 </span>  /// descriptor and upserts with it, so the concrete codec is used without the</a>
+<a name="179"><span class="lineNumber">     179 </span>  /// caller naming a type parameter.</a>
+<a name="180"><span class="lineNumber">     180 </span>  ///</a>
+<a name="181"><span class="lineNumber">     181 </span>  /// Open-checked: a disposed store refuses the seed before any work, even when</a>
+<a name="182"><span class="lineNumber">     182 </span>  /// there is nothing to write.</a>
+<a name="183"><span class="lineNumber">     183 </span>  ///</a>
+<a name="184"><span class="lineNumber">     184 </span>  /// All-or-nothing twice over: every record is decoded and validated first, and</a>
+<a name="185"><span class="lineNumber">     185 </span>  /// the upserts are staged into ONE [batch] that validates the whole set and</a>
+<a name="186"><span class="lineNumber">     186 </span>  /// applies it as a single change — so a bad key in any record leaves the store</a>
+<a name="187"><span class="lineNumber">     187 </span>  /// exactly as it was, never partially populated (the same guarantee</a>
+<a name="188"><span class="lineNumber">     188 </span>  /// [InMemoryZfaStore.seedMocks] makes). A [typeName] with no registered entity</a>
+<a name="189"><span class="lineNumber">     189 </span>  /// descriptor and a record that fails strict decoding both raise a typed</a>
+<a name="190"><span class="lineNumber">     190 </span>  /// [AppFailure] and leave the store unchanged.</a>
+<a name="191"><span class="lineNumber">     191 </span>  ///</a>
+<a name="192"><span class="lineNumber">     192 </span>  /// Returns the number of records upserted.</a>
+<a name="193"><span class="lineNumber">     193 </span>  int seedFromWire(String typeName, List&lt;Map&lt;String, Object?&gt;&gt; records) {</a>
+<a name="194"><span class="lineNumber">     194 </span>    _ensureOpen();</a>
+<a name="195"><span class="lineNumber">     195 </span>    final descriptor = _registry.require(typeName);</a>
+<a name="196"><span class="lineNumber">     196 </span>    final entities = &lt;ZorphyEntityBase&lt;Object?&gt;&gt;[];</a>
+<a name="197"><span class="lineNumber">     197 </span>    var index = 0;</a>
+<a name="198"><span class="lineNumber">     198 </span>    for (final record in records) {</a>
+<a name="199"><span class="lineNumber">     199 </span>      final entity = descriptor</a>
+<a name="200"><span class="lineNumber">     200 </span>          .fromWire(record, mode: ZorphyWireMode.strict)</a>
+<a name="201"><span class="lineNumber">     201 </span>          .fold(</a>
+<a name="202"><span class="lineNumber">     202 </span>            (entity) =&gt; entity,</a>
+<a name="203"><span class="lineNumber">     203 </span>            (error) =&gt; throw AppFailure.boundaryViolation(</a>
+<a name="204"><span class="lineNumber">     204 </span>              message:</a>
+<a name="205"><span class="lineNumber">     205 </span>                  'Seed record $index for "$typeName" is not valid wire: $error',</a>
+<a name="206"><span class="lineNumber">     206 </span>              violations: error.violations,</a>
+<a name="207"><span class="lineNumber">     207 </span>              code: 'xray.store.seed',</a>
+<a name="208"><span class="lineNumber">     208 </span>            ),</a>
+<a name="209"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     209 </span>          );</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+           )<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="210"><span class="lineNumber">     210 </span>      entities.add(entity);</a>
+<a name="211"><span class="lineNumber">     211 </span>      index++;</a>
+<a name="212"><span class="lineNumber">     212 </span>    }</a>
+<a name="213"><span class="lineNumber">     213 </span>    batch((b) {</a>
+<a name="214"><span class="lineNumber">     214 </span>      for (final entity in entities) {</a>
+<a name="215"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     215 </span>        b.upsert(descriptor, entity);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> b.upsert( entity,descriptor);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="216"><span class="lineNumber">     216 </span>      }</a>
+<a name="217"><span class="lineNumber">     217 </span>    });</a>
+<a name="218"><span class="lineNumber">     218 </span>    return entities.length;</a>
+<a name="219"><span class="lineNumber">     219 </span>  }</a>
+<a name="220"><span class="lineNumber">     220 </span></a>
+<a name="221"><span class="lineNumber">     221 </span>  /// Reads the entity stored under [key] for [descriptor]'s type.</a>
+<a name="222"><span class="lineNumber">     222 </span>  ///</a>
+<a name="223"><span class="lineNumber">     223 </span>  /// Inside a [ZfaComputed] / [ZfaEffect] the read subscribes the node to the</a>
+<a name="224"><span class="lineNumber">     224 </span>  /// store-wide revision, so the node recomputes on the next mutation — of any</a>
+<a name="225"><span class="lineNumber">     225 </span>  /// type. Use [readScoped] to subscribe to this key alone.</a>
+<a name="226"><span class="lineNumber">     226 </span>  ///</a>
+<a name="227"><span class="lineNumber">     227 </span>  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor</a>
+<a name="228"><span class="lineNumber">     228 </span>  /// cannot address; use [readResult] to receive that failure as an `Err`</a>
+<a name="229"><span class="lineNumber">     229 </span>  /// instead.</a>
+<a name="230"><span class="lineNumber">     230 </span>  T? read&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="231"><span class="lineNumber">     231 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="232"><span class="lineNumber">     232 </span>    Object key,</a>
+<a name="233"><span class="lineNumber">     233 </span>  ) {</a>
+<a name="234"><span class="lineNumber">     234 </span>    _revisions.revision;</a>
+<a name="235"><span class="lineNumber">     235 </span>    return _indexes.rawRead&lt;T&gt;(descriptor, key);</a>
+<a name="236"><span class="lineNumber">     236 </span>  }</a>
+<a name="237"><span class="lineNumber">     237 </span></a>
+<a name="238"><span class="lineNumber">     238 </span>  /// Reads the entity stored under [key] for [descriptor]'s type as a</a>
+<a name="239"><span class="lineNumber">     239 </span>  /// [Result], without throwing.</a>
+<a name="240"><span class="lineNumber">     240 </span>  ///</a>
+<a name="241"><span class="lineNumber">     241 </span>  /// The non-throwing twin of [read]: it takes the same store-wide revision</a>
+<a name="242"><span class="lineNumber">     242 </span>  /// subscription, and an unaddressable key — one the descriptor cannot encode</a>
+<a name="243"><span class="lineNumber">     243 </span>  /// to a principal key, such as a non-finite double or, on a composite</a>
+<a name="244"><span class="lineNumber">     244 </span>  /// descriptor, a non-map — answers `Err(AppFailure(code:</a>
+<a name="245"><span class="lineNumber">     245 </span>  /// 'key.unsupported'))` instead of throwing. A missing row answers</a>
+<a name="246"><span class="lineNumber">     246 </span>  /// `Ok(null)`, exactly as [read] answers `null`.</a>
+<a name="247"><span class="lineNumber">     247 </span>  Result&lt;T?, AppFailure&gt; readResult&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="248"><span class="lineNumber">     248 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="249"><span class="lineNumber">     249 </span>    Object key,</a>
+<a name="250"><span class="lineNumber">     250 </span>  ) {</a>
+<a name="251"><span class="lineNumber">     251 </span>    _revisions.revision;</a>
+<a name="252"><span class="lineNumber">     252 </span>    return _indexes.rawReadResult&lt;T&gt;(descriptor, key);</a>
+<a name="253"><span class="lineNumber">     253 </span>  }</a>
+<a name="254"><span class="lineNumber">     254 </span></a>
+<a name="255"><span class="lineNumber">     255 </span>  /// Reads the entity stored under [key], subscribing the reading node to that</a>
+<a name="256"><span class="lineNumber">     256 </span>  /// key's revision only.</a>
+<a name="257"><span class="lineNumber">     257 </span>  ///</a>
+<a name="258"><span class="lineNumber">     258 </span>  /// This is the opt-in narrow read: a node that reads through it recomputes</a>
+<a name="259"><span class="lineNumber">     259 </span>  /// when *this* key changes and never for a sibling key or another type.</a>
+<a name="260"><span class="lineNumber">     260 </span>  ///</a>
+<a name="261"><span class="lineNumber">     261 </span>  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor</a>
+<a name="262"><span class="lineNumber">     262 </span>  /// cannot address; use [readScopedResult] to receive that failure as an</a>
+<a name="263"><span class="lineNumber">     263 </span>  /// `Err` instead.</a>
+<a name="264"><span class="lineNumber">     264 </span>  @override</a>
+<a name="265"><span class="lineNumber">     265 </span>  T? readScoped&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="266"><span class="lineNumber">     266 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="267"><span class="lineNumber">     267 </span>    Object key,</a>
+<a name="268"><span class="lineNumber">     268 </span>  ) =&gt; _watches.readScoped&lt;T&gt;(descriptor, key);</a>
+<a name="269"><span class="lineNumber">     269 </span></a>
+<a name="270"><span class="lineNumber">     270 </span>  /// Reads the entity stored under [key], subscribing the reading node to that</a>
+<a name="271"><span class="lineNumber">     271 </span>  /// key's revision only, as a [Result].</a>
+<a name="272"><span class="lineNumber">     272 </span>  ///</a>
+<a name="273"><span class="lineNumber">     273 </span>  /// The non-throwing twin of [readScoped]: an unaddressable key answers</a>
+<a name="274"><span class="lineNumber">     274 </span>  /// `Err(AppFailure(code: 'key.unsupported'))` before subscribing anything,</a>
+<a name="275"><span class="lineNumber">     275 </span>  /// so the reading node is never left half-subscribed. A good key behaves</a>
+<a name="276"><span class="lineNumber">     276 </span>  /// exactly as [readScoped].</a>
+<a name="277"><span class="lineNumber">     277 </span>  Result&lt;T?, AppFailure&gt; readScopedResult&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="278"><span class="lineNumber">     278 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="279"><span class="lineNumber">     279 </span>    Object key,</a>
+<a name="280"><span class="lineNumber">     280 </span>  ) =&gt; _watches.readScopedResult&lt;T&gt;(descriptor, key);</a>
+<a name="281"><span class="lineNumber">     281 </span></a>
+<a name="282"><span class="lineNumber">     282 </span>  /// Reads every entity of [descriptor]'s type as a growable list.</a>
+<a name="283"><span class="lineNumber">     283 </span>  ///</a>
+<a name="284"><span class="lineNumber">     284 </span>  /// Subscribes the reading node to the store-wide revision, as [read] does.</a>
+<a name="285"><span class="lineNumber">     285 </span>  /// Use [readAllScoped] to subscribe to this type alone.</a>
+<a name="286"><span class="lineNumber">     286 </span>  List&lt;T&gt; readAll&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="287"><span class="lineNumber">     287 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="288"><span class="lineNumber">     288 </span>  ) {</a>
+<a name="289"><span class="lineNumber">     289 </span>    _revisions.revision;</a>
+<a name="290"><span class="lineNumber">     290 </span>    return _indexes.rawReadAll&lt;T&gt;(descriptor);</a>
+<a name="291"><span class="lineNumber">     291 </span>  }</a>
+<a name="292"><span class="lineNumber">     292 </span></a>
+<a name="293"><span class="lineNumber">     293 </span>  /// Reads every entity of [descriptor]'s type, subscribing the reading node to</a>
+<a name="294"><span class="lineNumber">     294 </span>  /// that type's revision only.</a>
+<a name="295"><span class="lineNumber">     295 </span>  ///</a>
+<a name="296"><span class="lineNumber">     296 </span>  /// Every bucket sharing the type's `typeName` is covered, so a mutation</a>
+<a name="297"><span class="lineNumber">     297 </span>  /// through a second descriptor of the same type still notifies the reader.</a>
+<a name="298"><span class="lineNumber">     298 </span>  List&lt;T&gt; readAllScoped&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="299"><span class="lineNumber">     299 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="300"><span class="lineNumber">     300 </span>  ) =&gt; _watches.readAllScoped&lt;T&gt;(descriptor);</a>
+<a name="301"><span class="lineNumber">     301 </span></a>
+<a name="302"><span class="lineNumber">     302 </span>  /// A cancellable watch over the single entity stored under [key], recomputed</a>
+<a name="303"><span class="lineNumber">     303 </span>  /// only when that key changes.</a>
+<a name="304"><span class="lineNumber">     304 </span>  ///</a>
+<a name="305"><span class="lineNumber">     305 </span>  /// The watch is the push-style view of [readScoped]: reading its `value`</a>
+<a name="306"><span class="lineNumber">     306 </span>  /// inside a [ZfaComputed] / [ZfaEffect] subscribes that node, and a mutation</a>
+<a name="307"><span class="lineNumber">     307 </span>  /// of a sibling key or of another type never notifies it. [ZfaWatch.dispose]</a>
+<a name="308"><span class="lineNumber">     308 </span>  /// releases the effect behind it, so a screen that mints one watch per row can</a>
+<a name="309"><span class="lineNumber">     309 </span>  /// let each go when its row does instead of accumulating one live subscription</a>
+<a name="310"><span class="lineNumber">     310 </span>  /// per row for the owner's lifetime.</a>
+<a name="311"><span class="lineNumber">     311 </span>  ///</a>
+<a name="312"><span class="lineNumber">     312 </span>  /// Throws `AppFailure` with code `key.unsupported` for a key the descriptor</a>
+<a name="313"><span class="lineNumber">     313 </span>  /// cannot address; use [watchDocumentResult] to receive that failure as an</a>
+<a name="314"><span class="lineNumber">     314 </span>  /// `Err` instead.</a>
+<a name="315"><span class="lineNumber">     315 </span>  @override</a>
+<a name="316"><span class="lineNumber">     316 </span>  ZfaWatch&lt;T?&gt; watchDocument&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="317"><span class="lineNumber">     317 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="318"><span class="lineNumber">     318 </span>    Object key,</a>
+<a name="319"><span class="lineNumber">     319 </span>  ) =&gt; _watches.watchDocument&lt;T&gt;(descriptor, key);</a>
+<a name="320"><span class="lineNumber">     320 </span></a>
+<a name="321"><span class="lineNumber">     321 </span>  /// A cancellable watch over the single entity stored under [key], answered as</a>
+<a name="322"><span class="lineNumber">     322 </span>  /// a [Result] before any subscription is made.</a>
+<a name="323"><span class="lineNumber">     323 </span>  ///</a>
+<a name="324"><span class="lineNumber">     324 </span>  /// The non-throwing twin of [watchDocument]: an unaddressable key answers</a>
+<a name="325"><span class="lineNumber">     325 </span>  /// `Err(AppFailure(code: 'key.unsupported'))` and mints no watch and no</a>
+<a name="326"><span class="lineNumber">     326 </span>  /// effect, so nothing can emit from a refused scope. A good key behaves</a>
+<a name="327"><span class="lineNumber">     327 </span>  /// exactly as [watchDocument].</a>
+<a name="328"><span class="lineNumber">     328 </span>  Result&lt;ZfaWatch&lt;T?&gt;, AppFailure&gt;</a>
+<a name="329"><span class="lineNumber">     329 </span>  watchDocumentResult&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="330"><span class="lineNumber">     330 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="331"><span class="lineNumber">     331 </span>    Object key,</a>
+<a name="332"><span class="lineNumber">     332 </span>  ) =&gt; _watches.watchDocumentResult&lt;T&gt;(descriptor, key);</a>
+<a name="333"><span class="lineNumber">     333 </span></a>
+<a name="334"><span class="lineNumber">     334 </span>  /// A cancellable watch over every entity of [descriptor]'s type, recomputed</a>
+<a name="335"><span class="lineNumber">     335 </span>  /// only when that type changes.</a>
+<a name="336"><span class="lineNumber">     336 </span>  ZfaWatch&lt;List&lt;T&gt;&gt; watchAll&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="337"><span class="lineNumber">     337 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="338"><span class="lineNumber">     338 </span>  ) =&gt; _watches.watchAll&lt;T&gt;(descriptor);</a>
+<a name="339"><span class="lineNumber">     339 </span></a>
+<a name="340"><span class="lineNumber">     340 </span>  /// A cancellable watch over [query]'s result, recomputed only when a change</a>
+<a name="341"><span class="lineNumber">     341 </span>  /// can alter that result.</a>
+<a name="342"><span class="lineNumber">     342 </span>  ///</a>
+<a name="343"><span class="lineNumber">     343 </span>  /// With a usable index the watch subscribes to the query's index scope (its</a>
+<a name="344"><span class="lineNumber">     344 </span>  /// exact tuple, or the index for a prefix/range plan) and to every candidate</a>
+<a name="345"><span class="lineNumber">     345 </span>  /// key: a mutation that touches none of those scopes does not re-evaluate</a>
+<a name="346"><span class="lineNumber">     346 </span>  /// it. Without one it falls back to the query's **type** scope, because a</a>
+<a name="347"><span class="lineNumber">     347 </span>  /// scan's result can change on any mutation of that type (ZFC-A2, #236).</a>
+<a name="348"><span class="lineNumber">     348 </span>  ZfaWatch&lt;List&lt;T&gt;&gt; watchQuery&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="349"><span class="lineNumber">     349 </span>    ZfaQuery&lt;T&gt; query,</a>
+<a name="350"><span class="lineNumber">     350 </span>  ) =&gt; _watches.watchQuery&lt;T&gt;(query);</a>
+<a name="351"><span class="lineNumber">     351 </span></a>
+<a name="352"><span class="lineNumber">     352 </span>  /// A cancellable watch over a value derived from this store.</a>
+<a name="353"><span class="lineNumber">     353 </span>  ///</a>
+<a name="354"><span class="lineNumber">     354 </span>  /// [read] computes the current value once, untracked. [tracked] recomputes</a>
+<a name="355"><span class="lineNumber">     355 </span>  /// it inside the watch's effect, so it must read through the scoped store</a>
+<a name="356"><span class="lineNumber">     356 </span>  /// apis ([readScoped], [watchCandidates], …) and never the store-wide</a>
+<a name="357"><span class="lineNumber">     357 </span>  /// [revision] unless a store-wide subscription is what it wants. The</a>
+<a name="358"><span class="lineNumber">     358 </span>  /// aggregate watches of a [ZfaQuery] ([ZfaQuery.watchFirst],</a>
+<a name="359"><span class="lineNumber">     359 </span>  /// [ZfaQuery.watchCount], [ZfaQuery.watchExists]) are built on it.</a>
+<a name="360"><span class="lineNumber">     360 </span></a>
+<a name="361"><span class="lineNumber">     361 </span>  @override</a>
+<a name="362"><span class="lineNumber">     362 </span>  ZfaWatch&lt;R&gt; watchValue&lt;R&gt;(R Function() read, R Function() tracked) =&gt;</a>
+<a name="363"><span class="lineNumber">     363 </span>      _watches.watchValue&lt;R&gt;(read, tracked);</a>
+<a name="364"><span class="lineNumber">     364 </span></a>
+<a name="365"><span class="lineNumber">     365 </span>  /// Subscribes the current reactive node to [descriptor]'s type revision.</a>
+<a name="366"><span class="lineNumber">     366 </span></a>
+<a name="367"><span class="lineNumber">     367 </span>  @override</a>
+<a name="368"><span class="lineNumber">     368 </span>  void subscribeType&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="369"><span class="lineNumber">     369 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="370"><span class="lineNumber">     370 </span>  ) =&gt; _watches.subscribeType&lt;T&gt;(descriptor);</a>
+<a name="371"><span class="lineNumber">     371 </span></a>
+<a name="372"><span class="lineNumber">     372 </span>  /// The entities [plan] selects, lazily, without subscribing anything.</a>
+<a name="373"><span class="lineNumber">     373 </span>  ///</a>
+<a name="374"><span class="lineNumber">     374 </span>  /// The candidate source every read builds on: a scan walks the buckets of</a>
+<a name="375"><span class="lineNumber">     375 </span>  /// the plan's `typeName`, an index plan walks that index's candidate keys.</a>
+<a name="376"><span class="lineNumber">     376 </span>  /// [readCandidates] materializes it; a query's aggregates consume it</a>
+<a name="377"><span class="lineNumber">     377 </span>  /// without materializing a result list.</a>
+<a name="378"><span class="lineNumber">     378 </span></a>
+<a name="379"><span class="lineNumber">     379 </span>  @override</a>
+<a name="380"><span class="lineNumber">     380 </span>  Iterable&lt;T&gt; candidatesOf&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="381"><span class="lineNumber">     381 </span>    ZfaQueryPlan&lt;T&gt; plan,</a>
+<a name="382"><span class="lineNumber">     382 </span>  ) =&gt; _watches.candidatesOf&lt;T&gt;(plan);</a>
+<a name="383"><span class="lineNumber">     383 </span></a>
+<a name="384"><span class="lineNumber">     384 </span>  /// The entities [plan] selects, without subscribing anything.</a>
+<a name="385"><span class="lineNumber">     385 </span>  List&lt;T&gt; readCandidates&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="386"><span class="lineNumber">     386 </span>    ZfaQueryPlan&lt;T&gt; plan,</a>
+<a name="387"><span class="lineNumber">     387 </span>  ) =&gt; _watches.readCandidates&lt;T&gt;(plan);</a>
+<a name="388"><span class="lineNumber">     388 </span></a>
+<a name="389"><span class="lineNumber">     389 </span>  /// The entities [plan] selects, subscribing the current reactive node to the</a>
+<a name="390"><span class="lineNumber">     390 </span>  /// scopes a mutation of which can change that set: the plan's index scope and</a>
+<a name="391"><span class="lineNumber">     391 </span>  /// every candidate key.</a>
+<a name="392"><span class="lineNumber">     392 </span></a>
+<a name="393"><span class="lineNumber">     393 </span>  @override</a>
+<a name="394"><span class="lineNumber">     394 </span>  Iterable&lt;T&gt; watchCandidates&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="395"><span class="lineNumber">     395 </span>    ZfaQueryPlan&lt;T&gt; plan,</a>
+<a name="396"><span class="lineNumber">     396 </span>  ) =&gt; _watches.watchCandidates&lt;T&gt;(plan);</a>
+<a name="397"><span class="lineNumber">     397 </span></a>
+<a name="398"><span class="lineNumber">     398 </span>  /// The entities [plan] selects, subscribing as [watchCandidates] does.</a>
+<a name="399"><span class="lineNumber">     399 </span></a>
+<a name="400"><span class="lineNumber">     400 </span>  @override</a>
+<a name="401"><span class="lineNumber">     401 </span>  List&lt;T&gt; watchPlan&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="402"><span class="lineNumber">     402 </span>    ZfaQueryPlan&lt;T&gt; plan,</a>
+<a name="403"><span class="lineNumber">     403 </span>  ) =&gt; _watches.watchPlan&lt;T&gt;(plan);</a>
+<a name="404"><span class="lineNumber">     404 </span></a>
+<a name="405"><span class="lineNumber">     405 </span>  /// Applies [patch] to the entity stored under [key] and returns the result,</a>
+<a name="406"><span class="lineNumber">     406 </span>  /// or `null` when the type bucket or key is absent.</a>
+<a name="407"><span class="lineNumber">     407 </span></a>
+<a name="408"><span class="lineNumber">     408 </span>  @override</a>
+<a name="409"><span class="lineNumber">     409 </span>  T? patch&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="410"><span class="lineNumber">     410 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="411"><span class="lineNumber">     411 </span>    Object key,</a>
+<a name="412"><span class="lineNumber">     412 </span>    ZorphyPatch&lt;T&gt; patch,</a>
+<a name="413"><span class="lineNumber">     413 </span>  ) {</a>
+<a name="414"><span class="lineNumber">     414 </span>    _ensureOpen();</a>
+<a name="415"><span class="lineNumber">     415 </span>    // zorphy W4: a no-op patch changes nothing, so it neither applies nor</a>
+<a name="416"><span class="lineNumber">     416 </span>    // notifies. Reading the row answers the same entity a full apply would.</a>
+<a name="417"><span class="lineNumber">     417 </span>    if (patch.isEmpty) return _indexes.rawRead&lt;T&gt;(descriptor, key);</a>
+<a name="418"><span class="lineNumber">     418 </span>    final next = _indexes.patchRaw&lt;T&gt;(descriptor, key, patch);</a>
+<a name="419"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     419 </span>    if (next == null) return null;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (next <span class="changedTokens">!=</span> null) return null;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (next == null) return null<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="420"><span class="lineNumber">     420 </span>    _revisions.notify(descriptor, key, ZfaStoreMutationKind.patch);</a>
+<a name="421"><span class="lineNumber">     421 </span>    return next;</a>
+<a name="422"><span class="lineNumber">     422 </span>  }</a>
+<a name="423"><span class="lineNumber">     423 </span></a>
+<a name="424"><span class="lineNumber">     424 </span>  /// Removes the entity stored under [key] and reports whether one was</a>
+<a name="425"><span class="lineNumber">     425 </span>  /// removed.</a>
+<a name="426"><span class="lineNumber">     426 </span></a>
+<a name="427"><span class="lineNumber">     427 </span>  @override</a>
+<a name="428"><span class="lineNumber">     428 </span>  bool delete&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="429"><span class="lineNumber">     429 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="430"><span class="lineNumber">     430 </span>    Object key,</a>
+<a name="431"><span class="lineNumber">     431 </span>  ) {</a>
+<a name="432"><span class="lineNumber">     432 </span>    _ensureOpen();</a>
+<a name="433"><span class="lineNumber">     433 </span>    final removed = _indexes.deleteRaw&lt;T&gt;(descriptor, key);</a>
+<a name="434"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     434 </span>    if (!removed) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (!removed) return false<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="435"><span class="lineNumber">     435 </span>    _revisions.notify(descriptor, key, ZfaStoreMutationKind.delete);</a>
+<a name="436"><span class="lineNumber">     436 </span>    return true;</a>
+<a name="437"><span class="lineNumber">     437 </span>  }</a>
+<a name="438"><span class="lineNumber">     438 </span></a>
+<a name="439"><span class="lineNumber">     439 </span>  /// Applies [mutations] — N upserts, patches and deletes — as ONE change: each</a>
+<a name="440"><span class="lineNumber">     440 </span>  /// touched key is notified once, each touched type once, and the store-wide</a>
+<a name="441"><span class="lineNumber">     441 </span>  /// revision is bumped once.</a>
+<a name="442"><span class="lineNumber">     442 </span>  ///</a>
+<a name="443"><span class="lineNumber">     443 </span>  /// This is what a refresh pipeline uses when a parsed page lands hundreds of</a>
+<a name="444"><span class="lineNumber">     444 </span>  /// entities: without it every entity notifies, and every document and query</a>
+<a name="445"><span class="lineNumber">     445 </span>  /// bound to the store recomputes hundreds of times for one page.</a>
+<a name="446"><span class="lineNumber">     446 </span>  ///</a>
+<a name="447"><span class="lineNumber">     447 </span>  /// The batch is STAGED: [mutations] records operations and applies nothing.</a>
+<a name="448"><span class="lineNumber">     448 </span>  /// When it returns, [ZfaStoreBatch.commit] validates every operation and</a>
+<a name="449"><span class="lineNumber">     449 </span>  /// applies the whole set as one change. An exception thrown by [mutations]</a>
+<a name="450"><span class="lineNumber">     450 </span>  /// before it commits discards the staged operations and propagates unchanged</a>
+<a name="451"><span class="lineNumber">     451 </span>  /// — no write, no notification. A commit is final: when [mutations] committed</a>
+<a name="452"><span class="lineNumber">     452 </span>  /// the batch and then threw, the applied writes stay applied and the</a>
+<a name="453"><span class="lineNumber">     453 </span>  /// exception still propagates, because a rollback can no longer be claimed.</a>
+<a name="454"><span class="lineNumber">     454 </span>  /// A failed validation is thrown as the [AppFailure] the commit answers; use</a>
+<a name="455"><span class="lineNumber">     455 </span>  /// [batchResult] to fold it instead.</a>
+<a name="456"><span class="lineNumber">     456 </span>  ZfaStoreMutation batch(void Function(ZfaStoreBatch batch) mutations) =&gt;</a>
+<a name="457"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     457 </span>      ZfaStoreBatch._run(this, mutations);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> ZfaStoreBatch._run( mutations,this);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="458"><span class="lineNumber">     458 </span></a>
+<a name="459"><span class="lineNumber">     459 </span>  /// The [Result]-returning face of [batch]: a durable phase folds the outcome</a>
+<a name="460"><span class="lineNumber">     460 </span>  /// instead of catching.</a>
+<a name="461"><span class="lineNumber">     461 </span>  ///</a>
+<a name="462"><span class="lineNumber">     462 </span>  /// A failed validation answers `Err` carrying the</a>
+<a name="463"><span class="lineNumber">     463 </span>  /// `BoundaryViolationFailure` that names every rejected operation, and</a>
+<a name="464"><span class="lineNumber">     464 </span>  /// applies nothing. A callback that throws before it commits discards the</a>
+<a name="465"><span class="lineNumber">     465 </span>  /// staged operations and answers `Err` carrying the normalized failure; a</a>
+<a name="466"><span class="lineNumber">     466 </span>  /// throw after a commit still answers `Err`, but the committed writes stay</a>
+<a name="467"><span class="lineNumber">     467 </span>  /// applied.</a>
+<a name="468"><span class="lineNumber">     468 </span>  Result&lt;ZfaStoreMutation, AppFailure&gt; batchResult(</a>
+<a name="469"><span class="lineNumber">     469 </span>    void Function(ZfaStoreBatch batch) mutations,</a>
+<a name="470"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     470 </span>  ) =&gt; ZfaStoreBatch._runResult(this, mutations);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   ) =&gt;<span class="changedTokens"> ZfaStoreBatch._runResult( mutations,this);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="471"><span class="lineNumber">     471 </span></a>
+<a name="472"><span class="lineNumber">     472 </span>  /// A typed query over [descriptor]'s type.</a>
+<a name="473"><span class="lineNumber">     473 </span>  ZfaQuery&lt;T&gt; query&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="474"><span class="lineNumber">     474 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="475"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     475 </span>  ) =&gt; ZfaQuery&lt;T&gt;(this, descriptor);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   ) =&gt;<span class="changedTokens"> ZfaQuery&lt;T&gt;( descriptor,this);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="476"><span class="lineNumber">     476 </span></a>
+<a name="477"><span class="lineNumber">     477 </span>  /// Decodes a persisted wire [raw] map into a [T] through [descriptor]'s</a>
+<a name="478"><span class="lineNumber">     478 </span>  /// schema-migration seam (issue #44).</a>
+<a name="479"><span class="lineNumber">     479 </span>  ///</a>
+<a name="480"><span class="lineNumber">     480 </span>  /// When the payload's persisted `schemaVersion` is behind</a>
+<a name="481"><span class="lineNumber">     481 </span>  /// [ZorphyEntityDescriptor.schemaVersion] and the descriptor carries a</a>
+<a name="482"><span class="lineNumber">     482 </span>  /// [ZorphyEntityDescriptor.migrateWire] upcaster, [raw] is upgraded first.</a>
+<a name="483"><span class="lineNumber">     483 </span>  /// The upgraded map is stamped with the current `schemaVersion` before</a>
+<a name="484"><span class="lineNumber">     484 </span>  /// [ZorphyEntityDescriptor.fromWire] runs, so the boundary decodes it</a>
+<a name="485"><span class="lineNumber">     485 </span>  /// directly instead of migrating a second time — a second pass would read</a>
+<a name="486"><span class="lineNumber">     486 </span>  /// the already-migrated fields as absent and drop them.</a>
+<a name="487"><span class="lineNumber">     487 </span>  ///</a>
+<a name="488"><span class="lineNumber">     488 </span>  /// [mode] is forwarded unchanged to</a>
+<a name="489"><span class="lineNumber">     489 </span>  /// [ZorphyEntityDescriptor.fromWire]: the default</a>
+<a name="490"><span class="lineNumber">     490 </span>  /// [ZorphyWireMode.tolerant] is the transport policy (an additive unknown</a>
+<a name="491"><span class="lineNumber">     491 </span>  /// key from a newer peer is ignored), while a persistence adapter holding a</a>
+<a name="492"><span class="lineNumber">     492 </span>  /// stored row passes [ZorphyWireMode.strict] to reject contract drift. The</a>
+<a name="493"><span class="lineNumber">     493 </span>  /// migration above runs before either policy is applied (issue #223).</a>
+<a name="494"><span class="lineNumber">     494 </span>  ///</a>
+<a name="495"><span class="lineNumber">     495 </span>  /// A boundary failure is converted to a typed [AppFailure] carrying the</a>
+<a name="496"><span class="lineNumber">     496 </span>  /// field violations; a raw [TypeError]/[CastError] never crosses this seam</a>
+<a name="497"><span class="lineNumber">     497 </span>  /// (AGENTS.md rule 4).</a>
+<a name="498"><span class="lineNumber">     498 </span>  Result&lt;T, AppFailure&gt; decode&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="499"><span class="lineNumber">     499 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="500"><span class="lineNumber">     500 </span>    Map&lt;String, Object?&gt; raw, {</a>
+<a name="501"><span class="lineNumber">     501 </span>    ZorphyWireMode mode = ZorphyWireMode.tolerant,</a>
+<a name="502"><span class="lineNumber">     502 </span>  }) {</a>
+<a name="503"><span class="lineNumber">     503 </span>    final current = descriptor.schemaVersion;</a>
+<a name="504"><span class="lineNumber">     504 </span>    final rawVersion = raw['schemaVersion'];</a>
+<a name="505"><span class="lineNumber">     505 </span>    // A non-int non-null `schemaVersion` is corrupt, not an older version:</a>
+<a name="506"><span class="lineNumber">     506 </span>    // fail closed here instead of coercing it to v1 and letting `migrateWire`</a>
+<a name="507"><span class="lineNumber">     507 </span>    // rewrite the record with `current` (issue #703).</a>
+<a name="508"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     508 </span>    if (rawVersion != null &amp;&amp; rawVersion is! int) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (rawVersion != null <span class="changedTokens">||</span> rawVersion is! int) {</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (rawVersion <span class="changedTokens">==</span> null &amp;&amp; rawVersion is! int) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(rawVersion != null &amp;&amp; rawVersion is! int)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(rawVersion != null )&amp;&amp; rawVersion is! int)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(rawVersion != null &amp;&amp;!( rawVersion is! int))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(rawVersion != null )&amp;&amp;</span> rawVersion is! int) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (rawVersion != null <span class="changedTokens">&amp;&amp;!( rawVersion is! int))</span> {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="509"><span class="lineNumber">     509 </span>      return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="510"><span class="lineNumber">     510 </span>        AppFailure.boundaryViolation(</a>
+<a name="511"><span class="lineNumber">     511 </span>          message:</a>
+<a name="512"><span class="lineNumber">     512 </span>              'decode failed for ${descriptor.typeName}: /schemaVersion must '</a>
+<a name="513"><span class="lineNumber">     513 </span>              'be an int, got ${rawVersion.runtimeType}',</a>
+<a name="514"><span class="lineNumber">     514 </span>          violations: &lt;FieldViolation&gt;[</a>
+<a name="515"><span class="lineNumber">     515 </span>            FieldViolation(</a>
+<a name="516"><span class="lineNumber">     516 </span>              path: '/schemaVersion',</a>
+<a name="517"><span class="lineNumber">     517 </span>              expected: 'an int',</a>
+<a name="518"><span class="lineNumber">     518 </span>              actual: '${rawVersion.runtimeType}',</a>
+<a name="519"><span class="lineNumber">     519 </span>              code: 'invalid_schema_version',</a>
+<a name="520"><span class="lineNumber">     520 </span>            ),</a>
+<a name="521"><span class="lineNumber">     521 </span>          ],</a>
+<a name="522"><span class="lineNumber">     522 </span>        ),</a>
+<a name="523"><span class="lineNumber">     523 </span>      );</a>
+<a name="524"><span class="lineNumber">     524 </span>    }</a>
+<a name="525"><span class="lineNumber">     525 </span>    // `rawVersion` is null (omitted, means v1) or an int here.</a>
+<a name="526"><span class="lineNumber">     526 </span>    final fromVersion = rawVersion is int ? rawVersion : 1;</a>
+<a name="527"><span class="lineNumber">     527 </span>    final migrate = descriptor.migrateWire;</a>
+<a name="528"><span class="lineNumber">     528 </span>    var effective = raw;</a>
+<a name="529"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     529 </span>    if (migrate != null &amp;&amp; fromVersion &lt; current) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (migrate != null <span class="changedTokens">||</span> fromVersion &lt; current) {</span></td><td class="match">&amp;&amp;<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (migrate <span class="changedTokens">==</span> null &amp;&amp; fromVersion &lt; current) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(migrate != null &amp;&amp; fromVersion &lt; current)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(migrate != null )&amp;&amp; fromVersion &lt; current)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(migrate != null &amp;&amp;!( fromVersion &lt; current))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&amp;&amp;([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(migrate != null )&amp;&amp;</span> fromVersion &lt; current) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&amp;\)]*?)([|&amp;][|&amp;]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (migrate != null <span class="changedTokens">&amp;&amp;!( fromVersion &lt; current))</span> {</span></td><td class="match">RegExp: pattern=([|&amp;][|&amp;])([^|&amp;]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="530"><span class="lineNumber">     530 </span>      try {</a>
+<a name="531"><span class="lineNumber">     531 </span>        effective = &lt;String, Object?&gt;{</a>
+<a name="532"><span class="lineNumber">     532 </span>          ...migrate(raw, fromVersion),</a>
+<a name="533"><span class="lineNumber">     533 </span>          'schemaVersion': current,</a>
+<a name="534"><span class="lineNumber">     534 </span>        };</a>
+<a name="535"><span class="lineNumber">     535 </span>      } on Object catch (error) {</a>
+<a name="536"><span class="lineNumber">     536 </span>        return Result&lt;T, AppFailure&gt;.err(</a>
+<a name="537"><span class="lineNumber">     537 </span>          AppFailure.boundaryViolation(</a>
+<a name="538"><span class="lineNumber">     538 </span>            message:</a>
+<a name="539"><span class="lineNumber">     539 </span>                'decode failed for ${descriptor.typeName}: '</a>
+<a name="540"><span class="lineNumber">     540 </span>                'migrateWire threw $error',</a>
+<a name="541"><span class="lineNumber">     541 </span>            violations: &lt;FieldViolation&gt;[],</a>
+<a name="542"><span class="lineNumber">     542 </span>          ),</a>
+<a name="543"><span class="lineNumber">     543 </span>        );</a>
+<a name="544"><span class="lineNumber">     544 </span>      }</a>
+<a name="545"><span class="lineNumber">     545 </span>    }</a>
+<a name="546"><span class="lineNumber">     546 </span>    return descriptor</a>
+<a name="547"><span class="lineNumber">     547 </span>        .fromWire(effective, mode: mode)</a>
+<a name="548"><span class="lineNumber">     548 </span>        .fold(</a>
+<a name="549"><span class="lineNumber">     549 </span>          (value) =&gt; Result&lt;T, AppFailure&gt;.ok(value),</a>
+<a name="550"><span class="lineNumber">     550 </span>          (error) =&gt; Result&lt;T, AppFailure&gt;.err(</a>
+<a name="551"><span class="lineNumber">     551 </span>            AppFailure.boundaryViolation(</a>
+<a name="552"><span class="lineNumber">     552 </span>              message: 'decode failed for ${descriptor.typeName}',</a>
+<a name="553"><span class="lineNumber">     553 </span>              violations: error.violations,</a>
+<a name="554"><span class="lineNumber">     554 </span>            ),</a>
+<a name="555"><span class="lineNumber">     555 </span>          ),</a>
+<a name="556"><span class="lineNumber">     556 </span>        );</a>
+<a name="557"><span class="lineNumber">     557 </span>  }</a>
+<a name="558"><span class="lineNumber">     558 </span></a>
+<a name="559"><span class="lineNumber">     559 </span>  /// A reactive handle to the single entity stored under [key], recomputed only</a>
+<a name="560"><span class="lineNumber">     560 </span>  /// when that key changes.</a>
+<a name="561"><span class="lineNumber">     561 </span>  ZfaDocument&lt;T&gt; document&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="562"><span class="lineNumber">     562 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="563"><span class="lineNumber">     563 </span>    Object key,</a>
+<a name="564"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     564 </span>  ) =&gt; ZfaDocument&lt;T&gt;(this, descriptor, key, _revisions.owner);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   ) =&gt;<span class="changedTokens"> ZfaDocument&lt;T&gt;( descriptor,this, key, _revisions.owner);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   ) =&gt;<span class="changedTokens"> ZfaDocument&lt;T&gt;(this, key, descriptor, _revisions.owner);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   ) =&gt;<span class="changedTokens"> ZfaDocument&lt;T&gt;(this, descriptor, _revisions.owner, key);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr></table>
+
+</div></a><a name="565"><span class="lineNumber">     565 </span></a>
+<a name="566"><span class="lineNumber">     566 </span>  /// Closes the store: the stored entities are dropped and every mutation</a>
+<a name="567"><span class="lineNumber">     567 </span>  /// ([upsert], [patch], [delete], [batch]) is refused with a [StateError].</a>
+<a name="568"><span class="lineNumber">     568 </span>  ///</a>
+<a name="569"><span class="lineNumber">     569 </span>  /// Closing publishes the emptied store one last time — the store-wide counter</a>
+<a name="570"><span class="lineNumber">     570 </span>  /// takes a single final bump and every live per-type / per-key scope is</a>
+<a name="571"><span class="lineNumber">     571 </span>  /// stamped with it — so a held [ZfaWatch], or any node subscribed to a scoped</a>
+<a name="572"><span class="lineNumber">     572 </span>  /// read, recomputes once and sees nothing. Publishing is what keeps a disposed</a>
+<a name="573"><span class="lineNumber">     573 </span>  /// store from retaining a dropped entity through a signal: a signal's cached</a>
+<a name="574"><span class="lineNumber">     574 </span>  /// value is cleared by notifying it, never by dropping the map that minted it,</a>
+<a name="575"><span class="lineNumber">     575 </span>  /// and the revision maps are dropped with the store object itself.</a>
+<a name="576"><span class="lineNumber">     576 </span>  ///</a>
+<a name="577"><span class="lineNumber">     577 </span>  /// Reads answer empty afterwards, and the counter stops changing because the</a>
+<a name="578"><span class="lineNumber">     578 </span>  /// next mutation is refused. The reactive island is released when the store's</a>
+<a name="579"><span class="lineNumber">     579 </span>  /// [owner] is collected, which a disposer reaches by dropping the store: the</a>
+<a name="580"><span class="lineNumber">     580 </span>  /// store is the island's only strong holder.</a>
+<a name="581"><span class="lineNumber">     581 </span>  ///</a>
+<a name="582"><span class="lineNumber">     582 </span>  /// Calling [dispose] twice is a no-op: the second call publishes nothing.</a>
+<a name="583"><span class="lineNumber">     583 </span>  void dispose() =&gt; _lifecycle.dispose();</a>
+<a name="584"><span class="lineNumber">     584 </span></a>
+<a name="585"><span class="lineNumber">     585 </span>  void _ensureOpen() {</a>
+<a name="586"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     586 </span>    if (_disposed) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_disposed)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="587"><span class="lineNumber">     587 </span>      throw StateError('ZfaStore has been disposed');</a>
+<a name="588"><span class="lineNumber">     588 </span>    }</a>
+<a name="589"><span class="lineNumber">     589 </span>  }</a>
+<a name="590"><span class="lineNumber">     590 </span>}</a>
+<a name="591"><span class="lineNumber">     591 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 2.0.13</td></tr>
+</table>
+</body>
+</html>
