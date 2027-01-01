@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/durable/store/zfa_index.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.830066</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">80</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">80</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>import 'package:zorphy_annotation/zorphy_annotation.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>import 'zfa_principal_key.dart';</a>
+<a name="4"><span class="lineNumber">       4 </span></a>
+<a name="5"><span class="lineNumber">       5 </span>/// The kernel's name for one declared index over an entity type (ZFC-A2, #236).</a>
+<a name="6"><span class="lineNumber">       6 </span>///</a>
+<a name="7"><span class="lineNumber">       7 </span>/// `zorphy_annotation` 3.4.0 owns the type: `ZorphyEntityDescriptor.indexes`</a>
+<a name="8"><span class="lineNumber">       8 </span>/// answers [ZorphyIndex] declarations (#996), so the kernel declares no sibling</a>
+<a name="9"><span class="lineNumber">       9 </span>/// and this alias is the seam a [ZfaStore] and a [ZfaQueryPlan] read them</a>
+<a name="10"><span class="lineNumber">      10 </span>/// through. The tuple helpers a store needs live on</a>
+<a name="11"><span class="lineNumber">      11 </span>/// [ZfaStoreIndexTuple].</a>
+<a name="12"><span class="lineNumber">      12 </span>///</a>
+<a name="13"><span class="lineNumber">      13 </span>/// A [ZfaStore] maintains every declared index for its type on each mutation,</a>
+<a name="14"><span class="lineNumber">      14 </span>/// and a [ZfaQuery] plans against them instead of always scanning.</a>
+<a name="15"><span class="lineNumber">      15 </span>typedef ZfaStoreIndex&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt; = ZorphyIndex&lt;T&gt;;</a>
+<a name="16"><span class="lineNumber">      16 </span></a>
+<a name="17"><span class="lineNumber">      17 </span>/// Declares one index over [fields], in tuple order, named after the joined</a>
+<a name="18"><span class="lineNumber">      18 </span>/// field pointers and unique when [unique] is set.</a>
+<a name="19"><span class="lineNumber">      19 </span>///</a>
+<a name="20"><span class="lineNumber">      20 </span>/// Throws an [ArgumentError] for an empty field list: an index with no</a>
+<a name="21"><span class="lineNumber">      21 </span>/// component selects nothing, and treating it as "equality on every component"</a>
+<a name="22"><span class="lineNumber">      22 </span>/// would make it match every entity.</a>
+<a name="23"><span class="lineNumber">      23 </span>ZorphyIndex&lt;T&gt; zfaStoreIndex&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;({</a>
+<a name="24"><span class="lineNumber">      24 </span>  required List&lt;ZorphyField&lt;T, Object?&gt;&gt; fields,</a>
+<a name="25"><span class="lineNumber">      25 </span>  bool unique = false,</a>
+<a name="26"><span class="lineNumber">      26 </span>}) {</a>
+<a name="27"><span class="lineNumber">      27 </span>  final components = List&lt;ZorphyField&lt;T, Object?&gt;&gt;.unmodifiable(fields);</a>
+<a name="28"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      28 </span>  if (components.isEmpty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(components.isEmpty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="29"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      29 </span>    throw ArgumentError.value(</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     throw<span class="changedTokens"> ArgumentError.value(
+      'fields',
+      fields,
+      'An index needs at least one field',
+    );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     throw<span class="changedTokens"> ArgumentError.value(
+      fields,
+      'An index needs at least one field',
+      'fields',
+    );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     throw<span class="changedTokens"> ArgumentError.value(
+      fields,
+      'fields',
+    ,
+      'An index needs at least one field');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr></table>
+
+</div></a><a name="30"><span class="lineNumber">      30 </span>      fields,</a>
+<a name="31"><span class="lineNumber">      31 </span>      'fields',</a>
+<a name="32"><span class="lineNumber">      32 </span>      'An index needs at least one field',</a>
+<a name="33"><span class="lineNumber">      33 </span>    );</a>
+<a name="34"><span class="lineNumber">      34 </span>  }</a>
+<a name="35"><span class="lineNumber">      35 </span>  return ZorphyIndex&lt;T&gt;.define(</a>
+<a name="36"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      36 </span>    name: components.map((field) =&gt; field.pointer).join('+'),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     name: components.map((field) =&gt; field.pointer).join('<span class="changedTokens">-'</span>),</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="37"><span class="lineNumber">      37 </span>    fields: components,</a>
+<a name="38"><span class="lineNumber">      38 </span>    unique: unique,</a>
+<a name="39"><span class="lineNumber">      39 </span>  );</a>
+<a name="40"><span class="lineNumber">      40 </span>}</a>
+<a name="41"><span class="lineNumber">      41 </span></a>
+<a name="42"><span class="lineNumber">      42 </span>/// What a [ZfaStore] needs to read off a declared [ZorphyIndex]: the paths it</a>
+<a name="43"><span class="lineNumber">      43 </span>/// covers, and the tuple of an entity as raw values and as canonical text.</a>
+<a name="44"><span class="lineNumber">      44 </span>///</a>
+<a name="45"><span class="lineNumber">      45 </span>/// The tuple is encoded with [zfaCanonicalKeyText] component by component (see</a>
+<a name="46"><span class="lineNumber">      46 </span>/// [zfaIndexTupleKey]), so it is stable across insertion order and process and</a>
+<a name="47"><span class="lineNumber">      47 </span>/// a leading-prefix lookup is a plain text-prefix test.</a>
+<a name="48"><span class="lineNumber">      48 </span>extension ZfaStoreIndexTuple&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;</a>
+<a name="49"><span class="lineNumber">      49 </span>    on ZorphyIndex&lt;T&gt; {</a>
+<a name="50"><span class="lineNumber">      50 </span>  /// The JSON pointers this index is built from.</a>
+<a name="51"><span class="lineNumber">      51 </span>  Set&lt;String&gt; get paths =&gt; &lt;String&gt;{for (final field in fields) field.pointer};</a>
+<a name="52"><span class="lineNumber">      52 </span></a>
+<a name="53"><span class="lineNumber">      53 </span>  /// The tuple of [entity] as raw values, in field order.</a>
+<a name="54"><span class="lineNumber">      54 </span>  List&lt;Object?&gt; valuesOf(T entity) =&gt; &lt;Object?&gt;[</a>
+<a name="55"><span class="lineNumber">      55 </span>    for (final field in fields) field.get(entity),</a>
+<a name="56"><span class="lineNumber">      56 </span>  ];</a>
+<a name="57"><span class="lineNumber">      57 </span></a>
+<a name="58"><span class="lineNumber">      58 </span>  /// The canonical text of [entity]'s tuple.</a>
+<a name="59"><span class="lineNumber">      59 </span>  String tupleOf(T entity) =&gt; zfaIndexTupleKey(valuesOf(entity));</a>
+<a name="60"><span class="lineNumber">      60 </span>}</a>
+<a name="61"><span class="lineNumber">      61 </span></a>
+<a name="62"><span class="lineNumber">      62 </span>/// The canonical text of one index tuple.</a>
+<a name="63"><span class="lineNumber">      63 </span>///</a>
+<a name="64"><span class="lineNumber">      64 </span>/// Each component is rendered by [_zfaIndexComponentText] and the components</a>
+<a name="65"><span class="lineNumber">      65 </span>/// are joined by a NUL. A canonical text never contains a raw NUL (a string is</a>
+<a name="66"><span class="lineNumber">      66 </span>/// JSON-encoded, so a NUL in a value is escaped), so the join is injective: two</a>
+<a name="67"><span class="lineNumber">      67 </span>/// different tuples can never share a text, and a leading-prefix lookup is a</a>
+<a name="68"><span class="lineNumber">      68 </span>/// plain [String.startsWith] on the [zfaIndexPrefixKey] form.</a>
+<a name="69"><span class="lineNumber">      69 </span>String zfaIndexTupleKey(List&lt;Object?&gt; values) =&gt;</a>
+<a name="70"><span class="lineNumber">      70 </span>    values.map(_zfaIndexComponentText).join('\u0000');</a>
+<a name="71"><span class="lineNumber">      71 </span></a>
+<a name="72"><span class="lineNumber">      72 </span>/// The canonical text of one index component.</a>
+<a name="73"><span class="lineNumber">      73 </span>///</a>
+<a name="74"><span class="lineNumber">      74 </span>/// Numerics share ONE namespace because an index is a candidate NARROW for a</a>
+<a name="75"><span class="lineNumber">      75 </span>/// filter that compares with `==`, and under `==` `2 == 2.0`: a probe for the</a>
+<a name="76"><span class="lineNumber">      76 </span>/// int form must find a stored double form (and the reverse), or the index</a>
+<a name="77"><span class="lineNumber">      77 </span>/// silently drops a row the filter accepts. [zfaCanonicalKeyText] keeps the</a>
+<a name="78"><span class="lineNumber">      78 </span>/// int/double distinction for principal-key identity, where it is deliberate;</a>
+<a name="79"><span class="lineNumber">      79 </span>/// every other component form is already coarser than `==` (lists and maps</a>
+<a name="80"><span class="lineNumber">      80 </span>/// compare structurally), so only numerics need the normalization here.</a>
+<a name="81"><span class="lineNumber">      81 </span>String _zfaIndexComponentText(Object? value) {</a>
+<a name="82"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      82 </span>  if (value is int) return 'i$value';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(value is int) return 'i$value';
+  if (value is double)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="83"><span class="lineNumber">      83 </span>  if (value is double) {</a>
+<a name="84"><span class="lineNumber">      84 </span>    // A non-finite double has no canonical form: hand it to</a>
+<a name="85"><span class="lineNumber">      85 </span>    // [zfaCanonicalKeyText] so the refusal stays the one typed failure.</a>
+<a name="86"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      86 </span>    if (!value.isFinite) return zfaCanonicalKeyText(value);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(!value.isFinite) return zfaCanonicalKeyText(value);
+    // `0.0`, `-0.0` and `0` are one equality class; the integral text is the
+    // int form so both numeric types agree.
+    if (value == 0) return 'i0';
+    if (value == value.truncateToDouble())) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="87"><span class="lineNumber">      87 </span>    // `0.0`, `-0.0` and `0` are one equality class; the integral text is the</a>
+<a name="88"><span class="lineNumber">      88 </span>    // int form so both numeric types agree.</a>
+<a name="89"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      89 </span>    if (value == 0) return 'i0';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (value <span class="changedTokens">!=</span> 0) return 'i0';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="90"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      90 </span>    if (value == value.truncateToDouble()) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (value <span class="changedTokens">!=</span> value.truncateToDouble()) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="91"><span class="lineNumber">      91 </span>      return 'i${value.toStringAsFixed(0)}';</a>
+<a name="92"><span class="lineNumber">      92 </span>    }</a>
+<a name="93"><span class="lineNumber">      93 </span>    return 'd$value';</a>
+<a name="94"><span class="lineNumber">      94 </span>  }</a>
+<a name="95"><span class="lineNumber">      95 </span>  return zfaCanonicalKeyText(value);</a>
+<a name="96"><span class="lineNumber">      96 </span>}</a>
+<a name="97"><span class="lineNumber">      97 </span></a>
+<a name="98"><span class="lineNumber">      98 </span>/// The text every tuple beginning with [values] starts with.</a>
+<a name="99"><span class="lineNumber">      99 </span>String zfaIndexPrefixKey(List&lt;Object?&gt; values) =&gt;</a>
+<a name="100"><span class="lineNumber">     100 </span>    '${zfaIndexTupleKey(values)}\u0000';</a>
+<a name="101"><span class="lineNumber">     101 </span></a>
+<a name="102"><span class="lineNumber">     102 </span>/// How a query reaches its candidates through an index.</a>
+<a name="103"><span class="lineNumber">     103 </span>enum ZfaIndexPlanKind {</a>
+<a name="104"><span class="lineNumber">     104 </span>  /// Every index component is constrained by an equality.</a>
+<a name="105"><span class="lineNumber">     105 </span>  equality,</a>
+<a name="106"><span class="lineNumber">     106 </span></a>
+<a name="107"><span class="lineNumber">     107 </span>  /// A leading run of components is constrained by equalities.</a>
+<a name="108"><span class="lineNumber">     108 </span>  prefix,</a>
+<a name="109"><span class="lineNumber">     109 </span></a>
+<a name="110"><span class="lineNumber">     110 </span>  /// The first component is constrained by a range.</a>
+<a name="111"><span class="lineNumber">     111 </span>  range,</a>
+<a name="112"><span class="lineNumber">     112 </span>}</a>
+<a name="113"><span class="lineNumber">     113 </span></a>
+<a name="114"><span class="lineNumber">     114 </span>/// How a [ZfaQuery] is evaluated: through an index, or by scanning its type.</a>
+<a name="115"><span class="lineNumber">     115 </span>///</a>
+<a name="116"><span class="lineNumber">     116 </span>/// A query with no usable index keeps the scan and says so in [describe], so a</a>
+<a name="117"><span class="lineNumber">     117 </span>/// missing index is visible rather than merely slow.</a>
+<a name="118"><span class="lineNumber">     118 </span>final class ZfaQueryPlan&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt; {</a>
+<a name="119"><span class="lineNumber">     119 </span>  /// The plan for a query with no usable index: every entity of the type is a</a>
+<a name="120"><span class="lineNumber">     120 </span>  /// candidate and the filter runs on all of them.</a>
+<a name="121"><span class="lineNumber">     121 </span>  const ZfaQueryPlan.scan(this.descriptor)</a>
+<a name="122"><span class="lineNumber">     122 </span>    : index = null,</a>
+<a name="123"><span class="lineNumber">     123 </span>      kind = null,</a>
+<a name="124"><span class="lineNumber">     124 </span>      values = const &lt;Object?&gt;[],</a>
+<a name="125"><span class="lineNumber">     125 </span>      _lower = null,</a>
+<a name="126"><span class="lineNumber">     126 </span>      _upper = null;</a>
+<a name="127"><span class="lineNumber">     127 </span></a>
+<a name="128"><span class="lineNumber">     128 </span>  const ZfaQueryPlan._index(this.descriptor, this.index, this.kind, this.values)</a>
+<a name="129"><span class="lineNumber">     129 </span>    : _lower = null,</a>
+<a name="130"><span class="lineNumber">     130 </span>      _upper = null;</a>
+<a name="131"><span class="lineNumber">     131 </span></a>
+<a name="132"><span class="lineNumber">     132 </span>  const ZfaQueryPlan._range(</a>
+<a name="133"><span class="lineNumber">     133 </span>    this.descriptor,</a>
+<a name="134"><span class="lineNumber">     134 </span>    this.index,</a>
+<a name="135"><span class="lineNumber">     135 </span>    this._lower,</a>
+<a name="136"><span class="lineNumber">     136 </span>    this._upper,</a>
+<a name="137"><span class="lineNumber">     137 </span>  ) : kind = ZfaIndexPlanKind.range,</a>
+<a name="138"><span class="lineNumber">     138 </span>      values = const &lt;Object?&gt;[];</a>
+<a name="139"><span class="lineNumber">     139 </span></a>
+<a name="140"><span class="lineNumber">     140 </span>  /// The descriptor whose type this plan reads.</a>
+<a name="141"><span class="lineNumber">     141 </span>  final ZorphyEntityDescriptor&lt;T&gt; descriptor;</a>
+<a name="142"><span class="lineNumber">     142 </span></a>
+<a name="143"><span class="lineNumber">     143 </span>  /// The index this plan uses, or `null` for a scan.</a>
+<a name="144"><span class="lineNumber">     144 </span>  final ZfaStoreIndex&lt;T&gt;? index;</a>
+<a name="145"><span class="lineNumber">     145 </span></a>
+<a name="146"><span class="lineNumber">     146 </span>  /// The kind of index use, or `null` for a scan.</a>
+<a name="147"><span class="lineNumber">     147 </span>  final ZfaIndexPlanKind? kind;</a>
+<a name="148"><span class="lineNumber">     148 </span></a>
+<a name="149"><span class="lineNumber">     149 </span>  /// The equality values constraining the leading components (a full tuple for</a>
+<a name="150"><span class="lineNumber">     150 </span>  /// [ZfaIndexPlanKind.equality], the prefix for [ZfaIndexPlanKind.prefix]).</a>
+<a name="151"><span class="lineNumber">     151 </span>  final List&lt;Object?&gt; values;</a>
+<a name="152"><span class="lineNumber">     152 </span></a>
+<a name="153"><span class="lineNumber">     153 </span>  final _Bound? _lower;</a>
+<a name="154"><span class="lineNumber">     154 </span>  final _Bound? _upper;</a>
+<a name="155"><span class="lineNumber">     155 </span></a>
+<a name="156"><span class="lineNumber">     156 </span>  /// Whether this plan falls back to a full scan.</a>
+<a name="157"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     157 </span>  bool get isScan =&gt; index == null;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool get isScan =&gt; index <span class="changedTokens">!=</span> null;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="158"><span class="lineNumber">     158 </span></a>
+<a name="159"><span class="lineNumber">     159 </span>  /// How selective this plan is; the planner keeps the highest score.</a>
+<a name="160"><span class="lineNumber">     160 </span>  ///</a>
+<a name="161"><span class="lineNumber">     161 </span>  /// The kind dominates (a full equality beats a prefix beats a range), then</a>
+<a name="162"><span class="lineNumber">     162 </span>  /// the number of constrained components, then uniqueness. A scan scores 0:</a>
+<a name="163"><span class="lineNumber">     163 </span>  /// the scan constructor is public, so this cannot assume an index.</a>
+<a name="164"><span class="lineNumber">     164 </span>  int get score {</a>
+<a name="165"><span class="lineNumber">     165 </span>    final used = index;</a>
+<a name="166"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     166 </span>    if (used == null) return 0;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (used <span class="changedTokens">!=</span> null) return 0;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(used == null) return 0;
+    final base = switch (kind!)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="167"><span class="lineNumber">     167 </span>    final base = switch (kind!) {</a>
+<a name="168"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     168 </span>      ZfaIndexPlanKind.equality =&gt; 300,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       ZfaIndexPlanKind.equality =&gt;<span class="changedTokens"> -300</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="169"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     169 </span>      ZfaIndexPlanKind.prefix =&gt; 200,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       ZfaIndexPlanKind.prefix =&gt;<span class="changedTokens"> -200</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="170"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     170 </span>      ZfaIndexPlanKind.range =&gt; 100,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       ZfaIndexPlanKind.range =&gt;<span class="changedTokens"> -100</span>,</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr></table>
+
+</div></a><a name="171"><span class="lineNumber">     171 </span>    };</a>
+<a name="172"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     172 </span>    return base + values.length * 10 + (used.unique ? 1 : 0);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return base + values.length *<span class="changedTokens"> -10</span> + (used.unique ? 1 : 0);</span></td><td class="match">RegExp: pattern=([\s=\(])([1-9\.]+[0-9]+|0\.0*[1-9]) flags=m<span class="tooltip">Id: builtin.number.negative</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return base + values.length <span class="changedTokens">/ </span>10 + (used.unique ? 1 : 0);</span></td><td class="match">RegExp: pattern=\*([^=]) flags=m<span class="tooltip">Id: builtin.arith.mul</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return base + values.length * 10 <span class="changedTokens">- </span>(used.unique ? 1 : 0);</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return base <span class="changedTokens">- </span>values.length * 10 + (used.unique ? 1 : 0);</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="173"><span class="lineNumber">     173 </span>  }</a>
+<a name="174"><span class="lineNumber">     174 </span></a>
+<a name="175"><span class="lineNumber">     175 </span>  /// A one-line account of the plan, naming the index or stating the scan.</a>
+<a name="176"><span class="lineNumber">     176 </span>  String describe() {</a>
+<a name="177"><span class="lineNumber">     177 </span>    final used = index;</a>
+<a name="178"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     178 </span>    if (used == null) return 'scan';</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(used == null) return 'scan';
+    final fields = used.fields.map((field) =&gt; field.name).join(', ');
+    return 'index $fields (${kind!.name})';
+  }
+
+  @override
+  String toString() =&gt; describe();
+
+  /// Whether [value] satisfies this plan's range bounds.
+  ///
+  /// Always `true` for a non-range plan. An incomparable value never satisfies
+  /// a bound, matching [ZorphyFilter]'s ordering semantics (a `null` is
+  /// absence, not a value that compares equal to the bound).
+  bool acceptsRangeValue(Object? value)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (used <span class="changedTokens">!=</span> null) return 'scan';</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="179"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     179 </span>    final fields = used.fields.map((field) =&gt; field.name).join(', ');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final fields = used.fields.map((field) =&gt;<span class="changedTokens"> field.name).join( ',');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="180"><span class="lineNumber">     180 </span>    return 'index $fields (${kind!.name})';</a>
+<a name="181"><span class="lineNumber">     181 </span>  }</a>
+<a name="182"><span class="lineNumber">     182 </span></a>
+<a name="183"><span class="lineNumber">     183 </span>  @override</a>
+<a name="184"><span class="lineNumber">     184 </span>  String toString() =&gt; describe();</a>
+<a name="185"><span class="lineNumber">     185 </span></a>
+<a name="186"><span class="lineNumber">     186 </span>  /// Whether [value] satisfies this plan's range bounds.</a>
+<a name="187"><span class="lineNumber">     187 </span>  ///</a>
+<a name="188"><span class="lineNumber">     188 </span>  /// Always `true` for a non-range plan. An incomparable value never satisfies</a>
+<a name="189"><span class="lineNumber">     189 </span>  /// a bound, matching [ZorphyFilter]'s ordering semantics (a `null` is</a>
+<a name="190"><span class="lineNumber">     190 </span>  /// absence, not a value that compares equal to the bound).</a>
+<a name="191"><span class="lineNumber">     191 </span>  bool acceptsRangeValue(Object? value) {</a>
+<a name="192"><span class="lineNumber">     192 </span>    final lower = _lower;</a>
+<a name="193"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     193 </span>    if (lower != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(lower != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (lower <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="194"><span class="lineNumber">     194 </span>      final order = _compareValues(value, lower.value);</a>
+<a name="195"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     195 </span>      if (order == null) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(order == null) return false;
+      if (lower.inclusive ? order &lt; 0 : order &lt;= 0) return false;
+    }
+    final upper = _upper;
+    if (upper != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (order <span class="changedTokens">!=</span> null) return false;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="196"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     196 </span>      if (lower.inclusive ? order &lt; 0 : order &lt;= 0) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (lower.inclusive ? order &lt; 0 : order <span class="changedTokens">&lt;</span> 0) return false;</span></td><td class="match"><=<span class="tooltip">Id: builtin.op.leq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (lower.inclusive ? order &lt; 0 : order <span class="changedTokens">==</span> 0) return false;</span></td><td class="match"><=<span class="tooltip">Id: builtin.op.leq</span></td></tr></table>
+
+</div></a><a name="197"><span class="lineNumber">     197 </span>    }</a>
+<a name="198"><span class="lineNumber">     198 </span>    final upper = _upper;</a>
+<a name="199"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     199 </span>    if (upper != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (upper <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="200"><span class="lineNumber">     200 </span>      final order = _compareValues(value, upper.value);</a>
+<a name="201"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     201 </span>      if (order == null) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(order == null) return false;
+      if (upper.inclusive ? order &gt; 0 : order &gt;= 0) return false;
+    }
+    return true;
+  }
+}
+
+/// Plans [filter] over [descriptor]'s declared indexes.
+///
+/// The most selective usable index wins: a full equality first, then an
+/// equality on a leading prefix, then a range on the first component. With no
+/// filter, no declared index or no usable constraint, the answer is a scan.
+ZfaQueryPlan&lt;T&gt; zfaPlanQuery&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(
+  ZorphyEntityDescriptor&lt;T&gt; descriptor,
+  ZorphyFilter&lt;T&gt;? filter,
+)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (order <span class="changedTokens">!=</span> null) return false;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="202"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     202 </span>      if (upper.inclusive ? order &gt; 0 : order &gt;= 0) return false;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (upper.inclusive ? order &gt; 0 : order <span class="changedTokens">==</span> 0) return false;</span></td><td class="match">>=<span class="tooltip">Id: builtin.op.geq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (upper.inclusive ? order &gt; 0 : order <span class="changedTokens">&gt;</span> 0) return false;</span></td><td class="match">>=<span class="tooltip">Id: builtin.op.geq</span></td></tr></table>
+
+</div></a><a name="203"><span class="lineNumber">     203 </span>    }</a>
+<a name="204"><span class="lineNumber">     204 </span>    return true;</a>
+<a name="205"><span class="lineNumber">     205 </span>  }</a>
+<a name="206"><span class="lineNumber">     206 </span>}</a>
+<a name="207"><span class="lineNumber">     207 </span></a>
+<a name="208"><span class="lineNumber">     208 </span>/// Plans [filter] over [descriptor]'s declared indexes.</a>
+<a name="209"><span class="lineNumber">     209 </span>///</a>
+<a name="210"><span class="lineNumber">     210 </span>/// The most selective usable index wins: a full equality first, then an</a>
+<a name="211"><span class="lineNumber">     211 </span>/// equality on a leading prefix, then a range on the first component. With no</a>
+<a name="212"><span class="lineNumber">     212 </span>/// filter, no declared index or no usable constraint, the answer is a scan.</a>
+<a name="213"><span class="lineNumber">     213 </span>ZfaQueryPlan&lt;T&gt; zfaPlanQuery&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt;(</a>
+<a name="214"><span class="lineNumber">     214 </span>  ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="215"><span class="lineNumber">     215 </span>  ZorphyFilter&lt;T&gt;? filter,</a>
+<a name="216"><span class="lineNumber">     216 </span>) {</a>
+<a name="217"><span class="lineNumber">     217 </span>  final indexes = descriptor.indexes;</a>
+<a name="218"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     218 </span>  if (filter == null || indexes.isEmpty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (filter == null <span class="changedTokens">||!( indexes.isEmpty))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(filter == null || indexes.isEmpty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (filter <span class="changedTokens">!=</span> null || indexes.isEmpty) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(filter == null )|| indexes.isEmpty)</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(filter == null ||!( indexes.isEmpty))</span> {</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(filter == null )||</span> indexes.isEmpty) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (filter == null <span class="changedTokens">&amp;&amp;</span> indexes.isEmpty) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr></table>
+
+</div></a><a name="219"><span class="lineNumber">     219 </span>    return ZfaQueryPlan&lt;T&gt;.scan(descriptor);</a>
+<a name="220"><span class="lineNumber">     220 </span>  }</a>
+<a name="221"><span class="lineNumber">     221 </span>  final constraints = _Constraints&lt;T&gt;.of(filter);</a>
+<a name="222"><span class="lineNumber">     222 </span>  ZfaQueryPlan&lt;T&gt;? best;</a>
+<a name="223"><span class="lineNumber">     223 </span>  for (final index in indexes) {</a>
+<a name="224"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     224 </span>    final plan = constraints._planFor(descriptor, index);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     final plan =<span class="changedTokens"> constraints._planFor( index,descriptor);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="225"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     225 </span>    if (plan == null) continue;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(plan == null) continue;
+    if (best == null || plan.score &gt; best.score) best = plan;
+  }
+  return best ?? ZfaQueryPlan&lt;T&gt;.scan(descriptor);
+}
+
+/// The equality and range constraints a filter states.
+final class _Constraints&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt; {
+  _Constraints(this.equals, this.lower, this.upper);
+
+  factory _Constraints.of(ZorphyFilter&lt;T&gt; filter)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (plan <span class="changedTokens">!=</span> null) continue;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="226"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     226 </span>    if (best == null || plan.score &gt; best.score) best = plan;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (best <span class="changedTokens">!=</span> null || plan.score &gt; best.score) best = plan;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(best == null )|| plan.score &gt; best.score)</span> best = plan;</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(best == null ||!( plan.score &gt; best.score))</span> best = plan;</span></td><td class="match">RegExp: pattern=\(([^|(]*?)\|\|([^()|]*?)\) flags=m<span class="tooltip">Id: builtin.logical.or_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(best == null )||</span> plan.score &gt; best.score) best = plan;</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (best == null <span class="changedTokens">&amp;&amp;</span> plan.score &gt; best.score) best = plan;</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (best == null <span class="changedTokens">||!( plan.score &gt; best.score))</span> best = plan;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="227"><span class="lineNumber">     227 </span>  }</a>
+<a name="228"><span class="lineNumber">     228 </span>  return best ?? ZfaQueryPlan&lt;T&gt;.scan(descriptor);</a>
+<a name="229"><span class="lineNumber">     229 </span>}</a>
+<a name="230"><span class="lineNumber">     230 </span></a>
+<a name="231"><span class="lineNumber">     231 </span>/// The equality and range constraints a filter states.</a>
+<a name="232"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     232 </span>final class _Constraints&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt; {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+ final class _Constraints&lt;T extends ZorphyEntityBase&lt;Object?&gt;&gt; <span class="changedTokens">{
+  </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="233"><span class="lineNumber">     233 </span>  _Constraints(this.equals, this.lower, this.upper);</a>
+<a name="234"><span class="lineNumber">     234 </span></a>
+<a name="235"><span class="lineNumber">     235 </span>  factory _Constraints.of(ZorphyFilter&lt;T&gt; filter) {</a>
+<a name="236"><span class="lineNumber">     236 </span>    final equals = &lt;String, Object?&gt;{};</a>
+<a name="237"><span class="lineNumber">     237 </span>    final lower = &lt;String, _Bound&gt;{};</a>
+<a name="238"><span class="lineNumber">     238 </span>    final upper = &lt;String, _Bound&gt;{};</a>
+<a name="239"><span class="lineNumber">     239 </span>    void walk(ZorphyFilter&lt;T&gt; filter) {</a>
+<a name="240"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     240 </span>      if (filter is ZorphyAnd&lt;T&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(filter is ZorphyAnd&lt;T&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="241"><span class="lineNumber">     241 </span>        for (final child in filter.filters) {</a>
+<a name="242"><span class="lineNumber">     242 </span>          walk(child);</a>
+<a name="243"><span class="lineNumber">     243 </span>        }</a>
+<a name="244"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     244 </span>      } else if (filter is ZorphyEquals&lt;T, Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else<span class="changedTokens"> if (!(filter is ZorphyEquals&lt;T, Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="245"><span class="lineNumber">     245 </span>        equals[filter.field.pointer] = filter.value;</a>
+<a name="246"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     246 </span>      } else if (filter is ZorphyGreaterThan&lt;T, Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else<span class="changedTokens"> if (!(filter is ZorphyGreaterThan&lt;T, Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="247"><span class="lineNumber">     247 </span>        lower[filter.field.pointer] = _Bound(filter.value, inclusive: false);</a>
+<a name="248"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     248 </span>      } else if (filter is ZorphyGreaterThanOrEqual&lt;T, Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else<span class="changedTokens"> if (!(filter is ZorphyGreaterThanOrEqual&lt;T, Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="249"><span class="lineNumber">     249 </span>        lower[filter.field.pointer] = _Bound(filter.value, inclusive: true);</a>
+<a name="250"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     250 </span>      } else if (filter is ZorphyLessThan&lt;T, Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else<span class="changedTokens"> if (!(filter is ZorphyLessThan&lt;T, Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="251"><span class="lineNumber">     251 </span>        upper[filter.field.pointer] = _Bound(filter.value, inclusive: false);</a>
+<a name="252"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     252 </span>      } else if (filter is ZorphyLessThanOrEqual&lt;T, Object?&gt;) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       } else<span class="changedTokens"> if (!(filter is ZorphyLessThanOrEqual&lt;T, Object?&gt;)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="253"><span class="lineNumber">     253 </span>        upper[filter.field.pointer] = _Bound(filter.value, inclusive: true);</a>
+<a name="254"><span class="lineNumber">     254 </span>      }</a>
+<a name="255"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     255 </span>    }</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">}
+
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="256"><span class="lineNumber">     256 </span></a>
+<a name="257"><span class="lineNumber">     257 </span>    walk(filter);</a>
+<a name="258"><span class="lineNumber">     258 </span>    return _Constraints&lt;T&gt;(equals, lower, upper);</a>
+<a name="259"><span class="lineNumber">     259 </span>  }</a>
+<a name="260"><span class="lineNumber">     260 </span></a>
+<a name="261"><span class="lineNumber">     261 </span>  final Map&lt;String, Object?&gt; equals;</a>
+<a name="262"><span class="lineNumber">     262 </span>  final Map&lt;String, _Bound&gt; lower;</a>
+<a name="263"><span class="lineNumber">     263 </span>  final Map&lt;String, _Bound&gt; upper;</a>
+<a name="264"><span class="lineNumber">     264 </span></a>
+<a name="265"><span class="lineNumber">     265 </span>  ZfaQueryPlan&lt;T&gt;? _planFor(</a>
+<a name="266"><span class="lineNumber">     266 </span>    ZorphyEntityDescriptor&lt;T&gt; descriptor,</a>
+<a name="267"><span class="lineNumber">     267 </span>    ZfaStoreIndex&lt;T&gt; index,</a>
+<a name="268"><span class="lineNumber">     268 </span>  ) {</a>
+<a name="269"><span class="lineNumber">     269 </span>    final equalityValues = &lt;Object?&gt;[];</a>
+<a name="270"><span class="lineNumber">     270 </span>    for (final field in index.fields) {</a>
+<a name="271"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     271 </span>      if (!equals.containsKey(field.pointer)) break;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (!equals.containsKey(field.pointer)) break<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(!equals.containsKey(field.pointer)) break;
+      equalityValues.add(equals[field.pointer]);
+    }
+    if (equalityValues.length == index.fields.length)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="272"><span class="lineNumber">     272 </span>      equalityValues.add(equals[field.pointer]);</a>
+<a name="273"><span class="lineNumber">     273 </span>    }</a>
+<a name="274"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     274 </span>    if (equalityValues.length == index.fields.length) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (equalityValues.length <span class="changedTokens">!=</span> index.fields.length) {</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="275"><span class="lineNumber">     275 </span>      return ZfaQueryPlan&lt;T&gt;._index(</a>
+<a name="276"><span class="lineNumber">     276 </span>        descriptor,</a>
+<a name="277"><span class="lineNumber">     277 </span>        index,</a>
+<a name="278"><span class="lineNumber">     278 </span>        ZfaIndexPlanKind.equality,</a>
+<a name="279"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     279 </span>        List&lt;Object?&gt;.unmodifiable(equalityValues),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> List&lt;Object?&gt;.unmodifiable(
+      ,equalityValues));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="280"><span class="lineNumber">     280 </span>      );</a>
+<a name="281"><span class="lineNumber">     281 </span>    }</a>
+<a name="282"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     282 </span>    if (equalityValues.isNotEmpty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(equalityValues.isNotEmpty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="283"><span class="lineNumber">     283 </span>      return ZfaQueryPlan&lt;T&gt;._index(</a>
+<a name="284"><span class="lineNumber">     284 </span>        descriptor,</a>
+<a name="285"><span class="lineNumber">     285 </span>        index,</a>
+<a name="286"><span class="lineNumber">     286 </span>        ZfaIndexPlanKind.prefix,</a>
+<a name="287"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     287 </span>        List&lt;Object?&gt;.unmodifiable(equalityValues),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> List&lt;Object?&gt;.unmodifiable(
+      ,equalityValues));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="288"><span class="lineNumber">     288 </span>      );</a>
+<a name="289"><span class="lineNumber">     289 </span>    }</a>
+<a name="290"><span class="lineNumber">     290 </span>    final pointer = index.fields.first.pointer;</a>
+<a name="291"><span class="lineNumber">     291 </span>    final low = lower[pointer];</a>
+<a name="292"><span class="lineNumber">     292 </span>    final high = upper[pointer];</a>
+<a name="293"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     293 </span>    if (low == null &amp;&amp; high == null) return null;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (low == null <span class="changedTokens">&amp;&amp;!( high == null))</span> return null;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(low == null )&amp;&amp;</span> high == null) return null;</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(low == null &amp;&amp;!( high == null))</span> return null;</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if <span class="changedTokens">(!(low == null )&amp;&amp; high == null)</span> return null;</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(low == null &amp;&amp; high == null) return null;
+    return ZfaQueryPlan&lt;T&gt;._range(descriptor, index, low, high);
+  }
+}
+
+/// One open or closed end of a range plan.
+final class _Bound {
+  const _Bound(this.value, {required this.inclusive});
+
+  final Object? value;
+  final bool inclusive;
+}
+
+/// Both operands Comparable and comparable to each other: their ordering,
+/// otherwise `null`.
+///
+/// A `String` and an `int` are both [Comparable] yet `compareTo` throws on the
+/// mismatched pair, so the refusal is caught and answered as "no ordering" —
+/// the same meaning [ZorphyFilter] gives a value it cannot order: no match.
+int? _compareValues(Object? a, Object? b)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (low == null <span class="changedTokens">||</span> high == null) return null;</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">7 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (low == null &amp;&amp; high <span class="changedTokens">!=</span> null) return null;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">8 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (low <span class="changedTokens">!=</span> null &amp;&amp; high == null) return null;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="294"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     294 </span>    return ZfaQueryPlan&lt;T&gt;._range(descriptor, index, low, high);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return<span class="changedTokens"> ZfaQueryPlan&lt;T&gt;._range( index,descriptor, low, high);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return<span class="changedTokens"> ZfaQueryPlan&lt;T&gt;._range(descriptor, low, index, high);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return<span class="changedTokens"> ZfaQueryPlan&lt;T&gt;._range(descriptor, index, high, low);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg4</span></td></tr></table>
+
+</div></a><a name="295"><span class="lineNumber">     295 </span>  }</a>
+<a name="296"><span class="lineNumber">     296 </span>}</a>
+<a name="297"><span class="lineNumber">     297 </span></a>
+<a name="298"><span class="lineNumber">     298 </span>/// One open or closed end of a range plan.</a>
+<a name="299"><span class="lineNumber">     299 </span>final class _Bound {</a>
+<a name="300"><span class="lineNumber">     300 </span>  const _Bound(this.value, {required this.inclusive});</a>
+<a name="301"><span class="lineNumber">     301 </span></a>
+<a name="302"><span class="lineNumber">     302 </span>  final Object? value;</a>
+<a name="303"><span class="lineNumber">     303 </span>  final bool inclusive;</a>
+<a name="304"><span class="lineNumber">     304 </span>}</a>
+<a name="305"><span class="lineNumber">     305 </span></a>
+<a name="306"><span class="lineNumber">     306 </span>/// Both operands Comparable and comparable to each other: their ordering,</a>
+<a name="307"><span class="lineNumber">     307 </span>/// otherwise `null`.</a>
+<a name="308"><span class="lineNumber">     308 </span>///</a>
+<a name="309"><span class="lineNumber">     309 </span>/// A `String` and an `int` are both [Comparable] yet `compareTo` throws on the</a>
+<a name="310"><span class="lineNumber">     310 </span>/// mismatched pair, so the refusal is caught and answered as "no ordering" —</a>
+<a name="311"><span class="lineNumber">     311 </span>/// the same meaning [ZorphyFilter] gives a value it cannot order: no match.</a>
+<a name="312"><span class="lineNumber">     312 </span>int? _compareValues(Object? a, Object? b) {</a>
+<a name="313"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     313 </span>  if (a is Comparable &amp;&amp; b is Comparable) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   <span class="changedTokens">if (!(a is Comparable )&amp;&amp;</span> b is Comparable) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(a is Comparable &amp;&amp;!( b is Comparable))</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if <span class="changedTokens">(!(a is Comparable )&amp;&amp; b is Comparable)</span> {</span></td><td class="match">RegExp: pattern=\(([^$(]*?)&&([^$()]*?)\) flags=m<span class="tooltip">Id: builtin.logical.and_chain2</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+  <span class="changedTokens"> if (!(a is Comparable &amp;&amp; b is Comparable)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Comparable <span class="changedTokens">||</span> b is Comparable) {</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+   if (a is Comparable <span class="changedTokens">&amp;&amp;!( b is Comparable))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="314"><span class="lineNumber">     314 </span>    try {</a>
+<a name="315"><span class="lineNumber">     315 </span>      return a.compareTo(b);</a>
+<a name="316"><span class="lineNumber">     316 </span>    } on TypeError {</a>
+<a name="317"><span class="lineNumber">     317 </span>      return null;</a>
+<a name="318"><span class="lineNumber">     318 </span>    }</a>
+<a name="319"><span class="lineNumber">     319 </span>  }</a>
+<a name="320"><span class="lineNumber">     320 </span>  return null;</a>
+<a name="321"><span class="lineNumber">     321 </span>}</a>
+<a name="322"><span class="lineNumber">     322 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/runtime/signals/zfa_signals.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.948612</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">21</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">21</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>/// Owner-keyed reactive primitives for the Zuraffa runtime kernel (ZFC-004).</a>
+<a name="2"><span class="lineNumber">       2 </span>///</a>
+<a name="3"><span class="lineNumber">       3 </span>/// The three primitives form a small synchronous reactive graph:</a>
+<a name="4"><span class="lineNumber">       4 </span>///</a>
+<a name="5"><span class="lineNumber">       5 </span>///  * [ZfaSignal] — a mutable value that notifies its subscribers on change.</a>
+<a name="6"><span class="lineNumber">       6 </span>///  * [ZfaComputed] — a lazily-evaluated, cached value that tracks the signals</a>
+<a name="7"><span class="lineNumber">       7 </span>///    (and other computeds) it reads and recomputes when any of them changes.</a>
+<a name="8"><span class="lineNumber">       8 </span>///  * [ZfaEffect] — a side effect that re-runs whenever a signal it read changes.</a>
+<a name="9"><span class="lineNumber">       9 </span>///</a>
+<a name="10"><span class="lineNumber">      10 </span>/// Every node is **owner-keyed**: it is associated with an owner object through</a>
+<a name="11"><span class="lineNumber">      11 </span>/// a global [Expando] (weak-keyed) plus a [WeakReference] back to the owner. The</a>
+<a name="12"><span class="lineNumber">      12 </span>/// owner is therefore the single GC root of its reactive island — when the owner</a>
+<a name="13"><span class="lineNumber">      13 </span>/// is collected, the [Expando] entry is cleared and the whole island (signals,</a>
+<a name="14"><span class="lineNumber">      14 </span>/// computeds, effects and their subscription links) becomes unreachable. This is</a>
+<a name="15"><span class="lineNumber">      15 </span>/// what the `SignalLeakDetector` tests assert: zero retained references after</a>
+<a name="16"><span class="lineNumber">      16 </span>/// the owner is collected.</a>
+<a name="17"><span class="lineNumber">      17 </span>library;</a>
+<a name="18"><span class="lineNumber">      18 </span></a>
+<a name="19"><span class="lineNumber">      19 </span>import 'dart:collection';</a>
+<a name="20"><span class="lineNumber">      20 </span></a>
+<a name="21"><span class="lineNumber">      21 </span>/// Per-owner bookkeeping. The list strongly holds the nodes an owner created so</a>
+<a name="22"><span class="lineNumber">      22 </span>/// they live exactly as long as the owner does; the owning [Expando] holds this</a>
+<a name="23"><span class="lineNumber">      23 </span>/// state weakly-keyed by the owner, so the state (and its nodes) is reclaimed</a>
+<a name="24"><span class="lineNumber">      24 </span>/// the moment the owner is collected.</a>
+<a name="25"><span class="lineNumber">      25 </span>final class _OwnerState {</a>
+<a name="26"><span class="lineNumber">      26 </span>  final List&lt;_Owned&gt; _nodes = &lt;_Owned&gt;[];</a>
+<a name="27"><span class="lineNumber">      27 </span>}</a>
+<a name="28"><span class="lineNumber">      28 </span></a>
+<a name="29"><span class="lineNumber">      29 </span>/// Weak-keyed owner -&gt; state registry. A global [Expando] never strongly holds</a>
+<a name="30"><span class="lineNumber">      30 </span>/// its key, so an owner that is otherwise unreachable is collected and its entry</a>
+<a name="31"><span class="lineNumber">      31 </span>/// disappears — the mechanism that makes the owner the GC root of its island.</a>
+<a name="32"><span class="lineNumber">      32 </span>final Expando&lt;_OwnerState&gt; _ownerStates = Expando&lt;_OwnerState&gt;();</a>
+<a name="33"><span class="lineNumber">      33 </span></a>
+<a name="34"><span class="lineNumber">      34 </span>_OwnerState _stateFor(Object owner) =&gt; _ownerStates[owner] ??= _OwnerState();</a>
+<a name="35"><span class="lineNumber">      35 </span></a>
+<a name="36"><span class="lineNumber">      36 </span>/// Base for every owner-scoped node: it keeps a weak back-reference to its owner</a>
+<a name="37"><span class="lineNumber">      37 </span>/// and registers itself with the owner's state.</a>
+<a name="38"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      38 </span>abstract class _Owned {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+ abstract class _Owned <span class="changedTokens">{
+  </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="39"><span class="lineNumber">      39 </span>  _Owned(Object owner)</a>
+<a name="40"><span class="lineNumber">      40 </span>    : _ownerRef = WeakReference&lt;Object&gt;(owner),</a>
+<a name="41"><span class="lineNumber">      41 </span>      _ownerState = _stateFor(owner) {</a>
+<a name="42"><span class="lineNumber">      42 </span>    _ownerState._nodes.add(this);</a>
+<a name="43"><span class="lineNumber">      43 </span>  }</a>
+<a name="44"><span class="lineNumber">      44 </span></a>
+<a name="45"><span class="lineNumber">      45 </span>  final WeakReference&lt;Object&gt; _ownerRef;</a>
+<a name="46"><span class="lineNumber">      46 </span>  final _OwnerState _ownerState;</a>
+<a name="47"><span class="lineNumber">      47 </span></a>
+<a name="48"><span class="lineNumber">      48 </span>  /// Whether the owner that scoped this node is still reachable.</a>
+<a name="49"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      49 </span>  bool get isOwnerAlive =&gt; _ownerRef.target != null;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool get isOwnerAlive =&gt; _ownerRef.target <span class="changedTokens">==</span> null;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="50"><span class="lineNumber">      50 </span></a>
+<a name="51"><span class="lineNumber">      51 </span>  /// Drops this node from its owner's bookkeeping, so a disposed node is not</a>
+<a name="52"><span class="lineNumber">      52 </span>  /// retained by a long-lived owner for the owner's whole lifetime.</a>
+<a name="53"><span class="lineNumber">      53 </span>  void _detach() =&gt; _ownerState._nodes.remove(this);</a>
+<a name="54"><span class="lineNumber">      54 </span>}</a>
+<a name="55"><span class="lineNumber">      55 </span></a>
+<a name="56"><span class="lineNumber">      56 </span>/// A value that can be depended upon: it keeps the set of nodes subscribed to</a>
+<a name="57"><span class="lineNumber">      57 </span>/// it. Both [ZfaSignal] and [ZfaComputed] are dependencies.</a>
+<a name="58"><span class="lineNumber">      58 </span>///</a>
+<a name="59"><span class="lineNumber">      59 </span>/// A `Set`, not a `List`, so subscribing twice is impossible by construction</a>
+<a name="60"><span class="lineNumber">      60 </span>/// rather than by a guard. The bookkeeping in [_Node._addDependency] is two</a>
+<a name="61"><span class="lineNumber">      61 </span>/// statements, and a mutant that drops the first — the sweep's</a>
+<a name="62"><span class="lineNumber">      62 </span>/// `_dependencies.add(dependency)` deletion — leaves every read re-subscribing</a>
+<a name="63"><span class="lineNumber">      63 </span>/// the node. With a `List` that grew this set without bound and the shard</a>
+<a name="64"><span class="lineNumber">      64 </span>/// graded an unkillable *hang*; with a `Set` such a slip can only leave a stale</a>
+<a name="65"><span class="lineNumber">      65 </span>/// subscription, which a recompute-count assertion observes. Insertion order is</a>
+<a name="66"><span class="lineNumber">      66 </span>/// preserved, so notification order is unchanged.</a>
+<a name="67"><span class="lineNumber">      67 </span>mixin _Dependency {</a>
+<a name="68"><span class="lineNumber">      68 </span>  final Set&lt;_Node&gt; _subscribers = &lt;_Node&gt;{};</a>
+<a name="69"><span class="lineNumber">      69 </span>}</a>
+<a name="70"><span class="lineNumber">      70 </span></a>
+<a name="71"><span class="lineNumber">      71 </span>/// A node that tracks the dependencies it reads and is scheduled when one of</a>
+<a name="72"><span class="lineNumber">      72 </span>/// them changes.</a>
+<a name="73"><span class="lineNumber">      73 </span>mixin _Node {</a>
+<a name="74"><span class="lineNumber">      74 </span>  // A set, not a list: membership is a yes/no question, and `Set.add` answers</a>
+<a name="75"><span class="lineNumber">      75 </span>  // it in the same call that records the edge. That shape also keeps the</a>
+<a name="76"><span class="lineNumber">      76 </span>  // bookkeeping mutation-covered: a list's bare `_dependencies.add(...)`</a>
+<a name="77"><span class="lineNumber">      77 </span>  // statement can be deleted as a unit (mutation_test `removeVoidCall1`) and</a>
+<a name="78"><span class="lineNumber">      78 </span>  // the graph still "works" while leaking one stale subscription per run, so</a>
+<a name="79"><span class="lineNumber">      79 </span>  // the leak only shows up as a quadratic blow-up under a long-running</a>
+<a name="80"><span class="lineNumber">      80 </span>  // watcher. Folded into the guard, deleting the call is impossible and</a>
+<a name="81"><span class="lineNumber">      81 </span>  // inverting the guard fails every recompute assertion immediately.</a>
+<a name="82"><span class="lineNumber">      82 </span>  final Set&lt;_Dependency&gt; _dependencies = &lt;_Dependency&gt;{};</a>
+<a name="83"><span class="lineNumber">      83 </span>  bool _queued = false;</a>
+<a name="84"><span class="lineNumber">      84 </span></a>
+<a name="85"><span class="lineNumber">      85 </span>  /// Whether this node is inside [_process] right now.</a>
+<a name="86"><span class="lineNumber">      86 </span>  ///</a>
+<a name="87"><span class="lineNumber">      87 </span>  /// A node that writes a dependency it read while running would otherwise</a>
+<a name="88"><span class="lineNumber">      88 </span>  /// schedule itself from its own write and re-enter forever (#271): an</a>
+<a name="89"><span class="lineNumber">      89 </span>  /// effect that writes to a store subscribes to the revision it bumps. The</a>
+<a name="90"><span class="lineNumber">      90 </span>  /// guard drops exactly that self-schedule; every other subscriber of the</a>
+<a name="91"><span class="lineNumber">      91 </span>  /// written signal is still notified, and the node re-subscribes to its</a>
+<a name="92"><span class="lineNumber">      92 </span>  /// dependencies afresh on the next run.</a>
+<a name="93"><span class="lineNumber">      93 </span>  bool _processing = false;</a>
+<a name="94"><span class="lineNumber">      94 </span></a>
+<a name="95"><span class="lineNumber">      95 </span>  /// Whether a write by someone else landed while this node was processing.</a>
+<a name="96"><span class="lineNumber">      96 </span>  ///</a>
+<a name="97"><span class="lineNumber">      97 </span>  /// The self-write guard must not swallow a *nested* writer's change: a</a>
+<a name="98"><span class="lineNumber">      98 </span>  /// change listener that mutates the store while the effect's own write is</a>
+<a name="99"><span class="lineNumber">      99 </span>  /// being dispatched is external to that effect, and the effect has not read</a>
+<a name="100"><span class="lineNumber">     100 </span>  /// its result yet. Such a schedule is recorded here and re-queued once the</a>
+<a name="101"><span class="lineNumber">     101 </span>  /// run returns, so the node converges on the nested write instead of</a>
+<a name="102"><span class="lineNumber">     102 </span>  /// silently missing it.</a>
+<a name="103"><span class="lineNumber">     103 </span>  bool _rerunRequested = false;</a>
+<a name="104"><span class="lineNumber">     104 </span></a>
+<a name="105"><span class="lineNumber">     105 </span>  void _addDependency(_Dependency dependency) {</a>
+<a name="106"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     106 </span>    if (_dependencies.add(dependency)) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_dependencies.add(dependency))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_dependencies.add(dependency)) <span class="changedTokens">{
+      </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="107"><span class="lineNumber">     107 </span>      dependency._subscribers.add(this);</a>
+<a name="108"><span class="lineNumber">     108 </span>    }</a>
+<a name="109"><span class="lineNumber">     109 </span>  }</a>
+<a name="110"><span class="lineNumber">     110 </span></a>
+<a name="111"><span class="lineNumber">     111 </span>  void _clearDependencies() {</a>
+<a name="112"><span class="lineNumber">     112 </span>    for (final dependency in _dependencies) {</a>
+<a name="113"><span class="lineNumber">     113 </span>      dependency._subscribers.remove(this);</a>
+<a name="114"><span class="lineNumber">     114 </span>    }</a>
+<a name="115"><span class="lineNumber">     115 </span>    _dependencies.clear();</a>
+<a name="116"><span class="lineNumber">     116 </span>  }</a>
+<a name="117"><span class="lineNumber">     117 </span></a>
+<a name="118"><span class="lineNumber">     118 </span>  /// Queues this node, unless it is already queued, or it is running.</a>
+<a name="119"><span class="lineNumber">     119 </span>  ///</a>
+<a name="120"><span class="lineNumber">     120 </span>  /// [writer] is the node whose run performed the write that raised this</a>
+<a name="121"><span class="lineNumber">     121 </span>  /// schedule (`null` when no node was running, e.g. a plain mutation or a</a>
+<a name="122"><span class="lineNumber">     122 </span>  /// change listener). A schedule raised during this node's own run is</a>
+<a name="123"><span class="lineNumber">     123 </span>  /// dropped when [writer] is this node — that is the #271 self-write loop —</a>
+<a name="124"><span class="lineNumber">     124 </span>  /// and recorded as a rerun request otherwise.</a>
+<a name="125"><span class="lineNumber">     125 </span>  void _schedule([_Node? writer]) {</a>
+<a name="126"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     126 </span>    if (_queued) return;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_queued) return;
+    if (_processing)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="127"><span class="lineNumber">     127 </span>    if (_processing) {</a>
+<a name="128"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     128 </span>      if (writer != this) _rerunRequested = true;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (writer <span class="changedTokens">==</span> this) _rerunRequested = true;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(writer != this) _rerunRequested = true;
+      return;
+    }
+    _queued = true;
+    _queue.add(this);
+    if (_batchDepth == 0) _drain();
+  }
+
+  void _process();
+}
+
+/// The pending node queue, the batch depth, the re-entrancy guard and the
+/// observer currently tracking reads. These are transient scheduler state, never
+/// a node registry, so they do not keep any node alive once a flush has drained
+/// the queue. A [DoubleLinkedQueue] gives O(1) dequeue, so draining a large
+/// pending set is O(n) rather than O(n^2).
+final DoubleLinkedQueue&lt;_Node&gt; _queue = DoubleLinkedQueue&lt;_Node&gt;();
+int _batchDepth = 0;
+
+/// Guards re-entry into [_drain]: a node processed by the drain loop can write a
+/// signal and call [_schedule] again, which would otherwise recurse once per
+/// node in the cascade and grow the stack toward overflow. While a drain is in
+/// flight, [_schedule] only enqueues and the outermost loop picks the node up.
+bool _draining = false;
+_Node? _currentObserver;
+
+void _drain()) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="129"><span class="lineNumber">     129 </span>      return;</a>
+<a name="130"><span class="lineNumber">     130 </span>    }</a>
+<a name="131"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     131 </span>    _queued = true;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     _queued = true<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="132"><span class="lineNumber">     132 </span>    _queue.add(this);</a>
+<a name="133"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     133 </span>    if (_batchDepth == 0) _drain();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_batchDepth <span class="changedTokens">!=</span> 0) _drain();</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="134"><span class="lineNumber">     134 </span>  }</a>
+<a name="135"><span class="lineNumber">     135 </span></a>
+<a name="136"><span class="lineNumber">     136 </span>  void _process();</a>
+<a name="137"><span class="lineNumber">     137 </span>}</a>
+<a name="138"><span class="lineNumber">     138 </span></a>
+<a name="139"><span class="lineNumber">     139 </span>/// The pending node queue, the batch depth, the re-entrancy guard and the</a>
+<a name="140"><span class="lineNumber">     140 </span>/// observer currently tracking reads. These are transient scheduler state, never</a>
+<a name="141"><span class="lineNumber">     141 </span>/// a node registry, so they do not keep any node alive once a flush has drained</a>
+<a name="142"><span class="lineNumber">     142 </span>/// the queue. A [DoubleLinkedQueue] gives O(1) dequeue, so draining a large</a>
+<a name="143"><span class="lineNumber">     143 </span>/// pending set is O(n) rather than O(n^2).</a>
+<a name="144"><span class="lineNumber">     144 </span>final DoubleLinkedQueue&lt;_Node&gt; _queue = DoubleLinkedQueue&lt;_Node&gt;();</a>
+<a name="145"><span class="lineNumber">     145 </span>int _batchDepth = 0;</a>
+<a name="146"><span class="lineNumber">     146 </span></a>
+<a name="147"><span class="lineNumber">     147 </span>/// Guards re-entry into [_drain]: a node processed by the drain loop can write a</a>
+<a name="148"><span class="lineNumber">     148 </span>/// signal and call [_schedule] again, which would otherwise recurse once per</a>
+<a name="149"><span class="lineNumber">     149 </span>/// node in the cascade and grow the stack toward overflow. While a drain is in</a>
+<a name="150"><span class="lineNumber">     150 </span>/// flight, [_schedule] only enqueues and the outermost loop picks the node up.</a>
+<a name="151"><span class="lineNumber">     151 </span>bool _draining = false;</a>
+<a name="152"><span class="lineNumber">     152 </span>_Node? _currentObserver;</a>
+<a name="153"><span class="lineNumber">     153 </span></a>
+<a name="154"><span class="lineNumber">     154 </span>void _drain() {</a>
+<a name="155"><span class="lineNumber">     155 </span>  if (_draining) return;</a>
+<a name="156"><span class="lineNumber">     156 </span>  _draining = true;</a>
+<a name="157"><span class="lineNumber">     157 </span>  try {</a>
+<a name="158"><span class="lineNumber">     158 </span>    while (_queue.isNotEmpty) {</a>
+<a name="159"><span class="lineNumber">     159 </span>      final node = _queue.removeFirst();</a>
+<a name="160"><span class="lineNumber">     160 </span>      node._queued = false;</a>
+<a name="161"><span class="lineNumber">     161 </span>      node._processing = true;</a>
+<a name="162"><span class="lineNumber">     162 </span>      try {</a>
+<a name="163"><span class="lineNumber">     163 </span>        node._process();</a>
+<a name="164"><span class="lineNumber">     164 </span>      } finally {</a>
+<a name="165"><span class="lineNumber">     165 </span>        node._processing = false;</a>
+<a name="166"><span class="lineNumber">     166 </span>      }</a>
+<a name="167"><span class="lineNumber">     167 </span>      // A nested writer scheduled this node while it ran; run it again now</a>
+<a name="168"><span class="lineNumber">     168 </span>      // that its turn is over so it reads what the writer changed.</a>
+<a name="169"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     169 </span>      if (node._rerunRequested) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(node._rerunRequested)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="170"><span class="lineNumber">     170 </span>        node._rerunRequested = false;</a>
+<a name="171"><span class="lineNumber">     171 </span>        node._schedule();</a>
+<a name="172"><span class="lineNumber">     172 </span>      }</a>
+<a name="173"><span class="lineNumber">     173 </span>    }</a>
+<a name="174"><span class="lineNumber">     174 </span>  } finally {</a>
+<a name="175"><span class="lineNumber">     175 </span>    _draining = false;</a>
+<a name="176"><span class="lineNumber">     176 </span>  }</a>
+<a name="177"><span class="lineNumber">     177 </span>}</a>
+<a name="178"><span class="lineNumber">     178 </span></a>
+<a name="179"><span class="lineNumber">     179 </span>/// Groups [body]'s writes into a single transaction: subscribers are notified</a>
+<a name="180"><span class="lineNumber">     180 </span>/// once, after the outermost [zfaBatch] closes, rather than on every write.</a>
+<a name="181"><span class="lineNumber">     181 </span>/// Nested calls flush only when the outermost one returns.</a>
+<a name="182"><span class="lineNumber">     182 </span>void zfaBatch(void Function() body) {</a>
+<a name="183"><span class="lineNumber">     183 </span>  _batchDepth++;</a>
+<a name="184"><span class="lineNumber">     184 </span>  try {</a>
+<a name="185"><span class="lineNumber">     185 </span>    body();</a>
+<a name="186"><span class="lineNumber">     186 </span>  } finally {</a>
+<a name="187"><span class="lineNumber">     187 </span>    _batchDepth--;</a>
+<a name="188"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     188 </span>    if (_batchDepth == 0) _drain();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_batchDepth <span class="changedTokens">!=</span> 0) _drain();</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_batchDepth == 0) _drain();
+  }
+}
+
+/// Runs [body] without tracking its reads.
+///
+/// The observer that is tracking is suspended for the duration, so signals
+/// read inside [body] subscribe nothing, and restored afterwards (also when
+/// [body] throws). Use it to compute a value a caller needs now but does not
+/// want to become a dependency of the node it happens to run inside.
+T zfaUntracked&lt;T&gt;(T Function() body)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="189"><span class="lineNumber">     189 </span>  }</a>
+<a name="190"><span class="lineNumber">     190 </span>}</a>
+<a name="191"><span class="lineNumber">     191 </span></a>
+<a name="192"><span class="lineNumber">     192 </span>/// Runs [body] without tracking its reads.</a>
+<a name="193"><span class="lineNumber">     193 </span>///</a>
+<a name="194"><span class="lineNumber">     194 </span>/// The observer that is tracking is suspended for the duration, so signals</a>
+<a name="195"><span class="lineNumber">     195 </span>/// read inside [body] subscribe nothing, and restored afterwards (also when</a>
+<a name="196"><span class="lineNumber">     196 </span>/// [body] throws). Use it to compute a value a caller needs now but does not</a>
+<a name="197"><span class="lineNumber">     197 </span>/// want to become a dependency of the node it happens to run inside.</a>
+<a name="198"><span class="lineNumber">     198 </span>T zfaUntracked&lt;T&gt;(T Function() body) {</a>
+<a name="199"><span class="lineNumber">     199 </span>  final previous = _currentObserver;</a>
+<a name="200"><span class="lineNumber">     200 </span>  _currentObserver = null;</a>
+<a name="201"><span class="lineNumber">     201 </span>  try {</a>
+<a name="202"><span class="lineNumber">     202 </span>    return body();</a>
+<a name="203"><span class="lineNumber">     203 </span>  } finally {</a>
+<a name="204"><span class="lineNumber">     204 </span>    _currentObserver = previous;</a>
+<a name="205"><span class="lineNumber">     205 </span>  }</a>
+<a name="206"><span class="lineNumber">     206 </span>}</a>
+<a name="207"><span class="lineNumber">     207 </span></a>
+<a name="208"><span class="lineNumber">     208 </span>/// A mutable, owner-keyed reactive value (ZFC-004).</a>
+<a name="209"><span class="lineNumber">     209 </span>///</a>
+<a name="210"><span class="lineNumber">     210 </span>/// Reading [value] inside a [ZfaComputed] or [ZfaEffect] subscribes that node to</a>
+<a name="211"><span class="lineNumber">     211 </span>/// this signal; assigning a value that differs from the current one notifies the</a>
+<a name="212"><span class="lineNumber">     212 </span>/// subscribers (coalesced inside a [zfaBatch]).</a>
+<a name="213"><span class="lineNumber">     213 </span>final class ZfaSignal&lt;T&gt; extends _Owned with _Dependency {</a>
+<a name="214"><span class="lineNumber">     214 </span>  /// A signal owned by [owner], starting at [initial].</a>
+<a name="215"><span class="lineNumber">     215 </span>  ZfaSignal(super.owner, T initial) : _value = initial;</a>
+<a name="216"><span class="lineNumber">     216 </span></a>
+<a name="217"><span class="lineNumber">     217 </span>  T _value;</a>
+<a name="218"><span class="lineNumber">     218 </span></a>
+<a name="219"><span class="lineNumber">     219 </span>  /// The current value. Reading it inside a tracked node subscribes the node.</a>
+<a name="220"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     220 </span>  T get value {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   T get value <span class="changedTokens">{
+    </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="221"><span class="lineNumber">     221 </span>    _currentObserver?._addDependency(this);</a>
+<a name="222"><span class="lineNumber">     222 </span>    return _value;</a>
+<a name="223"><span class="lineNumber">     223 </span>  }</a>
+<a name="224"><span class="lineNumber">     224 </span></a>
+<a name="225"><span class="lineNumber">     225 </span>  /// Replaces the value, notifying subscribers when it actually changes.</a>
+<a name="226"><span class="lineNumber">     226 </span>  ///</a>
+<a name="227"><span class="lineNumber">     227 </span>  /// "Actually changes" is defined by `==`: a write whose value compares equal</a>
+<a name="228"><span class="lineNumber">     228 </span>  /// to the current one is a no-op. Note that this means a `double.nan` value,</a>
+<a name="229"><span class="lineNumber">     229 </span>  /// which never compares equal to itself, notifies subscribers on every write;</a>
+<a name="230"><span class="lineNumber">     230 </span>  /// value types that treat NaN as a stable value must normalize it before</a>
+<a name="231"><span class="lineNumber">     231 </span>  /// assignment.</a>
+<a name="232"><span class="lineNumber">     232 </span>  set value(T value) {</a>
+<a name="233"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     233 </span>    if (_value == value) return;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_value <span class="changedTokens">!=</span> value) return;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_value == value) return;
+    _value = value;
+    // The node whose run performs this write, if any: a subscriber that is
+    // that same node is being re-entered by its own write (#271), while a
+    // write from anywhere else (a change listener, an external caller) is a
+    // change it must still observe.
+    final writer = _currentObserver;
+    for (final subscriber in List&lt;_Node&gt;.of(_subscribers))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="234"><span class="lineNumber">     234 </span>    _value = value;</a>
+<a name="235"><span class="lineNumber">     235 </span>    // The node whose run performs this write, if any: a subscriber that is</a>
+<a name="236"><span class="lineNumber">     236 </span>    // that same node is being re-entered by its own write (#271), while a</a>
+<a name="237"><span class="lineNumber">     237 </span>    // write from anywhere else (a change listener, an external caller) is a</a>
+<a name="238"><span class="lineNumber">     238 </span>    // change it must still observe.</a>
+<a name="239"><span class="lineNumber">     239 </span>    final writer = _currentObserver;</a>
+<a name="240"><span class="lineNumber">     240 </span>    for (final subscriber in List&lt;_Node&gt;.of(_subscribers)) {</a>
+<a name="241"><span class="lineNumber">     241 </span>      subscriber._schedule(writer);</a>
+<a name="242"><span class="lineNumber">     242 </span>    }</a>
+<a name="243"><span class="lineNumber">     243 </span>  }</a>
+<a name="244"><span class="lineNumber">     244 </span>}</a>
+<a name="245"><span class="lineNumber">     245 </span></a>
+<a name="246"><span class="lineNumber">     246 </span>/// A lazily-evaluated, cached, owner-keyed value that auto-tracks its reads.</a>
+<a name="247"><span class="lineNumber">     247 </span>///</a>
+<a name="248"><span class="lineNumber">     248 </span>/// The first [value] read runs [compute] and caches the result; the cached value</a>
+<a name="249"><span class="lineNumber">     249 </span>/// is returned until a dependency changes, at which point the next read</a>
+<a name="250"><span class="lineNumber">     250 </span>/// recomputes. Each recompute re-subscribes to exactly the dependencies read on</a>
+<a name="251"><span class="lineNumber">     251 </span>/// that run, so conditional reads switch dependencies correctly.</a>
+<a name="252"><span class="lineNumber">     252 </span>final class ZfaComputed&lt;T&gt; extends _Owned with _Node, _Dependency {</a>
+<a name="253"><span class="lineNumber">     253 </span>  /// A computed owned by [owner] that derives its value from [compute].</a>
+<a name="254"><span class="lineNumber">     254 </span>  ZfaComputed(super.owner, T Function() compute) : _compute = compute;</a>
+<a name="255"><span class="lineNumber">     255 </span></a>
+<a name="256"><span class="lineNumber">     256 </span>  final T Function() _compute;</a>
+<a name="257"><span class="lineNumber">     257 </span>  late T _cached;</a>
+<a name="258"><span class="lineNumber">     258 </span>  bool _dirty = true;</a>
+<a name="259"><span class="lineNumber">     259 </span>  bool _disposed = false;</a>
+<a name="260"><span class="lineNumber">     260 </span></a>
+<a name="261"><span class="lineNumber">     261 </span>  /// The computed value, recomputing first when a dependency has changed.</a>
+<a name="262"><span class="lineNumber">     262 </span>  T get value {</a>
+<a name="263"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     263 </span>    if (_disposed) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_disposed)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="264"><span class="lineNumber">     264 </span>      throw StateError('ZfaComputed has been disposed');</a>
+<a name="265"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     265 </span>    }</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">}
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="266"><span class="lineNumber">     266 </span>    _currentObserver?._addDependency(this);</a>
+<a name="267"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     267 </span>    if (_dirty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_dirty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="268"><span class="lineNumber">     268 </span>      final previous = _currentObserver;</a>
+<a name="269"><span class="lineNumber">     269 </span>      _currentObserver = this;</a>
+<a name="270"><span class="lineNumber">     270 </span>      _clearDependencies();</a>
+<a name="271"><span class="lineNumber">     271 </span>      try {</a>
+<a name="272"><span class="lineNumber">     272 </span>        _cached = _compute();</a>
+<a name="273"><span class="lineNumber">     273 </span>        _dirty = false;</a>
+<a name="274"><span class="lineNumber">     274 </span>      } finally {</a>
+<a name="275"><span class="lineNumber">     275 </span>        _currentObserver = previous;</a>
+<a name="276"><span class="lineNumber">     276 </span>      }</a>
+<a name="277"><span class="lineNumber">     277 </span>    }</a>
+<a name="278"><span class="lineNumber">     278 </span>    return _cached;</a>
+<a name="279"><span class="lineNumber">     279 </span>  }</a>
+<a name="280"><span class="lineNumber">     280 </span></a>
+<a name="281"><span class="lineNumber">     281 </span>  /// Releases the computed: it drops every dependency it read, detaches from</a>
+<a name="282"><span class="lineNumber">     282 </span>  /// its dependents and its owner, and leaves the pending queue, so nothing</a>
+<a name="283"><span class="lineNumber">     283 </span>  /// schedules it again and nothing retains it.</a>
+<a name="284"><span class="lineNumber">     284 </span>  ///</a>
+<a name="285"><span class="lineNumber">     285 </span>  /// Idempotent. Reading [value] after disposal throws a [StateError].</a>
+<a name="286"><span class="lineNumber">     286 </span>  void dispose() {</a>
+<a name="287"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     287 </span>    if (_disposed) return;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_disposed) return;
+    _disposed = true;
+    _clearDependencies();
+    // Reverse-detach: a dependent that read this computed still holds it in
+    // its `_dependencies`, so without this a long-lived effect keeps the
+    // disposed computed alive and its next recompute reads `value` and
+    // throws.
+    for (final subscriber in List&lt;_Node&gt;.of(_subscribers))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="288"><span class="lineNumber">     288 </span>    _disposed = true;</a>
+<a name="289"><span class="lineNumber">     289 </span>    _clearDependencies();</a>
+<a name="290"><span class="lineNumber">     290 </span>    // Reverse-detach: a dependent that read this computed still holds it in</a>
+<a name="291"><span class="lineNumber">     291 </span>    // its `_dependencies`, so without this a long-lived effect keeps the</a>
+<a name="292"><span class="lineNumber">     292 </span>    // disposed computed alive and its next recompute reads `value` and</a>
+<a name="293"><span class="lineNumber">     293 </span>    // throws.</a>
+<a name="294"><span class="lineNumber">     294 </span>    for (final subscriber in List&lt;_Node&gt;.of(_subscribers)) {</a>
+<a name="295"><span class="lineNumber">     295 </span>      subscriber._dependencies.remove(this);</a>
+<a name="296"><span class="lineNumber">     296 </span>    }</a>
+<a name="297"><span class="lineNumber">     297 </span>    _subscribers.clear();</a>
+<a name="298"><span class="lineNumber">     298 </span>    // Not dequeued here: `_process` refuses a disposed node, so a pending</a>
+<a name="299"><span class="lineNumber">     299 </span>    // queue entry is inert, and the drain drops it on its next pass.</a>
+<a name="300"><span class="lineNumber">     300 </span>    _queued = false;</a>
+<a name="301"><span class="lineNumber">     301 </span>    _detach();</a>
+<a name="302"><span class="lineNumber">     302 </span>  }</a>
+<a name="303"><span class="lineNumber">     303 </span></a>
+<a name="304"><span class="lineNumber">     304 </span>  @override</a>
+<a name="305"><span class="lineNumber">     305 </span>  void _process() {</a>
+<a name="306"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     306 </span>    if (_disposed) return;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_disposed) return;
+    // Already stale: this node and its subscribers were announced by the
+    // earlier schedule, so re-announcing adds nothing.
+    if (_dirty) return;
+    _dirty = true;
+    for (final subscriber in List&lt;_Node&gt;.of(_subscribers))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="307"><span class="lineNumber">     307 </span>    // Already stale: this node and its subscribers were announced by the</a>
+<a name="308"><span class="lineNumber">     308 </span>    // earlier schedule, so re-announcing adds nothing.</a>
+<a name="309"><span class="lineNumber">     309 </span>    if (_dirty) return;</a>
+<a name="310"><span class="lineNumber">     310 </span>    _dirty = true;</a>
+<a name="311"><span class="lineNumber">     311 </span>    for (final subscriber in List&lt;_Node&gt;.of(_subscribers)) {</a>
+<a name="312"><span class="lineNumber">     312 </span>      subscriber._schedule();</a>
+<a name="313"><span class="lineNumber">     313 </span>    }</a>
+<a name="314"><span class="lineNumber">     314 </span>  }</a>
+<a name="315"><span class="lineNumber">     315 </span>}</a>
+<a name="316"><span class="lineNumber">     316 </span></a>
+<a name="317"><span class="lineNumber">     317 </span>/// An owner-scoped reactive side effect (ZFC-004).</a>
+<a name="318"><span class="lineNumber">     318 </span>///</a>
+<a name="319"><span class="lineNumber">     319 </span>/// The effect runs once on creation and re-runs whenever a signal it read</a>
+<a name="320"><span class="lineNumber">     320 </span>/// changes, re-subscribing to exactly the dependencies read on each run. Inside</a>
+<a name="321"><span class="lineNumber">     321 </span>/// a [zfaBatch] several writes produce a single re-run. [dispose] releases the</a>
+<a name="322"><span class="lineNumber">     322 </span>/// effect before its owner is collected, so a caller that mints effects per</a>
+<a name="323"><span class="lineNumber">     323 </span>/// resource (one watch per row of a list) can let each go with its resource</a>
+<a name="324"><span class="lineNumber">     324 </span>/// instead of accumulating one live subscription per resource for the owner's</a>
+<a name="325"><span class="lineNumber">     325 </span>/// whole lifetime.</a>
+<a name="326"><span class="lineNumber">     326 </span>final class ZfaEffect extends _Owned with _Node {</a>
+<a name="327"><span class="lineNumber">     327 </span>  /// An effect owned by [owner] that runs [run] now and on every change.</a>
+<a name="328"><span class="lineNumber">     328 </span>  ZfaEffect(super.owner, void Function() run) : _run = run {</a>
+<a name="329"><span class="lineNumber">     329 </span>    _schedule();</a>
+<a name="330"><span class="lineNumber">     330 </span>  }</a>
+<a name="331"><span class="lineNumber">     331 </span></a>
+<a name="332"><span class="lineNumber">     332 </span>  final void Function() _run;</a>
+<a name="333"><span class="lineNumber">     333 </span>  bool _disposed = false;</a>
+<a name="334"><span class="lineNumber">     334 </span></a>
+<a name="335"><span class="lineNumber">     335 </span>  /// Whether [dispose] has released this effect.</a>
+<a name="336"><span class="lineNumber">     336 </span>  bool get isDisposed =&gt; _disposed;</a>
+<a name="337"><span class="lineNumber">     337 </span></a>
+<a name="338"><span class="lineNumber">     338 </span>  /// Releases the effect: it drops every dependency it read and leaves the</a>
+<a name="339"><span class="lineNumber">     339 </span>  /// pending queue, so nothing schedules it and nothing runs it again.</a>
+<a name="340"><span class="lineNumber">     340 </span>  ///</a>
+<a name="341"><span class="lineNumber">     341 </span>  /// Idempotent — releasing an already released effect, or one that is not</a>
+<a name="342"><span class="lineNumber">     342 </span>  /// queued, does nothing. The effect also detaches from its owner's node</a>
+<a name="343"><span class="lineNumber">     343 </span>  /// list, so a caller that mints effects per resource does not accumulate</a>
+<a name="344"><span class="lineNumber">     344 </span>  /// inert nodes on a long-lived owner.</a>
+<a name="345"><span class="lineNumber">     345 </span>  void dispose() {</a>
+<a name="346"><span class="lineNumber">     346 </span>    _disposed = true;</a>
+<a name="347"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     347 </span>    _clearDependencies();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     _clearDependencies()<span class="changedTokens">;
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="348"><span class="lineNumber">     348 </span>    _queue.remove(this);</a>
+<a name="349"><span class="lineNumber">     349 </span>    _queued = false;</a>
+<a name="350"><span class="lineNumber">     350 </span>    _rerunRequested = false;</a>
+<a name="351"><span class="lineNumber">     351 </span>    _detach();</a>
+<a name="352"><span class="lineNumber">     352 </span>  }</a>
+<a name="353"><span class="lineNumber">     353 </span></a>
+<a name="354"><span class="lineNumber">     354 </span>  @override</a>
+<a name="355"><span class="lineNumber">     355 </span>  void _process() {</a>
+<a name="356"><span class="lineNumber">     356 </span>    final previous = _currentObserver;</a>
+<a name="357"><span class="lineNumber">     357 </span>    _currentObserver = this;</a>
+<a name="358"><span class="lineNumber">     358 </span>    _clearDependencies();</a>
+<a name="359"><span class="lineNumber">     359 </span>    try {</a>
+<a name="360"><span class="lineNumber">     360 </span>      _run();</a>
+<a name="361"><span class="lineNumber">     361 </span>    } finally {</a>
+<a name="362"><span class="lineNumber">     362 </span>      _currentObserver = previous;</a>
+<a name="363"><span class="lineNumber">     363 </span>    }</a>
+<a name="364"><span class="lineNumber">     364 </span>  }</a>
+<a name="365"><span class="lineNumber">     365 </span>}</a>
+<a name="366"><span class="lineNumber">     366 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

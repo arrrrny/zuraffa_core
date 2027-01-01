@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/durable/sync/zfa_sync_worker.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.877342</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">22</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">22</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>import 'dart:async';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>import 'package:zorphy_annotation/zorphy_annotation.dart';</a>
+<a name="4"><span class="lineNumber">       4 </span>import 'package:zuraffa_core/runtime.dart';</a>
+<a name="5"><span class="lineNumber">       5 </span></a>
+<a name="6"><span class="lineNumber">       6 </span>import 'zfa_sync_drain_policy.dart';</a>
+<a name="7"><span class="lineNumber">       7 </span>import 'zfa_sync_outbox.dart';</a>
+<a name="8"><span class="lineNumber">       8 </span>import 'zfa_sync_transport.dart';</a>
+<a name="9"><span class="lineNumber">       9 </span></a>
+<a name="10"><span class="lineNumber">      10 </span>/// The driver a [ZfaSyncOutbox] was missing (ZFC-013, issue #110).</a>
+<a name="11"><span class="lineNumber">      11 </span>///</a>
+<a name="12"><span class="lineNumber">      12 </span>/// An outbox accumulates: [ZfaSyncOutbox.enqueue] queues a patch and</a>
+<a name="13"><span class="lineNumber">      13 </span>/// [ZfaSyncOutbox.flush] drains the queue, but nothing in the kernel called the</a>
+<a name="14"><span class="lineNumber">      14 </span>/// flush, so [ZfaSyncOutbox.pendingCount] could only grow unless every consumer</a>
+<a name="15"><span class="lineNumber">      15 </span>/// hand-rolled its own drain loop — and no single place decided *when* a drain</a>
+<a name="16"><span class="lineNumber">      16 </span>/// is due. This worker is that place. It owns three decisions the outbox does</a>
+<a name="17"><span class="lineNumber">      17 </span>/// not:</a>
+<a name="18"><span class="lineNumber">      18 </span>///</a>
+<a name="19"><span class="lineNumber">      19 </span>/// - **When** to drain, as a [ZfaSyncDrainPolicy] value: [tick] drains now,</a>
+<a name="20"><span class="lineNumber">      20 </span>///   [scheduledTick] waits out the policy's `tickDelay` first, and a policy</a>
+<a name="21"><span class="lineNumber">      21 </span>///   that [ZfaSyncDrainPolicy.drainsOnEnqueue] subscribes this worker to the</a>
+<a name="22"><span class="lineNumber">      22 </span>///   outbox, so the queue drains as soon as an entry is queued — no timer and</a>
+<a name="23"><span class="lineNumber">      23 </span>///   no poll in between. Waking [scheduledTick] on an interval is the host's</a>
+<a name="24"><span class="lineNumber">      24 </span>///   timer; the worker implements the wait, not the schedule.</a>
+<a name="25"><span class="lineNumber">      25 </span>/// - **What the remote side holds and how a patch reaches it**, through the</a>
+<a name="26"><span class="lineNumber">      26 </span>///   [ZfaSyncTransport] port: [tick] reads the remote patches, merges them into</a>
+<a name="27"><span class="lineNumber">      27 </span>///   the queue and pushes the merged batch, so one tick is the whole loop</a>
+<a name="28"><span class="lineNumber">      28 </span>///   (ZFC-C1, #153). The port has no implementation here — a transport that</a>
+<a name="29"><span class="lineNumber">      29 </span>///   speaks HTTP belongs to a layer that may import an HTTP client.</a>
+<a name="30"><span class="lineNumber">      30 </span>/// - **What a failed drain costs**, in durable retry state: a transient failure</a>
+<a name="31"><span class="lineNumber">      31 </span>///   — a merge conflict, a rejected push or a transport that threw — stamps</a>
+<a name="32"><span class="lineNumber">      32 </span>///   every still-pending entry with its next attempt, the instant it becomes</a>
+<a name="33"><span class="lineNumber">      33 </span>///   due again (the clock's now plus the policy's backoff) and the failure</a>
+<a name="34"><span class="lineNumber">      34 </span>///   message, so the queue survives a process restart with its backoff intact</a>
+<a name="35"><span class="lineNumber">      35 </span>///   instead of retrying in a tight loop. A non-retryable failure is left due</a>
+<a name="36"><span class="lineNumber">      36 </span>///   immediately: it will not get better with time, and a growing wait would</a>
+<a name="37"><span class="lineNumber">      37 </span>///   gate every healthy entry queued behind it.</a>
+<a name="38"><span class="lineNumber">      38 </span>///</a>
+<a name="39"><span class="lineNumber">      39 </span>/// Every outcome is a `Result`: [tick] answers a [ZfaSyncTick] carrying the</a>
+<a name="40"><span class="lineNumber">      40 </span>/// delivered patches and every conflict the drain reported, and converts a</a>
+<a name="41"><span class="lineNumber">      41 </span>/// throwing backend or transport through `AppFailure.from`, so a caller</a>
+<a name="42"><span class="lineNumber">      42 </span>/// branches on the failure instead of catching (AGENTS.md rule 4). A conflict</a>
+<a name="43"><span class="lineNumber">      43 </span>/// is not a failure of the drain: it is an `Ok` that carries conflicts beside</a>
+<a name="44"><span class="lineNumber">      44 </span>/// the clean keys that moved. An `Err` means nothing moved — the transport or</a>
+<a name="45"><span class="lineNumber">      45 </span>/// the outbox failed and every entry is still queued. A failed drain never</a>
+<a name="46"><span class="lineNumber">      46 </span>/// clears the queue — a lost patch is silent data loss — and</a>
+<a name="47"><span class="lineNumber">      47 </span>/// the entries are retired only after the transport accepted their patches.</a>
+<a name="48"><span class="lineNumber">      48 </span>///</a>
+<a name="49"><span class="lineNumber">      49 </span>/// [tick] is safe to call concurrently: a second call while one is in flight</a>
+<a name="50"><span class="lineNumber">      50 </span>/// returns that same drain instead of starting a parallel one, so two ticks</a>
+<a name="51"><span class="lineNumber">      51 </span>/// cannot interleave their stamp operations. A coordinator that composes</a>
+<a name="52"><span class="lineNumber">      52 </span>/// several workers (one per entity type) over one transport relies on it.</a>
+<a name="53"><span class="lineNumber">      53 </span>///</a>
+<a name="54"><span class="lineNumber">      54 </span>/// Time comes from the `ClockService` the worker is given and never from</a>
+<a name="55"><span class="lineNumber">      55 </span>/// `DateTime.now`, so a `ZfaVirtualClock` (through the host's `ClockService`</a>
+<a name="56"><span class="lineNumber">      56 </span>/// adapter) both advances the retry instant and answers [scheduledTick]'s wait</a>
+<a name="57"><span class="lineNumber">      57 </span>/// with no real sleep. The outbox stamps its entries' `createdAtMillis` from</a>
+<a name="58"><span class="lineNumber">      58 </span>/// its own `createdAtMillis:` seam and orders the queue by it, so a host that</a>
+<a name="59"><span class="lineNumber">      59 </span>/// drives both on a virtual clock passes the virtual instant there too —</a>
+<a name="60"><span class="lineNumber">      60 </span>/// otherwise the drain order comes from one clock and the retry schedule from</a>
+<a name="61"><span class="lineNumber">      61 </span>/// the other.</a>
+<a name="62"><span class="lineNumber">      62 </span>final class ZfaSyncWorker&lt;T extends ZorphyEntityBase&lt;K&gt;, K&gt; {</a>
+<a name="63"><span class="lineNumber">      63 </span>  /// Creates a worker draining [_outbox] on [_policy], talking to the remote</a>
+<a name="64"><span class="lineNumber">      64 </span>  /// side through [_transport] and reading time from [_clock].</a>
+<a name="65"><span class="lineNumber">      65 </span>  ///</a>
+<a name="66"><span class="lineNumber">      66 </span>  /// [pageSize] caps how many entries one drain resolves, so a queue of</a>
+<a name="67"><span class="lineNumber">      67 </span>  /// thousands drains in bounded pages instead of one unbounded decode; `null`</a>
+<a name="68"><span class="lineNumber">      68 </span>  /// drains everything due in the tick.</a>
+<a name="69"><span class="lineNumber">      69 </span>  ///</a>
+<a name="70"><span class="lineNumber">      70 </span>  /// A policy that [ZfaSyncDrainPolicy.drainsOnEnqueue] subscribes the worker</a>
+<a name="71"><span class="lineNumber">      71 </span>  /// to the outbox here, so an [ZfaSyncOutbox.enqueue] drains without an</a>
+<a name="72"><span class="lineNumber">      72 </span>  /// explicit [tick]; [dispose] drops that subscription.</a>
+<a name="73"><span class="lineNumber">      73 </span>  ZfaSyncWorker({</a>
+<a name="74"><span class="lineNumber">      74 </span>    required this._outbox,</a>
+<a name="75"><span class="lineNumber">      75 </span>    required this._clock,</a>
+<a name="76"><span class="lineNumber">      76 </span>    required this._transport,</a>
+<a name="77"><span class="lineNumber">      77 </span>    this._policy = const ZfaSyncDrainPolicy.manual(),</a>
+<a name="78"><span class="lineNumber">      78 </span>    this.pageSize,</a>
+<a name="79"><span class="lineNumber">      79 </span>    this.telemetry,</a>
+<a name="80"><span class="lineNumber">      80 </span>  }) {</a>
+<a name="81"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      81 </span>    if (_policy.drainsOnEnqueue) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_policy.drainsOnEnqueue)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="82"><span class="lineNumber">      82 </span>      _stopDrainingOnEnqueue = _outbox.onEnqueued(_drainOnEnqueued);</a>
+<a name="83"><span class="lineNumber">      83 </span>    }</a>
+<a name="84"><span class="lineNumber">      84 </span>  }</a>
+<a name="85"><span class="lineNumber">      85 </span></a>
+<a name="86"><span class="lineNumber">      86 </span>  final ZfaSyncOutbox&lt;T, K&gt; _outbox;</a>
+<a name="87"><span class="lineNumber">      87 </span>  final ClockService _clock;</a>
+<a name="88"><span class="lineNumber">      88 </span>  final ZfaSyncTransport&lt;T, K&gt; _transport;</a>
+<a name="89"><span class="lineNumber">      89 </span>  final ZfaSyncDrainPolicy _policy;</a>
+<a name="90"><span class="lineNumber">      90 </span></a>
+<a name="91"><span class="lineNumber">      91 </span>  /// How many entries one drain resolves, or `null` for every due entry.</a>
+<a name="92"><span class="lineNumber">      92 </span>  ///</a>
+<a name="93"><span class="lineNumber">      93 </span>  /// A page bounds the decode a tick pays for, so a queue of thousands drains</a>
+<a name="94"><span class="lineNumber">      94 </span>  /// in bounded passes instead of one unbounded read.</a>
+<a name="95"><span class="lineNumber">      95 </span>  final int? pageSize;</a>
+<a name="96"><span class="lineNumber">      96 </span></a>
+<a name="97"><span class="lineNumber">      97 </span>  /// Receives one OTel span record per drain, or `null` for none</a>
+<a name="98"><span class="lineNumber">      98 </span>  /// (zuraffa_core#346).</a>
+<a name="99"><span class="lineNumber">      99 </span>  ///</a>
+<a name="100"><span class="lineNumber">     100 </span>  /// A worker has no ambient [ZfaContext], so the record correlates by the</a>
+<a name="101"><span class="lineNumber">     101 </span>  /// stable `zfa.sync` trace id and carries the pushed/conflict counts as</a>
+<a name="102"><span class="lineNumber">     102 </span>  /// attributes; the timestamp and duration come from [_clock], so a virtual</a>
+<a name="103"><span class="lineNumber">     103 </span>  /// clock keeps them deterministic.</a>
+<a name="104"><span class="lineNumber">     104 </span>  final TelemetryInstrumentation? telemetry;</a>
+<a name="105"><span class="lineNumber">     105 </span></a>
+<a name="106"><span class="lineNumber">     106 </span>  void Function()? _stopDrainingOnEnqueue;</a>
+<a name="107"><span class="lineNumber">     107 </span></a>
+<a name="108"><span class="lineNumber">     108 </span>  /// Whether an enqueue arrived while a drain was in flight.</a>
+<a name="109"><span class="lineNumber">     109 </span>  ///</a>
+<a name="110"><span class="lineNumber">     110 </span>  /// A second [tick] during a drain hands back the in-flight future instead of</a>
+<a name="111"><span class="lineNumber">     111 </span>  /// starting another, so the enqueue's notification would be lost; the flag</a>
+<a name="112"><span class="lineNumber">     112 </span>  /// remembers it and [_drainOnce] drains once more when the current drain</a>
+<a name="113"><span class="lineNumber">     113 </span>  /// ends. A burst of enqueues coalesces into that one extra drain.</a>
+<a name="114"><span class="lineNumber">     114 </span>  bool _drainRequested = false;</a>
+<a name="115"><span class="lineNumber">     115 </span></a>
+<a name="116"><span class="lineNumber">     116 </span>  /// The drain this worker has in flight, or `null` when it is idle.</a>
+<a name="117"><span class="lineNumber">     117 </span>  ///</a>
+<a name="118"><span class="lineNumber">     118 </span>  /// A second [tick] during a drain answers from this field instead of starting</a>
+<a name="119"><span class="lineNumber">     119 </span>  /// another, so a worker's stamp operations are never interleaved with its</a>
+<a name="120"><span class="lineNumber">     120 </span>  /// own.</a>
+<a name="121"><span class="lineNumber">     121 </span>  Future&lt;Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;&gt;? _inFlight;</a>
+<a name="122"><span class="lineNumber">     122 </span></a>
+<a name="123"><span class="lineNumber">     123 </span>  /// The conflicts the latest drain reported, in resolve order.</a>
+<a name="124"><span class="lineNumber">     124 </span>  final List&lt;ZfaSyncConflict&lt;T, K&gt;&gt; _conflicts = &lt;ZfaSyncConflict&lt;T, K&gt;&gt;[];</a>
+<a name="125"><span class="lineNumber">     125 </span></a>
+<a name="126"><span class="lineNumber">     126 </span>  /// The registered conflict listeners.</a>
+<a name="127"><span class="lineNumber">     127 </span>  final List&lt;void Function(ZfaSyncConflict&lt;T, K&gt;)&gt; _conflictListeners =</a>
+<a name="128"><span class="lineNumber">     128 </span>      &lt;void Function(ZfaSyncConflict&lt;T, K&gt;)&gt;[];</a>
+<a name="129"><span class="lineNumber">     129 </span></a>
+<a name="130"><span class="lineNumber">     130 </span>  /// The cadence this worker drains on.</a>
+<a name="131"><span class="lineNumber">     131 </span>  ZfaSyncDrainPolicy get policy =&gt; _policy;</a>
+<a name="132"><span class="lineNumber">     132 </span></a>
+<a name="133"><span class="lineNumber">     133 </span>  /// The conflicts the latest drain reported, as an unmodifiable snapshot.</a>
+<a name="134"><span class="lineNumber">     134 </span>  ///</a>
+<a name="135"><span class="lineNumber">     135 </span>  /// A `failOnConflict` key that diverged is left queued and reported here</a>
+<a name="136"><span class="lineNumber">     136 </span>  /// with its key and both patches, so a coordinator can publish a typed</a>
+<a name="137"><span class="lineNumber">     137 </span>  /// conflict reaction without parsing the failure message. A drain without a</a>
+<a name="138"><span class="lineNumber">     138 </span>  /// conflict clears it.</a>
+<a name="139"><span class="lineNumber">     139 </span>  List&lt;ZfaSyncConflict&lt;T, K&gt;&gt; get lastConflicts =&gt;</a>
+<a name="140"><span class="lineNumber">     140 </span>      List&lt;ZfaSyncConflict&lt;T, K&gt;&gt;.unmodifiable(_conflicts);</a>
+<a name="141"><span class="lineNumber">     141 </span></a>
+<a name="142"><span class="lineNumber">     142 </span>  /// Registers [listener] to be called once per conflict the next drain</a>
+<a name="143"><span class="lineNumber">     143 </span>  /// reports, and returns the function that removes it.</a>
+<a name="144"><span class="lineNumber">     144 </span>  ///</a>
+<a name="145"><span class="lineNumber">     145 </span>  /// Notifications fire in resolve order, before [tick] answers, so a listener</a>
+<a name="146"><span class="lineNumber">     146 </span>  /// sees the conflict with the same typed key and patches [lastConflicts]</a>
+<a name="147"><span class="lineNumber">     147 </span>  /// exposes afterwards.</a>
+<a name="148"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     148 </span>  void Function() onConflict(void Function(ZfaSyncConflict&lt;T, K&gt;) listener) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   void Function() onConflict(void Function(ZfaSyncConflict&lt;T, K&gt;) listener) <span class="changedTokens">{
+    </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="149"><span class="lineNumber">     149 </span>    _conflictListeners.add(listener);</a>
+<a name="150"><span class="lineNumber">     150 </span>    return () =&gt; _conflictListeners.remove(listener);</a>
+<a name="151"><span class="lineNumber">     151 </span>  }</a>
+<a name="152"><span class="lineNumber">     152 </span></a>
+<a name="153"><span class="lineNumber">     153 </span>  /// Drops the [ZfaSyncDrainPolicy.drainsOnEnqueue] subscription, so a worker</a>
+<a name="154"><span class="lineNumber">     154 </span>  /// that is discarded stops draining the outbox it was built for.</a>
+<a name="155"><span class="lineNumber">     155 </span>  ///</a>
+<a name="156"><span class="lineNumber">     156 </span>  /// A worker on any other policy holds no subscription, so this is a no-op</a>
+<a name="157"><span class="lineNumber">     157 </span>  /// for it.</a>
+<a name="158"><span class="lineNumber">     158 </span>  void dispose() {</a>
+<a name="159"><span class="lineNumber">     159 </span>    _stopDrainingOnEnqueue?.call();</a>
+<a name="160"><span class="lineNumber">     160 </span>    _stopDrainingOnEnqueue = null;</a>
+<a name="161"><span class="lineNumber">     161 </span>    _drainRequested = false;</a>
+<a name="162"><span class="lineNumber">     162 </span>    _disposed = true;</a>
+<a name="163"><span class="lineNumber">     163 </span>    // Drop the registered listeners: a discarded worker must not retain the</a>
+<a name="164"><span class="lineNumber">     164 </span>    // closures (and through them, their owners) for the life of the object.</a>
+<a name="165"><span class="lineNumber">     165 </span>    _conflictListeners.clear();</a>
+<a name="166"><span class="lineNumber">     166 </span>  }</a>
+<a name="167"><span class="lineNumber">     167 </span></a>
+<a name="168"><span class="lineNumber">     168 </span>  /// Whether [dispose] has released this worker.</a>
+<a name="169"><span class="lineNumber">     169 </span>  bool _disposed = false;</a>
+<a name="170"><span class="lineNumber">     170 </span></a>
+<a name="171"><span class="lineNumber">     171 </span>  /// Whether [drainAndClose] has stopped this worker from draining again.</a>
+<a name="172"><span class="lineNumber">     172 </span>  bool _closed = false;</a>
+<a name="173"><span class="lineNumber">     173 </span></a>
+<a name="174"><span class="lineNumber">     174 </span>  /// Stops draining and waits up to [timeout] for the drain in flight</a>
+<a name="175"><span class="lineNumber">     175 </span>  /// (issue #345).</a>
+<a name="176"><span class="lineNumber">     176 </span>  ///</a>
+<a name="177"><span class="lineNumber">     177 </span>  /// [dispose] runs first so no new drain starts: it drops the enqueue</a>
+<a name="178"><span class="lineNumber">     178 </span>  /// subscription and clears a queued re-drain. The captured drain still</a>
+<a name="179"><span class="lineNumber">     179 </span>  /// finishes its push and retires the batch; when the budget expires the</a>
+<a name="180"><span class="lineNumber">     180 </span>  /// worker answers [ZfaDrainOutcome.timedOut] and that drain keeps running to</a>
+<a name="181"><span class="lineNumber">     181 </span>  /// its own end, its result stamped on the outbox as usual.</a>
+<a name="182"><span class="lineNumber">     182 </span>  Future&lt;ZfaDrainOutcome&gt; drainAndClose(Duration timeout) {</a>
+<a name="183"><span class="lineNumber">     183 </span>    _closed = true;</a>
+<a name="184"><span class="lineNumber">     184 </span>    final inFlight = _inFlight;</a>
+<a name="185"><span class="lineNumber">     185 </span>    dispose();</a>
+<a name="186"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     186 </span>    return zfaAwaitDrain(inFlight, timeout);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     return<span class="changedTokens"> zfaAwaitDrain( timeout,inFlight);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="187"><span class="lineNumber">     187 </span>  }</a>
+<a name="188"><span class="lineNumber">     188 </span></a>
+<a name="189"><span class="lineNumber">     189 </span>  /// Drains the queue once, now: read the remote patches, merge the due queue,</a>
+<a name="190"><span class="lineNumber">     190 </span>  /// push the merged batch, then retire it.</a>
+<a name="191"><span class="lineNumber">     191 </span>  ///</a>
+<a name="192"><span class="lineNumber">     192 </span>  /// Entries whose persisted retry instant is still in the future are left</a>
+<a name="193"><span class="lineNumber">     193 </span>  /// pending by the outbox (they are not due yet), so a tick after a failure</a>
+<a name="194"><span class="lineNumber">     194 </span>  /// costs nothing until the backoff has elapsed on the clock. An empty queue</a>
+<a name="195"><span class="lineNumber">     195 </span>  /// costs nothing either: the transport is not called at all.</a>
+<a name="196"><span class="lineNumber">     196 </span>  ///</a>
+<a name="197"><span class="lineNumber">     197 </span>  /// Concurrent calls share the in-flight drain: the second caller awaits the</a>
+<a name="198"><span class="lineNumber">     198 </span>  /// drain already running instead of starting a parallel one.</a>
+<a name="199"><span class="lineNumber">     199 </span>  ///</a>
+<a name="200"><span class="lineNumber">     200 </span>  /// Never throws: a typed outbox or transport failure is returned as an `Err`,</a>
+<a name="201"><span class="lineNumber">     201 </span>  /// and a throwing backend is normalized through [AppFailure.from] into an</a>
+<a name="202"><span class="lineNumber">     202 </span>  /// `Err` carrying an `UnexpectedFailure`. Either way the patches stay queued</a>
+<a name="203"><span class="lineNumber">     203 </span>  /// and their retry state is stamped, so the next due tick retries them.</a>
+<a name="204"><span class="lineNumber">     204 </span>  Future&lt;Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;&gt; tick() {</a>
+<a name="205"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     205 </span>    if (_closed) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_closed)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="206"><span class="lineNumber">     206 </span>      // A closed worker refuses new work with a typed failure: a drain started</a>
+<a name="207"><span class="lineNumber">     207 </span>      // after shutdown would outlive the lifecycle that closed it.</a>
+<a name="208"><span class="lineNumber">     208 </span>      return Future&lt;Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;&gt;.value(</a>
+<a name="209"><span class="lineNumber">     209 </span>        Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;.err(</a>
+<a name="210"><span class="lineNumber">     210 </span>          PolicyDeniedFailure.fromTrusted(</a>
+<a name="211"><span class="lineNumber">     211 </span>            code: 'sync.worker.closed',</a>
+<a name="212"><span class="lineNumber">     212 </span>            isRetryable: false,</a>
+<a name="213"><span class="lineNumber">     213 </span>            message:</a>
+<a name="214"><span class="lineNumber">     214 </span>                'ZfaSyncWorker is closed by drainAndClose and drains no more',</a>
+<a name="215"><span class="lineNumber">     215 </span>          ),</a>
+<a name="216"><span class="lineNumber">     216 </span>        ),</a>
+<a name="217"><span class="lineNumber">     217 </span>      );</a>
+<a name="218"><span class="lineNumber">     218 </span>    }</a>
+<a name="219"><span class="lineNumber">     219 </span>    final inFlight = _inFlight;</a>
+<a name="220"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     220 </span>    if (inFlight != null) return inFlight;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (inFlight <span class="changedTokens">==</span> null) return inFlight;</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(inFlight != null) return inFlight;
+    final startedAt = _clock.now();
+    final started = _drainOnce().then((result)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="221"><span class="lineNumber">     221 </span>    final startedAt = _clock.now();</a>
+<a name="222"><span class="lineNumber">     222 </span>    final started = _drainOnce().then((result) {</a>
+<a name="223"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     223 </span>      final endedAt = _clock.now();</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final endedAt = _clock.now()<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="224"><span class="lineNumber">     224 </span>      telemetry?.record(</a>
+<a name="225"><span class="lineNumber">     225 </span>        zfaSpanRecord(</a>
+<a name="226"><span class="lineNumber">     226 </span>          name: 'zfa.sync.tick',</a>
+<a name="227"><span class="lineNumber">     227 </span>          timestamp: endedAt,</a>
+<a name="228"><span class="lineNumber">     228 </span>          traceId: 'zfa.sync',</a>
+<a name="229"><span class="lineNumber">     229 </span>          elapsed: endedAt.difference(startedAt),</a>
+<a name="230"><span class="lineNumber">     230 </span>          status: result is Ok&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;</a>
+<a name="231"><span class="lineNumber">     231 </span>              ? TelemetryStatus.ok</a>
+<a name="232"><span class="lineNumber">     232 </span>              : TelemetryStatus.error,</a>
+<a name="233"><span class="lineNumber">     233 </span>          attributes: &lt;String, Object?&gt;{</a>
+<a name="234"><span class="lineNumber">     234 </span>            'pushed': result.valueOrNull?.pushed.length ?? 0,</a>
+<a name="235"><span class="lineNumber">     235 </span>            'conflicts': result.valueOrNull?.conflicts.length ?? 0,</a>
+<a name="236"><span class="lineNumber">     236 </span>          },</a>
+<a name="237"><span class="lineNumber">     237 </span>        ),</a>
+<a name="238"><span class="lineNumber">     238 </span>      );</a>
+<a name="239"><span class="lineNumber">     239 </span>      return result;</a>
+<a name="240"><span class="lineNumber">     240 </span>    });</a>
+<a name="241"><span class="lineNumber">     241 </span>    _inFlight = started;</a>
+<a name="242"><span class="lineNumber">     242 </span>    return started;</a>
+<a name="243"><span class="lineNumber">     243 </span>  }</a>
+<a name="244"><span class="lineNumber">     244 </span></a>
+<a name="245"><span class="lineNumber">     245 </span>  /// Waits out the policy's `tickDelay` on `ClockService`, then [tick]s once.</a>
+<a name="246"><span class="lineNumber">     246 </span>  ///</a>
+<a name="247"><span class="lineNumber">     247 </span>  /// The wait is the only difference from [tick]: a virtual clock answers it by</a>
+<a name="248"><span class="lineNumber">     248 </span>  /// advancing simulated time, so a scheduling test proves the cadence without</a>
+<a name="249"><span class="lineNumber">     249 </span>  /// sleeping for real.</a>
+<a name="250"><span class="lineNumber">     250 </span>  Future&lt;Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;&gt; scheduledTick() async {</a>
+<a name="251"><span class="lineNumber">     251 </span>    await _clock.sleep(_policy.tickDelay);</a>
+<a name="252"><span class="lineNumber">     252 </span>    return tick();</a>
+<a name="253"><span class="lineNumber">     253 </span>  }</a>
+<a name="254"><span class="lineNumber">     254 </span></a>
+<a name="255"><span class="lineNumber">     255 </span>  /// Drains once because an entry was queued, under</a>
+<a name="256"><span class="lineNumber">     256 </span>  /// [ZfaSyncDrainPolicy.drainsOnEnqueue].</a>
+<a name="257"><span class="lineNumber">     257 </span>  ///</a>
+<a name="258"><span class="lineNumber">     258 </span>  /// Fire and forget by design: the caller is an [ZfaSyncOutbox.enqueue], not</a>
+<a name="259"><span class="lineNumber">     259 </span>  /// the caller of the drain, so there is no `Future` to return to it. Nothing</a>
+<a name="260"><span class="lineNumber">     260 </span>  /// escapes unobserved — [tick] never throws, it reports through the `Err`</a>
+<a name="261"><span class="lineNumber">     261 </span>  /// branch — and a failure that needs acting on is still readable from the</a>
+<a name="262"><span class="lineNumber">     262 </span>  /// queue's stamped retry state.</a>
+<a name="263"><span class="lineNumber">     263 </span>  void _drainOnEnqueued() {</a>
+<a name="264"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     264 </span>    if (_disposed) return;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(_disposed) return;
+    if (_inFlight != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="265"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     265 </span>    if (_inFlight != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (_inFlight <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr></table>
+
+</div></a><a name="266"><span class="lineNumber">     266 </span>      // tick() would answer with the in-flight future and this enqueue would</a>
+<a name="267"><span class="lineNumber">     267 </span>      // never drain; remember it and drain again when the current one ends.</a>
+<a name="268"><span class="lineNumber">     268 </span>      _drainRequested = true;</a>
+<a name="269"><span class="lineNumber">     269 </span>      return;</a>
+<a name="270"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     270 </span>    }</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">}
+    </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="271"><span class="lineNumber">     271 </span>    unawaited(tick());</a>
+<a name="272"><span class="lineNumber">     272 </span>  }</a>
+<a name="273"><span class="lineNumber">     273 </span></a>
+<a name="274"><span class="lineNumber">     274 </span>  /// Runs one drain and clears [_inFlight] however it ends, so a worker whose</a>
+<a name="275"><span class="lineNumber">     275 </span>  /// drain failed is idle again for the next tick.</a>
+<a name="276"><span class="lineNumber">     276 </span>  ///</a>
+<a name="277"><span class="lineNumber">     277 </span>  /// A drain an enqueue requested while this one was running starts here, once</a>
+<a name="278"><span class="lineNumber">     278 </span>  /// this one has ended: the enqueue saw the in-flight drain and could not</a>
+<a name="279"><span class="lineNumber">     279 </span>  /// start it itself.</a>
+<a name="280"><span class="lineNumber">     280 </span>  Future&lt;Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;&gt; _drainOnce() async {</a>
+<a name="281"><span class="lineNumber">     281 </span>    try {</a>
+<a name="282"><span class="lineNumber">     282 </span>      var result = await _runTick();</a>
+<a name="283"><span class="lineNumber">     283 </span>      // An enqueue that landed while this drain ran asked for another one: it</a>
+<a name="284"><span class="lineNumber">     284 </span>      // runs HERE, in a loop the flag bounds, rather than by re-entering</a>
+<a name="285"><span class="lineNumber">     285 </span>      // `tick()` from a `finally`. The re-entrant call made "drain on request"</a>
+<a name="286"><span class="lineNumber">     286 </span>      // unbounded — the gate's `if (!(_drainRequested))` mutant then spun</a>
+<a name="287"><span class="lineNumber">     287 </span>      // forever and reported a timeout instead of a survivor, which is a</a>
+<a name="288"><span class="lineNumber">     288 </span>      // source shape the gate cannot judge (#230 sweep, shard 2).</a>
+<a name="289"><span class="lineNumber">     289 </span>      while (_drainRequested &amp;&amp; !_disposed) {</a>
+<a name="290"><span class="lineNumber">     290 </span>        _drainRequested = false;</a>
+<a name="291"><span class="lineNumber">     291 </span>        result = await _runTick();</a>
+<a name="292"><span class="lineNumber">     292 </span>      }</a>
+<a name="293"><span class="lineNumber">     293 </span>      return result;</a>
+<a name="294"><span class="lineNumber">     294 </span>    } finally {</a>
+<a name="295"><span class="lineNumber">     295 </span>      _inFlight = null;</a>
+<a name="296"><span class="lineNumber">     296 </span>    }</a>
+<a name="297"><span class="lineNumber">     297 </span>  }</a>
+<a name="298"><span class="lineNumber">     298 </span></a>
+<a name="299"><span class="lineNumber">     299 </span>  /// The drain itself: merge, push, retire — stamping retry state on whichever</a>
+<a name="300"><span class="lineNumber">     300 </span>  /// step failed.</a>
+<a name="301"><span class="lineNumber">     301 </span>  Future&lt;Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;&gt; _runTick() async {</a>
+<a name="302"><span class="lineNumber">     302 </span>    _conflicts.clear();</a>
+<a name="303"><span class="lineNumber">     303 </span>    try {</a>
+<a name="304"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     304 </span>      if (await _outbox.isEmpty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(await _outbox.isEmpty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="305"><span class="lineNumber">     305 </span>        // Nothing queued, so nothing to merge and nothing to ask the remote</a>
+<a name="306"><span class="lineNumber">     306 </span>        // side about: a scheduled tick on an idle outbox is a local read.</a>
+<a name="307"><span class="lineNumber">     307 </span>        return Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;.ok(</a>
+<a name="308"><span class="lineNumber">     308 </span>          ZfaSyncTick&lt;T, K&gt;(pushed: &lt;K, ZorphyPatch&lt;T&gt;&gt;{}),</a>
+<a name="309"><span class="lineNumber">     309 </span>        );</a>
+<a name="310"><span class="lineNumber">     310 </span>      }</a>
+<a name="311"><span class="lineNumber">     311 </span>      // The base a previous pull committed, if any: a delta pull when it is</a>
+<a name="312"><span class="lineNumber">     312 </span>      // set, a full pull when it is not.</a>
+<a name="313"><span class="lineNumber">     313 </span>      final cursor = await _outbox.loadCursor();</a>
+<a name="314"><span class="lineNumber">     314 </span>      // The base the batch's idempotency key is derived from. A rejected base</a>
+<a name="315"><span class="lineNumber">     315 </span>      // is kept here (and stays committed) until the batch it covered retired:</a>
+<a name="316"><span class="lineNumber">     316 </span>      // clearing it first would re-key a replay after a crash as `K(null)` and</a>
+<a name="317"><span class="lineNumber">     317 </span>      // let the server apply patches it already stored the result of.</a>
+<a name="318"><span class="lineNumber">     318 </span>      final keyBase = cursor;</a>
+<a name="319"><span class="lineNumber">     319 </span>      var remote = await _transport.remotePatches(cursor: cursor);</a>
+<a name="320"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     320 </span>      if (cursor != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       if (cursor <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(cursor != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="321"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     321 </span>        if (remote case Err&lt;ZfaSyncPull&lt;T, K&gt;, AppFailure&gt;(</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(remote case Err&lt;ZfaSyncPull&lt;T, K&gt;, AppFailure&gt;(
+          failure: SyncCursorRejectedFailure(),
+        ))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="322"><span class="lineNumber">     322 </span>          failure: SyncCursorRejectedFailure(),</a>
+<a name="323"><span class="lineNumber">     323 </span>        )) {</a>
+<a name="324"><span class="lineNumber">     324 </span>          // The server no longer holds that base, so retrying the delta can</a>
+<a name="325"><span class="lineNumber">     325 </span>          // never resolve: do exactly one full pull instead. The rejected base</a>
+<a name="326"><span class="lineNumber">     326 </span>          // remains the key base for this batch.</a>
+<a name="327"><span class="lineNumber">     327 </span>          remote = await _transport.remotePatches();</a>
+<a name="328"><span class="lineNumber">     328 </span>        }</a>
+<a name="329"><span class="lineNumber">     329 </span>      }</a>
+<a name="330"><span class="lineNumber">     330 </span>      // Read the clock AFTER the load: the flush's due instant and the stamped</a>
+<a name="331"><span class="lineNumber">     331 </span>      // retry both start at the moment the drain decides, so an entry that fell</a>
+<a name="332"><span class="lineNumber">     332 </span>      // due while the load ran is drained now instead of waiting a whole</a>
+<a name="333"><span class="lineNumber">     333 </span>      // further interval, and the stamped backoff is not short by the load.</a>
+<a name="334"><span class="lineNumber">     334 </span>      final nowMillis = _clock.now().millisecondsSinceEpoch;</a>
+<a name="335"><span class="lineNumber">     335 </span>      switch (remote) {</a>
+<a name="336"><span class="lineNumber">     336 </span>        case Err&lt;ZfaSyncPull&lt;T, K&gt;, AppFailure&gt;(:final failure):</a>
+<a name="337"><span class="lineNumber">     337 </span>          // A transport that cannot say what the server holds is the same</a>
+<a name="338"><span class="lineNumber">     338 </span>          // failure class as a rejected push: nothing may be retired, and the</a>
+<a name="339"><span class="lineNumber">     339 </span>          // queue waits out a backoff instead of retrying in a tight loop.</a>
+<a name="340"><span class="lineNumber">     340 </span>          await _stampRetry(failure, nowMillis);</a>
+<a name="341"><span class="lineNumber">     341 </span>          return Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;.err(failure);</a>
+<a name="342"><span class="lineNumber">     342 </span>        case Ok&lt;ZfaSyncPull&lt;T, K&gt;, AppFailure&gt;(:final value):</a>
+<a name="343"><span class="lineNumber">     343 </span>          return await _pushResolved(value, keyBase, nowMillis);</a>
+<a name="344"><span class="lineNumber">     344 </span>      }</a>
+<a name="345"><span class="lineNumber">     345 </span>    } on Object catch (error, stackTrace) {</a>
+<a name="346"><span class="lineNumber">     346 </span>      // A backend or transport that throws is a boundary, not an escape hatch:</a>
+<a name="347"><span class="lineNumber">     347 </span>      // convert it, and hand the caller the same typed `AppFailure` every other</a>
+<a name="348"><span class="lineNumber">     348 </span>      // failure path reports.</a>
+<a name="349"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     349 </span>      final failure = AppFailure.from(error, stackTrace);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final failure =<span class="changedTokens"> AppFailure.from( stackTrace,error);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="350"><span class="lineNumber">     350 </span>      await _stampRetry(failure, _clock.now().millisecondsSinceEpoch);</a>
+<a name="351"><span class="lineNumber">     351 </span>      return Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;.err(failure);</a>
+<a name="352"><span class="lineNumber">     352 </span>    }</a>
+<a name="353"><span class="lineNumber">     353 </span>  }</a>
+<a name="354"><span class="lineNumber">     354 </span></a>
+<a name="355"><span class="lineNumber">     355 </span>  /// Merges the queue against [pull], pushes the merged batch and retires it</a>
+<a name="356"><span class="lineNumber">     356 </span>  /// only once the push was accepted.</a>
+<a name="357"><span class="lineNumber">     357 </span>  ///</a>
+<a name="358"><span class="lineNumber">     358 </span>  /// [keyBase] is the base the pull attempt was made from (the rejected base</a>
+<a name="359"><span class="lineNumber">     359 </span>  /// when the delta was refused, never null merely because the cursor was</a>
+<a name="360"><span class="lineNumber">     360 </span>  /// dropped): it is half of the batch's idempotency key, so a retry of the</a>
+<a name="361"><span class="lineNumber">     361 </span>  /// same batch against the same base re-sends the same key. The pull's new</a>
+<a name="362"><span class="lineNumber">     362 </span>  /// cursor is committed only after every drained entry retired, so a crash</a>
+<a name="363"><span class="lineNumber">     363 </span>  /// between the push and the retire replays the batch from the old base under</a>
+<a name="364"><span class="lineNumber">     364 </span>  /// the same key.</a>
+<a name="365"><span class="lineNumber">     365 </span>  Future&lt;Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;&gt; _pushResolved(</a>
+<a name="366"><span class="lineNumber">     366 </span>    ZfaSyncPull&lt;T, K&gt; pull,</a>
+<a name="367"><span class="lineNumber">     367 </span>    String? keyBase,</a>
+<a name="368"><span class="lineNumber">     368 </span>    int nowMillis,</a>
+<a name="369"><span class="lineNumber">     369 </span>  ) async {</a>
+<a name="370"><span class="lineNumber">     370 </span>    final resolution = await _outbox.resolve(</a>
+<a name="371"><span class="lineNumber">     371 </span>      pull.patches,</a>
+<a name="372"><span class="lineNumber">     372 </span>      dueAtMillis: nowMillis,</a>
+<a name="373"><span class="lineNumber">     373 </span>      limit: pageSize,</a>
+<a name="374"><span class="lineNumber">     374 </span>    );</a>
+<a name="375"><span class="lineNumber">     375 </span>    switch (resolution) {</a>
+<a name="376"><span class="lineNumber">     376 </span>      case Err&lt;ZfaOutboxDrain&lt;T, K&gt;, AppFailure&gt;(:final failure):</a>
+<a name="377"><span class="lineNumber">     377 </span>        await _stampRetry(failure, nowMillis);</a>
+<a name="378"><span class="lineNumber">     378 </span>        return Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;.err(failure);</a>
+<a name="379"><span class="lineNumber">     379 </span>      case Ok&lt;ZfaOutboxDrain&lt;T, K&gt;, AppFailure&gt;(:final value):</a>
+<a name="380"><span class="lineNumber">     380 </span>        _recordConflicts(value.conflicts);</a>
+<a name="381"><span class="lineNumber">     381 </span>        // A drain that resolved only conflicts has nothing to push: the</a>
+<a name="382"><span class="lineNumber">     382 </span>        // conflicting entries stayed queued, so the transport is not called.</a>
+<a name="383"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     383 </span>        if (value.patches.isNotEmpty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+        <span class="changedTokens"> if (!(value.patches.isNotEmpty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="384"><span class="lineNumber">     384 </span>          final pushed = await _transport.push(</a>
+<a name="385"><span class="lineNumber">     385 </span>            value.patches,</a>
+<a name="386"><span class="lineNumber">     386 </span>            idempotencyKey: zfaSyncIdempotencyKey(&lt;String&gt;[</a>
+<a name="387"><span class="lineNumber">     387 </span>              for (final entry in value.entries) entry.requestId,</a>
+<a name="388"><span class="lineNumber">     388 </span>            ], keyBase),</a>
+<a name="389"><span class="lineNumber">     389 </span>          );</a>
+<a name="390"><span class="lineNumber">     390 </span>          switch (pushed) {</a>
+<a name="391"><span class="lineNumber">     391 </span>            case Err&lt;void, AppFailure&gt;(:final failure):</a>
+<a name="392"><span class="lineNumber">     392 </span>              await _stampRetry(failure, nowMillis);</a>
+<a name="393"><span class="lineNumber">     393 </span>              return Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;.err(failure);</a>
+<a name="394"><span class="lineNumber">     394 </span>            case Ok&lt;void, AppFailure&gt;():</a>
+<a name="395"><span class="lineNumber">     395 </span>              // Retire only what the transport accepted: a rejected push above</a>
+<a name="396"><span class="lineNumber">     396 </span>              // leaves every patch queued, which is the difference between a</a>
+<a name="397"><span class="lineNumber">     397 </span>              // retry and silent data loss.</a>
+<a name="398"><span class="lineNumber">     398 </span>              final retired = await _outbox.retire(value);</a>
+<a name="399"><span class="lineNumber">     399 </span>              // Commit the new base in the same step as the retire, AFTER it,</a>
+<a name="400"><span class="lineNumber">     400 </span>              // and only when every drained entry retired: an entry an enqueue</a>
+<a name="401"><span class="lineNumber">     401 </span>              // changed mid-push is still pending, and its remote delta must be</a>
+<a name="402"><span class="lineNumber">     402 </span>              // offered again for the next three-way merge. A crash in between</a>
+<a name="403"><span class="lineNumber">     403 </span>              // leaves the old cursor beside the pending entries, so the replay</a>
+<a name="404"><span class="lineNumber">     404 </span>              // re-pushes the same key.</a>
+<a name="405"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     405 </span>              if (retired) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+              <span class="changedTokens"> if (!(retired)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="406"><span class="lineNumber">     406 </span>                final next = pull.cursor;</a>
+<a name="407"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     407 </span>                if (next != null) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+                 if (next <span class="changedTokens">==</span> null) {</span></td><td class="match">!=<span class="tooltip">Id: builtin.op.neq</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+                <span class="changedTokens"> if (!(next != null)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="408"><span class="lineNumber">     408 </span>                  await _outbox.saveCursor(next);</a>
+<a name="409"><span class="lineNumber">     409 </span>                } else {</a>
+<a name="410"><span class="lineNumber">     410 </span>                  // A cursorless answer is a full one the server cannot resume</a>
+<a name="411"><span class="lineNumber">     411 </span>                  // from: keeping the old base would ask for a delta it cannot</a>
+<a name="412"><span class="lineNumber">     412 </span>                  // serve. Drop it so the next pull is full too.</a>
+<a name="413"><span class="lineNumber">     413 </span>                  await _outbox.clearCursor();</a>
+<a name="414"><span class="lineNumber">     414 </span>                }</a>
+<a name="415"><span class="lineNumber">     415 </span>              }</a>
+<a name="416"><span class="lineNumber">     416 </span>          }</a>
+<a name="417"><span class="lineNumber">     417 </span>        }</a>
+<a name="418"><span class="lineNumber">     418 </span>        // Any clean keys were pushed and retired; every conflict is the</a>
+<a name="419"><span class="lineNumber">     419 </span>        // outcome the caller gets beside them, not a failure of the drain.</a>
+<a name="420"><span class="lineNumber">     420 </span>        return Result&lt;ZfaSyncTick&lt;T, K&gt;, AppFailure&gt;.ok(</a>
+<a name="421"><span class="lineNumber">     421 </span>          ZfaSyncTick&lt;T, K&gt;(pushed: value.patches, conflicts: value.conflicts),</a>
+<a name="422"><span class="lineNumber">     422 </span>        );</a>
+<a name="423"><span class="lineNumber">     423 </span>    }</a>
+<a name="424"><span class="lineNumber">     424 </span>  }</a>
+<a name="425"><span class="lineNumber">     425 </span></a>
+<a name="426"><span class="lineNumber">     426 </span>  /// Records [conflicts] on the worker and notifies every listener, in resolve</a>
+<a name="427"><span class="lineNumber">     427 </span>  /// order.</a>
+<a name="428"><span class="lineNumber">     428 </span>  ///</a>
+<a name="429"><span class="lineNumber">     429 </span>  /// A copy of the listener list is iterated, so a listener that unsubscribes</a>
+<a name="430"><span class="lineNumber">     430 </span>  /// inside the callback cannot mutate the list being walked.</a>
+<a name="431"><span class="lineNumber">     431 </span>  ///</a>
+<a name="432"><span class="lineNumber">     432 </span>  /// A listener that throws is contained here: it observes the drain, so its</a>
+<a name="433"><span class="lineNumber">     433 </span>  /// failure must not abort the push and retire of the clean patches resolved</a>
+<a name="434"><span class="lineNumber">     434 </span>  /// beside the conflict it was told about (nor hide them behind an `Err` that</a>
+<a name="435"><span class="lineNumber">     435 </span>  /// has nothing to do with the sync).</a>
+<a name="436"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     436 </span>  void _recordConflicts(List&lt;ZfaSyncConflict&lt;T, K&gt;&gt; conflicts) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   void _recordConflicts(List&lt;ZfaSyncConflict&lt;T, K&gt;&gt; conflicts) <span class="changedTokens">{
+    </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="437"><span class="lineNumber">     437 </span>    _conflicts.addAll(conflicts);</a>
+<a name="438"><span class="lineNumber">     438 </span>    for (final conflict in conflicts) {</a>
+<a name="439"><span class="lineNumber">     439 </span>      for (final listener in List&lt;void Function(ZfaSyncConflict&lt;T, K&gt;)&gt;.of(</a>
+<a name="440"><span class="lineNumber">     440 </span>        _conflictListeners,</a>
+<a name="441"><span class="lineNumber">     441 </span>      )) {</a>
+<a name="442"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     442 </span>        try {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         try <span class="changedTokens">{
+          </span></span></td><td class="match">RegExp: pattern=([{]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall1</span></td></tr></table>
+
+</div></a><a name="443"><span class="lineNumber">     443 </span>          listener(conflict);</a>
+<a name="444"><span class="lineNumber">     444 </span>        } on Object {</a>
+<a name="445"><span class="lineNumber">     445 </span>          // Contained by design: see the method doc.</a>
+<a name="446"><span class="lineNumber">     446 </span>        }</a>
+<a name="447"><span class="lineNumber">     447 </span>      }</a>
+<a name="448"><span class="lineNumber">     448 </span>    }</a>
+<a name="449"><span class="lineNumber">     449 </span>  }</a>
+<a name="450"><span class="lineNumber">     450 </span></a>
+<a name="451"><span class="lineNumber">     451 </span>  /// Stamps the queue's durable retry state after [failure], best effort.</a>
+<a name="452"><span class="lineNumber">     452 </span>  ///</a>
+<a name="453"><span class="lineNumber">     453 </span>  /// A non-retryable failure is not stamped at all: it needs a local decision,</a>
+<a name="454"><span class="lineNumber">     454 </span>  /// not a longer wait, and `flush` is batch-atomic, so a growing</a>
+<a name="455"><span class="lineNumber">     455 </span>  /// `nextRetryAtMillis` on a permanently-failing entry would gate every</a>
+<a name="456"><span class="lineNumber">     456 </span>  /// healthy entry queued behind it. The caller still receives the typed</a>
+<a name="457"><span class="lineNumber">     457 </span>  /// failure to act on.</a>
+<a name="458"><span class="lineNumber">     458 </span>  ///</a>
+<a name="459"><span class="lineNumber">     459 </span>  /// The queue has already failed here, so a backend that also rejects the</a>
+<a name="460"><span class="lineNumber">     460 </span>  /// stamp must not turn a typed failure into an escaping exception: the</a>
+<a name="461"><span class="lineNumber">     461 </span>  /// caller's `Err` is the outcome that matters, and the patches are still</a>
+<a name="462"><span class="lineNumber">     462 </span>  /// queued either way.</a>
+<a name="463"><span class="lineNumber">     463 </span>  Future&lt;void&gt; _stampRetry(AppFailure failure, int nowMillis) async {</a>
+<a name="464"><span class="lineNumber">     464 </span>    if (!failure.isRetryable) return;</a>
+<a name="465"><span class="lineNumber">     465 </span>    try {</a>
+<a name="466"><span class="lineNumber">     466 </span>      final attempt = await _outbox.nextAttempt;</a>
+<a name="467"><span class="lineNumber">     467 </span>      await _outbox.recordAttempt(</a>
+<a name="468"><span class="lineNumber">     468 </span>        failure: failure,</a>
+<a name="469"><span class="lineNumber">     469 </span>        nextRetryAtMillis:</a>
+<a name="470"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     470 </span>            nowMillis + _policy.retryDelay(attempt).inMilliseconds,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+             nowMillis <span class="changedTokens">- </span>_policy.retryDelay(attempt).inMilliseconds,</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="471"><span class="lineNumber">     471 </span>      );</a>
+<a name="472"><span class="lineNumber">     472 </span>    } on Object {</a>
+<a name="473"><span class="lineNumber">     473 </span>      // Best effort by design: see the method doc.</a>
+<a name="474"><span class="lineNumber">     474 </span>    }</a>
+<a name="475"><span class="lineNumber">     475 </span>  }</a>
+<a name="476"><span class="lineNumber">     476 </span>}</a>
+<a name="477"><span class="lineNumber">     477 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

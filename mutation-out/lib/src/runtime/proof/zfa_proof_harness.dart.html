@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/runtime/proof/zfa_proof_harness.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.934188</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">13</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">13</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>import 'package:zorphy_annotation/zorphy_annotation.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>import 'zfa_deep_equals.dart';</a>
+<a name="4"><span class="lineNumber">       4 </span></a>
+<a name="5"><span class="lineNumber">       5 </span>part 'zfa_proof_harness.zorphy.dart';</a>
+<a name="6"><span class="lineNumber">       6 </span></a>
+<a name="7"><span class="lineNumber">       7 </span>/// Which of a mutant's two executions is running (ZFC-016).</a>
+<a name="8"><span class="lineNumber">       8 </span>enum ZfaMutantVariant {</a>
+<a name="9"><span class="lineNumber">       9 </span>  /// The unmodified program.</a>
+<a name="10"><span class="lineNumber">      10 </span>  original,</a>
+<a name="11"><span class="lineNumber">      11 </span></a>
+<a name="12"><span class="lineNumber">      12 </span>  /// The program with the seeded defect applied.</a>
+<a name="13"><span class="lineNumber">      13 </span>  mutant,</a>
+<a name="14"><span class="lineNumber">      14 </span>}</a>
+<a name="15"><span class="lineNumber">      15 </span></a>
+<a name="16"><span class="lineNumber">      16 </span>/// One deliberate mutant in a proof harness's table (ZFC-016 AC1).</a>
+<a name="17"><span class="lineNumber">      17 </span>///</a>
+<a name="18"><span class="lineNumber">      18 </span>/// A seeded mutant is a named, reproducible defect a proof must be able to</a>
+<a name="19"><span class="lineNumber">      19 </span>/// distinguish from the unmodified program. It is *seeded* rather than</a>
+<a name="20"><span class="lineNumber">      20 </span>/// generated: the table is a reviewed artifact, so the proof's strength is a</a>
+<a name="21"><span class="lineNumber">      21 </span>/// property of the repository, not of a random sweep.</a>
+<a name="22"><span class="lineNumber">      22 </span>///</a>
+<a name="23"><span class="lineNumber">      23 </span>/// The harness executes [observe] twice per mutant — once with</a>
+<a name="24"><span class="lineNumber">      24 </span>/// [ZfaMutantVariant.original] and once with [ZfaMutantVariant.mutant] — and</a>
+<a name="25"><span class="lineNumber">      25 </span>/// compares the two payloads. Equal payloads mean the probe suite cannot tell</a>
+<a name="26"><span class="lineNumber">      26 </span>/// the mutant from the original: the mutant **survived**, and the proof has a</a>
+<a name="27"><span class="lineNumber">      27 </span>/// gap there.</a>
+<a name="28"><span class="lineNumber">      28 </span>@immutable</a>
+<a name="29"><span class="lineNumber">      29 </span>abstract interface class ZfaSeededMutant {</a>
+<a name="30"><span class="lineNumber">      30 </span>  /// The stable, document-order mutant id (e.g. `MT-001`).</a>
+<a name="31"><span class="lineNumber">      31 </span>  String get id;</a>
+<a name="32"><span class="lineNumber">      32 </span></a>
+<a name="33"><span class="lineNumber">      33 </span>  /// What the seeded defect is, in one line.</a>
+<a name="34"><span class="lineNumber">      34 </span>  String get description;</a>
+<a name="35"><span class="lineNumber">      35 </span></a>
+<a name="36"><span class="lineNumber">      36 </span>  /// Runs the probes under [variant] and returns this mutant's observed</a>
+<a name="37"><span class="lineNumber">      37 </span>  /// payload.</a>
+<a name="38"><span class="lineNumber">      38 </span>  Map&lt;String, Object?&gt; observe(ZfaMutantVariant variant);</a>
+<a name="39"><span class="lineNumber">      39 </span>}</a>
+<a name="40"><span class="lineNumber">      40 </span></a>
+<a name="41"><span class="lineNumber">      41 </span>/// One mutant's verdict in a harness run (ZFC-016).</a>
+<a name="42"><span class="lineNumber">      42 </span>///</a>
+<a name="43"><span class="lineNumber">      43 </span>/// A Zorphy value archetype — three fields and nothing else, so equality, the</a>
+<a name="44"><span class="lineNumber">      44 </span>/// lenses and the wire codec are generated rather than hand-written.</a>
+<a name="45"><span class="lineNumber">      45 </span>@ZorphyValue()</a>
+<a name="46"><span class="lineNumber">      46 </span>@immutable</a>
+<a name="47"><span class="lineNumber">      47 </span>class $ZfaMutantRow {</a>
+<a name="48"><span class="lineNumber">      48 </span>  /// Creates a verdict row.</a>
+<a name="49"><span class="lineNumber">      49 </span>  const $ZfaMutantRow({</a>
+<a name="50"><span class="lineNumber">      50 </span>    required this.id,</a>
+<a name="51"><span class="lineNumber">      51 </span>    required this.description,</a>
+<a name="52"><span class="lineNumber">      52 </span>    required this.killed,</a>
+<a name="53"><span class="lineNumber">      53 </span>  });</a>
+<a name="54"><span class="lineNumber">      54 </span></a>
+<a name="55"><span class="lineNumber">      55 </span>  /// The mutant's stable id.</a>
+<a name="56"><span class="lineNumber">      56 </span>  final String id;</a>
+<a name="57"><span class="lineNumber">      57 </span></a>
+<a name="58"><span class="lineNumber">      58 </span>  /// The mutant's one-line description.</a>
+<a name="59"><span class="lineNumber">      59 </span>  final String description;</a>
+<a name="60"><span class="lineNumber">      60 </span></a>
+<a name="61"><span class="lineNumber">      61 </span>  /// Whether the probe suite distinguished the mutant from the original.</a>
+<a name="62"><span class="lineNumber">      62 </span>  final bool killed;</a>
+<a name="63"><span class="lineNumber">      63 </span>}</a>
+<a name="64"><span class="lineNumber">      64 </span></a>
+<a name="65"><span class="lineNumber">      65 </span>/// The proof harness's run report (ZFC-016).</a>
+<a name="66"><span class="lineNumber">      66 </span>///</a>
+<a name="67"><span class="lineNumber">      67 </span>/// A Zorphy value archetype: the mutant table is the whole state, so equality</a>
+<a name="68"><span class="lineNumber">      68 </span>/// and the wire codec are generated. The derived counters are behavior, not</a>
+<a name="69"><span class="lineNumber">      69 </span>/// state, so they live in [ZfaProofReportDerived] beside the archetype.</a>
+<a name="70"><span class="lineNumber">      70 </span>@ZorphyValue()</a>
+<a name="71"><span class="lineNumber">      71 </span>@immutable</a>
+<a name="72"><span class="lineNumber">      72 </span>class $ZfaProofReport {</a>
+<a name="73"><span class="lineNumber">      73 </span>  /// Creates a proof report.</a>
+<a name="74"><span class="lineNumber">      74 </span>  const $ZfaProofReport({required this.mutants});</a>
+<a name="75"><span class="lineNumber">      75 </span></a>
+<a name="76"><span class="lineNumber">      76 </span>  /// Every mutant's verdict, in table order.</a>
+<a name="77"><span class="lineNumber">      77 </span>  final List&lt;ZfaMutantRow&gt; mutants;</a>
+<a name="78"><span class="lineNumber">      78 </span>}</a>
+<a name="79"><span class="lineNumber">      79 </span></a>
+<a name="80"><span class="lineNumber">      80 </span>/// The kill arithmetic over a [ZfaProofReport]'s mutant table.</a>
+<a name="81"><span class="lineNumber">      81 </span>///</a>
+<a name="82"><span class="lineNumber">      82 </span>/// Behavior, not state: the generator emits exactly the fields an archetype</a>
+<a name="83"><span class="lineNumber">      83 </span>/// declares, so a derived getter declared inside the archetype would become a</a>
+<a name="84"><span class="lineNumber">      84 </span>/// constructor argument and an equality member. It is an extension here so the</a>
+<a name="85"><span class="lineNumber">      85 </span>/// call site stays `report.killedCount`.</a>
+<a name="86"><span class="lineNumber">      86 </span>extension ZfaProofReportDerived on ZfaProofReport {</a>
+<a name="87"><span class="lineNumber">      87 </span>  /// The number of killed mutants.</a>
+<a name="88"><span class="lineNumber">      88 </span>  int get killedCount =&gt; mutants.where((row) =&gt; row.killed).length;</a>
+<a name="89"><span class="lineNumber">      89 </span></a>
+<a name="90"><span class="lineNumber">      90 </span>  /// The number of surviving mutants.</a>
+<a name="91"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      91 </span>  int get survivedCount =&gt; mutants.length - killedCount;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   int get survivedCount =&gt; mutants.length <span class="changedTokens">+ </span>killedCount;</span></td><td class="match">RegExp: pattern=-([^=]) flags=m<span class="tooltip">Id: builtin.arith.sub</span></td></tr></table>
+
+</div></a><a name="92"><span class="lineNumber">      92 </span></a>
+<a name="93"><span class="lineNumber">      93 </span>  /// The kill score (`killed / total`), or `0.0` for an empty table.</a>
+<a name="94"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      94 </span>  double get score =&gt; mutants.isEmpty ? 0.0 : killedCount / mutants.length;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   double get score =&gt; mutants.isEmpty ? 0.0 : killedCount <span class="changedTokens">* </span>mutants.length;</span></td><td class="match">RegExp: pattern=/([^=]) flags=m<span class="tooltip">Id: builtin.arith.div</span></td></tr></table>
+
+</div></a><a name="95"><span class="lineNumber">      95 </span></a>
+<a name="96"><span class="lineNumber">      96 </span>  /// Whether every mutant in the table was killed.</a>
+<a name="97"><span class="lineNumber">      97 </span>  ///</a>
+<a name="98"><span class="lineNumber">      98 </span>  /// An empty table is a **vacuous pass**: nothing survived because nothing</a>
+<a name="99"><span class="lineNumber">      99 </span>  /// was attempted. That is why [certified] is the stronger claim — it also</a>
+<a name="100"><span class="lineNumber">     100 </span>  /// requires a non-empty table.</a>
+<a name="101"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     101 </span>  bool get passed =&gt; survivedCount == 0;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool get passed =&gt; survivedCount <span class="changedTokens">!=</span> 0;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="102"><span class="lineNumber">     102 </span></a>
+<a name="103"><span class="lineNumber">     103 </span>  /// Whether the run proves the program: at least one mutant was seeded and</a>
+<a name="104"><span class="lineNumber">     104 </span>  /// every seeded mutant was killed.</a>
+<a name="105"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     105 </span>  bool get certified =&gt; mutants.isNotEmpty &amp;&amp; survivedCount == 0;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool get certified =&gt; mutants.isNotEmpty <span class="changedTokens">||</span> survivedCount == 0;</span></td><td class="match">&&<span class="tooltip">Id: builtin.and</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+   bool get certified =&gt; mutants.isNotEmpty &amp;&amp; survivedCount <span class="changedTokens">!=</span> 0;</span></td><td class="match">==<span class="tooltip">Id: builtin.op.eq</span></td></tr></table>
+
+</div></a><a name="106"><span class="lineNumber">     106 </span>}</a>
+<a name="107"><span class="lineNumber">     107 </span></a>
+<a name="108"><span class="lineNumber">     108 </span>/// The seeded-mutant proof harness (ZFC-016 AC1).</a>
+<a name="109"><span class="lineNumber">     109 </span>///</a>
+<a name="110"><span class="lineNumber">     110 </span>/// The harness runs a table of [ZfaSeededMutant]s, each twice — original and</a>
+<a name="111"><span class="lineNumber">     111 </span>/// mutant — and kills a mutant exactly when the two observed payloads differ.</a>
+<a name="112"><span class="lineNumber">     112 </span>/// A survivor is a proven gap in the probe suite: the suite ran, the defect</a>
+<a name="113"><span class="lineNumber">     113 </span>/// was live, and nothing noticed.</a>
+<a name="114"><span class="lineNumber">     114 </span>///</a>
+<a name="115"><span class="lineNumber">     115 </span>/// The harness is deliberately independent of the mutation gate</a>
+<a name="116"><span class="lineNumber">     116 </span>/// (`scripts/mutation_gate.sh`, ZFC-017): the gate sweeps the whole kernel with</a>
+<a name="117"><span class="lineNumber">     117 </span>/// `mutation_test`; the harness is the in-suite table a proof carries with it,</a>
+<a name="118"><span class="lineNumber">     118 </span>/// so a regression that weakens the probes is visible in `dart test` alone.</a>
+<a name="119"><span class="lineNumber">     119 </span>final class ZfaProofHarness {</a>
+<a name="120"><span class="lineNumber">     120 </span>  /// Creates a harness over [mutants].</a>
+<a name="121"><span class="lineNumber">     121 </span>  ///</a>
+<a name="122"><span class="lineNumber">     122 </span>  /// Every mutant id must be non-blank and unique — an anonymous or duplicated</a>
+<a name="123"><span class="lineNumber">     123 </span>  /// mutant cannot be addressed in a report, and a report row nobody can point</a>
+<a name="124"><span class="lineNumber">     124 </span>  /// at is not evidence.</a>
+<a name="125"><span class="lineNumber">     125 </span>  ZfaProofHarness({required List&lt;ZfaSeededMutant&gt; mutants})</a>
+<a name="126"><span class="lineNumber">     126 </span>    : _mutants = List&lt;ZfaSeededMutant&gt;.unmodifiable(mutants) {</a>
+<a name="127"><span class="lineNumber">     127 </span>    final seen = &lt;String&gt;{};</a>
+<a name="128"><span class="lineNumber">     128 </span>    for (final mutant in _mutants) {</a>
+<a name="129"><span class="lineNumber">     129 </span>      final id = mutant.id.trim();</a>
+<a name="130"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     130 </span>      if (id.isEmpty) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(id.isEmpty)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="131"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     131 </span>        throw ArgumentError.value(mutant.id, 'mutants', 'blank mutant id');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         throw<span class="changedTokens"> ArgumentError.value( 'mutants',mutant.id, 'blank mutant id');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+         throw<span class="changedTokens"> ArgumentError.value(mutant.id, 'blank mutant id', 'mutants');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="132"><span class="lineNumber">     132 </span>      }</a>
+<a name="133"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     133 </span>      if (!seen.add(id)) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> if (!(!seen.add(id))) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="134"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     134 </span>        throw ArgumentError.value(mutant.id, 'mutants', 'duplicate mutant id');</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         throw<span class="changedTokens"> ArgumentError.value( 'mutants',mutant.id, 'duplicate mutant id');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+         throw<span class="changedTokens"> ArgumentError.value(mutant.id, 'duplicate mutant id', 'mutants');</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="135"><span class="lineNumber">     135 </span>      }</a>
+<a name="136"><span class="lineNumber">     136 </span>    }</a>
+<a name="137"><span class="lineNumber">     137 </span>  }</a>
+<a name="138"><span class="lineNumber">     138 </span></a>
+<a name="139"><span class="lineNumber">     139 </span>  final List&lt;ZfaSeededMutant&gt; _mutants;</a>
+<a name="140"><span class="lineNumber">     140 </span></a>
+<a name="141"><span class="lineNumber">     141 </span>  /// Runs every mutant's two variants and reports which the probes killed.</a>
+<a name="142"><span class="lineNumber">     142 </span>  ZfaProofReport run() {</a>
+<a name="143"><span class="lineNumber">     143 </span>    final rows = &lt;ZfaMutantRow&gt;[];</a>
+<a name="144"><span class="lineNumber">     144 </span>    for (final mutant in _mutants) {</a>
+<a name="145"><span class="lineNumber">     145 </span>      final original = mutant.observe(ZfaMutantVariant.original);</a>
+<a name="146"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     146 </span>      final mutated = mutant.observe(ZfaMutantVariant.mutant);</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       final mutated = mutant.observe(ZfaMutantVariant.mutant)<span class="changedTokens">;
+      </span></span></td><td class="match">RegExp: pattern=([};]\s*)([^\(;=\s}]+\([^;]+\)\s*;) flags=m<span class="tooltip">Id: builtin.function.removeVoidCall2</span></td></tr></table>
+
+</div></a><a name="147"><span class="lineNumber">     147 </span>      rows.add(</a>
+<a name="148"><span class="lineNumber">     148 </span>        ZfaMutantRow.fromTrusted(</a>
+<a name="149"><span class="lineNumber">     149 </span>          id: mutant.id,</a>
+<a name="150"><span class="lineNumber">     150 </span>          description: mutant.description,</a>
+<a name="151"><span class="lineNumber">     151 </span>          killed: !zfaDeepEquals(original, mutated),</a>
+<a name="152"><span class="lineNumber">     152 </span>        ),</a>
+<a name="153"><span class="lineNumber">     153 </span>      );</a>
+<a name="154"><span class="lineNumber">     154 </span>    }</a>
+<a name="155"><span class="lineNumber">     155 </span>    return ZfaProofReport.fromTrusted(</a>
+<a name="156"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">     156 </span>      mutants: List&lt;ZfaMutantRow&gt;.unmodifiable(rows),</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       mutants:<span class="changedTokens"> List&lt;ZfaMutantRow&gt;.unmodifiable(
+    ,rows));</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg2</span></td></tr></table>
+
+</div></a><a name="157"><span class="lineNumber">     157 </span>    );</a>
+<a name="158"><span class="lineNumber">     158 </span>  }</a>
+<a name="159"><span class="lineNumber">     159 </span>}</a>
+<a name="160"><span class="lineNumber">     160 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>

@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.collapsible {
+  color: black;
+  cursor: pointer;
+  padding: 0px;
+  width: 100%;
+  border: none;
+  text-align: left;
+  outline: none;
+}
+
+.hit {
+  background-color: #DAE7FE;
+}
+
+.covered {
+  background-color: #9EFF83;
+}
+.instrumented {
+  background-color: #FF8983;
+}
+
+.hit:hover {
+  color: white;
+  background-color: #6688D4;
+}
+
+.problem {
+  background-color: #FF6230;
+}
+
+.problem:hover {
+  background-color: #FF0000;
+}
+
+span.lineNumber
+{
+  display: inline-block;
+  color: black;
+  background-color: #EFE383;
+}
+
+.addedLine {
+background-color: rgb(200, 255, 200)
+}
+.changedTokens {
+background-color: rgb(50, 255, 50)
+}
+
+pre
+{
+  font-family: monospace;
+  white-space: pre;
+}
+
+pre.fileContents
+{
+  margin: 0px;
+}
+
+.content {
+  padding: 0 18px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s ease-out;
+  background-color: #f1f1f1;
+}
+table{
+    border-collapse: collapse;
+}
+
+hr.ruler
+{
+  height:3px;
+  border-width:0;
+  color:#6688D4;
+  background-color:#6688D4
+}
+td.title
+{
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: bold;
+}
+td.footer {
+  text-align: center;
+  padding-bottom: 10px;
+  font-family: Helvetica, sans-serif;
+  font-size: 12pt;
+}
+
+td.ItemLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+td.mutationLabel
+{
+  text-align: right;
+  padding-right: 6px;
+  font-weight: bold;
+  vertical-align: top;
+}
+
+td.mutationText
+{
+  text-align: left;
+  vertical-align: top;
+}
+
+td.ItemText
+{
+  text-align: left;
+  padding-right: 6px;
+  font-family: sans-serif;
+  font-weight: bold;
+  color:#6688D4;
+  white-space: nowrap;
+}
+
+td.ItemReport
+{
+  text-align: right;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.FileLink
+{
+  text-align: left;
+  color: #284FA8;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #DAE7FE;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportHigh
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #A7FC9D;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportMedium
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FFEA20;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.ItemReportLow
+{
+  text-align: right;
+  color: black;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #FF0000;
+  border-collapse: unset;
+  border: 2px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.MiddleHeader
+{
+  text-align: center;
+  padding-right: 6px;
+  padding-left: 6px;
+  font-family: sans-serif;
+  white-space: nowrap;
+}
+
+td.ItemHead
+{
+  text-align: center;
+  color: white;
+  font-family: sans-serif;
+  font-weight: bold;
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+  background-color: #6688D4;
+  border-collapse: unset;
+  border: 1px;
+  border-color: white;
+  border-style: solid;
+}
+
+td.barHi
+{
+  background-color: #00eb00;
+}
+
+td.barMed
+{
+  background-color: #FFEA20;
+}
+
+td.barLo
+{
+  background-color: #ff0000;
+}
+
+td.barBg
+{
+  background-color: #FFFFFF;
+}
+
+.match {
+  text-align: right;
+  position: relative;
+}
+
+.match .tooltip {
+  visibility: hidden;
+  background-color: #bbb;
+  color: black;
+  text-align: center;
+  border-radius: 6px;
+  padding: 5px 5px;
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0%;
+}
+
+.match:hover .tooltip {
+  visibility: visible;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #c9d1d9;
+    background: #141517;
+  }
+  td.ItemReport, td.FileLink, td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.ItemHead {
+    border-color: #152035;
+  }
+  td.ItemReport, td.FileLink {
+    color: #DAE7FE;
+    background-color: #141517;
+  }
+  td.ItemReportHigh, td.ItemReportMedium, td.ItemReportLow, td.barBg {
+    background-color: #141517;
+  }
+  td.ItemReportHigh {
+    color: #A7FC9D;
+  }
+  td.ItemReportMedium {
+    color: #FFEA20;
+  }
+  td.ItemReportLow {
+    color: #FF0000;
+  }
+  span.lineNumber {
+    color: white;
+    background-color: #26334F;
+  }
+  .collapsible {
+    color: #c9d1d9;
+  }
+  .content {
+    color: #c9d1d9;
+    background-color: #1B2539;
+  }
+  .hit {
+    background-color: #26334F;
+  }
+  .covered {
+    background-color: #0A3302;
+  }
+  .instrumented {
+    background-color: #391D1D;
+  }
+  .addedLine {
+    background-color: rgb(37, 83, 37);
+  }
+  .changedTokens {
+    background-color: rgb(32, 145, 32);
+  }
+  .problem {
+    background-color: #62200B;
+  }
+  a:link, a:visited  {
+	  color: #58a6ff;
+	}
+  .match .tooltip {
+    background-color: black;
+    color: #fff;
+  }
+}
+
+</style>
+</head>
+<body>
+<table width ="100%" cellspacing="0" border="0">
+    <tr><td class="title">Mutation test report</td></tr>
+     <tr><td><hr class="ruler"/></td></tr>
+
+     <tr>
+     <td width="100%">
+     <table width="100%" cellpadding="1" border="0">
+     <tbody><tr>
+     <td class="ItemLabel" width="10%">Current display:</td>
+     <td class="ItemText" width="35%">lib/src/runtime/context/cost_ledger.dart - <a href="../../../../mutation-test-report.html">back to top</a></td>
+     <td width="10%"></td>
+     <td class="MiddleHeader" width="15%">Detected</td>
+     <td class="MiddleHeader" width="15%">Total</td>
+     <td class="MiddleHeader" width="15%">Percentage</td>
+     </tr>
+
+     <tr>
+     <td class="ItemLabel" width="10%">Date:</td>
+     <td class="ItemText" width="35%">2026-12-15 14:39:03.905148</td>
+     <td class="ItemLabel" width="10%">Mutations:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">19</td>
+     <td class="ItemReportLow" width="15%">0.0 %</td>
+     </tr>
+     
+     <tr>
+     <td class="ItemLabel" width="10%">Builtin rules:</td>
+     <td class="ItemText" width="35%">true</td>
+     <td class="ItemLabel" width="10%">Blocked:</td>
+     <td class="ItemReport" width="15%">0</td>
+     <td class="ItemReport" width="15%">19</td>
+     <td class="ItemReportHigh" width="15%">0.0 %</td>
+     </tr>
+     </tbody>
+     </table>
+     </td>
+     </tr>
+     
+
+     
+     <tr><td><hr class="ruler"/></td></tr>
+</table>
+
+<pre class="fileHeader">          Source code</pre>
+<pre class="fileContents">
+<a name="1"><span class="lineNumber">       1 </span>import 'package:zuraffa_core/runtime.dart';</a>
+<a name="2"><span class="lineNumber">       2 </span></a>
+<a name="3"><span class="lineNumber">       3 </span>/// The meter that spends a [CostBudget] (ZFC-003, issue #109).</a>
+<a name="4"><span class="lineNumber">       4 </span>///</a>
+<a name="5"><span class="lineNumber">       5 </span>/// A [CostBudget] is an immutable limit: it knows its ceilings and its spend,</a>
+<a name="6"><span class="lineNumber">       6 </span>/// but nothing in the kernel ever recorded into one, so the budget a</a>
+<a name="7"><span class="lineNumber">       7 </span>/// [ZfaContext] carried was fixed at construction and the exhaustion branch of</a>
+<a name="8"><span class="lineNumber">       8 </span>/// [ZfaContext.isDone] was unreachable from inside the kernel. This ledger is</a>
+<a name="9"><span class="lineNumber">       9 </span>/// the missing half — the meter. It holds the ceilings once, accumulates the</a>
+<a name="10"><span class="lineNumber">      10 </span>/// spend as work happens, and reports [costSnapshot], the [CostBudget] that</a>
+<a name="11"><span class="lineNumber">      11 </span>/// spend describes. A context built with `ZfaContext.root(costLedger: …)` reads</a>
+<a name="12"><span class="lineNumber">      12 </span>/// that snapshot for its [ZfaContext.budget], so recorded spend is what drives</a>
+<a name="13"><span class="lineNumber">      13 </span>/// `isExhausted` and therefore `isDone`.</a>
+<a name="14"><span class="lineNumber">      14 </span>///</a>
+<a name="15"><span class="lineNumber">      15 </span>/// Like [CancellationToken], the ledger is mutable coordination state: it is</a>
+<a name="16"><span class="lineNumber">      16 </span>/// deliberately not `@immutable`, and a context compares it by identity. It</a>
+<a name="17"><span class="lineNumber">      17 </span>/// timestamps nothing, so it reads no clock.</a>
+<a name="18"><span class="lineNumber">      18 </span>final class ZfaCostLedger {</a>
+<a name="19"><span class="lineNumber">      19 </span>  /// A meter that spends against [limits].</a>
+<a name="20"><span class="lineNumber">      20 </span>  ///</a>
+<a name="21"><span class="lineNumber">      21 </span>  /// A dimension with a non-positive ceiling stays unbounded, exactly as</a>
+<a name="22"><span class="lineNumber">      22 </span>  /// [CostBudget] defines it.</a>
+<a name="23"><span class="lineNumber">      23 </span>  ZfaCostLedger({required this.limits});</a>
+<a name="24"><span class="lineNumber">      24 </span></a>
+<a name="25"><span class="lineNumber">      25 </span>  /// The ceilings this ledger spends against.</a>
+<a name="26"><span class="lineNumber">      26 </span>  final CostBudget limits;</a>
+<a name="27"><span class="lineNumber">      27 </span></a>
+<a name="28"><span class="lineNumber">      28 </span>  int _spentTokens = 0;</a>
+<a name="29"><span class="lineNumber">      29 </span>  double _spentUsd = 0.0;</a>
+<a name="30"><span class="lineNumber">      30 </span>  int _spentRequests = 0;</a>
+<a name="31"><span class="lineNumber">      31 </span></a>
+<a name="32"><span class="lineNumber">      32 </span>  /// The spend recorded so far, as the immutable [CostBudget] it describes.</a>
+<a name="33"><span class="lineNumber">      33 </span>  ///</a>
+<a name="34"><span class="lineNumber">      34 </span>  /// A read is a value: a snapshot held across a later [recordCost] never</a>
+<a name="35"><span class="lineNumber">      35 </span>  /// changes under the holder.</a>
+<a name="36"><span class="lineNumber">      36 </span>  CostBudget get costSnapshot =&gt; limits.add(</a>
+<a name="37"><span class="lineNumber">      37 </span>    tokens: _spentTokens,</a>
+<a name="38"><span class="lineNumber">      38 </span>    usd: _spentUsd,</a>
+<a name="39"><span class="lineNumber">      39 </span>    requests: _spentRequests,</a>
+<a name="40"><span class="lineNumber">      40 </span>  );</a>
+<a name="41"><span class="lineNumber">      41 </span></a>
+<a name="42"><span class="lineNumber">      42 </span>  /// Whether any bounded dimension of [limits] has been reached.</a>
+<a name="43"><span class="lineNumber">      43 </span>  ///</a>
+<a name="44"><span class="lineNumber">      44 </span>  /// The same predicate [CostBudget.isExhausted] applies to [costSnapshot], read</a>
+<a name="45"><span class="lineNumber">      45 </span>  /// through the one helper that encodes it ([CostBudget.exceeds]) instead of</a>
+<a name="46"><span class="lineNumber">      46 </span>  /// building the snapshot. It counts the same base — the spend [limits] already</a>
+<a name="47"><span class="lineNumber">      47 </span>  /// carries, plus what this meter recorded — because [costSnapshot] adds the</a>
+<a name="48"><span class="lineNumber">      48 </span>  /// two together ([CostBudget.add]); a probe counting only its own accumulators</a>
+<a name="49"><span class="lineNumber">      49 </span>  /// would report a live meter for an exhausted budget, leaving</a>
+<a name="50"><span class="lineNumber">      50 </span>  /// [ZfaContext.isDone] false while its own `budget.isExhausted` is true.</a>
+<a name="51"><span class="lineNumber">      51 </span>  /// [ZfaContext.isDone] and its abort probe sit on every cooperative checkpoint</a>
+<a name="52"><span class="lineNumber">      52 </span>  /// in the kernel, so the meter must not allocate there.</a>
+<a name="53"><span class="lineNumber">      53 </span>  bool get isExhausted =&gt;</a>
+<a name="54"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      54 </span>      CostBudget.exceeds(limits.spentTokens + _spentTokens, limits.maxTokens) ||</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       CostBudget.exceeds(limits.spentTokens + _spentTokens, limits.maxTokens) <span class="changedTokens">&amp;&amp;</span></span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       CostBudget.exceeds(limits.spentTokens + _spentTokens, limits.maxTokens) <span class="changedTokens">||!(
+      CostBudget.exceeds(limits.spentUsd + _spentUsd, limits.maxUsd))</span> ||</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       CostBudget.exceeds(limits.spentTokens <span class="changedTokens">- </span>_spentTokens, limits.maxTokens) ||</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="55"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      55 </span>      CostBudget.exceeds(limits.spentUsd + _spentUsd, limits.maxUsd) ||</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+       CostBudget.exceeds(limits.spentUsd + _spentUsd, limits.maxUsd) <span class="changedTokens">&amp;&amp;</span></span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+       CostBudget.exceeds(limits.spentUsd + _spentUsd, limits.maxUsd) <span class="changedTokens">||!(
+      CostBudget.exceeds(
+        limits.spentRequests + _spentRequests,
+        limits.maxRequests,
+      ))</span>;</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+       CostBudget.exceeds(limits.spentUsd <span class="changedTokens">- </span>_spentUsd, limits.maxUsd) ||</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="56"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      56 </span>      CostBudget.exceeds(</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> CostBudget.exceeds(
+        limits.maxRequests,
+        limits.spentRequests + _spentRequests,
+      );</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+      <span class="changedTokens"> CostBudget.exceeds(
+        limits.spentRequests + _spentRequests,
+      ,
+        limits.maxRequests);</span></span></td><td class="match">RegExp: pattern=([\s][a-zA-Z]+?[^\(;\s{}]*?)\s*\(([^,:;{}(]+?),([^,:;{}(]+?),([^,:;{}(]+?)\)\s*; flags=m<span class="tooltip">Id: builtin.function.arg3</span></td></tr></table>
+
+</div></a><a name="57"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      57 </span>        limits.spentRequests + _spentRequests,</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+         limits.spentRequests <span class="changedTokens">- </span>_spentRequests,</span></td><td class="match">RegExp: pattern=\+([^=]) flags=m<span class="tooltip">Id: builtin.arith.add</span></td></tr></table>
+
+</div></a><a name="58"><span class="lineNumber">      58 </span>        limits.maxRequests,</a>
+<a name="59"><span class="lineNumber">      59 </span>      );</a>
+<a name="60"><span class="lineNumber">      60 </span></a>
+<a name="61"><span class="lineNumber">      61 </span>  /// Records [tokens], [usd] and [requests] of spend and reports the totals.</a>
+<a name="62"><span class="lineNumber">      62 </span>  ///</a>
+<a name="63"><span class="lineNumber">      63 </span>  /// The spend is always recorded first — a meter that dropped the overrun</a>
+<a name="64"><span class="lineNumber">      64 </span>  /// would under-report it — and the result then answers whether the ceilings</a>
+<a name="65"><span class="lineNumber">      65 </span>  /// still hold: an [Ok] carrying the new [costSnapshot] while the budget is</a>
+<a name="66"><span class="lineNumber">      66 </span>  /// within them, or an [Err] carrying a non-retryable</a>
+<a name="67"><span class="lineNumber">      67 </span>  /// [AppFailure.policyDenied] the moment it is exhausted. Callers branch on</a>
+<a name="68"><span class="lineNumber">      68 </span>  /// the typed failure instead of catching (AGENTS.md rule 4); the totals</a>
+<a name="69"><span class="lineNumber">      69 </span>  /// travel on [costSnapshot] either way.</a>
+<a name="70"><span class="lineNumber">      70 </span>  ///</a>
+<a name="71"><span class="lineNumber">      71 </span>  /// Spend is never negative: a negative argument is rejected before anything</a>
+<a name="72"><span class="lineNumber">      72 </span>  /// is recorded, so a caller's sign error — or a "refund the failed call"</a>
+<a name="73"><span class="lineNumber">      73 </span>  /// path — cannot rewind the meter and un-exhaust a budget the kernel already</a>
+<a name="74"><span class="lineNumber">      74 </span>  /// aborted. [CostBudget] states consumption as monotonic, and this is where</a>
+<a name="75"><span class="lineNumber">      75 </span>  /// that is enforced.</a>
+<a name="76"><span class="lineNumber">      76 </span>  Result&lt;CostBudget, AppFailure&gt; recordCost({</a>
+<a name="77"><span class="lineNumber">      77 </span>    int tokens = 0,</a>
+<a name="78"><span class="lineNumber">      78 </span>    double usd = 0.0,</a>
+<a name="79"><span class="lineNumber">      79 </span>    int requests = 0,</a>
+<a name="80"><span class="lineNumber">      80 </span>  }) {</a>
+<a name="81"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      81 </span>    if (tokens &lt; 0 || usd &lt; 0 || requests &lt; 0) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (tokens &lt; 0 <span class="changedTokens">&amp;&amp;</span> usd &lt; 0 || requests &lt; 0) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">2 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (tokens &lt; 0 || usd &lt; 0 <span class="changedTokens">&amp;&amp;</span> requests &lt; 0) {</span></td><td class="match">||<span class="tooltip">Id: builtin.or</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">3 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(tokens &lt; 0 || usd &lt; 0 || requests &lt; 0)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">4 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (tokens &lt; 0 |<span class="changedTokens">|!( usd &lt; 0 )|</span>| requests &lt; 0) {</span></td><td class="match">RegExp: pattern=\|([^|()]+?)\| flags=ms<span class="tooltip">Id: builtin.logical.or_chain</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">5 :</td><td class="mutationText" width="87%"><span class="addedLine">+     <span class="changedTokens">if (!(tokens &lt; 0 )||</span> usd &lt; 0 || requests &lt; 0) {</span></td><td class="match">RegExp: pattern=if\s*\(([^|&\)]*?)([|&][|&]) flags=m<span class="tooltip">Id: builtin.if.start</span></td></tr><tr><td colspan="3"><hr class="ruler"/></td></tr><tr><td class="mutationLabel" width="5%">6 :</td><td class="mutationText" width="87%"><span class="addedLine">+     if (tokens &lt; 0 || usd &lt; 0 <span class="changedTokens">||!( requests &lt; 0))</span> {</span></td><td class="match">RegExp: pattern=([|&][|&])([^|&]*?)\) flags=m<span class="tooltip">Id: builtin.if.end</span></td></tr></table>
+
+</div></a><a name="82"><span class="lineNumber">      82 </span>      return Result.err(</a>
+<a name="83"><span class="lineNumber">      83 </span>        AppFailure.policyDenied(</a>
+<a name="84"><span class="lineNumber">      84 </span>          message:</a>
+<a name="85"><span class="lineNumber">      85 </span>              'CostBudget rejects negative spend: '</a>
+<a name="86"><span class="lineNumber">      86 </span>              'tokens=$tokens, usd=$usd, requests=$requests',</a>
+<a name="87"><span class="lineNumber">      87 </span>        ),</a>
+<a name="88"><span class="lineNumber">      88 </span>      );</a>
+<a name="89"><span class="lineNumber">      89 </span>    }</a>
+<a name="90"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      90 </span>    _spentTokens += tokens;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     _spentTokens <span class="changedTokens">=</span> tokens;</span></td><td class="match">+=<span class="tooltip">Id: builtin.op.add_assign</span></td></tr></table>
+
+</div></a><a name="91"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      91 </span>    _spentUsd += usd;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     _spentUsd <span class="changedTokens">=</span> usd;</span></td><td class="match">+=<span class="tooltip">Id: builtin.op.add_assign</span></td></tr></table>
+
+</div></a><a name="92"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      92 </span>    _spentRequests += requests;</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+     _spentRequests <span class="changedTokens">=</span> requests;</span></td><td class="match">+=<span class="tooltip">Id: builtin.op.add_assign</span></td></tr></table>
+
+</div></a><a name="93"><span class="lineNumber">      93 </span>    final budget = costSnapshot;</a>
+<a name="94"><button class="collapsible problem"><pre class="fileContents"><span class="lineNumber">      94 </span>    if (budget.isExhausted) {</pre></button>
+<div class="content">
+<b>Undetected mutations:</b>
+<table class="mutationTable" width="100%">
+<tr><td class="mutationLabel" width="5%">1 :</td><td class="mutationText" width="87%"><span class="addedLine">+    <span class="changedTokens"> if (!(budget.isExhausted)) {</span></span></td><td class="match">RegExp: pattern=[\s]if[\s]*\((.*?)\)[\s]*{ flags=ms<span class="tooltip">Id: builtin.if</span></td></tr></table>
+
+</div></a><a name="95"><span class="lineNumber">      95 </span>      return Result.err(budget.exhaustedFailure());</a>
+<a name="96"><span class="lineNumber">      96 </span>    }</a>
+<a name="97"><span class="lineNumber">      97 </span>    return Result.ok(budget);</a>
+<a name="98"><span class="lineNumber">      98 </span>  }</a>
+<a name="99"><span class="lineNumber">      99 </span>}</a>
+<a name="100"><span class="lineNumber">     100 </span></a>
+</pre>
+<script>
+var coll = document.getElementsByClassName("collapsible");
+var i;
+
+for (i = 0; i < coll.length; i++) {
+  coll[i].addEventListener("click", function() {
+    this.classList.toggle("active");
+    var content = this.nextElementSibling;
+    if (content.style.maxHeight){
+      content.style.maxHeight = null;
+    } else {
+      content.style.maxHeight = content.scrollHeight + "px";
+    }
+	for (k = 0; k < coll.length; k++) {
+      var content2 = coll[k].nextElementSibling;
+      if (content2.style.maxHeight && content.parentElement == content2){
+      content2.style.maxHeight = content2.scrollHeight + content.scrollHeight + "px";
+    }
+      
+    }
+    
+  });
+}
+</script><table width ="100%" cellspacing="0" border="0">
+  <tr><td><hr class="ruler"/></td></tr>
+  <tr><td class="footer">Generated by mutation-test version: 1.8.1</td></tr>
+</table>
+</body>
+</html>
