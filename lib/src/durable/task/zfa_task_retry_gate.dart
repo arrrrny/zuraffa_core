@@ -191,23 +191,25 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
           _leaseSuperseded(task.taskId, context),
         );
       }
+      this.onTaskParked?.call(runtime.attempt, parkedChildDueMillis);
       return Result<O, AppFailure>.err(failure);
     }
     final policy = task.retryPolicy ?? retryPolicy;
     final attempt = (owned?.attemptCount ?? 0) + 1;
     final canRetry = failure.isRetryable && attempt < policy.maxAttempts;
+    final dueMillis = _nextAttemptAtMillis(
+      policy: policy,
+      attempt: attempt,
+      taskId: task.taskId,
+      canRetry: canRetry,
+      nowMillis: nowMillis,
+      failure: failure,
+    );
     final recorded = await storage.recordAttempt(
       taskId: task.taskId,
       ownerId: ownerId,
       attemptCount: attempt,
-      nextAttemptAtMillis: _nextAttemptAtMillis(
-        policy: policy,
-        attempt: attempt,
-        taskId: task.taskId,
-        canRetry: canRetry,
-        nowMillis: nowMillis,
-        failure: failure,
-      ),
+      nextAttemptAtMillis: dueMillis,
       lastFailure: failure.toWire(),
       updatedAtMillis: nowMillis,
     );
@@ -217,7 +219,10 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
     // A retry is scheduled, not rolled back: the committed checkpoints
     // (the memo) stay intact, nothing is compensated, and the caller
     // receives the failure the next attempt will re-enter from.
-    if (canRetry) return Result<O, AppFailure>.err(failure);
+    if (canRetry) {
+      this.onTaskParked?.call(attempt, dueMillis!);
+      return Result<O, AppFailure>.err(failure);
+    }
     final abortOutcome = await _compensateReverse(
       task: task,
       checkpointsByIndex: checkpointsByIndex,
@@ -225,6 +230,7 @@ extension _ZfaTaskRetryGate on ZfaTaskRunner {
       context: context,
       reason: failure.message,
       terminalStatus: ZfaTaskStatus.failed,
+      attempt: attempt,
     );
     return abortOutcome.fold(
       (_) => Result<O, AppFailure>.err(failure),

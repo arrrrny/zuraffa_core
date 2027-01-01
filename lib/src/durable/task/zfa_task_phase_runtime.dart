@@ -4,8 +4,6 @@ abstract interface class ZfaPhaseRuntime {
   ZfaContext get context;
 
   /// The current attempt number: the attempts already recorded plus this one.
-  ///
-  /// TODO(876): wired to the owned attempt count in the green commit.
   int get attempt;
 
   String get taskId;
@@ -95,9 +93,13 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
   final Future<bool> Function(int newLeaseExpiresAtMillis) renewLeaseAt;
   final ZfaTaskRunner runner;
 
-  // TODO(876): return the current attempt once wired in the green commit.
+  /// The current attempt number: the attempts already recorded plus this one.
+  ///
+  /// Equals the `attemptCount` the runner records when this attempt parks, so
+  /// a tracker persisting "attempt N, due at T" reads the same [attempt] the
+  /// park seam reports.
   @override
-  int get attempt => 0;
+  final int attempt;
 
   /// The due instant of a child this phase left parked, or `null`.
   ///
@@ -126,6 +128,7 @@ final class _BoundPhaseRuntime implements ZfaPhaseRuntime {
     required this.leaseDuration,
     required this.renewLeaseAt,
     required this.runner,
+    required this.attempt,
   });
 
   @override

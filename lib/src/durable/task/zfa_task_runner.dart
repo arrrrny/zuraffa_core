@@ -286,6 +286,7 @@ final class ZfaTaskRunner {
         context: context,
         reason: 'resumed_abort_sweep',
         terminalStatus: ZfaTaskStatus.aborted,
+        attempt: (owned?.attemptCount ?? 0) + 1,
       );
       return abortOutcome.fold(
         (_) => Result<O, AppFailure>.err(
@@ -311,6 +312,7 @@ final class ZfaTaskRunner {
         context: context,
         reason: 'resumed_compensation_retry',
         terminalStatus: ZfaTaskStatus.aborted,
+        attempt: (owned?.attemptCount ?? 0) + 1,
       );
       return retryOutcome.fold(
         (_) => Result<O, AppFailure>.err(
@@ -362,6 +364,7 @@ final class ZfaTaskRunner {
           context: context,
           reason: failure.message,
           terminalStatus: ZfaTaskStatus.aborted,
+          attempt: (owned?.attemptCount ?? 0) + 1,
         );
         return abortOutcome.fold(
           (_) => Result<O, AppFailure>.err(failure),
@@ -405,6 +408,7 @@ final class ZfaTaskRunner {
         leaseDuration: leaseDuration,
         renewLeaseAt: _renewLeaseAt(task.taskId),
         runner: this,
+        attempt: (owned?.attemptCount ?? 0) + 1,
       );
 
       late Result<Object?, AppFailure> stepResult;
@@ -423,6 +427,7 @@ final class ZfaTaskRunner {
           context: context,
           reason: aborted.failure.message,
           terminalStatus: ZfaTaskStatus.aborted,
+          attempt: (owned?.attemptCount ?? 0) + 1,
         );
         return abortOutcome.fold(
           (_) => Result<O, AppFailure>.err(aborted.failure),
@@ -471,6 +476,7 @@ final class ZfaTaskRunner {
           context: context,
           reason: aborted.failure.message,
           terminalStatus: ZfaTaskStatus.aborted,
+          attempt: (owned?.attemptCount ?? 0) + 1,
         );
         return abortOutcome.fold(
           (_) => Result<O, AppFailure>.err(aborted.failure),

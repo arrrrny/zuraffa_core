@@ -254,6 +254,7 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
     required int startFromIndex,
     required ZfaContext context,
     required String reason,
+    required int attempt,
     required ZfaTaskStatus terminalStatus,
   }) async {
     if (!await storage.updateTaskStatus(
@@ -295,6 +296,7 @@ extension _ZfaTaskRecovery on ZfaTaskRunner {
         leaseDuration: leaseDuration,
         renewLeaseAt: _renewLeaseAt(task.taskId),
         runner: this,
+        attempt: attempt,
       );
 
       attempted++;
