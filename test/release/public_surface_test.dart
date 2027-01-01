@@ -1796,16 +1796,14 @@ void main() {
       }
     });
 
-    test('umbrella barrel does not leak zorphy_annotation.Field unqualified (#2618)', () {
-      // The umbrella must not expose `Field` unqualified: either the zorro
-      // export hides it, or the barrel stops re-exporting the zorro barrel at
-      // all. This guard fails on a barrel that re-exports the zorro barrel
-      // without `hide Field`. The check is universal — EVERY export of the
-      // zorro barrel has to hide it, not merely one of them — so a barrel
-      // that leaks `Field` through a second export cannot pass by hiding it
-      // in the first (issue #683). (A symbol-set assertion is not used
-      // because the surface helper cannot resolve external package
-      // re-exports, which would be a false green.)
+    test('umbrella barrel exposes zorphy_annotation.Field for zorphy emitters (#881)', () {
+      // #881 reversed the #2618 hide: zorphy 3.11.9's emitted shapes reference
+      // `Field` unqualified and the dev.73 hide made them fail to compile
+      // ("Type 'Field' not found"). The umbrella must therefore re-export
+      // zorphy_annotation WITH Field reachable. The behavioral proof — a
+      // consumer importing only the barrel and using unqualified Field — is
+      // the compile-time probe in barrel_zorphy_exports_test.dart; this static
+      // check pins the export directive so the hide cannot silently return.
       final unit = parseString(
         content: File('lib/zuraffa_core.dart').readAsStringSync(),
       ).unit;
@@ -1818,8 +1816,9 @@ void main() {
             uri.contains('zorphy_annotation/zorphy_annotation.dart');
       }).toList();
 
-      final everyExportHidesField = zorroExports.every(
-        (d) => d.combinators.any(
+      // At least one zorro export must leave Field un-hidden (Field reachable).
+      final fieldExported = zorroExports.any(
+        (d) => !d.combinators.any(
           (c) =>
               c is HideCombinator &&
               c.hiddenNames.any((n) => n.name == 'Field'),
@@ -1827,12 +1826,14 @@ void main() {
       );
 
       expect(
-        zorroExports.isEmpty || everyExportHidesField,
+        zorroExports.isNotEmpty && fieldExported,
         isTrue,
         reason:
-            'lib/zuraffa_core.dart must not leak zorphy_annotation.Field '
-            'unqualified (issue #2618): EVERY export of the zorro barrel must '
-            'hide Field, or drop the zorro barrel re-export entirely.',
+            'lib/zuraffa_core.dart must re-export zorphy_annotation.Field for '
+            'zorphy downstream emitters (issue #881, reversing the #2618 '
+            'hide): at least one zorro export must leave Field un-hidden. '
+            'Behavioral proof: barrel_zorphy_exports_test.dart compiles a '
+            'consumer using unqualified Field.',
       );
     });
   });

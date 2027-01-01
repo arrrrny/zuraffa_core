@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../../support/single_key_descriptor_doubles.dart';
 import 'fixtures.dart';
