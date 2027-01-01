@@ -27,6 +27,16 @@ BoundaryOk<Object?> _boundaryOkProbe() =>
 BoundaryErr<Object?> _boundaryErrProbe() =>
     throw StateError('compile-time probe');
 
+// Compile-time + runtime probe for #881: `Field` must be reachable through the
+// umbrella barrel unqualified — zorphy-emitted shapes reference it that way
+// (issue #881: "emitted zorphy shapes reference unqualified `Field`", while
+// the dev.73 barrel hid it). The #2618 hide removed it; #881 restores the
+// export. Zuraffa_codegen consumers keep working because they `hide Field` and
+// build with code_builder.Field (verified: zuraffa_codegen 8.0.0-dev.70
+// analyzes clean against the fixed barrel). If the barrel does not export
+// `Field`, this file does not compile — that is the #881 regression.
+Field<Object?, Object?> _fieldProbe() => const Field<Object?, Object?>('probe');
+
 void main() {
   group('umbrella barrel re-exports the zorphy facade bridge types (#564)', () {
     test(
@@ -41,5 +51,13 @@ void main() {
         expect(_boundaryErrProbe, throwsStateError);
       },
     );
+  });
+
+  group('umbrella barrel exports zorphy_annotation.Field for zorphy emitters (#881)', () {
+    test('Field is constructible through the umbrella barrel unqualified', () {
+      final f = _fieldProbe();
+      expect(f, isA<Field<Object?, Object?>>());
+      expect(f.name, 'probe');
+    });
   });
 }
