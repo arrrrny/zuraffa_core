@@ -157,6 +157,27 @@ void main() {
     );
   });
 
+  test('a batch on a disposed store throws into the catch (364-365)', () async {
+    final store = ZfaStore(
+      registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[
+        ProductDescriptor.instance,
+      ]),
+    );
+    final adapter = InMemoryZfaStore<Product>(
+      store: store,
+      descriptor: ProductDescriptor.instance,
+    );
+    await adapter.upsert(Product(id: 'p1', name: 'a', price: 1.0));
+    store.dispose(); // the next _store.batchResult may raise
+    final batched = await adapter.batch((b) {
+      b.upsert(
+        ProductDescriptor.instance,
+        Product(id: 'p2', name: 'b', price: 2.0),
+      );
+    });
+    expect(batched.isErr, isTrue);
+  });
+
   group('FaultInjectingStoreAdapter', () {
     runStoreAdapterConformanceSuite<Product>(
       harness: harness,

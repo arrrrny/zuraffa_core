@@ -931,5 +931,59 @@ void main() {
         expect((p1.single['price'] as num).toDouble(), trigger);
       },
     );
+
+    group('batch boundary and throw paths', () {
+      test(
+        'a batch with a boundary violation passes it through (317)',
+        () async {
+          final dir = await Directory.systemTemp.createTemp('adapter-317-');
+          addTearDown(() => dir.delete(recursive: true));
+          // The invalidKey descriptor makes validateKey answer a boundary
+          // error for /id, so the batch upsert is rejected with a
+          // BoundaryViolationFailure, which the adapter passes through
+          // untouched (issue #671).
+          final descriptor = ProductDescriptor(invalidKey: true);
+          final store = ZfaStore(registry: ZfaTypeRegistry([descriptor]));
+          final adapter = FileWalStoreDataSource<Product>(
+            store,
+            descriptor,
+            rows: FileWalRows(directoryPath: dir.path),
+          );
+          addTearDown(adapter.dispose);
+          final batched = await adapter.batch((b) {
+            b.upsert(descriptor, _product(1));
+          });
+          expect(batched.isErr, isTrue);
+          expect(
+            batched.errorOrNull,
+            isA<BoundaryViolationFailure>(),
+            reason: 'a validation failure must pass through untouched',
+          );
+        },
+      );
+
+      test(
+        'a batch whose store throws raw answers store.batch.failed (302-305)',
+        () async {
+          final dir = await Directory.systemTemp.createTemp('adapter-throw-');
+          addTearDown(() => dir.delete(recursive: true));
+          final store = ZfaStore(
+            registry: ZfaTypeRegistry([ProductDescriptor.instance]),
+          );
+          final adapter = FileWalStoreDataSource<Product>(
+            store,
+            ProductDescriptor.instance,
+            rows: FileWalRows(directoryPath: dir.path),
+          );
+          addTearDown(adapter.dispose);
+          await adapter.upsert(_product(1));
+          store.dispose(); // the next _store.batchResult may raise
+          final batched = await adapter.batch((b) {
+            b.upsert(ProductDescriptor.instance, _product(2));
+          });
+          expect(batched.isErr, isTrue);
+        },
+      );
+    });
   });
 }

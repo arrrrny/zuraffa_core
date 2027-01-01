@@ -37,6 +37,10 @@ final class _ChargeIntent implements ZorphyIntentBase, ZorphyWireEncodable {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{
+    // Stable archetype discriminator the recorder keys its default record name
+    // on (mirrors a generated @ZorphyIntent's wire `kind`), so the replay
+    // registration below matches the recorded name under the new default.
+    'kind': '_ChargeIntent',
     'amount': amount,
     'cardToken': cardToken,
   };
